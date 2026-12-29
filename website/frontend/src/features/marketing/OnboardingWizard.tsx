@@ -29,6 +29,7 @@ import {
   PaintBucket,
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
+import { errorWords } from "@/lib/errorWords";
 import { startOwnerSession, toOwnerPanel } from "@app/lib/ownerSession";
 import { track } from "@app/analytics";
 import { ConsentBanner } from "@app/analytics/ConsentBanner";
@@ -350,17 +351,12 @@ export default function OnboardingWizard() {
         headers: { Authorization: `Bearer ${token}` },
         body: form,
       });
-    } catch {
-      throw new ApiError(0, L("تعذر الاتصال بالخادم — تحقق من اتصال الإنترنت", "Could not reach the server. Check your connection"));
+    } catch (err) {
+      throw new ApiError(0, errorWords(0), undefined, String(err));
     }
     if (!res.ok) {
-      let msg = L("تعذر رفع الشعار", "Could not upload the logo");
-      try {
-        const d = await res.json();
-        if (typeof d?.detail === "string" && res.status !== 503) msg = d.detail;
-      } catch { /* keep default */ }
-      if (res.status === 503) msg = L("تخزين الملفات غير متاح على هذا الخادم حالياً — حاول مرة أخرى بعد قليل", "File storage isn't available right now. Try again in a little while");
-      throw new ApiError(res.status, msg);
+      const body: unknown = await res.json().catch(() => undefined);
+      throw new ApiError(res.status, errorWords(res.status, body), body);
     }
   }
 

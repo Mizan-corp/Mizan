@@ -19,6 +19,9 @@ import { ReversePaymentDialog, type PaymentLine } from "../components/ReversePay
 const LINE: PaymentLine = { id: "p1", credit: 100, method: "cash", in_drawer: true, shift_closed: true };
 const WAYS = { strict: true, safes: [{ id: "s1", name: "الخزنة", balance: "900.00" }, { id: "s2", name: "الصغيرة", balance: "40.00" }],
   drawers: [{ id: "d1", branch: "المعادي", cashier: "سارة", cash: "150.00" }] };
+const EFFECT = { shortage: "100.00", corrected_before: false, over: "0.00", pays_back: "100.00", left: false, unsure: false, refusal: null };
+const answers = (effect: Partial<typeof EFFECT> | { refusal: string } = {}) =>
+  calls.get.mockImplementation((url: string) => Promise.resolve(url.endsWith("/never-taken") ? { ...EFFECT, ...effect } : WAYS));
 const done = vi.fn(), close = vi.fn();
 const mount = (line: Partial<PaymentLine> = {}) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -62,14 +65,82 @@ describe("a payment whose shift is closed", () => {
     await waitFor(() => expect(calls.post).toHaveBeenCalledWith("/customers/payments/p1/reverse", { reason: "رجّع المقدم", safe_id: "s2" }));
   });
 
-  it("says what it can't do yet when the money was never taken, and writes nothing", async () => {
+  it("says what is corrected when the money was never taken, and asks for no safe", async () => {
+    answers();
     mount();
     fireEvent.click(screen.getByLabelText("الفلوس ما اتاخدتش أصلًا"));
-    expect(screen.getByRole("status").textContent).toContain("ميزان لسه ما بيعملش ده");
-    expect(screen.queryByLabelText("السبب *")).toBeNull();
-    fireEvent.submit(screen.getByRole("status").closest("form")!);
+    expect(await screen.findByText("100.00 ج.م ترجع على حساب العميل، ويرجع للكاشير 100.00 ج.م في أول مرتب لسه ما اتعتمدش. أرقام الوردية المقفولة ما بتتغيرش.")).toBeTruthy();
+    expect(screen.queryByLabelText("طلعت منين؟ *")).toBeNull();
+    expect((button("إلغاء الدفعة") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("السبب *"), { target: { value: "اتسجلت مرتين" } });
+    fireEvent.click(button("إلغاء الدفعة")!);
+    await waitFor(() => expect(calls.post).toHaveBeenCalledWith("/customers/payments/p1/reverse", { reason: "اتسجلت مرتين", never_taken: true }));
+    await waitFor(() => expect(done).toHaveBeenCalled());
+  });
+
+  it("names what the cashier really gets back, and says nothing of him when it is nothing", async () => {
+    answers({ pays_back: "40.00" });
+    mount();
+    fireEvent.click(screen.getByLabelText("الفلوس ما اتاخدتش أصلًا"));
+    expect(await screen.findByText(/ويرجع للكاشير 40\.00 ج\.م في أول مرتب/)).toBeTruthy();
+    cleanup();
+    answers({ pays_back: "0.00" });
+    mount();
+    fireEvent.click(screen.getByLabelText("الفلوس ما اتاخدتش أصلًا"));
+    expect(await screen.findByText("100.00 ج.م ترجع على حساب العميل. أرقام الوردية المقفولة ما بتتغيرش.")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("للكاشير");
+  });
+
+  it("warns, with both numbers, when the shortage was smaller than the payment", async () => {
+    answers({ shortage: "5.00", over: "95.00", pays_back: "5.00" });
+    mount();
+    fireEvent.click(screen.getByLabelText("الفلوس ما اتاخدتش أصلًا"));
+    expect((await screen.findByRole("status")).textContent).toBe("عجز الوردية كان 5.00 ج.م بس. لو كمّلت، 95.00 ج.م هيتسجّلوا فلوس زيادة في الدرج.");
+    expect(button("إلغاء الدفعة")).toBeTruthy();
+    cleanup();
+    answers({ shortage: "5.00", over: "95.00", corrected_before: true });
+    mount();
+    fireEvent.click(screen.getByLabelText("الفلوس ما اتاخدتش أصلًا"));
+    expect((await screen.findByRole("status")).textContent).toContain("الباقي من عجز الوردية 5.00 ج.م بس.");
+  });
+
+  it("says a deduction is put right in payroll when it can't tell which is this shift's", async () => {
+    answers({ shortage: "60.00", over: "40.00", pays_back: "0.00", unsure: true });
+    mount();
+    fireEvent.click(screen.getByLabelText("الفلوس ما اتاخدتش أصلًا"));
+    expect(await screen.findByText("مش واضح أنهي خصم في المرتبات بتاع الوردية دي، فالكاشير مش هيرجعله حاجة لوحدها. راجع خصوماته، ولو العجز ده اتخصم منه، سجّله مكافأة بـ 60.00 ج.م.")).toBeTruthy();
+    expect(screen.getByText("100.00 ج.م ترجع على حساب العميل. أرقام الوردية المقفولة ما بتتغيرش.")).toBeTruthy();
+    expect(button("إلغاء الدفعة")).toBeTruthy();
+  });
+
+  it("records what a cashier who left is owed as a draft, and goes straight to it", async () => {
+    answers({ pays_back: "80.00", left: true });
+    calls.post.mockResolvedValue({ id: "r1", expense_id: "e9" });
+    mount();
+    fireEvent.click(screen.getByLabelText("الفلوس ما اتاخدتش أصلًا"));
+    expect(await screen.findByText("الكاشير ساب الشغل. الـ 80.00 ج.م اللي ليه هتتسجّل مصروف مسودة باسمه، ولما تسلّمهاله اعتمد المصروف من الخزنة اللي طلعت منها.")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("مرتب");
+    fireEvent.change(screen.getByLabelText("السبب *"), { target: { value: "اتسجلت مرتين" } });
+    fireEvent.click(button("إلغاء الدفعة")!);
+    const to = await screen.findByRole("link", { name: "افتح المصروف" });
+    expect(to.getAttribute("href")).toMatch(/\/finance\?expense=e9$/);
+    expect(screen.getByRole("status").textContent).toContain("80.00 ج.م");
+    expect(button("إلغاء الدفعة")).toBeNull();
+    expect(done).not.toHaveBeenCalled();
     fireEvent.click(button("رجوع")!);
-    expect(close).toHaveBeenCalled();
+    expect(done).toHaveBeenCalled();
+  });
+
+  it("shows why it can't be, with its way out, and writes nothing", async () => {
+    answers({ refusal: "الوردية دي اتقفلت من غير ما حد يعدّ درجها. سجّل العدّ من شاشة الورديات، وبعدها الغي الدفعة من هنا." });
+    mount();
+    fireEvent.click(screen.getByLabelText("الفلوس ما اتاخدتش أصلًا"));
+    expect((await screen.findByRole("status")).textContent).toContain("سجّل العدّ من شاشة الورديات");
+    expect(screen.queryByLabelText("السبب *")).toBeNull();
+    expect(button("إلغاء الدفعة")).toBeNull();
+    fireEvent.submit(screen.getByRole("status").closest("form")!);
+    fireEvent.click(screen.getByLabelText("الفلوس رجعت للعميل"));
+    expect(await screen.findByLabelText("طلعت منين؟ *")).toBeTruthy();
     expect(calls.post).not.toHaveBeenCalled();
   });
 
@@ -79,15 +150,31 @@ describe("a payment whose shift is closed", () => {
     fireEvent.click(screen.getByLabelText("الفلوس رجعت للعميل"));
     expect(screen.getByRole("status").textContent).toContain("صلاحية المالية");
     expect(button("سجّل رجوع الفلوس")).toBeNull();
+    fireEvent.click(screen.getByLabelText("الفلوس ما اتاخدتش أصلًا"));
+    expect(screen.getByRole("status").textContent).toContain("صلاحية المالية");
+    expect(button("إلغاء الدفعة")).toBeNull();
     expect(calls.get).not.toHaveBeenCalled();
   });
 
   it("is in English in English mode", async () => {
-    calls.get.mockResolvedValue({ ...WAYS, safes: [{ id: "s1", name: "Main", balance: "900.00" }], drawers: [{ id: "d1", branch: "Maadi", cashier: "Sara", cash: "150.00" }] });
+    const ways = { ...WAYS, safes: [{ id: "s1", name: "Main", balance: "900.00" }], drawers: [{ id: "d1", branch: "Maadi", cashier: "Sara", cash: "150.00" }] };
+    const from = "لو كانت من عميل تاني، اختار «الفلوس رجعت للعميل» من خزنة، وبعدها سجّلها على حساب العميل الصح في نفس الخزنة.";
     useI18nStore.getState().setLocale("en");
+    for (const effect of [{ over: "95.00" }, { over: "95.00", corrected_before: true }, { pays_back: "0" }, { left: true }, { pays_back: "0", unsure: true },
+      ...[`الوردية دي اتقفلت من غير عجز، يعني الفلوس كانت في الدرج. ${from}`, `عجز الوردية دي اتصحّح كله بدفعة قبل دي، يعني الفلوس دي كانت في الدرج. ${from}`,
+        "الوردية دي اتقفلت من غير ما حد يعدّ درجها. سجّل العدّ من شاشة الورديات، وبعدها الغي الدفعة من هنا.",
+        "دي ورديتك إنت، وإلغاء الدفعة دي هيقلّل العجز اللي عليك. خلّي صاحب المحل أو حد تاني معاه صلاحية المالية يعملها من هنا."].map((refusal) => ({ refusal }))]) {
+      answers(effect);
+      mount();
+      fireEvent.click(screen.getByLabelText("The money was never taken"));
+      expect((await screen.findAllByText(/shift/, { selector: "p" })).length).toBeGreaterThan(0);
+      await waitFor(() => expect(screen.queryByRole("status") ?? button("Cancel the payment")).toBeTruthy());
+      expect(arabicShown()).toEqual([]);
+      cleanup();
+    }
+    calls.get.mockReset();
+    calls.get.mockResolvedValue(ways);
     mount();
-    fireEvent.click(screen.getByLabelText("The money was never taken"));
-    expect(arabicShown()).toEqual([]);
     fireEvent.click(screen.getByLabelText("The money was given back to the customer"));
     await screen.findByRole("option", { name: /Maadi/ });
     expect(arabicShown()).toEqual([]);

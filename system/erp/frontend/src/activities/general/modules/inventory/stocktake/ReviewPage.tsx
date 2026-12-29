@@ -25,7 +25,7 @@ import { num, useWords } from "./words";
 
 export default function ReviewPage() {
   const { id = "" } = useParams();
-  const { t, tf, items, title, name, names, money, worth, lang, phone, when } = useWords();
+  const { t, tf, items, title, name, names, joined, money, worth, lang, phone, when } = useWords();
   const { tenantTo } = useTenantNav();
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -57,7 +57,8 @@ export default function ReviewPage() {
       setBusy(false);
     }
   };
-  const choose = (product: string, decision: Decision) => act(async () => { put(await decide(id, [{ product_id: product, decision }])); setBox(null); });
+  const choose = (product: string, decision: Decision, counted?: string) => act(async () => { put(await decide(id, [{ product_id: product, decision, ...(counted !== undefined && { counted }) }])); setBox(null); });
+  const right = (l: Line) => choose(l.product_id, "keep", l.counted); // of the number he sees: another count of it asks again
   const again = (product: string) => act(async () => {
     await recount(id, product);
     void client.invalidateQueries({ queryKey: KEYS.one(id) });
@@ -83,6 +84,8 @@ export default function ReviewPage() {
   const phones = r.phones, asked = `${r.phones_known}${phones.map((p) => p.user_id + p.device_id).join()}`, doubt = phones.length > 0 || !r.phones_known, agreed = !doubt || without === asked;
   const told = (p: Phone) => tf("{who} ({phone})", { who: names([p.full_name]), phone: phone(p.kind) });
   const who = (user: string) => r.people.find((p) => p.user_id === user)?.full_name ?? "";
+  /** «منى عدّت 5», with the phone when the same person counted it on two. */
+  const place = (l: Line) => (p: Line["parts"][number]) => tf(p.kind && l.parts.filter((x) => x.user_id === p.user_id).length > 1 ? "{who} عدّ {n} على {phone}" : "{who} عدّ {n}", { who: names([who(p.user_id)]), n: num(p.qty), phone: phone(p.kind ?? "unknown") });
   const first = r.lines.filter((l) => l.status === "first"), changed = r.lines.filter((l) => !l.first && (l.status === "difference" || l.status === "none_left"));
   const gone = r.left.filter((l) => l.none_left), left = r.left.filter((l) => !l.none_left), skipped = r.lines.filter((l) => l.status === "skipped");
   const posted = r.lines.filter((l) => l.status !== "look" && l.status !== "skipped");
@@ -96,8 +99,8 @@ export default function ReviewPage() {
     ...(phones.length ? [<Ask key="phones" title={t(phones.length > 1 ? "أجهزة لسه ما خلّصتش عد" : "جهاز لسه ما خلّصش عد")} text={t("اللي لسه عليها مش داخل في الأرقام دي. لو اعتمدت من غيرها، الرصيد ممكن يطلع ناقص. الأحسن تفتح الجرد وهي متوصلة بالنت وتدوس «خلّصت».")}>
       <ul className="grid gap-1.5 text-[14px] lg:text-end">{phones.map((p) => <li key={p.user_id + p.device_id}><b className="font-semibold">{told(p)}</b><small className="block text-[13px] text-muted-foreground">{[tf("آخر اتصال {when}", { when: when(p.last_seen_at) }), p.waiting > 0 ? tf("عليه {n} ما اتبعتش", { n: num(p.waiting) }) : !p.last_entry_at && t("لسه ما وصلش منه حاجة")].filter(Boolean).join(" · ")}</small></li>)}</ul></Ask>] : []),
     ...looks.map((l) => <Ask key={l.product_id} title={name(l)} text={t(l.ask === "sold_more_than_counted" ? "اتباع منه بعد العد أكتر من اللي اتعدّ. غالباً في منه في مكان تاني." : "اتباع منه وانتو بتعدّوه، فالعد مش مؤكد. مش هيتعتمد غير لو عدّيته تاني أو قلت إن العد صح.")}>{askAgain(l)}{small(t("التفاصيل"), () => setBox(l), true)}</Ask>),
-    ...slips.map((l) => <Ask key={l.product_id} title={name(l)} text={l.first ? tf("مكتوب {n}. الرقم ده صح؟", { n: num(l.counted) }) : tf("عدّيتوا {n}، والمفروض {expected}. الرقم ده صح؟", { n: num(l.counted), expected: num(l.expected ?? 0) })}>{askAgain(l)}{small(t("الرقم صح"), () => choose(l.product_id, "keep"))}</Ask>),
-    ...pairs.map((l) => <Ask key={l.product_id} title={name(l)} text={tf("{list}. لو من مكانين يبقوا {n}، ولو نفس المكان عِدّه تاني.", { list: names(Object.entries(l.by_person).map(([u, q]) => tf("{who} عدّ {n}", { who: who(u), n: num(q) }))), n: num(l.counted) })}>{askAgain(l)}{small(t("من مكانين"), () => choose(l.product_id, "keep"))}</Ask>),
+    ...slips.map((l) => <Ask key={l.product_id} title={name(l)} text={l.first ? tf("مكتوب {n}. الرقم ده صح؟", { n: num(l.counted) }) : tf("عدّيتوا {n}، والمفروض {expected}. الرقم ده صح؟", { n: num(l.counted), expected: num(l.expected ?? 0) })}>{askAgain(l)}{small(t("الرقم صح"), () => right(l))}</Ask>),
+    ...pairs.map((l) => <Ask key={l.product_id} title={name(l)} text={tf(l.expected === null ? "{list}. لو من مكانين يبقوا {n}، ولو نفس المكان عِدّه تاني." : "{list}، والمفروض {expected}. لو من مكانين يبقوا {n}، ولو نفس المكان عِدّه تاني.", { list: joined(l.parts.map(place(l))), n: num(l.counted), expected: num(l.expected ?? 0) })}>{askAgain(l)}{small(t("من مكانين"), () => right(l))}</Ask>),
     ...(missing ? [<Ask key="missing" title={tf("ناقص سعر أو تكلفة: {items}", { items: items(missing) })} text={[noPrice && tf("من غير سعر: {items}. مفيش بيع على الكاشير لحد ما تكتبه.", { items: items(noPrice) }), noCost && tf("من غير تكلفة: {items}. القيمة مش محسوبة لسه.", { items: items(noCost) }), t("ينفع بعد الاعتماد.")].filter(Boolean).join(" ")}><GoTo to={`${HOME}/unfinished?from=${id}`} className={SMALL}>{t("كمّل دول")}</GoTo></Ask>] : []),
   ];
   const label = t(r.first_time ? "ده اللي عندي" : "اعتمد الجرد");
@@ -147,7 +150,7 @@ export default function ReviewPage() {
       </div>
       <div className={cn(FOOT, "lg:hidden")}><Button className={cn(TAP, "flex-1")} disabled={busy || !posted.length} onClick={() => setBox("approve")}>{label}{(!r.first_time || Number(r.totals.first.value) > 0) && <span className="opacity-85">· {r.first_time ? money(r.totals.first.value) : <SignedMoney value={net} />}</span>}</Button></div>
 
-      {box && typeof box === "object" && <Details id={id} line={box} busy={busy} onAgain={() => again(box.product_id)} onChoose={(d) => choose(box.product_id, d)} onClose={() => setBox(null)} />}
+      {box && typeof box === "object" && <Details id={id} line={box} busy={busy} onAgain={() => again(box.product_id)} onChoose={(d) => (d === "keep" ? right(box) : choose(box.product_id, d))} onClose={() => setBox(null)} />}
       {box === "nones" && <Nones left={r.left} busy={busy} onClose={() => setBox(null)} onSave={(list) => act(async () => { if (list.length) put(await decide(id, list)); setBox(null); })} />}
       {box === "cancel" && <Cancel busy={busy} onYes={stop} onClose={() => setBox(null)} />}
       {box === "approve" && (
@@ -163,7 +166,7 @@ export default function ReviewPage() {
             <Checkbox className="mt-0.5 size-5 bg-card" checked={agreed} onCheckedChange={(on) => setWithout(on ? asked : "")} />
             <span className="min-w-0"><b className="block font-semibold">{t(!r.phones_known ? "هوافق من غير أي عدّ لسه ما وصلش" : phones.length > 1 ? "هوافق من غير اللي عليهم" : "هوافق من غير اللي عليه")}</b>
               {phones.map((p) => <span key={p.user_id + p.device_id} className="block text-[14px] leading-relaxed">{told(p)}</span>)}
-              <span className="block text-[14px] leading-relaxed">{t("اللي هيوصل بعد كده مش هيغيّر الرصيد.")}</span></span></label>}
+              <span className="block text-[14px] leading-relaxed">{t("اللي هيوصل بعد كده مش هيغيّر الرصيد لوحده: هتقرر فيه صنف صنف.")}</span></span></label>}
           <p className="mt-4 text-[14px] text-muted-foreground">{t("بيتسجل باسمك وما بيتمسحش. لو طلع رقم غلط، اجرد الصنف تاني.")}</p>
         </Box>
       )}

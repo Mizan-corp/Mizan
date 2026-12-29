@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ApiError, api } from "@/lib/api";
 import { businessName } from "@/lib/businessName";
+import { errorWords } from "@/lib/errorWords";
 import { useAuth, type TenantInfo, type User } from "@/stores/auth";
 import { sound } from "@/lib/sound";
 import { useTranslation } from "@/i18n";
@@ -18,7 +19,8 @@ import { ChooseName, Face, SignInForm } from "../components/signin/SignInParts";
 
 const auth = () => useAuth.getState();
 
-// What the server says when it refuses (app/platform/auth/services/auth.py, app/dependencies.py).
+// What the server says when it refuses (app/platform/auth/services/auth.py, app/dependencies.py), read from the error's
+// `raw`: its `message` is in the page's language. tests/test_refusals_english.py fails if either is written otherwise there.
 const STOPPED = "دخولك متوقّف. كلّم صاحب المحل.";
 const SHOP_STOPPED = "تم إيقاف مساحة العمل هذه مؤقتًا من إدارة منصة ميزان. تواصل مع الدعم لإعادة تفعيلها.";
 
@@ -36,18 +38,20 @@ export interface LoginPageProps {
   onSuccess?: () => void;
 }
 
-/** A failed sign-in, as a sentence with its number apart (the page can be read in either language). */
-function whyNot(err: unknown, person: boolean): { say: string; n?: string } {
+/** A failed sign-in, as a sentence with its number apart (the page can be read in either language), or as the server's
+ * own words with their `status`. */
+interface Why { say: string; n?: string; status?: number }
+function whyNot(err: unknown, person: boolean): Why {
   if (!(err instanceof ApiError)) return { say: "حصلت مشكلة عندنا. جرّب تاني بعد شوية." };
   if (err.status === 0) return { say: IS_ON_PREMISE ? "الجهاز ده مش واصل لجهاز ميزان الرئيسي. اتأكد إنه شغّال وجرّب تاني." : "مفيش اتصال. شيّك على النت وجرّب تاني." };
   if (err.status === 429) {
-    const n = /\d+/.exec(err.message)?.[0];
+    const n = /بعد (\d+) ثانية/.exec(err.raw)?.[1];
     return n ? { say: "محاولات كتير. استنى {n} ثانية وجرّب تاني.", n } : { say: "محاولات كتير. استنى دقيقة وجرّب تاني." };
   }
   if (err.status >= 500) return { say: "حصلت مشكلة عندنا. جرّب تاني بعد شوية." };
   if (err.status === 401) return { say: person ? "كلمة السر غلط. جرّب تاني." : "اسم المستخدم أو كلمة السر غلط." };
-  if (err.message === SHOP_STOPPED) return { say: "المحل متوقّف على ميزان دلوقتي. كلّم صاحب المحل." };
-  return { say: err.message };
+  if (err.raw === SHOP_STOPPED) return { say: "المحل متوقّف على ميزان دلوقتي. كلّم صاحب المحل." };
+  return { say: err.raw, status: err.status };
 }
 
 function SignIn({ tenant, slug, name, onSuccess }: { tenant?: TenantInfo | null; slug?: string; name: string; onSuccess?: () => void }) {
@@ -69,7 +73,7 @@ function SignIn({ tenant, slug, name, onSuccess }: { tenant?: TenantInfo | null;
   const [username, setUsername] = useState(handed.username ?? "");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ say: string; n?: string } | null>(null);
+  const [error, setError] = useState<Why | null>(null);
   const [notice, setNotice] = useState<{ say: string; name: string } | null>(handed.notice ? { say: handed.notice, name: "" } : null);
 
   const heading = useRef<HTMLHeadingElement>(null);
@@ -122,7 +126,7 @@ function SignIn({ tenant, slug, name, onSuccess }: { tenant?: TenantInfo | null;
       }
     } catch (err) {
       sound.error();
-      if (person && err instanceof ApiError && err.message === STOPPED) {
+      if (person && err instanceof ApiError && err.raw === STOPPED) {
         // Their name goes from this device, and the page says why where they are sent.
         const left = forgetPerson(shop, person.username);
         setPeople(left);
@@ -134,7 +138,7 @@ function SignIn({ tenant, slug, name, onSuccess }: { tenant?: TenantInfo | null;
     }
   }
 
-  const said = error && tf(error.say, { n: error.n ?? "" });
+  const said = error && (error.status ? errorWords(error.status, { detail: error.say }, en) : tf(error.say, { n: error.n ?? "" }));
   const note = notice && tf(notice.say, { name: notice.name });
   const form = (
     <SignInForm person={person} username={username} password={password} busy={busy} error={said} notice={note}

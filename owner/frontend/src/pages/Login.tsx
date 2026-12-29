@@ -8,6 +8,7 @@ import { useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 import { MizanLogo } from "@/components/MizanLogo";
+import { errorWords } from "@/lib/errorWords";
 import { appUrl, safeInternalPath, workspaceUrl } from "@/lib/urls";
 import { startSession } from "@app/lib/session";
 import { Button, ErrorNote, Field, Input } from "@app/ui";
@@ -28,13 +29,10 @@ async function signIn(login: string, password: string): Promise<LoginResult> {
       body: JSON.stringify({ login, password }),
     });
   } catch {
-    throw new Error("تعذر الاتصال بالخادم — تحقق من اتصال الإنترنت");
+    throw new Error(errorWords(0));
   }
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    if (res.status === 429) throw new Error("محاولات كثيرة. انتظر دقيقة ثم حاول مرة أخرى.");
-    throw new Error(typeof body?.detail === "string" ? body.detail : "اسم المستخدم أو كلمة المرور غير صحيحة");
-  }
+  if (!res.ok) throw new Error(errorWords(res.status, body));
   return body;
 }
 
@@ -44,13 +42,10 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   try {
     res = await fetch(`${SYSTEM_API}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   } catch {
-    throw new Error("تعذر الاتصال بالخادم — تحقق من اتصال الإنترنت");
+    throw new Error(errorWords(0));
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    if (res.status === 429) throw new Error("محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.");
-    throw new Error(typeof data?.detail === "string" ? data.detail : "تحقق من البيانات وحاول مرة أخرى");
-  }
+  if (!res.ok) throw new Error(errorWords(res.status, data));
   return data as T;
 }
 
