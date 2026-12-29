@@ -45,7 +45,8 @@ describe("a failed request's message", () => {
 
 describe("in English", () => {
   it("translates a refusal, with what it fills in, and says the status's sentence when nobody has", () => {
-    expect(errorWords(400, { detail: "المخزون غير كافي لـ ماوس (المتاح 3)" }, true)).toBe("There isn't enough stock of \u2068ماوس\u2069 (\u20683\u2069 available).");
+    expect(errorWords(400, { detail: "تجاوز حد الائتمان (الحد: 500, المتبقي: 20)" }, true)).toBe("This is over the customer's credit limit (limit: \u2068500\u2069, left: \u206820\u2069).");
+    expect(errorWords(400, { detail: "المخزون غير كافي لـ ماوس (المتاح 8 علب، و3 علب صلاحيتها منتهية)" }, true)).toBe("There isn't enough stock of \u2068ماوس\u2069 to sell.");
     expect(errorWords(409, { detail: "الشهر ده مقفول" }, true)).toMatch(/^This can't be done now/);
     expect(errorWords(409, { detail: "السعر اتغيّر", detail_en: "The price changed" }, true)).toBe("The price changed");
     expect(errorWords(404, { detail: "Not Found" }, true)).toMatch(/^This isn't here any more/);
