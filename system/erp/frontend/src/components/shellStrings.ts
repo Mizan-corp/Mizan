@@ -13,6 +13,7 @@ addErpStrings({
   "الوحدة دي مقفولة": "This module is off",
   "تقدر تشغّلها من «الوحدات».": "You can turn it on under Modules.",
   "اطلب من صاحب المحل يشغّلها.": "Ask the shop’s owner to turn it on.",
+  "الوحدات": "Modules",
   // Sidebar
   "مساحة العمل": "Workspace",
   "القائمة الرئيسية": "Main menu",
