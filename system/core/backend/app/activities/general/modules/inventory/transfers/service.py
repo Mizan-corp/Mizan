@@ -150,7 +150,8 @@ async def _settle(db: AsyncSession, t: StockTransfer, lines: list[StockTransferL
     if doc is not None:
         doc.metadata_ = {**(doc.metadata_ or {}), "status": "done" if t.status == RECEIVED else t.status}
     await log(db, "transfer", kind, user.id, user.full_name, t.id,
-              {"number": t.number, "status": t.status, "lines": len(quantities), **({"responsible": responsible} if responsible else {})}, said)
+              {"number": t.number, "status": t.status, "lines": len(quantities), **({"responsible": responsible} if responsible else {})}, said,
+              branch_id=t.to_warehouse_id if kind in (ARRIVED_ALL, ARRIVED_PART, ARRIVED_SHORT) else t.from_warehouse_id)
     await db.flush()
     return t
 

@@ -449,6 +449,18 @@ async def test_what_is_refused_while_goods_are_on_the_way(env):
         await _back(c, env, t)
 
 
+async def test_every_step_is_in_the_audit_trail_named_and_with_its_branch(env):
+    from app.activities.general.modules.inventory.transfers import service as s
+    from app.platform.audit.actions import action_of
+
+    kinds = (s.SENT_ALL, s.MOVED, s.ARRIVED_ALL, s.ARRIVED_PART, s.ARRIVED_SHORT, s.TOOK_BACK, s.FOUND, s.STAYED, s.LOST, s.SENT_MORE, s.MISCOUNTED)
+    assert [k for k in kinds if action_of("transfer", k) is None] == []
+    async with _client() as c:
+        t = await _receive(c, env, await _send(c, env, {env["product"]: 1}))
+        rows = await _sql(env, "SELECT action_type, branch_id FROM audit_log WHERE entity_type = 'transfer' AND entity_id = :t ORDER BY created_at", t=uuid.UUID(t["id"]))
+        assert [tuple(r) for r in rows] == [("sent", env["a"]), ("received", env["b"])]
+
+
 async def test_the_older_ways_still_move_at_once_and_are_transfers_too(env):
     async with _client() as c:
         h, places = env["h"]["manager"], {"from_warehouse_id": str(env["a"]), "to_warehouse_id": str(env["b"])}
