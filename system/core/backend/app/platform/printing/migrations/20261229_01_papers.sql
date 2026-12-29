@@ -1,3 +1,4 @@
+SET LOCAL lock_timeout = '3s';
 -- Papers waiting for a printer, and the device that prints for each place (platform/printing/stations.py).
 CREATE TABLE IF NOT EXISTS print_papers (
     id uuid PRIMARY KEY,
