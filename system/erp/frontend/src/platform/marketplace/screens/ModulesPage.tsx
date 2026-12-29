@@ -46,7 +46,7 @@ import { Input, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { downloadFile } from "@app/lib/documents";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { InstallDialog } from "./InstallDialog";
 import { UninstallDialog } from "./UninstallDialog";
 import { useErpText } from "@app/lib/erpStrings";
@@ -101,12 +101,20 @@ export default function ModulesPage() {
     queryFn: () => api.get<{ id: string; module_id: string; mode: "kept" | "deleted"; purge_after: string | null; removed_at: string; has_export: boolean }[]>("/modules/retention"),
   });
   const { toast } = useToast();
+  const qc = useQueryClient();
+
+  /** The page, and the side menu with it. */
+  function readAgain() {
+    fetchModules();  // what each module left brings has changed
+    retention.refetch();
+    void qc.invalidateQueries({ queryKey: ["role-screens"] });
+  }
 
   const activePresetObj = presets.find((p) => p.id === activePreset);
 
   function handleToggle(mod: ModuleManifest) {
-    if (mod.is_core) return;
     if (mod.is_installed) {
+      if (mod.is_core) return;
       setRemoving(mod);  // says what goes with it and what happens to the data (ADR-006 D2)
       return;
     }
@@ -120,11 +128,12 @@ export default function ModulesPage() {
   async function install(mod: ModuleManifest) {
     try {
       setTogglingId(mod.id);
-      await toggleModule(mod.id, true);
+      const added = await toggleModule(mod.id, true);
+      const others = catalog.filter((m) => m.id !== mod.id && added.includes(m.id)).map((m) => named(m.name, m.name_en));
       setAdding(null);
-      toast("success", tf(mod.comes_with?.length ? "اتثبّتت وحدة «{name}» والوحدات اللي معاها" : "اتثبّتت وحدة «{name}»", { name: named(mod.name, mod.name_en) }));
-      fetchModules();  // what each module left brings has changed
-      retention.refetch();
+      toast("success", tf(others.length ? "اشتغلت «{name}»، ومعاها: {names}" : "اشتغلت «{name}»",
+        { name: named(mod.name, mod.name_en), names: others.join(t("، ")) }));
+      readAgain();
     } catch (e: any) {
       toast("error", e.message || t("مقدرناش نثبّت الوحدة."));
     } finally {
@@ -148,9 +157,9 @@ export default function ModulesPage() {
   });
 
   const running = offered.filter((m) => m.is_installed && !m.is_core).length;
-  // What it needs, in names: what every shop has anyway isn't said.
+  // What it needs, in names: a part of Mizan that is on isn't said.
   const needs = (mod: ModuleManifest) => mod.dependencies.flatMap((id) => {
-    const m = offered.find((x) => x.id === id && !x.is_core);
+    const m = offered.find((x) => x.id === id && !(x.is_core && x.is_installed));
     return m ? [named(m.name, m.name_en)] : [];
   });
 
@@ -287,7 +296,7 @@ export default function ModulesPage() {
               <Card
                 key={mod.id}
                 className={`flex flex-col justify-between p-4 transition-all ${
-                  isInstalled || mod.is_core ? "border-border/90 bg-card shadow-xs" : "border-border/60 bg-card/60"
+                  isInstalled ? "border-border/90 bg-card shadow-xs" : "border-border/60 bg-card/60"
                 }`}
               >
                 <div>
@@ -295,7 +304,7 @@ export default function ModulesPage() {
                     <div className="flex items-center gap-3">
                       <span
                         className={`flex size-10 items-center justify-center rounded-xl ${
-                          isInstalled || mod.is_core
+                          isInstalled
                             ? "bg-primary/10 text-primary"
                             : "bg-muted text-muted-foreground"
                         }`}
@@ -314,7 +323,7 @@ export default function ModulesPage() {
                       </div>
                     </div>
 
-                    {!mod.is_core && (
+                    {!(mod.is_core && isInstalled) && (
                       <Switch
                         checked={isInstalled}
                         disabled={isToggling}
@@ -333,7 +342,7 @@ export default function ModulesPage() {
                 <div className="mt-4 flex items-center justify-between gap-3 border-t border-border/40 pt-3 text-xs text-muted-foreground">
                   <span>{needed.length > 0 && tf("بتحتاج: {names}", { names: needed.join(t("، ")) })}</span>
                   <span className={`shrink-0 font-semibold ${isInstalled && !mod.is_core ? "text-emerald-700 dark:text-emerald-400" : ""}`}>
-                    {t(mod.is_core ? "من ضمن ميزان" : isInstalled ? "شغّالة" : "واقفة")}
+                    {t(!isInstalled ? "واقفة" : mod.is_core ? "من ضمن ميزان" : "شغّالة")}
                   </span>
                 </div>
               </Card>
@@ -356,8 +365,7 @@ export default function ModulesPage() {
         onDone={(message) => {
           setRemoving(null);
           toast("success", message);
-          fetchModules();
-          retention.refetch();
+          readAgain();
         }}
       />
 
