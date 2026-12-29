@@ -163,7 +163,7 @@ def slip(shop: Shop, employee: dict, month: str, pay: dict, records: list[dict],
     late_said = w["not_deducted"].format(time=_minutes(late, lang)) if late and credited and not _cents(pay["lateness_deduction"]) else ""
     signs = [(w["payer"], ""), (w["receiver"], employee["name"])]
     totals = [(w["earned"], earned), (w["off"], -off)] if off else []
-    file = f"{employee['name']} {named}"
+    file = f"{employee['name']} · {named}"
     if width:
         rows = "".join(f'<li><p><b>{h(i.name)}</b>{amount(-i.value if i.off else i.value)}</p>{f"<small>{text(i.why)}</small>" if i.why else ""}</li>' for i in items)
         monthly = Html(f'{h(w["monthly"])}: {amount(pay["base_salary"])}')
