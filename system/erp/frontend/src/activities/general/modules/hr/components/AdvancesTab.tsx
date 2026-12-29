@@ -14,6 +14,7 @@ import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { moneyIn, useCurrency } from "@app/lib/currency";
 import { pageCount } from "../../finance/lib";
 import { type Paged, RECORD_TYPE } from "../lib";
+import { reasonOf } from "../log";
 import { useText } from "../strings";
 import { Pager, Rows, useEmployeeOptions } from "./common";
 
@@ -80,6 +81,8 @@ export function AdvancesTab() {
 
   const rows = list.data?.items ?? [];
   const kind = (a: Advance) => RECORD_TYPE[a.record_type ?? "سلفة"] ?? { label: a.record_type ?? "", en: a.record_type ?? "", tone: "warning" as const };
+  /** Its note, and why it was cancelled: the server's own words where it was carried over, and the shop's as typed. */
+  const noted = (a: Advance) => (a.carried_from_period_id ? [reasonOf(a.note, L), reasonOf(a.cancel_reason, L)] : [a.note, a.cancel_reason]);
   /** What became of it, or the way to cancel it. */
   const standing = (a: Advance) => (
     a.status === "cancelled" ? <Badge tone="muted">{L("ملغي", "Cancelled")}</Badge> : a.collected_month ? (
@@ -143,7 +146,7 @@ export function AdvancesTab() {
                         </td>
                         <td className="num p-3 text-end font-bold">{moneyIn(a.amount, cur)}</td>
                         <td className="p-3 text-xs text-muted">{fmtDate(a.date)}</td>
-                        <td className="p-3 text-xs text-muted">{a.note || "—"}{a.cancel_reason ? ` · ${a.cancel_reason}` : ""}</td>
+                        <td className="p-3 text-xs text-muted">{noted(a).filter(Boolean).join(" · ") || "—"}</td>
                         <td className="p-3">
                           {standing(a)}
                         </td>
@@ -157,7 +160,7 @@ export function AdvancesTab() {
             <ListRows label={L("السلف والخصومات والمكافآت", "Advances, deductions and bonuses")}>
               {rows.map((a) => (
                 <ListRow key={a.id} title={a.emp_name} amount={moneyIn(a.amount, cur)} aside={standing(a)}
-                  details={[L(kind(a).label, kind(a).en), a.carried_from_period_id && L("مرحّلة", "Carried over"), fmtDate(a.date), a.note, a.cancel_reason]} />
+                  details={[L(kind(a).label, kind(a).en), a.carried_from_period_id && L("مرحّلة", "Carried over"), fmtDate(a.date), ...noted(a)]} />
               ))}
             </ListRows>
           </ResponsiveList>

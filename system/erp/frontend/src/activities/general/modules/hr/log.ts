@@ -32,6 +32,7 @@ const REASON: [RegExp, string][] = [
   [/^تعديل إعدادات الرواتب$/, "Payroll settings changed"], [/^حساب الرواتب$/, "Salaries calculated"], [/^إرسال الرواتب للمراجعة$/, "Salaries sent for review"],
   [/^اعتماد الرواتب$/, "Salaries approved"], [/^صرف الرواتب$/, "Salaries paid"], [/^إعادة فتح شهر الرواتب$/, "Payroll month reopened"], [/^تعديل راتب$/, "A salary changed"],
   [/^سلفة مرحّلة من رواتب شهر (\S+) \(لم يغطها صافي الراتب\)$/, "Advance carried over from the salaries of $1 (the net pay didn't cover it)"],
+  [/^إعادة فتح رواتب شهر (\S+)$/, "The salaries of $1 were reopened"],
 ];
 
 function said(key: string, value: unknown, L: Say, cur: string): string {

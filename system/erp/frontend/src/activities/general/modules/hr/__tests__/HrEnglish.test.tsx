@@ -13,11 +13,13 @@ configure({ asyncUtilTimeout: 10_000 });
 const { send } = vi.hoisted(() => ({ send: vi.fn(async (..._sent: unknown[]) => ({})) }));
 const entry = (id: string, more: object) => ({ id, action_type: "update", entity_type: "employee", entity_id: null, reason: "", details: null, created_at: "2026-11-30T10:00:00+00:00",
   performed_by_name: "Ahmed", employee_name: "Mona", ...more });
+const advance = (id: string, more: object) => ({ id, employee_id: "e1", emp_name: "Mona", amount: "150.00", date: "2026-11-10", note: null, record_type: "خصم", status: "active",
+  carried_from_period_id: null, collected_month: null, settled_reason: null, cancel_reason: null, ...more });
 const PAGES: Record<string, unknown> = {
   "/hr/shifts": [{ id: "s1", name: "Morning", start_time: "09:00", end_time: "17:00", description: "", is_active: true, employees: 2 },
     { id: "s2", name: "Night", start_time: "22:00", end_time: "06:00", description: "", is_active: false, employees: 0 }],
-  "/hr/advances": { items: [{ id: "a1", employee_id: "e1", emp_name: "Mona", amount: "150.00", date: "2026-11-10", note: null, record_type: "خصم", status: "active",
-    carried_from_period_id: null, collected_month: null, settled_reason: null, cancel_reason: null }], total: 1 },
+  "/hr/advances": { items: [advance("a1", {}), advance("a2", { record_type: "سلفة", carried_from_period_id: "p1", note: "سلفة مرحّلة من رواتب شهر 2026-10 (لم يغطها صافي الراتب)",
+    status: "cancelled", cancel_reason: "إعادة فتح رواتب شهر 2026-10" })], total: 2 },
   "/hr/audit-log": { total: 3, items: [
     entry("l1", { reason: "تعديل الراتب", details: { monthly_salary: { from: "2600", to: "3000" }, is_active: { from: true, to: false } } }),
     entry("l2", { action_type: "submit", entity_type: "payroll_period", reason: "إرسال الرواتب للمراجعة", details: { month: "2026-11", from: "draft", to: "review", total: "30816.67" } }),
