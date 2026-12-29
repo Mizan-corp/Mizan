@@ -577,8 +577,8 @@ async def break_glass(
     await db.flush()
     await audit_log(
         db, "clinic_access_grant", "break_glass", current_user.id, current_user.full_name, None,
-        {"grant_id": grant.id, "patient_id": patient.id, "reason": reason, "expires_at": grant.expires_at.isoformat()},
-        f"وصول طارئ إلى الملف الطبي للمريض {patient.full_name} — السبب: {reason}",
+        {"grant_id": grant.id, "patient_id": patient.id, "expires_at": grant.expires_at.isoformat()},
+        f"وصول طارئ إلى الملف الطبي للمريض {patient.full_name}",
     )
     by, whose = isolated(current_user.full_name), isolated(patient.full_name)
     await access.notify_privacy_officers(
@@ -741,7 +741,7 @@ async def review_break_glass(
     grant.review_note = payload.note.strip() or None
     await audit_log(
         db, "clinic_access_grant", "review", current_user.id, current_user.full_name, None,
-        {"grant_id": grant.id, "note": grant.review_note}, "مراجعة وصول طارئ إلى ملف طبي",
+        {"grant_id": grant.id}, "مراجعة وصول طارئ إلى ملف طبي",
     )
     await db.commit()
     return _row(grant)
@@ -1178,8 +1178,8 @@ async def cancel_appointment(
         current_user.id,
         current_user.full_name,
         None,
-        {"appointment_ref": appt.appointment_ref, "reason": payload.reason},
-        f"إلغاء الموعد {appt.appointment_ref} بسبب: {payload.reason}",
+        {"appointment_ref": appt.appointment_ref},
+        f"إلغاء الموعد {appt.appointment_ref}",
         branch_id=appt.warehouse_id,
     )
     await db.commit()
@@ -1702,8 +1702,8 @@ async def admit_bed(
         current_user.id,
         current_user.full_name,
         None,
-        {"bed_code": bed.bed_code, "ward": bed.ward_name, "patient": bed.current_patient_name},
-        f"تنويم مريض في السرير {bed.bed_code} ({bed.ward_name}): {bed.current_patient_name}",
+        {"bed_code": bed.bed_code, "patient": bed.current_patient_name},
+        f"تنويم في السرير {bed.bed_code} للمريض {bed.current_patient_name}",
     )
     await db.commit()
     await db.refresh(bed)
