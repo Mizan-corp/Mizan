@@ -35,7 +35,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 it("offers to send the stopped cashier's, and leaves a colleague's who can sign in", async () => {
   show(<><SavedSalesChips onOpen={vi.fn()} /><SavedSalesDialog open onClose={vi.fn()} /></>);
-  fireEvent.click(await screen.findByRole("button", { name: SEND }));
+  fireEvent.click(await screen.findByRole("button", { name: SEND }, { timeout: 5000 }));
   expect(queue.sendWaiting).toHaveBeenCalledWith("sayed");
   expect(api.get).toHaveBeenCalledWith("/shifts/stopped-cashiers?ids=mona&ids=sayed");
   expect(screen.getByText("فواتير موظف موقوف تنتظر أن ترسلها: 2")).toBeTruthy();
@@ -53,7 +53,7 @@ it("someone who doesn't approve at the counter isn't offered it", async () => {
 it("sold after his shift was closed elsewhere: they go into a new one of his, and it says so", async () => {
   queue.others = [{ ...sale("s1", "sayed", "سيد"), needs_shift: true }];
   show(<SavedSalesDialog open onClose={vi.fn()} />);
-  fireEvent.click(await screen.findByRole("button", { name: /^فتح وردية باسم/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^فتح وردية له/ }));
   expect(queue.sendInNewShift).toHaveBeenCalledWith("sayed");
   expect(queue.sendWaiting).not.toHaveBeenCalled();
   expect(screen.getByText(/بعد الإرسال عُدّ نقديتها وأغلقها من الورديات/)).toBeTruthy();

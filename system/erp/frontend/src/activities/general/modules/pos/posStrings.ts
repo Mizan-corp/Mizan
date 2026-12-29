@@ -85,7 +85,7 @@ addErpStrings({
   "إرسال فواتير {name} ({n})": "Send {name}’s invoices ({n})",
   "ورديته أُغلقت قبل هذه الفواتير، فتُفتح باسمه وردية جديدة تُسجَّل فيها. بعد الإرسال عُدّ نقديتها وأغلقها من الورديات.":
     "Their shift was closed before these invoices, so a new shift is opened under their name to record them. After sending, count its cash and close it from Shifts.",
-  "فتح وردية باسم {name} وإرسال فواتيره ({n})": "Open a shift for {name} and send their invoices ({n})",
+  "فتح وردية له وإرسال فواتيره ({n})": "Open a shift and send them ({n})",
   "السبب: {why}": "Reason: {why}",
   "إعادة الإرسال": "Send again",
   "حذفها من الجهاز": "Delete from this device",

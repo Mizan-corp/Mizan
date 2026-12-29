@@ -54,6 +54,8 @@ export interface ShiftSummary {
   late_cash?: string;
   /** Its till was last heard from then, and may hold sales not sent yet. */
   till_away_since?: string | null;
+  /** The cashier can't sign in any more: a manager sends what their till holds, from it. */
+  cashier_stopped?: boolean;
   /** Below zero: what the cashier has to settle, as the pay of that month was already approved or paid. */
   pay_to_settle?: string;
   /** Closed while sales were on the way: the difference isn't on the cashier's pay, and is settled by hand. */
@@ -102,7 +104,7 @@ export function LateSales({ s, counted }: { s: ShiftSummary; counted: boolean })
       {!settle.isZero() && (
         <strong className="mt-1 block text-warning-ink">
           {held
-            ? tf("أُغلقت الوردية وفواتير لها لم تصل، فلم يُسجَّل الفرق على مرتب الكاشير: {difference} للتسوية.", { difference: words(settle) })
+            ? tf("أُغلقت الوردية وقد تكون لها فواتير لم تصل، فلم يُسجَّل الفرق على مرتب الكاشير: {difference} للتسوية.", { difference: words(settle) })
             : tf("راتب ذلك الشهر اعتُمد أو صُرف فلم يتغيّر، وعلى الكاشير {amount} للتسوية.", { amount: moneyEGP(settle.abs()) })}
         </strong>
       )}
@@ -243,7 +245,7 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
     <Modal open={!!shift} onClose={onClose} title={closer ? tf("إغلاق وردية {name}", { name: shift?.cashier_name ?? "—" }) : t("إغلاق الوردية")} wide>
       <form className={`flex flex-col gap-4 max-sm:[&_input:not([type=checkbox])]:h-11 max-sm:[&_select]:h-11 ${RED_WHEN_WRONG}`} onSubmit={(e) => { e.preventDefault(); if (!blocked && form.ready()) close.mutate(); }} ref={form.form} noValidate>
         <UnsentNotice warehouseId={shift?.warehouse_id} cashierId={shift?.cashier_id} />
-        <TillAway since={away} />
+        <TillAway since={away} stopped={summary?.cashier_stopped} />
         {summary ? <SummaryView s={summary} /> : <p className="text-xs text-muted-foreground">{t("جارٍ حساب ملخص الوردية…")}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
@@ -371,7 +373,7 @@ export function RevenueDeliveryModal({ shift, expected, onClose }: { shift: Shif
 
 // ── Handover ──────────────────────────────────────────────────────────────────────────────────
 
-export function HandoverModal({ shift, expected, awaySince, onClose }: { shift: Shift | null; expected: string | undefined; awaySince?: string | null; onClose: () => void }) {
+export function HandoverModal({ shift, expected, awaySince, stopped, onClose }: { shift: Shift | null; expected: string | undefined; awaySince?: string | null; stopped?: boolean; onClose: () => void }) {
   const qc = useQueryClient();
   const { t, tf } = useErpText();
   const { toast } = useToast();
@@ -405,7 +407,7 @@ export function HandoverModal({ shift, expected, awaySince, onClose }: { shift: 
     <Modal open={!!shift} onClose={onClose} title={t("تسليم العهدة لزميل")}>
       <form className={`flex flex-col gap-4 max-sm:[&_input:not([type=checkbox])]:h-11 max-sm:[&_select]:h-11 ${RED_WHEN_WRONG}`} onSubmit={(e) => { e.preventDefault(); if (!blocked && form.ready()) handover.mutate(); }} ref={form.form} noValidate>
         <UnsentNotice warehouseId={shift?.warehouse_id} cashierId={shift?.cashier_id} />
-        <TillAway since={away} />
+        <TillAway since={away} stopped={stopped} />
         <p className="text-xs text-muted-foreground">
           {t(waiting
             ? "تُغلق ورديتك بالمبلغ المسلَّم وتُفتح للزميل وردية بنفس المبلغ في هذا الفرع، ويُسجَّل مستند تسليم. ولا يُسجَّل الفرق على مرتب صاحب الوردية، فقد يكون من فواتير لم تصل بعد."

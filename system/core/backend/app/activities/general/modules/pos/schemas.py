@@ -115,6 +115,7 @@ class ShiftSummary(BaseModel):
     late_count: int = 0
     late_cash: Decimal = Decimal("0")
     till_away_since: datetime | None = None  # its till was last heard from then, and may hold sales not sent yet
+    cashier_stopped: bool = False  # an open shift's cashier can't sign in to send them
     pay_to_settle: Decimal = Decimal("0")  # below zero: the cashier owes it; from a month whose pay is closed, or `pay_held`
     pay_held: bool = False
     expected_balance: Decimal

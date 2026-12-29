@@ -441,6 +441,7 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
         "pay_to_settle": shift.pay_to_settle,
         "pay_held": shift.pay_held,
         "till_away_since": away_since(shift, stopped),
+        "cashier_stopped": stopped,
         "initial_amount": shift.initial_amount,
         "sales_total": sales,
         "returns_total": returns,

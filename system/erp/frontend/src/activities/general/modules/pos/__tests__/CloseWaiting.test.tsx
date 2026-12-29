@@ -57,11 +57,16 @@ it("from another device: says when the till was last connected, and offers no bo
   expect(await submit()).toBe(true);
 });
 
+it("of a stopped cashier: only a manager on that device can send them, and it says so", async () => {
+  show(<CloseShiftModal shift={shift} summary={{ ...summary(SINCE), cashier_stopped: true }} managerId="boss" onClose={vi.fn()} />);
+  expect((await screen.findByRole("alert")).textContent).toContain("ادخل بحسابك على الجهاز نفسه وأرسلها أولًا");
+});
+
 it("on the till itself: says how many sales wait and their cash", async () => {
   queue.others = [kept(), kept({ id: "r", status: "failed" })];
   syncedHere.mockResolvedValue(SINCE);
   await close(SINCE);
-  expect(screen.getByRole("alert").textContent).toMatch(/لم تُرسل بعد \(1\)، ونقديتها 20\.00/);
+  expect(screen.getByRole("alert").textContent).toMatch(/لم تُرسل بعد \(1\)، ونقديتها 20\.00 ج\.م/);
   expect(screen.queryByText(/آخر اتصال/)).toBeNull();
   expect(await submit()).toBe(true);
 });

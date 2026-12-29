@@ -20,12 +20,14 @@ export function useTillAway(since: string | null | undefined, shift: Pick<Shift,
   return since;
 }
 
-export function TillAway({ since }: { since: string | null }) {
+export function TillAway({ since, stopped }: { since: string | null; stopped?: boolean }) {
   const { tf } = useErpText();
   if (!since) return null;
   return (
     <p role="alert" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs leading-5 text-warning-ink">
-      {tf("آخر اتصال لنقطة بيع هذه الوردية: {when}، وقد تكون عليها فواتير لم تُرسل بعد. صِلها بالإنترنت أولًا إن أمكن، وإلا ظهرت نقديتها زيادة إلى أن تصل.", { when: dateTime(since) })}
+      {tf(stopped
+        ? "آخر اتصال لنقطة بيع هذه الوردية: {when}، وقد تكون عليها فواتير لم تُرسل بعد. ادخل بحسابك على الجهاز نفسه وأرسلها أولًا إن أمكن، وإلا ظهرت نقديتها زيادة إلى أن تصل."
+        : "آخر اتصال لنقطة بيع هذه الوردية: {when}، وقد تكون عليها فواتير لم تُرسل بعد. صِلها بالإنترنت أولًا إن أمكن، وإلا ظهرت نقديتها زيادة إلى أن تصل.", { when: dateTime(since) })}
     </p>
   );
 }

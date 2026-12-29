@@ -6,7 +6,7 @@ import { CloudOff, CloudUpload, TriangleAlert } from "lucide-react";
 import { Button, ConfirmDialog, Modal, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
-import { D, dateTime, formatTime, money, qty } from "@/lib/format";
+import { D, dateTime, formatTime, money, moneyEGP, qty } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
@@ -162,7 +162,7 @@ export function SavedSalesDialog({ open, onClose }: { open: boolean; onClose: ()
                 )}
                 {n > 0 && (
                   <Button className="tactile-btn w-full pointer-coarse:h-12" disabled={sending || !reachable} onClick={() => void (shiftless ? sendInNewShift : sendWaiting)(u.id)}>
-                    {sending ? <Spinner /> : tf(shiftless ? "فتح وردية باسم {name} وإرسال فواتيره ({n})" : "إرسال فواتير {name} ({n})", { name: `\u2068${u.full_name}\u2069`, n })}
+                    {sending ? <Spinner /> : tf(shiftless ? "فتح وردية له وإرسال فواتيره ({n})" : "إرسال فواتير {name} ({n})", { name: `\u2068${u.full_name}\u2069`, n })}
                   </Button>
                 )}
               </section>
@@ -204,7 +204,7 @@ export function UnsentNotice({ warehouseId, cashierId }: { warehouseId: string |
   const me = useAuth((s) => s.user?.id);
   const { sending } = useSaleQueue();
   if (!unsent.length && !later.length && !refused.length) return null;
-  const cash = (sales: QueuedSale[]) => money(sales.reduce((s, x) => s.plus(D(x.summary?.cash)), D(0)));
+  const cash = (sales: QueuedSale[]) => moneyEGP(sales.reduce((s, x) => s.plus(D(x.summary?.cash)), D(0)));
   return (
     <div role="alert" className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs leading-5 text-warning-ink">
       {unsent.length > 0 && (
