@@ -48,7 +48,7 @@ from app.platform.tenancy.context import bind_tenant, bound_tenant_id, current_t
 from .. import ratelimit
 from ..limits import TooMany, until_next
 from ..plain import NothingHere
-from ..site_off import refuse_if_off
+from ..site_closed import refuse_if_closed
 
 router = APIRouter(tags=["Public site pages"])
 
@@ -627,7 +627,7 @@ async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Reque
     tenants = {r.tid for r in rows}
     if len(tenants) != 1:
         raise _not_found()
-    refuse_if_off(rows[0])
+    refuse_if_closed(rows[0])
     tid = next(iter(tenants))
     themes = {r.page_path: r.activation_theme for r in rows}
     try:
@@ -780,8 +780,8 @@ async def _activation(db: AsyncSession, host: str, slug: str, page_path: str,
     (host, slug, page_path) triple. One row per publishable page, so an
     unrelated published page in the same site is never servable through this
     route. Runs under the request-local bypass because no tenant is bound yet;
-    the bypass is cleared before any tenant-scoped read. A site switched off in «الوحدات» stops here,
-    for every page, cart, order, booking and form (site_off.py)."""
+    the bypass is cleared before any tenant-scoped read. A closed site stops here, for every
+    page, cart, order, booking and form (site_closed.py)."""
     if by_tenant_slug is None:
         # A per-workspace host must also be this tenant's own host, so the row's
         # tenant slug has to match the host label; a literal host keeps the
@@ -798,7 +798,7 @@ async def _activation(db: AsyncSession, host: str, slug: str, page_path: str,
         ), {"h": host, "s": slug, "p": page_path})).first()
     finally:
         await db.execute(text("SELECT set_config('app.bypass', 'off', true)"))
-    refuse_if_off(row)
+    refuse_if_closed(row)
     return row
 
 
