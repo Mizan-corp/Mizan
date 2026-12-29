@@ -27,7 +27,8 @@ screen of an installed module the role may open that no group placed is appended
 group the screen declares ("group": {"id", "label"} on its manifest entry), else into one shared
 fallback group. A platform screen that belongs next to a module's names a place, not the module ("beside":
 "customers"), and the module's screen says it is that place ("place": "customers"): it follows it in the
-menu, or follows a screen of a module it serves when the role has no such place. The role's home and the index screen are exempt, because the shell already reaches both.
+menu, or follows a screen of a module it serves when the role has no such place. A screen that is a tab of
+another names it ("within": "inventory.inventory") and is appended only for a role without that one. The role's home and the index screen are exempt, because the shell already reaches both.
 So a workspace whose layout predates a module, and an activity whose menu was written before one,
 both still reach the screen.
 """
@@ -209,6 +210,8 @@ def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
     for sid in catalogue()[0]:
         s = visible(sid)
         if not s or s["path"] in placed:
+            continue
+        if s.get("within") and catalogue()[0][s["within"]]["path"] in placed:
             continue
         placed.add(s["path"])
         if s.get("beside"):

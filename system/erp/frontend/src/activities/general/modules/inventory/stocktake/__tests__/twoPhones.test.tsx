@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuth } from "@/stores/auth";
+import { useConnection } from "@app/lib/connection";
 import type { Line, Phone, Review } from "../api";
 
 configure({ asyncUtilTimeout: 5000 }); // a busy machine needs longer than 1 s
@@ -138,4 +139,41 @@ it("knows a phone from an iPad that says it is a Mac, and from a computer", () =
   expect(phoneKind("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0)).toBe("computer");
   expect(phoneKind("Mozilla/5.0 (Linux; Android 10; K) Chrome/143.0 Mobile Safari/537.36", 5)).toBe("android");
   expect(phoneKind("Mozilla/5.0 (Linux; Android 10; K) Chrome/143.0 Safari/537.36", 5)).toBe("android_tablet");
+});
+
+describe("a phone that was away", () => {
+  beforeEach(() => useQueue.setState({ entries: [], late: [], loaded: true, error: null }));
+
+  it("says what it sent after the count was closed, by name", async () => {
+    useAuth.setState({ user: { id: "mona", full_name: "منى" } as never });
+    show(<CountPage />);
+    net.get.mockImplementation(async (path: string) => (path.endsWith("/products") ? { shows_recorded: false, products: [product] } : { ...stocktake, status: "approved", phones: [] }));
+    net.post.mockImplementation(async (path: string) => (path.endsWith("/entries") ? { saved: ["e1", "e2"], refused: [], products: [], late: true } : undefined));
+    useQueue.setState({ entries: [held(), held({ id: "e2", qty: "2" })] });
+    expect(await screen.findByText(/الجرد ده اتقفل/)).toBeTruthy();
+    expect((await screen.findByText("ماوس")).closest("li")!.textContent).toBe("ماوس+9");
+  });
+
+  it("reads what the others counted meanwhile as soon as it is back", async () => {
+    useAuth.setState({ user: { id: "mona", full_name: "منى" } as never });
+    show(<CountPage />);
+    await screen.findByText("ماوس");
+    const reads = () => net.get.mock.calls.filter(([path]) => String(path).endsWith("/products")).length, before = reads();
+    act(() => useConnection.setState({ reachable: false }));
+    act(() => useConnection.setState({ reachable: true }));
+    await waitFor(() => expect(reads()).toBe(before + 1));
+  });
+});
+
+it("the record counts the products it changed, as the approval did: not the one that matched", async () => {
+  const off = (id: string, name: string) => line({ product_id: id, name, first: false, status: "difference", expected: "12", difference: "-2" });
+  const lines = [off("p1", "ماوس"), off("p2", "كيبورد"), line({ product_id: "p3", name: "شاحن", first: false, status: "same", expected: "10", difference: "0" })];
+  const totals = { first: { products: 0, value: "0" }, short: { products: 2, value: "-200" }, over: { products: 0, value: "0" }, same: 1, left_out: 0 };
+  show(<ReviewPage />, { r: review({ first_time: false, lines, totals }) });
+  net.post.mockImplementation(async () => review({ status: "approved", first_time: false, lines, totals, closed_by_name: "أحمد", closed_at: NOW }));
+  fireEvent.click((await screen.findAllByRole("button", { name: /اعتمد الجرد/ }))[0]);
+  const box = within(await screen.findByRole("dialog"));
+  expect(box.getByText("رصيد صنفين هيتعدّل.")).toBeTruthy();
+  fireEvent.click(box.getByRole("button", { name: /اعتمد/ }));
+  expect(await screen.findByText(/^رصيد صنفين اتظبط/)).toBeTruthy();
 });

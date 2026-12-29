@@ -85,7 +85,8 @@
       "label_en": "Stocktake",
       "label": "الجرد",
       "icon": "ListChecks",
-      "permission": "inventory:count|inventory:approve_count|reports:finance"
+      "permission": "inventory:count|inventory:approve_count|reports:finance",
+      "within": "inventory.inventory"
     },
     {
       "id": "inventory.purchases",

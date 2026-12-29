@@ -3,7 +3,7 @@
 // a clinic's actions show where the clinic is installed, a shop's where there is no clinic or where the
 // till is installed too.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
@@ -15,6 +15,7 @@ vi.mock("@/lib/sound", () => ({ sound: { click: vi.fn(), success: vi.fn(), error
 
 import { useAuth } from "@/stores/auth";
 import { useI18nStore } from "@/i18n";
+import { api } from "@/lib/api";
 import { useModulesStore } from "@app/stores/modules";
 import { CommandPalette } from "./shell-parts";
 
@@ -51,4 +52,15 @@ describe("the palette's quick actions", () => {
   ] as const)("%s", (_, sector, modules, shown) => {
     expect(open(sector, [...modules])).toEqual(shown);
   });
+});
+
+it.each([["ar", "الجرد"], ["en", "Stocktake"]] as const)("finds a screen that is only a tab, and in no menu (%s)", async (locale, name) => {
+  useI18nStore.setState({ locale });
+  vi.mocked(api.get).mockImplementation(async (path: string) => {
+    if (path !== "/settings/screens") throw new Error("nothing else to find");
+    return { home: "/", menu: [], dashboard: [], custom: false, shell: null, screens: [{ id: "inventory.stocktakes", path: "/inventory/stocktakes", label: "الجرد", label_en: "Stocktake", icon: "ListChecks", module: "inventory" }] };
+  });
+  open("retail", ["core", "inventory"]);
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: name } });
+  expect(await screen.findByText(name)).toBeTruthy();
 });
