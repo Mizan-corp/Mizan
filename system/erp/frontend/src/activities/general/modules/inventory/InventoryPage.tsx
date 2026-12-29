@@ -27,12 +27,14 @@ import { dateTime, moneyEGP, qty as fq, readAmount } from "@/lib/format";
 import { AmountInput } from "@app/components/AmountInput";
 import { amountProblem } from "@app/lib/amount";
 import { sound } from "@/lib/sound";
+import { useScrollRow } from "@/lib/useScrollRow";
 import { cn } from "@/lib/utils";
 import { ExcelActions } from "@app/components/ExcelActions";
 import { useTenantNav } from "@app/lib/tenant";
 import { useErpText } from "@app/lib/erpStrings";
 import { useLowStock } from "./api";
 import { InventoryHeader } from "./components/InventoryHeader";
+import { NoBranch } from "./components/NoBranch";
 import { ProductDetailModal } from "./components/ProductDetail";
 import { Shortage } from "./components/Shortage";
 import { LowStockList } from "./components/LowStockList";
@@ -80,11 +82,12 @@ const tabClass = (on: boolean) => cn("flex items-center gap-1.5 rounded-lg px-3.
 
 export default function InventoryPage() {
   const [tab, setTab] = useState<"valuation" | "low" | "uncounted" | "movements">("valuation");
+  const tabRow = useScrollRow<HTMLDivElement>(tab);
   // Opened from the figure at the top: on a phone the list is below all of them.
   const [jump, setJump] = useState(0);
   const { t, tf, en } = useErpText();
   const can = useAuth((s) => s.can);
-  const { warehouses, branchId, setBranchId } = useBranch();
+  const { warehouses, branchId, setBranchId, noBranch } = useBranch();
   const { tenantTo } = useTenantNav();
   // The balances list's search and state, here because the header's download sends them too.
   const [search, setSearch] = useState("");
@@ -116,10 +119,16 @@ export default function InventoryPage() {
   // Left out of the values above: the branch hasn't counted them, so nobody knows how many there are.
   const uncounted = valuationQuery.data?.uncounted ?? 0;
 
+  if (noBranch) return (
+    <div className="flex flex-col gap-6">
+      <InventoryHeader title={t("المخزون")} subtitle={t("أرصدة المخازن، التقييم بالتكلفة والبيع، وحدود إعادة الطلب")} />
+      <NoBranch />
+    </div>
+  );
   return (
     <div className="flex flex-col gap-6">
       <InventoryHeader
-        title={t("المخزون والتقييم")}
+        title={t("المخزون")}
         subtitle={<><span className="max-md:hidden">{t("أرصدة المخازن، التقييم بالتكلفة والبيع، وحدود إعادة الطلب")}</span><bdi className="md:hidden">{branch}</bdi></>}
         actions={
           <>
@@ -227,12 +236,13 @@ export default function InventoryPage() {
 
       {/* Central View Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3 max-md:block max-md:border-0 max-md:pb-0">
-        <div className="flex flex-wrap items-center gap-1.5 max-md:-mx-4 max-md:flex-nowrap max-md:overflow-x-auto max-md:px-4 max-md:[scrollbar-width:none]">
+        <div ref={tabRow} className="flex flex-wrap items-center gap-1.5 max-md:-mx-4 max-md:flex-nowrap max-md:overflow-x-auto max-md:px-4 max-md:[scrollbar-width:none]">
           <button
             onClick={() => {
               sound.click();
               setTab("valuation");
             }}
+            aria-pressed={tab === "valuation"}
             className={tabClass(tab === "valuation")}
           >
             {t("الأرصدة والتقييم التفصيلي")}
@@ -243,6 +253,7 @@ export default function InventoryPage() {
               sound.click();
               setTab("low");
             }}
+            aria-pressed={tab === "low"}
             className={tabClass(tab === "low")}
           >
             <span>{t("نواقص المخزون")}</span>
@@ -263,6 +274,7 @@ export default function InventoryPage() {
               setJump(0);
               setTab("uncounted");
             }}
+            aria-pressed={tab === "uncounted"}
             className={tabClass(tab === "uncounted")}
           >
             <span>{t("لسه ما اتجردش")}</span>
@@ -279,6 +291,7 @@ export default function InventoryPage() {
               sound.click();
               setTab("movements");
             }}
+            aria-pressed={tab === "movements"}
             className={tabClass(tab === "movements")}
           >
             {t("سجل حركات المخزون")}
@@ -620,7 +633,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
               </TableBody>
             </Table>
           </div>}>
-            <ListRows label={t("المخزون والتقييم")}>
+            <ListRows label={t("المخزون")}>
               {rows.map((r) => {
                 const name = named(r.name, r.name_en), picked = selectedIds.includes(r.id);
                 const tone = r.status === "out_of_stock" ? "text-destructive-ink" : r.status === "low_stock" ? "text-warning-ink" : "";

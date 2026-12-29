@@ -31,7 +31,7 @@ const rows = async () => {
     </QueryClientProvider>,
   );
   await screen.findByText("ناقص 2");
-  return within(await screen.findByRole("list", { name: "المخزون والتقييم" })).getAllByRole("listitem");
+  return within(await screen.findByRole("list", { name: "المخزون" })).getAllByRole("listitem");
 };
 
 describe("the stock page on a phone", () => {
@@ -58,7 +58,7 @@ describe("the stock page on a phone", () => {
     expect(screen.getByRole("dialog").textContent).toBe("a");
     fireEvent.click(screen.getByRole("button", { name: "المزيد" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "اختيار أصناف لحد الطلب" }));
-    const mouse = within(screen.getByRole("list", { name: "المخزون والتقييم" })).getByRole("button", { name: "ماوس" });
+    const mouse = within(screen.getByRole("list", { name: "المخزون" })).getByRole("button", { name: "ماوس" });
     fireEvent.click(mouse);
     expect(mouse.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "تطبيق حد إعادة الطلب للمحدد" }));

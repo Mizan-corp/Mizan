@@ -49,10 +49,14 @@ async def _shift(db: AsyncSession, shift_id: uuid.UUID, user: User, reach=must_c
 @router.post("/open", response_model=ShiftOut)
 @decides_after_end
 async def open_shift(data: ShiftOpen, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts"))):
+    from app.activities.general.modules.pos.offline import till_takes
     from app.platform.billing.services.plan_gating import check_tenant_active_and_writable
 
     # After the plan's end: only while sales saved before it are still taken, which need a shift to go into.
-    await check_tenant_active_and_writable(db, current_user.tenant_id, made_at=datetime.min.replace(tzinfo=UTC))
+    before = datetime.min.replace(tzinfo=UTC)
+    await check_tenant_active_and_writable(db, current_user.tenant_id, made_at=before)
+    # While the till is off: one a till opened before that, or one for the sales it saved. Each sale proves its own time.
+    await till_takes(db, before if data.for_saved_sales else data.opened_at)
     await verify_warehouse_access(db, current_user, data.warehouse_id)
     cashier, by = current_user, None
     if data.cashier_id and data.cashier_id != current_user.id:
@@ -236,10 +240,4 @@ async def delete_drawer_transaction(tx_id: uuid.UUID, db: AsyncSession = Depends
                                     current_user: User = Depends(require_perm("shifts", "supervise")), _=Depends(require_open_period)):
     """Cancel a drawer row entered by hand: those who approve at the counter (`supervise`, or a
     manager with `shifts`: can_approve), in a branch they reach. Refused in a closed month."""
-    if not shift_service.can_approve(current_user):
-        raise HTTPException(status_code=403, detail="إلغاء حركات الدرج للمشرف أو المدير فقط")
-    tx = await db.get(DrawerTransaction, tx_id)
-    if tx is None:
-        raise HTTPException(status_code=404, detail="العملية غير موجودة")
-    await must_change(db, current_user, (await db.get(Shift, tx.shift_id)).warehouse_id, missing="العملية غير موجودة", what="الحركة دي")
-    await shift_service.delete_drawer_transaction(db, tx_id, current_user.id)
+    await shift_service.cancel_movement(db, tx_id, current_user)

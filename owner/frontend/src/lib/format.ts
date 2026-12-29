@@ -1,4 +1,3 @@
-import { ApiError } from "@/lib/api";
 import { PLANS } from "@/lib/plans";
 
 // Arabic text with Latin digits, as on Egyptian invoices and receipts.
@@ -37,14 +36,8 @@ export function monthsText(n: number): string {
   return n === 1 ? "شهر" : n === 2 ? "شهران" : `${num(n)} ${n <= 10 ? "أشهر" : "شهرًا"}`;
 }
 
-export function errorText(e: unknown): string {
-  if (e instanceof ApiError) {
-    if (e.status === 0) return "تعذر الاتصال بالخادم. تحقق من الإنترنت وحاول مرة أخرى.";
-    if (e.status === 429) return "محاولات كثيرة. انتظر دقيقة ثم حاول مرة أخرى.";
-    return e.message || `حدث خطأ (${e.status})`;
-  }
-  return e instanceof Error ? e.message : "حدث خطأ غير متوقع";
-}
+/** What to say about an error. A failed request's message is already a sentence (lib/errorWords). */
+export const errorText = (e: unknown): string => (e instanceof Error ? e.message : "حدث خطأ غير متوقع");
 
 export type Tone = "ok" | "warn" | "bad" | "info" | "mute" | "wine";
 

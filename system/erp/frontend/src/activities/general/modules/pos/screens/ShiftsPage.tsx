@@ -24,6 +24,7 @@ import { useAccess } from "@app/lib/access";
 import { useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
 import { useSaleQueue } from "@app/lib/saleSync";
+import { useModulesStore } from "@app/stores/modules";
 import { TenantLink } from "@app/lib/tenant";
 import { NoBranch } from "../components/NoBranch";
 import { OpeningCashSource } from "../components/OpeningCashSource";
@@ -58,8 +59,11 @@ export default function ShiftsPage() {
   const { t, tf } = useErpText();
   const reachable = useConnection((s) => s.reachable);
   // The trial or the plan ended: an open shift is still closed. One opens only for sales this device has to send.
-  const ended = !!useAccess()?.ended;
-  const canOpen = useSaleQueue().mine.length > 0 || !ended;
+  // So it is while the shop has the till off (components/TillOff.tsx).
+  const tillOff = !useModulesStore((s) => s.hasModule("pos"));
+  const ended = !!useAccess()?.ended || tillOff;
+  const saved = useSaleQueue().mine.length > 0;
+  const canOpen = saved || !ended;
   const supervisor = !!user?.is_manager || can("supervise");
   const { branchId, noBranch, branchError, reloadBranches } = useBranch();
   const [tx, setTx] = useState({ type: "expense", amount: "", note: "", method: "cash", wallet_id: "", category_id: "" });
@@ -121,7 +125,9 @@ export default function ShiftsPage() {
     for (const key of ["shift", "shifts", "shift-txs", "shift-summary", "financial-categories"]) qc.invalidateQueries({ queryKey: [key] });
   };
   const openShift = useMutation({
-    mutationFn: () => api.post("/shifts/open", { warehouse_id: wid, initial_amount: readAs(openAmount) || "0" }),
+    mutationFn: () => api.post("/shifts/open", {
+      warehouse_id: wid, initial_amount: readAs(openAmount) || "0", ...(tillOff && saved && { for_saved_sales: true }),
+    }),
     onSuccess: () => { toast("success", t("فُتحت الوردية")); refresh(); },
   });
   const addTx = useMutation({

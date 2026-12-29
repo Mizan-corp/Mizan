@@ -6,7 +6,6 @@ import { addErpStrings } from "@app/lib/erpStrings";
 addErpStrings({
   // The module's tabs (InventoryHeader)
   "أقسام المخزون": "Inventory sections",
-  "الأرصدة والتقييم": "Stock and valuation",
   "الأصناف": "Products",
   "الجرد": "Stocktake",
   "التصنيفات": "Categories",
@@ -357,7 +356,7 @@ addErpStrings({
   "أصناف موقوفة مالهاش ملصق: {n}.": "Inactive products, which have no label: {n}.",
 
   // The stock page: its top, tabs, filters and choosing
-  "المخزون والتقييم": "Stock",
+  "المخزون": "Stock",
   "أرصدة المخازن، التقييم بالتكلفة والبيع، وحدود إعادة الطلب": "Stock in each branch, its value at cost and at selling price, and reorder points",
   "تحديد الفرع أو المخزن": "Choose a branch or store",
   "طباعة كشف الجرد": "Print the stock sheet",
