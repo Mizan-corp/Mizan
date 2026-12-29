@@ -12,9 +12,10 @@ export const EXPENSE_STATUS: Record<ExpenseStatus, { label: string; tone: "succe
 };
 
 /** What the list says of an expense. A month's salaries are approved first and paid later, from a safe or a wallet: until
- *  then no money left, and none came back when they were reopened. */
-export function expenseStatus(e: { status: ExpenseStatus; payment_method?: string | null; safe_id?: string | null; wallet_id?: string | null }) {
+ *  then no money left, and none came back when they were reopened. Salaries of 0 (all of it taken in advance) have none to pay. */
+export function expenseStatus(e: { status: ExpenseStatus; amount?: string | number; payment_method?: string | null; safe_id?: string | null; wallet_id?: string | null }) {
   const unpaid = e.payment_method === "payroll" && !e.safe_id && !e.wallet_id;
+  if (unpaid && e.status === "approved" && Number(e.amount) === 0) return { label: "معتمد", tone: "success" as const };
   if (unpaid && e.status === "approved") return { label: "معتمد، لسه ما اتصرفش", tone: "warning" as const };
   if (unpaid && e.status === "cancelled") return { label: "ملغى", tone: "muted" as const };
   return EXPENSE_STATUS[e.status] ?? { label: e.status, tone: "muted" as const };
