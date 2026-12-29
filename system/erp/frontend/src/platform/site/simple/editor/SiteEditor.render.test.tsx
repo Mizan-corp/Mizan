@@ -185,7 +185,7 @@ describe('the section editor', () => {
     expect(added).toMatchObject({ type: 'faq', type_version: 1, variant: 'photo', variant_phone: null, show_on: ['phone', 'computer'], languages: ['ar', 'en'], settings: { surface: 'ink' } });
     expect((added.content.items as { id: string }[])[0]!.id).not.toBe('i_ready1');
     expect(document.querySelector('dialog')).toBeNull();
-    expect(screen.getByRole('button', { name: /أسئلة بتتكرر/ }).getAttribute('aria-current')).toBe('true');
+    expect(screen.getByRole('button', { name: /الأسئلة أسئلة بتتكرر/ }).getAttribute('aria-current')).toBe('true');
   });
 
   it('leads a link to a page, a section, a number of its own or a trusted address, and refuses the rest', async () => {
@@ -223,7 +223,7 @@ describe('the section editor', () => {
     act(() => { window.dispatchEvent(new MessageEvent('message', { data: { mz: 'preview', at: 'pick', section: 's_first' }, origin: 'https://shop-c.example', source: phone.contentWindow })); });
     await screen.findByRole('heading', { name: 'الأسئلة' });
     expect((screen.getByRole('combobox', { name: 'الصفحة' }) as HTMLSelectElement).value).toBe('home');
-    expect(screen.getByRole('button', { name: /أسئلة الناس/ }).getAttribute('aria-current')).toBe('true');
+    expect(screen.getByRole('button', { name: /الأسئلة أسئلة الناس/ }).getAttribute('aria-current')).toBe('true');
     fireEvent.change(screen.getByRole('combobox', { name: 'الصفحة' }), { target: { value: 'part:footer' } });
     await waitFor(() => expect(client.create).toHaveBeenCalledWith({ kind: 'group', template: 'footer', titles: { ar: 'آخر الموقع', en: 'footer' }, tree: { schema: 2, kind: 'group', template: 'footer', sections: [] } }));
   });
@@ -234,6 +234,7 @@ describe('the section editor', () => {
     const form = await screen.findByRole('complementary', { name: 'القسم اللي اخترته' });
     await within(form).findByRole('heading', { name: 'شكل الموقع' });
     const kept = () => saves.at(-1) as unknown as typeof SHEET;
+    await waitFor(() => expect(form.querySelectorAll('iframe')).toHaveLength(2));
     expect(form.querySelectorAll('iframe')[1]!.getAttribute('src')).toBe('https://shop-c.example/_preview/pass/home/section?lang=ar&theme=tech&v=0');
     fireEvent.click(within(form).getByRole('button', { name: /تقني داكن/ }));
     fireEvent.change(within(form).getByLabelText('اللون الأساسي'), { target: { value: '#112233' } });
