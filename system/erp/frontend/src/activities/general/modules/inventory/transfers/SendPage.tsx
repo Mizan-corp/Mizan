@@ -35,7 +35,7 @@ export default function SendPage() {
   const ask = asks.data?.find((a) => a.id === request) ?? null;
   const asked = useQuery({
     queryKey: ["products", "asked", request ?? one], enabled: !!ask || !!one,
-    queryFn: () => api.get<{ items: Product[] }>("/products", { ids: ask ? (ask.metadata.items ?? []).map((i) => i.product_id).slice(0, 100) : [one!], page_size: 100 }).then((r) => r.items),
+    queryFn: () => api.get<{ items: Product[] }>(`/products?${(ask ? (ask.metadata.items ?? []).map((i) => i.product_id).slice(0, 100) : [one!]).map((id) => `ids=${encodeURIComponent(id)}`).join("&")}`, { page_size: 100 }).then((r) => r.items),
   });
   const failed = [branches, ...(request ? [asks] : []), ...(ask || one ? [asked] : []), ...(back ? [returned] : [])].find((q) => q.isError);
   if (failed) return <Failed title={t("التحويل ما فتحش")} message={(failed.error as Error).message} onRetry={() => { void branches.refetch(); void asks.refetch(); if (back) void returned.refetch(); }} />;
