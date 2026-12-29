@@ -1,6 +1,7 @@
 // Inventory: logic the screens share, kept free of React so it is tested on its own.
 import Decimal from "decimal.js";
 import { D, readAmount } from "@/lib/format";
+import { countForm } from "@app/lib/countForm";
 import type { Category, CollectionItem, Subcategory, LowStockRow } from "./api";
 
 export { readAmount };
@@ -124,3 +125,15 @@ export function unitCost(p: { avg_cost?: string | null; cost_price?: string | nu
 export const NO_QUANTITY: Record<"uncounted" | "never_count" | "service", string> = {
   uncounted: "لسه ما اتجردش", never_count: "ما بيتعدّش", service: "خدمة",
 };
+
+/** Sentences that count products: Arabic has a form for one, two, three to ten, and more. */
+const COUNTED = {
+  selected: { ar: ["تم تحديد صنف واحد", "تم تحديد صنفين", "تم تحديد {n} أصناف", "تم تحديد {n} صنف"], en: ["1 selected", "{n} selected"] },
+  active: { ar: ["صنف واحد نشط", "صنفين نشطين", "{n} أصناف نشطة", "{n} صنف نشط"], en: ["1 active product", "{n} active products"] },
+  counted: { ar: ["صنف واحد اتجرد", "صنفين اتجردوا", "{n} أصناف اتجردت", "{n} صنف اتجرد"], en: ["1 product counted", "{n} products counted"] },
+  reorder: { ar: ["اتغيّر حد الطلب لصنف واحد", "اتغيّر حد الطلب لصنفين", "اتغيّر حد الطلب لـ{n} أصناف", "اتغيّر حد الطلب لـ{n} صنف"], en: ["Reorder point set for 1 product", "Reorder point set for {n} products"] },
+};
+export function productsText(n: number, what: keyof typeof COUNTED, en: boolean): string {
+  const { ar, en: english } = COUNTED[what];
+  return (en ? english[n === 1 ? 0 : 1] : ar[countForm(n)]).replace("{n}", String(n));
+}

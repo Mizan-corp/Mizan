@@ -19,7 +19,7 @@ const TABS = [
 ];
 
 /** `tabs="desk"`: a screen used standing up with a phone starts with its own work, not the tabs. */
-export function InventoryHeader({ title, subtitle, actions, tabs }: { title: string; subtitle: string; actions?: ReactNode; tabs?: "desk" }) {
+export function InventoryHeader({ title, subtitle, actions, tabs }: { title: string; subtitle: ReactNode; actions?: ReactNode; tabs?: "desk" }) {
   const can = useAuth((s) => s.can);
   const { t } = useErpText();
   const { tenantTo } = useTenantNav();

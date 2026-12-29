@@ -8,6 +8,7 @@ import { Card } from "@/components/kit/card";
 import { Skeleton } from "@/components/kit/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
 import { Empty, ErrorBox, Input, Select } from "@/components/ui";
+import { useErpText } from "@app/lib/erpStrings";
 import { useWorkspaceProfile } from "@app/lib/workspace";
 
 const RECORDS: Record<string, string> = { product: "المنتجات", customer: "العملاء", supplier: "الموردون", sale: "المبيعات" };
@@ -27,6 +28,7 @@ export function CustomFieldReport({ from, to, onFrom, onTo, Field }: {
   from: string; to: string; onFrom: (v: string) => void; onTo: (v: string) => void;
   Field: (p: { label: string; children: React.ReactNode }) => React.ReactNode;
 }) {
+  const { t, tf, lang } = useErpText();
   const profile = useWorkspaceProfile();
   const [record, setRecord] = useState("product");
   const [key, setKey] = useState("");
@@ -45,21 +47,21 @@ export function CustomFieldReport({ from, to, onFrom, onTo, Field }: {
   return (
     <div className="flex flex-col gap-6">
       <Card className="flex flex-wrap items-end gap-3 p-4">
-        <Field label="السجل">
+        <Field label={t("السجل")}>
           <Select className="w-auto min-w-36" value={record} onChange={(e) => { setRecord(e.target.value); setKey(""); }}>
-            {Object.entries(RECORDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            {Object.entries(RECORDS).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}
           </Select>
         </Field>
-        <Field label="الحقل">
+        <Field label={t("الحقل")}>
           <Select className="w-auto min-w-44" value={current} onChange={(e) => setKey(e.target.value)} disabled={!fields.length}>
-            {fields.length ? fields.map((f) => <option key={f.key} value={f.key}>{f.label || f.key}</option>)
-              : <option value="">لا توجد حقول مخصصة</option>}
+            {fields.length ? fields.map((f) => <option key={f.key} value={f.key} lang={lang(f.label)}>{f.label || f.key}</option>)
+              : <option value="">{t("لا توجد حقول مخصصة")}</option>}
           </Select>
         </Field>
         {isSale && (
           <>
-            <Field label="من"><Input type="date" className="num w-40" value={from} onChange={(e) => onFrom(e.target.value)} /></Field>
-            <Field label="إلى"><Input type="date" className="num w-40" value={to} onChange={(e) => onTo(e.target.value)} /></Field>
+            <Field label={t("من")}><Input type="date" className="num w-40" value={from} onChange={(e) => onFrom(e.target.value)} /></Field>
+            <Field label={t("إلى")}><Input type="date" className="num w-40" value={to} onChange={(e) => onTo(e.target.value)} /></Field>
           </>
         )}
       </Card>
@@ -69,26 +71,26 @@ export function CustomFieldReport({ from, to, onFrom, onTo, Field }: {
       ) : profile.isError ? (
         <ErrorBox message={(profile.error as Error).message} onRetry={() => profile.refetch()} />
       ) : !current ? (
-        <Empty text={`لا توجد حقول مخصصة على ${RECORDS[record]}`} hint="أضف حقولًا من الإعدادات › الحقول لتظهر هنا." />
+        <Empty text={tf("لا توجد حقول مخصصة على {records}", { records: t(RECORDS[record]) })} hint={t("أضف حقولًا من الإعدادات › الحقول لتظهر هنا.")} />
       ) : report.isError ? (
         <ErrorBox message={(report.error as Error).message} onRetry={() => report.refetch()} />
       ) : !report.data?.rows.length ? (
-        <Empty text="لا توجد بيانات" />
+        <Empty text={t("لا توجد بيانات")} />
       ) : (
         <TableShell>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>{report.data.field.label || report.data.field.key}</TableHead>
-                <TableHead className="text-end">العدد</TableHead>
-                <TableHead className="text-end">النسبة</TableHead>
-                {isSale && <TableHead className="text-end">صافي المبيعات</TableHead>}
+                <TableHead lang={lang(report.data.field.label)}>{report.data.field.label || report.data.field.key}</TableHead>
+                <TableHead className="text-end">{t("العدد")}</TableHead>
+                <TableHead className="text-end">{t("النسبة")}</TableHead>
+                {isSale && <TableHead className="text-end">{t("صافي المبيعات")}</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {report.data.rows.map((r) => (
                 <TableRow key={r.value ?? "—"}>
-                  <TableCell className={r.value === null ? "text-muted-foreground" : "font-medium"}>{show(r.value, report.data!.field.type)}</TableCell>
+                  <TableCell className={r.value === null ? "text-muted-foreground" : "font-medium"} lang={lang(t(show(r.value, report.data!.field.type)))}>{t(show(r.value, report.data!.field.type))}</TableCell>
                   <TableCell className="num text-end"><Num value={r.count} /></TableCell>
                   <TableCell className="num text-end text-muted-foreground">{totalCount ? ((r.count / totalCount) * 100).toFixed(1) : "0"}%</TableCell>
                   {isSale && <TableCell className="num text-end font-semibold"><Money value={Number(r.total ?? 0)} /></TableCell>}

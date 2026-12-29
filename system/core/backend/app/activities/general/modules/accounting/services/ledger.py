@@ -67,7 +67,8 @@ async def get_entry(db: AsyncSession, tenant_id: uuid.UUID, entry_id: uuid.UUID)
     if entry is None:
         raise NotFoundError("القيد غير موجود")
     lines = (await db.execute(text("""
-        SELECT l.id, l.account_id, a.code AS account_code, a.name AS account_name, l.debit, l.credit,
+        SELECT l.id, l.account_id, a.code AS account_code, a.name AS account_name, a.name_en AS account_name_en,
+               l.debit, l.credit,
                l.party_type, l.party_id, l.warehouse_id, COALESCE(pc.name, ps.name, pe.name) AS party_name
         FROM acc_lines l JOIN acc_accounts a ON a.id = l.account_id
         LEFT JOIN customers pc ON l.party_type = 'customer' AND pc.id = l.party_id
