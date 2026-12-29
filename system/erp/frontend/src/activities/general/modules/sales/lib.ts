@@ -75,7 +75,7 @@ export interface SaleActions {
 }
 
 /** What the user may do with a document: shown only when the server would allow it. */
-export function saleActions(s: Pick<SaleRow, "status" | "returns_total" | "net_total" | "order_id">, can: Can): SaleActions {
+export function saleActions(s: Pick<SaleRow, "status" | "returns_total" | "net_total" | "order_id" | "is_demo">, can: Can): SaleActions {
   const open = s.status === "draft" ? can(PERM.draft) : s.status === "quotation" ? can(PERM.quotation) : false;
   const confirmed = s.status === "confirmed";
   return {
@@ -85,7 +85,8 @@ export function saleActions(s: Pick<SaleRow, "status" | "returns_total" | "net_t
     // A website order's invoice is cancelled by taking the order back, on the website's orders.
     cancel: confirmed && !s.order_id && D(s.returns_total ?? 0).isZero() && can(PERM.cancel),
     returnSale: confirmed && !fullyReturned(s) && can(PERM.return),
-    message: (confirmed || s.status === "quotation") && can(PERM.message),
+    // Nobody is written to from sample data: its number may be somebody's.
+    message: !s.is_demo && (confirmed || s.status === "quotation") && can(PERM.message),
   };
 }
 

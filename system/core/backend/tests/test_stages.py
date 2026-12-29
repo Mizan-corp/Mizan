@@ -186,6 +186,20 @@ class Customers(unittest.TestCase):
         self.assertIn("We will call you", fresh)
         self.assertNotIn("mz-order-stage", confirmation_html(conf, {}, "en"))
 
+    def test_customers_read_a_stage_in_words_meant_for_them(self):
+        """A repair shop reads «مستني موافقة العميل»; its customer reads «بانتظار موافقتك على التكلفة»."""
+        st = [{**s, "hidden": False} for s in S.declared("repair_ticket", "electronics")]
+        theirs = {"name": "بانتظار موافقتك على التكلفة", "name_en": "Waiting for your approval of the cost"}
+        self.assertEqual((S.by_id(st, "quote_sent")["name"], S.by_id(st, "quote_sent")["name_en"]),
+                         ("مستني موافقة العميل", "Waiting for the customer's approval"))
+        shown, rail = S.for_customer(st, "quote_sent"), S.rail(st, "quote_sent")
+        self.assertEqual({k: shown[k] for k in theirs}, theirs)
+        self.assertEqual(rail["label"], theirs)
+        self.assertEqual([s["name"] for s in rail["steps"] if s["current"]], [theirs["name"]])
+        # A stage with one name reads the same to both.
+        self.assertEqual(S.for_customer(st, "received")["name"], S.by_id(st, "received")["name"])
+        self.assertTrue(stage_set_problems([{"id": "a", "name": "أ", "customer_name": ""}]))
+
     def test_a_renamed_stage_shows_on_the_account_orders_block(self):
         from app.platform.site.render import render_page
 

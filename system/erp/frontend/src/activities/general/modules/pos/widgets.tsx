@@ -28,7 +28,7 @@ export function ShiftStatus() {
       icon={Clock}
       footer={
         <div className="flex w-full items-center justify-between gap-2">
-          <span className="truncate font-mono">{shift.data ? formatDateTime(shift.data.started_at) : shift.isError ? t("تعذر معرفة حالتها الآن") : t("لا توجد وردية مفتوحة")}</span>
+          <span className="truncate">{shift.data ? formatDateTime(shift.data.started_at) : shift.isError ? t("تعذر معرفة حالتها الآن") : t("لا توجد وردية مفتوحة")}</span>
           <Link to={tenantTo("/shifts")} className="shrink-0 font-bold text-primary hover:underline max-sm:-my-3 max-sm:py-3.5">
             {shift.data || shift.isError ? t("إدارة الوردية ←") : t("فتح وردية ←")}
           </Link>
@@ -99,7 +99,7 @@ export function RecentSales() {
                   <TableCell>
                     <span className="flex flex-col items-start">
                       <span className="num font-mono font-bold text-foreground">{inv.invoice_number}</span>
-                      <span className="num font-mono text-[11px] text-muted-foreground">{formatDateTime(inv.created_at)}</span>
+                      <span className="num text-[11px] text-muted-foreground">{formatDateTime(inv.created_at)}</span>
                     </span>
                   </TableCell>
                   {/* The name takes what the other two leave, on two lines at most: the table never outgrows its box. */}

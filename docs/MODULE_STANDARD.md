@@ -71,7 +71,7 @@ The general modules (the core ERP, always available) keep their historical URLs 
 
 | File | What goes in it |
 |---|---|
-| `index.ts` | The module's `ModuleDefinition` (`src/framework/types.ts`): id, activity, kind, status, screens, and `widgets` (widget id → lazy component, for every widget the manifest declares). Collected by `src/framework/registry.ts` (active modules only). Menus are not here: they come from the manifest's `screens` through `/settings/screens`. |
+| `index.ts` | The module's `ModuleDefinition` (`src/framework/types.ts`): id, activity, kind, status, screens, and `widgets` (widget id → lazy component, for every widget the manifest declares), and optionally `waiting` (screen id → lazy component: one plain line of what waits there, on the home's card of a role that starts at that screen), `start` (screen id → what is started from it all day: a button at the top of the home, for whoever has the screen and its `perm`) and `phoneRows` (widget ids that are rows of one card on a phone when the layout has them side by side). Collected by `src/framework/registry.ts` (active modules only). Menus are not here: they come from the manifest's `screens` through `/settings/screens`. |
 | `samples.ts` (optional) | What the module's samples are called when they are counted, and its line in the removal dialog (`ModuleSamples` in `src/framework/types.ts`), given to `index.ts` as `samples`. |
 | `api.ts` | The module's API calls (paths under `/<module_id>`). |
 | `screens/README.md` | Full pages, one file each, `<Name>Page.tsx`. |

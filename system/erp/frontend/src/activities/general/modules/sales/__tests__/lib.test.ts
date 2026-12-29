@@ -23,6 +23,7 @@ describe("saleActions", () => {
   });
 
   it("lets drafts be changed by sales or POS users and quotations by quotation makers", () => {
+    expect(saleActions(doc("confirmed", { is_demo: true }), holder("sales")).message, "nobody is written to from a sample").toBe(false);
     expect(saleActions(doc("draft"), holder("pos"))).toMatchObject({ confirm: true, edit: true, remove: true });
     expect(saleActions(doc("draft"), holder("quotations"))).toMatchObject({ confirm: false, edit: false, remove: false });
     expect(saleActions(doc("quotation"), holder("quotations"))).toMatchObject({ confirm: true, edit: true, remove: true, message: false });
