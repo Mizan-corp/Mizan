@@ -13,13 +13,14 @@ import { useErpText } from "@app/lib/erpStrings";
 import { NO_QUANTITY, imageSrc, movementLabel, unitCost } from "../lib";
 import "../inventoryStrings";
 import { LabelsDialog } from "./LabelsDialog";
+import { NOT_A_PICTURE, opensAsPicture } from "@app/lib/pictures";
 import { PRODUCT_IMAGE_TYPES, uploadProductImage } from "./ProductPicture";
 import { Shortage } from "./Shortage";
 
 type Tab = "stock" | "barcodes" | "image" | "movements" | "prices";
 
 export function ProductDetailModal({ productId, onClose, onEdit, site }: {
-  productId: string | null; onClose: () => void; onEdit: (p: Product) => void;
+  productId: string | null; onClose: () => void; /** Without it the card is only read. */ onEdit?: (p: Product) => void;
   /** Its «يظهر في الموقع» switch, which a phone's list has no room for. */
   site?: ReactNode;
 }) {
@@ -74,7 +75,7 @@ export function ProductDetailModal({ productId, onClose, onEdit, site }: {
               {p.is_active && (
                 <Button variant="outline" size="sm" onClick={() => setLabels(true)}><Barcode className="size-4" /> {t("ملصقات الباركود")}</Button>
               )}
-              <Button variant="outline" size="sm" onClick={() => onEdit(p)}><Pencil className="size-4" /> {t("تعديل")}</Button>
+              {onEdit && <Button variant="outline" size="sm" onClick={() => onEdit(p)}><Pencil className="size-4" /> {t("تعديل")}</Button>}
               <Button variant={p.is_active ? "ghost" : "outline"} size="sm" disabled={setActive.isPending}
                       onClick={() => (p.is_active ? setConfirmStop(true) : setActive.mutate(true))}>
                 <Power className="size-4" /> {p.is_active ? t("إيقاف") : t("إعادة التفعيل")}
@@ -184,7 +185,10 @@ function Picture({ product }: { product: Product }) {
   const input = useRef<HTMLInputElement>(null);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["product", product.id] }); qc.invalidateQueries({ queryKey: ["products"] }); };
   const upload = useMutation({
-    mutationFn: (file: File) => uploadProductImage(product.id, file),
+    mutationFn: async (file: File) => {
+      if (!(await opensAsPicture(file))) throw new Error(t(NOT_A_PICTURE));
+      return uploadProductImage(product.id, file);
+    },
     onSuccess: () => { toast("success", t("حُفظت الصورة")); refresh(); },
   });
   const remove = useMutation({

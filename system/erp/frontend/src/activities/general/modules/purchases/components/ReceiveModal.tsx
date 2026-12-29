@@ -11,8 +11,11 @@ import { ResponsiveList } from "@/components/app/list";
 import { Button, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
 import { PaySourceSelect, sourceFields, useOnlySource, useSourceBalance } from "@app/components/PaySourceSelect";
 import { useErpText } from "@app/lib/erpStrings";
+import { QtyUnit } from "@app/components/QtyUnit";
+import { TwoReadings } from "@app/components/TwoReadings";
+import { readsTwoWays } from "@app/lib/quantity";
 import { useVat } from "@app/lib/vat";
-import { parseNumber } from "@activities/general/modules/inventory/lib";
+import { readAmount } from "@activities/general/modules/inventory/lib";
 import type { PurchaseDetail } from "../api";
 import { type ReceiveRow, receiveIssues, receivePayload, receiveRows, receiveTotal } from "../lib";
 import "../receiveStrings";
@@ -41,15 +44,17 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
     setInclusive(order.prices_include_vat);
   }, [order]);
 
-  const paying = canPay && (parseNumber(paid, 2)?.gt(0) ?? false);
+  const paying = canPay && (readAmount(paid, 2)?.gt(0) ?? false);
   const issues = receiveIssues(rows, tf);
-  if (paid.trim() && parseNumber(paid, 2) === null) issues.push(t("المبلغ المدفوع غير صحيح"));
+  if (paid.trim() && readAmount(paid, 2) === null) issues.push(t("المبلغ المدفوع غير صحيح"));
   if (paying && !source) issues.push(t("اختار الفلوس خارجة من أنهي خزنة أو محفظة"));
   // The server never pays a supplier more than the safe or wallet holds.
-  const short = paying && held != null && parseNumber(paid, 2)!.gt(D(held));
+  const short = paying && held != null && readAmount(paid, 2)!.gt(D(held));
   const set = (i: number, patch: Partial<ReceiveRow>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const qty = (r: ReceiveRow, i: number, width: string) => (
-    <Input className={`num ${width}`} inputMode="decimal" aria-label={tf("الكمية المستلمة من {name}", { name: r.product_name })} value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} />);
+    <Input className={`num ${width}`} inputMode="decimal" aria-label={tf("الكمية المستلمة من {name}", { name: r.product_name })} value={r.qty} onChange={(e) => set(i, { qty: e.target.value })}
+           aria-invalid={readsTwoWays(r.qty, r.unit) || undefined} />);
+  const readings = (r: ReceiveRow, i: number, look: string) => readsTwoWays(r.qty, r.unit) && <TwoReadings typed={r.qty} unit={r.unit} className={look} onPick={(q) => set(i, { qty: q })} />;
   const cost = (r: ReceiveRow, i: number, width: string) => (
     <Input className={`num ${width}`} inputMode="decimal" aria-label={tf("تكلفة {name}", { name: r.product_name })} value={r.unit_cost} onChange={(e) => set(i, { unit_cost: e.target.value })} />);
   const batch = (r: ReceiveRow, i: number, width: string) => (
@@ -60,7 +65,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
   const receive = useMutation({
     mutationFn: () => api.post<{ receipt_number: string; status: string }>(`/purchases/${order!.id}/receive`, {
       items: receivePayload(rows),
-      amount_paid: paying ? parseNumber(paid, 2)!.toString() : "0",
+      amount_paid: paying ? readAmount(paid, 2)!.toString() : "0",
       ...(paying ? sourceFields(source) : {}),
       notes: notes.trim() || null,
       ...(vat.data?.vat_registered ? { prices_include_vat: inclusive ?? vat.data.prices_include_vat } : {}),
@@ -96,8 +101,8 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
                 {rows.map((r, i) => (
                   <tr key={r.item_id} className="border-b border-line/60 last:border-0">
                     <td className="p-2 font-semibold" lang={lang(r.product_name)}>{r.product_name}</td>
-                    <td className="num p-2 text-xs text-muted">{r.remaining} <span lang={lang(r.unit)}>{r.unit}</span></td>
-                    <td className="p-2">{qty(r, i, "w-24")}</td>
+                    <td className="num p-2 text-xs text-muted" lang={lang(r.unit)}><QtyUnit qty={r.remaining} unit={r.unit} /></td>
+                    <td className="p-2">{qty(r, i, "w-24")}{readings(r, i, "mt-1.5 w-24 flex-col items-stretch")}</td>
                     <td className="p-2">{cost(r, i, "w-28")}</td>
                     <td className="p-2">{batch(r, i, "w-28")}</td>
                     <td className="p-2">{expiry(r, i, "w-40")}</td>
@@ -112,12 +117,13 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
               <li key={r.item_id} className="flex flex-col gap-3 border-b border-line/60 p-3 last:border-0">
                 <div>
                   <p className="font-semibold"><bdi lang={lang(r.product_name)}>{r.product_name}</bdi></p>
-                  <p className="text-[13px] text-muted">{t("المتبقي")} <bdi className="num">{r.remaining}</bdi> <span lang={lang(r.unit)}>{r.unit}</span></p>
+                  <p className="text-[13px] text-muted">{t("المتبقي")} <span lang={lang(r.unit)}><QtyUnit qty={r.remaining} unit={r.unit} /></span></p>
                 </div>
                 <div className="grid grid-cols-2 gap-3 text-[13px] text-muted">
                   <label className="flex flex-col gap-1">{t("المستلم الآن")}{qty(r, i, "h-11 w-full text-foreground")}</label>
                   <label className="flex flex-col gap-1">{t("تكلفة الوحدة")}{cost(r, i, "h-11 w-full text-foreground")}</label>
                 </div>
+                {readings(r, i, "")}
                 <details className="text-[13px] text-muted">
                   <summary className="flex min-h-11 cursor-pointer items-center font-medium underline underline-offset-4">{t("التشغيلة والصلاحية")}</summary>
                   <div className="grid grid-cols-2 gap-3 pt-1">

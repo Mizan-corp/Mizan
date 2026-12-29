@@ -1,9 +1,12 @@
 // Inventory: logic the screens share, kept free of React so it is tested on its own.
 import Decimal from "decimal.js";
-import { D, parseNumber } from "@/lib/format";
+import { D, readAmount } from "@/lib/format";
+import { countForm } from "@app/lib/countForm";
+import { readQuantity, readsTwoWays } from "@app/lib/quantity";
 import type { Category, CollectionItem, Subcategory, LowStockRow } from "./api";
 
-export { parseNumber };
+export { readAmount };
+export { parseNumber } from "@/lib/format";
 
 /** How each stock movement reads, and whether it brings stock in. */
 export const MOVEMENT_LABEL: Record<string, { label: string; inbound: boolean }> = {
@@ -42,13 +45,14 @@ export const HAND_MOVEMENTS = [
 export type HandMovement = (typeof HAND_MOVEMENTS)[number]["type"];
 
 /** What a hand movement still lacks before it can be sent (Arabic, empty when ready). */
-export function handMovementIssues(m: { type: HandMovement; product_id: string; warehouse_id: string; qty: string; unit_cost: string; note: string }): string[] {
+export function handMovementIssues(m: { type: HandMovement; product_id: string; warehouse_id: string; qty: string; unit?: string; unit_cost: string; note: string }): string[] {
   const out: string[] = [];
   if (!m.product_id) out.push("اختر الصنف");
   if (!m.warehouse_id) out.push("اختر المخزن");
-  const q = parseNumber(m.qty);
-  if (m.type === "count" ? !q : !q || q.lte(0)) out.push(m.type === "count" ? "اكتب الموجود (0 لو مفيش)" : "أدخل كمية أكبر من صفر");
-  if (m.unit_cost.trim() && parseNumber(m.unit_cost, 2) === null) out.push("تكلفة الوحدة غير صحيحة");
+  const q = readQuantity(m.qty, m.unit);
+  if (readsTwoWays(m.qty, m.unit)) out.push("اختار الكمية");
+  else if (m.type === "count" ? !q : !q || q.lte(0)) out.push(m.type === "count" ? "اكتب الموجود (0 لو مفيش)" : "أدخل كمية أكبر من صفر");
+  if (m.unit_cost.trim() && readAmount(m.unit_cost, 2) === null) out.push("تكلفة الوحدة غير صحيحة");
   if ((m.type === "damage" || m.type === "adjustment_out") && !m.note.trim()) out.push("اكتب السبب");
   return out;
 }
@@ -81,8 +85,6 @@ export function componentsCost(items: CollectionItem[] | null | undefined): Deci
   }
   return sum;
 }
-
-export const WAREHOUSE_TYPE_LABEL: Record<string, string> = { warehouse: "مخزن", showroom: "معرض / فرع بيع" };
 
 /** A stored picture's address for an <img>: relative uploads are served by the API. */
 export function imageSrc(url: string | null | undefined, apiUrl: (path: string) => string): string | null {
@@ -125,3 +127,15 @@ export function unitCost(p: { avg_cost?: string | null; cost_price?: string | nu
 export const NO_QUANTITY: Record<"uncounted" | "never_count" | "service", string> = {
   uncounted: "لسه ما اتجردش", never_count: "ما بيتعدّش", service: "خدمة",
 };
+
+/** Sentences that count products: Arabic has a form for one, two, three to ten, and more. */
+const COUNTED = {
+  selected: { ar: ["تم تحديد صنف واحد", "تم تحديد صنفين", "تم تحديد {n} أصناف", "تم تحديد {n} صنف"], en: ["1 selected", "{n} selected"] },
+  active: { ar: ["صنف واحد نشط", "صنفين نشطين", "{n} أصناف نشطة", "{n} صنف نشط"], en: ["1 active product", "{n} active products"] },
+  counted: { ar: ["صنف واحد اتجرد", "صنفين اتجردوا", "{n} أصناف اتجردت", "{n} صنف اتجرد"], en: ["1 product counted", "{n} products counted"] },
+  reorder: { ar: ["اتغيّر حد الطلب لصنف واحد", "اتغيّر حد الطلب لصنفين", "اتغيّر حد الطلب لـ{n} أصناف", "اتغيّر حد الطلب لـ{n} صنف"], en: ["Reorder point set for 1 product", "Reorder point set for {n} products"] },
+};
+export function productsText(n: number, what: keyof typeof COUNTED, en: boolean): string {
+  const { ar, en: english } = COUNTED[what];
+  return (en ? english[n === 1 ? 0 : 1] : ar[countForm(n)]).replace("{n}", String(n));
+}

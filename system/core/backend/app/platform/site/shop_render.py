@@ -101,7 +101,6 @@ _COPY = {
     "free_delivery": ("مجاني", "Free"),
     "pickup": ("أو استلم من المحل", "Or pick it up at the shop"),
     "cod": ("الدفع عند الاستلام", "Pay on delivery"),
-    "tiles_count": ("{n} منتج", "{n} products"),
     "sample_note": ("منتجات للتجربة. الموقع المنشور بيعرض منتجاتك اللي على الموقع.",
                     "Sample products. The published site shows your products that are on the site."),
     "sample_name": ("منتج للتجربة", "Sample product"),
@@ -310,6 +309,9 @@ GRID_SIZES = ("(max-width:768px) calc(40vw - 31px), (max-width:1024px) calc(26.7
               "(max-width:1200px) calc(20vw - 83px), 157px")
 PLAIN_GRID_SIZES = ("(max-width:768px) calc(40vw - 31px), (max-width:1024px) calc(26.7vw - 36px), "
                     "(max-width:1200px) calc(20vw - 30px), 210px")
+# A category's photo: on a card of «تسوّق بالفئة», on a tile of the home page.
+CARD_PHOTO_SIZES = "(max-width:768px) calc(90vw - 58px), 312px"
+TILE_PHOTO_SIZES = "(max-width:768px) 40vw, 260px"
 PRODUCT_SIZES = "(max-width:768px) calc(84vw - 54px), (max-width:1200px) calc(44vw - 57px), 472px"
 
 
@@ -321,6 +323,13 @@ def _photo(src: str, alt: str, sizes: str, box: str, after: str, narrowest: floa
     if facts and facts.get("height"):
         sizes = contained(sizes, facts, narrowest)
     return photo_html(R._esc(src), facts, sizes=sizes, alt=alt, box=box, after=after)
+
+
+def category_plate(image, sizes: str) -> str:
+    """A category's photo, or a quiet icon in its place. The name is beside it, so the photo says nothing twice."""
+    if not isinstance(image, dict):
+        return R._icon_svg("Package")
+    return _photo(image["src"], "", sizes, "", ' loading="lazy" decoding="async"')
 
 
 def card_html(p: dict, lang: str, eager: bool = False, sizes: str = RAIL_SIZES) -> str:
@@ -570,6 +579,9 @@ def listing_html(node: dict, s: dict, c: dict, lang: str) -> str:
         if live:
             _ctx()["doc_title"] = title
     head = f'<h2 class="mz-lst-title" dir="auto">{R._esc(title.strip())}</h2>' if title else ""
+    if isinstance(data.get("scope_image"), dict):
+        head = (f'<div class="mz-lst-head"><span class="mz-cat-plate">{category_plate(data["scope_image"], "112px")}</span>'
+                f'{head}</div>')
     pills = ""
     cats = (data.get("facets") or {}).get("categories") or []
     if cats and not data.get("scope"):
@@ -1047,15 +1059,18 @@ def tiles_html(node: dict, s: dict, c: dict, lang: str) -> str:
     shop_href = ctx.get("shop_href") or _link("/shop")
     tiles = []
     icons = ("Laptop", "Smartphone", "Headphones", "Cpu", "Camera", "Package", "MemoryStick", "Network")
+    pictured = any(isinstance(x.get("image"), dict) for x in items)
     for i, x in enumerate(items):
         href = None
         if live and x.get("id"):
             href = (href_for(x["id"]) if callable(href_for) else None) or shop_href + _qs([("cat", x.get("slug") or x["id"])])
-        inner = (f'<span class="mz-cat-ic">{R._icon_svg(icons[i % len(icons)])}</span>'
-                 f'<span><b dir="auto">{R._esc(x["name"])}</b><small><bdi>{R._esc(_t(lang, "tiles_count", n=int(x["count"])))}</bdi></small></span>')
+        picture = (f'<span class="mz-cat-plate">{category_plate(x.get("image"), TILE_PHOTO_SIZES)}</span>' if pictured
+                   else f'<span class="mz-cat-ic">{R._icon_svg(icons[i % len(icons)])}</span>')
+        inner = (f'{picture}'
+                 f'<span><b dir="auto">{R._esc(x["name"])}</b><small><bdi>{R._esc(_count_text(int(x["count"]), lang))}</bdi></small></span>')
         tiles.append(f'<a class="mz-cat" href="{R._esc(href)}">{inner}</a>' if href else f'<span class="mz-cat">{inner}</span>')
     return (f'<section class="mz-cats-sec">{_section_head(c, lang, _t(lang, "whole_shop"))}'
-            f'<div class="mz-cats">{"".join(tiles)}</div></section>')
+            f'<div class="mz-cats{" mz-cats-photos" if pictured else ""}">{"".join(tiles)}</div></section>')
 
 
 # ---------------------------------------------------------------- the home hero
@@ -1188,7 +1203,7 @@ def _summary_aside(summary: dict | None, lang: str, delivery=None) -> str:
     total charged is worked out on the server again when the order is placed."""
     if not isinstance(summary, dict) or not summary.get("lines"):
         return ""
-    rows = "".join(f'<li><span dir="auto">{name_html(x["name"], lang)} <small>× {int(x["qty"])}</small></span>'
+    rows = "".join(f'<li><span dir="auto">{name_html(x["name"], lang)} <small>×&nbsp;{int(x["qty"])}</small></span>'
                    f'<bdi>{R._esc(x["total"])}</bdi></li>' for x in summary["lines"] if isinstance(x, dict))
     items = (f'<p class="mz-co-sum-items"><span>{R._esc(_t(lang, "subtotal"))}</span>'
              f'<bdi>{R._esc(summary.get("total") or "")}</bdi></p>')
@@ -1249,7 +1264,7 @@ def checkout_steps(fields: list[str], checkout, lang: str) -> tuple[str, str]:
 
 
 def confirmation_html(conf: dict, c: dict, lang: str) -> str:
-    rows = "".join(f'<li><span dir="auto">{name_html(x["name"], lang)} <small>× {int(x["qty"])}</small></span>'
+    rows = "".join(f'<li><span dir="auto">{name_html(x["name"], lang)} <small>×&nbsp;{int(x["qty"])}</small></span>'
                    f'<bdi>{R._esc(x["total"])}</bdi></li>' for x in conf.get("lines") or [] if isinstance(x, dict))
     if conf.get("delivery_type") == "pickup":
         where = _t(lang, "pickup_short") + (f' · {conf["pickup_address"]}' if conf.get("pickup_address") else "")

@@ -483,6 +483,11 @@ _ICON_MARKUP = {
     "Building2": '<path d="M10 12h4M10 8h4M14 21v-3a2 2 0 0 0-4 0v3M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/>',
     "MessageCircle": '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>',
     "Banknote": '<rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
+    "Fan": '<path d="M10.827 16.379a6.082 6.082 0 0 1-8.618-7.002l5.412 1.45a6.082 6.082 0 0 1 7.002-8.618l-1.45 5.412a6.082 6.082 0 0 1 8.618 7.002l-5.412-1.45a6.082 6.082 0 0 1-7.002 8.618l1.45-5.412ZM12 12v.01"/>',
+    "KeyRound": '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4zM16.5 7.5h.01"/>',
+    "Keyboard": '<path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
+    "Monitor": '<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    "PlugZap": '<path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4ZM2 22l3-3M7.5 13.5 10 11M10.5 16.5 13 14M18 3l-4 4h6l-4 4"/>',
 }
 _ICON_MARKUP["Search"] = '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>'
 _ICON_MARKUP["Phone"] = '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>'
@@ -718,6 +723,10 @@ _CHECKOUT_ERROR_CSS = (".mz-form-error{margin:0;padding:10px 14px;border-radius:
                        ".mz-delivery[aria-invalid=true] .mz-delivery-option{border-color:#fda29b}")
 
 
+# A refused form opens at the field to correct: its label and the page's sticky header stay above it.
+_FORM_REFUSED_CSS = ".mz-form-input{scroll-margin-top:190px}.mz-form-field .mz-form-error{margin-top:8px}"
+
+
 def _checkout_error(error, lang: str) -> tuple[str | None, str]:
     """A refused checkout's reason (public_cart.CHECKOUT_REFUSALS): the field it is about (None:
     the order as a whole) and what to do, in the page's language. ("", "") for anything else."""
@@ -761,7 +770,7 @@ _BLOCKED_WHY = {
     "gone": ("مبقاش معروض في المتجر", "No longer in the shop"),
     "price": ("من غير سعر دلوقتي", "Has no price right now"),
     "sold_out": ("خلص من عندنا", "Sold out"),
-    "too_many": ("طلبت {n}، وده أكتر من المتاح", "You asked for {n}, more than we have"),
+    "too_many": ("طلبت {n}، والمتاح {left} بس", "You asked for {n}, and only {left} left"),
 }
 _BLOCKED_NAMELESS = ("منتج اتشال من المتجر", "A product removed from the shop")
 
@@ -773,33 +782,45 @@ def _says_blocked(cart, checkout) -> bool:
 
 def _blocked_why(line: dict, ar: bool) -> str:
     why = _BLOCKED_WHY.get(line.get("problem")) or _BLOCKED_WHY["gone"]
-    return why[0 if ar else 1].replace("{n}", str(line.get("qty") or ""))
+    return why[0 if ar else 1].replace("{n}", str(line.get("qty") or "")).replace("{left}", str(line.get("left") or ""))
 
 
 def _blocked_notice(checkout, refused: bool, lang: str, link_base: str | None, link_lang: str | None, form_id: str) -> str:
-    """What in the cart the shop can't sell now: each product and why, then the ways on: order the rest
-    (a button of the form itself, so what the visitor typed goes with it) and the cart. "" when all of it
-    can be ordered."""
+    """What in the cart the shop can't sell now: each product and why, then the ways on (buttons of the form
+    itself, so what the visitor typed goes with them): with as many as there are, without those products, and
+    the cart. "" when all of it can be ordered."""
     lines = checkout.get("blocked") if isinstance(checkout, dict) else None
     if not lines:
         return ""
     ar = lang.split("-")[0] == "ar"
-    if refused:
+    fewer = [x for x in lines if x.get("problem") == "too_many"]
+    if len(fewer) == len(lines):
+        title = "المتاح أقل من اللي طلبته:" if ar else "There is less than you asked for:"
+        if refused:
+            title = ("الطلب ما اتبعتش. " if ar else "Your order wasn't sent. ") + title
+    elif refused:
         title = "الطلب ما اتبعتش. فيه حاجة في سلتك مش متاحة:" if ar else "Your order wasn't sent. Something in your cart isn't available:"
     else:
         title = "فيه حاجة في سلتك مش متاحة دلوقتي:" if ar else "Something in your cart isn't available right now:"
     items = "".join(f'<li><b dir="auto">{_esc(x.get("name") or _BLOCKED_NAMELESS[0 if ar else 1])}</b>'
                     f'{_esc(_blocked_why(x, ar))}</li>' for x in lines)
-    ways, rest = "", ""
+    ways, rest, one = "", "", len(lines) == 1
+
+    def way(name: str, value: str, words: str) -> str:
+        return (f'<button class="mz-button mz-button-{"ghost" if ways else "primary"}" type="submit" form="{_esc(form_id)}" '
+                f'name="{name}" formnovalidate value="{_esc(value)}">{words}</button>')
+
     if checkout.get("can_go_on"):
-        one = len(lines) == 1
-        go = (("كمّل الطلب من غيره" if one else "كمّل الطلب من غيرهم") if ar
-              else ("Order without it" if one else "Order without them"))
-        ways = (f'<button class="mz-button mz-button-primary" type="submit" form="{_esc(form_id)}" name="without" formnovalidate '
-                f'value="{_esc(",".join(x["id"] for x in lines))}">{go}</button>')
+        if fewer:
+            ways += way("left", ",".join(f'{x["id"]}:{x["left"] if x in fewer else 0}' for x in lines),
+                        (f'كمّل الطلب بالمتاح ({lines[0]["left"]})' if one else "كمّل الطلب بالمتاح") if ar
+                        else (f'Order with the {lines[0]["left"]} left' if one else "Order with what is left"))
+        if checkout.get("can_go_without"):
+            ways += way("without", ",".join(x["id"] for x in lines),
+                        ("كمّل الطلب من غيره" if one else "كمّل الطلب من غيرهم") if ar
+                        else ("Order without it" if one else "Order without them"))
     else:
-        if all(x.get("problem") != "too_many" for x in lines):  # that one can be ordered, with less of it
-            rest = f'<p>{"مفيش حاجة تانية في السلة تتطلب." if ar else "There is nothing else in your cart to order."}</p>'
+        rest = f'<p>{"مفيش حاجة تانية في السلة تتطلب." if ar else "There is nothing else in your cart to order."}</p>'
         ways = f'<a href="{_esc(_site_link("/", link_base, link_lang))}">{"ارجع للمتجر" if ar else "Back to the shop"}</a>'
     href = checkout.get("cart_href")
     if isinstance(href, str) and href.startswith("/") and not href.startswith("//"):
@@ -987,7 +1008,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                            for k in reversed(node.get("children") or []) if isinstance(k, dict))
         return f'<div class="mz-columns mz-columns-{int(count)}{stack}{track_cls}"{track_style}>{kids}</div>'
     if ntype == "column":
-        return f'<div class="mz-column">{kids}</div>'
+        return f'<div class="mz-column">{_category_photo_html(node, lang, link_base, link_lang)}{kids}</div>'
     if ntype == "card":
         # A card draws its own surface: border, background, corner radius and padding sit on
         # the element inside the wrapper, so a card that is one link (content href) has its
@@ -1133,6 +1154,11 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # says so, and a post that left both empty comes back with it as the error.
         either = bool(s.get("field_phone")) and s.get("field_email") is not False
         hint_id = f"mz-f-{node_id}-contact"
+        refused = _FORM_ERROR.get() == node_id and form_sent != node_id
+        ctx = _PAGE_CTX.get() or {}
+        bad_phone = refused and ctx.get("form_field") == "phone"
+        typed = ctx.get("form_typed") or {}
+        typed = typed if refused and typed.get("node") == node_id else {}
         controls = []
         if s.get("field_name"):
             controls.append(("name", _label(lang, c.get("name_label"), "form", "name_label"), "text", 120, False))
@@ -1146,18 +1172,25 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             label_html = f'<label class="mz-form-label" for="{_esc(field_id)}">{_esc(flabel)}</label>'
             if either and fname == "email":
                 needed = _esc(_label(lang, None, "form", "contact_needed"))
-                if _FORM_ERROR.get() == node_id and form_sent != node_id:
+                if refused and not bad_phone:
                     parts.append(f'<p class="mz-form-error" id="{_esc(hint_id)}" role="alert">{needed}</p>')
                 else:
                     parts.append(f'<p class="mz-form-note" id="{_esc(hint_id)}">{needed}</p>')
-            described = f' aria-describedby="{_esc(hint_id)}"' if either and fname in ("email", "phone") else ""
+            described, said = f' aria-describedby="{_esc(hint_id)}"' if either and fname in ("email", "phone") else "", ""
+            if fname == "phone" and bad_phone:
+                from app.platform.settings.countries import phone
+                described = f' aria-invalid="true" aria-describedby="{_esc(field_id)}-err"'
+                said = (f'<p class="mz-form-error" id="{_esc(field_id)}-err" role="alert">'
+                        f'{_esc(phone.uncallable(ctx.get("country"))["ar" if lang.split("-")[0] == "ar" else "en"])}</p>')
+            was = _esc(typed.get(fname) or "")
             if fkind == "textarea":
                 control = (f'<textarea class="mz-form-input" id="{_esc(field_id)}" name="{fname}" '
-                           f'maxlength="{fmax}" rows="4" required></textarea>')
+                           f'maxlength="{fmax}" rows="4" required>{was}</textarea>')
             else:
                 req = " required" if frequired else ""
+                value = f' value="{was}"' if was else ""
                 control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}"'
-                           f'{_input_type(fkind)} maxlength="{fmax}"{req}{described}>')
+                           f'{_input_type(fkind)} maxlength="{fmax}"{value}{req}{described}>{said}')
             parts.append(f'<div class="mz-form-field">{label_html}{control}</div>')
         submit = _esc(_label(lang, c.get("submit_label"), "form", "submit_label"))
         if form_action_base and PAGE_NODE_ID.fullmatch(node_id):
@@ -1494,12 +1527,13 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             name = str(item.get("name") or "") if isinstance(item, dict) else ""
             if not name:
                 continue
+            # A fixed price isn't "starting from".
+            says = "" if item.get("price_kind") == "fixed" else f"{_esc(str(price_label))}: "
             rows.append('<div class="mz-service">'
                         f'<p class="mz-service-name">{_esc(name)}</p>'
                         + (f'<p class="mz-service-desc">{_esc(str(item["description"]))}</p>'
                            if isinstance(item.get("description"), str) and item["description"] else "")
-                        + (f'<p class="mz-service-price">{_esc(str(price_label))}: '
-                           f'{_esc(str(item["starting_price"]))}</p>'
+                        + (f'<p class="mz-service-price">{says}{_esc(str(item["starting_price"]))}</p>'
                            if isinstance(item.get("starting_price"), str) and item["starting_price"] else "")
                         + '</div>')
         if not rows:
@@ -2359,6 +2393,29 @@ def _with_lang(href: str, link_lang: str | None) -> str:
         return href
     path += ("&" if question and query else "" if question else "?") + "lang=" + link_lang
     return path + hash_mark + fragment
+
+
+# The plate is the product card's (assets/shop.css): a photo is never cropped, and a card without one keeps its place.
+# On a phone the cards are stacked, so an empty plate would only push the next one down.
+CATEGORY_PHOTO_CSS = (".mz-cat-photo{position:relative;display:grid;place-items:center;aspect-ratio:4/3;width:100%;max-height:260px;"
+                      "margin-bottom:16px;border-radius:var(--radius,8px);background:#F4F4F3;color:#7A7A76;overflow:hidden}"
+                      ".mz-cat-photo img{position:absolute;inset:5%;width:90%;height:90%;object-fit:contain;"
+                      "mix-blend-mode:multiply}.mz-cat-photo .mz-icon{width:40px;height:40px;opacity:.55}"
+                      "@media (max-width:768px){.mz-cat-photo:not(:has(img)){display:none}}")
+
+
+def _category_photo_html(node: dict, lang: str, link_base: str | None, link_lang: str | None) -> str:
+    """The photo over the name on a card of «تسوّق بالفئة», leading where the card's button leads."""
+    found = (_PAGE_CTX.get() or {}).get("category_photos") or {}
+    if node.get("id") not in found:
+        return ""
+    from app.platform.site import shop_render
+    href = _safe_href(_content_ref(node["children"][1], lang, "href"))
+    plate = shop_render.category_plate(found[node["id"]], shop_render.CARD_PHOTO_SIZES)
+    if href is None:
+        return f'<div class="mz-cat-photo">{plate}</div>'
+    return (f'<a class="mz-cat-photo" href="{_esc(_site_link(href, link_base, link_lang))}" tabindex="-1"'
+            f' aria-hidden="true">{plate}</a>')
 
 
 def _site_link(href: str, link_base: str | None, link_lang: str | None = None) -> str:
@@ -3364,7 +3421,8 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                     cart_count: int | None = None, notice: bool = False,
                     categories: list | None = None, route_kind: str | None = None,
                     shop: dict | None = None, country: str | None = None,
-                    photos: dict | None = None) -> str:
+                    photos: dict | None = None, category_photos: dict | None = None,
+                    form_field: str | None = None, form_typed: dict | None = None) -> str:
     """A full HTML document: SEO head (title and description per language, canonical, hreflang,
     Open Graph) plus the rendered page. `meta`: {"canonical": url, "titles": {lang: …},
     "descriptions": {lang: …}, "languages": [codes]}. `link_base`: when the page is served
@@ -3377,7 +3435,10 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
     the badges, and `notice` makes an empty_state the page's main heading (404 pages).
     `shop`: the records the shop's blocks draw (storefront/shop.resolve_shop); without it they draw
     their inert sample. `photos`: what the media pipeline knows of the page's photos
-    (assemble.media_facts); product photos and the logo in it are offered at their widths."""
+    (assemble.media_facts); product photos and the logo in it are offered at their widths.
+    `category_photos`: the photos over the cards of «تسوّق بالفئة» (storefront/shop.category_card_photos).
+    `form_field` ("phone") and `form_typed`: which field of the form `form_error` names was refused, and what the visitor
+    had typed ({"node": its id, field: text})."""
     titles = meta.get("titles") or {}
     descriptions = meta.get("descriptions") or {}
     title = titles.get(lang) or next(iter(titles.values()), "")
@@ -3480,7 +3541,8 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
     page_ctx = {"country": countries.code(country),
                 "title": titles.get(lang) or next(iter(titles.values()), ""), "is_home": is_home, "notice": notice,
                 "storefront": sf is not None, "lang": lang, "link_base": link_base, "link_lang": link_lang,
-                "photos": photos or {},
+                "photos": photos or {}, "category_photos": category_photos or {},
+                "form_field": form_field, "form_typed": form_typed or {},
                 "whatsapp": _whatsapp_href(theme) if sf is not None and isinstance(theme, dict) else None,
                 "phone": _phone_href(theme) if sf is not None and isinstance(theme, dict) else None,
                 # A preview (no link base) still draws the crumbs, pointing at the site root.
@@ -3535,11 +3597,13 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                  + (_storefront_style(theme) if sf is not None or uses_storefront_blocks(tree) else "")
                                  + (f"<style>{SHOP_CSS}</style>" if uses_shop_css(tree, sf is not None) else "")
                                  + (f"<style>{PICTURE_CSS}</style>" if photos else "")
+                                 + (f"<style>{CATEGORY_PHOTO_CSS}</style>" if category_photos else "")
                                  + (_PAGER_CSS if pager_html(pagination, lang) else "")
                                  + (f"<style>{_TRACK_PRICE_CSS}</style>" if isinstance(track, dict) and (track.get("result") or {}).get("price") else "")
                                  + (f"<style>{_DELIVERY_CSS}</style>" if isinstance(checkout, dict) and checkout.get("delivery") else "")
                                  + (f"<style>{_UPDATES_CSS}</style>" if isinstance(checkout, dict) and checkout.get("updates") else "")
                                  + (f"<style>{_CHECKOUT_ERROR_CSS}</style>" if isinstance(checkout, dict) and "draft" in checkout or isinstance(cart, dict) and cart.get("error") == "cart_stock" else "")
+                                 + (f"<style>{_CHECKOUT_ERROR_CSS}{_FORM_REFUSED_CSS}</style>" if form_error else "")
                                  + (f"<style>{_BLOCKED_CSS}</style>" if _says_blocked(cart, checkout) else "")
                                  + (f"<style>{_ACCOUNT_CODE_CSS}</style>" if isinstance(account, dict) and account.get("code") else "")
                                  + (f"<style>{_ACCOUNT_DELETE_CSS}</style>" if isinstance(account, dict) and account.get("state") == "signed_in" else "")

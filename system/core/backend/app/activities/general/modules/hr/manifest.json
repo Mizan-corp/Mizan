@@ -6,7 +6,8 @@
   "kind": "business",
   "version": "3.0.0",
   "icon": "UserCog",
-  "description": "سجلات الموظفين، مسيرات الرواتب الشهرية، الحضور والانصراف، والسلف والخصومات.",
+  "description": "بيانات الموظفين والحضور والانصراف، ومرتبات كل شهر، والسلف والخصومات.",
+  "description_en": "Employee records and attendance, each month's payroll, advances and deductions.",
   "dependencies": [
     "core",
     "finance"

@@ -5,19 +5,22 @@
  * Purpose: حساب رواتب الشهر من الحضور، أو المرتب كامل في محل مابيسجّلش حضور (إعداد)، تعديلات كل راتب (مكافأة، خصم، فرق درج) وتفصيل أيامه، ثم
  * التقديم والاعتماد والصرف؛ إعادة فتح شهر معتمد بتأكيد. ما لا يغطيه الصافي من السلف يُرحَّل للشهر التالي.
  */
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Calculator, CheckCircle2, Coins, FileText, ListChecks, LockOpen, Pencil, Send } from "lucide-react";
 import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
 import { api } from "@/lib/api";
 import { printDocument } from "@app/lib/documents";
-import { D, date as fmtDate, dayMonth } from "@/lib/format";
+import { D, date as fmtDate, dayMonth, readAmount, readSignedAmount } from "@/lib/format";
+import { AmountInput, StillNeeded } from "@app/components/AmountInput";
+import { amountProblem } from "@app/lib/amount";
 import { Badge, Button, Card, ConfirmDialog, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
 import { useAuth } from "@/stores/auth";
+import { useModulesStore } from "@app/stores/modules";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { moneyIn, useCurrency } from "@app/lib/currency";
-import { ATTENDANCE_STATUS, clockOf, currentMonth, PERIOD_STATUS } from "./lib";
+import { ATTENDANCE_STATUS, clockOf, currentMonth, PERIOD_STATUS, ruleName } from "./lib";
 import { Rows } from "./components/common";
 import { dayNote, type Say, useText } from "./strings";
 
@@ -28,7 +31,26 @@ interface Period {
   basis: "attendance" | "full" | "ask";
   /** Attendance records in the month. */
   attendance_days: number;
+  /** Whose salary, records, attendance or shift changed since the month was calculated: it isn't submitted or approved before it's calculated again. */
+  changed: Changed[];
+  /** The shop's payroll rules changed since. */
+  changed_rules: string[];
+  /** Until it's approved: advances, deductions and bonuses from earlier months, and what the month does with each. */
+  earlier_records: EarlierRecord[];
+  /** Its books are closed: approving it is an expense of today, under this title. */
+  month_closed: boolean; expense_title: string;
 }
+type Kind = "advance" | "deduction" | "bonus";
+interface EarlierRecord { id: string; name: string; kind: Kind; amount: string; date: string; note: string; state: "collect" | "left_out" | "settled"; reason: string | null }
+type Change =
+  | { what: "salary"; from: string; to: string }
+  | { what: "advances"; from: string; to: string }
+  | { what: "shift"; from: string | null; to: string | null }
+  | { what: Kind; change: "added" | "removed"; amount: string; date: string }
+  | { what: "attendance" }
+  | { what: "lateness" }
+  | { what: "hired" };
+interface Changed { employee_id: string; name: string; changes: Change[] }
 /** An entry paid without attendance: the days paid of the month's, the first of them when it isn't the 1st, and in words. */
 interface Paid { days: number; of: number; from: string | null; words: string }
 interface NotCounted { overtime: boolean; lateness: boolean; missed_punches: number }
@@ -52,6 +74,11 @@ interface Day { date: string; status: string; check_in?: string | null; check_ou
 interface Breakdown { employee: string; month: string; period_status: string; breakdown: Day[] | null; entry: Record<string, string | number | null> }
 
 const ADJUSTABLE = ["draft", "review"];
+
+/** What a month's salary can be adjusted by. Only the drawer's difference may be below zero. */
+const ADJUSTMENTS = [
+  ["bonus", "مكافأة", "Bonus"], ["deductions", "خصومات", "Deductions"], ["drawer_variance", "فرق الدرج (±)", "Drawer (±)"],
+] as const;
 
 export default function PayrollPage() {
   const { L } = useText();
@@ -92,8 +119,15 @@ export default function PayrollPage() {
     mutationFn: (records: boolean) => api.put("/hr/settings", { settings: { records_attendance: records } }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["hr-settings"] }); invalidate(L("حُفظت إجابتك", "Your answer is saved")); },
   });
-  const submit = useMutation({ mutationFn: () => api.post(`/hr/payroll/period/submit?month=${month}`), onSuccess: () => invalidate(L("تم تقديم الشهر للمراجعة", "The month is sent for review")) });
-  const approve = useMutation({ mutationFn: () => api.post(`/hr/payroll/period/approve?month=${month}`), onSuccess: () => invalidate(L("تم اعتماد الرواتب", "Payroll approved")) });
+  // A step the server refused: something may have changed since the page was read.
+  const recheck = () => { qc.invalidateQueries({ queryKey: ["payroll-period"] }); };
+  const decide = useMutation({
+    mutationFn: ({ id, ...body }: { id: string; state: EarlierRecord["state"]; reason?: string }) => api.post(`/hr/payroll/period/earlier-records/${id}?month=${month}`, body),
+    onSuccess: () => invalidate(L("اتحسب من جديد", "Calculated again")),
+    onError: recheck,
+  });
+  const submit = useMutation({ mutationFn: () => api.post(`/hr/payroll/period/submit?month=${month}`), onSuccess: () => invalidate(L("تم تقديم الشهر للمراجعة", "The month is sent for review")), onError: recheck });
+  const approve = useMutation({ mutationFn: () => api.post(`/hr/payroll/period/approve?month=${month}`), onSuccess: () => invalidate(L("تم اعتماد الرواتب", "Payroll approved")), onError: recheck });
   const pay = useMutation({
     mutationFn: () => api.post(`/hr/payroll/period/pay?month=${month}`, sourceFields(paySource)),
     onSuccess: () => {
@@ -112,8 +146,8 @@ export default function PayrollPage() {
   const adjust = useMutation({
     mutationFn: (a: NonNullable<typeof adjusting>) =>
       api.put(`/hr/payroll/${a.entry.id}`, {
-        bonus: D(a.bonus || 0).toFixed(2), deductions: D(a.deductions || 0).toFixed(2),
-        drawer_variance: D(a.drawer_variance || 0).toFixed(2), notes: a.notes || null,
+        bonus: readAmount(a.bonus, 2)?.toFixed(2) ?? "0", deductions: readAmount(a.deductions, 2)?.toFixed(2) ?? "0",
+        drawer_variance: readSignedAmount(a.drawer_variance, 2)?.toFixed(2) ?? "0", notes: a.notes || null,
       }),
     onSuccess: () => { setAdjusting(null); invalidate(L("حُفظ تعديل الراتب", "Pay change saved")); },
   });
@@ -138,9 +172,15 @@ export default function PayrollPage() {
   const early = basis === "full" && month > currentMonth();
   const asking = status === "draft" && basis === "ask";
   const stale = status === "draft" && rows.length > 0 && !asking && whole !== (basis === "full");
-  const busy = calc.isPending || answer.isPending || submit.isPending || approve.isPending || pay.isPending || reopen.isPending;
-  const actionError = (calc.error ?? answer.error ?? submit.error ?? approve.error ?? reopen.error) as Error | null;
-  const validAmount = (v: string, signed = false) => !v.trim() || (signed ? /^-?\d+(\.\d{1,2})?$/ : /^\d+(\.\d{1,2})?$/).test(v.trim());
+  const changes = asking || stale ? [] : period.data?.changed ?? [];
+  const changed = adjustable ? changes : [];
+  const changedRules = asking || stale || !adjustable ? [] : period.data?.changed_rules ?? [];
+  const outdated = changed.length + changedRules.length > 0;
+  const earlier = asking || stale ? [] : period.data?.earlier_records ?? [];
+  const busy = calc.isPending || decide.isPending || answer.isPending || submit.isPending || approve.isPending || pay.isPending || reopen.isPending;
+  const actionError = (calc.error ?? decide.error ?? answer.error ?? (outdated ? null : submit.error ?? approve.error) ?? reopen.error) as Error | null;
+  const adjustNeeds = !adjusting ? []
+    : ADJUSTMENTS.filter(([k]) => amountProblem(adjusting[k], { minus: k === "drawer_variance" })).map(([, ar, en]) => L(ar, en));
 
   return (
     <div className="flex flex-col gap-6">
@@ -151,7 +191,7 @@ export default function PayrollPage() {
         </div>
         <div className="flex items-center gap-2 max-md:*:h-11">
           <Input type="month" className="num w-44" value={month} aria-label={L("الشهر", "Month")}
-                 onChange={(e) => { setMonth(e.target.value); [calc, submit, approve, reopen].forEach((m) => m.reset()); }} />
+                 onChange={(e) => { setMonth(e.target.value); [calc, decide, submit, approve, reopen].forEach((m) => m.reset()); }} />
           <Button variant="outline" disabled={!month || asking} onClick={() => printDocument("/hr/payroll/report/monthly", { month })}>
             <FileText size={16} /> {L("تقرير الشهر", "Month's report")}
           </Button>
@@ -186,10 +226,14 @@ export default function PayrollPage() {
               </Button>
             )}
           </div>
+          {outdated && <ChangedSince people={changed} rules={changedRules} cur={cur} />}
           {adjustable && !asking && !stale && <WithoutShift entries={rows.filter((e) => e.not_counted)} draft={status === "draft"} />}
+          {earlier.length > 0 && <EarlierRecords items={earlier} busy={busy} cur={cur} onDecide={(a, state, reason) => decide.mutate({ id: a.id, state, reason })} />}
           <div className="mt-4 max-md:[&_button]:h-11">
             {busy ? (
               <Button disabled><Spinner /> {L("جارٍ التنفيذ…", "Working…")}</Button>
+            ) : outdated ? (
+              <Button onClick={() => calc.mutate()}><Calculator size={16} /> {L("احسب تاني", "Calculate again")}</Button>
             ) : asking ? (
               <AskAttendance onAnswer={(records) => answer.mutate(records)} />
             ) : status === "paid" ? (
@@ -204,7 +248,13 @@ export default function PayrollPage() {
                 <Button onClick={() => submit.mutate()}><Send size={16} /> {L("تقديم للمراجعة", "Send for review")}</Button>
               </div>
             ) : status === "review" ? (
-              canApprove ? <Button onClick={() => approve.mutate()}><CheckCircle2 size={16} /> {L("اعتماد", "Approve")}</Button>
+              canApprove ? <>
+                {period.data!.month_closed && (
+                  <p role="status" className="mb-3 text-sm">{L(`شهر ${month} مغلق، فالمرتبات هتتسجل مصروف بتاريخ النهارده، باسم «${period.data!.expense_title}».`,
+                    `${month} is closed, so the salaries are recorded as an expense of today, named “\u2068${period.data!.expense_title}\u2069”.`)}</p>
+                )}
+                <Button onClick={() => approve.mutate()}><CheckCircle2 size={16} /> {L("اعتماد", "Approve")}</Button>
+              </>
                 : <Badge tone="warning">{L("بانتظار الاعتماد من صاحب صلاحية اعتماد الرواتب", "Waiting for someone who can approve payroll")}</Badge>
             ) : canPay ? (
               <Button variant="danger" onClick={() => setPaying(true)}><Coins size={16} /> {L("صرف الرواتب", "Pay salaries")}</Button>
@@ -212,6 +262,7 @@ export default function PayrollPage() {
               <Badge tone="warning">{L("معتمد — بانتظار الصرف من صاحب صلاحية صرف الرواتب", "Approved. Waiting for someone who can pay salaries")}</Badge>
             )}
           </div>
+          {status === "approved" && changes.length > 0 && <SinceApproval people={changes} cur={cur} />}
           {!asking && <PayBasis whole={rows.length ? whole : basis === "full"} stale={stale} adjustable={adjustable} attendanceDays={attendanceDays} />}
           {actionError && <div className="mt-3"><ErrorBox message={actionError.message} /></div>}
           {status === "approved" && (
@@ -257,14 +308,14 @@ export default function PayrollPage() {
         {adjusting && (
           <form className="flex flex-col gap-3 max-md:[&_button]:h-11 max-md:[&_input]:h-11" onSubmit={(e) => {
             e.preventDefault();
-            if (!adjust.isPending && validAmount(adjusting.bonus) && validAmount(adjusting.deductions) && validAmount(adjusting.drawer_variance, true)) adjust.mutate(adjusting);
+            if (!adjust.isPending && !adjustNeeds.length) adjust.mutate(adjusting);
           }}>
             <p className="text-xs text-muted">{L("تحل محل المكافآت والخصومات المحسوبة من السجلات لهذا الشهر، ويُعاد تكوين الصافي من الأجر المستحق. يُسجَّل التعديل في سجل التدقيق.", "These replace the month's recorded bonuses and deductions, and the net is worked out again from the pay earned. The change is kept in the audit log.")}</p>
             <div className="grid grid-cols-3 gap-3">
-              {([["bonus", L("مكافأة", "Bonus")], ["deductions", L("خصومات", "Deductions")], ["drawer_variance", L("فرق الدرج (±)", "Drawer (±)")]] as const).map(([k, label]) => (
+              {ADJUSTMENTS.map(([k, ar, en]) => (
                 <div key={k}>
-                  <label htmlFor={`adj-${k}`} className="mb-1 block text-xs font-semibold text-muted">{label}</label>
-                  <Input id={`adj-${k}`} className="num" inputMode="decimal" value={adjusting[k]} onChange={(e) => setAdjusting({ ...adjusting, [k]: e.target.value })} />
+                  <label htmlFor={`adj-${k}`} className="mb-1 block text-xs font-semibold text-muted">{L(ar, en)}</label>
+                  <AmountInput id={`adj-${k}`} minus={k === "drawer_variance"} value={adjusting[k]} onChange={(v) => setAdjusting({ ...adjusting, [k]: v })} />
                 </div>
               ))}
             </div>
@@ -273,7 +324,8 @@ export default function PayrollPage() {
               <Input id="adj-notes" maxLength={1000} value={adjusting.notes} onChange={(e) => setAdjusting({ ...adjusting, notes: e.target.value })} />
             </div>
             {adjust.isError && <ErrorBox message={(adjust.error as Error).message} />}
-            <Button type="submit" className="h-10 font-bold" disabled={adjust.isPending}>{adjust.isPending ? <Spinner /> : L("حفظ", "Save")}</Button>
+            <StillNeeded items={adjustNeeds} />
+            <Button type="submit" className="h-10 font-bold" disabled={adjust.isPending || adjustNeeds.length > 0}>{adjust.isPending ? <Spinner /> : L("حفظ", "Save")}</Button>
           </form>
         )}
       </Modal>
@@ -367,6 +419,154 @@ export default function PayrollPage() {
   );
 }
 
+const KIND: Record<Kind, [ar: string, en: string]> = { advance: ["سلفة", "advance"], deduction: ["خصم", "deduction"], bonus: ["مكافأة", "bonus"] };
+
+function useSayChange(cur: string) {
+  const { L } = useText();
+  return (c: Change) => {
+    if (c.what === "attendance") return L("الحضور", "attendance");
+    if (c.what === "lateness") return L("إعدادات التأخير بتاعته", "their lateness settings");
+    if (c.what === "hired") return L("تاريخ التعيين", "start date");
+    if (c.what === "shift") return L(`الوردية كانت ${c.from ?? "مش محددة"} وبقت ${c.to ?? "مش محددة"}`, `shift was ${c.from ?? "not set"}, now ${c.to ?? "not set"}`);
+    if (c.what === "salary") return L(`المرتب كان ${moneyIn(c.from, cur)} وبقى ${moneyIn(c.to, cur)}`, `salary was ${moneyIn(c.from, cur)}, now ${moneyIn(c.to, cur)}`);
+    if (c.what === "advances") return L(`السلف كانت ${moneyIn(c.from, cur)} وبقت ${moneyIn(c.to, cur)}`, `advances were ${moneyIn(c.from, cur)}, now ${moneyIn(c.to, cur)}`);
+    const [ar, en] = KIND[c.what];
+    return L(`${ar} ${moneyIn(c.amount, cur)} بتاريخ ${dayMonth(c.date)}`, `${en} of ${moneyIn(c.amount, cur)} on ${dayMonth(c.date)}`) + (c.change === "removed" ? L(" اتشالت", ", removed") : "");
+  };
+}
+
+/** The first few of a list, the rest with a tap. */
+function Few<T>({ items, children, className }: { items: T[]; children: (item: T) => ReactNode; className?: string }) {
+  const { L } = useText();
+  const [all, setAll] = useState(false);
+  const more = items.length - SHOWN;
+  return (
+    <ul className={className}>
+      {(all ? items : items.slice(0, SHOWN)).map(children)}
+      {more > 0 && !all && <li><button type="button" className={LINK} onClick={() => setAll(true)}>{L(`و${more} كمان`, `and ${more} more`)}</button></li>}
+    </ul>
+  );
+}
+
+function ChangeLines({ people, cur }: { people: Changed[]; cur: string }) {
+  const { L } = useText();
+  const say = useSayChange(cur);
+  return (
+    <Few items={people} className="mt-1">
+      {(p) => <li key={p.employee_id} className="py-1"><strong className="font-semibold">{p.name}:</strong> {p.changes.map(say).join(L("، ", "; "))}</li>}
+    </Few>
+  );
+}
+
+/** What changed after the month was calculated, and for whom, in place of the month's next step. */
+/** Not a setting the shop changed: the release did (recalculation.py). */
+const COUNTED_ONCE = "missed_punch_counted_once";
+
+function ChangedSince({ people, rules, cur }: { people: Changed[]; rules: string[]; cur: string }) {
+  const { L } = useText();
+  const theirs = rules.filter((k) => k !== COUNTED_ONCE);
+  return (
+    <div role="status" className="mt-4 rounded-xl border border-line p-3 text-sm">
+      <p className="font-semibold">{L("في حاجة اتغيرت بعد الحساب", "Something changed after the calculation")}</p>
+      {rules.includes(COUNTED_ONCE) && <p className="py-1">{L("خصم نسيان البصمة بقى بيتحسب مرة واحدة. كان بيتحسب مرتين لما بصمة الخروج تنقص.", "The deduction for a missed punch is now taken once. A missed check-out used to take it twice.")}</p>}
+      {theirs.length > 0 && <p className="py-1">{L("إعدادات الرواتب:", "Payroll settings:")} {[...new Set(theirs.map((k) => ruleName(k, L)))].join(L("، ", ", "))}</p>}
+      <ChangeLines people={people} cur={cur} />
+    </div>
+  );
+}
+
+/** What changed after the approval. The month is paid as approved, and the next one counts it. */
+function SinceApproval({ people, cur }: { people: Changed[]; cur: string }) {
+  const { L } = useText();
+  return (
+    <div role="status" className="mt-4 text-sm text-muted">
+      <p>{L("اتغير بعد الاعتماد، وهيتحسب الشهر الجاي", "Changed since the approval, and counted next month")}</p>
+      <ChangeLines people={people} cur={cur} />
+    </div>
+  );
+}
+
+/** Advances from earlier months, and deductions and bonuses recorded after theirs was approved, seen before the month is
+ *  approved: each counts in it, is left for later, or was settled outside the payroll. */
+function EarlierRecords({ items, busy, onDecide, cur }: {
+  items: EarlierRecord[]; busy: boolean; cur: string; onDecide: (a: EarlierRecord, state: EarlierRecord["state"], reason?: string) => void;
+}) {
+  const { L } = useText();
+  const books = useModulesStore((s) => s.hasModule("accounting"));
+  const [asking, setAsking] = useState<{ advance: EarlierRecord; state: "left_out" | "settled"; reason: string } | null>(null);
+  const collected = items.filter((a) => a.state === "collect");
+  const sum = (of: (a: EarlierRecord) => boolean) => collected.filter(of).reduce((total, a) => total.plus(D(a.amount)), D(0));
+  const taken = sum((a) => a.kind !== "bonus"), added = sum((a) => a.kind === "bonus");
+  const advances = items.every((a) => a.kind === "advance");
+  const title = advances ? L("سلف من شهور فاتت", "Advances from earlier months") : L("سلف وخصومات ومكافآت من شهور فاتت", "Advances, deductions and bonuses from earlier months");
+  /** Arabic says it as the word is: السلفة والمكافأة، والخصم. */
+  const of = (a: EarlierRecord, she: string, he: string) => (a.kind === "deduction" ? he : she);
+  const kind = (a: EarlierRecord) => L(...KIND[a.kind]);
+  const settled = (a: EarlierRecord) => L(of(a, "اتسوّت قبل كده", "اتسوّى قبل كده"), "Already settled");
+  const about = (a: EarlierRecord) => L(`${kind(a)} ${a.name}، ${moneyIn(a.amount, cur)} بتاريخ ${fmtDate(a.date)}`, `${a.name}'s ${kind(a)} of ${moneyIn(a.amount, cur)} on ${fmtDate(a.date)}`);
+  return (
+    <section aria-label={title} className="mt-4 rounded-xl border border-line p-3 text-sm">
+      <p className="font-semibold">
+        {title}
+        {taken.gt(0) && <span className="font-normal text-muted">{L(`، هيتخصم منها ${moneyIn(taken, cur)} مع الشهر ده`, `: ${moneyIn(taken, cur)} will be deducted this month`)}</span>}
+        {added.gt(0) && <span className="font-normal text-muted">{L(`، وهيتضاف ${moneyIn(added, cur)}`, `, ${moneyIn(added, cur)} added`)}</span>}
+      </p>
+      <Few items={items} className="mt-1 divide-y divide-line">
+        {(a) => (
+          <li key={a.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+            <span className="flex min-w-0 flex-wrap gap-x-4">
+              <strong className="font-semibold">{a.name}</strong>
+              <span>{!advances && `${kind(a)} `}{moneyIn(a.amount, cur)}</span>
+              <span className="text-muted">{fmtDate(a.date)}</span>
+              {a.note && <span className="text-muted">{a.note}</span>}
+              {a.state !== "collect" && (
+                <span className="basis-full text-muted">{a.state === "left_out" ? L(of(a, "متسابة الشهر ده", "متساب الشهر ده"), "Left out this month") : settled(a)}: {a.reason}</span>
+              )}
+            </span>
+            <span className="flex flex-wrap gap-x-4 max-md:w-full">
+              {a.state === "collect" ? (
+                <>
+                  <button type="button" disabled={busy} className={LINK} aria-label={L(`سيب ${about(a)}`, `Leave out ${about(a)}`)}
+                          onClick={() => setAsking({ advance: a, state: "left_out", reason: "" })}>{L(of(a, "سيبها الشهر ده", "سيبه الشهر ده"), "Leave out this month")}</button>
+                  <button type="button" disabled={busy} className={LINK} aria-label={L(`${about(a)} ${settled(a)}`, `${about(a)} is already settled`)}
+                          onClick={() => setAsking({ advance: a, state: "settled", reason: "" })}>{settled(a)}</button>
+                </>
+              ) : (
+                <button type="button" disabled={busy} className={LINK} aria-label={L(`احسب ${about(a)}`, `Count ${about(a)}`)}
+                        onClick={() => onDecide(a, "collect")}>{L(a.kind === "bonus" ? "ضيفها الشهر ده" : of(a, "اخصمها الشهر ده", "اخصمه الشهر ده"), a.kind === "bonus" ? "Add it this month" : "Deduct it this month")}</button>
+              )}
+            </span>
+          </li>
+        )}
+      </Few>
+      <Modal open={!!asking} onClose={() => setAsking(null)}
+             title={asking ? L(`ال${kind(asking.advance)}: ${asking.state === "settled" ? settled(asking.advance) : of(asking.advance, "سيبها الشهر ده", "سيبه الشهر ده")}`,
+               asking.state === "settled" ? `The ${kind(asking.advance)} is already settled` : `Leave the ${kind(asking.advance)} out this month`) : ""}>
+        {asking && (
+          <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!asking.reason.trim()) return; onDecide(asking.advance, asking.state, asking.reason.trim()); setAsking(null); }}>
+            <p className="text-sm">{about(asking.advance)}</p>
+            <p className="text-sm text-muted">
+              {asking.state === "settled" ? asking.advance.kind !== "advance" ? L(of(asking.advance, "مش هتتحسب في أي شهر.", "مش هيتحسب في أي شهر."), "No month will count it.") : L("مش هتتخصم من أي شهر. لو الموظف رجّعها كاش، الغيها من السلف عشان الفلوس تدخل الخزنة.", "No month will deduct it. If it was paid back in cash, cancel it in Advances instead, so the money goes into the safe.")
+                : L(of(asking.advance, "هتظهر تاني مع الشهر الجاي.", "هيظهر تاني مع الشهر الجاي."), "It comes up again next month.")}
+            </p>
+            {asking.state === "settled" && books && asking.advance.kind === "advance" && (
+              <p className="text-sm font-semibold">{L("القيد لسه هيتعمل: السلفة هتفضل على الموظف في الدفاتر لحد ما المحاسب يسجّل قيد التسوية.", "The entry is still to be made: in the books the employee owes the advance until an accountant records it.")}</p>
+            )}
+            <div>
+              <label htmlFor="earlier-reason" className="mb-1 block text-xs font-semibold text-muted">{L("السبب", "Reason")}</label>
+              <Input id="earlier-reason" autoFocus maxLength={500} value={asking.reason} onChange={(e) => setAsking({ ...asking, reason: e.target.value })} />
+            </div>
+            <div className="flex justify-end gap-2 max-md:[&_button]:h-11">
+              <Button type="button" variant="outline" onClick={() => setAsking(null)}>{L("رجوع", "Back")}</Button>
+              <Button type="submit" disabled={!asking.reason.trim()}>{L("حفظ", "Save")}</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+    </section>
+  );
+}
+
 /** A shop that never said, and has no attendance: a salary of zero or a whole one would each be a guess. */
 function AskAttendance({ onAnswer }: { onAnswer: (records: boolean) => void }) {
   const { L } = useText();
@@ -385,16 +585,15 @@ function AskAttendance({ onAnswer }: { onAnswer: (records: boolean) => void }) {
 }
 
 const SETTINGS = "/hr?tab=settings";
+const SHOWN = 5;
 const LINK = "font-semibold text-ink underline underline-offset-4 max-md:block max-md:w-fit max-md:py-3";
-
-const NAMES_SHOWN = 5;
 
 /** Before the month is approved: what isn't counted, and for whom, as no shift gives the hour it would start from or its price. */
 function WithoutShift({ entries, draft }: { entries: Entry[]; draft: boolean }) {
   const { L } = useText();
   const [all, setAll] = useState(false);
   if (!entries.length) return null;
-  const more = entries.length - NAMES_SHOWN;
+  const more = entries.length - SHOWN;
   // Whoever missed a punch first, so folding the list never hides them.
   const names = [...entries].sort((a, b) => (b.not_counted?.missed_punches ?? 0) - (a.not_counted?.missed_punches ?? 0));
   const has = (part: keyof NotCounted) => entries.some((e) => e.not_counted?.[part]);
@@ -408,7 +607,7 @@ function WithoutShift({ entries, draft }: { entries: Entry[]; draft: boolean }) 
           : L(`مش محسوب ليهم: ${parts.join("، ")}.`, `Not counted for them: ${parts.join(", ")}.`)}
       </p>
       <ul className="mt-1 flex flex-wrap gap-x-5 md:gap-y-1">
-        {(all ? names : names.slice(0, NAMES_SHOWN)).map((e) => (
+        {(all ? names : names.slice(0, SHOWN)).map((e) => (
           <li key={e.id}>
             <Link to={`/hr?${new URLSearchParams({ tab: "employees", q: e.emp_name.slice(0, 100), employee: e.employee_id })}`} className={LINK}
                   aria-label={L(`تحديد وردية ${e.emp_name}`, `Set the shift of ${e.emp_name}`)}>{e.emp_name}</Link>

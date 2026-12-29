@@ -14,11 +14,11 @@ const line = (more: Partial<Line>): Line => ({
   difference: null, on_hand: "10", unit_cost: "50", value: "500", needs_price: false, needs_cost: false, sold_soon_after: false, by_person: { u1: "11" }, last_at: "2026-12-28T10:00:00Z", ...more,
 });
 const review = (lines: Line[], more: Partial<Review> = {}): Review => ({
-  id: "s1", number: 1, status: "open", version: "v", first_time: true, lines, people: [], not_counted: 1, late: 0,
+  id: "s1", number: 1, status: "open", version: "v", first_time: true, lines, people: [], not_counted: 1, late: 0, phones_known: true, phones: [], late_lines: [],
   left: [{ product_id: "p7", name: "شنطة", name_en: null, unit: "عدد", shelf_number: null, recorded: null, none_left: false }],
   totals: { first: { products: 1, value: "500" }, short: { products: 0, value: "0" }, over: { products: 0, value: "0" }, same: 0, left_out: 0 }, ...more,
 });
-const stocktake = { id: "s1", number: 1, warehouse_id: "w", warehouse_name: "الفرع الرئيسي", scope: "all", shelf: null, category_id: null, category_name: null, category_name_en: null, show_recorded: false, status: "open", started_at: "2026-12-28T09:00:00Z", closed_at: null, closed_by_name: null, counted_by: ["منى"], products: 1, net: null, people: [] };
+const stocktake = { id: "s1", number: 1, warehouse_id: "w", warehouse_name: "الفرع الرئيسي", scope: "all", shelf: null, category_id: null, category_name: null, category_name_en: null, show_recorded: false, status: "open", started_at: "2026-12-28T09:00:00Z", closed_at: null, closed_by_name: null, counted_by: ["منى"], products: 1, net: null, late: 0, people: [], phones: [] };
 
 function show(r: Review) {
   get.mockImplementation(async (path: string) => (path.endsWith("/review") ? r : stocktake));

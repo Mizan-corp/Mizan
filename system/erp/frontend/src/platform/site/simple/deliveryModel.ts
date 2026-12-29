@@ -2,6 +2,7 @@
 // checks both owner screens use (the ERP's Website tab and the Simple Studio's «التوصيل» card).
 // The checkout prices every order on the server from these rows; nothing here is a price a visitor
 // pays.
+import {latinDigits,readAmount} from '@/lib/format';
 import {SiteApiError,siteRequestHeaders} from '../studio/sitePages';
 import {getUILang} from '../studio/uiStrings';
 import {t,tf} from './simpleStrings';
@@ -30,7 +31,6 @@ export type Region={id:string;ar:string;en:string};
 export type CountryProfile={code:string;regions:Region[];regions_label:{ar:string;en:string}};
 const DAYS=/^\d{1,2}$/;
 
-const MONEY=/^\d{1,10}(\.\d{1,2})?$/;
 
 export function zoneDraft(z:DeliveryZone):ZoneDraft{
  return {name:z.name,name_en:z.name_en??'',fee:trimMoney(z.fee),free_above:z.free_above?trimMoney(z.free_above):'',active:z.active,
@@ -44,18 +44,18 @@ export function zoneProblem(d:ZoneDraft):string|null{
  if(!d.name.trim())return t('اكتب اسم المنطقة.');
  const fee=d.fee.trim();
  if(!fee)return t('اكتب مصاريف التوصيل، أو 0 لو التوصيل مجاني.');
- if(!MONEY.test(fee))return t('مصاريف التوصيل رقم، والكسور لحد قرشين.');
- if(d.free_above.trim()&&(!MONEY.test(d.free_above.trim())||Number(d.free_above)<=0))return t('«مجاني من» رقم أكبر من صفر، أو سيبه فاضي.');
- const lo=(d.days_min??'').trim(),hi=(d.days_max??'').trim();
+ if(!readAmount(fee,2))return t('مصاريف التوصيل رقم، والكسور لحد قرشين.');
+ if(d.free_above.trim()&&!readAmount(d.free_above,2)?.gt(0))return t('«مجاني من» رقم أكبر من صفر، أو سيبه فاضي.');
+ const lo=latinDigits(d.days_min??'').trim(),hi=latinDigits(d.days_max??'').trim();
  if((lo&&(!DAYS.test(lo)||Number(lo)>60))||(hi&&(!DAYS.test(hi)||Number(hi)>60)))return t('مدة التوصيل عدد أيام من 0 لـ 60، أو سيبها فاضية.');
  if(lo&&hi&&Number(hi)<Number(lo))return t('أقل مدة توصيل لازم تكون أقل من أو قد أطول مدة.');
  return null;
 }
 
 export function zoneBody(d:ZoneDraft){
- const lo=(d.days_min??'').trim(),hi=(d.days_max??'').trim();
- return {name:d.name.trim(),name_en:d.name_en.trim()||null,fee:d.fee.trim(),
-  free_above:d.free_above.trim()||null,active:d.active,
+ const lo=latinDigits(d.days_min??'').trim(),hi=latinDigits(d.days_max??'').trim();
+ return {name:d.name.trim(),name_en:d.name_en.trim()||null,fee:readAmount(d.fee,2)!.toString(),
+  free_above:readAmount(d.free_above,2)?.toString()??null,active:d.active,
   days_min:lo?Number(lo):hi?Number(hi):null,days_max:hi?Number(hi):lo?Number(lo):null,
   ...(d.region?{region:d.region}:{})};
 }

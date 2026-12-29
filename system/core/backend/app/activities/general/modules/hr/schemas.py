@@ -6,7 +6,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 # A payroll month, "YYYY-MM" (query parameters use the same pattern).
 MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
@@ -99,6 +99,23 @@ class AdvanceCancel(BaseModel):
     reason: str | None = Field(None, max_length=500)
 
 
+class EarlierRecord(BaseModel):
+    """What the month being prepared does with a record from an earlier one."""
+    state: Literal["collect", "left_out", "settled"]
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+
+    @model_validator(mode="after")
+    def _says_why(self):
+        if self.state != "collect" and not self.reason:
+            raise ValueError("اكتب السبب")
+        return self
+
+
+class EarlierRecordDecided(BaseModel):
+    id: uuid.UUID
+    state: Literal["collect", "left_out", "settled"]
+
+
 class PayrollPay(BaseModel):
     """Where the month's salaries are paid from."""
     safe_id: uuid.UUID | None = None
@@ -139,8 +156,8 @@ class HRSettingsValues(BaseModel):
     weekend_day: int | None = Field(None, ge=0, le=6)  # Monday 0 … Sunday 6; Friday 4
     day_start_hour: int | None = Field(None, ge=0, le=12)
     paid_leave_days: int | None = Field(None, ge=0, le=31)
-    default_shift_start_hour: int | None = Field(None, ge=0, le=23)
-    default_shift_end_hour: int | None = Field(None, ge=0, le=23)
+    default_shift_start_hour: ClockTime | None = None
+    default_shift_end_hour: ClockTime | None = None
 
 
 class HRSettingsUpdate(BaseModel):

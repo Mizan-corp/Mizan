@@ -18,10 +18,10 @@ const ORDER = { id: "o1", po_number: "PO-000001", status: "draft", amount_paid: 
   items: [{ id: "l1", product_id: "p1", product_name: "كابل نحاس", unit: "لفة", qty_ordered: "10", qty_remaining: "10", unit_cost: "1250.5" }] } as unknown as PurchaseDetail;
 const SAFE = { id: "s1", name: "الخزنة الرئيسية", safe_type: "main" };
 
-function show(safes: unknown[]) {
+function show(safes: unknown[], line = {}) {
   state.get.mockImplementation((url: string) => Promise.resolve(url === "/safes" ? safes : url === "/wallets" ? [] : { vat_registered: false }));
   state.post.mockResolvedValue({ receipt_number: "GR-1", status: "received" });
-  render(<QueryClientProvider client={new QueryClient()}><ReceiveModal order={ORDER} onClose={() => {}} /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><ReceiveModal order={{ ...ORDER, items: ORDER.items.map((i) => ({ ...i, ...line })) }} onClose={() => {}} /></QueryClientProvider>);
 }
 const confirm = () => screen.getByRole("button", { name: "تأكيد الاستلام" }) as HTMLButtonElement;
 
@@ -65,6 +65,13 @@ describe("receiving goods on a phone", () => {
     fireEvent.change(screen.getByLabelText("المدفوع الآن (ج.م)"), { target: { value: "300" } });
     expect(screen.queryByRole("alert")).toBeNull();
     expect(confirm().disabled).toBe(false);
+  });
+
+  it("asks which quantity was meant when it reads two ways, on a phone too", async () => {
+    show([SAFE], { unit: "كجم" });
+    fireEvent.change(await screen.findByLabelText("الكمية المستلمة من كابل نحاس"), { target: { value: "1,250" } });
+    expect(screen.getByText(/اختار كمية «كابل نحاس»/)).toBeTruthy();
+    expect(confirm().disabled).toBe(true);
   });
 
   it.each([342, 900])("is all in English on an English screen, %i px wide", async (width) => {

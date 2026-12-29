@@ -86,6 +86,8 @@ class ExpenseApprove(BaseModel):
     # The money's source, if the draft doesn't name it yet.
     safe_id: UUID | None = None
     wallet_id: UUID | None = None
+    # Record a draft of a closed month as of today (offered by the refusal's `can_date_today`).
+    date_today: bool = False
 
 
 class ExpenseCancel(BaseModel):

@@ -132,16 +132,17 @@ def _now() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc)
 
 
-async def generate_daily_metrics_digest(db: AsyncSession) -> dict[str, Any]:
+async def generate_daily_metrics_digest(db: AsyncSession, due: datetime.datetime | None = None) -> dict[str, Any]:
     """Tells every active workspace's people who may see its reports (`reports`) their day: net sales by
     the reports' rule, and how many products are low (inventory/services/stock.LOW_STOCK), the sample data
     left out. The nightly timer fires at midnight in Cairo (01:00 in summer), when the shop's new day has no
-    sales yet, so the day is the one six hours ago: the day that just ended."""
+    sales yet, so the day is the one six hours ago: the day that just ended. `due`: when it should have run, for
+    one that runs late because the shop's server was off."""
     from app.activities.general.modules.reporting.service import workspace_day_sales
     from app.platform.billing.services.invoice_notice import PLANS_PAGE, RUNS, invoice_limit_state
     from app.platform.tenancy.clock import local_date
 
-    day = local_date(_now() - datetime.timedelta(hours=6))
+    day = local_date((due or _now()) - datetime.timedelta(hours=6))
     date = f"{day:%d/%m/%Y}"
     tenant_ids = (await db.execute(select(Tenant.id).where(Tenant.status.in_(["active", "trial"])))).scalars().all()
     for tenant_id in tenant_ids:
@@ -273,12 +274,15 @@ async def community_webhooks(db: AsyncSession) -> dict[str, Any]:
     return await deliver_due()
 
 
+# `group`: when it runs, the same as in deploy/server/mizan-cron.sh (production's timers). A shop's own server
+# goes by it (app/onprem/jobs.py). `cron` is only what the list shows.
 JOB_REGISTRY = {
     "auto_close_shifts": {
         "title": "إغلاق الورديات التلقائي منتصف الليل",
         "title_en": "Midnight Stale Shifts Auto-Close (Z-Report)",
         "description": "إغلاق أي وردية مفتوحة لأكثر من 24 ساعة من غير عدّ الدرج، ويُدخل المدير العدّ لاحقًا",
         "cron": "0 0 * * *",
+        "group": "nightly",
         "handler": auto_close_stale_shifts,
     },
     "enforce_subscription_expiry": {
@@ -286,6 +290,7 @@ JOB_REGISTRY = {
         "title_en": "Subscription & Trial Expiry Enforcement",
         "description": "فحص صلاحية المستأجرين وتحديث حالة الحساب وإصدار إشعارات الترقية والتجديد",
         "cron": "0 */6 * * *",
+        "group": "six-hourly",
         "handler": enforce_subscription_expiry,
     },
     "owner_billing_reminders": {
@@ -293,6 +298,7 @@ JOB_REGISTRY = {
         "title_en": "Owner Trial & Renewal Email Reminders",
         "description": "إرسال تذكير بالبريد قبل انتهاء الفترة التجريبية أو الاشتراك وعند انتهائهما، مرة واحدة لكل موعد",
         "cron": "0 7 * * *",
+        "group": "daily",
         "handler": owner_billing_reminders,
     },
     "generate_daily_metrics_digest": {
@@ -300,6 +306,7 @@ JOB_REGISTRY = {
         "title_en": "Daily Performance & Low-Stock Digest",
         "description": "تجميع إجمالي مبيعات اليوم والنواقص وإرسال تقرير تشغيلي لكافة المنشآت",
         "cron": "0 23 * * *",
+        "group": "nightly",
         "handler": generate_daily_metrics_digest,
     },
     "cleanup_system_stale_data": {
@@ -307,6 +314,7 @@ JOB_REGISTRY = {
         "title_en": "Maintenance & Stale Data Cleanup",
         "description": "أرشفة وتنظيف سجلات المهام المؤقتة وجلسات المصادقة القديمة",
         "cron": "0 3 * * 0",
+        "group": "weekly",
         "handler": cleanup_system_stale_data,
     },
     "purge_removed_module_data": {
@@ -314,6 +322,7 @@ JOB_REGISTRY = {
         "title_en": "Purge data of modules removed 30+ days ago",
         "description": "عند إزالة وحدة مع الاحتفاظ ببياناتها تبقى مخفية 30 يومًا ثم تُحذف",
         "cron": "30 3 * * *",
+        "group": "nightly",
         "handler": purge_removed_module_data,
     },
     "community_webhooks": {
@@ -321,6 +330,7 @@ JOB_REGISTRY = {
         "title_en": "Retry community module webhooks",
         "description": "إرسال إشعارات وحدات المطورين التي لم تصل بعد، مع مهلة متزايدة حتى يوم كامل",
         "cron": "15 * * * *",
+        "group": "hourly",
         "handler": community_webhooks,
     },
     "measure_storage": {
@@ -328,6 +338,7 @@ JOB_REGISTRY = {
         "title_en": "Measure each workspace's storage",
         "description": "قياس البيانات والملفات لكل منشأة حسب الوحدة، وتنبيه عند 80% من حد الباقة",
         "cron": "0 4 * * *",
+        "group": "nightly",
         "handler": measure_storage,
     },
     "accounting_reconciliation": {
@@ -335,6 +346,7 @@ JOB_REGISTRY = {
         "title_en": "Nightly ledger reconciliation",
         "description": "مقارنة حسابات الدفاتر بأرصدة العملاء والموردين والخزائن والمحافظ والمخزون، وتنبيه المحاسب عند وجود فروق",
         "cron": "30 4 * * *",
+        "group": "nightly",
         "handler": accounting_reconciliation,
     },
     "recurring_expenses": {
@@ -342,6 +354,7 @@ JOB_REGISTRY = {
         "title_en": "Create recurring expenses",
         "description": "إنشاء المصروف التالي لكل مصروف دوري حلّ موعده، مسودةً بانتظار الاعتماد (لا يُصرف شيء آليًا)",
         "cron": "0 2 * * *",
+        "group": "nightly",
         "handler": recurring_expenses,
     },
     "idempotency_cleanup": {
@@ -351,17 +364,21 @@ JOB_REGISTRY = {
                        "ومسح بيانات الطلبات المرفوضة في صفحة إتمام الطلب بعد نص ساعة، "
                        "وحذف سلال الموقع المتروكة بعد 30 يوم بدون تعديل (90 للعميل المسجّل)",
         "cron": "15 2 * * *",
+        "group": "nightly",
         "handler": idempotency_cleanup,
     },
 }
 
 
 FAILED = "المهمة ما اكتملتش. السبب متسجل عندنا."
+ABOUT_A_MOMENT = {"generate_daily_metrics_digest"}
 
 
-async def run_job(job_name: str, db: AsyncSession, tenant_id: str | None = None) -> dict[str, Any]:
+async def run_job(job_name: str, db: AsyncSession, tenant_id: str | None = None, *,
+                  due: datetime.datetime | None = None) -> dict[str, Any]:
     """Execute a single registered automation worker task by key. A handler that goes on past a workspace it couldn't
-    do says how many in `failed`: the run then failed, though the others' work is done and kept."""
+    do says how many in `failed`: the run then failed, though the others' work is done and kept. `due`: when it should
+    have run, for the jobs that are about a moment (the digest's day)."""
     if job_name not in JOB_REGISTRY:
         raise KeyError(f"Automation job '{job_name}' is not registered.")
 
@@ -380,7 +397,7 @@ async def run_job(job_name: str, db: AsyncSession, tenant_id: str | None = None)
 
     try:
         handler = job_def["handler"]
-        result = await handler(db)
+        result = await (handler(db, due=due) if due and job_name in ABOUT_A_MOMENT else handler(db))
         duration_ms = int((time.time() - start_ts) * 1000)
 
         status = "failed" if result.get("failed") else "success"

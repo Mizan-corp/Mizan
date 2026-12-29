@@ -5,7 +5,7 @@ import DraftPageKit from './DraftPageKit';
 import {type PreviewConfig} from './previewConfig';
 import {createSitePagesClient,siteRequestHeaders,ssoWorkspace,type PageStatus} from './sitePages';
 import PageActions from './PageActions';
-import {t,getUILang,useUILang,uiDir,setUILang,syncUILang,chosenUILang,studioDefaultLang,type UILang} from './uiStrings';
+import {t,getUILang,useUILang,uiDir,setUILang,type UILang} from './uiStrings';
 type Page={id:string;slug:string;titles:Record<string,string>;status:PageStatus;has_draft:boolean;created_at:string|null;updated_at:string|null;published:boolean};
 function arNum(n:number){return getUILang()==='en'?String(n):n.toLocaleString('ar-EG')}
 function pagesWord(n:number){if(n===1)return t('صفحة');if(n===2)return t('صفحتين');if(n>=3&&n<=10)return t('صفحات');return t('صفحة')}
@@ -29,8 +29,6 @@ function greeting():string{
  return hour<12?t('صباح الفل'):t('مساء الفل');
 }
 function pageTitle(p:Page):string{return p.titles?.ar||p.titles?.en||p.slug}
-/** A site is Arabic-first when it has Arabic pages: the public site then opens in Arabic. */
-export function siteHasArabic(pages:readonly {titles?:Record<string,string>}[]):boolean{return pages.some(p=>typeof p.titles?.ar==='string'&&!!p.titles.ar.trim())}
 /** The Studio's own language switch (the same choice as the editor's «لغة الواجهة»). */
 export function UILangSwitch({lang}:{lang:UILang}){
  const other:UILang=lang==='ar'?'en':'ar';
@@ -59,9 +57,6 @@ export default function PreviewSession({config,onSignedIn,onSimple,extra}:{confi
   if(!result.ok)throw Error(result.status===403?t('الحساب ده مش من حقه يعدّل الموقع ده. سجّل دخولك بحساب الاستوديو بتاعك.'):t('مقدرناش نفتح مساحة العمل. صفحاتك زي ما هي، جرّب تاني.'));
   const data=await result.json();if(!Array.isArray(data.items))throw Error(t('مقدرناش نحمّل صفحاتك. جرّب تاني.'));
   setPages(data.items);
-  // Signed in, the site itself is known: an Arabic site opens the Studio in Arabic unless the
-  // owner picked the Studio's language themselves.
-  if(!chosenUILang())syncUILang(studioDefaultLang({siteArabicFirst:siteHasArabic(data.items)}));
   return true;
  }
  async function check(){

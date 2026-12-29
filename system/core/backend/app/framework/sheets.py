@@ -4,6 +4,7 @@ rows. Text is never a formula (core/excel.write_text).
 
 A page's download (`GET /<module>/.../export`) takes the page's search and filters and finds its rows with the
 list's own filter code, so the file holds what the page shows. Costs only with `COSTS`."""
+import asyncio
 import io
 from datetime import date, datetime
 from decimal import Decimal
@@ -28,7 +29,7 @@ TITLES = {
     "invoice_number": "رقم الفاتورة", "date": "التاريخ", "customer": "العميل", "total": "الإجمالي",
     "discount_amount": "خصم الفاتورة", "net_total": "الصافي", "paid_amount": "المدفوع", "is_credit": "آجل",
     "payment_method": "طريقة الدفع", "cashier": "الكاشير", "status": "الحالة", "warehouse": "الفرع", "qty": "الكمية",
-    "stock_value": "قيمة المخزون بالتكلفة", "phone": "الهاتف", "balance": "الرصيد", "credit_limit": "حد الائتمان",
+    "on_the_way": "في الطريق لفرع تاني", "stock_value": "قيمة المخزون بالتكلفة", "phone": "الهاتف", "balance": "الرصيد", "credit_limit": "حد الائتمان",
     "description": "البيان", "amount": "المبلغ", "vendor": "المورد", "is_recurring": "متكرر", "po_number": "رقم أمر الشراء",
     "supplier": "المورد", "total_cost": "إجمالي التكلفة", "tax_amount": "ضريبة القيمة المضافة",
     "delivery_fee": "التوصيل", "source": "المصدر", "order_number": "رقم طلب الموقع",
@@ -49,7 +50,7 @@ def _cell(ws, row: int, col: int, val, key: str) -> None:
         ws.cell(row=row, column=col, value="نعم" if val else "لا")
     elif isinstance(val, (Decimal, float, int)):
         c = ws.cell(row=row, column=col, value=float(val) if isinstance(val, Decimal) else val)
-        if key == "qty":
+        if key in ("qty", "on_the_way"):
             c.number_format = QTY_FORMAT
         elif not isinstance(val, int):
             c.number_format = MONEY_FORMAT
@@ -74,7 +75,13 @@ def _cell(ws, row: int, col: int, val, key: str) -> None:
 
 async def to_excel(rows: list[dict], sheet_name: str = "Sheet1", keys: list[str] | None = None) -> bytes:
     """One sheet, right to left: a header row of Arabic titles (`keys`, else the first row's), then
-    the rows. An export with no row still has its header."""
+    the rows. An export with no row still has its header.
+
+    Written in a thread: thousands of rows take seconds, and the other requests don't wait for them."""
+    return await asyncio.to_thread(_written, rows, sheet_name, keys)
+
+
+def _written(rows: list[dict], sheet_name: str, keys: list[str] | None) -> bytes:
     import openpyxl
     from openpyxl.styles import Alignment, Font, PatternFill
     wb = openpyxl.Workbook()

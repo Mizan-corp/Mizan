@@ -35,5 +35,14 @@ class HrAdvance(TenantScoped, Base):
     # cash moved; it is cancelled only by reopening that month.
     carried_from_period_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("hr_payroll_periods.id"), nullable=True)
+    # The month that counted this record, set when it is approved and emptied when it is reopened. Until then the
+    # next month approved takes it (payroll.load_records).
+    collected_in_period_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("hr_payroll_periods.id"), nullable=True)
+    # Settled outside the payroll (deducted from a salary paid elsewhere, say): no month collects it. Marked while
+    # this month was being prepared, and undone only while it still is.
+    settled_in_period_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("hr_payroll_periods.id"), nullable=True)
+    settled_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

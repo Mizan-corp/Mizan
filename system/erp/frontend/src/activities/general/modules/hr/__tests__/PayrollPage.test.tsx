@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
+import { useModulesStore } from "@app/stores/modules";
 import { EmployeesTab } from "../components/EmployeesTab";
 import { SettingsTab } from "../components/SettingsTab";
 import PayrollPage from "../PayrollPage";
@@ -32,9 +33,9 @@ let rows: object[] = ENTRIES;
 const served = async (path: string): Promise<unknown> => {
   if (path === "/hr/settings") return { records_attendance: null, days_in_month: 26, paid_leave_days: 4, grace_period_minutes: 10, late_penalty_multiplier: "2",
     missing_checkout_penalty_hours: "2", apply_missing_checkout_penalty: true, overtime_enabled: true, weekend_paid: true, weekend_day: 4, day_start_hour: 5,
-    default_shift_start_hour: 9, default_shift_end_hour: 21 };
+    default_shift_start_hour: "09:00", default_shift_end_hour: "21:00" };
   if (path === "/hr/payroll") return rows;
-  if (path === "/hr/payroll/period") return { id: "p", month: "2026-11", status, basis: "attendance", attendance_days: 40, ...period };
+  if (path === "/hr/payroll/period") return { id: "p", month: "2026-11", status, basis: "attendance", attendance_days: 40, changed: [], changed_rules: [], earlier_records: [], ...period };
   if (path === "/hr/payroll/1/breakdown") return { employee: ENTRIES[0].emp_name, month: "2026-11", period_status: status, breakdown: DAYS, entry: rows[0] };
   return [];
 };
@@ -205,6 +206,149 @@ describe("employees with attendance and no shift", () => {
   });
 });
 
+describe("a month something changed in after it was calculated", () => {
+  const advance = { what: "advance", change: "added", amount: "300.00", date: "2026-11-28" };
+  const karim = { employee_id: "9", name: "كريم حسن", changes: [advance, { what: "salary", from: "5200.00", to: "6000.00" }] };
+  beforeEach(() => { reset(); period = { changed: [karim] }; });
+  afterEach(cleanup);
+  const box = async () => (await screen.findByText("في حاجة اتغيرت بعد الحساب")).parentElement!;
+
+  it.each([["draft", /تقديم للمراجعة/], ["review", /^اعتماد$/]])("says what and who in %s, and offers only to calculate again", async (state, next) => {
+    status = state;
+    show();
+    expect((await box()).textContent).toMatch(/كريم حسن: سلفة .*300\.00.* بتاريخ \W*28 نوفمبر\W*، المرتب كان .*5,200\.00.* وبقى .*6,000\.00/);
+    expect(screen.queryByRole("button", { name: next })).toBeNull();
+    period = {};
+    fireEvent.click(screen.getByRole("button", { name: "احسب تاني" }));
+    await waitFor(() => expect(send.mock.calls.map(([p]) => p)).toEqual(["/hr/payroll/calculate"]));
+    expect(await screen.findByRole("button", { name: next })).toBeTruthy();
+  });
+
+  it("still pays an approved month, and says what waits for the next one", async () => {
+    status = "approved";
+    const shortage = { what: "deduction", change: "added", amount: "20.00", date: "2026-11-30" };
+    period = { changed: [karim, { employee_id: "8", name: "منى علي", changes: [shortage] }], changed_rules: ["overtime_enabled"] };
+    show();
+    const next = (await screen.findByText("اتغير بعد الاعتماد، وهيتحسب الشهر الجاي")).nextElementSibling!;
+    expect(next.textContent).toMatch(/كريم حسن: سلفة .*300\.00.*المرتب كان .*5,200\.00.* وبقى .*6,000\.00/);
+    expect(next.textContent).toContain("منى علي: خصم"); // a till shortage too
+    expect(screen.queryByText(/احتساب العمل الإضافي/)).toBeNull();
+    expect(screen.getByRole("button", { name: /صرف الرواتب/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "إعادة فتح" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "احسب تاني" })).toBeNull();
+  });
+
+  it("names the shop's rules and a shift that changed", async () => {
+    status = "review";
+    period = { changed: [{ ...karim, changes: [{ what: "shift", from: "09:00-17:00", to: null }, { what: "lateness" }, { what: "hired" }] }],
+      changed_rules: ["late_penalty_multiplier", "missing_checkout_penalty_hours", "apply_missing_checkout_penalty"] };
+    show();
+    const said = (await box()).textContent;
+    expect(said).toContain("إعدادات الرواتب: مضاعف خصم التأخير، خصم نسيان البصمة (ساعات)كريم حسن"); // named once each
+    expect(said).toContain("كريم حسن: الوردية كانت 09:00-17:00 وبقت مش محددة، إعدادات التأخير بتاعته، تاريخ التعيين");
+    cleanup();
+    period = { changed_rules: ["missed_punch_counted_once"] }; // ours, not the shop's: its settings are as they were
+    show();
+    expect((await box()).textContent).toContain("خصم نسيان البصمة بقى بيتحسب مرة واحدة");
+    expect((await box()).textContent).not.toContain("إعدادات الرواتب");
+    cleanup();
+    period = { changed_rules: ["weekend_day"] };
+    show();
+    expect((await box()).textContent).toContain("يوم العطلة الأسبوعية");
+    expect(screen.queryByRole("button", { name: /^اعتماد$/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "احسب تاني" })).toBeTruthy();
+  });
+
+  it("shows five of many, the rest with a tap", async () => {
+    period = { changed: Array.from({ length: 7 }, (_, i) => ({ employee_id: String(i), name: `موظف ${i}`, changes: [{ what: "attendance" }] })) };
+    show();
+    expect((await box()).querySelectorAll("strong")).toHaveLength(5);
+    fireEvent.click(screen.getByRole("button", { name: "و2 كمان" }));
+    expect((await box()).querySelectorAll("strong")).toHaveLength(7);
+  });
+
+  it("finds out when a step is refused", async () => {
+    status = "draft";
+    period = {};
+    show();
+    const submit = await screen.findByRole("button", { name: /تقديم للمراجعة/ });
+    period = { changed: [karim] };
+    send.mockRejectedValueOnce(new Error("في حاجة اتغيرت بعد الحساب: كريم حسن. احسب تاني."));
+    fireEvent.click(submit);
+    await box();
+    expect(screen.queryByText(/كريم حسن\. احسب تاني/)).toBeNull(); // said once
+  });
+});
+
+describe("advances from earlier months", () => {
+  const old = (id: string, more = {}) => ({ id, name: "كريم حسن", kind: "advance", amount: "300.00", date: "2026-09-28", note: "", state: "collect", reason: null, ...more });
+  const list = () => screen.findByRole("region", { name: "سلف من شهور فاتت" });
+  beforeEach(() => { reset(); status = "draft"; });
+  afterEach(cleanup);
+
+  it.each(["draft", "review"])("are seen in %s before the approval, with what will be deducted", async (state) => {
+    status = state;
+    period = { earlier_records: [old("1"), old("2", { name: "منى علي", amount: "50.00", state: "left_out", reason: "اتفقنا على الشهر الجاي" }), old("3", { state: "settled", reason: "اتخصمت كاش" })] };
+    show();
+    const box = await list();
+    expect(box.textContent).toMatch(/هيتخصم منها .*300\.00.* مع الشهر ده/);
+    const rows = within(box).getAllByRole("listitem").map((li) => li.textContent);
+    expect(rows[0]).toMatch(/كريم حسن.*300\.00.*2026/);
+    expect(rows[1]).toContain("متسابة الشهر ده: اتفقنا على الشهر الجاي");
+    expect(rows[2]).toContain("اتسوّت قبل كده: اتخصمت كاش");
+  });
+
+  it("say what each is when they aren't all advances, and what is added apart", async () => {
+    useModulesStore.setState({ activeModules: ["hr", "accounting"] });
+    period = { earlier_records: [old("1"), old("2", { kind: "deduction", amount: "45.00", note: "عجز الدرج" }), old("3", { kind: "bonus", amount: "20.00" })] };
+    show();
+    const box = await screen.findByRole("region", { name: "سلف وخصومات ومكافآت من شهور فاتت" });
+    expect(box.textContent).toMatch(/هيتخصم منها .*345\.00.* مع الشهر ده، وهيتضاف .*20\.00/);
+    const row = within(box).getAllByRole("listitem")[1];
+    expect(row.textContent).toMatch(/خصم .*45\.00.*عجز الدرج/);
+    fireEvent.click(within(row).getByText("اتسوّى قبل كده"));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("الخصم: اتسوّى قبل كده");
+    expect(dialog.textContent).toContain("مش هيتحسب في أي شهر.");
+    expect(dialog.textContent).not.toContain("القيد"); // only an advance is in the books
+  });
+
+  it.each([["سيبها الشهر ده", "left_out"], ["اتسوّت قبل كده", "settled"]])("%s asks why first", async (button, state) => {
+    period = { earlier_records: [old("1")] };
+    show();
+    fireEvent.click(within(await list()).getByText(button));
+    const dialog = await screen.findByRole("dialog");
+    const save = within(dialog).getByRole("button", { name: "حفظ" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText("السبب"), { target: { value: " اتفقنا " } });
+    fireEvent.click(save);
+    await waitFor(() => expect(send.mock.calls[0]?.slice(0, 2)).toEqual([expect.stringMatching(/^\/hr\/payroll\/period\/earlier-records\/1\?month=/), { state, reason: "اتفقنا" }]));
+  });
+
+  it.each([true, false])("says the entry is still to be made only in a shop with accounting: %s", async (books) => {
+    useModulesStore.setState({ activeModules: books ? ["hr", "accounting"] : ["hr"] });
+    period = { earlier_records: [old("1")] };
+    show();
+    fireEvent.click(within(await list()).getByText("سيبها الشهر ده"));
+    expect(within(await screen.findByRole("dialog")).queryByText(/القيد لسه هيتعمل/)).toBeNull(); // nothing is settled
+    fireEvent.click(screen.getByRole("button", { name: "رجوع" }));
+    fireEvent.click(within(await list()).getByText("اتسوّت قبل كده"));
+    expect(!!within(await screen.findByRole("dialog")).queryByText(/القيد لسه هيتعمل/)).toBe(books);
+  });
+
+  it("deducts one again without asking, and isn't there once approved or with none", async () => {
+    period = { earlier_records: [old("1", { state: "left_out", reason: "بعدين" })] };
+    show();
+    fireEvent.click(within(await list()).getByText("اخصمها الشهر ده"));
+    await waitFor(() => expect(send.mock.calls[0]?.[1]).toEqual({ state: "collect" }));
+    cleanup();
+    period = {};
+    show();
+    await screen.findByRole("button", { name: /تقديم للمراجعة/ });
+    expect(screen.queryByRole("region", { name: "سلف من شهور فاتت" })).toBeNull();
+  });
+});
+
 describe("the month's payroll on a phone", () => {
   beforeEach(() => { reset(); get.mockClear(); print.mockClear(); });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -302,5 +446,28 @@ describe("the page in English", () => {
     expect(screen.queryByLabelText("Working days in a month")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
     await waitFor(() => expect(send).toHaveBeenCalledWith("/hr/settings", { settings: { records_attendance: false } }));
+  });
+});
+
+describe("a month whose books are closed", () => {
+  beforeEach(reset);
+  afterEach(cleanup);
+  const said = "شهر 2026-11 مغلق، فالمرتبات هتتسجل مصروف بتاريخ النهارده، باسم «مرتبات نوفمبر 2026».";
+
+  it("says before the approval that its salaries are an expense of today", async () => {
+    period = { month_closed: true, expense_title: "مرتبات نوفمبر 2026" };
+    show();
+    fireEvent.change(await screen.findByLabelText("الشهر"), { target: { value: "2026-11" } });
+    await screen.findByText(said);
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "اعتماد" }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith("/hr/payroll/period/approve?month=2026-11", undefined));
+  });
+
+  it("says nothing about an open month", async () => {
+    period = { month_closed: false, expense_title: "مرتبات نوفمبر 2026" };
+    show();
+    await screen.findByRole("button", { name: "اعتماد" });
+    expect(screen.queryByText(/مغلق/)).toBeNull();
   });
 });

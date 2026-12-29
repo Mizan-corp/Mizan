@@ -35,16 +35,17 @@ export function ProductFormSheet({row,categories,edit,switches,simple,onSaved,on
  const start:ProductForm=row?{name:row.name,name_en:row.name_en??'',price:priceInput(row.price),category_id:row.category_id??'',on_site:row.on_site}
   :{name:'',name_en:'',price:'',category_id:'',on_site:false};
  const [f,setF]=useState<ProductForm>(start);
- const [file,setFile]=useState<File|null>(null),[preview,setPreview]=useState<string>(row?.image_url&&row.has_image_record?row.image_url:'');
+ const stored=row?.image_url&&row.has_image_record?row.image_url:'';
+ const [file,setFile]=useState<File|null>(null),[preview,setPreview]=useState<string>(stored);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const camera=useRef<HTMLInputElement|null>(null),pick=useRef<HTMLInputElement|null>(null);
  useEffect(()=>()=>{if(preview.startsWith('blob:'))URL.revokeObjectURL(preview)},[preview]);
  const set=(patch:Partial<ProductForm>)=>{setF(x=>({...x,...patch}));setError('')};
- function choose(next:File|undefined){
+ async function choose(next:File|undefined){
   if(!next)return;
-  const bad=pictureProblem(next);
-  if(bad){setError(bad==='type'?t('الصورة لازم تكون PNG أو JPEG أو GIF أو WebP.'):t('الصورة أكبر من 5 ميجا. اختار صورة أصغر.'));return}
   setFile(next);setPreview(typeof URL.createObjectURL==='function'?URL.createObjectURL(next):'');setError('');
+  const bad=await pictureProblem(next);
+  if(bad){setFile(null);setPreview(stored);setError(bad)}
  }
  async function save(){
   const bad=formProblem(f);
@@ -179,8 +180,8 @@ export default function ProductsScreen({simple,edit,uiLang,onClose,onChanged,del
  }
  async function photo(r:ProductRow,f:File|undefined){
   if(!f)return;
-  const bad=pictureProblem(f);
-  if(bad){setError(bad==='type'?t('الصورة لازم تكون PNG أو JPEG أو GIF أو WebP.'):t('الصورة أكبر من 5 ميجا. اختار صورة أصغر.'));return}
+  const bad=await pictureProblem(f);
+  if(bad){setError(bad);return}
   setBusy(r.id);setError('');
   try{const out=await edit.setProductImage(r.id,f);setItems(list=>list.map(x=>x.id===r.id?{...x,image_url:out.image_url,has_image_record:true}:x));changed()}
   catch(e){setError(problem(e,t('مقدرناش نرفع الصورة. جرّب تاني.')))}

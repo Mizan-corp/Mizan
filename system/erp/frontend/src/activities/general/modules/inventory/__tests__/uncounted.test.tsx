@@ -46,10 +46,36 @@ describe("counting what the branch hasn't", () => {
     expect((screen.getByLabelText("الموجود من كابل") as HTMLInputElement).value).toBe("");
   });
 
+  it("says what to write when nothing is, and saves nothing", async () => {
+    mount();
+    await screen.findByLabelText("الموجود من كابل");
+    fireEvent.click(screen.getByRole("button", { name: "احفظ الجرد" }));
+    expect(state.toast).toHaveBeenCalledWith("error", "اكتب العدد الموجود قدام صنف واحد على الأقل");
+    expect(state.post).not.toHaveBeenCalled();
+  });
+
   it("won't save a number it can't read", async () => {
     mount();
     fireEvent.change(await screen.findByLabelText("الموجود من كابل"), { target: { value: "كتير" } });
     expect((screen.getByRole("button", { name: /احفظ الجرد/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("asks about «1,500» of a weight, with both to tap, and never of pieces", async () => {
+    state.get.mockResolvedValue({ items: [{ ...ITEMS[0], name: "جبنة", unit: "كجم" }, ITEMS[1]], total: 2, page: 1, pages: 1 });
+    state.post.mockResolvedValue({ items: [line("p1", "saved"), line("p2", "saved")] });
+    mount();
+    const cheese = await screen.findByLabelText("الموجود من جبنة") as HTMLInputElement;
+    fireEvent.change(cheese, { target: { value: "1,500" } });
+    fireEvent.change(screen.getByLabelText("الموجود من سماعة"), { target: { value: "1,500" } });
+    const save = () => screen.getByRole("button", { name: "احفظ الجرد (2)" }) as HTMLButtonElement;
+    expect(save().disabled).toBe(true);
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual(["تقصد كام؟"]);
+    expect(screen.getByRole("button", { name: "1500 كجم" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "1.5 كجم" }));
+    expect(cheese.value).toBe("1.5");
+    fireEvent.click(save());
+    await waitFor(() => expect(state.post).toHaveBeenCalledWith("/inventory/stock/counts", {
+      warehouse_id: "w1", first_only: true, items: [{ product_id: "p1", qty: "1.5" }, { product_id: "p2", qty: "1500" }] }));
   });
 
   it.each([[1, 1], [undefined, 0]])("comes into view only when opened from the figure at the top (%s)", async (jump, times) => {

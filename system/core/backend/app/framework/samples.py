@@ -31,7 +31,6 @@ from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from dataclasses import dataclass, field
 from functools import lru_cache
 from graphlib import TopologicalSorter
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy import String, UniqueConstraint, text
@@ -41,7 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.platform.tenancy.context import TenantScoped
+from app.platform.tenancy.context import TenantScoped, bound_tenant_id
 
 # Where a workspace's settings and screens name records by id; a module adds its own (Samples.mentions).
 _MENTIONS = ("SELECT value FROM store_settings WHERE tenant_id = :t",
@@ -107,12 +106,12 @@ class SampleRecord(TenantScoped, Base):
 @lru_cache(maxsize=1)
 def modules() -> dict[str, Samples]:
     """Module id -> its samples.py, each after the modules it depends on."""
-    from app.framework.loader import manifest_index, module_dirs
+    from app.framework.loader import code_in, manifest_index, module_dirs
 
-    index, dirs, app_root = manifest_index(), module_dirs(), Path(__file__).resolve().parents[1]
+    index, dirs = manifest_index(), module_dirs()
     order = TopologicalSorter({m: [d for d in sorted(index[m].get("dependencies") or ()) if d in index] for m in sorted(index)})
-    return {m: importlib.import_module(".".join(("app", *dirs[m].relative_to(app_root).parts, "samples"))).SAMPLES
-            for m in order.static_order() if (dirs[m] / "samples.py").is_file()}
+    return {m: importlib.import_module(dotted).SAMPLES
+            for m in order.static_order() if (dotted := code_in(dirs[m], "samples"))}
 
 
 @lru_cache(maxsize=1)
@@ -132,6 +131,13 @@ async def mark(db: AsyncSession, tid: uuid.UUID, table: str, ids: list) -> None:
         ON CONFLICT (tenant_id, table_name, record_id) DO UPDATE SET state = EXCLUDED.state
     """), {"t": tid, "table": table, "ids": [str(i) for i in ids],
            "system": ["id", "tenant_id", "created_at", "updated_at", "is_demo", *tables()[table].system]})  # noqa: S608
+
+
+async def among(db: AsyncSession, ids) -> set[str]:
+    """Which of these records are samples (ids as text), for a table whose rows don't say it themselves (`is_demo`)."""
+    ids = [str(i) for i in ids if i]
+    return await ids_of(db, "SELECT record_id FROM sample_records WHERE tenant_id = :t AND record_id = ANY(:ids)",
+                        t=bound_tenant_id(), ids=ids) if ids else set()
 
 
 async def mark_flagged(db: AsyncSession, tid: uuid.UUID) -> None:

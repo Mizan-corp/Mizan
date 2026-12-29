@@ -492,12 +492,21 @@ async def _money_checks(db: AsyncSession, tenant_id, kind: str, table: str, labe
                    ref_id=r.id) for r in rows if Decimal(r.operational) or Decimal(r.ledger)]
 
 
+# What the workspace holds of each product, by branch: on its shelves, and on the way to another branch, which
+# stays with the one that sent it until it arrives (a transfer posts nothing). Binds `:t`.
+HELD = """(SELECT product_id, warehouse_id, qty FROM stock_balances WHERE tenant_id = :t AND qty > 0
+           UNION ALL
+           SELECT l.product_id, x.from_warehouse_id, l.sent - l.arrived - l.back - l.lost
+             FROM stock_transfer_lines l JOIN stock_transfers x ON x.id = l.transfer_id
+            WHERE l.tenant_id = :t AND x.tenant_id = :t AND l.sent > l.arrived + l.back + l.lost)"""
+
+
 async def stock_value(db: AsyncSession, tenant_id) -> Decimal:
-    """Σ on-hand quantity × the product's average cost (its listed cost while it has no average yet)."""
+    """Σ quantity on hand, or on the way between branches × the product's average cost (its listed cost while it
+    has no average yet)."""
     v = (await db.execute(text(
-        "SELECT COALESCE(SUM(sb.qty * COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0)), 0) FROM stock_balances sb "
-        "JOIN products p ON p.id = sb.product_id WHERE sb.tenant_id = :t AND p.tenant_id = :t AND sb.qty > 0"),
-        {"t": tenant_id})).scalar_one()
+        "SELECT COALESCE(SUM(sb.qty * COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0)), 0) "
+        f"FROM {HELD} sb JOIN products p ON p.id = sb.product_id WHERE p.tenant_id = :t"), {"t": tenant_id})).scalar_one()
     return Decimal(v)
 
 

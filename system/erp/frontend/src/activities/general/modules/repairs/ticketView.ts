@@ -3,8 +3,8 @@ import { stageName, type Stage } from "@app/framework/stages";
 import { MASK, optionLabel, optionValue, type FieldDef } from "@app/lib/workspace";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { moneyText } from "@app/platform/site/money";
-import type { Ticket, TicketPrice } from "./api";
-import { dayMonth, formatTime } from "@/lib/format";
+import type { OpenIn, Ticket, TicketPrice } from "./api";
+import { dayMonth, formatTime, readAmount } from "@/lib/format";
 
 // The standard ladder's words (app/platform/site/render.py TRACK_STEP_LABELS, ar), which are the
 // site's standard repair ticket stages' names.
@@ -142,17 +142,18 @@ export const PRICE_STATE: Record<TicketPrice["state"], { label: string; tone: Ba
   declined: { label: "العميل رفض", tone: "destructive" },
 };
 
+/** Where the open tickets are: the home's cards, and the list one opens. */
+export const OPEN_IN: Record<OpenIn, string> = {
+  ready: "أجهزة جاهزة للاستلام",
+  answer: "أجهزة مستنية رد العميل",
+  workshop: "أجهزة في الورشة",
+};
+
 export const priceText = (price: Pick<TicketPrice, "amount" | "currency">, lang: "ar" | "en"): string =>
   moneyText(price.amount, lang, price.currency);
 
-/** An amount as typed («١٬٨٥٠٫٥», "1,850.5") as decimal text, or null when it isn't one the shop can ask for. A comma
- * between groups of three digits is left out; any other is the decimal point ("33,5"), and so is one after a 0, as no
- * group of thousands starts with it ("0,500" isn't 500). */
+/** A repair's price as typed, as decimal text; null when it can't be read, or isn't one the shop can ask for. */
 export function typedAmount(typed: string): string | null {
-  const plain = typed.trim()
-    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/\u066b/g, ".").replace(/\u066c/g, ",").replace(/\s/g, "");
-  const text = /^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(plain) ? plain.replace(/,/g, "") : plain.replace(/,/g, ".");
-  return /^\d{1,10}(\.\d{1,2})?$/.test(text) && Number(text) > 0 ? text : null;
+  const amount = readAmount(typed, 2);
+  return amount?.gt(0) && amount.lt(1e10) ? amount.toString() : null;
 }

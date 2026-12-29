@@ -7,11 +7,12 @@
  * declares that field. A switch that is off sends `false`, not nothing: turning it off has to reach the
  * server.
  */
+import { latinDigits } from "@/lib/format";
 import { Switch } from "@/components/kit/switch";
 import type { Locale } from "@/i18n";
 import { erpFormat, erpText, useErpText } from "@app/lib/erpStrings";
 import { Input, Select } from "@/components/ui";
-import { parseNumber } from "../lib";
+import { readAmount } from "../lib";
 import "../inventoryStrings";
 
 function SettingSwitch({ checked, onChange, id }: {
@@ -58,7 +59,7 @@ export function OpeningQtyField({ id, qty, warehouseId, warehouses, onChange }: 
   id: string; qty: string; warehouseId: string; warehouses: { id: string; name: string }[]; onChange: (qty: string, warehouseId: string) => void;
 }) {
   const { t, lang } = useErpText();
-  const wrong = !!qty.trim() && parseNumber(qty) === null;
+  const wrong = !!qty.trim() && readAmount(qty) === null;
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
@@ -77,6 +78,20 @@ export function OpeningQtyField({ id, qty, warehouseId, warehouses, onChange }: 
   );
 }
 
+/** How few of it, in all branches together, needs a new order. Empty: no point, so it is only told of once it runs out. */
+export function ReorderPointField({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
+  const { t } = useErpText();
+  const wrong = !!value.trim() && readAmount(value) === null;
+  return (
+    <div className="flex flex-col gap-1">
+      <Input id={id} className="num" inputMode="decimal" value={value} aria-invalid={wrong || undefined} onChange={(e) => onChange(e.target.value)} />
+      {wrong
+        ? <p className="text-xs text-destructive" role="alert">{t("اكتب رقم، أو سيبها فاضية.")}</p>
+        : <p className="text-xs text-muted-foreground">{t("ننبّهك لما اللي في كل الفروع يوصل للعدد ده. فاضية: ننبّهك لما يخلص بس.")}</p>}
+    </div>
+  );
+}
+
 /** The product may be sold past zero on purpose. */
 export function BackorderSwitch({ value, onChange, id }: {
   value: unknown; onChange: (v: boolean) => void; id: string;
@@ -87,7 +102,7 @@ export function BackorderSwitch({ value, onChange, id }: {
 const DAYS = /^\d{1,2}$/;
 export const LEAD_DAYS_MAX = 90;
 /** «٣» typed on an Arabic keyboard reads as 3. */
-const ascii = (v: string) => v.trim().replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+const ascii = (v: string) => latinDigits(v).trim();
 
 /** What is wrong with a typed preparation time, or null. Both empty is fine (not said). */
 export function leadDaysProblem(lo: string, hi: string, locale: Locale = "ar"): string | null {

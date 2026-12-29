@@ -52,7 +52,7 @@ def page(p: Paper, shop: Shop, notes: tuple[str | None, str | None], width: str,
 
 async def receipt(db: AsyncSession, sale_id: uuid.UUID, lang: str = "ar") -> str:
     p = await papers.read(db, sale_id, lang)
-    return page(p, await shop_on_paper(db, p.lang, black=True), await receipt_words(db, p.lang), await roll_width(db))
+    return page(p, papers.at_branch(await shop_on_paper(db, p.lang, black=True), p), await receipt_words(db, p.lang), await roll_width(db))
 
 
 async def sample(db: AsyncSession, *, width: str, lang: str, notes: tuple[str | None, str | None], cashier: str) -> str:

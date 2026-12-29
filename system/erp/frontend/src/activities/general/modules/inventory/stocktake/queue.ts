@@ -10,6 +10,8 @@ import { type Entry, type NewProduct, send, type Sent } from "./api";
 export interface Pending extends Entry {
   stocktake_id: string;
   user_id: string;
+  /** Theirs, for whoever signs in on this device after them. */
+  user_name?: string;
   /** The product this entry's `product_id` stands for, when it was named on this device. */
   product?: NewProduct;
   /** Why the server will never take it: shown until it is read. */
@@ -54,6 +56,17 @@ export const useQueue = create<State>(() => ({ entries: [], loaded: false, unsaf
 const set = useQueue.setState;
 const inOrder = (a: Pending, b: Pending) => a.counted_at.localeCompare(b.counted_at);
 
+/** What is on this device of other people, per person: only they can send it. */
+export function heldOfOthers(entries: Pending[], me: string, stocktake?: string): { user_id: string; name?: string; waiting: number }[] {
+  const out = new Map<string, { user_id: string; name?: string; waiting: number }>();
+  for (const e of entries) {
+    if (e.user_id === me || e.refused || (stocktake && e.stocktake_id !== stocktake)) continue;
+    const had = out.get(e.user_id);
+    out.set(e.user_id, { user_id: e.user_id, name: e.user_name ?? had?.name, waiting: (had?.waiting ?? 0) + 1 });
+  }
+  return [...out.values()];
+}
+
 export async function loadQueue(): Promise<void> {
   if (useQueue.getState().loaded) return;
   try {
@@ -97,9 +110,9 @@ export async function sendQueue(user: string, took: (stocktake: string, sent: Pe
       const mine = useQueue.getState().entries.filter((e) => e.user_id === user && !e.refused);
       if (!mine.length) break;
       const stocktake = mine[0].stocktake_id;
-      const batch = mine.filter((e) => e.stocktake_id === stocktake).slice(0, BATCH);
+      const here = mine.filter((e) => e.stocktake_id === stocktake), batch = here.slice(0, BATCH);
       const named = new Map(batch.flatMap((e) => (e.product ? [[e.product.id, e.product] as const] : [])));
-      const answer = await send(stocktake, batch.map(({ id, product_id, op, qty, round, counted_at }) => ({ id, product_id, op, qty, round, counted_at })), [...named.values()]);
+      const answer = await send(stocktake, batch.map(({ id, product_id, op, qty, round, counted_at, elsewhere }) => ({ id, product_id, op, qty, round, counted_at, elsewhere })), [...named.values()], here.length - batch.length);
       noteConnection(true);
       const why = new Map(answer.refused.map((r) => [r.id, r.reason]));
       const done = new Set([...answer.saved, ...why.keys()]);

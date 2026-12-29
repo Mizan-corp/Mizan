@@ -16,10 +16,12 @@ from app.framework.activation import (
     set_active_modules,
     with_dependencies,
 )
-from app.catalog import canonical_module
+from app.catalog import activities, canonical_module
 from app.framework.loader import registry
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_perm
+from app.platform.audit.service import changed, log as audit_log
+from app.platform.auth.models.user import User
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/modules", tags=["modules"])
@@ -60,32 +62,38 @@ async def list_modules(
     combined = _catalog()
 
     catalog_list = []
-    from sqlalchemy import select
-
-    from app.framework.composition import ModuleRetention, base_modules, installable, listed
+    from app.framework import variants
+    from app.framework.composition import base_modules, coming_back, installable, listed, stopped
     from app.framework.hooks import workspace_activity
+    from app.framework.screens import installed
 
     activity = await workspace_activity(db)
     base = set(base_modules(activity))
     # Turned off with its data kept: the shop still has it, and may turn it back on.
-    kept = set(await db.scalars(select(ModuleRetention.module_id).where(
-        ModuleRetention.tenant_id == bound_tenant_id(), ModuleRetention.mode == "kept")))
+    kept = await stopped(db)
     for m in combined.values():
         if m.system:  # part of the ERP itself: not offered, not removable
             continue
         d = asdict(m)
-        d["is_installed"] = m.id in active_mods
+        d["is_installed"] = installed(m.id, active_mods)
         # ADR-006 D2: what this workspace may add, and what its activity starts with.
         d["installable"], d["not_installable_reason"] = installable(m.id, activity)
         d["in_base"] = m.id in base
-        d["listed"] = d["is_installed"] or listed(m.id, activity) or (d["installable"] and m.id in kept)
-        d["comes_with"] = [] if d["is_installed"] else _comes_with(m.id, active_mods)  # said before it's turned on
+        # Mizan's own engine (its scheduler, the themes, this page) is never the shop's to turn on or off.
+        d["listed"] = m.kind != "platform" and (d["is_installed"] or listed(m.id, activity) or (d["installable"] and m.id in kept))
+        d["comes_with"] = []
+        if not d["is_installed"]:  # said before it's turned on: what it needs, then what comes back with it
+            needed = _comes_with(m.id, active_mods)
+            d["comes_with"] = [*needed, *coming_back([m.id, *needed], active_mods, kept, activity)]
         catalog_list.append(d)
 
     presets_list = [asdict(p) for p in BUSINESS_PRESETS.values()]
     categories = registry.get_categories()
+    # Its own name (a paint shop's isn't retail's), or a developer's activity. The general one names nobody's.
+    own = activities().get(activity or "") or variants.activity(activity)
 
     return {
+        "activity": {"name": own["name"], "name_en": own.get("name_en") or own["name"]} if own and own["id"] != "general" else None,
         "active_preset": active_preset,
         "active_modules": active_mods,
         "catalog": catalog_list,
@@ -127,14 +135,21 @@ async def save_module_settings_endpoint(
     module_id: str,
     data: UpdateModuleSettingsRequest,
     db: AsyncSession = Depends(get_db),
-    _=Depends(require_perm("settings")),
+    user: User = Depends(require_perm("settings")),
 ):
     """Change the settings sent (the others keep their values; null resets one to its default).
     Each key and value is checked against the module's settings_schema: 422 otherwise."""
     from app.framework.loader import SettingsError
 
     try:
-        updated = await registry.save_settings(db, module_id, data.settings)
+        before = (await registry.get_settings(db, module_id))["values"]
+        await registry.write_settings(db, module_id, data.settings)
+        await db.flush()
+        updated = await registry.get_settings(db, module_id)
+        if changes := changed(before, {k: updated["values"].get(k) for k in data.settings}):
+            await audit_log(db, "settings", "change", user.id, user.full_name,
+                            changes={f"{module_id}.{k}": v for k, v in changes.items()})
+        await db.commit()
         return {
             "detail": "تم حفظ إعدادات الوحدة بنجاح",
             "settings": updated,
@@ -158,11 +173,11 @@ async def toggle_module(
     module_id: str,
     data: ToggleModuleRequest,
     db: AsyncSession = Depends(get_db),
-    _=Depends(require_perm("settings")),
+    user: User = Depends(require_perm("settings")),
 ):
-    """Add a module (with its dependencies) if the workspace's activity allows it. Removing one
-    goes through the uninstall flow: a preview, then a yes (ADR-006 D2)."""
-    from app.framework.composition import installable, restore_on_install
+    """Add a module, with its dependencies and what had stopped along with it, if the workspace's activity allows it.
+    Removing one goes through the uninstall flow: a preview, then a yes (ADR-006 D2)."""
+    from app.framework.composition import coming_back, installable, restore_on_install, stopped
     from app.framework.hooks import workspace_activity
 
     module_id = canonical_module(module_id)
@@ -180,12 +195,16 @@ async def toggle_module(
         ok, reason = installable(mid, activity)
         if not ok:
             raise HTTPException(status_code=403, detail=f"{_catalog().get(mid).name if mid in _catalog() else mid}: {reason}")
+    added += coming_back(added, active, await stopped(db), activity)
     restored = [mid for mid in added if await restore_on_install(db, mid)]
+    if new := [mid for mid in added if mid not in active]:
+        await audit_log(db, "module", "install", user.id, user.full_name, None, {"added": new}, f"إضافة وحدة {module_id}")
     await set_active_modules(db, list(dict.fromkeys(active + added)))
     return {
         "detail": "تم تثبيت الوحدة" + (" واستعادة بياناتها المحفوظة" if restored else ""),
         "active_modules": await get_active_modules(db),
         "restored": restored,
+        "added": added,  # itself first, then all that came on or back with it
     }
 
 
@@ -210,7 +229,6 @@ async def uninstall_module(module_id: str, data: UninstallRequest, db: AsyncSess
     """Turn a module off, with those that need it. Where some of the data can be deleted, the owner typed the word for it
     and chose: kept 30 days, or deleted now (ADR-006 D2)."""
     from app.framework.composition import going_with, keeps_data, uninstall
-    from app.platform.audit.service import log as audit_log
     from app.platform.tenancy.models import Tenant
 
     module_id = canonical_module(module_id)

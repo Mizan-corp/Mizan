@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The modules page says what comes on with a module and what goes with it before it does either.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -12,6 +12,7 @@ vi.mock("@app/platform/community/components/CommunityModules", () => ({ Communit
 vi.mock("@app/platform/themes/components/ThemesSection", () => ({ ThemesSection: () => null }));
 vi.mock("@app/platform/marketplace/components/StoreSection", () => ({ StoreSection: () => null }));
 
+import { ToastProvider } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
 import { useModulesStore } from "@app/stores/modules";
 import ModulesPage from "./ModulesPage";
@@ -30,11 +31,15 @@ const CLINIC = { id: "healthcare_clinic", name: "العيادة", name_en: "Clin
 
 let on: string[];
 let preview: object;
+let client: QueryClient;
 function mount() {
-  return render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ModulesPage /></QueryClientProvider></MemoryRouter>);
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(["role-screens", "r1"], { menu: [] });
+  return render(<MemoryRouter><QueryClientProvider client={client}><ToastProvider><ModulesPage /></ToastProvider></QueryClientProvider></MemoryRouter>);
 }
+const menuReadAgain = () => client.getQueryState(["role-screens", "r1"])?.isInvalidated;
 const catalog = () => CATALOG.map((m) => ({ ...m, is_installed: on.includes(m.id) }));
-const toggle = (name: string) => within(screen.getByRole("heading", { name }).closest("[class*=justify-between]")!.parentElement!).getAllByRole("button")[0];
+const toggle = (name: string) => screen.getByRole("switch", { name: new RegExp(`[«“]${name}[»”]`) });
 
 beforeEach(() => {
   on = [];
@@ -63,6 +68,31 @@ describe("what the page lists", () => {
     fireEvent.change(screen.getByPlaceholderText("ابحث عن وحدة…"), { target: { value: "المطعم" } });
     expect(screen.getByText("مفيش وحدة بالاسم ده.")).toBeTruthy();
   });
+
+  it("speaks the reader's language, names what a module needs, and gives no switch to a part of Mizan", () => {
+    useI18nStore.setState({ locale: "en" });
+    on = ["inventory", "contacts"];
+    useModulesStore.setState({ activeModules: on, activity: { name: "محل صيانة وإلكترونيات", name_en: "Repair & electronics shop" },
+      families: [{ id: "x", name: "عام", name_en: "General" }] as never,
+      catalog: [module("inventory", "المخزون", "Inventory", { is_installed: true, description: "منتجاتك وكمياتها.", description_en: "Your products and how many you have." }),
+        module("contacts", "العملاء", "Customers", { is_installed: true, is_core: true, dependencies: ["core"] }),
+        module("core", "النواة", "Core", { is_installed: true, is_core: true, listed: false }),
+        module("batches", "التشغيلات", "Batches", { dependencies: ["core", "contacts", "inventory"] })] as never });
+    h.get.mockImplementation(() => new Promise(() => {}));
+    const { container } = mount();
+    expect(container.textContent).not.toMatch(/[\u0600-\u06FF]/);
+    expect(container.textContent).toContain("Your business: Repair & electronics shop (1 on)");
+    expect(container.textContent).toContain("Your products and how many you have.");
+    // A workspace with no activity of its own isn't given one.
+    act(() => useModulesStore.setState({ activity: null }));
+    expect(container.textContent).not.toContain("Your business");
+    expect(container.textContent).toContain("1 on");
+    expect(container.textContent).toContain("Needs: Inventory");
+    expect(container.textContent).not.toMatch(/core|v1/i);
+    expect(screen.getAllByRole("switch").map((x) => [x.getAttribute("aria-label"), x.getAttribute("aria-checked")]))
+      .toEqual([["Turn off “Inventory”", "true"], ["Turn on “Batches”", "false"]]);
+    expect(screen.getAllByText("Part of Mizan")).toHaveLength(1);
+  });
 });
 
 describe("turning a module on", () => {
@@ -72,8 +102,31 @@ describe("turning a module on", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getAllByRole("listitem").map((x) => x.textContent)).toEqual(["المخزون", "المبيعات"]);
     expect(h.post).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole("button", { name: "تثبيت الوحدات" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "شغّل الوحدات" }));
     await waitFor(() => expect(h.post).toHaveBeenCalledWith("/modules/repairs/toggle", { enabled: true }));
+  });
+
+  it("names all that came on, and asks for the side menu again", async () => {
+    start(); mount();
+    h.post.mockResolvedValue({ active_modules: ["repairs", "inventory", "sales"], added: ["repairs", "inventory", "sales"] });
+    fireEvent.click(toggle("تذاكر الصيانة"));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "شغّل الوحدات" }));
+    expect(await screen.findByText("اشتغلت «تذاكر الصيانة»، ومعاها: المخزون، المبيعات")).toBeTruthy();
+    expect(menuReadAgain()).toBe(true);
+  });
+
+  it("gives a stopped part of Mizan its switch, and none to one that is on", async () => {
+    const core = (id: string, name: string, on: boolean) => module(id, name, id, { is_core: true, is_installed: on });
+    useModulesStore.setState({ presets: [], families: [], catalog: [
+      { ...core("purchases", "المشتريات", false), dependencies: ["finance", "inventory"] }, core("finance", "المالية", true), core("inventory", "المخزون", false)] as never });
+    h.get.mockImplementation(() => new Promise(() => {}));
+    mount();
+    expect(screen.getAllByRole("switch").map((x) => x.getAttribute("aria-label"))).toEqual(["شغّل «المشتريات»", "شغّل «المخزون»"]);
+    expect(screen.getAllByText("واقفة")).toHaveLength(2);
+    expect(screen.getByText("بتحتاج: المخزون")).toBeTruthy(); // the one that is on isn't said
+    expect(screen.getByText("من ضمن ميزان")).toBeTruthy();
+    fireEvent.click(toggle("المشتريات"));
+    await waitFor(() => expect(h.post).toHaveBeenCalledWith("/modules/purchases/toggle", { enabled: true }));
   });
 
   it("asks nothing when it comes alone", async () => {
@@ -85,9 +138,10 @@ describe("turning a module on", () => {
 });
 
 describe("turning a module off", () => {
-  const open = async (name: string) => {
+  const open = async (id: string) => {
     on = ["repairs", "inventory", "sales"]; start(); mount();
-    fireEvent.click(toggle(name));
+    const { name, name_en } = named(id);
+    fireEvent.click(toggle(useI18nStore.getState().locale === "en" ? name_en : name));
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByText(/محفوظ|kept/);
     return dialog;
@@ -97,7 +151,7 @@ describe("turning a module off", () => {
     useI18nStore.setState({ locale: "en" });
     preview = { module: "inventory", removed: [named("inventory"), named("repairs"), named("sales")], roles: [{ name: "كاشير", name_en: "Cashier" }],
       data_kept_always: ["inventory", "repairs", "sales"], keep_days: 30, blocked_by: [] };
-    const dialog = await open("المخزون");
+    const dialog = await open("inventory");
     expect(within(dialog).getAllByRole("listitem").map((x) => x.textContent)).toEqual(["Repairs", "Sales"]);
     expect(dialog.textContent).toContain("No data is deleted.");
     expect(dialog.textContent).toContain("These roles will no longer see this: Cashier");
@@ -106,14 +160,17 @@ describe("turning a module off", () => {
     expect(dialog.textContent).not.toMatch(/[\u0600-\u06FF]/);
     fireEvent.click(within(dialog).getByRole("button", { name: "Turn them off" }));
     await waitFor(() => expect(h.post).toHaveBeenCalledWith("/modules/inventory/uninstall", { confirm: "", data: "keep" }));
+    await waitFor(() => expect(menuReadAgain()).toBe(true));
   });
 
   it("asks only about the data that can be deleted, and for the word in the user's language", async () => {
     preview = { module: "inventory", removed: [named("inventory"), CLINIC], roles: [], data_kept_always: ["inventory"], keep_days: 30, blocked_by: [] };
-    const dialog = await open("المخزون");
+    const dialog = await open("inventory");
     expect(within(dialog).getAllByRole("radio")).toHaveLength(2);
     expect(dialog.textContent).toContain("نعمل إيه في بيانات العيادة؟");
     expect(dialog.textContent).toContain("بيانات المخزون بتفضل محفوظة");
+    expect(dialog.textContent).toContain("لو شغّلت الوحدة تاني قبل كده");
+    expect(dialog.textContent).not.toMatch(/ثبّت/); // the button on the page says «شغّل»
     expect(dialog.textContent).not.toContain("مفيش بيانات هتتمسح");
     const go = within(dialog).getByRole<HTMLButtonElement>("button", { name: "إزالة الوحدات" });
     expect(dialog.textContent).toContain("للتأكيد اكتب مسح");

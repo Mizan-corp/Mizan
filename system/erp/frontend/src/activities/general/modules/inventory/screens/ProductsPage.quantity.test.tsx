@@ -51,14 +51,14 @@ describe("the new product form", { timeout: 15_000 }, () => {
     open(); await newProduct();
     await waitFor(() => expect(el("opening_qty")).toBeTruthy());
     for (const id of ["name", "retail_price", "cost_price", "opening_qty", "barcode", "image"]) expect(el(id), id).toBeTruthy();
-    for (const id of ["kind", "category_id", "wholesale_price", "description"]) expect(el(id), id).toBeNull();
+    for (const id of ["reorder_point", "kind", "category_id", "wholesale_price", "description"]) expect(el(id), id).toBeNull();
     const more = screen.getByRole("button", { name: "تفاصيل أكتر" });
     expect(more.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(more);
-    for (const id of ["kind", "category_id", "wholesale_price", "lead_days", "allow_backorder"]) expect(el(id), id).toBeTruthy();
+    for (const id of ["kind", "category_id", "wholesale_price", "reorder_point", "lead_days", "allow_backorder"]) expect(el(id), id).toBeTruthy();
     // A service has no stock to count or to run out of.
     type("kind", "service");
-    for (const id of ["opening_qty", "never_count", "lead_days", "allow_backorder"]) expect(el(id), id).toBeNull();
+    for (const id of ["opening_qty", "reorder_point", "never_count", "lead_days", "allow_backorder"]) expect(el(id), id).toBeNull();
   });
 
   it("says a product can be counted later, and sends no quantity when it is left empty", async () => {
@@ -89,6 +89,18 @@ describe("the new product form", { timeout: 15_000 }, () => {
     expect(await saved()).toMatchObject({ retail_price: "0" });
   });
 
+  it("saves the reorder point from the details, and none when it is left empty", async () => {
+    open(); await newProduct();
+    fireEvent.click(screen.getByRole("button", { name: "تفاصيل أكتر" }));
+    type("reorder_point", "قليل");
+    expect((screen.getByRole("button", { name: "حفظ الصنف" }) as HTMLButtonElement).disabled).toBe(true);
+    type("reorder_point", "١٠");
+    expect(await saved()).toMatchObject({ reorder_point: "10" });
+    cleanup(); post.mockClear();
+    open(); await newProduct();
+    expect(await saved()).toMatchObject({ reorder_point: "0" });
+  });
+
   it("reads prices typed in Arabic digits, and says which one it can't read", async () => {
     open(); await newProduct();
     fireEvent.click(screen.getByRole("button", { name: "تفاصيل أكتر" }));
@@ -97,7 +109,7 @@ describe("the new product form", { timeout: 15_000 }, () => {
     const button = () => screen.getByRole("button", { name: "حفظ الصنف" }) as HTMLButtonElement;
     for (const bad of ["abc", "-5", "33.555"]) {
       type("retail_price", bad);
-      expect(screen.getByRole("alert").textContent, bad).toContain("اكتب السعر بالأرقام");
+      expect(screen.getByRole("alert").textContent, bad).toMatch(/33\.50 مثلًا|بالسالب/);
       expect(screen.getByText("راجع الأرقام في: سعر التجزئة")).toBeTruthy();
       expect(button().disabled).toBe(true);
     }

@@ -6,7 +6,8 @@
   "kind": "business",
   "version": "3.1.0",
   "icon": "Wallet",
-  "description": "الخزائن والحسابات البنكية والمحافظ الإلكترونية، المصروفات واعتمادها، بنود الصرف، حركة الخزينة اليومية، وإقفال الفترات الشهرية.",
+  "description": "الخزن والحسابات البنكية والمحافظ، والمصروفات واعتمادها، وحركة الفلوس كل يوم، وإقفال الشهر.",
+  "description_en": "Cash boxes, bank accounts and wallets, expenses and their approval, each day's money in and out, and closing the month.",
   "dependencies": [
     "core"
   ],

@@ -10,6 +10,12 @@ keep money consistent with the ledger.
   the next month as an open advance (`hr_advances.carried_from_period_id`), made when the month is
   approved and cancelled when it is reopened; the ledger recovers only what was deducted, so the
   employee's advance balance stays open for the rest.
+- An advance, a deduction or a bonus counts once, in the first month approved that ends after its date
+  (`hr_advances.collected_in_period_id`). A deduction or a bonus of a month nobody ran stays that month's: only one
+  recorded after its month was approved (a till shortage, say) goes to the next.
+- A month whose inputs changed after it was calculated isn't submitted or approved (recalculation.py). Once
+  approved its figures are frozen: what changes after is the next month's, and it is paid as approved.
+- Records from earlier months are shown before the approval; each can be left out or settled (earlier_records.py).
 - A shop that doesn't record attendance pays whole salaries (pay_basis, full_salary.py).
 """
 import asyncio
@@ -24,7 +30,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BusinessError, ConflictError, NotFoundError
 from app.framework.events import notify
-from app.activities.general.modules.hr.services import full_salary
+from app.activities.general.modules.finance.services.periods import is_closed
+from app.activities.general.modules.hr.services import full_salary, recalculation
 from app.activities.general.modules.hr.services.audit import audit
 from app.activities.general.modules.hr.services.payroll_engine import calculate_payroll as calc_engine
 from app.activities.general.modules.hr.services.payroll_engine import effective_settings
@@ -155,11 +162,12 @@ EMPLOYEE_COLUMNS = (
 )
 
 
-async def load_month_employees(db: AsyncSession, month: str, basis: str, employee_id=None) -> list[dict]:
-    """Who is paid for `month`: the active employees. With whole salaries, not those hired after it
-    (attendance pays them nothing by itself)."""
-    emp_q = f"SELECT {', '.join(EMPLOYEE_COLUMNS)} FROM hr_employees WHERE tenant_id = :tid AND is_active=TRUE"
-    params = {"tid": bound_tenant_id()}
+async def load_month_employees(db: AsyncSession, month: str, basis: str, employee_id=None, period_id=None) -> list[dict]:
+    """Who is paid for `month`: the active employees, and whoever has a pay in it already (`period_id`) and was
+    stopped since. With whole salaries, not those hired after it (attendance pays them nothing by itself)."""
+    emp_q = (f"SELECT {', '.join(EMPLOYEE_COLUMNS)} FROM hr_employees WHERE tenant_id = :tid AND (is_active=TRUE OR id IN "
+             "(SELECT employee_id FROM hr_payroll_entries WHERE tenant_id = :tid AND period_id = CAST(:pid AS uuid)))")
+    params = {"tid": bound_tenant_id(), "pid": period_id}
     if basis == "full":
         emp_q += " AND (hire_date IS NULL OR hire_date < :end)"
         params["end"] = month_range(month)[1]
@@ -223,34 +231,53 @@ def _no_records() -> dict[str, Decimal]:
     return {"advance": Decimal("0"), "deduction": Decimal("0"), "bonus": Decimal("0")}
 
 
-async def load_hr_records_by_employee(db: AsyncSession, month: str, employee_id=None) -> dict:
-    """The month's advances, deductions and bonuses (not cancelled ones) of every employee (or
-    one) in one query (HR-13): employee id → the three sums. Advances and deductions lower the
-    salary, bonuses raise it."""
+async def load_records(db: AsyncSession, month: str, employee_id=None) -> dict:
+    """What the month's pay takes in, of every employee (or one) in one query (HR-13): employee id → its
+    records, by date. Every advance dated up to its end, its own deductions and bonuses, and those recorded in an
+    earlier month after it was approved: what no other month has counted, less those left out of it or settled
+    (earlier_records.py). Cancelled ones are out."""
     start, end = month_range(month)
     rows = (await db.execute(
         text("""
-            SELECT employee_id, record_type, COALESCE(SUM(amount),0) FROM hr_advances
-            WHERE tenant_id = :tid AND date >= :start AND date < :end AND status <> 'cancelled'
-              AND (CAST(:eid AS uuid) IS NULL OR employee_id = :eid)
-            GROUP BY employee_id, record_type
+            SELECT a.id, a.employee_id, a.record_type, a.amount, a.date, a.note, a.collected_in_period_id
+            FROM hr_advances a LEFT JOIN hr_payroll_periods p ON p.tenant_id = :tid AND p.month = :month
+            WHERE a.tenant_id = :tid AND a.date < :end AND a.status <> 'cancelled'
+              AND (CAST(:eid AS uuid) IS NULL OR a.employee_id = :eid)
+              AND (a.collected_in_period_id IS NULL OR a.collected_in_period_id = p.id) AND a.settled_in_period_id IS NULL
+              AND NOT COALESCE(jsonb_exists(p.left_out, CAST(a.id AS text)), FALSE)
+              AND (a.date >= :start OR (a.record_type = ANY(:monthly)) IS NOT TRUE OR EXISTS (
+                  SELECT 1 FROM hr_payroll_periods own WHERE own.tenant_id = :tid
+                  AND own.status IN ('approved', 'paid')
+                  AND a.date >= to_date(own.month, 'YYYY-MM') AND a.date < to_date(own.month, 'YYYY-MM') + INTERVAL '1 month'))
+            ORDER BY a.date, a.created_at, a.id
         """),
-        {"tid": bound_tenant_id(), "eid": employee_id, "start": start, "end": end},
+        {"tid": bound_tenant_id(), "month": month, "eid": employee_id, "start": start, "end": end,
+         "monthly": [*BONUS_TYPES, *DEDUCTION_TYPES]},
     )).all()
     out: dict = {}
-    for eid, record_type, amount in rows:
-        out.setdefault(eid, _no_records())[record_kind(record_type)] += Decimal(str(amount or 0))
+    for r in rows:
+        out.setdefault(r.employee_id, []).append({
+            "id": r.id, "kind": record_kind(r.record_type), "amount": Decimal(str(r.amount or 0)), "date": r.date,
+            "note": r.note or "", "collected": r.collected_in_period_id is not None})
     return out
+
+
+def _sums(records: list[dict]) -> dict[str, Decimal]:
+    """The three sums the engine takes: advances and deductions lower the salary, bonuses raise it."""
+    out = _no_records()
+    for r in records:
+        out[r["kind"]] += r["amount"]
+    return out
+
+
+async def load_hr_records_by_employee(db: AsyncSession, month: str, employee_id=None) -> dict:
+    """Employee id → the sums of what the month's pay takes in (load_records)."""
+    return {eid: _sums(records) for eid, records in (await load_records(db, month, employee_id)).items()}
 
 
 async def load_hr_records_for_month(db: AsyncSession, employee_id, month: str) -> dict[str, Decimal]:
     employee_id = _uuid(employee_id)
     return (await load_hr_records_by_employee(db, month, employee_id)).get(employee_id) or _no_records()
-
-
-async def load_advances_for_month(db: AsyncSession, employee_id, month: str) -> Decimal:
-    """The month's advances only (not deductions or bonuses)."""
-    return (await load_hr_records_for_month(db, employee_id, month))["advance"]
 
 
 def _d(value) -> Decimal:
@@ -281,10 +308,10 @@ UPSERT_ENTRY = text("""
                 absent_days, vacation_days, total_hours, lateness_minutes, early_leave_minutes,
                 missing_scan_minutes, lateness_deduction, overtime_hours, overtime_pay,
                 bonus_days, bonus_payment, bonuses, bonus, deductions, advances, advances_carried, drawer_variance,
-                net_salary, hourly_rate, daily_breakdown, created_by, status
+                net_salary, hourly_rate, daily_breakdown, calculated_from, created_by, status
             ) VALUES (
                 :pid, :eid, :base, :bpay, :wd, :awd, :abd, :vd, :th, :lm, :elm, :msm, :ld, :oth, :otp,
-                :bd, :bp, :bonus, :bonus, :ded, :adv, :carried, 0, :net, :hr, CAST(:db AS jsonb), :by, 'draft'
+                :bd, :bp, :bonus, :bonus, :ded, :adv, :carried, 0, :net, :hr, CAST(:db AS jsonb), CAST(:src AS jsonb), :by, 'draft'
             )
             ON CONFLICT (period_id, employee_id) DO UPDATE SET
                 base_salary=EXCLUDED.base_salary, base_pay=EXCLUDED.base_pay,
@@ -298,17 +325,26 @@ UPSERT_ENTRY = text("""
                 bonuses=EXCLUDED.bonuses, bonus=EXCLUDED.bonus, deductions=EXCLUDED.deductions,
                 advances=EXCLUDED.advances, advances_carried=EXCLUDED.advances_carried, net_salary=EXCLUDED.net_salary,
                 hourly_rate=EXCLUDED.hourly_rate, daily_breakdown=EXCLUDED.daily_breakdown,
-                status=EXCLUDED.status
+                calculated_from=EXCLUDED.calculated_from, status=EXCLUDED.status
 """)
 
 
-def _entry_params(period_id, employee_id, result: dict, current_user_id, variance) -> tuple[dict, Decimal]:
+def _typed(entry: dict | None, column: str, kind: str) -> Decimal:
+    """What a manager typed on an entry over (or under) its records."""
+    source = (entry or {}).get("calculated_from")
+    return _d(entry[column]) - recalculation.total(source, kind) if source else Decimal("0")
+
+
+def _entry_params(period_id, employee_id, result: dict, current_user_id, before: dict | None, source: dict | None) -> tuple[dict, Decimal]:
     """The upsert's values of one employee's entry from the engine's result, and its net. A
-    recalculation keeps the entry's drawer variance (it stays in the net) and notes."""
+    recalculation keeps what was typed on the entry (`before`): the drawer variance, the bonus and the
+    deductions over the month's records, and the notes."""
+    bonus = max(Decimal("0"), _d(result["bonus"]) + _typed(before, "bonus", "bonus"))
+    deductions = max(Decimal("0"), _d(result["deductions"]) + _typed(before, "deductions", "deduction"))
     net, carried = settle(base_pay=result["base_pay"], lateness_deduction=result["lateness_deduction"],
-                          deductions=result["deductions"], advances=result["advances"],
+                          deductions=deductions, advances=result["advances"],
                           overtime_pay=result["overtime_pay"], bonus_payment=result["bonus_payment"],
-                          bonus=result["bonus"], drawer_variance=variance)
+                          bonus=bonus, drawer_variance=(before or {}).get("drawer_variance"))
     return {
             "pid": period_id, "eid": employee_id, "base": result["base_salary"], "bpay": result["base_pay"],
             "wd": result["working_days"], "awd": result["actual_working_days"],
@@ -317,23 +353,13 @@ def _entry_params(period_id, employee_id, result: dict, current_user_id, varianc
             "elm": result["early_leave_minutes"], "msm": result["missing_scan_minutes"],
             "ld": result["lateness_deduction"], "oth": result["overtime_hours"],
             "otp": result["overtime_pay"], "bd": result["bonus_days"],
-            "bp": result["bonus_payment"], "bonus": result["bonus"],
-            "ded": result["deductions"], "adv": result["advances"],
+            "bp": result["bonus_payment"], "bonus": bonus,
+            "ded": deductions, "adv": result["advances"],
             "carried": carried, "net": net, "hr": result["hourly_rate"],
             "db": json.dumps(result["daily_breakdown"], ensure_ascii=False),
+            "src": json.dumps(source, ensure_ascii=False) if source else None,
             "by": current_user_id,
     }, net
-
-
-async def save_payroll_entry(db: AsyncSession, period_id, employee_id, result: dict, current_user_id: str) -> Decimal:
-    """Upsert one employee's entry in the period from the engine's result and return its net."""
-    variance = (await db.execute(
-        text("SELECT drawer_variance FROM hr_payroll_entries WHERE tenant_id = :tid AND period_id=:p AND employee_id=:e"),
-        {"tid": bound_tenant_id(), "p": period_id, "e": employee_id},
-    )).scalar_one_or_none()
-    params, net = _entry_params(period_id, employee_id, result, current_user_id, variance)
-    await db.execute(UPSERT_ENTRY, params)
-    return net
 
 
 def _run_engine(employees: list[dict], attendance: dict | None, records: dict, settings: dict, shifts_map: dict,
@@ -353,11 +379,16 @@ def _run_engine(employees: list[dict], attendance: dict | None, records: dict, s
 async def calculate_month(db: AsyncSession, month: str, employees: list[dict], settings: dict, shifts_map: dict,
                           employee_id=None, *, basis: str) -> list[dict]:
     """The result for each employee, from the month's attendance (unless salaries are paid whole) and HR
-    records loaded in bulk (two queries for the whole workspace, HR-13), run off the event loop in one go."""
+    records loaded in bulk (two queries for the whole workspace, HR-13), run off the event loop in one go. Each
+    result carries what it was calculated from (`calculated_from`)."""
     attendance = await load_attendance_by_employee(db, month, employee_id) if basis == "attendance" else None
-    records = await load_hr_records_by_employee(db, month, employee_id)
-    return await asyncio.get_running_loop().run_in_executor(
-        None, partial(_run_engine, employees, attendance, records, settings, shifts_map, month))
+    records = await load_records(db, month, employee_id)
+    results = await asyncio.get_running_loop().run_in_executor(
+        None, partial(_run_engine, employees, attendance, {e: _sums(r) for e, r in records.items()}, settings, shifts_map, month))
+    for emp, result in zip(employees, results, strict=True):
+        result["calculated_from"] = recalculation.calculated_from(
+            emp, records.get(emp["id"], []), (attendance or {}).get(emp["id"]), settings, shifts_map, basis)
+    return results
 
 
 async def calculate_payroll_month(
@@ -380,7 +411,7 @@ async def calculate_payroll_month(
     basis = await month_basis(db, settings, month)
     shifts_map = await load_shifts_map(db)
     employee_id = _uuid(employee_id)
-    employees = await load_month_employees(db, month, basis, employee_id)
+    employees = await load_month_employees(db, month, basis, employee_id, period["id"])
     computed = await calculate_month(db, month, employees, settings, shifts_map, employee_id, basis=basis)
     if basis == "full":  # whoever turned out to join after this month has no pay in it
         await db.execute(text("""
@@ -388,14 +419,16 @@ async def calculate_payroll_month(
             WHERE pe.tenant_id = :tid AND pe.period_id = :p AND e.id = pe.employee_id
               AND (CAST(:eid AS uuid) IS NULL OR e.id = :eid) AND e.hire_date >= :end
         """), {"tid": bound_tenant_id(), "p": period["id"], "eid": employee_id, "end": month_range(month)[1]})
-    variances = dict((await db.execute(
-        text("SELECT employee_id, drawer_variance FROM hr_payroll_entries WHERE tenant_id = :tid AND period_id = :p"),
+    before = {r["employee_id"]: dict(r) for r in (await db.execute(
+        text("SELECT employee_id, drawer_variance, bonus, deductions, calculated_from FROM hr_payroll_entries "
+             "WHERE tenant_id = :tid AND period_id = :p"),
         {"tid": bound_tenant_id(), "p": period["id"]},
-    )).all())
+    )).mappings()}
 
     rows, results = [], []
     for emp, result in zip(employees, computed, strict=True):
-        params, net = _entry_params(period["id"], emp["id"], result, current_user_id, variances.get(emp["id"]))
+        params, net = _entry_params(period["id"], emp["id"], result, current_user_id, before.get(emp["id"]),
+                                    result["calculated_from"])
         rows.append(params)
         results.append({
             "name": emp["name"], "net": float(net),
@@ -443,6 +476,7 @@ async def submit_payroll_period(db: AsyncSession, month: str, current_user_id: s
     status = (period or {}).get("status") or "draft"
     if status != "draft":
         raise BusinessError("لا يمكن إرسال الشهر للمراجعة إلا من حالة مسودة")
+    await recalculation.refuse_if_changed(db, period or {}, month)
     await audit(db, "submit", "payroll_period", month, current_user_id, "إرسال الرواتب للمراجعة",
                 {"month": month, "from": status, "to": "review", "total": str(await _payroll_total(db, month))})
     await update_period_status(db, month, "review", current_user_id)
@@ -461,14 +495,20 @@ async def _payroll_total(db: AsyncSession, month: str) -> Decimal:
     return Decimal(str(total or 0))
 
 
+def expense_title(month: str) -> str:
+    return f"مرتبات {full_salary.MONTHS[int(month[5:]) - 1]} {month[:4]}"
+
+
 async def approve_payroll_period(db: AsyncSession, month: str, current_user_id: str) -> float:
     """Approve the month's salaries: records them as an approved expense whose payment is still
     pending, and keeps the approved total on the period. No money moves here; paying the month
-    (pay_payroll_period) moves exactly that total, once."""
+    (pay_payroll_period) moves exactly that total, once. The expense is dated the month's first day,
+    or today when that month's books are closed; its title says which month it is either way."""
     period = await _lock_period(db, month)
     status = (period or {}).get("status") or "draft"
     if status != "review":
         raise BusinessError("لا يمكن اعتماد الشهر إلا بعد المراجعة")
+    records = await recalculation.refuse_if_changed(db, period, month)
 
     total = await _payroll_total(db, month)
 
@@ -497,6 +537,7 @@ async def approve_payroll_period(db: AsyncSession, month: str, current_user_id: 
                              + COALESCE(bonus_payment, 0) + COALESCE(bonus, 0) > 0)
     """), {"tid": bound_tenant_id(), "p": period["id"]}))
     if expense_id is None and earned:
+        first_day = month_range(month)[0]
         expense_id = (await db.execute(
             text("""
                 INSERT INTO expenses (category_id, amount, description, date, status, payment_method, created_by,
@@ -507,14 +548,15 @@ async def approve_payroll_period(db: AsyncSession, month: str, current_user_id: 
             {
                 "cid": cat_id,
                 "amt": total,
-                "desc": f"رواتب شهر {month}",
-                "dt": month_range(month)[0],
+                "desc": expense_title(month),
+                "dt": clock.today() if await is_closed(db, bound_tenant_id(), first_day) else first_day,
                 "by": current_user_id,
                 "notes": marker,
             },
         )).scalar_one()
     await db.execute(text("UPDATE hr_payroll_periods SET expense_id=:e, approved_amount=:t WHERE id=:p"),
                      {"e": expense_id, "t": total, "p": period["id"]})
+    await _collect(db, period["id"], records)
     await _carry_advances(db, period["id"], month, current_user_id)
 
     # The ledger posts the month's salaries in this transaction, keyed by the expense of this approval
@@ -527,6 +569,24 @@ async def approve_payroll_period(db: AsyncSession, month: str, current_user_id: 
                  "expense_id": str(expense_id) if expense_id else None})
     await update_period_status(db, month, "approved", current_user_id)
     return float(total)
+
+
+async def _collect(db: AsyncSession, period_id, records: dict) -> None:
+    """What the month counted (`records`, as the approval compared them) is its own from now on: no
+    other month counts it. One that another month took, or that was cancelled or settled, while this one was
+    being approved stops the approval; one given meanwhile waits for the next month."""
+    paid = set((await db.execute(text("SELECT employee_id FROM hr_payroll_entries WHERE tenant_id = :tid AND period_id = :p"),
+                                 {"tid": bound_tenant_id(), "p": period_id})).scalars())
+    ids = [r["id"] for eid, of_one in records.items() if eid in paid for r in of_one]
+    if not ids:
+        return
+    taken = await db.execute(text("""
+        UPDATE hr_advances SET collected_in_period_id = :p, updated_at = now()
+        WHERE tenant_id = :tid AND id = ANY(:ids) AND collected_in_period_id IS NULL AND settled_in_period_id IS NULL
+          AND status <> 'cancelled'
+    """), {"tid": bound_tenant_id(), "p": period_id, "ids": ids})
+    if taken.rowcount != len(ids):
+        raise ConflictError("في سلفة أو خصم أو مكافأة اتغيرت بعد الحساب. احسب تاني.")
 
 
 CARRIED_NOTE = "سلفة مرحّلة من رواتب شهر {month} (لم يغطها صافي الراتب)"
@@ -555,13 +615,16 @@ async def _carry_advances(db: AsyncSession, period_id, month: str, user_id) -> N
 
 
 async def _cancel_carried(db: AsyncSession, period_id, month: str, user_id) -> None:
-    """Reopening a month takes back the advances it carried to the next one (refused when that
-    month is approved or paid: they were deducted there)."""
-    if not await db.scalar(text("SELECT 1 FROM hr_advances WHERE tenant_id = :tid AND carried_from_period_id = :p"
-                                " AND status <> 'cancelled' LIMIT 1"),
-                           {"tid": bound_tenant_id(), "p": period_id}):
+    """Reopening a month takes back the advances it carried to the next one (refused when the month that
+    collected them is approved or paid)."""
+    collected = (await db.execute(text("""
+        SELECT p.month FROM hr_advances a LEFT JOIN hr_payroll_periods p ON p.id = a.collected_in_period_id
+        WHERE a.tenant_id = :tid AND a.carried_from_period_id = :p AND a.status <> 'cancelled'
+        ORDER BY p.month LIMIT 1 FOR UPDATE OF a
+    """), {"tid": bound_tenant_id(), "p": period_id})).first()
+    if collected is None:
         return
-    await ensure_month_open(db, next_month(month), "السلف المرحّلة إليه من الشهر السابق")
+    await ensure_month_open(db, collected.month or next_month(month), "السلف المرحّلة إليه من الشهر السابق")
     await db.execute(text("""
         UPDATE hr_advances SET status='cancelled', cancelled_at=now(), cancelled_by=:by, cancel_reason=:reason, updated_at=now()
         WHERE tenant_id = :tid AND carried_from_period_id = :p AND status <> 'cancelled'
@@ -614,26 +677,36 @@ async def pay_payroll_period(db: AsyncSession, month: str, current_user_id: str,
 
 async def reopen_payroll_period(db: AsyncSession, month: str, current_user_id: str | None = None) -> None:
     """Reopen a month for recalculation. A paid month can't be reopened (its money has left);
-    reopening an approved month cancels its pending salaries expense."""
+    reopening an approved month cancels its pending salaries expense, so not when that expense is in
+    a closed month."""
     period = await _lock_period(db, month)
     status = (period or {}).get("status")
     if status == "paid":
         raise BusinessError("لا يمكن إعادة فتح شهر تم صرفه")
     if period is None:
         return
+    # The month's pending salaries expense (expenses approved before v81 are found by their marker).
+    pending = "status='approved' AND (id = :id OR (CAST(:id AS uuid) IS NULL AND notes = :marker))"
+    which = {"tid": bound_tenant_id(), "id": period.get("expense_id"), "marker": f"HR payroll month {month}"}
+    booked = await db.scalar(text(f"SELECT min(date) FROM expenses WHERE tenant_id = :tid AND {pending}"), which)
+    if booked and await is_closed(db, bound_tenant_id(), booked):
+        raise BusinessError(f"{expense_title(month)} متسجلة في شهر {booked:%Y-%m}، وهو مغلق، فمش هتتفتح تاني. "
+                            "صحّح الفرق في مرتبات الشهر الجاي: مكافأة للي ناقص له، وخصم للي زاد له.")
     if status == "approved":
         await _cancel_carried(db, period["id"], month, current_user_id)
+        await db.execute(text("UPDATE hr_advances SET collected_in_period_id = NULL, updated_at = now() "
+                              "WHERE tenant_id = :tid AND collected_in_period_id = :p"),
+                         {"tid": bound_tenant_id(), "p": period["id"]})
     # An approved (never paid) month's salaries entry in the ledger is reversed; the expense below
     # was never posted on its own (payroll is posted with payroll), so nothing is reversed twice.
     if status == "approved" and period.get("expense_id"):
         await notify("payroll.reopened", db, period_id=period["id"], month=month, expense_id=period["expense_id"],
                      user_id=current_user_id)
-    # The month's pending salaries expense (expenses approved before v81 are found by their marker).
-    await db.execute(text("""
+    await db.execute(text(f"""
         UPDATE expenses SET status='cancelled', cancelled_at=now(), cancelled_by=:by,
             cancel_reason='إعادة فتح شهر الرواتب'
-        WHERE status='approved' AND (id = :id OR (CAST(:id AS uuid) IS NULL AND notes = :marker))
-    """), {"by": current_user_id or None, "id": period.get("expense_id"), "marker": f"HR payroll month {month}"})
+        WHERE tenant_id = :tid AND {pending}
+    """), {"by": current_user_id or None, **which})
     await db.execute(text("""
         UPDATE hr_payroll_periods SET status='draft', expense_id=NULL, approved_amount=NULL, approved_by=NULL,
             approved_at=NULL, updated_at=now()

@@ -1,6 +1,6 @@
 // The Simple Studio's words: Arabic first (the key), English beside it. They join the Studio's
 // one catalogue (uiStrings.t), so the language switch and the fallback rules are the same.
-import {addStrings,t} from '../studio/uiStrings';
+import {addStrings,erpLang,t} from '../studio/uiStrings';
 import {PUBLISH_STRINGS} from './publishStrings';
 import {PHASE3_STRINGS} from './phase3Strings';
 import {TODAY_STRINGS} from './todayStrings';
@@ -37,6 +37,7 @@ export const SIMPLE_STRINGS:Record<string,string>={
  'من غير شعار دلوقتي':'No logo for now','الاسم مكتوب بخط واضح مكانه':'Your name in a clear typeface instead',
  'الشعار لازم يكون صورة PNG أو JPEG أو GIF أو WebP.':'The logo must be a PNG, JPEG, GIF or WebP picture.',
  'الصورة أكبر من 5 ميجا. اختار صورة أصغر.':'The picture is over 5 MB. Choose a smaller one.',
+ 'الملف ده مش صورة، حتى لو اسمه كده. اختار صورة بتفتح عندك: JPEG أو PNG أو GIF أو WebP.':'This file isn’t a picture, even if its name says so. Choose one that opens on your device: JPEG, PNG, GIF or WebP.',
  'مقدرناش نرفع الصورة. جرّب تاني.':'We could not upload the picture. Try again.',
  'ارفع صورة الشعار الأول، أو اختار حاجة تانية.':'Upload the logo picture first, or choose another option.',
  'اختار ألوان موقعك':'Choose your site’s colours','اللون الأول للزراير، والتاني للخلفيات الغامقة.':'The first colour is for buttons, the second for dark backgrounds.',
@@ -185,18 +186,10 @@ export {t};
 export const SIMPLE_LANG_KEY='mizan.simple.ui-lang';
 function stored(key:string):string|null{try{return typeof localStorage==='undefined'?null:localStorage.getItem(key)}catch{return null}}
 
-/**
- * The language the Simple Studio (and its opt-in card) opens in: the owner's own choice in it,
- * else Arabic when the site or the workspace is Arabic-first or the browser prefers Arabic, else
- * English. The ERP's own language counts as the workspace's (it is Arabic unless set to English).
- */
-export function simpleDefaultLang(siteArabicFirst=false,env:{erp?:string|null;browser?:readonly string[]}={}):'ar'|'en'{
+/** The language the Simple Studio (and its opt-in card) opens in: the owner's own choice in it, else the ERP's. */
+export function simpleDefaultLang(erp?:string|null):'ar'|'en'{
  const mine=stored(SIMPLE_LANG_KEY);
- if(mine==='ar'||mine==='en')return mine;
- const erp=env.erp!==undefined?env.erp:stored('mizan.locale');
- const browser=env.browser??(typeof navigator==='undefined'?[]:(navigator.languages?.length?navigator.languages:[navigator.language]));
- const browserArabic=(browser[0]??'').toLowerCase().startsWith('ar');
- return siteArabicFirst||browserArabic||erp!=='en'?'ar':'en';
+ return mine==='ar'||mine==='en'?mine:erpLang(erp);
 }
 
 export function rememberSimpleLang(lang:'ar'|'en'){try{localStorage.setItem(SIMPLE_LANG_KEY,lang)}catch{/* private mode */}}

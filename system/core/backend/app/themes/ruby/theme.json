@@ -4,7 +4,7 @@
   "name_en": "Ruby",
   "version": "1.0.0",
   "kind": "theme",
-  "description": "أحمر ياقوتي دافئ على ورق فاتح. تركيبة أصلية من ألوان Open Color (MIT).",
+  "description": "أحمر ياقوتي دافئ على ورق فاتح.",
   "palette": "ruby",
   "fonts": {
     "body": "Tajawal",

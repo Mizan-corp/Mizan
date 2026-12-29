@@ -6,7 +6,8 @@
   "kind": "business",
   "version": "1.0.0",
   "icon": "Pill",
-  "description": "منظومة صيدلانية متكاملة: دليل الأدوية بالاسم العلمي والتجاري، تتبع الصلاحيات والتشغيلات (FEFO)، صرف الروشتات، التأمين الطبي، وسجل الأدوية المراقبة (جدول).",
+  "description": "دليل الأدوية بالاسم العلمي والتجاري، وصرف الروشتات، والتأمين، وسجل الأدوية المراقبة.",
+  "description_en": "Medicines by scientific and brand name, dispensing prescriptions, insurance, and the controlled medicines register.",
   "target_business_types": [
     "pharmacy",
     "healthcare",

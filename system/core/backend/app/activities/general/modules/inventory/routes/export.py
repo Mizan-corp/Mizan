@@ -8,7 +8,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.inventory.models.product import Product
-from app.activities.general.modules.inventory.services.products import product_filters
+from app.activities.general.modules.inventory.services.products import StockState, in_stock_state, product_filters
 from app.activities.general.modules.inventory.services.stock import branch_low_stock
 from app.db.base import get_db
 from app.dependencies import require_perm
@@ -19,8 +19,6 @@ from app.platform.permissions.branches import readable
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(tags=["products"])
-
-StockState = Literal["in_stock", "low_stock", "out_of_stock", "out_here", "uncounted"]
 
 
 @router.get("/inventory/products/export", response_class=StreamingResponse)
@@ -47,10 +45,11 @@ async def export_products(search: Search = None, category_id: uuid.UUID | None =
     return download(data, "products.xlsx")
 
 
-async def _branch_stock(db: AsyncSession, user: User, warehouse_id: uuid.UUID, search: str | None, state: str | None) -> bytes:
+async def _branch_stock(db: AsyncSession, user: User, warehouse_id: uuid.UUID, search: str | None, state: StockState | None) -> bytes:
     """A branch's stock as its screen shows it, each product with its state there (the screen's
     `stockStatus`, inventory/lib.ts)."""
-    ids = (await db.execute(select(Product.id).where(*product_filters((search or "").strip())))).scalars().all()
+    where = product_filters((search or "").strip()) + (await in_stock_state(db, warehouse_id, state) if state else [])
+    ids = (await db.execute(select(Product.id).where(*where))).scalars().all()
     low = {r.id: r for r in await branch_low_stock(db, warehouse_id)}
     cost = (", COALESCE(NULLIF(p.avg_cost, 0), NULLIF(p.cost_price, 0)) AS cost_price, "
             "b.qty * COALESCE(NULLIF(p.avg_cost, 0), NULLIF(p.cost_price, 0)) AS stock_value") if can(user, COSTS) else ""
@@ -76,8 +75,7 @@ async def _branch_stock(db: AsyncSession, user: User, warehouse_id: uuid.UUID, s
             row["status"] = "in_stock"
         else:
             row["status"] = "out_here" if found.state == "out_here" else "out_of_stock" if found.qty <= 0 else "low_stock"
-        if state is None or row["status"] == state:
-            rows.append(row)
+        rows.append(row)
     rows, keys = await with_fields(db, "product", rows, keys, user)
     return await to_excel(rows, "المخزون", keys)
 

@@ -10,6 +10,7 @@ export interface ModuleManifest {
   version: string;
   icon: string;
   description: string;
+  description_en?: string;
   dependencies: string[];
   is_core: boolean;
   is_installed: boolean;
@@ -46,6 +47,8 @@ export interface ModuleFamily {
 }
 
 interface ModulesState {
+  /** The shop's own activity, by its name; null for a workspace without one. */
+  activity: { name: string; name_en: string } | null;
   activePreset: string;
   activeModules: string[];
   catalog: ModuleManifest[];
@@ -56,12 +59,14 @@ interface ModulesState {
   fetchModules: () => Promise<void>;
   hasModule: (moduleId: string) => boolean;
   applyPreset: (presetId: string) => Promise<boolean>;
-  toggleModule: (moduleId: string, enabled: boolean) => Promise<boolean>;
+  /** Turns it on, and answers all that came on: itself, what it needs, and what had stopped along with it. */
+  toggleModule: (moduleId: string, enabled: boolean) => Promise<string[]>;
 }
 
 const DEFAULT_ACTIVE = ["core", "inventory", "pos", "finance", "hr"];
 
 export const useModulesStore = create<ModulesState>((set, get) => ({
+  activity: null,
   activePreset: localStorage.getItem("mizan.active_preset") || localStorage.getItem("vendora.active_preset") || "retail",
   activeModules: (() => {
     try {
@@ -81,6 +86,7 @@ export const useModulesStore = create<ModulesState>((set, get) => ({
     try {
       set({ isLoading: true });
       const data = await api.get<{
+        activity: { name: string; name_en: string } | null;
         active_preset: string;
         active_modules: string[];
         catalog: ModuleManifest[];
@@ -92,6 +98,7 @@ export const useModulesStore = create<ModulesState>((set, get) => ({
       localStorage.setItem("mizan.active_modules", JSON.stringify(data.active_modules));
 
       set({
+        activity: data.activity ?? null,
         activePreset: data.active_preset,
         activeModules: data.active_modules,
         catalog: data.catalog,
@@ -150,6 +157,7 @@ export const useModulesStore = create<ModulesState>((set, get) => ({
       const res = await api.post<{
         detail: string;
         active_modules: string[];
+        added: string[];
       }>(`/modules/${moduleId}/toggle`, { enabled });
 
       sound.success();
@@ -159,10 +167,10 @@ export const useModulesStore = create<ModulesState>((set, get) => ({
         activeModules: res.active_modules,
         catalog: state.catalog.map((m) => ({
           ...m,
-          is_installed: res.active_modules.includes(m.id),
+          is_installed: m.is_installed || res.active_modules.includes(m.id),
         })),
       }));
-      return true;
+      return res.added ?? [moduleId];
     } catch (e) {
       sound.error();
       throw e;

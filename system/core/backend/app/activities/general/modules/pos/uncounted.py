@@ -35,7 +35,7 @@ async def enter_count(db: AsyncSession, shift_id: uuid.UUID, counted: Decimal, u
     shift.counted_by, shift.counted_at = user.id, datetime.now(UTC)
     await audit_log(db, "shift", "count", user.id, user.full_name or "", shift.id,
                     {"closing_balance": str(counted), "expected_balance": str(shift.expected_balance), "difference": str(shift.difference)},
-                    "عُدّ درج وردية كانت أُغلقت من غير عدّ")
+                    "عُدّ درج وردية كانت أُغلقت من غير عدّ", branch_id=shift.warehouse_id)
     await notify("shift.closed", db, shift=shift, user_id=user.id)
     await db.commit()
     await db.refresh(shift)

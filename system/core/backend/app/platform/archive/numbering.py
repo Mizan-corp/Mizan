@@ -32,14 +32,14 @@ async def _highest_given(db: AsyncSession, prefix: str) -> int:
 
 
 async def next_value(db: AsyncSession, prefix: str, *,
-                     highest: Callable[[], Awaitable[int]] | None = None) -> int:
+                     highest: Callable[[], Awaitable[int]] | None = None, step: int = 1) -> int:
     """The next number of `prefix` in the bound workspace (in the caller's transaction: a rolled
     back document gives its number back). `highest` says where a new counter starts after (by
-    default the documents that used the global sequence)."""
+    default the documents that used the global sequence). With `step` 0 it is the last one given."""
     tid = current_tenant_id.get()
-    params = {"tid": tid, "t": prefix}
+    params = {"tid": tid, "t": prefix, "step": step}
     value = (await db.execute(text(
-        "UPDATE doc_counters SET last_value = last_value + 1, updated_at = now() "
+        "UPDATE doc_counters SET last_value = last_value + :step, updated_at = now() "
         "WHERE tenant_id = COALESCE(CAST(:tid AS uuid), NULLIF(current_setting('app.tenant_id', true), '')::uuid) "
         "AND doc_type = :t RETURNING last_value"), params)).scalar()
     if value is None:
@@ -47,9 +47,14 @@ async def next_value(db: AsyncSession, prefix: str, *,
         value = (await db.execute(text(
             "INSERT INTO doc_counters (tenant_id, doc_type, last_value) "
             "VALUES (COALESCE(CAST(:tid AS uuid), NULLIF(current_setting('app.tenant_id', true), '')::uuid), :t, :v) "
-            "ON CONFLICT (tenant_id, doc_type) DO UPDATE SET last_value = doc_counters.last_value + 1, updated_at = now() "
-            "RETURNING last_value"), {**params, "v": start + 1})).scalar()
+            "ON CONFLICT (tenant_id, doc_type) DO UPDATE SET last_value = doc_counters.last_value + :step, updated_at = now() "
+            "RETURNING last_value"), {**params, "v": start + step})).scalar()
     return int(value)
+
+
+async def hold(db: AsyncSession, prefix: str) -> None:
+    """The counter of `prefix`, locked now for a number this transaction takes later."""
+    await next_value(db, prefix, step=0)
 
 
 async def next_number(db: AsyncSession, prefix: str) -> str:

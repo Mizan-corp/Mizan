@@ -687,13 +687,13 @@ async def _visitor_cart(db, ctx, cookie_token, set_base, allow_data, error=None)
     """The visitor route's live cart (cart_lines.py): `lines` re-priced as the shop sells them now, and
     `unavailable`, the ones it can't (hidden, its price removed, sold out), which the block lists as
     such and the total leaves out. A line asking for more than there is stays in `lines`, marked
-    `too_many`; `can_order` leaves it out, as the checkout does. `count` is what the cart's number says on every page. Synthetic scope (allow_data
+    `too_many` with how many are `left`; `can_order` has that many of it, as the checkout's button does. `count` is what the cart's number says on every page. Synthetic scope (allow_data
     False) and an absent/invalid cookie both render the block's empty state."""
     from decimal import Decimal
     from .. import cart_lines
     from .public_cart import _CART_TOKEN_RE, _token_hash  # lazy: sibling module
-    lines, unavailable = [], []
-    total = left_out = Decimal("0")
+    lines, unavailable, can_order = [], [], []
+    total = orderable = Decimal("0")
     currency = None
     if allow_data and isinstance(cookie_token, str) and _CART_TOKEN_RE.fullmatch(cookie_token):
         row = (await db.execute(text(
@@ -706,20 +706,21 @@ async def _visitor_cart(db, ctx, cookie_token, set_base, allow_data, error=None)
                 unavailable.append({**shown, "problem": line["problem"]})
                 continue
             currency = line["currency"]
-            line_total = line["unit"] * line["qty"]
+            line_total, qty = line["unit"] * line["qty"], line["left"] if line["problem"] else line["qty"]
             total += line_total
-            left_out += line_total if line["problem"] else 0
-            lines.append({**shown, "unit": _money(line["unit"], currency, ctx.language),
-                          "total": _money(line_total, currency, ctx.language),
-                          **({"problem": line["problem"]} if line["problem"] else {})})
+            orderable += line["unit"] * qty
+            shown["unit"] = _money(line["unit"], currency, ctx.language)
+            lines.append({**shown, "total": _money(line_total, currency, ctx.language),
+                          **({"problem": line["problem"], "left": qty} if line["problem"] else {})})
+            can_order.append({**shown, "qty": qty, "total": _money(line["unit"] * qty, currency, ctx.language)})
     return {"lines": lines, "unavailable": unavailable, "count": sum(x["qty"] for x in lines + unavailable),
             "total": _money(total, currency, ctx.language) if currency else "",
             "set_base": set_base, "error": error,
             # The raw subtotal and currency, for the delivery fees (ADR-020 P2-D4).
             "subtotal": str(total), "currency": currency,
             # What the checkout can order now: its summary, fees and total.
-            "can_order": {"lines": [x for x in lines if not x.get("problem")], "subtotal": str(total - left_out),
-                          "total": _money(total - left_out, currency, ctx.language) if currency else ""}}
+            "can_order": {"lines": can_order, "subtotal": str(orderable),
+                          "total": _money(orderable, currency, ctx.language) if currency else ""}}
 
 
 def _cart_lines(cart) -> list[tuple[str, int]]:
@@ -1076,7 +1077,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          pagination_base: str | None = None, form_error: str | None = None,
                          categories: list | None = None, shop_params=None, shop_extra: dict | None = None,
                          indexable: bool = False, country: str | None = None, here: str | None = None,
-                         prefixed: bool = False, category_segments: dict | None = None) -> str:
+                         prefixed: bool = False, category_segments: dict | None = None,
+                         form_field: str | None = None, form_typed: dict | None = None) -> str:
     from app.framework.manifest import page_problems
     from app.platform.site import service
     from app.platform.site.render import readable_categories, render_document
@@ -1118,7 +1120,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
         can_order = basket.get("can_order") or {}
         checkout = {**checkout, "blocked": [*(basket.get("unavailable") or []),
                                             *(x for x in basket.get("lines") or [] if x.get("problem"))],
-                    "can_go_on": bool(can_order.get("lines"))}
+                    "can_go_on": bool(can_order.get("lines")),
+                    "can_go_without": any(not x.get("problem") for x in basket.get("lines") or [])}
         # Each zone's days are this cart's window: lines sold without stock add their preparation time.
         options = await checkout_options(db, await order_lead(db, ctx.tenant_id, _cart_lines(can_order)))
         if options is not None:
@@ -1190,7 +1193,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
     # The shop's blocks (ADR-020 P2-D3) read their records here; a synthetic activation has no
     # connected data, so its shop blocks get none and draw nothing.
     shop = None
-    from app.platform.site.storefront.shop import has_shop_block, resolve_shop
+    from app.platform.site.storefront.shop import category_card_photos, has_shop_block, resolve_shop
     if has_shop_block(resolved):
         if cart_allow_data:
             extra = shop_extra or {}
@@ -1200,6 +1203,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                                       policies_href=extra.get("policies_href"))
         else:
             shop = {"blocks": {}}
+    category_photos = await category_card_photos(db, resolved, ctx) if cart_allow_data else {}
     if route_kind == "p" and route_item is not None:
         # The product page keeps its description: the product's own (render._shop_head) over
         # the page's words.
@@ -1242,7 +1246,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
     home_slug = getattr(page, "home_slug", None)
     # The widths of the photos on the page: the logo, the products' and the cart's.
     from app.platform.site.assemble import media_facts, media_files
-    photos = await media_facts(db, tenant_id, media_files(settings_value, shop, cart_data))
+    photos = await media_facts(db, tenant_id, media_files(settings_value, shop, cart_data, category_photos))
     with readable_categories(category_segments):
         return render_document(resolved, meta, settings_value if isinstance(settings_value, dict) else None,
                                lang=lang, link_base=link_base, form_action_base=form_action_base,
@@ -1253,7 +1257,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                                is_home=bool(home_slug) and home_slug == getattr(page, "slug", None),
                                cart_count=cart_count, categories=categories,
                                route_kind=route_kind if route_item is not None else None, shop=shop,
-                               country=country, photos=photos)
+                               country=country, photos=photos, category_photos=category_photos,
+                               form_field=form_field, form_typed=form_typed)
 
 
 _ORDER_TOKEN_RE = re.compile(r"[0-9a-f]{32}")
@@ -1845,9 +1850,12 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             if checkout_href == f"/{page_path}":
                 checkout_href = None  # the checkout form is on this very page
         # The checkout names what it can't order and leads back to the cart to change it.
-        checkout_cart, checkout_typed = None, {}
+        from .. import checkout_cookie
+        checkout_cart, checkout_typed, form_typed = None, {}, {}
+        if request.query_params.get("form_error"):
+            from .public_forms import TYPED_LIMITS
+            form_typed = checkout_cookie.read(request, TYPED_LIMITS, checkout_cookie.FORM)
         if row.allow_data and _find_cart(page.published_tree, "checkout") is not None:
-            from .. import checkout_cookie
             from .public_cart import DRAFT_LIMITS
             checkout_typed = checkout_cookie.read(request, DRAFT_LIMITS)
             checkout_cart = await _function_page_path(db, host, slug, row.tid, "cart")
@@ -1883,6 +1891,8 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 form_action_base=f"/forms/{slug}/{page_path}",
                 form_sent=request.query_params.get("form_sent"),
                 form_error=request.query_params.get("form_error"),
+                form_field=request.query_params.get("form_field"),
+                form_typed=form_typed,
                 country=countries.known(getattr(row, "country", None)),
                 here=_here(request),
                 cart_cookie=(getattr(request, "cookies", None) or {}).get("mizan_cart"),

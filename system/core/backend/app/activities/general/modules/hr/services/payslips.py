@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.hr.services import full_salary
 from app.activities.general.modules.hr.services import payroll as payroll_service
-from app.activities.general.modules.hr.services.payroll_engine import default_shift_of, effective_settings, employee_shift, parse_shift, shift_hours
+from app.activities.general.modules.hr.services.payroll_engine import default_shift_of, effective_settings, employee_shift, in_hours, parse_shift, shift_minutes
 from app.activities.general.modules.hr.services.reports import Employee, ReportGenerator
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -93,8 +93,10 @@ def _report_fields(result: dict, emp: dict, settings: dict, shifts_map: dict, mo
     days = cfg["days_in_month"]
     shift = parse_shift(employee_shift(emp, shifts_map), shifts_map, default_shift_of(cfg))
     rate = float(result.get("hourly_rate") or 0)
-    # No shift now: the hours the month was priced by (a temporary shift's, or one taken off since), if any.
-    shift_length = shift_hours(*shift) if shift else round(float(result["base_salary"]) / rate / days) if rate else 0
+    salary, minutes = float(result["base_salary"]), shift_minutes(*shift) if shift else 0
+    if rate and not (minutes and abs(salary * 60 / (days * minutes) - rate) < 0.006):  # stored to two decimals
+        # The month was priced by another length (a temporary shift, one changed since, or before minutes counted).
+        minutes = round(salary / rate / days * 60)
     # The templates do float arithmetic: the engine's Decimals are shown, never added to again.
     out = {k: float(v) if isinstance(v, Decimal) else v for k, v in result.items()}
     paid = full_salary.worked(result.get("daily_breakdown"))
@@ -105,8 +107,8 @@ def _report_fields(result: dict, emp: dict, settings: dict, shifts_map: dict, mo
         "emp_id": emp.get("emp_code") or "", "emp_name": emp["name"], "position": emp.get("position") or "",
         "month": month, "final_salary": result["net_salary"], "overtime_payment": result["overtime_pay"],
         "deduction": result.get("deductions", 0), "advance": result.get("advances", 0),
-        "hourly_rate": rate, "scheduled_month_hours": days * shift_length, "effective_days_in_month": days, "days_in_month": days,
-        "shift_length": shift_length,
+        "hourly_rate": rate, "scheduled_month_hours": days * minutes / 60, "effective_days_in_month": days, "days_in_month": days,
+        "shift_length": in_hours(minutes),
         "normal_hours_worked": max(0.0, result.get("total_hours", 0) - result.get("overtime_hours", 0)),
         "late_penalty_multiplier": float(cfg["late_penalty_multiplier"] or 0), "penalty_hours": 0,
         "base_pay_prorated": result.get("base_pay", 0), "ignore_lateness": bool(emp.get("ignore_lateness")),
@@ -163,13 +165,13 @@ async def employee_report(db: AsyncSession, emp_id, month: str, report_type: str
         payroll = (await _live(db, [emp], settings, shifts_map, month, emp["id"]))[0]
     payroll["currency"] = await currency(db)
 
-    start, end = payroll_service.month_range(month)
-    adv_rows = (await db.execute(text("""
-        SELECT amount, date, note, record_type FROM hr_advances
-        WHERE tenant_id = :tid AND employee_id=:eid AND date >= :start AND date < :end AND status <> 'cancelled' ORDER BY date
-    """), {"tid": bound_tenant_id(), "eid": emp["id"], "start": start, "end": end})).all()
-    finances = [{"type": KIND_LABEL[payroll_service.record_kind(r[3])], "amount": float(r[0]), "date": str(r[1]),
-                 "note": r[2] or ""} for r in adv_rows]
+    # The records the pay was calculated from: one added since isn't in it, and isn't on its slip.
+    kept = stored[0]["entry"]["calculated_from"] if stored else None
+    records = kept["records"] if kept else (await payroll_service.load_records(db, month, emp["id"])).get(emp["id"], [])
+    if stored and not kept and status in payroll_service.LOCKED_STATUSES:  # approved before entries kept them
+        records = [r for r in records if r["kind"] != "advance" or r["collected"]]
+    finances = [{"type": KIND_LABEL[r["kind"]], "amount": float(r["amount"]), "date": str(r["date"]), "note": r["note"]}
+                for r in records]
 
     employee_obj = Employee(
         emp_id=emp["emp_code"] or "", name=emp["name"], position=emp.get("position") or "",

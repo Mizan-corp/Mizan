@@ -2,6 +2,7 @@
 import { useHasKeys } from "@/lib/keyboard";
 import { Link } from "react-router-dom";
 import { Clock, Receipt, ShoppingCart } from "lucide-react";
+import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
 import { ListState, Money, StatusBadge, TableShell } from "@/components/app/shared";
 import { Button } from "@/components/kit/button";
 import { Skeleton } from "@/components/kit/skeleton";
@@ -11,7 +12,7 @@ import { useBranch } from "@app/components/AppShell";
 import { KpiCard, PanelCard } from "@app/framework/widgets";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
-import { statusLabel } from "../sales/lib";
+import { owedOn, statusLabel } from "../sales/lib";
 import "../sales/salesStrings";
 import { useCurrentShift, useRecentSales } from "./api";
 import { SampleTag } from "@app/components/SampleTag";
@@ -28,7 +29,7 @@ export function ShiftStatus() {
       icon={Clock}
       footer={
         <div className="flex w-full items-center justify-between gap-2">
-          <span className="truncate font-mono">{shift.data ? formatDateTime(shift.data.started_at) : shift.isError ? t("تعذر معرفة حالتها الآن") : t("لا توجد وردية مفتوحة")}</span>
+          <span className="truncate">{shift.data ? formatDateTime(shift.data.started_at) : shift.isError ? t("تعذر معرفة حالتها الآن") : t("لا توجد وردية مفتوحة")}</span>
           <Link to={tenantTo("/shifts")} className="shrink-0 font-bold text-primary hover:underline max-sm:-my-3 max-sm:py-3.5">
             {shift.data || shift.isError ? t("إدارة الوردية ←") : t("فتح وردية ←")}
           </Link>
@@ -84,7 +85,8 @@ export function RecentSales() {
           </Button>
         }
       >
-        <TableShell>
+        {/* The panel is narrow on a computer too: only a phone gets the rows. */}
+        <ResponsiveList tableFrom={400} table={<TableShell>
           <Table>
             <TableHeader>
               <TableRow className="border-b border-border/60 text-[11px]">
@@ -99,7 +101,7 @@ export function RecentSales() {
                   <TableCell>
                     <span className="flex flex-col items-start">
                       <span className="num font-mono font-bold text-foreground">{inv.invoice_number}</span>
-                      <span className="num font-mono text-[11px] text-muted-foreground">{formatDateTime(inv.created_at)}</span>
+                      <span className="num text-[11px] text-muted-foreground">{formatDateTime(inv.created_at)}</span>
                     </span>
                   </TableCell>
                   {/* The name takes what the other two leave, on two lines at most: the table never outgrows its box. */}
@@ -120,7 +122,16 @@ export function RecentSales() {
               ))}
             </TableBody>
           </Table>
-        </TableShell>
+        </TableShell>}>
+          <ListRows label={t("أحدث الفواتير والعمليات")}>
+            {rows.map((inv) => (
+              <ListRow key={inv.id} title={inv.customer_name ? <span lang={lang(inv.customer_name)}>{inv.customer_name}</span> : t("عميل نقدي")}
+                       amount={<Money value={Number(inv.net_total)} className={inv.status === "cancelled" ? "font-normal text-muted-foreground line-through" : ""} />}
+                       details={[inv.is_demo && <SampleTag show />, <bdi className="num">{inv.invoice_number}</bdi>, formatDateTime(inv.created_at)]}
+                       aside={Number(owedOn(inv)) > 0 ? <StatusBadge status="متبقي" tone="warning" label={t("متبقي")} /> : t(statusLabel(inv))} />
+            ))}
+          </ListRows>
+        </ResponsiveList>
       </ListState>
     </PanelCard>
   );

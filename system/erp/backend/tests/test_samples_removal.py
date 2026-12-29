@@ -2,6 +2,7 @@
 owner reads is what goes, what they used stays, and their cash and stock are kept to the unit."""
 import asyncio
 import os
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
@@ -168,8 +169,8 @@ async def test_a_working_shop_keeps_everything_of_its_own(made, ledger):  # noqa
     await _add_modules(tid, "repairs", "storefront", "purchases", *(["accounting"] if ledger else []))
     main, second, third = [r[0] for r in await _exec(tid, "SELECT id FROM warehouses WHERE tenant_id = :t ORDER BY code")]
     p = [r[0] for r in await _exec(tid, """SELECT p.id FROM products p JOIN stock_balances b ON b.product_id = p.id AND b.warehouse_id = :w
-        WHERE p.tenant_id = :t AND b.qty >= 20 ORDER BY p.code LIMIT 8""", w=main)]
-    sold, bought, moved, edited, ordered, counted, on_draft, untouched = p
+        WHERE p.tenant_id = :t AND b.qty >= 20 ORDER BY p.code LIMIT 7""", w=main)]
+    sold, bought, moved, edited, ordered, counted, on_draft = p
     async with _client() as c:
         async def owed_on_both_screens():
             on_sales = D(str((await _ok(c.get("/sales/summary", headers=h)))["outstanding"]))
@@ -231,6 +232,8 @@ async def test_a_working_shop_keeps_everything_of_its_own(made, ledger):  # noqa
             AND status::text = 'confirmed' AND warehouse_id = :w ORDER BY invoice_number LIMIT 2""", w=main)]
         on_credit = await _one(tid, """SELECT id FROM sales WHERE tenant_id = :t AND is_demo AND is_credit AND status::text = 'confirmed'
             AND id <> :c ORDER BY (customer_id = :b) DESC, invoice_number LIMIT 1""", c=collected, b=buyer)
+        untouched = await _one(tid, """SELECT id FROM products WHERE tenant_id = :t AND is_demo AND NOT id = ANY(:p) AND id NOT IN (
+            SELECT product_id FROM sale_items WHERE sale_id = ANY(:s)) ORDER BY code LIMIT 1""", p=p, s=[collected, returned])
         await _ok(c.put(f"/sales/{cancelled}/cancel", headers=h))
         await _ok(c.put(f"/sales/{on_credit}/cancel", headers=h))
         await _ok(c.post(f"/sales/{returned}/return", headers=h))
@@ -364,6 +367,24 @@ async def test_a_closed_month_or_a_journal_entry_by_hand(made):  # noqa: F811
         rec = await _ok(c.get("/accounting/reconciliation", headers=h))
         assert rec["ok"] and not rec["parties"], rec
     assert await _exec(tid, "SELECT id, balance FROM customers WHERE tenant_id = :t") == [(who, 30)]
+
+
+@pg
+async def test_sample_goods_on_the_way_are_received_or_taken_back_first(made):  # noqa: F811
+    """They would join a shelf as real goods after the samples are gone."""
+    tid, h = await _new(made, plan="pro", scale="medium", demo_data=True)
+    pid, source = (await _exec(tid, "SELECT product_id, warehouse_id FROM stock_balances WHERE tenant_id = :t AND qty >= 5 LIMIT 1"))[0]
+    async with _client() as c:
+        there = (await _ok(c.post("/stock/warehouses", headers=h, json={"code": "B2", "name": "فرع تاني", "warehouse_type": "showroom"})))["id"]
+        sent = await _ok(c.post("/inventory/transfers", headers=h, json={"from_warehouse_id": str(source), "to_warehouse_id": there,
+                                                                         "items": [{"product_id": str(pid), "qty": "5"}]}), 201)
+        plan = await _ok(c.get("/platform/samples/plan", headers=h))
+        assert sent["number"] in plan["blocked"] and sent["number"] in plan["blocked_en"]
+        assert (await c.post("/platform/wipe-demo", headers=h, json={"token": plan["token"]})).status_code == 409
+        await _ok(c.post(f"/inventory/transfers/{sent['id']}/take-back", headers=h, json={"version": sent["version"]}))
+        await _remove(c, h)
+    assert not await _exec(tid, "SELECT 1 FROM stock_balances WHERE tenant_id = :t AND qty <> 0")
+    await _balance_is_the_movements(tid)
 
 
 @pg
@@ -523,6 +544,26 @@ async def test_every_seeder_marks_its_rows_and_they_all_go(made, sector):  # noq
 
 
 @pg
+async def test_nobody_is_written_to_from_a_sample(made):  # noqa: F811
+    """A sample's number may be somebody's: the message of a sample invoice, or of a real one made out to a sample
+    customer, can be read, and there is no chat to open."""
+    tid, h = await _new(made, demo_data=True)
+    async with _client() as c:
+        async def says(path):
+            m = await _ok(c.get(path, headers=h))
+            assert m["items"] and all(i["text"] and i["text_en"] for i in m["items"]), path
+            return m["whatsapp"], m["sample"]
+
+        sample_sale, = (await _exec(tid, "SELECT id FROM sales WHERE tenant_id = :t AND is_demo LIMIT 1"))[0]
+        assert await says(f"/invoices/{sample_sale}/messages") == (None, True)
+        sample_customer, = (await _exec(tid, "SELECT id FROM customers WHERE tenant_id = :t AND is_demo AND phone IS NOT NULL LIMIT 1"))[0]
+        await _exec(tid, "UPDATE sales SET is_demo = FALSE, customer_id = :c WHERE tenant_id = :t AND id = :i", c=sample_customer, i=sample_sale)
+        assert await says(f"/invoices/{sample_sale}/messages") == (None, True)
+        await _exec(tid, "UPDATE customers SET is_demo = FALSE WHERE tenant_id = :t AND id = :i", i=sample_customer)
+        assert not (await says(f"/invoices/{sample_sale}/messages"))[1]
+
+
+@pg
 async def test_a_clinic_keeps_the_patient_it_treated(made):  # noqa: F811
     from app.activities.healthcare.modules.healthcare_clinic.seed import seed_clinic_records
 
@@ -605,7 +646,7 @@ async def _migrate_again(tid, migration="v185_sample_records"):
         await db.execute(text("SET LOCAL ROLE mizan_app"))
         conn = await db.connection()
         for statement in split_statements(sql):
-            if statement.strip().startswith(("UPDATE", "INSERT")):
+            if re.sub(r"^(\s*--.*\n)+", "", statement).strip().startswith(("UPDATE", "INSERT")):
                 await conn.exec_driver_sql(statement)
         await db.commit()
 
@@ -639,6 +680,34 @@ async def test_a_shop_from_before_owes_the_same_on_both_screens(made):  # noqa: 
     assert await _one(tid, "SELECT SUM(balance) FROM customers WHERE tenant_id = :t") == credit[0].net_total - 5
     assert await _exec(tid, "SELECT id FROM suppliers WHERE tenant_id = :t") == [(renamed,)]
     assert await _one(tid, "SELECT balance FROM safes WHERE tenant_id = :t") == 5
+
+
+@pg
+async def test_a_shop_on_1_0_3_keeps_the_samples_it_made_its_own(made):  # noqa: F811
+    """On a shop's own computer that version recorded nothing about how its samples were made, so the ones the
+    shop had edited would be removed with the rest."""
+    tid, h = await _new(made, plan="pro", scale="medium", demo_data=True)
+
+    async def listed():
+        return {(t, i): state for t, i, state in await _exec(tid, "SELECT table_name, record_id, state FROM sample_records WHERE tenant_id = :t")}
+
+    as_made = await listed()
+    await _exec(tid, "DELETE FROM sample_records WHERE tenant_id = :t")
+    mine = {table: str(await _one(tid, f"SELECT id FROM {table} WHERE tenant_id = :t AND is_demo ORDER BY id LIMIT 1"))
+            for table in ("products", "customers", "suppliers", "payment_wallets")}
+    async with _client() as c:
+        await _ok(c.put(f"/products/{mine['products']}", headers=h, json={"retail_price": "77.5"}))
+        await _ok(c.put(f"/customers/{mine['customers']}", headers=h, json={"credit_limit": "900"}))
+        await _ok(c.put(f"/suppliers/{mine['suppliers']}", headers=h, json={"name": "مورد المحل"}))
+        await _ok(c.put(f"/wallets/{mine['payment_wallets']}", headers=h, json={"phone": "01012345678"}))
+        for module in ("inventory", "contacts", "finance"):
+            await _migrate_again(tid, f"{module}/20261229_01_samples_never_listed.sql")
+        now, edited = await listed(), set(mine.items())
+        assert {k for k, state in now.items() if state is None} == edited
+        assert {k: s for k, s in now.items() if k not in edited} == {k: s for k, s in as_made.items() if k not in edited}
+        await _remove(c, h)
+    for table, kept in mine.items():
+        assert [str(r[0]) for r in await _exec(tid, f"SELECT id FROM {table} WHERE tenant_id = :t")] == [kept], table
 
 
 @pg
