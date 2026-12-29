@@ -136,6 +136,20 @@ async def open_shift(db: AsyncSession, cashier_id: uuid.UUID, warehouse_id: uuid
     return shift
 
 
+async def own_drawer(db: AsyncSession, user_id: uuid.UUID, warehouse_id: uuid.UUID | None) -> Shift:
+    """The drawer cash taken in that branch goes into: the user's own open shift there, never one he has open in another
+    branch, nor a colleague's. Locked until the end of the transaction, so a shift being closed isn't given cash after it was
+    counted. Refused when there is none. Ask for it before locking the customer or the document."""
+    if warehouse_id is None:  # a page from before the branch was sent
+        raise HTTPException(400, "الدفعة متسجلتش: مش باين استلمتها في أنهي فرع. حدّث الصفحة وسجّلها تاني، أو اختار الخزنة أو المحفظة اللي استلمت المبلغ.")
+    shift = await db.scalar(select(Shift).where(Shift.cashier_id == user_id, Shift.warehouse_id == warehouse_id, Shift.status == ShiftStatus.open)
+                            .with_for_update(read=True))
+    if shift is None:
+        branch = await db.scalar(sqlt("SELECT name FROM warehouses WHERE id = :id AND tenant_id = :t"), {"id": warehouse_id, "t": bound_tenant_id()})
+        raise HTTPException(400, f"مفيش وردية مفتوحة ليك في {branch or 'الفرع ده'}. افتح وردية، أو اختار الخزنة أو المحفظة اللي استلمت المبلغ.")
+    return shift
+
+
 async def close_shift(db: AsyncSession, shift_id: uuid.UUID, closing_balance: Decimal, next_day_drawer: Decimal | None, notes: str | None, closed_by: uuid.UUID) -> dict:
     """Close a shift: compute summary, store expected_balance + difference."""
     result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())

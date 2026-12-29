@@ -23,6 +23,7 @@ import { Money, Num, PageHeader, SearchField, StatCard, StatusBadge, TablePagina
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
 import { api } from "@/lib/api";
 import { D, date, dateTime, money, moneyEGP, pound, readAmount, readSignedAmount } from "@/lib/format";
+import { useBranch } from "@app/components/AppShell";
 import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { useDebounced } from "@/lib/useDebounced";
 import { useAuth } from "@/stores/auth";
@@ -241,10 +242,18 @@ export default function CustomersPage() {
     queryFn: () => api.get<OpenInvoice[]>(`/customers/${payFor!.id}/open-invoices`),
     enabled: !!payFor,
   });
+  // Cash goes into the user's own drawer in the branch he works in, never into one he has open elsewhere.
+  const { branchId, branchName } = useBranch();
+  const shift = useQuery({
+    queryKey: ["shift", "current", branchId],
+    queryFn: () => api.get<{ id: string } | null>("/shifts/current", { warehouse_id: branchId! }),
+    enabled: !!payFor && !!branchId, retry: false, staleTime: 0,
+  });
+  const noDrawer = !branchId || (!shift.isPending && !shift.data);
   const pay = useMutation({
     mutationFn: () =>
       api.post<{ settled: Settled[]; left: number }>(`/customers/${payFor!.id}/payments`, {
-        amount: readAmount(payAmount, 2)!.toFixed(2), method: "cash", ...sourceFields(paySource), sale_id: payInvoice || null, client_id: payClientId,
+        amount: readAmount(payAmount, 2)!.toFixed(2), method: "cash", ...sourceFields(paySource), warehouse_id: branchId, sale_id: payInvoice || null, client_id: payClientId,
       }),
     onSuccess: (paid) => {
       sound.success();
@@ -252,10 +261,14 @@ export default function CustomersPage() {
       qc.invalidateQueries({ queryKey: ["safes"] });
       qc.invalidateQueries({ queryKey: ["wallets"] });
       qc.invalidateQueries({ queryKey: ["customer-ledger"] });
+      qc.invalidateQueries({ queryKey: ["shift"] });
       toast("success", tf("سُجّلت الدفعة. {settled}", { settled: settledText(words, paid.settled, paid.left).replaceAll("-", "-\u2060") }));
       refreshCustomers();
     },
-    onError: () => sound.error(),
+    onError: () => {
+      sound.error();
+      qc.invalidateQueries({ queryKey: ["shift"] });  // closed since the window opened, perhaps
+    },
   });
 
   const setBalance = useMutation({
@@ -305,6 +318,7 @@ export default function CustomersPage() {
   const owed = D(payFor?.balance ?? 0);
   const chosen = openInvoices.data?.find((i) => i.id === payInvoice);
   const tooMuch = !!chosen && !!amount?.gt(D(chosen.due));
+  const nowhere = !paySource && !shift.data;
   const payEffect = chosen ? (tooMuch ? tf("المتبقي على هذه الفاتورة {due} فقط. لتحصيل أكثر اختر «الأقدم أولاً».", { due: moneyEGP(chosen.due) })
                                       : t("المبلغ كله لهذه الفاتورة."))
     : owed.lte(0) ? t("لا شيء عليه الآن. المبلغ كله يبقى رصيداً له يُخصم من شرائه الآجل القادم.")
@@ -594,7 +608,7 @@ export default function CustomersPage() {
 
       {/* Collect a payment */}
       <Modal open={!!payFor} onClose={() => setPayFor(null)} title={tf("تحصيل دفعة — {name}", { name: isolated(payFor?.name) })}>
-        <form onSubmit={(e) => { e.preventDefault(); if (!pay.isPending && amount?.gt(0) && !tooMuch) pay.mutate(); }} className="flex flex-col gap-4">
+        <form onSubmit={(e) => { e.preventDefault(); if (!pay.isPending && amount?.gt(0) && !tooMuch && !nowhere) pay.mutate(); }} className="flex flex-col gap-4">
           <div className="rounded-xl border border-border/80 bg-muted/30 p-3 text-xs">
             {owed.lt(0) ? <strong className="text-sm font-bold text-success-ink">{inCredit(owed, tf)}</strong> : <>
               <span className="text-muted-foreground">{t("الرصيد المستحق القائم:")} </span>
@@ -632,12 +646,17 @@ export default function CustomersPage() {
           </div>
           <div>
             <label htmlFor="pay-source" className="mb-1.5 block text-xs font-semibold text-foreground">{t("استُلم المبلغ في")}</label>
-            <PaySourceSelect id="pay-source" value={paySource} onChange={setPaySource} emptyLabel={t("درج ورديتي المفتوحة (نقدي)")} />
-            <p className="mt-1 text-[11px] text-muted-foreground">{t("بدون وردية مفتوحة اختر الخزنة أو الحساب البنكي أو المحفظة التي استلمت المبلغ.")}</p>
+            <PaySourceSelect id="pay-source" className="h-11 sm:h-9" value={paySource} onChange={setPaySource} aria-describedby="pay-drawer"
+                             emptyLabel={noDrawer ? undefined : tf("درج ورديتك في {branch}", { branch: isolated(branchName) })} />
+            <p id="pay-drawer" aria-live="polite" className={`mt-1 text-[11px] ${nowhere ? "font-medium text-foreground" : "text-muted-foreground"}`}>
+              {paySource || !(noDrawer || shift.data) ? null : shift.data ? tf("الكاش هيدخل درج ورديتك المفتوحة في {branch}.", { branch: isolated(branchName) })
+                : shift.isSuccess ? tf("مفيش وردية مفتوحة ليك في {branch}. اختار الخزنة أو المحفظة اللي استلمت المبلغ، أو افتح وردية الأول.", { branch: isolated(branchName) })
+                : t("اختار الخزنة أو المحفظة اللي استلمت المبلغ.")}
+            </p>
           </div>
           {pay.isError && <ErrorBox message={(pay.error as Error).message} />}
-          <StillNeeded items={[!amount?.gt(0) && "المبلغ المحصّل"]} />
-          <Button type="submit" className="w-full h-11 font-bold" disabled={pay.isPending || !amount?.gt(0) || tooMuch}>
+          <StillNeeded items={[!amount?.gt(0) && "المبلغ المحصّل", nowhere && noDrawer && "الخزنة أو المحفظة"]} />
+          <Button type="submit" className="w-full h-11 font-bold" disabled={pay.isPending || !amount?.gt(0) || tooMuch || nowhere}>
             {pay.isPending ? <Spinner /> : t("تأكيد تسجيل الدفعة")}
           </Button>
         </form>
