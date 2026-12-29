@@ -390,7 +390,7 @@ function Table({ title, head, rows }: { title: string; head: string[]; rows: (st
             <tbody>
               {rows.map((r, i) => (
                 <tr key={i} className="border-b border-line/60 last:border-0">
-                  {r.map((c, j) => <td key={j} className={`px-2 py-2.5 lg:max-xl:px-1.5 ${j ? "num whitespace-nowrap text-end lg:max-xl:tracking-tight" : "font-semibold"}`} lang={lang(String(c))}>{c}</td>)}
+                  {r.map((c, j) => <td key={j} className={`px-2 py-2.5 lg:max-xl:px-1.5 ${j ? "num whitespace-nowrap text-end lg:max-xl:tracking-tight lg:max-xl:[word-spacing:0.15em]" : "font-semibold"}`} lang={lang(String(c))}>{c}</td>)}
                 </tr>
               ))}
             </tbody>
