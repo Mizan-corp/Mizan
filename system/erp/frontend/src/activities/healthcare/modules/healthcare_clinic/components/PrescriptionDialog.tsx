@@ -49,14 +49,15 @@ export default function PrescriptionDialog({ patient, onClose }: { patient?: Pat
         frequency: form.frequency,
         duration_days: Number(form.duration_days),
         instructions: form.instructions,
-      }).catch((err: unknown) => {
-        const why = allergyRefusal(err);
-        setRefused(why);
-        throw why ? new Error(why) : err;
       }),
       "تم إصدار الروشتة الطبية وتوجيهها للصيدلية",
       "تعذر إصدار الروشتة على الخادم",
       ["prescriptions"],
+      (err) => {
+        const why = allergyRefusal(err);
+        setRefused(why);
+        return !!why;
+      },
     );
     if (ok) onClose(); // on an error the form stays open to correct it
   };

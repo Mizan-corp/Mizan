@@ -10,6 +10,7 @@ vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/
 
 import { useI18nStore } from "@/i18n";
 import { ApiError } from "@/lib/api";
+import { ToastProvider } from "@/components/ui";
 import { useAuth, type User } from "@/stores/auth";
 import BookAppointmentDialog from "./components/BookAppointmentDialog";
 import EncounterDialog from "./components/EncounterDialog";
@@ -86,20 +87,22 @@ describe("the clinic's forms", () => {
     expect(screen.queryByText(/الحساسية/)).toBeNull();
   });
 
-  it.each([["ar", "الدواء ده مكتوب في حساسية المريض"], ["en", "This medicine is in the patient's allergies"]] as const)("say beside the medicine why it was refused, in %s, until it is changed", async (locale, why) => {
+  it.each([["ar", "الدوا ده مكتوب في حساسية المريض"], ["en", "This medicine is in the patient's allergies"]] as const)("say beside the medicine why it was refused, in %s, until it is changed", async (locale, why) => {
     useI18nStore.setState({ locale });
     signIn("d1", "clinic:doctor");
-    post.mockRejectedValue(new ApiError(400, "", { code: "allergy", detail: "الدواء ده مكتوب في حساسية المريض", detail_en: "This medicine is in the patient's allergies" }));
-    show(<PrescriptionDialog patient={{ ...PATIENT, allergies: "بنسلين" }} onClose={close} />);
+    show(<ToastProvider><PrescriptionDialog patient={{ ...PATIENT, allergies: "بنسلين" }} onClose={close} /></ToastProvider>);
     await doctors();
+    post.mockRejectedValue(new ApiError(400, "", { code: "allergy", detail: "الدوا ده مكتوب في حساسية المريض", detail_en: "This medicine is in the patient's allergies" }));
     const medicine = screen.getByPlaceholderText(/أوجمنتين/);
     for (const [box, text] of [[medicine, "بنسلين"], [screen.getByLabelText(/^الجرعة/), "قرص"], [screen.getByLabelText(/^التكرار/), "كل 8 ساعات"], [screen.getByLabelText(/^المدة/), "5"]] as const) {
       fireEvent.change(box, { target: { value: text } });
     }
     fireEvent.click(screen.getByText("إصدار وإرسال للصيدلية"));
-    await waitFor(() => expect(document.getElementById("rx-refused")?.textContent).toBe(why));
+    expect((await screen.findByRole("alert")).textContent).toBe(why); // a screen reader says it
+    expect(screen.getAllByText(why)).toHaveLength(1); // and it isn't repeated over the window's title
+    expect(medicine.getAttribute("aria-describedby")).toBe("rx-refused");
     fireEvent.change(medicine, { target: { value: "باراسيتامول" } });
-    expect(document.getElementById("rx-refused")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
     useI18nStore.setState({ locale: "ar" });
   });
 

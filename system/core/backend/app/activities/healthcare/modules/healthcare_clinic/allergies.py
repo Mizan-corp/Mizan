@@ -28,6 +28,6 @@ def refusal(said: str | None) -> dict[str, str]:
     """Why a prescription wasn't saved, and the one thing the window it is written in can do about it."""
     text = allergy(said)
     return {
-        "detail": f"الدواء ده مكتوب في حساسية المريض: «{text}». الروشتة ما اتسجّلتش. اكتب دوا تاني عشان تتسجّل.",
+        "detail": f"الدوا ده مكتوب في حساسية المريض: «{text}». الروشتة ما اتسجّلتش. اكتب دوا تاني عشان تتسجّل.",
         "detail_en": f"This medicine is in the patient's allergies: “{text}”. The prescription wasn't saved. Write another medicine to save it.",
     }
