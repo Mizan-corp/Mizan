@@ -5,26 +5,16 @@
 import {describe,it,expect,vi,afterEach,beforeEach} from 'vitest';
 import {createElement as h} from 'react';
 import {render,screen,fireEvent,cleanup,waitFor} from '@testing-library/react';
-import PreviewSession,{siteHasArabic} from './PreviewSession';
+import PreviewSession from './PreviewSession';
 import {STUDIO_LANG_KEY,chosenUILang,getUILang,studioDefaultLang,syncUILang,t} from './uiStrings';
 
 describe('studioDefaultLang',()=>{
- const en=['en-US','en'];
- it('opens in Arabic unless everything says English',()=>{
-  expect(studioDefaultLang({simple:null,erp:null,browser:en})).toBe('ar');
-  expect(studioDefaultLang({simple:null,erp:'ar',browser:en})).toBe('ar');
-  expect(studioDefaultLang({simple:null,erp:'en',browser:['ar-EG']})).toBe('ar');
-  expect(studioDefaultLang({simple:null,erp:'en',browser:en,siteArabicFirst:true})).toBe('ar');
-  expect(studioDefaultLang({simple:null,erp:'en',browser:en})).toBe('en');
+ it('opens in the language the ERP is in: Arabic until it is set to English',()=>{
+  expect([null,'ar','en'].map(erp=>studioDefaultLang({simple:null,erp}))).toEqual(['ar','ar','en']);
  });
  it('follows the language the owner picked in the Simple Studio',()=>{
-  expect(studioDefaultLang({simple:'en',erp:null,browser:['ar']})).toBe('en');
-  expect(studioDefaultLang({simple:'ar',erp:'en',browser:en})).toBe('ar');
- });
- it('reads a site with Arabic pages as Arabic-first',()=>{
-  expect(siteHasArabic([{titles:{en:'Home'}},{titles:{ar:'السلة',en:'Cart'}}])).toBe(true);
-  expect(siteHasArabic([{titles:{en:'Home'}},{titles:{ar:' '}}])).toBe(false);
-  expect(siteHasArabic([])).toBe(false);
+  expect(studioDefaultLang({simple:'en',erp:null})).toBe('en');
+  expect(studioDefaultLang({simple:'ar',erp:'en'})).toBe('ar');
  });
 });
 
@@ -36,7 +26,7 @@ describe('the sign-in screen',()=>{
  afterEach(()=>{cleanup();vi.unstubAllGlobals();localStorage.clear();syncUILang('en')});
 
  it('is Arabic for a fresh Arabic owner, and its button says «دخول»',async()=>{
-  syncUILang(studioDefaultLang({simple:null,erp:null,browser:['en-US']}));
+  syncUILang(studioDefaultLang({simple:null,erp:null}));
   render(h(PreviewSession,{config:{apiBase:'/api',label:'x'}}));
   const button=await screen.findByRole('button',{name:'دخول'});
   expect(button.closest('[dir]')?.getAttribute('dir')).toBe('rtl');
@@ -58,17 +48,12 @@ describe('the sign-in screen',()=>{
 
 describe('after signing in',()=>{
  afterEach(()=>{cleanup();vi.unstubAllGlobals();localStorage.clear();syncUILang('en')});
- it('an Arabic site opens the Studio in Arabic unless the owner chose the Studio language',async()=>{
+ it('an Arabic site leaves the Studio in the language the ERP is in',async()=>{
   localStorage.clear();
   localStorage.setItem('mizan.locale','en');
   syncUILang('en');
   const pages={items:[{id:'p1',slug:'cart',titles:{ar:'السلة',en:'Cart'},status:'draft',has_draft:true,created_at:null,updated_at:null,published:false}]};
   vi.stubGlobal('fetch',vi.fn(async(url:string)=>String(url).endsWith('/site/pages')?new Response(JSON.stringify(pages),{status:200}):new Response('{}',{status:404})));
-  render(h(PreviewSession,{config:{apiBase:'/api',label:'x'}}));
-  await waitFor(()=>expect(getUILang()).toBe('ar'));
-  cleanup();
-  localStorage.setItem(STUDIO_LANG_KEY,'en');
-  syncUILang('en');
   render(h(PreviewSession,{config:{apiBase:'/api',label:'x'}}));
   await screen.findByText('Your pages');
   expect(getUILang()).toBe('en');

@@ -32,6 +32,10 @@ describe("handMovementIssues", () => {
     expect(handMovementIssues({ ...base, type: "damage" })).toEqual(["اكتب السبب"]);
     expect(handMovementIssues({ ...base, type: "adjustment_out", note: "عجز جرد" })).toEqual([]);
     expect(handMovementIssues({ ...base, qty: "0" })).toEqual(["أدخل كمية أكبر من صفر"]);
+    for (const type of ["count", "adjustment_in"] as const) {
+      expect(handMovementIssues({ ...base, type, qty: "1,500", unit: "كيلو" })).toEqual(["اختار الكمية"]);
+      expect(handMovementIssues({ ...base, type, qty: "1,500", unit: "قطعة" })).toEqual([]);
+    }
     expect(handMovementIssues({ ...base, product_id: "", unit_cost: "x" })).toEqual(["اختر الصنف", "تكلفة الوحدة غير صحيحة"]);
   });
 });

@@ -49,7 +49,7 @@ export function SettingsTab() {
   if (q.isError) return <ErrorBox message={(q.error as Error).message} onRetry={() => q.refetch()} />;
   const f = form!;
   return (
-    <form className="flex max-w-3xl flex-col gap-5 max-md:[&_button]:h-11 max-md:[&_input[type=number]]:h-11 max-md:[&_select]:h-11" onSubmit={(e) => { e.preventDefault(); if (payload && !save.isPending) save.mutate(); }}>
+    <form className="flex max-w-3xl flex-col gap-5 max-md:[&_button]:h-11 max-md:[&_input:not([type=checkbox])]:h-11 max-md:[&_select]:h-11" onSubmit={(e) => { e.preventDefault(); if (payload && !save.isPending) save.mutate(); }}>
       <p className="text-xs text-muted">{L("تُطبق من الحساب التالي للرواتب؛ الشهر المعتمد يبقى كما اعتُمد.", "They apply from the next payroll calculation. An approved month stays as it was approved.")}</p>
       <div className="sm:max-w-[calc(50%-0.5rem)]">
         <label htmlFor="set-attendance" className="mb-1 block text-xs font-semibold text-muted">{L("المحل بيسجّل حضور الموظفين؟", "Do you record attendance?")}</label>
@@ -73,7 +73,7 @@ export function SettingsTab() {
             {NUMBER_SETTINGS.map((s) => (
               <div key={s.key}>
                 <label htmlFor={`set-${s.key}`} className="mb-1 block text-xs font-semibold text-muted">{L(s.label, s.en[0])}</label>
-                <Input id={`set-${s.key}`} type="number" className="num" min={s.min} max={s.max} step={s.step ?? 1}
+                <Input id={`set-${s.key}`} type={s.clock ? "time" : "number"} className="num" min={s.min} max={s.max} step={s.clock ? undefined : s.step ?? 1}
                        value={String(f[s.key] ?? "")} onChange={(e) => setForm({ ...f, [s.key]: e.target.value })} />
                 <p className="mt-1 text-[11px] text-muted">{L(s.hint, s.en[1])}</p>
               </div>

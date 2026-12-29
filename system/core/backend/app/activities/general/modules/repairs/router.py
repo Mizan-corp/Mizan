@@ -1,6 +1,6 @@
 """Repairs: API routes. Routes parse the request, check permissions and call service.py."""
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse
@@ -11,6 +11,7 @@ from app.activities.general.modules.repairs.schemas import (
     CancelIn,
     CustomerIn,
     HistoryOut,
+    OpenTicketsOut,
     PriceAnswerIn,
     PriceIn,
     ReceiptSettings,
@@ -37,15 +38,22 @@ tickets = APIRouter()
 
 @tickets.get("", response_model=TicketListOut)
 async def list_tickets(stage: Annotated[str | None, Query(max_length=32)] = None,
+                       now: Literal["ready", "answer", "workshop"] | None = None,
                        search: Annotated[str | None, Query(max_length=128)] = None,
                        page: Annotated[int, Query(ge=1)] = 1, page_size: Annotated[int, Query(ge=1, le=200)] = 50,
                        db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(VIEW, MANAGE))):
-    return await service.list_tickets(db, user, stage=stage, search=search, page=page, page_size=page_size)
+    return await service.list_tickets(db, user, stage=stage, now=now, search=search, page=page, page_size=page_size)
 
 
 @tickets.post("", response_model=TicketWriteOut)
 async def create_ticket(data: TicketIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(MANAGE))):
     return await service.create_ticket(db, data, user)
+
+
+@tickets.get("/open", response_model=OpenTicketsOut)
+async def open_tickets(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(VIEW, MANAGE))):
+    """How many devices are ready, how many wait for their customer's answer, and how many are in the workshop."""
+    return await service.open_tickets(db, user)
 
 
 @tickets.get("/{ticket_id}", response_model=TicketDetailOut)

@@ -68,6 +68,8 @@ export interface ProductRow {
   /** A service has no stock at all; `never_count`: the owner chose not to count it. */
   kind?: "stocked" | "service";
   never_count?: boolean;
+  /** How few in all branches needs an order; 0: none set. */
+  reorder_point?: string;
   reorder_level?: number;
   /** null: a service, or not counted yet. Never read as zero. */
   current_qty?: string | null;
