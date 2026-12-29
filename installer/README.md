@@ -15,6 +15,7 @@ User-facing guide: the website's docs, [running on site](https://allmizan.live/d
 | `build.py` | Builds the payload (app, PostgreSQL, mizan-server) and the installers. |
 | `stamp.py` | Puts a client's licence into a built installer (a per-client installer). |
 | `ci_smoke.py` | Installs, runs and signs in to both modes from the built files (CI). |
+| `walk.py` | What `ci_smoke.py` then does on them as a shop would: a sale, the receipt's settings, a message to a customer, removing the sample data. On a new install, and on the published version updated to the build. |
 | `assets/` | App icon sources. |
 
 ## What gets installed
@@ -110,6 +111,10 @@ disk finds nothing there (1.0.2 shipped with no module routes that way). Ask `ap
 which asks Python's import system. `mizan-server contents` prints what a build really has; `ci_smoke.py`
 compares it with the checkout, and `system/erp/backend/tests/test_compiled_build.py` runs the lookups with
 every `.py` file hidden. A server that finds no module routes refuses to start.
+
+The tests run on the source, so what only the installed copy lacks passes all of them. When a module gains something a shop
+can't do without, add a step for it to `walk.py`: one that reads its result back, as a person would. To run it here, build
+first; it downloads the published version, unless `MIZAN_SMOKE_PUBLISHED` names its `payload-*.zip`.
 
 PyInstaller doesn't cross-compile: Windows builds come from
 `.github/workflows/installers.yml` (run on `v*` tags, pull requests touching the
