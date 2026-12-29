@@ -1,6 +1,6 @@
 // The HR log in words, in both languages (services/audit.py lists what is logged). What a person typed stays as typed.
 import { date, qty } from "@/lib/format";
-import { ATTENDANCE_STATUS, clockOf, PERIOD_STATUS, RECORD_TYPE } from "./lib";
+import { ATTENDANCE_STATUS, clockOf, isRule, PERIOD_STATUS, RECORD_TYPE, ruleName, WEEKDAYS, WEEKDAYS_EN } from "./lib";
 import type { Say } from "./strings";
 
 type Both = [ar: string, en: string];
@@ -34,11 +34,12 @@ const REASON: [RegExp, string][] = [
 ];
 
 function said(key: string, value: unknown, L: Say): string {
-  if (value === null || value === undefined || value === "") return "—";
+  if (value === null || value === undefined || value === "") return isRule(key) ? L("مش متحدد", "not set") : "—";
   if (typeof value === "boolean") return value ? L("أيوه", "yes") : L("لأ", "no");
   const word = String(value), known = PERIOD_STATUS[word] ?? RECORD_TYPE[word] ?? (key === "status" ? ATTENDANCE_STATUS[word] : undefined);
   if (known) return L(known.label, known.en);
-  if (MONEY.has(key)) return qty(word);
+  if (key === "weekend_day") return L(WEEKDAYS[+word] ?? word, WEEKDAYS_EN[+word] ?? word);
+  if (MONEY.has(key) || (isRule(key) && Number.isFinite(+word))) return qty(word);
   if (key === "check_in" || key === "check_out") return clockOf(word);
   return /^\d{4}-\d\d-\d\d$/.test(word) ? date(word) : word;
 }
@@ -48,7 +49,9 @@ export function describe(details: Record<string, unknown> | null, L: Say): strin
   return Object.entries(details ?? {}).flatMap(([key, value]) => {
     const moved = value && typeof value === "object" && "from" in value && "to" in value ? value : null;
     if (key === "shift_id") return moved ? [L("الوردية اتغيّرت", "Shift changed")] : []; // kept by its number
-    const name = FIELD[key];
+    // Kept with the hours, and named like them.
+    if (key === "apply_missing_checkout_penalty" && "missing_checkout_penalty_hours" in details!) return [];
+    const name = FIELD[key] ?? (isRule(key) ? [ruleName(key, (ar) => ar), ruleName(key, (_, en) => en)] as Both : null);
     if (!name || (!moved && (value === null || value === ""))) return []; // left empty when it was added
     if (moved) return [`${L(...name)}: ${said(key, moved.from, L)} ${L("←", "→")} ${said(key, moved.to, L)}`];
     return [`${L(...name)}: ${said(key, value, L)}`];

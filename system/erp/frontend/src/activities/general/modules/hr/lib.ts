@@ -65,6 +65,7 @@ const OTHER_RULES: Record<string, [ar: string, en: string]> = {
   weekend_paid: ["العطلة الأسبوعية مدفوعة", "Paid weekly day off"], weekend_day: ["يوم العطلة الأسبوعية", "Weekly day off"],
   apply_missing_checkout_penalty: ["خصم نسيان البصمة (ساعات)", "Deduction for a missed punch (hours)"],
 };
+export const isRule = (key: string) => key in OTHER_RULES || NUMBER_SETTINGS.some((x) => x.key === key);
 /** A payroll rule as the settings screen names it. */
 export const ruleName = (key: string, L: (ar: string, en: string) => string): string => {
   const s = NUMBER_SETTINGS.find((x) => x.key === key);
