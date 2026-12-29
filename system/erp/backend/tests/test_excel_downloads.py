@@ -218,7 +218,8 @@ async def test_no_file_leaves_rows_out_in_silence(monkeypatch):
     env = await _scenario()
     t, wh = env["tenant_id"], env["warehouse_id"]
     await _parties(env)
-    await _sql(env, "INSERT INTO products (id, tenant_id, name, unit, retail_price, wholesale_price, cost_price) VALUES (:id, :t, 'كابل', 'قطعة', 10, 9, 5)", id=uuid.uuid4(), t=t)
+    await _sql(env, "INSERT INTO products (id, tenant_id, name, unit, retail_price, wholesale_price, cost_price, is_active) "
+                    "VALUES (:id, :t, 'كابل', 'قطعة', 10, 9, 5, true)", id=uuid.uuid4(), t=t)
     supplier = (await _sql(env, "SELECT id FROM suppliers WHERE tenant_id = :t LIMIT 1", t=t))[0][0]
     for n in range(3):
         await _sql(env, "INSERT INTO purchase_orders (id, tenant_id, po_number, supplier_id, warehouse_id, status, created_by) "
