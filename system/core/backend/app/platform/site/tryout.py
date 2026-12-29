@@ -176,11 +176,17 @@ def _footer(theme: Mapping, shop: Shop, titles: Mapping[str, Words], types) -> d
         "bottom_text": dict.fromkeys(langs, "© {year} {shop.name}")}, types, surface="ink", show_logo=True, show_language=False)
 
 
-def _open_with(document: dict, hero: Mapping, shop: Shop, titles: Mapping[str, Words]) -> None:
+def _open_with(document: dict, hero: Mapping, shop: Shop, titles: Mapping[str, Words], name: Words) -> None:
     """The home page's opening as allwirya.live's: what the shop does on one card and what it sells on the other."""
     opening = next(s for s in document["sections"] if s["type"] == "hero")
+    does = {k: v.strip().removesuffix(".") for k, v in hero["does"].items()}
+    # The header says the shop's name already: a title that only repeats it gives its place to what the shop does.
+    first = shop.languages[0]
+    if does and set(does) == set(hero["title"]) and all(len(v) <= 120 for v in does.values()) and name.get(first) == hero["title"].get(first):
+        opening["content"] = {**opening["content"], "title": does, "eyebrow": hero["eyebrow"] or hero["title"]}
+        opening["content"].pop("lead", None)
     points = [{"id": p["id"], "text": p["title"]} for p in hero["points"]] if all(
-        not p["text"] and all(len(v) <= 40 for v in p["title"].values()) for p in hero["points"]) else []
+        not p["text"] and all(len(v) <= 60 for v in p["title"].values()) for p in hero["points"]) else []
     cards = []
     if "services" in shop.pages:
         cards.append({"id": "i_does00", "tone": "dark", "icon": "Wrench", "title": titles["services"], "points": points,
@@ -209,13 +215,16 @@ def make(pages: Iterable, theme: Mapping, *, served: set[str], whatsapp: bool, d
     pages.sort(key=lambda p: not p.is_home)
     titles = {p.slug: {k: v for k, v in (p.titles or {}).items() if k in languages and v} for p in pages}
 
+    header = theme.get("header") if isinstance(theme.get("header"), dict) else {}
+    name = _said(header, "brand", "brand_labels", languages) or details.get("name") or {}
+
     made, missing = {}, []
     for n, page in enumerate(pages):
         found, hero = older_pages.page(page.tree, shop, types, home=page.is_home, prefix=f"try{n:02d}")
         if page.is_home:
             missing = found.missing
             if hero:
-                _open_with(found.document, hero, shop, titles)
+                _open_with(found.document, hero, shop, titles, name)
             trust = _trust(theme, shop, types)
             if trust:
                 found.document["sections"].append(trust)
@@ -223,10 +232,9 @@ def make(pages: Iterable, theme: Mapping, *, served: set[str], whatsapp: bool, d
             continue
         made[page.slug] = found.document
 
-    header = theme.get("header") if isinstance(theme.get("header"), dict) else {}
     menu = _menu(theme, shop)
     logo = header.get("logo") or details.get("logo")
-    identity: dict = {"name": _said(header, "brand", "brand_labels", languages) or details.get("name") or {}}
+    identity: dict = {"name": name}
     if isinstance(logo, str) and older_pages.UPLOAD.match(logo):
         if header.get("surface") == "dark":
             identity |= {"logo": {"file": logo, "kind": "image", "alt": identity["name"]}, "logo_on_dark": {"file": logo, "kind": "image", "alt": identity["name"]}}

@@ -1,5 +1,6 @@
 """An older page as sections (app/platform/site/older_pages.py) and the site a try-out makes of it (tryout.py): the owner's
 own words come over, and what no section shows is named, never dropped."""
+import json
 import os
 import sys
 import unittest
@@ -124,7 +125,19 @@ class TheSiteItMakes(unittest.TestCase):
         ids = [s['id'] for d in (*site.pages.values(), *site.groups.values()) for s in d['sections']]
         self.assertEqual(len(ids), len(set(ids)))
         hero = site.pages['home']['sections'][0]
-        self.assertEqual(('hero', 'وريا', ['الخدمات', 'المتجر']), (hero['type'], hero['content']['title']['ar'], [c['title']['ar'] for c in hero['content']['cards']]))
+        self.assertEqual(('hero', ['الخدمات', 'المتجر']), (hero['type'], [c['title']['ar'] for c in hero['content']['cards']]))
+        self.assertEqual(3, len(hero['content']['cards'][0]['points']))
+        # The header has the shop's name: the title says what the shop does.
+        self.assertEqual('وريا', hero['content']['eyebrow']['ar'])
+        self.assertNotIn('lead', hero['content'])
+        self.assertGreater(len(hero['content']['title']['ar']), 20)
+
+    def test_a_title_of_the_owner_stays_the_title(self):
+        page = next(p['tree'] for p in self.pages if p['slug'] == 'home')
+        tree = json.loads(json.dumps(page, ensure_ascii=False).replace('"title": "وريا"', '"title": "أحسن صيانة في السويس"'))
+        content = self.make(home=tree).pages['home']['sections'][0]['content']
+        self.assertEqual('أحسن صيانة في السويس', content['title']['ar'])
+        self.assertIn('lead', content)
 
     def test_a_page_it_cannot_show_whole_stays_as_it_is(self):
         contact = next(p['tree'] for p in self.pages if p['slug'] == 'contact')
