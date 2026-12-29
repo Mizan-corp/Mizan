@@ -7,7 +7,7 @@ from playwright.sync_api import Browser
 from conftest import erp_sign_in, workspace_url
 
 DRAWN = """(html) => {
-  const e = document.createElement('p'); e.innerHTML = `المبلغ <span class="num">${html}</span>`; document.querySelector('main').append(e);
+  const e = document.createElement('div'); e.innerHTML = /class="num">[^<]*<.(p|strong|dd|button)>$/.test(html) ? html : `المبلغ <span class="num">${html}</span>`; document.querySelector('main').append(e);
   const seen = [], walk = document.createTreeWalker(e.querySelector('.num'), NodeFilter.SHOW_TEXT);
   for (let n; (n = walk.nextNode());) for (let i = 0; i < n.data.length; i++) {
     if (/[\\s\\u2066-\\u2069]/.test(n.data[i])) continue;
@@ -39,6 +39,10 @@ def test_the_currency_comes_after_the_number(browser: Browser, workspace, lang):
             "INV-2026-0001": "INV-2026-0001",
         }.items():
             assert page.evaluate(DRAWN, html) == drawn, (lang, html)
+        # moneyIn's text straight in a `num` element of any kind, as the clinic's screens have it.
+        for tag in ("p", "strong", "dd", "button"):
+            for text, drawn in {"300.00 ج.م": POUND + "300.00", "دفع 300.00 ج.م": POUND + "300.00" + "دفع"[::-1], "300.00 EGP": "300.00EGP"}.items():
+                assert page.evaluate(DRAWN, f'<{tag} class="num">{text}</{tag}>') == drawn, (lang, tag, text)
     finally:
         context.close()
 
