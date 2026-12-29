@@ -10,7 +10,7 @@ import { daysFrom, today } from "@/lib/format";
 import type { Activity, ActivityFilters } from "../api";
 
 const api = vi.hoisted(() => ({ get: vi.fn() }));
-const downloadFile = vi.hoisted(() => vi.fn());
+const downloadFile = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("@/lib/api", async (real) => ({ ...(await real<object>()), api }));
 vi.mock("@app/lib/documents", async (real) => ({ ...(await real<object>()), downloadFile }));
 
