@@ -12,6 +12,7 @@ from sqlalchemy import case, func, not_, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.pharmacy.modules.batches.models import NO_BATCH, Lot, LotMovement
+from app.framework.units import stock_words
 from app.platform.permissions.branches import Branches
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -85,9 +86,11 @@ async def take(db: AsyncSession, movement, lot: dict | None = None) -> list[dict
         taken.append(lot_out(row, part))
         need -= part
     if need > 0:
-        name = await db.scalar(text("SELECT name FROM products WHERE id = :p"), {"p": movement.product_id})
+        name, unit = (await db.execute(text("SELECT name, unit FROM products WHERE id = :p"), {"p": movement.product_id})).one()
         if kind in SELLABLE_OUT:
-            raise HTTPException(409, f"لا توجد تشغيلات صالحة (غير منتهية) كافية من «{name}»: الناقص {need.normalize():f}")
+            left = Decimal(str(movement.qty)) - need
+            cut = (await not_for_sale(db, [movement.product_id], movement.warehouse_id)).get((movement.product_id, movement.warehouse_id), {})
+            raise HTTPException(409, f"المخزون غير كافي لـ {name} ({stock_words(left, unit, cut)}). الناقص {need.normalize():f}")
         raise HTTPException(409, f"الكمية أكبر من رصيد التشغيلات المتاح من «{name}»")
     return taken
 

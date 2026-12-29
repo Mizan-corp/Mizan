@@ -91,8 +91,9 @@ async def test_expired_and_held_packs_are_said_apart_from_what_can_be_sold():
         shelf = (await c.get("/products", params=here, headers=h)).json()["items"][0]
         assert Decimal(shelf["current_qty"]) == 12 and "expired_qty" not in shelf
         refused = await c.post("/sales", json=_body(env, qty="13"), headers=h)
-        assert refused.status_code == 400 and "(المتاح 8، و3 منتهيين، وواحد محجوز)" in refused.json()["detail"], refused.text
-        assert (await c.post("/sales", json=_body(env, qty="9"), headers=h)).status_code == 409
+        assert refused.status_code == 400 and "(المتاح 8، و3 صلاحيتها منتهية، و1 محجوزة)" in refused.json()["detail"], refused.text
+        refused = await c.post("/sales", json=_body(env, qty="9"), headers=h)
+        assert refused.status_code == 409 and "(المتاح 8، و3 صلاحيتها منتهية، و1 محجوزة). الناقص 1" in refused.json()["detail"], refused.text
         # Selling below the stock may be allowed: never from these packs, so the device refuses it for everyone too.
         await _setting(env, "inventory", prevent_negative_stock=False)
         for qty in ("9", "13"):

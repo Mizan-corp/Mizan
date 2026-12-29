@@ -107,16 +107,13 @@ async def not_for_sale(db: AsyncSession, product_ids: list[uuid.UUID] | None = N
     return answers[0] if answers else None
 
 
-_CUT = {"expired": ("واحد منتهي", "اتنين منتهيين", "منتهيين", "منتهي"), "held": ("واحد محجوز", "اتنين محجوزين", "محجوزين", "محجوز")}
-
-
 async def for_sale_words(db: AsyncSession, product_id: uuid.UUID, warehouse_id: uuid.UUID, balance: Decimal) -> str:
-    """What can be sold of a balance: «8»، «8، و3 منتهيين»."""
-    from app.framework.settings import counted
+    """What can be sold of a balance: «المتاح 8 علب، و3 علب صلاحيتها منتهية»."""
+    from app.framework.units import stock_words
 
     cut = (await not_for_sale(db, [product_id], warehouse_id) or {}).get((product_id, warehouse_id), {})
-    apart = [counted(int(n), *_CUT[why]) if n == int(n) else f"{_qty_text(n)} {_CUT[why][-1]}" for why, n in cut.items() if n]
-    return "، و".join([_qty_text(balance - sum(cut.values())), *apart])
+    unit = await db.scalar(text("SELECT unit FROM products WHERE id = :p"), {"p": product_id})
+    return stock_words(balance - sum(cut.values()), unit or "", cut)
 
 
 async def mark_known(db: AsyncSession, product_id: uuid.UUID, warehouse_ids: list[uuid.UUID]) -> None:

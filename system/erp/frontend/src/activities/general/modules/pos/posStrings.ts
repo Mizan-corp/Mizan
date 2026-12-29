@@ -19,13 +19,7 @@ addErpStrings({
   "في مبلغ مش مفهوم": "An amount can’t be read",
   "سعر {name}": "Price of {name}",
   "المبلغ": "Amount",
-  // What a branch has of a product and can't sell
-  "المتاح من «{name}» في هذا الفرع: {n}": "“{name}” available in this branch: {n}",
-  "«{name}» مفيش منه حاجة تتباع في هذا الفرع: {n}": "None of “{name}” can be sold in this branch: {n}",
   "«{name}» غير متوفر في مخزون هذا الفرع": "“{name}” is out of stock in this branch",
-  "، و": ", and ",
-  "واحد منتهي": "1 expired", "اتنين منتهيين": "2 expired", "{n} منتهيين": "{n} expired", "{n} منتهي": "{n} expired",
-  "واحد محجوز": "1 on hold", "اتنين محجوزين": "2 on hold", "{n} محجوزين": "{n} on hold", "{n} محجوز": "{n} on hold",
   "صنف واحد": "1 product",
   "صنفين": "2 products",
   "{n} أصناف": "{n} products",
@@ -99,7 +93,7 @@ addErpStrings({
     "This sale won’t show in sales, the drawer or stock. Delete it only if you undid the sale or recorded it again.",
   "لا يوجد اتصال، ولم تُحفظ أصناف هذا الفرع على الجهاز بعد. تُحفظ أول مرة تفتح فيها نقطة البيع وأنت متصل.":
     "No connection, and this branch’s products aren’t on this device yet. They are saved the first time you open the point of sale online.",
-  "المخزون غير كافي لـ {name} (المتاح {available} حسب آخر مزامنة)": "Not enough stock of {name} ({available} left as of the last sync)",
+  "المخزون غير كافي لـ {name} (حسب آخر مزامنة: {available})": "Not enough stock of {name} (as of the last sync, {available})",
   "تجاوز حد الائتمان للعميل حسب آخر مزامنة (الحد: {limit})": "Over the customer’s credit limit as of the last sync (limit: {limit})",
   "بيع دون اتصال {at}": "Sold offline {at}",
   "تعذر حفظ الفاتورة على هذا الجهاز. لا تسلّم البضاعة قبل عودة الاتصال، أو سجّل البيع على ورق.":

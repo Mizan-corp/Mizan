@@ -6,7 +6,7 @@ import { api, ApiError } from "@/lib/api";
 import { useI18nStore } from "@/i18n";
 import { erpFormat } from "@app/lib/erpStrings";
 import { deviceKey, noteConnection } from "@app/lib/connection";
-import { forSale } from "./lib";
+import { stockWords } from "@app/lib/unitWords";
 import { kvGet, kvSet } from "@app/lib/deviceStore";
 import type { QueuedSale, SalePayload } from "@app/lib/offline";
 import type { TaxCode } from "@app/lib/vat";
@@ -130,9 +130,7 @@ export function refusal(c: Catalogue | null, lines: SoldLine[], queue: QueuedSal
   for (const l of lines) {
     const p = c.products.find((x) => x.id === l.product.id);
     const left = p ? availableQty(p, c.warehouse_id, queue) : null;
-    if (left && left.lt(l.qty)) {
-      return { name: l.product.name, available: forSale(Decimal.max(left, 0).toString(), p!, (ar, vars) => erpFormat(useI18nStore.getState().locale, ar, vars)) };
-    }
+    if (left && left.lt(l.qty)) return { name: l.product.name, available: stockWords(left, p!.unit, p!, useI18nStore.getState().locale === "en") };
   }
   return null;
 }

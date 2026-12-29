@@ -267,24 +267,6 @@ export function nextDayIssue(counted: string, keep: string): string | null {
   return amount && count && amount.gt(count) ? "المبلغ المتروك أكبر من الرصيد المعدود" : null;
 }
 
-const CUT = {
-  expired_qty: ["واحد منتهي", "اتنين منتهيين", "{n} منتهيين", "{n} منتهي"],
-  held_qty: ["واحد محجوز", "اتنين محجوزين", "{n} محجوزين", "{n} محجوز"],
-} as const;
-export interface NotForSale { expired_qty?: string | number | null; held_qty?: string | number | null }
-
-/** What of a product's stock can't be sold: «3 منتهيين، و2 محجوزين»; empty when all of it can. */
-export function notForSale(p: NotForSale, tf: (ar: string, vars: { n: string }) => string): string {
-  return (["expired_qty", "held_qty"] as const).flatMap((why) => {
-    const n = D(p[why]);
-    return n.gt(0) ? [tf(CUT[why][n.isInteger() ? countForm(n.toNumber()) : 3], { n: n.toString() })] : [];
-  }).join(tf("، و", { n: "" }));
-}
-
-/** A quantity that can be sold, and beside it what can't: «8 علبة، و3 منتهيين». */
-export const forSale = (left: string, p: NotForSale, tf: (ar: string, vars: { n: string }) => string): string =>
-  [left, notForSale(p, tf)].filter(Boolean).join(tf("، و", { n: "" }));
-
 const ITEMS = ["صنف واحد", "صنفين", "{n} أصناف", "{n} صنف"];
 /** How many products a cart has: «صنف واحد», «3 أصناف», «11 صنف». */
 export const itemCount = (n: number, tf: (ar: string, vars: { n: number }) => string) => tf(ITEMS[countForm(n)], { n });
