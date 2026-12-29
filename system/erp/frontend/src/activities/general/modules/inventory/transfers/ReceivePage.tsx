@@ -17,25 +17,23 @@ import { readQuantity, readsTwoWays, stepped, unread } from "@app/lib/quantity";
 import { useTenantNav } from "@app/lib/tenant";
 import { Failed, FOOT, Head, PAGE, Panel, ROW, TAP, Waiting } from "../stocktake/parts";
 import { HOME, KEYS, type Line, receive, TOUCHED, type Transfer, useTransfer } from "./api";
-import { Alert, InCount, QTY } from "./parts";
+import { Alert, InCount, QTY, STEP } from "./parts";
 import { useWords } from "./words";
 
 export default function ReceivePage() {
   const { id = "" } = useParams();
-  const { t, why } = useWords();
+  const { t } = useWords();
   const { tenantTo } = useTenantNav();
   const q = useTransfer(id);
-  if (q.isError && !q.data) return <Failed title={t("التحويل ما فتحش")} message={why(q.error)} onRetry={() => void q.refetch()} />;
+  if (q.isError && !q.data) return <Failed title={t("التحويل ما فتحش")} message={q.error.message} onRetry={() => void q.refetch()} />;
   if (!q.data) return <Waiting boxes={["h-12", "h-64"]} />;
   if (!q.data.may.receive) return <Navigate to={tenantTo(`${HOME}/${id}`)} replace />;
   // What was typed is about the transfer as he saw it: when it changed meanwhile, the page starts again.
   return <Receive key={q.data.version} x={q.data} />;
 }
 
-const STEP = "grid size-12 shrink-0 place-items-center rounded-lg border border-input bg-card hover:bg-background disabled:opacity-40 md:size-10";
-
 function Receive({ x }: { x: Transfer }) {
-  const { t, tf, items, name, place, apart, much, when, lang, why } = useWords();
+  const { t, tf, items, name, place, apart, much, when, lang } = useWords();
   const { tenantTo } = useTenantNav();
   const navigate = useNavigate(), qc = useQueryClient();
   const { toast } = useToast();
@@ -59,7 +57,7 @@ function Receive({ x }: { x: Transfer }) {
       navigate(tenantTo(HOME));
     },
     onError: (e: Error) => {
-      toast("error", isUnreachable(e) ? t("مفيش نت. الأرقام اللي كتبتها هنا، وتقدر تستلم لما النت يرجع.") : why(e));
+      toast("error", isUnreachable(e) ? t("مفيش نت. الأرقام اللي كتبتها هنا، وتقدر تستلم لما النت يرجع.") : e.message);
       if (!isUnreachable(e)) void qc.invalidateQueries({ queryKey: KEYS.one(x.id) });
     },
   });

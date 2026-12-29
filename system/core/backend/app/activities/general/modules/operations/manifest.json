@@ -42,8 +42,8 @@
     {
       "id": "inventory.operations",
       "path": "/operations",
-      "label_en": "Stock requests and log",
-      "label": "طلبات المخزون والسجل",
+      "label_en": "Stock log",
+      "label": "سجل المخزون",
       "icon": "ClipboardList",
       "permission": "operations"
     }

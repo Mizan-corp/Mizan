@@ -2,7 +2,7 @@
 
 A notification's title and body were written once, in Arabic, when it was created, so the ERP's
 English screen showed them in Arabic. `notifications` now has `title_en` and `body_en` (nullable:
-the rows written before keep their Arabic only), and the 25 places that write a notification (the
+the rows written before keep their Arabic only), and the 26 places that write a notification (the
 ERP's modules, the nightly jobs, the system scan and the admin app) all go through one helper,
 `app/platform/notifications/write.add_notification`, giving each text as an (Arabic, English) pair.
 The English holds no Arabic words of its own; the shop's data in it (a customer's name, a product
@@ -33,6 +33,7 @@ WRITERS = {
     APP + "activities/general/modules/inventory/services/stock.py": 1,      # low stock after a sale
     APP + "activities/general/modules/inventory/stocktake/late.py": 1,      # counts came after the approval
     APP + "activities/general/modules/inventory/transfers/messages.py": 2,  # goods on their way, a difference to decide
+    APP + "activities/general/modules/operations/messages.py": 1,           # a request for goods, and its answer
     APP + "activities/general/modules/pos/recount.py": 1,                   # a closed shift's difference changed
     APP + "activities/general/modules/repairs/service.py": 1,               # a customer answered a repair's price
     APP + "activities/general/modules/storefront/router.py": 1,             # a legacy storefront order
@@ -100,10 +101,10 @@ def test_a_notification_is_only_made_by_the_helper():
     assert made == []
 
 
-def test_the_scan_finds_the_25_places_that_notify():
+def test_the_scan_finds_the_26_places_that_notify():
     found = Counter(where.rsplit(":", 1)[0] for where, *_ in _calls())
     assert dict(found) == WRITERS
-    assert sum(WRITERS.values()) == 25
+    assert sum(WRITERS.values()) == 26
 
 
 def test_each_notification_gives_its_arabic_and_its_english():

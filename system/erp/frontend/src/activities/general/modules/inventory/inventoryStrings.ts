@@ -360,7 +360,7 @@ addErpStrings({
   "أرصدة المخازن، التقييم بالتكلفة والبيع، وحدود إعادة الطلب": "Stock in each branch, its value at cost and at selling price, and reorder points",
   "تحديد الفرع أو المخزن": "Choose a branch or store",
   "طباعة كشف الجرد": "Print the stock sheet",
-  "طلبات المخزون والسجل": "Stock requests and log",
+  "سجل المخزون": "Stock log",
   "اختيار أصناف لحد الطلب": "Choose products for a reorder point",
   "قيمة المخزون بالتكلفة": "Value at cost",
   "قيمة المخزون بالبيع": "Value at selling price",
