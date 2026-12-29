@@ -68,7 +68,7 @@ export default function GuidePage() {
 }
 
 function Editor({ guide, site, reopen }: { guide: Guide | null; site: Site; reopen: () => Promise<boolean> }) {
-  const { t, tf, en, named } = useErpText();
+  const { t, tf, en, named, lang } = useErpText();
   const { tenantTo } = useTenantNav();
   const navigate = useNavigate(), location = useLocation();
   const save = useSaveGuide(), remove = useDeleteGuide();
@@ -164,6 +164,9 @@ function Editor({ guide, site, reopen }: { guide: Guide | null; site: Site; reop
     language: side, title: form.title, title_en: form.title_en, body: form.body, body_en: form.body_en, photo_url: form.photo_url,
     record: form.record && { source: form.record.source, id: form.record.id }, published_at: saved?.published_at ?? null,
   };
+
+  const [beforeName, afterName] = !theirs ? [] : tf(theirs.changed_by ? "فيه نسخة تانية اتحفظت {when} باسم {name}." : "فيه نسخة تانية اتحفظت {when}.",
+    { when: `${when(theirs.changed_at)} ${formatTime(theirs.changed_at).replace(" ", "\u00a0")}` }).split("{name}");
 
   return (
     <div className="xl:grid xl:grid-cols-[minmax(0,680px)_320px] xl:items-start xl:gap-x-8">
@@ -279,8 +282,7 @@ function Editor({ guide, site, reopen }: { guide: Guide | null; site: Site; reop
           <AlertDialogHeader>
             <AlertDialogTitle>{t("حد حفظ الدليل ده بعد ما فتحته")}</AlertDialogTitle>
             <AlertDialogDescription>
-              {theirs && tf(theirs.changed_by ? "فيه نسخة تانية اتحفظت {when} باسم {name}." : "فيه نسخة تانية اتحفظت {when}.",
-                { when: `${when(theirs.changed_at)} ${formatTime(theirs.changed_at).replace(" ", "\u00a0")}`, name: theirs.changed_by ?? "" })}
+              {beforeName}{theirs?.changed_by && <bdi lang={lang(theirs.changed_by)}>{theirs.changed_by}</bdi>}{afterName}
               {theirs?.typed && ` ${t("اللي كتبته لسه هنا ومتحفظش، ولو فتحت النسخة الجديدة هيروح.")}`}
             </AlertDialogDescription>
           </AlertDialogHeader>

@@ -216,6 +216,7 @@ describe("what was typed isn't lost", () => {
     press("احفظ");
     const said = await screen.findByRole("alertdialog");
     expect(said.textContent!.replace(/[\u2066-\u2069]/g, "")).toMatch(/فيه نسخة تانية اتحفظت 20 ديسمبر.* باسم منى\. اللي كتبته لسه هنا ومتحفظش/);
+    expect(said.querySelector("bdi")!.lang).toBe("ar");
     expect((document.getElementById("g-title") as HTMLTextAreaElement).value).toBe("كلامي أنا");
     fireEvent.click(within(said).getByRole("button", { name: "احفظ بتاعتي" }));
     await screen.findByText("اتحفظ، والموقع اتحدّث");
