@@ -45,7 +45,7 @@ export function signedQty(type: string, qty: string | number): Decimal {
 /** Stock entered by hand: a count of what is on the shelf, and the movements the server takes (it refuses
  *  the others), with what each means for the books. */
 export const HAND_MOVEMENTS = [
-  { type: "count", label: "جرد", hint: "اكتب الموجود على الرف دلوقتي. أول جرد بيبقى رصيد افتتاحي بالتكلفة، واللي بعده بيعدّل الرصيد المسجل." },
+  { type: "count", label: "عدّ صنف واحد", hint: "اكتب الموجود على الرف دلوقتي. أول جرد بيبقى رصيد افتتاحي بالتكلفة، واللي بعده بيعدّل الرصيد المسجل." },
   { type: "adjustment_in", label: "تسوية بالزيادة", hint: "وُجدت كمية زائدة في الجرد: تدخل المخزن وتُسجَّل ربح تسوية." },
   { type: "adjustment_out", label: "تسوية بالنقص", hint: "عجز في الجرد: تخرج من المخزن وتُسجَّل خسارة مخزون." },
   { type: "damage", label: "تالف", hint: "بضاعة تالفة أو منتهية: تخرج من المخزن وتُسجَّل خسارة مخزون." },
