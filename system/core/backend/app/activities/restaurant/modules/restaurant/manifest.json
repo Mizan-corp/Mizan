@@ -58,7 +58,41 @@
       "description": "تصنيفات مناطق الجلوس داخل المنشأة."
     }
   ],
+  "features": [
+    {
+      "id": "tables",
+      "name": "ترابيزات",
+      "name_en": "Tables",
+      "opens": "الصالة، والترابيزات وأماكنها",
+      "opens_en": "The hall, its tables and where they stand",
+      "per": "branch",
+      "default": "off",
+      "open_work": true,
+      "stays": "الترابيزات اللي عملتها، وتلاقيها زي ما هي لو فتحتها تاني",
+      "stays_en": "The tables you made: they are as you left them when you turn it on again"
+    },
+    {
+      "id": "stations",
+      "name": "أكتر من مكان تجهيز",
+      "name_en": "More stations",
+      "opens": "بار أو فرن جنب المطبخ، وكل قسم في المنيو يروح لمكانه",
+      "opens_en": "A bar or an oven beside the kitchen, and which sections go there",
+      "per": "branch",
+      "default": "off",
+      "open_work": true,
+      "stays": "كل قسم بيروح فين، وتلاقيه زي ما هو لو فتحتها تاني",
+      "stays_en": "Which section goes where: it is as you left it when you turn it on again"
+    }
+  ],
   "permissions": [
+    {
+      "id": "restaurant:setup",
+      "name": "المنيو والترابيزات وأماكن التجهيز",
+      "name_en": "The menu, the tables and who prepares what",
+      "roles": [
+        "manager"
+      ]
+    },
     {
       "id": "restaurant:serve",
       "name": "الصالة: فتح الطاولات وإخلاؤها وطباعة حسابها",
@@ -87,6 +121,14 @@
     }
   ],
   "screens": [
+    {
+      "id": "restaurant.setup",
+      "path": "/restaurant/setup",
+      "label_en": "Menu, tables and kitchen",
+      "label": "المنيو والترابيزات والمطبخ",
+      "icon": "Utensils",
+      "permission": "restaurant:setup"
+    },
     {
       "id": "restaurant.restaurant_kitchen",
       "path": "/restaurant/kitchen",

@@ -384,6 +384,8 @@ export interface PeriodMonth {
   reopen_reason: string | null;
   current: boolean;
   can_close: boolean;
+  /** The open months that closing this one closes too. */
+  closes_with: string[];
   can_reopen: boolean;
 }
 

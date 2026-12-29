@@ -4,13 +4,18 @@
 of its date is open; it is idempotent on (source_type, source_id, event); and it runs in the
 caller's transaction (flush, never commit), so a document and its entry are saved together or
 not at all. A posted entry is never changed: `reverse()` writes the opposite entry.
+
+Many entries in one transaction are made first and written at its end (`holding`, `write`): every sale of the shop
+waits for the row an entry takes its number from, from then to the commit.
 """
 import uuid
-from dataclasses import dataclass
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select, text
+from sqlalchemy import insert, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.accounting.models import Entry, Line
@@ -31,6 +36,26 @@ class PostLine:
     warehouse_id: uuid.UUID | None = None
 
 
+@dataclass
+class Held:
+    """Entries made and not written yet, in order, by (source_type, source_id, event)."""
+    entries: dict[tuple, tuple[Entry, list[PostLine]]] = field(default_factory=dict)
+
+
+_held: ContextVar[Held | None] = ContextVar("accounting_posting_held", default=None)
+
+
+@contextmanager
+def holding(held: Held):
+    """Inside, `post` and `reverse` check and make their entries as always, and keep them in `held` instead of writing
+    them; `find` finds them there. They have no number until `write`."""
+    token = _held.set(held)
+    try:
+        yield held
+    finally:
+        _held.reset(token)
+
+
 def dr(account_id, amount, **kw) -> PostLine:
     return PostLine(account_id, debit=Decimal(str(amount)).quantize(CENT), **kw)
 
@@ -39,27 +64,29 @@ def cr(account_id, amount, **kw) -> PostLine:
     return PostLine(account_id, credit=Decimal(str(amount)).quantize(CENT), **kw)
 
 
-async def _next_number(db: AsyncSession, tenant_id: uuid.UUID) -> str:
-    """The workspace's next entry number (ACC-1): its `JE` row of doc_counters is incremented
+async def _next_numbers(db: AsyncSession, tenant_id: uuid.UUID, many: int) -> list[str]:
+    """The workspace's next entry numbers (ACC-1): its `JE` row of doc_counters is incremented
     with UPDATE … RETURNING, whose row lock (held to the end of the transaction) serialises posts,
     so two posts at once get consecutive numbers and a rolled-back post gives its number back.
     The row is made on the first post after the highest number already used (v107 made it for
     every workspace that had entries); the old MAX(number) scan ran on every post."""
     value = await db.scalar(text(
-        "UPDATE doc_counters SET last_value = last_value + 1, updated_at = now() "
-        "WHERE tenant_id = :t AND doc_type = 'JE' RETURNING last_value"), {"t": tenant_id})
+        "UPDATE doc_counters SET last_value = last_value + :n, updated_at = now() "
+        "WHERE tenant_id = :t AND doc_type = 'JE' RETURNING last_value"), {"t": tenant_id, "n": many})
     if value is None:
         start = await db.scalar(text(
             "SELECT COALESCE(MAX(substring(number FROM 4)::bigint), 0) FROM acc_entries "
             "WHERE tenant_id = :t AND number ~ '^JE-[0-9]{1,18}$'"), {"t": tenant_id})
         value = await db.scalar(text(
             "INSERT INTO doc_counters (tenant_id, doc_type, last_value) VALUES (:t, 'JE', :v) "
-            "ON CONFLICT (tenant_id, doc_type) DO UPDATE SET last_value = doc_counters.last_value + 1, updated_at = now() "
-            "RETURNING last_value"), {"t": tenant_id, "v": int(start) + 1})
-    return f"JE-{int(value):06d}"
+            "ON CONFLICT (tenant_id, doc_type) DO UPDATE SET last_value = doc_counters.last_value + :n, updated_at = now() "
+            "RETURNING last_value"), {"t": tenant_id, "v": int(start) + many, "n": many})
+    return [f"JE-{n:06d}" for n in range(int(value) - many + 1, int(value) + 1)]
 
 
 async def find(db: AsyncSession, tenant_id: uuid.UUID, source_type: str, source_id, event: str) -> Entry | None:
+    if (held := _held.get()) and (source_type, source_id, event) in held.entries:
+        return held.entries[source_type, source_id, event][0]
     return (await db.execute(select(Entry).where(
         Entry.tenant_id == tenant_id, Entry.source_type == source_type, Entry.source_id == source_id,
         Entry.event == event))).scalar_one_or_none()
@@ -117,9 +144,13 @@ async def post(db: AsyncSession, tenant_id: uuid.UUID, source_type: str, source_
     if not allow_closed and await period_closed(db, tenant_id, on):
         raise BusinessError(f"الفترة المحاسبية {on.strftime('%Y-%m')} مغلقة — لا يمكن تسجيل قيود بتاريخ {on.isoformat()}. "
                             "أعد فتح الشهر أولاً (صلاحية إقفال الفترات) أو استخدم تاريخاً في فترة مفتوحة")
-    entry = Entry(id=uuid.uuid4(), tenant_id=tenant_id, number=await _next_number(db, tenant_id), date=on,
+    held = _held.get()
+    entry = Entry(id=uuid.uuid4(), tenant_id=tenant_id, number=None if held else (await _next_numbers(db, tenant_id, 1))[0], date=on,
                   source_type=source_type, source_id=source_id, event=event, memo=memo, warehouse_id=warehouse_id,
                   created_by=user_id, reverses_id=reverses_id)
+    if held:
+        held.entries[source_type, source_id, event] = entry, lines
+        return entry
     db.add(entry)
     await db.flush()
     for ln in lines:
@@ -129,11 +160,31 @@ async def post(db: AsyncSession, tenant_id: uuid.UUID, source_type: str, source_
     return entry
 
 
+async def write(db: AsyncSession, tenant_id: uuid.UUID, held: Held) -> None:
+    """Writes the entries that were held, in the order they were made. The last thing before the commit: the rows are
+    all ready before the numbers are taken."""
+    if not held.entries:
+        return
+    await db.flush()  # what was opened on the way, before the numbers are taken
+    made = list(held.entries.values())
+    entries = [{"id": e.id, "tenant_id": tenant_id, "date": e.date, "source_type": e.source_type, "source_id": e.source_id,
+                "event": e.event, "memo": e.memo, "warehouse_id": e.warehouse_id, "created_by": e.created_by,
+                "reverses_id": e.reverses_id} for e, _ in made]
+    lines = [{"id": uuid.uuid4(), "tenant_id": tenant_id, "entry_id": e.id, "account_id": ln.account_id, "debit": ln.debit,
+              "credit": ln.credit, "party_type": ln.party_type, "party_id": ln.party_id,
+              "warehouse_id": ln.warehouse_id or e.warehouse_id} for e, of_it in made for ln in of_it]
+    for (entry, _), row, number in zip(made, entries, await _next_numbers(db, tenant_id, len(made)), strict=True):
+        entry.number = row["number"] = number
+    await db.execute(insert(Entry.__table__), entries)
+    await db.execute(insert(Line.__table__), lines)
+
+
 async def reverse(db: AsyncSession, entry: Entry, on: date | None = None, user_id: uuid.UUID | None = None,
                   memo: str | None = None, allow_closed: bool = False) -> Entry | None:
     """The reversing entry of `entry` (event 'reverse', lines swapped), dated `on` (default
     today). Idempotent: reversing twice returns the first reversal."""
-    rows = (await db.execute(select(Line).where(Line.entry_id == entry.id))).scalars().all()
+    kept = (_held.get() or Held()).entries.get((entry.source_type, entry.source_id, entry.event))
+    rows = kept[1] if kept else (await db.execute(select(Line).where(Line.entry_id == entry.id))).scalars().all()
     lines = [PostLine(r.account_id, debit=r.credit, credit=r.debit, party_type=r.party_type, party_id=r.party_id,
                       warehouse_id=r.warehouse_id) for r in rows]
     return await post(db, entry.tenant_id, entry.source_type, entry.source_id, "reverse", on or today(), lines,

@@ -11,8 +11,8 @@ from app.framework.storefront_runtime import SourceContext
 
 MAX_ITEMS, MAX_QTY = 50, 999
 
-# Hidden from the site or deleted; its price removed; none left; more asked for than there is.
-GONE, NO_PRICE, SOLD_OUT, TOO_MANY = "gone", "price", "sold_out", "too_many"
+# Hidden from the site or deleted; its price removed; none left; more asked for than there is; sold in the pharmacy, by prescription.
+GONE, NO_PRICE, SOLD_OUT, TOO_MANY, PRESCRIPTION = "gone", "price", "sold_out", "too_many", "prescription"
 
 
 def stored(items) -> list[tuple[str, int]]:
@@ -32,7 +32,7 @@ async def read(db, tenant_id, language: str, active_modules, items, *, image: bo
         ctx = SourceContext(tenant_id, language, active_modules, audience="public", route_item=key)
         item = None
         # A photo that can't be shown never costs the line.
-        for fields in ([("name", "names", "price", "image")] if image else []) + [("name", "names", "price")]:
+        for fields in ([("name", "names", "price", "prescription", "image")] if image else []) + [("name", "names", "price", "prescription")]:
             try:
                 item = await cards.read_route_item(db, ctx, key, fields)
                 break
@@ -46,6 +46,9 @@ async def read(db, tenant_id, language: str, active_modules, items, *, image: bo
         picture = item.get("image")
         line.update(name=item["name"], names=item["names"] if isinstance(item.get("names"), dict) else {},
                     image=picture.get("src") if isinstance(picture, dict) else None)
+        if item.get("prescription"):
+            line["problem"] = PRESCRIPTION
+            continue
         price = item.get("price") if isinstance(item.get("price"), dict) else {}
         try:
             unit = Decimal(str(price.get("amount")))

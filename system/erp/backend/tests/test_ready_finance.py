@@ -182,29 +182,51 @@ async def test_safes_and_wallets_are_created_edited_and_stopped():
 
 # ── FIN-3 ─────────────────────────────────────────────────────────────────────────────────────
 
-async def test_periods_run_from_the_first_activity_and_close_in_order():
+async def test_closing_a_month_closes_every_earlier_one_with_it():
     from app.activities.general.modules.finance.services.periods import current_month
 
     env = await _ws()
     h = env["h"]
-    first = _months_back(3)
+    first, middle, last = (f"{_months_back(n):%Y-%m}" for n in (3, 2, 1))
+    unlisted = f"{_months_back(4):%Y-%m}"  # nothing moved in it
+
+    late = str(uuid.uuid4())
+    await _sql(env, "INSERT INTO expenses (id, tenant_id, amount, description, status, date, payment_method, safe_id) "
+                    "VALUES (:id, :t, 10, 'مصروف', 'draft', :d, 'cash', :s)", id=uuid.UUID(late), t=env["tenant_id"], d=_months_back(4), s=env["safe_id"])
     await _sql(env, "INSERT INTO expenses (id, tenant_id, amount, description, status, date) "
-                    "VALUES (gen_random_uuid(), :t, 10, 'قديم', 'approved', :d)", t=env["tenant_id"], d=first)
+                    "VALUES (gen_random_uuid(), :t, 10, 'قديم', 'approved', :d)", t=env["tenant_id"], d=_months_back(3))
     async with _client() as c:
-        rows = (await c.get("/periods", headers=h["accountant"])).json()
-        months = [r["month"] for r in rows]
-        assert months[0] == current_month() and months[-1] == first.strftime("%Y-%m") and len(months) == 4
-        assert [r["month"] for r in rows if r["can_close"]] == [first.strftime("%Y-%m")]
-        assert rows[0]["current"] and not rows[0]["can_close"]
-        later = rows[1]["month"]
-        out_of_order = await c.post(f"/periods/{later}/close", headers=h["accountant"])
-        assert out_of_order.status_code == 400 and first.strftime("%Y-%m") in out_of_order.json()["detail"]
-        assert (await c.post(f"/periods/{current_month()}/close", headers=h["accountant"])).status_code == 400
-        assert (await c.post(f"/periods/{first.strftime('%Y-%m')}/close", headers=h["accountant"])).status_code == 200
-        rows = (await c.get("/periods", headers=h["accountant"])).json()
-        by = {r["month"]: r for r in rows}
-        assert by[first.strftime("%Y-%m")]["status"] == "closed" and by[first.strftime("%Y-%m")]["can_reopen"]
-        assert by[rows[-2]["month"]]["can_close"]
+        async def listed() -> dict:
+            return {r["month"]: r for r in (await c.get("/periods", headers=h["accountant"])).json()}
+
+        async def step(month: str, verb: str = "close", **body):
+            return await c.post(f"/periods/{month}/{verb}", headers=h["accountant"], json=body)
+
+        rows = await listed()
+        assert list(rows) == [current_month(), last, middle, first]
+        assert {m: r["closes_with"] for m, r in rows.items() if r["can_close"]} == {last: [first, middle], middle: [first], first: [unlisted]}
+        assert not rows[current_month()]["can_close"] and (await step(current_month())).status_code == 400
+
+        r = await step(middle)
+        assert r.status_code == 200 and r.json()["closed"] == [first, middle], r.text
+        rows = await listed()
+        assert {m: r["status"] for m, r in rows.items()} == {current_month(): "open", last: "open", middle: "closed", first: "closed"}
+        assert rows[last]["can_close"] and rows[last]["closes_with"] == []
+        assert [m for m, r in rows.items() if r["can_reopen"]] == [middle]
+        assert (await step(first)).status_code == 400 and (await step(middle)).status_code == 400
+
+        # Nothing goes behind a closed month, not even into one that was never listed.
+        r = await c.post(f"/expenses/{late}/approve", headers=h["accountant"], json={})
+        assert r.status_code == 400 and unlisted in r.json()["detail"] and r.json()["can_date_today"], r.text
+
+        # They reopen one at a time, the latest first, and what is before the closed ones stays closed.
+        assert (await step(first, "reopen", reason="مراجعة")).status_code == 400
+        assert (await step(middle, "reopen", reason="مراجعة")).status_code == 200
+        rows = await listed()
+        assert {m: r["status"] for m, r in rows.items()} == {current_month(): "open", last: "open", middle: "open", first: "closed"}
+        assert (await step(first, "reopen", reason="مراجعة")).status_code == 200
+        assert (await c.post(f"/expenses/{late}/approve", headers=h["accountant"], json={})).status_code == 200
+        assert (await listed())[first]["closes_with"] == [unlisted]
         assert (await c.get("/periods", headers=h["cashier"])).status_code == 403
 
 

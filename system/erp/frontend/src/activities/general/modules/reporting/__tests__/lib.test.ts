@@ -38,6 +38,7 @@ describe("cashFlowRows", () => {
     expect(cashFlowRows({ ...cf, opening_balance: null, closing_balance: null })).toHaveLength(3);
   });
   it("falls back to the ledger's source labels, then the key", () => {
+    expect(flowLabel("held_payment")).toBe("مبالغ مدفوعة قبل الفاتورة");
     expect(flowLabel("clinic_invoice")).toBe("فاتورة عيادة");
     expect(flowLabel("something_new")).toBe("something_new");
   });

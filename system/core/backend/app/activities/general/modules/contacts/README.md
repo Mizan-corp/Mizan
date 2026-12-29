@@ -17,7 +17,7 @@ reversing receipts need more (below).
 | `GET /customers/{id}/account` | `customers` or `finance` | Totals of the statement: invoiced on credit, returned, paid, adjusted, balance due |
 | `GET /customers/{id}/ledger` `?page&page_size&newest_first` | `customers` or `finance` | The statement: `{items, total, page, page_size, pages}` |
 | `GET /customers/{id}/open-invoices` | `customers` | His credit invoices with something still owed on them, oldest first |
-| `POST /customers/{id}/payments` | `customers` | A receipt: into a safe or wallet, or (cash, none chosen) the cashier's open drawer. The answer says what it `settled` and what is `left` as his credit |
+| `POST /customers/{id}/payments` | `customers` | A receipt: into a safe or wallet, or (cash, none chosen) the cashier's own open drawer in `warehouse_id`, the branch he works in: never one he has open in another, and with none open there it is refused. The answer says what it `settled` and what is `left` as his credit |
 | `POST /customers/payments/{id}/reverse` `{reason, safe_id, shift_id, never_taken}` | `finance`; in an open drawer, who approves at the counter | Undo a receipt; one whose shift was closed says where the money left from, or that nobody took it |
 | `GET /customers/payments/{id}/never-taken` | `finance` | What undoing one nobody took changes, or why it can't be (below) |
 | `GET /customers/payments/give-back-from` | `finance` | The safes and open drawers it may leave from |

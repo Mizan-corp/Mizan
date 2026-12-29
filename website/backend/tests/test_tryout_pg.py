@@ -88,9 +88,9 @@ class TryOutTests(unittest.IsolatedAsyncioTestCase):
                        h=self.host, s=self.slug, p=slug, th=json.dumps({'seo': {'index': True}, 'header': {'brand': 'ورشة'}}))
 
     async def open(self, tenant=None):
-        from app.platform.site import tryout
+        from app.platform.site import passes, tryout
 
-        return await self.client.get('/_try/' + tryout.pass_for(tenant or self.t, 'link', 600))
+        return await self.client.get('/_try/' + passes.issue(tryout.LINK, tenant or self.t, 600))
 
     async def test_only_the_browser_with_the_link_sees_it_until_it_leaves(self):
         before = await self.sql('SELECT id, published_tree, draft_tree, updated_at FROM site_pages WHERE tenant_id = :t ORDER BY id')
@@ -118,13 +118,13 @@ class TryOutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(before, await self.sql('SELECT id, published_tree, draft_tree, updated_at FROM site_pages WHERE tenant_id = :t ORDER BY id'))
 
     async def test_another_shops_pass_and_one_that_ran_out_open_nothing(self):
-        from app.platform.site import tryout
+        from app.platform.site import passes, tryout
 
         await self.open(uuid.uuid4())
         self.assertNotIn(tryout.COOKIE, self.client.cookies)
-        await self.client.get('/_try/' + tryout.pass_for(self.t, 'link', -1))
+        await self.client.get('/_try/' + passes.issue(tryout.LINK, self.t, -1))
         self.assertNotIn(tryout.COOKIE, self.client.cookies)
-        for value in (tryout.pass_for(uuid.uuid4(), 'cookie', 600), tryout.pass_for(self.t, 'cookie', -1), tryout.pass_for(self.t, 'link', 600), 'x'):
+        for value in (passes.issue(tryout.KEPT, uuid.uuid4(), 600), passes.issue(tryout.KEPT, self.t, -1), passes.issue(tryout.LINK, self.t, 600), 'x'):
             seen = await self.visitor.get('/', headers={'cookie': f'{tryout.COOKIE}={value}'})
             self.assertEqual(200, seen.status_code)
             self.assertNotIn('mz-try', seen.text)

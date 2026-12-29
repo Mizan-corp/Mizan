@@ -58,7 +58,7 @@ STATUSES = {"quotation": "عرض سعر", "in_stock": "متوفر", "low_stock":
             "tracked": "اتجرد", "untracked": "لسه ما اتجردش", "never_count": "ما بيتعدّش", "service": "خدمة",
             "over_limit": "تجاوز السقف", "owes": "عليه مستحق", "in_credit": "ليه عندك", "settled": "خالص"}
 METHODS = {"cash": "نقدي", "card": "بطاقة", "bank": "تحويل بنكي", "cheque": "شيك", "wallet": "محفظة", "credit": "آجل",
-           "safe": "نقدي من خزنة", "payroll": "رواتب", "split": "مقسم", "cod": "عند الاستلام"}
+           "safe": "نقدي من خزنة", "payroll": "رواتب", "split": "مقسم", "cod": "عند الاستلام", "held": "مدفوع قبل كده"}
 SOURCES = {"till": "المحل", "website": "الموقع", "phone": "التليفون"}
 MONEY_FORMAT = "#,##0.00"
 QTY_FORMAT = "#,##0.###"

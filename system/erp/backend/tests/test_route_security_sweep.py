@@ -44,6 +44,8 @@ from app.catalog.sectors import OFFERED
 from app.db.base import AsyncSessionLocal
 from app.dependencies import get_current_user, require_perm
 from app.factory import DB_INPUT_ERRORS
+from app.framework import features
+from app.framework.features import WorkspaceChoice
 from app.framework.loader import manifest_index, registry
 from app.middleware import CSRF_COOKIE, CSRF_HEADER
 from app.platform.auth.models.user import User
@@ -84,6 +86,10 @@ PUBLIC = {
 
 # Signed-in routes without a permission, on purpose: every signed-in user may call them.
 SIGNED_IN = {
+    ("GET", "/print/stations"): "the places whose permission the user holds, in their branches: an empty list for anyone else",
+    ("GET", "/print/papers/late"): "the papers one sent oneself that didn't come out",
+    ("POST", "/print/papers/known"): "the papers one sent oneself",
+    ("POST", "/print/stations/leave"): "gives up the places one's own open page prints for, by an id only that page has",
     ("GET", "/auth/me"): "one's own profile",
     ("GET", "/billing/access"): "when the workspace becomes read-only: staff read why, and an offline till stops by it (no price or payment)",
     ("POST", "/auth/me/acting-role"): "act as another of one's own assigned roles (403 for any other)",
@@ -132,8 +138,15 @@ SIGNED_IN = {
 # handler, where the dependency tree doesn't show it. Each names the check.
 _PRINT = "print token; checked in the handler: {}"
 _COMMUNITY = "an installed module's screen: its permission (community service.module_entity → may_use)"
+_STATION = "the places whose permission the user holds, in their branches (printing/stations.py _places)"
 _STORE = "community.manage or themes.manage (marketplace _may_browse)"
 CHECKED_INSIDE = {
+    ("POST", "/print/stations/turn"): _STATION,
+    ("POST", "/print/stations/try"): _STATION,
+    ("POST", "/print/stations/works"): _STATION,
+    ("POST", "/print/stations/old"): _STATION,
+    ("GET", "/print/papers"): _STATION,
+    ("POST", "/print/papers/{paper_id}/again"): _STATION,
     ("GET", "/community/{module_id}/{entity}"): _COMMUNITY,
     ("GET", "/community/{module_id}/{entity}/options/{key}"): _COMMUNITY,
     ("GET", "/community/{module_id}/{entity}/records"): _COMMUNITY,
@@ -194,6 +207,7 @@ CHECKED_INSIDE = {
     ("GET", "/print/shift/{shift_id}"): _PRINT.format("one's own shift, or supervise; in its branch (printing guard)"),
     ("GET", "/repairs/tickets/{ticket_id}/receipt"): _PRINT.format("repairs:view or repairs:manage, with the module on (repairs _print_user)"),
     ("GET", "/repairs/tickets/{ticket_id}/invoice/print"): _PRINT.format("repairs:view or repairs:manage, with the module on (repairs _print_user)"),
+    ("GET", "/sales/held/{payment_id}/receipt"): _PRINT.format("sales, pos, accounting:view, shifts or shifts:own, in the payment's branch (printing guard)"),
     ("GET", "/reports/inventory/print"): _PRINT.format("reports or inventory, in a branch the user reaches"),
 }
 
@@ -491,6 +505,28 @@ async def _workspace() -> uuid.UUID:
     return tid
 
 
+async def _with_every_feature(tid: uuid.UUID) -> uuid.UUID:
+    """For the sweeps: a feature that is off answers 404 before anyone's permission is asked."""
+    current_tenant_id.set(None)
+    async with AsyncSessionLocal() as s:
+        s.add_all(WorkspaceChoice(tenant_id=tid, name=name, place_id=tid, value="on") for name in features.declared().features)
+        await s.commit()
+    return tid
+
+
+async def _in_a_branch(tid: uuid.UUID) -> None:
+    """The workspace's people work in a branch. A feature that is per branch is off for who reaches none, whatever they may do."""
+    from app.activities.general.modules.inventory.models import Warehouse
+
+    current_tenant_id.set(None)
+    async with AsyncSessionLocal() as s:
+        await s.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+        s.add(branch := Warehouse(id=uuid.uuid4(), tenant_id=tid, code="B", name="Branch"))
+        await s.flush()
+        await s.execute(text("INSERT INTO user_warehouses (user_id, warehouse_id) SELECT id, :b FROM users WHERE tenant_id = :t"), {"b": branch.id, "t": tid})
+        await s.commit()
+
+
 def _report(title: str, rows: list[str]) -> str:
     return f"{title} ({len(rows)}):\n" + "\n".join(rows)
 
@@ -517,8 +553,9 @@ async def test_permission_sweep_and_no_500():
     """A user whose role holds no permission, in a workspace with every module on: permission-checked
     routes answer 401/403, CHECKED_INSIDE routes refuse (4xx), SIGNED_IN and the prototypes' may
     answer. Then the admin calls everything too: nothing answers 500."""
-    tid = await _workspace()
+    tid = await _with_every_feature(await _workspace())
     nobody = await _user(tid, "cashier", [])
+    await _in_a_branch(tid)
     admin = await _user(tid, "admin")
     builder = Builder(app.openapi())
     open_by_design, refused, errors = [], [], []
@@ -560,7 +597,7 @@ async def test_permission_sweep_and_no_500():
 async def test_every_document_to_print_refuses_who_holds_no_permission():
     """A print route has no require_perm in its signature, so it asks inside, and before it looks the document
     up: someone with no permission at all gets a 403 for one that doesn't even exist."""
-    tid = await _workspace()
+    tid = await _with_every_feature(await _workspace())
     await _all_modules_on(tid)
     nobody = await _user(tid, "cashier", [])
     builder = Builder(app.openapi())
@@ -649,6 +686,7 @@ async def _filled_workspace(marker: str) -> dict:
     env = await _books()
     tid = env["tenant_id"]
     await _all_modules_on(tid, name=f"Workspace {marker}")
+    await _with_every_feature(tid)
     admin = await _user(tid, "admin")
     async with _client() as c:
         supplier = (await c.post("/suppliers", headers=admin, json={"name": f"{marker} supplier", "phone": "01012345678"}))
@@ -692,7 +730,7 @@ async def test_workspace_isolation_sweep():
             if why := _failed(r, method, route):
                 errors.append(f"B: POST {route.path} → {why}")
             elif r.status_code < 300:
-                body = r.json() if r.headers.get("content-type", "").startswith("application/json") else None
+                body = r.json() if r.content and r.headers.get("content-type", "").startswith("application/json") else None
                 if isinstance(body, dict) and UUID_RE.fullmatch(str(body.get("id", ""))):
                     created.setdefault(route.path.split("/")[1], []).append(str(body["id"]))
         b_ids = await _rows_of(b["tid"]) | {str(b["tid"])} | {i for ids in created.values() for i in ids}

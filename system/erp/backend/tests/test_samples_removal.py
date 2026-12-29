@@ -227,7 +227,7 @@ async def test_a_working_shop_keeps_everything_of_its_own(made, ledger):  # noqa
         # Money taken on a sample credit invoice; a sample sale cancelled, another returned.
         collected, buyer, amount = (await _exec(tid, """SELECT id, customer_id, net_total FROM sales WHERE tenant_id = :t AND is_demo AND is_credit
             AND status::text = 'confirmed' AND warehouse_id = :w ORDER BY invoice_number LIMIT 1""", w=main))[0]
-        await _ok(c.post(f"/customers/{buyer}/payments", headers=h, json={"amount": "5", "sale_id": str(collected)}))
+        await _ok(c.post(f"/customers/{buyer}/payments", headers=h, json={"amount": "5", "sale_id": str(collected), "warehouse_id": str(main)}))
         cancelled, returned = [r[0] for r in await _exec(tid, """SELECT id FROM sales WHERE tenant_id = :t AND is_demo AND NOT is_credit
             AND status::text = 'confirmed' AND warehouse_id = :w ORDER BY invoice_number LIMIT 2""", w=main)]
         on_credit = await _one(tid, """SELECT id FROM sales WHERE tenant_id = :t AND is_demo AND is_credit AND status::text = 'confirmed'

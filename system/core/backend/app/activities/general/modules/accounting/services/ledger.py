@@ -97,6 +97,8 @@ _SOURCE_REFS = {
     "purchase_return": "SELECT return_number FROM purchase_returns WHERE id = :id",
     "expense": "SELECT description FROM expenses WHERE id = :id",
     "supplier_tx": "SELECT COALESCE(reference_doc, notes) FROM supplier_transactions WHERE id = :id",
+    "held_payment": "SELECT label FROM held_payments WHERE id = :id",
+    "held_back": "SELECT p.label FROM held_uses u JOIN held_payments p ON p.id = u.payment_id WHERE u.id = :id",
     "manual": "SELECT memo FROM acc_drafts WHERE id = :id",
 }
 
