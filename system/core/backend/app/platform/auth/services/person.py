@@ -30,9 +30,10 @@ async def work_of(db: AsyncSession, by, user) -> WorkOut:
     others = [r["id"] for r in await access.roles_of(db, user.id) if r["id"] != working["id"]] if working else []
     branches = (await db.execute(text("""
         SELECT w.id FROM user_warehouses uw JOIN warehouses w ON w.id = uw.warehouse_id
-         WHERE uw.user_id = :u AND w.is_active ORDER BY w.code, w.name"""), {"u": user.id})).scalars().all()
-    position = await db.scalar(text("SELECT position_id FROM user_positions WHERE user_id = :u ORDER BY is_primary DESC, created_at DESC LIMIT 1"),
-                               {"u": user.id})
+         WHERE uw.user_id = :u AND w.tenant_id = :t AND w.is_active ORDER BY w.code, w.name"""), {"u": user.id, "t": user.tenant_id})).scalars().all()
+    position = await db.scalar(text("""
+        SELECT position_id FROM user_positions WHERE user_id = :u AND tenant_id = :t
+         ORDER BY is_primary DESC, created_at DESC LIMIT 1"""), {"u": user.id, "t": user.tenant_id})
     try:
         await rights.may_change(db, by, user)
         locked = False
@@ -75,13 +76,15 @@ async def save_work(db: AsyncSession, by, user, wanted: WorkIn) -> None:
         await rights.give_work(db, by, user, role, permissions, others)
     rights.set_manager(by, user, wanted.is_manager)
     if wanted.position_id != now.position_id:
-        if wanted.position_id and not await db.scalar(text("SELECT 1 FROM org_positions WHERE id = :p AND is_active"), {"p": wanted.position_id}):
+        if wanted.position_id and not await db.scalar(text("SELECT 1 FROM org_positions WHERE id = :p AND (tenant_id = :t OR tenant_id IS NULL) AND is_active"),
+                                                          {"p": wanted.position_id, "t": user.tenant_id}):
             raise Refusal(404, "المسمى الوظيفي ده مابقاش موجود", "This job title is no longer there")
         await positions.set_position(db, user, wanted.position_id)
     if set(wanted.warehouse_ids) != set(now.warehouse_ids):
         rows = {r.id: r for r in await db.execute(text("""
             SELECT w.id, w.is_active, uw.user_id IS NOT NULL AS had FROM warehouses w
-              LEFT JOIN user_warehouses uw ON uw.warehouse_id = w.id AND uw.user_id = :u"""), {"u": user.id})}
+              LEFT JOIN user_warehouses uw ON uw.warehouse_id = w.id AND uw.user_id = :u
+             WHERE w.tenant_id = :t"""), {"u": user.id, "t": user.tenant_id})}
         if set(wanted.warehouse_ids) - rows.keys():
             raise Refusal(404, "الفرع ده مابقاش موجود", "This branch is no longer there")
         # The stopped ones they had stay: they come back with the branch.

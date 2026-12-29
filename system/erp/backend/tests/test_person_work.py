@@ -7,6 +7,7 @@ from sqlalchemy import text
 
 from app.db.base import AsyncSessionLocal
 from app.platform.auth.security import create_access_token
+from tests.test_empty_start import _new
 from tests.test_user_rights import CLERK, made, pg, shop  # noqa: F401  (the fixtures)
 
 pytestmark = pg
@@ -102,6 +103,17 @@ async def test_nothing_is_saved_over_what_wasnt_seen(shop):  # noqa: F811
     await shop.refused("boss", "PUT", path, _body(await _work(shop, "mona"), role_id=str(uuid.uuid4())), (404,))
     await shop.refused("boss", "PUT", path, _body(await _work(shop, "mona"), position_id=str(uuid.uuid4())), (404,))
     await shop.refused("boss", "PUT", path, _body(await _work(shop, "mona"), warehouse_ids=[str(uuid.uuid4())]), (404,))
+
+
+async def test_another_shops_branch_or_job_title_is_refused(shop, made):  # noqa: F811
+    await shop.hire("mona")
+    other, title = (await _new(made))[0], uuid.uuid4()
+    branch = (await _sql("SELECT id FROM warehouses WHERE tenant_id = :t", t=other))[0][0]
+    await _sql("INSERT INTO org_positions (id, tenant_id, code, name, name_en, category, is_active) VALUES (:i, :t, 'theirs', 'مسمى عندهم', 'Their title', 'x', true)", i=title, t=other)
+    path, now = f"/users/{shop.ids['mona']}/work", await _work(shop, "mona")
+    await shop.refused("boss", "PUT", path, _body(now, warehouse_ids=[str(branch)]), (404,))
+    await shop.refused("boss", "PUT", path, _body(now, position_id=str(title)), (404,))
+    await shop.refused("boss", "PUT", f"/authz/access/users/{shop.ids['mona']}/position", {"position_id": str(title)}, (404,))
 
 
 async def test_who_may_change_whom_holds_here_too(shop):  # noqa: F811

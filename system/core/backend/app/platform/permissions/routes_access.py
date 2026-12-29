@@ -228,7 +228,8 @@ async def set_user_position(user_id: uuid.UUID, data: UserPositionIn, db: AsyncS
         raise HTTPException(404, "المستخدم غير موجود")
     await rights.may_change(db, user, target)
     if data.position_id is not None:
-        found = await db.scalar(text("SELECT 1 FROM org_positions WHERE id = :p AND is_active"), {"p": data.position_id})
+        found = await db.scalar(text("SELECT 1 FROM org_positions WHERE id = :p AND (tenant_id = :t OR tenant_id IS NULL) AND is_active"),
+                                {"p": data.position_id, "t": target.tenant_id})
         if not found:
             raise HTTPException(404, "المسمى الوظيفي غير موجود")
     titles = text("SELECT p.name FROM user_positions u JOIN org_positions p ON p.id = u.position_id WHERE u.user_id = :u LIMIT 1")
