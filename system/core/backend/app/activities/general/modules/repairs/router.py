@@ -201,7 +201,8 @@ async def _print_user(db: AsyncSession = Depends(get_db), user: User = Depends(g
 @documents.get("/{ticket_id}/receipt", response_class=HTMLResponse)
 async def ticket_receipt(ticket_id: uuid.UUID, lang: Annotated[str | None, Query(pattern="^(ar|en)$")] = None,
                          db: AsyncSession = Depends(get_db), user: User = Depends(_print_user)):
-    """The intake receipt the customer leaves with, in `lang` (the customer's when not given)."""
+    """The receipt the customer leaves with, in `lang` (the customer's when not given): the intake receipt, or the
+    handover receipt once the device is handed over."""
     ticket = await service.own_ticket(db, ticket_id, user)
     return HTMLResponse(await receipt.receipt_html(db, ticket, lang), headers={"Cache-Control": "private, no-store"})
 
