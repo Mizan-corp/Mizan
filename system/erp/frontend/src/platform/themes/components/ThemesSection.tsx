@@ -75,7 +75,7 @@ export function ThemesSection() {
   const fail = (e: unknown, fallback: string) => toast("error", e instanceof ApiError ? e.message : t(fallback));
 
   const choose = useMutation({
-    mutationFn: (id: string) => api.put<ThemePack>("/themes/current", { id }),
+    mutationFn: (id: string) => api.put<ThemePack & { name: string; name_en?: string | null }>("/themes/current", { id }),
     onSuccess: (theme) => { apply(theme); toast("success", tf("أصبح «{name}» مظهر المنشأة", { name: called(theme) })); },
     onError: (e) => fail(e, "تعذر تغيير المظهر"),
   });

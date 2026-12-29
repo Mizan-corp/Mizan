@@ -79,6 +79,6 @@ async def document(db: AsyncSession, po_id: uuid.UUID, lang: str = "ar", *, dial
         sheet.party(w["to"], po["supplier"] or w["cash"],
                     (Html(" · ".join(x for x in (code(po["supplier_phone"]) if po["supplier_phone"] else "", h(po["supplier_address"])) if x)),),
                     (w["deliver"], po["branch"] or "", status.get(po["status"], ""))),
-        sheet.lines(lines, lang, price=w["cost"]),
-        sheet.sums(shop, (), w["total"], sum((dec(i.qty) * dec(i.price) for i in lines), Decimal("0")), after, po["notes"] or ""),
-        sheet.foot(w["for_you"] if note else "", words, sign=w["sign"]), many=len(lines) > MANY, dialog=dialog), po["po_number"]
+        sheet.lines(lines, lang, price=w["cost"], end=(
+            sheet.sums(shop, (), w["total"], sum((dec(i.qty) * dec(i.price) for i in lines), Decimal("0")), after, po["notes"] or ""),
+            sheet.foot(w["for_you"] if note else "", words, sign=w["sign"]))), many=len(lines) > MANY, dialog=dialog), po["po_number"]
