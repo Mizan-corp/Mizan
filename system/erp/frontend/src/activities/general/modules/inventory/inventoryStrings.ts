@@ -58,7 +58,7 @@ addErpStrings({
   "خدمة": "Service",
   "أصناف اتجردت": "Products counted",
   "كل أصناف الفرع معدودة": "Everything in this branch is counted",
-  "لسه ما اتجردش ومش محسوب في القيمة: {n}": "Not counted yet, and not in the value: {n}",
+  "لسه ما اتجردش: {n}. محسوب منهم اللي اتسجل داخل بس": "Not counted yet: {n}. Only what was recorded coming in is in the value",
 
   // What a product is to the stock, on its form (ProductSwitches)
   "منتج له مخزون": "Product with stock",
@@ -244,6 +244,8 @@ addErpStrings({
   "سعر الجملة": "Wholesale price",
   "السعر قبل الخصم": "Price before discount",
   "متوسط التكلفة": "Average cost",
+  "دي لأمر الشراء الجديد. الأرباح محسوبة على متوسط التكلفة {average}، وبيتغيّر مع البضاعة اللي بتدخل بس.":
+    "For new purchase orders. Profit uses the average cost, {average}, which changes only as goods come in.",
   "صنف موقوف": "Inactive",
   "تعديل": "Edit",
   "إيقاف": "Deactivate",
@@ -309,7 +311,7 @@ addErpStrings({
   "تُرفع الصورة مع حفظ التصنيف.": "The photo uploads when the category is saved.",
   "من غيرها تظهر صورة أحدث صنف له صورة، فإن لم توجد ظهرت أيقونة. JPEG أو PNG أو WebP حتى 5 ميجابايت.":
     "Without one, the newest product that has a photo lends its own; if none has, an icon shows. JPEG, PNG or WebP up to 5 MB.",
-  "إزالة الصورة": "Remove the photo",
+  "إزالة الصورة": "Remove picture",
   "أُضيف التصنيف الفرعي": "Subcategory added",
   "حُذف": "Deleted",
   "تُرتَّب الأصناف في تصنيفات فرعية داخل تصنيفات رئيسية؛ يُحذف التصنيف إذا لم يرتبط به صنف نشط":
@@ -366,7 +368,7 @@ addErpStrings({
   "أرصدة المخازن، التقييم بالتكلفة والبيع، وحدود إعادة الطلب": "Stock, its value and reorder points by branch",
   "تحديد الفرع أو المخزن": "Choose a branch or store",
   "طباعة كشف الجرد": "Print the stock sheet",
-  "طلبات المخزون والسجل": "Stock requests and log",
+  "سجل المخزون": "Stock log",
   "اختيار أصناف لحد الطلب": "Choose products for a reorder point",
   "قيمة المخزون بالتكلفة": "Value at cost",
   "قيمة المخزون بالبيع": "Value at selling price",
@@ -419,8 +421,6 @@ addErpStrings({
   "بضاعة تالفة أو منتهية: تخرج من المخزن وتُسجَّل خسارة مخزون.": "Damaged or expired goods: they leave stock and are booked as a stock loss.",
   "ما كان في المخزن عند بدء العمل على ميزان (صلاحية الرصيد الافتتاحي).": "What was in stock when you started on Mizan (needs the opening stock permission).",
   "المتاح": "In stock", "تغيير الصنف": "Change the product",
-  "ابحث عن صنف بالاسم أو الكود أو الباركود…": "Find a product by name, code or barcode…",
-  "بحث عن صنف": "Find a product", "لا يوجد صنف يطابق «{q}»": "No product matches “{q}”",
   "تكلفة الوحدة (فارغة: متوسط التكلفة)": "Unit cost (empty: the average cost)",
   "رقم التشغيلة (اختياري)": "Batch number (optional)", "تاريخ الصلاحية": "Expiry date",
   "السبب": "Reason", "السبب (اختياري)": "Reason (optional)",

@@ -1,5 +1,4 @@
 // Transfers in English (lib/erpStrings): Arabic first, as the key. Numbers and names are the stocktake's.
-import { ApiError, isUnreachable } from "@/lib/api";
 import { dateTime, dayMonth, formatTime } from "@/lib/format";
 import { addErpStrings } from "@app/lib/erpStrings";
 import { num, useWords as useShared } from "../stocktake/words";
@@ -8,8 +7,6 @@ import type { Row, Status } from "./api";
 addErpStrings({
   "التحويلات": "Transfers", "البضاعة اللي بتتنقل بين فروعك.": "Goods moving between your branches.", "تحويل جديد": "New transfer",
   "التحويلات ما فتحتش": "The transfers didn’t open", "التحويل ما فتحش": "The transfer didn’t open", "ارجع للتحويلات": "Back to transfers",
-  "مفيش نت. اتأكد منه وجرّب تاني.": "There’s no internet. Check it and try again.",
-  "المشكلة من عندنا، مش من عندك. استنى دقيقة وجرّب تاني.": "The problem is on our side, not yours. Wait a minute and try again.",
 
   // The list
   "محتاج قرارك": "Needs your decision", "مستني قرار الإدارة": "Waiting for a manager’s decision",
@@ -29,7 +26,7 @@ addErpStrings({
   "لازم نعرف فيه كام هنا قبل ما يتنقل.": "We need to know how many are here before moving any.", "اكتب فيه كام": "Enter how many",
   "المتاح {n} بس.": "Only {n} there.", "خليها {n}": "Make it {n}", "الكمية": "Quantity", "شيل": "Remove",
   "مين هياخدها؟": "Who is taking them?", "اسم السواق أو الموظف": "The driver’s or employee’s name",
-  "لو نقصت حاجة، هيبان إنها كانت معاه. لو سيبتها فاضية هتبقى على {who}.": "If something is missing, the record says he had it. Left empty, it says {who}.",
+  "لو نقصت حاجة، هيبان إنها كانت معاه. لو سيبتها فاضية هتبقى على {who}.": "If something is missing, the record says they had it. Left empty, it says {who}.",
   "محدش في الفرع ده يقدر يأكد الاستلام. اللي بيدير الفرعين يقدر.": "Nobody in that branch may confirm what arrives. Whoever manages both branches can.",
   "ابعتها": "Send it", "وصلت خلاص": "Already there", "انقلها دلوقتي": "Move it now", "هتوصل بعدين": "Arrives later",
   "اتبعتت. {place} هيستلمها.": "Sent. {place} will receive them.", "اتنقلت لـ{place}.": "Moved to {place}.",
@@ -51,6 +48,7 @@ addErpStrings({
   "زيادة في {items}.": "{items} over.", "الزيادة هتستنى قرار الإدارة قبل ما تتباع.": "The extra waits for a manager before it can be sold.",
   "استلمتها": "Received", "وصل كله": "All of it arrived",
   "اتسجل. الإدارة هتشوف الفرق.": "Recorded. A manager will look at the difference.", "استلمتها. بقت في رصيد الفرع.": "Received. They’re in the branch’s stock now.",
+  "استلمتها. لسه ما اتجردش في الفرع: {items}. الكمية هتبان بعد الجرد.": "Received. Not counted in this branch yet: {items}. The quantity shows after a count.",
   "مفيش نت. الأرقام اللي كتبتها هنا، وتقدر تستلم لما النت يرجع.": "No connection. The numbers you typed stay here, and you can receive once you’re back online.",
 
   // One transfer
@@ -63,6 +61,17 @@ addErpStrings({
   "رجّع البضاعة": "took the goods back", "قال إنه وصل": "said it had arrived", "رجّعه للمكان اللي طلع منه": "put it back where it came from",
   "شطبه: ضاع أو اتكسر": "wrote it off as lost or broken", "زوّده على اللي اتبعت": "added it to what was sent", "قال إن الزيادة غلط في العد": "said the extra was miscounted",
   "المسؤول: {who}": "Responsible: {who}",
+
+  // Asking another branch
+  "اطلب بضاعة": "Ask for goods", "أوامر تانية": "More actions", "هتطلب من": "Ask", "توصل لـ": "Deliver to", "محتاج إيه؟": "What do you need?", "ابعت الطلب": "Send the request",
+  "فيه كفاية هناك": "Enough there", "الموجود هناك أقل من كده": "Fewer than that there", "الطلب اتبعت. هيوصلك الرد هنا.": "Request sent. The answer will show here.",
+  "طلباتك": "Your requests", "مستني الموافقة": "Waiting for approval", "بيتجهّز": "Being prepared", "اترفض": "Refused", "اتبعت لك": "Sent to you",
+  "محتاج موافقتك": "Needs your approval", "شوف الطلب": "See the request", "الطلب ما فتحش": "The request didn’t open", "طلب {place}": "{place} request",
+  "{who} طلبها، {when}": "{who} asked, {when}", "طلب {n}": "{n} asked", "أقل من المطلوب بـ{n}": "{n} fewer than asked", "هيتبعت من {name}": "To send: {name}",
+  "{who} هيشوف الكميات اللي وافقت عليها.": "{who} will see the quantities you approve.", "ارفض": "Refuse", "وافقت على الطلب.": "Request approved.",
+  "ترفض الطلب؟": "Refuse the request?", "ليه؟": "Why?", "{who} هيقرا السبب.": "{who} will read the reason.", "ارفض الطلب": "Refuse it", "الطلب اترفض.": "Request refused.",
+  "اتطلب": "Asked", "اتوافق على": "Approved", "طلب البضاعة": "asked for the goods", "وافق على الطلب": "approved the request", "وافق، وقلّل كمية {items}": "approved it, with less of {items}",
+  "رفض الطلب": "refused the request", "لغى الطلب": "cancelled the request", "ليه اترفض": "Why it was refused", "الغي الطلب": "Cancel the request", "تلغي الطلب؟": "Cancel the request?", "اطلبها تاني": "Ask again", "الطلب اتلغى.": "Request cancelled.",
 
   // Boxes
   "مش بيتباع لحد ما يوصل": "can’t be sold until it arrives", "كل اللي نعرفه عندك": "All we know you have", "كل اللي عندك": "All you have",
@@ -79,7 +88,7 @@ addErpStrings({
   "ملاحظة": "Note", "سجّل القرار": "Record the decision", "القرار اتسجل باسمك.": "Decision recorded in your name.",
 
   // The pages transfers left
-  "نقل البضاعة بين الفروع بقى في صفحة لوحده.": "Moving goods between branches has a page of its own.", "افتح التحويلات": "Open transfers",
+  "نقل البضاعة بين الفروع وطلبها بقوا في صفحة لوحدهم.": "Moving goods between branches, and asking for them, has a page of its own.", "افتح التحويلات": "Open transfers",
 });
 
 export const STATUS: Record<Status, string> = { sent: "في الطريق", partly: "وصل جزء", short: "محتاج قرار", received: "وصل", less: "وصل ناقص", cancelled: "اتلغى" };
@@ -95,16 +104,10 @@ export function useWords() {
   /** Who has the goods on the way: whoever took them, else whoever sent them. */
   const holder = (r: Pick<Row, "carrier" | "sent_by">): string => apart(r.carrier || r.sent_by);
   /** Words that say something else on another screen of the app, whose English is one table. */
-  const own = { past: x.en ? "Past transfers" : "اللي فات", rest: x.en ? "The rest" : "الباقي", back: x.en ? "Take it back" : "رجّعه" };
+  const own = { past: x.en ? "Past transfers" : "اللي فات", rest: x.en ? "The rest" : "الباقي", back: x.en ? "Take it back" : "رجّعه", yes: x.en ? "Approve" : "وافق" };
   /** «28 ديسمبر، 9:40 ص»; the year too, when it isn't this one. */
   const when = (at: string): string => (new Date(at).getFullYear() === new Date().getFullYear() ? `${dayMonth(at)}${x.en ? ", " : "، "}${formatTime(at)}` : dateTime(at));
-  /** Why something didn't work: the sentence the server wrote for the person, and never an error's own words. */
-  const why = (e: unknown): string => {
-    if (isUnreachable(e)) return x.t("مفيش نت. اتأكد منه وجرّب تاني.");
-    const said = e instanceof ApiError && e.status < 500 && (e.body as { detail?: unknown } | undefined)?.detail;
-    return said ? x.t((e as ApiError).message) : x.t("المشكلة من عندنا، مش من عندك. استنى دقيقة وجرّب تاني.");
-  };
   /** A quantity with its unit, unless it is just pieces. */
   const much = (n: string | number, p: { unit: string }): string => `${num(n)} ${x.unit(p)}`.trim();
-  return { ...x, num, place, apart, holder, own, when, much, why };
+  return { ...x, num, place, apart, holder, own, when, much };
 }

@@ -91,8 +91,8 @@ export function MovementsList({ wid, size = 40 }: { wid: string; size?: number }
                       {fq(m.qty)}
                     </span>
                   </TableCell>
-                  <TableCell className="num p-3 text-xs text-muted-foreground">
-                    {dateTime(m.created_at)}
+                  <TableCell className="p-3 text-xs text-muted-foreground">
+                    <span className="num">{dateTime(m.created_at)}</span>
                   </TableCell>
                   <TableCell className="p-3 text-xs text-muted-foreground">
                     {movementNote(m, { t, tf }) || "—"}

@@ -40,10 +40,11 @@ _NARROW = """body{font-size:9pt}.less{display:block}.items i{display:none}header
 .sums .grand{font-size:10.5pt}.sums .grand .m{font-size:15.5pt}.sums .grand small{font-size:8.5pt}footer{font-size:8.5pt}"""
 
 
-def moment(value: datetime, lang: str, zone: tzinfo = clock.TZ) -> Html:
-    """«28/12/2026، 2:41 م», on the shop's clock."""
+def moment(value: datetime, lang: str, zone: tzinfo = clock.TZ, *, short: bool = False) -> Html:
+    """«28/12/2026، 2:41 م», on the shop's clock. `short`: only the time, when it is today."""
     at = (value if value.tzinfo else value.replace(tzinfo=UTC)).astimezone(zone)
-    return Html(f"{at:%d/%m/%Y}{', ' if lang == 'en' else '، '}{at.hour % 12 or 12}:{at:%M} {WORDS[lang]['pm' if at.hour >= 12 else 'am']}")
+    day = "" if short and at.date() == clock.now().astimezone(zone).date() else f"{at:%d/%m/%Y}{', ' if lang == 'en' else '، '}"
+    return Html(f"{day}{at.hour % 12 or 12}:{at:%M} {WORDS[lang]['pm' if at.hour >= 12 else 'am']}")
 
 
 def heading(shop: Shop, note: str | None = "", *, tax_number: bool = False) -> Html:

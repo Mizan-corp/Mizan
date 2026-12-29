@@ -17,8 +17,10 @@ vi.mock("@/stores/auth", () => {
   return { useAuth: Object.assign((sel: (s: unknown) => unknown) => sel(session), { getState: () => session }) };
 });
 vi.mock("../registry", () => ({ moduleDefinitions: [{ id: "moon", settings: { "moon.craters": Craters } }] }));
-function Craters({ values, onDirty, path }: SettingsViewProps) {
+let turn: SettingsViewProps["set"]; // changes a value as something that ends later does (a picture that was read)
+function Craters({ values, set, onDirty, path }: SettingsViewProps) {
   const [name, setName] = useState("");
+  turn = set;
   return <label>Crater of {String(values["moon.size"])} at {path || "home"}<input value={name} onChange={(e) => { setName(e.target.value); onDirty(!!e.target.value); }} /></label>;
 }
 
@@ -228,6 +230,43 @@ describe("the settings pages", () => {
     expect((screen.getByRole("textbox", { name: "اسم size" }) as HTMLInputElement).value).toBe("12.5");
   });
 
+  it.each([["the button", () => save().click()], ["Ctrl+S", () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true }))]])(
+    "save by %s what changed that very moment", async (_, press) => {
+      mount("/settings/dust");
+      await screen.findByLabelText(/Crater of 5/);
+      const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+      env.IS_REACT_ACT_ENVIRONMENT = false; // drawn as a browser draws it: what a drawing leaves for after comes later
+      await new Promise<void>((done) => {
+        const drawn = new MutationObserver(() => {
+          if (!screen.queryByRole("button", { name: "احفظ" })) return;
+          drawn.disconnect();
+          press();
+          done();
+        });
+        drawn.observe(document.body, { childList: true, subtree: true });
+        turn("moon.size", 7);
+      });
+      env.IS_REACT_ACT_ENVIRONMENT = true;
+      expect(await screen.findByText("اتحفظ")).toBeTruthy();
+      expect(state.put.mock.calls).toEqual([["/settings/values", { values: { "moon.size": 7 } }]]);
+    });
+
+  it("keep what is changed while it saves, still to be saved", async () => {
+    let answered: () => void = () => undefined;
+    state.put.mockImplementationOnce((_: string, { values }: { values: object }) => new Promise((done) => { answered = () => done({ values: { ...ANSWER.values, ...values } }); }));
+    mount();
+    fireEvent.change(await screen.findByRole("textbox", { name: "اسم poem" }), { target: { value: "يا قمر" } });
+    fireEvent.click(save());
+    await waitFor(() => expect(state.put).toHaveBeenCalledTimes(1));
+    fireEvent.click(await toggle("اسم shines"));
+    fireEvent.change(screen.getByRole("textbox", { name: "اسم poem" }), { target: { value: "يا قمر الليل" } });
+    await act(async () => answered());
+    expect(await screen.findByText("تغييرين مش محفوظين")).toBeTruthy();
+    expect(screen.queryByText("اتحفظ")).toBeNull();
+    fireEvent.click(save());
+    await waitFor(() => expect(state.put).toHaveBeenLastCalledWith("/settings/values", { values: { "moon.shines": false, "moon.poem": "يا قمر الليل" } }));
+  });
+
   it("have nothing to save once a change is taken back", async () => {
     mount();
     fireEvent.click(await toggle("اسم shines"));
@@ -274,7 +313,8 @@ describe("the settings pages", () => {
     expect(link.getAttribute("href")).toBe("/settings/tides?at=moon.high");
     fireEvent.click(link);
     expect(await screen.findByText("البحر بيعلى.")).toBeTruthy();
-    expect(document.activeElement).toBe(await toggle("اسم high"));
+    const high = await toggle("اسم high");
+    await waitFor(() => expect(document.activeElement).toBe(high));
   });
 
   it("open the folded part when the address points into it", async () => {

@@ -13,7 +13,7 @@ import { FIELD, InCount, Pick } from "./parts";
 import { useWords } from "./words";
 
 export function Decide({ x, line, onClose }: { x: Transfer; line: Line; onClose: () => void }) {
-  const { t, tf, name, place, apart, much, money, why } = useWords();
+  const { t, tf, name, place, apart, much, money } = useWords();
   const { toast } = useToast();
   const qc = useQueryClient();
   const extra = Number(line.extra) > 0, n = much(extra ? line.extra : line.on_the_way, line);
@@ -28,7 +28,7 @@ export function Decide({ x, line, onClose }: { x: Transfer; line: Line; onClose:
   const run = useMutation({
     mutationFn: () => decide(x.id, { version: x.version, client_id: client, line_id: line.id, decision: how, responsible: how === "lost" ? who : null, in_count: at ? counted ?? null : null, note: note.trim() || null }),
     onSuccess: () => { for (const k of TOUCHED) void qc.invalidateQueries({ queryKey: [k] }); toast("success", t("القرار اتسجل باسمك.")); onClose(); },
-    onError: (e: Error) => { toast("error", why(e)); void qc.invalidateQueries({ queryKey: KEYS.one(x.id) }); },
+    onError: (e: Error) => { toast("error", e.message); void qc.invalidateQueries({ queryKey: KEYS.one(x.id) }); },
   });
   const from = place(x.from_place), to = place(x.to_place), value = Number(line.value) > 0 && money(line.value!);
   const options: [EventKind, string, string][] = extra

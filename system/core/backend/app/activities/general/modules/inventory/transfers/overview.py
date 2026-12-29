@@ -107,6 +107,7 @@ async def one(db: AsyncSession, t: StockTransfer, user) -> dict:
     undecided = {x.product_id for x in lines if x.on_the_way or x.extra}
     there = await counted_since(db, t.to_warehouse_id, undecided, t.sent_at) if undecided else {}
     source = await counted_since(db, t.from_warehouse_id, undecided, t.sent_at) if undecided else {}
+    known = {r["product_id"] for r in await sendable(db, t.to_warehouse_id, list(products)) if r["counted"]}
     events = (await db.execute(select(StockTransferEvent, User.full_name).outerjoin(User, User.id == StockTransferEvent.user_id)
                                .where(StockTransferEvent.transfer_id == t.id).order_by(StockTransferEvent.at, StockTransferEvent.id))).all()
     out = []
@@ -115,7 +116,7 @@ async def one(db: AsyncSession, t: StockTransfer, user) -> dict:
         out.append({"id": x.id, "product_id": x.product_id, "name": p.name, "name_en": p.name_en, "unit": p.unit,
                     "batch_number": lot.get("batch_number"), "expiry_date": lot.get("expiry_date"), "sent": x.sent, "arrived": x.arrived,
                     "back": x.back, "lost": x.lost, "extra": x.extra, "on_the_way": x.on_the_way,
-                    "counted_there_at": there.get(x.product_id), "counted_at_source_at": source.get(x.product_id),
+                    "counted_there_at": there.get(x.product_id), "known_there": x.product_id in known, "counted_at_source_at": source.get(x.product_id),
                     "value": ((x.on_the_way or ZERO) * Decimal(str(p.cost))).quantize(CENT) if sees else None})
     return {**row, "version": t.version, "ended": t.ended, "note": t.note, "lines": out,
             "events": [{"kind": e.kind, "at": e.at, "by": name, "quantities": e.quantities, "responsible": e.responsible, "note": e.note}

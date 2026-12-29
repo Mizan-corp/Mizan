@@ -84,6 +84,10 @@ def _restrict_windows(path: Path) -> None:
                    creationflags=0x08000000)
 
 
+# 1.0.1 installed with this one. Nothing answers there now, and its name is free for anyone to take.
+OLD_CLOUD = "https://mizan-co-owner-api.vercel.app/api"
+
+
 @dataclass
 class Config:
     mode: str  # desktop | lan
@@ -128,8 +132,16 @@ class Config:
         default = 443 if self.tls else 80
         return f"{scheme}://{host}" + ("" if self.http_port == default else f":{self.http_port}")
 
+    @property
+    def listening_port(self) -> int:
+        """Where the database that runs listens: `db_port`, or another when that one was taken (postgres.start)."""
+        try:
+            return int((self.pgdata / "postmaster.pid").read_text(encoding="utf-8", errors="replace").splitlines()[3])
+        except (OSError, ValueError, IndexError):
+            return self.db_port
+
     def database_url(self) -> str:
-        return f"postgresql+asyncpg://{self.db_user}:{self.db_password}@127.0.0.1:{self.db_port}/{self.db_name}"
+        return f"postgresql+asyncpg://{self.db_user}:{self.db_password}@127.0.0.1:{self.listening_port}/{self.db_name}"
 
     def save(self) -> Path:
         path = self.data / "config.json"
@@ -156,6 +168,8 @@ class Config:
         for path in candidates:
             if path.exists():
                 saved = json.loads(path.read_text(encoding="utf-8"))
+                if saved.get("cloud_url", "").rstrip("/") == OLD_CLOUD:
+                    saved["cloud_url"] = cls.cloud_url
                 # Keys a newer version added are ignored, so a rolled-back version still starts.
                 known = {f.name for f in fields(cls)}
                 return cls(**{k: v for k, v in saved.items() if k in known})

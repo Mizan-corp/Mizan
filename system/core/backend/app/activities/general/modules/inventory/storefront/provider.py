@@ -67,7 +67,9 @@ def inventory_providers(db):
             if consent is not None and consent['show_price']:columns.append(Product.retail_price)
             if consent is not None and consent['show_image']:columns.append(Product.image_url)
             query=select(*columns).where(model.tenant_id==context.tenant_id,model.id.in_(selected))
-            if kind=='products':query=query.where(Product.is_active.is_(True))
+            if kind=='products':
+                from .medicines import on_site
+                query=query.where(on_site())
             # Stable UUID ordering, no result joins or raw/private row serialization.
             rows=(await db.execute(query.order_by(model.id).limit(limit))).all()
             result=[]
@@ -104,8 +106,11 @@ def inventory_providers(db):
                 result.append(item)
             return result
         async def pick(context:SourceContext,keys):return await read(context,len(keys),frozenset(keys))
-        return CollectionProvider(text_contract(kind),read,pick=pick)
-    from app.activities.general.modules.inventory.storefront.rows import row_providers
+        async def find(context:SourceContext,words,limit):
+            return await find_products(db,context,words,limit)
+        return CollectionProvider(text_contract(kind),read,pick=pick,find=find if kind=='products' else None,says=
+                                  {'name':PRODUCTS,'first':{'ar':'منتجات من الموقع','en':'Products on the site'},'link':{'ar':'منتج','en':'A product'}} if kind=='products' else None)
+    from app.activities.general.modules.inventory.storefront.rows import PRODUCTS,find_products,row_providers
     return (make('products',Product),make('categories',Category),category_products_provider(db),shop_categories_provider(db),*row_providers(db))
 
 
@@ -150,4 +155,6 @@ def shop_categories_provider(db):
         from app.framework.storefront_values import product_name_for_language
         return [{'item_key': r['id'], 'name': product_name_for_language(r['name'], r['name_en'], context.language)}
                 for r in await site_categories(db, context, limit)]
-    return CollectionProvider(_SHOP_CATEGORIES_CONTRACT, read)
+    from app.activities.general.modules.inventory.storefront.rows import CATEGORIES_SAID
+    return CollectionProvider(_SHOP_CATEGORIES_CONTRACT, read, says={'name': CATEGORIES_SAID, 'first': {'ar': 'كل الفئات', 'en': 'Every category'},
+                                                                     'link': {'ar': 'فئة منتجات', 'en': 'A product category'}})

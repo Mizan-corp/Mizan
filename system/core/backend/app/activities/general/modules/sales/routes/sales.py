@@ -28,7 +28,7 @@ from app.activities.general.modules.sales.schemas import (
     SalesSummary,
     UpdateSale,
 )
-from app.activities.general.modules.sales.services import record
+from app.activities.general.modules.sales.services import held, numbers, record
 from app.activities.general.modules.sales.services import sales as sale_service
 from app.activities.general.modules.sales.services.checks import PriceChanged
 from app.platform.tenancy.context import bound_tenant_id
@@ -155,8 +155,11 @@ async def sale_filters(db: AsyncSession, user: User, *, from_date=None, to_date=
     where = []
     if search and search.strip():
         term = f"%{search.strip()}%"
-        where.append(or_(Sale.invoice_number.ilike(term), Customer.name.ilike(term), Sale.buyer_name.ilike(term), Sale.order_id.in_(
-            select(_ORDERS.c.id).where(or_(_ORDERS.c.order_number.ilike(term), _ORDERS.c.customer_name.ilike(term))))))
+        found = [Sale.invoice_number.ilike(term), Customer.name.ilike(term), Sale.buyer_name.ilike(term), Sale.order_id.in_(
+            select(_ORDERS.c.id).where(or_(_ORDERS.c.order_number.ilike(term), _ORDERS.c.customer_name.ilike(term))))]
+        if first := numbers.temporary(search):
+            found.append(Sale.local_id.between(*first))
+        where.append(or_(*found))
     branches = (await readable(db, user, warehouse_id)).warehouses
     if branches is not None:
         where.append(Sale.warehouse_id.in_(branches))
@@ -196,10 +199,12 @@ async def _rows_out(db: AsyncSession, rows, user=None) -> list[dict]:
     if all_pids:
         prod_rows = await db.execute(text("SELECT id, name FROM products WHERE id = ANY(:ids)"), {"ids": all_pids})
         pnames = {r.id: r.name for r in prod_rows.fetchall()}
+    before = await held.paid_before(db, [sale.id for sale, *_ in rows])
     result = []
     for sale, cname, order_number in rows:
         d = SaleOut.model_validate(sale).model_dump()
         d["order_number"] = order_number
+        d["paid_before"] = before.get(sale.id, 0)
         d["extra"] = mask(d.get("extra"))
         d["customer_name"] = cname
         d["created_by_name"] = user_names.get(sale.created_by, "")
@@ -307,7 +312,7 @@ async def sales_summary(
                          - func.coalesce(Sale.paid_amount, 0), 0)
     row = (await db.execute(
         select(
-            func.count().filter(confirmed).label("invoices"),
+            func.count().filter(confirmed, ~Sale.nothing_paid).label("invoices"),
             func.count().filter(is_return).label("returns"),
             func.count().filter(Sale.status == SaleStatus.cancelled).label("cancelled"),
             func.count().filter(Sale.status == SaleStatus.quotation).label("quotations"),
@@ -466,6 +471,7 @@ async def get_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), curre
         "note": p.note,
         "created_at": p.created_at.isoformat() if p.created_at else None,
     } for p in payments]
+    result["paid_before"] = float((await held.paid_before(db, [sale_id])).get(sale_id, 0))
     # Returns are their own documents (ADR-014 D4): the sale lists them and how much of each
     # product came back; a return names the sale it returns.
     returns = (await db.execute(sqlt(

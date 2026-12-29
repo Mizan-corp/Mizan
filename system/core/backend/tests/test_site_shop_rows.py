@@ -64,6 +64,13 @@ class ProductRowTests(unittest.TestCase):
         self.assertIn('اسأل عن السعر', without)
         self.assertNotIn('mz-mini-go', without)
 
+    def test_a_prescription_medicine_shows_its_price_and_no_way_to_order(self):
+        for lang, words in (('ar', 'بيتصرف بروشتة من الصيدلية'), ('en', 'with a prescription')):
+            html = draw(section('product-rail'), [product(1, offer='rx')], lang=lang)
+            self.assertIn(words, html)
+            self.assertIn('100', html)
+            self.assertNotIn('mz-mini-go', html)
+
     def test_a_sold_out_product_says_so_and_has_no_button(self):
         html = draw(section('product-rail'), [product(1, stock='out_of_stock', offer='none')])
         self.assertIn('غير متوفر حاليًا', html)

@@ -165,3 +165,20 @@ it("never shows 0 for a product that has no quantity", async () => {
   expect(cell("تصوير")).toContain("خدمة");
   expect(cell("أكياس")).toContain("ما بيتعدّش");
 });
+
+describe("the cost of a product already bought", { timeout: 15_000 }, () => {
+  it("says beside the field that the average cost isn't changed by it", async () => {
+    open();
+    const list = get.getMockImplementation()!;
+    get.mockImplementation((url: string, ...rest: unknown[]) =>
+      url === "/products/p1" ? Promise.resolve(row("p1", "كراسة", { cost_price: "12.00", avg_cost: "12.0000" })) : list(url, ...rest));
+    fireEvent.click(await screen.findByText("كراسة"));
+    fireEvent.click(await screen.findByRole("button", { name: "تعديل" }));
+    await waitFor(() => expect(el("cost_price")?.value).toBe("12.00"));
+    expect(screen.queryByText(/محسوبة على متوسط التكلفة/)).toBeNull();
+    type("cost_price", "20");
+    expect(screen.getByText(/محسوبة على متوسط التكلفة 12\.00،/)).toBeTruthy();
+    type("cost_price", "");
+    expect(screen.queryByText(/محسوبة على متوسط التكلفة/)).toBeNull();
+  });
+});

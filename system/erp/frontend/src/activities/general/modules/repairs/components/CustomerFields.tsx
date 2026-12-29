@@ -4,7 +4,8 @@ import { t } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
 import { callableNumber, type PhoneRule } from "@app/lib/phone";
 
-/** The customer's number, checked while it is typed: letters at once, a number with a digit missing when the box is left. */
+/** The customer's number, checked while it is typed: letters at once, a number with a digit missing when the box is left.
+ * One that only looks wrong is said and kept. */
 export function PhoneInput({ value, rule, onChange }: { value: string; rule: PhoneRule | null; onChange: (typed: string) => void }) {
   const id = useId();
   const lang = useUILang();
@@ -20,6 +21,8 @@ export function PhoneInput({ value, rule, onChange }: { value: string; rule: Pho
         <span id={`${id}-says`} role="alert" className="text-xs text-destructive-ink">
           {rule.wrong[lang]}
         </span>
+      ) : phone?.odd ? (
+        <span id={`${id}-says`} role="status" className="text-xs text-warning-ink">{t("الرقم ده شكله موبايل مكتوب غلط. راجعه، ولو أرضي كمّل عادي.")}</span>
       ) : phone?.landline && (
         <span id={`${id}-says`} className="text-xs text-muted-foreground">{t("ده رقم أرضي، فمش هينفع تبعتله على واتساب.")}</span>
       )}

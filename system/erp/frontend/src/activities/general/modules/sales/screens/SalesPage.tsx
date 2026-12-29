@@ -10,7 +10,7 @@
  * Required states: loading (skeleton), error (retry), filtered-empty (reset), first-use-empty, populated
  */
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCheck, Download, FilePenLine, MessageCircle, Printer, Receipt, ShoppingCart, Trash2, Undo2, Wallet, XCircle,
@@ -34,6 +34,7 @@ import { BranchNote } from "@app/components/BranchNote";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { useCurrentShift } from "../../pos/api";
+import { temporaryNumber } from "../../pos/temporaryReceipt";
 import type { SaleDetail, SaleRow, SalesPage as Paged, SalesSummary, SaleSource } from "../api";
 import { printReceipt, printSale, receiptParams } from "@app/lib/documents";
 import { fullyReturned, hasReceipt, owedOn, PERM, pagesOf, paymentLabel, returnItems, saleActions, statusLabel } from "../lib";
@@ -41,6 +42,7 @@ import "../salesStrings";
 import { ConfirmDocumentDialog } from "../components/ConfirmDocumentDialog";
 import { InvoiceMessageDialog } from "../components/InvoiceMessageDialog";
 import { EditDocumentModal } from "../components/EditDocumentModal";
+import { HeldMoney } from "../components/HeldMoney";
 import { OrdersWithoutInvoice } from "../components/OrdersWithoutInvoice";
 import { SampleTag } from "@app/components/SampleTag";
 
@@ -104,7 +106,9 @@ export default function SalesPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [source, setSource] = useState<SaleSource | "">("");
-  const [detailId, setDetailId] = useState<string | null>(null);
+  // `?sale=`: another screen opened this invoice (a repair ticket's).
+  const [params] = useSearchParams();
+  const [detailId, setDetailId] = useState<string | null>(() => params.get("sale"));
   const [returnQty, setReturnQty] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState<SaleRow | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -134,7 +138,7 @@ export default function SalesPage() {
 
   // Selling needs an open shift: with no sales yet and none open, that is the next step.
   const noSales = view === "invoices" && list.data?.items.length === 0;
-  const shift = useCurrentShift(noSales && can("pos") && can("shifts") ? branchId : null);
+  const shift = useCurrentShift(noSales && can("pos") && can("shifts|shifts:own") ? branchId : null);
   const startAtShift = noSales && shift.isSuccess && !shift.data;
 
   const refresh = () => {
@@ -182,13 +186,20 @@ export default function SalesPage() {
   const fromSheet = (open: () => void) => { setDetailId(null); open(); };
   const pendingItems = pending?.kind === "partial-return" ? pending.items : [];
   const delivery = Number(pending?.sale.delivery_fee ?? 0) > 0;
-  const refund = t(pending?.sale.payment_method === "cod" ? "ويُخصم المبلغ من المطلوب تحصيله عند الاستلام" : "ويُرد النقدي من درج ورديتك المفتوحة في فرع الفاتورة");
+  // Money held for him before the bill isn't given back with it: it is held for him again.
+  const heldOnly = pending?.sale.payment_method === "held", kept = Number(pending?.sale.paid_before ?? 0) > 0;
+  const refund = t(pending?.sale.payment_method === "cod" ? "ويُخصم المبلغ من المطلوب تحصيله عند الاستلام"
+    : heldOnly ? "والمدفوع قبل كده يبقى محفوظًا للعميل"
+    : kept ? "ويُرد النقدي من درج ورديتك المفتوحة في فرع الفاتورة، والمدفوع قبل كده يبقى محفوظًا للعميل"
+    : "ويُرد النقدي من درج ورديتك المفتوحة في فرع الفاتورة");
   const number = pending?.sale.invoice_number ?? "";
 
   const pendingText: Record<Pending["kind"], { title: string; message: string; label: string }> = {
     cancel: {
       title: tf("إلغاء الفاتورة {number}", { number }),
-      message: t("يعود المخزون، ويُرد المبلغ من درج ورديتك أو المحفظة أو يُخصم من حساب العميل، وتُعكس القيود. لا يمكن التراجع عن الإلغاء."),
+      message: t(heldOnly ? "يعود المخزون، والمدفوع قبل كده يبقى محفوظًا للعميل، وتُعكس القيود. لا يمكن التراجع عن الإلغاء."
+        : kept ? "يعود المخزون، ويُرد المبلغ من درج ورديتك أو المحفظة أو يُخصم من حساب العميل، والمدفوع قبل كده يبقى محفوظًا للعميل، وتُعكس القيود. لا يمكن التراجع عن الإلغاء."
+        : "يعود المخزون، ويُرد المبلغ من درج ورديتك أو المحفظة أو يُخصم من حساب العميل، وتُعكس القيود. لا يمكن التراجع عن الإلغاء."),
       label: t("إلغاء الفاتورة"),
     },
     "full-return": {
@@ -316,6 +327,8 @@ export default function SalesPage() {
         )}
       </div>
 
+      <HeldMoney />
+
       <BranchNote />
       <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
         <ListFilters active={[from, to, source].filter(Boolean).length}
@@ -439,7 +452,7 @@ export default function SalesPage() {
             </SheetTitle>
             <SheetDescription>
               {d ? `${t(d.sale_mode === "wholesale" ? "جملة" : "تجزئة")} · ${dateTime(d.created_at)}` : ""}
-              {d?.received_at && Date.parse(d.received_at) > Date.parse(d.created_at) && <span className="block">{tf("وصلت {when}", { when: dateTime(d.received_at) })}</span>}
+              {d?.received_at && Date.parse(d.received_at) > Date.parse(d.created_at) && <span className="block">{tf("وصلت {when}", { when: dateTime(d.received_at) })}{d.local_id && <> · {t("الرقم المؤقت")} <bdi className="num">{temporaryNumber(d.local_id)}</bdi></>}</span>}
               {d?.drafted_at && <span className="block">{tf("اتكتبت {when}", { when: dateTime(d.drafted_at) })}</span>}
             </SheetDescription>
           </SheetHeader>
@@ -464,6 +477,11 @@ export default function SalesPage() {
                 <div className="rounded-lg border p-3 max-sm:flex-auto max-sm:px-2.5">
                   <p className="text-xs text-muted-foreground">{t("المدفوع")}</p>
                   <p className="num text-sm font-semibold whitespace-nowrap">{moneyEGP(d.paid_amount ?? 0)}</p>
+                  {Number(d.paid_before ?? 0) > 0 && (
+                    <p className="num w-0 min-w-full text-[11px] text-muted-foreground">
+                      {tf(d.status === "returned" ? "منه {amount} محفوظ للعميل" : "منه {amount} مدفوع قبل كده", { amount: moneyEGP(d.paid_before ?? 0) })}
+                    </p>
+                  )}
                   {Number(d.remaining ?? 0) > 0 && <p className="num w-0 min-w-full text-[11px] text-warning-ink">{tf("متبقي {amount}", { amount: moneyEGP(d.remaining ?? 0) })}</p>}
                 </div>
                 <div className="rounded-lg border p-3 max-sm:flex-auto max-sm:px-2.5">

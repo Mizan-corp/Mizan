@@ -17,25 +17,23 @@ import { readQuantity, readsTwoWays, stepped, unread } from "@app/lib/quantity";
 import { useTenantNav } from "@app/lib/tenant";
 import { Failed, FOOT, Head, PAGE, Panel, ROW, TAP, Waiting } from "../stocktake/parts";
 import { HOME, KEYS, type Line, receive, TOUCHED, type Transfer, useTransfer } from "./api";
-import { Alert, InCount, QTY } from "./parts";
+import { Alert, InCount, QTY, STEP } from "./parts";
 import { useWords } from "./words";
 
 export default function ReceivePage() {
   const { id = "" } = useParams();
-  const { t, why } = useWords();
+  const { t } = useWords();
   const { tenantTo } = useTenantNav();
   const q = useTransfer(id);
-  if (q.isError && !q.data) return <Failed title={t("التحويل ما فتحش")} message={why(q.error)} onRetry={() => void q.refetch()} />;
+  if (q.isError && !q.data) return <Failed title={t("التحويل ما فتحش")} message={q.error.message} onRetry={() => void q.refetch()} />;
   if (!q.data) return <Waiting boxes={["h-12", "h-64"]} />;
   if (!q.data.may.receive) return <Navigate to={tenantTo(`${HOME}/${id}`)} replace />;
   // What was typed is about the transfer as he saw it: when it changed meanwhile, the page starts again.
   return <Receive key={q.data.version} x={q.data} />;
 }
 
-const STEP = "grid size-12 shrink-0 place-items-center rounded-lg border border-input bg-card hover:bg-background disabled:opacity-40 md:size-10";
-
 function Receive({ x }: { x: Transfer }) {
-  const { t, tf, items, name, place, apart, much, when, lang, why } = useWords();
+  const { t, tf, items, name, place, apart, much, when, lang } = useWords();
   const { tenantTo } = useTenantNav();
   const navigate = useNavigate(), qc = useQueryClient();
   const { toast } = useToast();
@@ -55,11 +53,14 @@ function Receive({ x }: { x: Transfer }) {
     mutationFn: (more_coming: boolean) => receive(x.id, { version: x.version, more_coming, client_id: client, lines: waiting.map((l) => ({ line_id: l.id, qty: n(l)!.toString(), in_count: counted[l.product_id] ?? null })) }),
     onSuccess: (r) => {
       for (const k of TOUCHED) void qc.invalidateQueries({ queryKey: [k] });
-      toast("success", t(r.status === "short" ? "اتسجل. الإدارة هتشوف الفرق." : "استلمتها. بقت في رصيد الفرع."));
+      const unknown = new Set(r.lines.filter((l) => !l.known_there).map((l) => l.product_id));
+      const uncounted = new Set(waiting.filter((l) => n(l)?.gt(0) && unknown.has(l.product_id)).map((l) => l.product_id)).size;
+      toast("success", r.status === "short" ? t("اتسجل. الإدارة هتشوف الفرق.")
+        : uncounted ? tf("استلمتها. لسه ما اتجردش في الفرع: {items}. الكمية هتبان بعد الجرد.", { items: items(uncounted) }) : t("استلمتها. بقت في رصيد الفرع."));
       navigate(tenantTo(HOME));
     },
     onError: (e: Error) => {
-      toast("error", isUnreachable(e) ? t("مفيش نت. الأرقام اللي كتبتها هنا، وتقدر تستلم لما النت يرجع.") : why(e));
+      toast("error", isUnreachable(e) ? t("مفيش نت. الأرقام اللي كتبتها هنا، وتقدر تستلم لما النت يرجع.") : e.message);
       if (!isUnreachable(e)) void qc.invalidateQueries({ queryKey: KEYS.one(x.id) });
     },
   });

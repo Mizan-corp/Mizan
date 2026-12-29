@@ -298,8 +298,8 @@ def product_filters(search: str | None = None, subcategory_id: uuid.UUID | None 
         where.append(Product.id.in_(ids))
     if search:
         like = f"%{search}%"
-        # Name, code, barcode, or any of the activity's fields (a drug's scientific name…).
-        where.append(or_(Product.name.ilike(like), Product.code.ilike(like), Product.barcode.ilike(like),
+        # Either name, code, barcode, or any of the activity's fields (a drug's scientific name…).
+        where.append(or_(Product.name.ilike(like), Product.name_en.ilike(like), Product.code.ilike(like), Product.barcode.ilike(like),
                          cast(Product.extra, String).ilike(like)))
     if subcategory_id:
         where.append(Product.subcategory_id == subcategory_id)

@@ -54,7 +54,8 @@ async def export_sales(from_date: date | None = None, to_date: date | None = Non
 async def export_stock(warehouse_id: uuid.UUID | None = None, db: AsyncSession = Depends(get_db),
                        user: User = Depends(require_perm("inventory"))):
     """Each product in each branch that has counted it, its quantity from the maintained balances
-    (`stock_balances`, not a sum over every movement, REP-14). While goods are on the way to another branch, also
+    (`stock_balances`, not a sum over every movement, REP-14). Where it isn't counted but some is recorded, it has
+    a value and no quantity, so the values add up to the branch's. While goods are on the way to another branch, also
     how many of them the branch sent: they are in no branch's quantity."""
     scope = await branch_scope(db, user, warehouse_id)
     params: dict = {"tid": bound_tenant_id(), "lim": EXPORT_LIMIT}
@@ -66,12 +67,12 @@ async def export_stock(warehouse_id: uuid.UUID | None = None, db: AsyncSession =
     moving = await db.scalar(text("SELECT 1 FROM stock_transfer_lines WHERE tenant_id = :tid AND sent > arrived + back + lost LIMIT 1"),
                              {"tid": params["tid"]})
     data = await sheet(db, f"""
-        SELECT p.name, p.company, w.name AS warehouse, COALESCE(b.qty, 0) AS qty{way if moving else ""},
+        SELECT p.name, p.company, w.name AS warehouse, CASE WHEN st.product_id IS NOT NULL THEN COALESCE(b.qty, 0) END AS qty{way if moving else ""},
                p.unit, p.retail_price{cost}, p.extra
         FROM products p CROSS JOIN warehouses w
-        JOIN warehouse_product_status st ON st.product_id = p.id AND st.warehouse_id = w.id AND st.status = 'tracked'
+        LEFT JOIN warehouse_product_status st ON st.product_id = p.id AND st.warehouse_id = w.id AND st.status = 'tracked'
         LEFT JOIN stock_balances b ON b.product_id = p.id AND b.warehouse_id = w.id
-        WHERE p.tenant_id = :tid AND w.tenant_id = :tid{scope.sql('w.id', params)}
+        WHERE p.tenant_id = :tid AND w.tenant_id = :tid AND (st.product_id IS NOT NULL OR b.qty > 0){scope.sql('w.id', params)}
         ORDER BY p.name, w.name LIMIT :lim
     """, params, "المخزون", "product", user)
     return download(data, "stock.xlsx")
