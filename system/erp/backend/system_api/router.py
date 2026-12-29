@@ -10,6 +10,7 @@ from fastapi.routing import APIRoute
 from app.dependencies import get_current_user
 from app.framework.activation import require_activity
 from app.framework.loader import manifest_index, registry
+from app.integrations.eta_einvoice.router import router as eta_router
 from app.platform.archive.router import router as archive_router
 from app.platform.auth.router import router as auth_router
 from app.platform.billing.router import router as billing_router
@@ -38,6 +39,7 @@ PLATFORM_ROUTERS = (
     updates_router,
     billing_router,
     permissions_router,
+    eta_router,  # planned, so the module engine doesn't mount it: off unless the workspace is in ETA_WORKSPACES
 )
 
 

@@ -1,3 +1,4 @@
+import { readSignedAmount } from "@/lib/format";
 import { useQuery } from "@tanstack/react-query";
 import type { ComponentType } from "react";
 import { api } from "@/lib/api";
@@ -49,7 +50,6 @@ export function viewNamed(name: string): ComponentType<SettingsViewProps> | unde
 /** What is sent for a typed value: a number field holds the text as it is being typed. */
 export function toValue(setting: Setting, raw: SettingValue): SettingValue {
   if (setting.type !== "number" || typeof raw !== "string") return raw;
-  const text = raw.trim().replace(/[٠-٩]/g, (c) => String("٠١٢٣٤٥٦٧٨٩".indexOf(c))).replace("٫", ".").replace(/[,٬]/g, "");
-  if (!text) return null; // emptied: back to its default
-  return Number.isFinite(Number(text)) ? Number(text) : raw;
+  if (!raw.trim()) return null; // emptied: back to its default
+  return readSignedAmount(raw, 6)?.toNumber() ?? raw; // what can't be read goes as it is: the server says why, under it
 }

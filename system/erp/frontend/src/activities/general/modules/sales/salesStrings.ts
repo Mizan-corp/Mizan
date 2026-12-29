@@ -156,5 +156,6 @@ addErpStrings({
   "كمية «{name}» غير صحيحة": "The quantity of “{name}” is not right",
   "سعر «{name}» غير صحيح": "The price of “{name}” is not right",
   "خصم «{name}» غير صحيح": "The discount on “{name}” is not right",
+  "خصم الفاتورة غير صحيح": "The invoice's discount can't be read",
   "خصم «{name}» أكبر من قيمة البند": "The discount on “{name}” is more than the line",
 });

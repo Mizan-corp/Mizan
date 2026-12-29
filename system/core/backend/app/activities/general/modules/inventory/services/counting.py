@@ -67,7 +67,7 @@ async def count(db: AsyncSession, data: CountIn, user, *, ref_type: str = "count
         if data.first_only and not first:
             answer["status"] = ALREADY_COUNTED
             continue
-        said = {"product_id": str(line.product_id), "warehouse_id": str(data.warehouse_id), "first": first,
+        said = {"product_id": str(line.product_id), "product": here.name, "warehouse_id": str(data.warehouse_id), "first": first,
                 "recorded": str(recorded), "counted": str(found)}
         if (difference < 0 if first else difference != 0) and not may_approve:
             answer["status"] = NEEDS_APPROVAL
@@ -84,7 +84,7 @@ async def count(db: AsyncSession, data: CountIn, user, *, ref_type: str = "count
         history.append(("count", line.product_id, said, f"{'أول جرد' if first else 'جرد'} «{here.name}»: {stock._qty_text(found)}"))
     await stock.apply_differences(db, data.warehouse_id, differences, created_by=user.id, ref_type=ref_type, ref_id=ref_id or uuid.uuid4())
     await stock.mark_counted(db, data.warehouse_id, saved)
-    await audit_log_many(db, "stock", history, user.id, user.full_name)
+    await audit_log_many(db, "stock", history, user.id, user.full_name, branch_id=data.warehouse_id)
     return out
 
 

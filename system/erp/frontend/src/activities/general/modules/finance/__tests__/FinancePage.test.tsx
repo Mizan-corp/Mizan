@@ -62,3 +62,23 @@ it("says why an expense isn't cancelled, and leaves neither the refusal nor the 
   expect(within(dialog).queryByText(refused)).toBeNull();
   expect(within(dialog).getByLabelText<HTMLInputElement>("سبب الإلغاء").value).toBe("");
 });
+
+it("records the expense that was typed, 33,5 as 33.50, and waits for an amount or a tax it can't read", async () => {
+  api.get.mockImplementation(async (path: string) =>
+    path === "/safes" ? [{ id: "s1", name: "الخزينة الرئيسية", balance: 5000, is_active: true, safe_type: "permanent", location: null }]
+      : path === "/expenses" ? { data: [], total: 0, page: 1, page_size: 25 } : path.startsWith("/reports") || path === "/financial-ledger" ? {} : []);
+  api.post.mockResolvedValue({});
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryRouter><ToastProvider><FinancePage /></ToastProvider></MemoryRouter></QueryClientProvider>);
+  fireEvent.click(screen.getByRole("button", { name: /مصادقات وسجل المصروفات/ }));
+  fireEvent.click((await screen.findAllByRole("button", { name: /مصروف جديد|تسجيل مصروف/ }))[0]);
+  fireEvent.change(screen.getByLabelText(/^البيان/), { target: { value: "كهرباء" } });
+  const amount = document.querySelector<HTMLInputElement>("#ex-amount")!;
+  const save = () => document.querySelector<HTMLButtonElement>("[role=dialog] button[type=submit]")!;
+  fireEvent.change(amount, { target: { value: "abc" } });
+  expect(screen.getByRole("alert").textContent).toBe("اكتبه بالأرقام، 33.50 مثلًا.");
+  expect([amount.value, save().disabled]).toEqual(["abc", true]);
+  fireEvent.change(amount, { target: { value: "33,5" } });
+  fireEvent.click(save());
+  await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith("/expenses", expect.objectContaining({ amount: "33.50" })));
+});

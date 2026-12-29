@@ -36,7 +36,7 @@ from app.activities.general.modules.inventory.schemas.product import (
 )
 from app.activities.general.modules.inventory.services import stock
 from app.activities.general.modules.inventory.services.address_key import address_key, split_key, without_marks
-from app.platform.audit.service import log as audit_log
+from app.platform.audit.service import changed, log as audit_log, with_names
 from app.platform.permissions.access import can
 from app.platform.permissions.branches import Branches, readable
 from app.platform.tenancy.context import bound_tenant_id
@@ -69,13 +69,21 @@ def for_viewer(out, user: User | None, mask=None):
     return out
 
 
-async def _commit_or_conflict(db: AsyncSession, message: str) -> None:
-    """Commit; a unique index refusing the row (two requests at once) is a 409, not a 500."""
+async def _commit_or_conflict(db: AsyncSession, message: str, record=None) -> None:
+    """Commit, with what `record()` writes in the audit trail once the row is in; a unique index refusing
+    the row (two requests at once) is a 409, not a 500."""
     try:
-        await db.commit()
+        await db.flush()
     except IntegrityError:
         await db.rollback()
         raise ConflictError(message) from None
+    if record is not None:
+        await record()
+    await db.commit()
+
+
+# What a product's ids name, for its audit rows.
+FILED_IN = {"category_id": "categories", "subcategory_id": "subcategories", "brand_id": "brands"}
 
 
 # ── Categories ──────────────────────────────────────────────────────────────
@@ -114,7 +122,8 @@ async def create_category(db: AsyncSession, data: CategoryCreate, current_user_i
     cat = Category(name=data.name, name_en=data.name_en or None, code=data.code or None,
                    image_url=data.image_url or None)
     db.add(cat)
-    await _commit_or_conflict(db, _category_taken(data.name))
+    await _commit_or_conflict(db, _category_taken(data.name), lambda: audit_log(
+        db, "category", "create", current_user_id, None, cat.id, {"name": cat.name}))
     await db.refresh(cat)
     return cat
 
@@ -126,16 +135,19 @@ async def update_category(db: AsyncSession, cat_id: uuid.UUID, data: CategoryCre
         raise NotFoundError(CATEGORY_NOT_FOUND)
     await _ensure_category_name_free(db, data.name, cat_id)
     _keep_address(cat, data.name)
+    before = {"name": cat.name, "name_en": cat.name_en, "code": cat.code}
     cat.name = data.name
     cat.code = data.code or None
     if "name_en" in data.model_fields_set:  # not sent: a screen that doesn't show it keeps it
         cat.name_en = data.name_en or None
-    await _commit_or_conflict(db, _category_taken(data.name))
+    changes = changed(before, {k: getattr(cat, k) for k in before})
+    await _commit_or_conflict(db, _category_taken(data.name), (lambda: audit_log(
+        db, "category", "update", current_user_id, None, cat_id, {"category": before["name"], **changes})) if changes else None)
     await db.refresh(cat)
     return cat
 
 
-async def delete_category(db: AsyncSession, cat_id: uuid.UUID) -> None:
+async def delete_category(db: AsyncSession, cat_id: uuid.UUID, user_id: uuid.UUID) -> None:
     from sqlalchemy import text as sqlt
 
     result = await db.execute(select(Category).where(Category.id == cat_id))
@@ -160,6 +172,7 @@ async def delete_category(db: AsyncSession, cat_id: uuid.UUID) -> None:
     await db.execute(sqlt(
         "UPDATE products SET category_id = NULL WHERE tenant_id = :tid AND category_id = :id AND is_active = false"
     ), {"tid": bound_tenant_id(), "id": cat_id})
+    await audit_log(db, "category", "delete", user_id, None, cat_id, {"name": cat.name})
     from app.framework import files
 
     await files.remove(db, kind="product_image", owner_id=category_photo_owner(cat_id))
@@ -224,34 +237,38 @@ async def _check_subcategory(db: AsyncSession, data: SubcategoryCreate, own_id: 
         raise ConflictError(_subcategory_taken(data.name))
 
 
-async def create_subcategory(db: AsyncSession, data: SubcategoryCreate) -> SubcategoryOut:
+async def create_subcategory(db: AsyncSession, data: SubcategoryCreate, user_id: uuid.UUID) -> SubcategoryOut:
     await _check_subcategory(db, data)
     sub = Subcategory(category_id=data.category_id, name=data.name, name_en=data.name_en or None,
                       code=data.code or None)
     db.add(sub)
-    await _commit_or_conflict(db, _subcategory_taken(data.name))
+    await _commit_or_conflict(db, _subcategory_taken(data.name), lambda: audit_log(
+        db, "category", "create", user_id, None, sub.id, {"name": sub.name}))
     await db.refresh(sub)
     return sub
 
 
-async def update_subcategory(db: AsyncSession, sub_id: uuid.UUID, data: SubcategoryCreate) -> SubcategoryOut:
+async def update_subcategory(db: AsyncSession, sub_id: uuid.UUID, data: SubcategoryCreate, user_id: uuid.UUID) -> SubcategoryOut:
     result = await db.execute(select(Subcategory).where(Subcategory.id == sub_id))
     sub = result.scalar_one_or_none()
     if not sub:
         raise NotFoundError(SUBCATEGORY_NOT_FOUND)
     await _check_subcategory(db, data, sub_id)
     _keep_address(sub, data.name)
+    before = {"name": sub.name, "name_en": sub.name_en, "code": sub.code, "category_id": sub.category_id}
     sub.name = data.name
     sub.category_id = data.category_id
     sub.code = data.code or None
     if "name_en" in data.model_fields_set:
         sub.name_en = data.name_en or None
-    await _commit_or_conflict(db, _subcategory_taken(data.name))
+    changes = await with_names(db, changed(before, {k: getattr(sub, k) for k in before}), {"category_id": "categories"})
+    await _commit_or_conflict(db, _subcategory_taken(data.name), (lambda: audit_log(
+        db, "category", "update", user_id, None, sub_id, {"category": before["name"], **changes})) if changes else None)
     await db.refresh(sub)
     return sub
 
 
-async def delete_subcategory(db: AsyncSession, sub_id: uuid.UUID) -> None:
+async def delete_subcategory(db: AsyncSession, sub_id: uuid.UUID, user_id: uuid.UUID) -> None:
     from sqlalchemy import text as sqlt
 
     result = await db.execute(select(Subcategory).where(Subcategory.id == sub_id))
@@ -266,6 +283,7 @@ async def delete_subcategory(db: AsyncSession, sub_id: uuid.UUID) -> None:
     # Detach soft-deleted (inactive) products so FK RESTRICT doesn't block deletion
     await db.execute(sqlt("UPDATE products SET subcategory_id = NULL WHERE tenant_id = :tid AND subcategory_id = :id"
                           " AND is_active = false"), {"tid": bound_tenant_id(), "id": sub_id})
+    await audit_log(db, "category", "delete", user_id, None, sub_id, {"name": sub.name})
     await db.delete(sub)
     await db.commit()
 
@@ -589,6 +607,8 @@ async def add_product(db: AsyncSession, data: ProductCreate, user: User) -> Prod
     except IntegrityError:
         await db.rollback()
         raise ConflictError(_barcode_in_use(payload["barcode"])) from None
+    await audit_log(db, "product", "create", user.id, user.full_name, p.id,
+                    {"product": p.name, "retail_price": str(p.retail_price), "cost_price": str(p.cost_price)})
     if data.opening_qty is not None:
         await _open_stock(db, p, data.opening_qty, data.opening_warehouse_id, user)
     elif data.stock_status == "tracked" and data.kind != stock.SERVICE:
@@ -689,6 +709,9 @@ async def update_product(
                                   payload.get("slug", p.slug), payload.get("name", p.name))
     if previous is not None:
         payload["previous_slugs"] = previous
+    sent = {k: v for k, v in payload.items() if k != "previous_slugs"}
+    changes = changed({k: getattr(p, k) for k in sent}, sent)
+    named = p.name
     await _set_stock_kind(db, p, payload)
     had_cost = p.avg_cost or p.cost_price
     filed = (p.category_id, p.subcategory_id)
@@ -699,7 +722,9 @@ async def update_product(
     if not had_cost and p.cost_price:
         await db.flush()
         await stock.first_costs(db, {p.id: p.cost_price}, current_user.id)
-    await audit_log(db, "product", "update", current_user.id, current_user.full_name, product_id, data.model_dump(mode="json", exclude_none=True), "تعديل المنتج")
+    if changes:
+        await audit_log(db, "product", "update", current_user.id, current_user.full_name, product_id,
+                        {"product": named, **await with_names(db, changes, FILED_IN)}, "تعديل المنتج")
     from app.platform.community.events import deliver_soon, publish
 
     hooks = await publish(db, "product.updated", {"id": str(p.id), "code": p.code, "name": p.name,
@@ -885,11 +910,13 @@ async def move_product(
     if not new_sub:
         raise NotFoundError("التصنيف الفرعي الجديد غير موجود")
 
-    old_subcat = str(p.subcategory_id)
+    before = {"category_id": p.category_id, "subcategory_id": p.subcategory_id}
     p.subcategory_id = new_subcategory_id
     p.category_id = new_sub.category_id
     await _bring_to_site(db, products={p.id})
-    await audit_log(db, "product", "move", current_user.id, current_user.full_name, product_id, {"from_subcategory": old_subcat, "to_subcategory": str(p.subcategory_id)}, "نقل منتج بين الفئات")
+    await audit_log(db, "product", "move", current_user.id, current_user.full_name, product_id,
+                    {"product": p.name, **await with_names(db, changed(before, {k: getattr(p, k) for k in before}), FILED_IN)},
+                    "نقل منتج بين الفئات")
     await db.commit()
     return {"detail": "Moved"}
 
@@ -922,6 +949,7 @@ async def upload_product_image(
     file_content: bytes,
     filename: str,
     content_type: str,
+    user: User | None = None,
 ) -> str:
     if content_type not in ALLOWED_IMAGE_TYPES:
         raise HTTPException(400, "نوع الملف غير مدعوم. الأنواع المسموحة: JPEG, PNG, GIF, WebP")
@@ -934,6 +962,8 @@ async def upload_product_image(
         raise NotFoundError(PRODUCT_NOT_FOUND)
 
     p.image_url = await _store_photo(db, file_content, str(product_id), filename, content_type)
+    if user is not None:
+        await audit_log(db, "product", "image_add", user.id, user.full_name, product_id, None, f"إضافة صورة للصنف {p.name}")
     await db.commit()
     return p.image_url
 

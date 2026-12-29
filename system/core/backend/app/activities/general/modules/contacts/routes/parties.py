@@ -11,6 +11,7 @@ from app.dependencies import get_current_user, require_perm
 from app.framework import idempotency
 from app.activities.general.modules.contacts.models.party import Customer
 from app.activities.general.modules.finance.services.access import require_finance_or_manager
+from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
 from app.activities.general.modules.contacts.schemas import (CustomerCreate, CustomerPaymentCreate, CustomerUpdate, OpenInvoice, PaymentReverse,
                                                              SetBalanceRequest)
@@ -21,6 +22,7 @@ router = APIRouter(tags=["parties"])
 
 NOT_FOUND = contacts_service.CUSTOMER_NOT_FOUND
 FULL_CUSTOMER_READERS = ("customers", "sales", "pos", "finance", "reports")
+PERSONAL = ("phone", "email", "address", "tax_id", "notes", "extra")  # the audit trail says they changed, not to what
 PICKER_FIELDS = ("id", "name", "phone", "is_active")
 
 
@@ -98,7 +100,7 @@ async def customers_summary(search: Annotated[str | None, Query(max_length=128)]
 
 
 @router.post("/customers")
-async def create_customer(data: CustomerCreate, db: AsyncSession = Depends(get_db), _=Depends(require_perm("customers"))):
+async def create_customer(data: CustomerCreate, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("customers"))):
     """A customer. Without `credit_limit` in the request it gets the workspace's default credit limit
     (setting `default_credit_limit`; 0: none); `credit_limit: null` sent on purpose means no limit."""
     payload = data.model_dump()
@@ -111,6 +113,8 @@ async def create_customer(data: CustomerCreate, db: AsyncSession = Depends(get_d
     db.add(c)
     await db.flush()
     hooks = await publish(db, "customer.created", {"id": str(c.id), "name": c.name, "phone": c.phone})
+    await audit_log(db, "customer", "create", user.id, user.full_name, c.id,
+                    {"name": c.name, "credit_limit": str(c.credit_limit) if c.credit_limit is not None else None})
     await db.commit()
     deliver_soon(hooks)
     await db.refresh(c)
@@ -127,6 +131,8 @@ async def update_customer(cid: uuid.UUID, data: CustomerUpdate, db: AsyncSession
     changes = data.model_dump(exclude_unset=True)
     if "extra" in changes:
         changes["extra"] = await _clean_extra(db, changes["extra"], current=c.extra)
+    if what := changed({k: getattr(c, k) for k in changes}, changes, private=PERSONAL):
+        await audit_log(db, "customer", "update", user.id, user.full_name, cid, {"customer": c.name, **what})
     for k, v in changes.items():
         setattr(c, k, v)
     await db.commit()
@@ -168,7 +174,7 @@ async def set_customer_balance(cid: uuid.UUID, data: SetBalanceRequest, db: Asyn
 
 
 @router.delete("/customers/{cid}")
-async def delete_customer(cid: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_finance_or_manager)):
+async def delete_customer(cid: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_finance_or_manager)):
     """Only a customer with no sales, payments or adjustments is deleted; others are deactivated."""
     result = await db.execute(select(Customer).where(Customer.id == cid).with_for_update())
     c = result.scalar_one_or_none()
@@ -176,25 +182,28 @@ async def delete_customer(cid: uuid.UUID, db: AsyncSession = Depends(get_db), _=
         raise NotFoundError(NOT_FOUND)
     if await contacts_service.has_transactions(db, cid):
         raise HTTPException(409, "لا يمكن حذف عميل له معاملات (مبيعات أو دفعات أو تسويات). يمكنك إيقافه بدلًا من ذلك")
+    await audit_log(db, "customer", "delete", user.id, user.full_name, cid, {"name": c.name})
     await db.delete(c)
     await db.commit()
     return {"ok": True}
 
 
 @router.post("/customers/{cid}/deactivate")
-async def deactivate_customer(cid: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_finance_or_manager)):
-    return await _set_active(db, cid, False)
+async def deactivate_customer(cid: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_finance_or_manager)):
+    return await _set_active(db, cid, False, user)
 
 
 @router.post("/customers/{cid}/activate")
-async def activate_customer(cid: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_finance_or_manager)):
-    return await _set_active(db, cid, True)
+async def activate_customer(cid: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_finance_or_manager)):
+    return await _set_active(db, cid, True, user)
 
 
-async def _set_active(db: AsyncSession, cid: uuid.UUID, active: bool) -> dict:
+async def _set_active(db: AsyncSession, cid: uuid.UUID, active: bool, user: User) -> dict:
     c = (await db.execute(select(Customer).where(Customer.id == cid))).scalar_one_or_none()
     if not c:
         raise NotFoundError(NOT_FOUND)
+    if c.is_active != active:
+        await audit_log(db, "customer", "activate" if active else "stop", user.id, user.full_name, cid, {"name": c.name})
     c.is_active = active
     await db.commit()
     return {"id": str(cid), "is_active": active}
