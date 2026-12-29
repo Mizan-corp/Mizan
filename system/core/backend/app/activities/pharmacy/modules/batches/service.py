@@ -65,12 +65,13 @@ async def receive(db: AsyncSession, movement, lot: dict | None, required: bool) 
     return [lot_out(row, Decimal(str(movement.qty)))]
 
 
-async def take(db: AsyncSession, movement, lot: dict | None = None) -> list[dict]:
+async def take(db: AsyncSession, movement, lot: dict | None = None, sold_on: date | None = None) -> list[dict]:
     """Stock going out, first expiry first out. Sales and transfers skip expired and quarantined
-    batches; a disposal (adjustment out) takes the named batch, or expired stock first."""
+    batches; a disposal (adjustment out) takes the named batch, or expired stock first. What has expired is judged
+    today, or on `sold_on`: the day a till without a connection sold it."""
     kind = _kind(movement.movement_type)
     need = Decimal(str(movement.qty))
-    today = clock.today()
+    today = sold_on or clock.today()
     q = select(Lot).where(Lot.product_id == movement.product_id, Lot.warehouse_id == movement.warehouse_id, Lot.qty > 0)
     if lot and lot.get("batch_number"):
         q = q.where(Lot.batch_number == lot["batch_number"])
@@ -90,16 +91,16 @@ async def take(db: AsyncSession, movement, lot: dict | None = None) -> list[dict
         name, unit = (await db.execute(text("SELECT name, unit FROM products WHERE id = :p"), {"p": movement.product_id})).one()
         if kind in SELLABLE_OUT:
             left = Decimal(str(movement.qty)) - need
-            cut = (await not_for_sale(db, [movement.product_id], movement.warehouse_id)).get((movement.product_id, movement.warehouse_id), {})
+            cut = (await not_for_sale(db, [movement.product_id], movement.warehouse_id, today)).get((movement.product_id, movement.warehouse_id), {})
             raise HTTPException(409, f"المخزون غير كافي لـ {name} ({stock_words(left, unit, cut)}). الناقص {need.normalize():f}")
         raise HTTPException(409, f"الكمية أكبر من رصيد التشغيلات المتاح من «{name}»")
     return taken
 
 
-async def not_for_sale(db: AsyncSession, product_ids: list | None = None, warehouse_id=None) -> dict:
+async def not_for_sale(db: AsyncSession, product_ids: list | None = None, warehouse_id=None, on: date | None = None) -> dict:
     """What the branches have that `take` never sells: {(product, branch): {"expired": 3, "held": 0}}. An expired
     batch that is quarantined too is expired."""
-    today = clock.today()
+    today = on or clock.today()
     expired = Lot.expiry_date < today
     q = (select(Lot.product_id, Lot.warehouse_id, func.sum(case((expired, Lot.qty), else_=0)), func.sum(case((expired, 0), else_=Lot.qty)))
          .where(Lot.tenant_id == bound_tenant_id(), Lot.qty > 0, not_(_for_sale(today))).group_by(Lot.product_id, Lot.warehouse_id))

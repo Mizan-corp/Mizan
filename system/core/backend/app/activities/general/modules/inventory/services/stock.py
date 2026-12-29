@@ -1,6 +1,6 @@
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import func, select, text
@@ -323,7 +323,8 @@ async def _movement_cost(db: AsyncSession, product_id, movement_type, qty, unit_
 async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement_type, qty, unit_cost=None,
                          unit_price=None, created_by=None, ref_id=None, ref_type=None, sale_id=None,
                          purchase_id=None, note=None, lot: dict | None = None,
-                         allow_negative: bool = False, happened_at: datetime | None = None) -> tuple[StockMovement, list]:
+                         allow_negative: bool = False, happened_at: datetime | None = None,
+                         sold_on: date | None = None) -> tuple[StockMovement, list]:
     """The one way stock changes: the movement, its balance, and the inventory variant's rules
     (batches: a pharmacy receives stock into a batch and takes it out by first expiry, ADR-006
     phase 4). `lot` carries batch details for stock coming in. Returns the movement and the
@@ -337,7 +338,8 @@ async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement
     counted, what leaves beyond the recorded balance was on the shelf: it is taken in first as opening
     stock at the same cost, so the balance never goes below zero and the ledger's inventory account
     holds only what is recorded. The same for goods that left (`happened_at`) before a count that
-    didn't see them (missed_by_count). The movement carries that time; left out, it is now.
+    didn't see them (missed_by_count). The movement carries that time; left out, it is now. `sold_on` is the day the
+    batches are judged by, when the server can prove it isn't today (pos/offline.saved_at).
 
     The movement's unit_cost is decided here (ADR-014 D5): the given cost for costed inbound
     stock (purchases, opening stock, returns at the sold line's cost, adjustments with a cost),
@@ -373,7 +375,7 @@ async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement
     await db.flush()
     if inbound and not here.counted:
         await _arrived(db, mv, kind, here)
-    results = await emit("inventory.after_movement", db, movement=mv, inbound=inbound, lot=lot)
+    results = await emit("inventory.after_movement", db, movement=mv, inbound=inbound, lot=lot, sold_on=sold_on)
     if kind in ADJUSTMENT_TYPES or kind == OPENING_TYPE:
         # Stock written up or off by hand, or opening stock: modules that follow it (the ledger,
         # ADR-014 D3) post it here (opening stock only once the ledger has its opening entry).
