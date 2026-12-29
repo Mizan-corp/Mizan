@@ -195,11 +195,11 @@ async def test_a_late_count_a_payment_never_taken_and_a_supplier_chosen_later(sh
     assert (await reads("stocktake", "late_left", late))[0::2] == ("ترك عدّ وصل متأخر لصنف «مسطرة» في الجرد رقم 7", "3")
     taken = {"customer_id": str(uuid.uuid4()), "amount": 250.0, "reason": "الكاشير سجّلها غلط"}
     assert await reads("customer_payment", "never_taken", taken) == (
-        "إلغاء تحصيل ما اتاخدش من عميل", "Cancelled a payment never taken from a customer", "250.00")
+        "إلغاء تحصيل ما اتاخدش من عميل", "Cancelled a payment never taken from a customer", "250")
     for kind in ("money", "look"):
         assert (await _page(shop, kind=kind))["items"][0]["reason"] == "الكاشير سجّلها غلط"
     assert await reads("purchase", "supplier", {"po_number": "PO-9", "supplier": "النور", "amount": "120.00"}) == (
-        "اختيار المورد «النور» لأمر الشراء PO-9", "Chose the supplier “النور” of the purchase order PO-9", "120.00")
+        "اختيار المورد «النور» لأمر الشراء PO-9", "Chose the supplier “النور” of the purchase order PO-9", "120")
 
 
 async def test_what_nobody_declared_is_never_shown(shop):  # noqa: F811
