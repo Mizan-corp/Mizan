@@ -89,6 +89,17 @@ class MedicineTests(shop.Shop):
             ((_total, names),) = await self.orders()
             self.assertEqual(names, [PANADOL])
 
+    async def test_a_page_built_from_sections_offers_neither(self):
+        await self.medicines()
+        from app.activities.general.modules.inventory.storefront import rows
+        from app.framework.storefront_runtime import SourceContext
+        from app.platform.tenancy.context import bind_tenant
+
+        async with self.sm() as s:
+            await bind_tenant(s, self.t)
+            drawn = await rows.read_products(s, SourceContext(self.t, 'ar', frozenset({'inventory'}), 'public'), 10)
+        self.assertEqual({r['name']: r['offer'] for r in drawn}, {PANADOL: 'add', AUGMENTIN: 'rx'})
+
     async def test_a_button_an_editor_put_on_a_page_says_it_too(self):
         await self.medicines()
         from app.activities.general.modules.inventory.storefront.medicines import mark_page

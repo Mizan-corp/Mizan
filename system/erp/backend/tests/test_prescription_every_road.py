@@ -6,6 +6,8 @@ visit), a quotation, a draft, and a website order. The first three can carry a p
 write one, so they are refused and the till sells it."""
 import json
 import uuid
+from datetime import date, timedelta
+from decimal import Decimal
 
 import pytest
 from fastapi import HTTPException
@@ -29,6 +31,10 @@ async def _pharmacy(**extra) -> dict:
                t=env["tenant_id"])
     await _sql(env, "UPDATE products SET extra = CAST(:e AS jsonb) WHERE id = :p AND tenant_id = :t", e=json.dumps(extra or CONTROLLED),
                p=env["product_id"], t=env["tenant_id"])
+    for product in (env["product_id"], env["exempt_id"]):  # a pharmacy's stock is in batches
+        await _sql(env, "INSERT INTO batches_lots (id, tenant_id, product_id, warehouse_id, batch_number, expiry_date, qty, status) "
+                        "VALUES (gen_random_uuid(), :t, :p, :w, 'B-1', :e, 50, 'active')",
+                   t=env["tenant_id"], p=product, w=env["warehouse_id"], e=date.today() + timedelta(days=300))
     async with _client() as c:
         r = await c.post("/shifts/open", headers=env["h"], json={"warehouse_id": str(env["warehouse_id"]), "initial_amount": "0"})
     assert r.status_code == 200, r.text
@@ -61,7 +67,7 @@ async def _module(env, extra):
         owner = (await _sql(env, "SELECT id FROM users WHERE tenant_id = :t AND username LIKE 'own_%'", t=env["tenant_id"]))[0]["id"]
         try:
             await record_sale(s, user=await s.get(User, owner), branch=env["warehouse_id"], source=Source("repairs", uuid.uuid4()),
-                              request=uuid.uuid4(), lines=[Line(env["product_id"], 1, 114)], payments=[Payment("cash")], extra=extra)
+                              request=uuid.uuid4(), lines=[Line(env["product_id"], Decimal(1), Decimal(114))], payments=[Payment("cash")], extra=extra)
         except HTTPException as refused:
             return refused.status_code, {"detail": refused.detail}
         await s.commit()
@@ -91,9 +97,9 @@ async def test_it_asks_for_the_prescription_and_writes_the_register(road):
     status, body = await road(env, PRESCRIPTION)
     assert status == 200, body
     assert await _left(env) == {"invoices": 1, "moves": 1, "prescriptions": 1, "register": 1}
-    [entry] = await _sql(env, "SELECT patient_name, patient_national_id, prescriber_doctor, quantity FROM pharmacy_controlled_logs WHERE tenant_id = :t",
+    [entry] = await _sql(env, "SELECT patient_name, patient_national_id, prescriber_doctor, quantity, batch_number FROM pharmacy_controlled_logs WHERE tenant_id = :t",
                          t=env["tenant_id"])
-    assert tuple(entry.values()) == ("منى أحمد", "29001011234567", "د. سمير", 1)
+    assert tuple(entry.values()) == ("منى أحمد", "29001011234567", "د. سمير", 1, "B-1")
 
 
 @pytest.mark.parametrize("written, confirm", [
