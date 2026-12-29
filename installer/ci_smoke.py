@@ -217,7 +217,8 @@ def newer_payload(install_dir: Path, tmp: Path, broken: bool) -> tuple[str, Path
                 info = zipfile.ZipInfo.from_file(f, f.relative_to(payload).as_posix())
                 info.compress_type = zipfile.ZIP_DEFLATED
                 z.writestr(info, f.read_bytes())
-        z.writestr("VERSION", newer)
+        info = zipfile.ZipInfo.from_file(payload / "VERSION", "VERSION")  # by name alone it's its owner's to read, not the service's
+        z.writestr(info, newer)
     return newer, archive
 
 
