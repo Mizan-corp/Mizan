@@ -206,3 +206,18 @@ class SalesSummary(BaseModel):
     quotation_count: int
     draft_count: int
 
+
+class OrderWithoutInvoice(BaseModel):
+    """A website order that was completed and has no invoice. `by_hand_*`: who said its sale is recorded already, and when."""
+    id: uuid.UUID
+    order_number: str
+    customer_name: str
+    total_amount: Decimal
+    completed_at: datetime
+    by_hand_by: str | None = None
+    by_hand_at: datetime | None = None
+
+
+class OrderInvoice(BaseModel):
+    id: uuid.UUID
+    invoice_number: str

@@ -135,6 +135,9 @@ What stops an order counting twice (all in M2-20, each with a test):
 - **Orders completed before the release** have a `site_order` entry in the books and no invoice, and none is made for
   them. Taking such an order back reverses that entry, as before, and completing it again makes an invoice. If the entry
   still stands then (the order was taken back while accounting was off), the invoice's posting reverses it first.
+- **Sales turned off** (29 Dec 2026). Completing an order, or taking a completed one back, is refused while the module
+  that makes and cancels its invoice is off (`@needed`, `app/framework/events.py`). Orders completed without an invoice
+  before that are listed on the Sales page, where each invoice is made when someone asks for it.
 - **The books.** Nothing posts a `site_order` entry any more: a completed order posts once, through `sale.confirmed`.
   `on_site_order_reopened` stays, for the old entries only.
 - **Stock and cost.** The goods left stock when the order was accepted, at the cost kept on each line

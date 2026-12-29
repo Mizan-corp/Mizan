@@ -105,7 +105,7 @@ interface SaleResult { id: string; invoice_number: string; status?: string; extr
 interface Bill {
   cart: CartItem[]; mode: "retail" | "wholesale"; discount: Discount | null; isCredit: boolean; customerId: string; rx: Record<string, string>;
 }
-interface HeldBill { id: string; cart: CartItem[]; discount?: Discount | null; mode: "retail" | "wholesale"; at: string }
+interface HeldBill { id: string; cart: CartItem[]; discount?: Discount | null; mode: "retail" | "wholesale"; rx?: Record<string, string>; at: string }
 
 const SALE_TIMEOUT_MS = 12_000;
 
@@ -369,6 +369,8 @@ export default function PosPage() {
 
   const rxNeeds = pharmacy ? prescriptionNeeds(cart.map((i) => i.product)) : { rx: [], controlled: [], required: [] };
   const rxMissing = rxNeeds.required.some((k) => !rx[k]?.trim());
+  // One patient's prescription is never the next one's, however the cart was emptied.
+  useEffect(() => { if (!cart.length) setRx({}); }, [cart.length]);
 
   const inFractions = (p: Product) => soldInFractions(p, settings.fractionalUnits);
   const unitPrice = (i: CartItem) => linePrice(i, mode, override);
@@ -408,7 +410,7 @@ export default function PosPage() {
   function handleHoldBill() {
     if (!cart.length) return;
     sound.hold();
-    persistHeld([...held, { id: String(Date.now()), cart, discount: saleDiscount, mode, at: new Date().toISOString() }]);
+    persistHeld([...held, { id: String(Date.now()), cart, discount: saleDiscount, mode, rx, at: new Date().toISOString() }]);
     setCart([]);
     setSaleDiscount(null);
     setCustomerId(""); // the next cart is someone else's
@@ -613,7 +615,7 @@ export default function PosPage() {
     if (!localIdRef.current) localIdRef.current = newLocalId();
     return buildSaleBody({
       warehouseId, shiftId: shift.data && shift.data.id !== LOCAL_SHIFT ? shift.data.id : null, mode, customerId, cart,
-      payment: payment.request, extra: pharmacy ? rx : undefined,
+      payment: payment.request, extra: rxNeeds.rx.length ? rx : undefined,
       localId: localIdRef.current, overridePrice: override, wholeDiscount: sums.whole, soldAt,
     });
   };
@@ -718,7 +720,7 @@ export default function PosPage() {
   /** Puts a cart back where it was, or with the held bills if there is another one (`why`). */
   function putBack(back: Bill, why: string) {
     if (cart.length) {
-      persistHeld([...held, { id: String(Date.now()), cart: back.cart, discount: back.discount, mode: back.mode, at: new Date().toISOString() }]);
+      persistHeld([...held, { id: String(Date.now()), cart: back.cart, discount: back.discount, mode: back.mode, rx: back.rx, at: new Date().toISOString() }]);
       toast("info", why);
       return;
     }
@@ -1738,6 +1740,7 @@ export default function PosPage() {
                       setCart(b.cart);
                       setSaleDiscount(b.discount ?? null);
                       setMode(b.mode);
+                      setRx(b.rx ?? {});
                       persistHeld(held.filter((x) => x.id !== b.id));
                       setResumeOpen(false);
                       toast("success", "تم استئناف الفاتورة المعلقة");

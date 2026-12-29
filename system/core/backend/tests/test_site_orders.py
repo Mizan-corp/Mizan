@@ -270,12 +270,14 @@ class StockEffectTests(unittest.IsolatedAsyncioTestCase):
         # mocked sessions answer only the order and warehouse reads.
         below = patch("app.activities.general.modules.inventory.storefront.stock.below_zero",
                       new=AsyncMock(return_value=[]))
-        below.start()
-        self.addCleanup(below.stop)
+        locks = patch("app.activities.general.modules.inventory.services.stock.lock_balances", new=AsyncMock(return_value={}))
+        for p in (below, locks):
+            p.start()
+            self.addCleanup(p.stop)
 
     async def test_confirm_takes_lines_out_of_stock_at_average_cost(self):
-        items = [make_item(), make_item()]
-        order = make_order(items=items)
+        items = sorted((make_item(), make_item()), key=lambda i: str(i.product_id))
+        order = make_order(items=items[::-1])  # bought in the other order than the one stock is taken in
         calls = []
 
         async def fake_movement(db, **kw):
@@ -317,7 +319,8 @@ class StockEffectTests(unittest.IsolatedAsyncioTestCase):
         db.commit.assert_not_called()
 
     async def test_cancel_restores_each_line_at_the_cost_it_left_at(self):
-        items = [make_item(unit_cost=7.5), make_item(unit_cost=9.0)]
+        items = sorted((make_item(unit_cost=7.5), make_item(unit_cost=7.5)), key=lambda i: str(i.product_id))
+        items[1].unit_cost = 9.0
         order = make_order(status="confirmed", items=items)
         calls = []
 
@@ -400,8 +403,10 @@ class StockAcrossStepsTests(unittest.IsolatedAsyncioTestCase):
         # mocked sessions answer only the order and warehouse reads.
         below = patch("app.activities.general.modules.inventory.storefront.stock.below_zero",
                       new=AsyncMock(return_value=[]))
-        below.start()
-        self.addCleanup(below.stop)
+        locks = patch("app.activities.general.modules.inventory.services.stock.lock_balances", new=AsyncMock(return_value={}))
+        for p in (below, locks):
+            p.start()
+            self.addCleanup(p.stop)
 
     def test_which_changes_move_stock(self):
         taken = [make_item(unit_cost=7.5)]
