@@ -84,6 +84,10 @@ PUBLIC = {
 
 # Signed-in routes without a permission, on purpose: every signed-in user may call them.
 SIGNED_IN = {
+    ("GET", "/print/stations"): "the places whose permission the user holds, in their branches: an empty list for anyone else",
+    ("GET", "/print/papers/late"): "the papers one sent oneself that didn't come out",
+    ("POST", "/print/papers/known"): "the papers one sent oneself",
+    ("POST", "/print/stations/leave"): "gives up the places one's own open page prints for, by an id only that page has",
     ("GET", "/auth/me"): "one's own profile",
     ("GET", "/billing/access"): "when the workspace becomes read-only: staff read why, and an offline till stops by it (no price or payment)",
     ("POST", "/auth/me/acting-role"): "act as another of one's own assigned roles (403 for any other)",
@@ -132,8 +136,15 @@ SIGNED_IN = {
 # handler, where the dependency tree doesn't show it. Each names the check.
 _PRINT = "print token; checked in the handler: {}"
 _COMMUNITY = "an installed module's screen: its permission (community service.module_entity → may_use)"
+_STATION = "the places whose permission the user holds, in their branches (printing/stations.py _places)"
 _STORE = "community.manage or themes.manage (marketplace _may_browse)"
 CHECKED_INSIDE = {
+    ("POST", "/print/stations/turn"): _STATION,
+    ("POST", "/print/stations/try"): _STATION,
+    ("POST", "/print/stations/works"): _STATION,
+    ("POST", "/print/stations/old"): _STATION,
+    ("GET", "/print/papers"): _STATION,
+    ("POST", "/print/papers/{paper_id}/again"): _STATION,
     ("GET", "/community/{module_id}/{entity}"): _COMMUNITY,
     ("GET", "/community/{module_id}/{entity}/options/{key}"): _COMMUNITY,
     ("GET", "/community/{module_id}/{entity}/records"): _COMMUNITY,
@@ -692,7 +703,7 @@ async def test_workspace_isolation_sweep():
             if why := _failed(r, method, route):
                 errors.append(f"B: POST {route.path} → {why}")
             elif r.status_code < 300:
-                body = r.json() if r.headers.get("content-type", "").startswith("application/json") else None
+                body = r.json() if r.content and r.headers.get("content-type", "").startswith("application/json") else None
                 if isinstance(body, dict) and UUID_RE.fullmatch(str(body.get("id", ""))):
                     created.setdefault(route.path.split("/")[1], []).append(str(body["id"]))
         b_ids = await _rows_of(b["tid"]) | {str(b["tid"])} | {i for ids in created.values() for i in ids}
