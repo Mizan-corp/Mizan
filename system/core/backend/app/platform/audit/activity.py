@@ -12,7 +12,7 @@ import json
 import re
 import uuid
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -324,7 +324,9 @@ class _Row:
 
     def _detail(self, key: str) -> Detail | None:
         detail = self.what.detail(key) if self.what else None
-        return detail if detail and (not detail.needs or can(self.user, *detail.needs)) else None
+        if not detail or (detail.needs and not can(self.user, *detail.needs)):
+            return None
+        return replace(detail, sign="") if detail.sign and "|" not in self.action.shows else detail  # the action's name says which
 
     def _line(self, name: str, detail: Detail, value) -> dict:
         if detail.private or (isinstance(value, dict) and value.get("hidden")):

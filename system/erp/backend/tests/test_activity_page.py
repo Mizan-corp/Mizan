@@ -202,6 +202,21 @@ async def test_a_late_count_a_payment_never_taken_and_a_supplier_chosen_later(sh
         "اختيار المورد «النور» لأمر الشراء PO-9", "Chose the supplier “النور” of the purchase order PO-9", "120")
 
 
+async def test_a_list_has_signs_only_where_it_may_add_or_take_away(shop):  # noqa: F811
+    async def lists() -> set[str]:
+        row = (await _page(shop))["items"][0]
+        return {row["change"]["now"]["text"], *(d["now"]["text"] for d in row["details"])}
+
+    for action, key in (("install", "added"), ("uninstall", "removed")):
+        await _insert(shop, "module", action, {key: ["repairs", "helpdesk"]})
+        names = await lists()
+        assert len(names) == 1 and "، " in "".join(names) and not {"+", "−"} & set("".join(names)), names
+    role = (await shop.do("POST", "/authz/access/roles", {"name": "بياع", "grants": ["pos", "sales:discount"]}))[0]
+    assert not any("+" in text for text in await lists())  # «إضافة دور» says it
+    await shop.do("PUT", f"/authz/access/roles/{role['id']}", {"name": "بياع", "grants": ["pos", "customers"]})
+    assert {text[:2] for text in await lists()} == {"+ ", "− "}
+
+
 async def test_what_nobody_declared_is_never_shown(shop):  # noqa: F811
     await _insert(shop, "repair_ticket", "update", {"customer_phone": {"old": "01099988877", "new": "01055544433"}}, "R-1")
     await _insert(shop, "clinic_encounter", "create_encounter", {"encounter_ref": "ENC-1", "patient_name": "أم محمد", "icd10": "E11"},
