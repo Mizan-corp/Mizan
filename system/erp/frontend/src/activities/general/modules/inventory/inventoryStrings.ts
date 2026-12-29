@@ -10,7 +10,7 @@ addErpStrings({
   "الأصناف": "Products",
   "الجرد": "Stocktake",
   "التصنيفات": "Categories",
-  "التسويات والتحويلات": "Adjustments and transfers",
+  "التسويات": "Adjustments", "التحويلات": "Transfers",
   "المجموعات": "Bundles",
   "المخازن والفروع": "Warehouses and branches",
 

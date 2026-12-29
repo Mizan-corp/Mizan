@@ -57,6 +57,20 @@
       "permission": "operations"
     },
     {
+      "id": "inventory.transfers",
+      "path": "/inventory/transfers",
+      "label_en": "Transfers",
+      "label": "التحويلات",
+      "icon": "Truck",
+      "permission": "operations:receive|operations|operations:approve",
+      "group": {
+        "id": "stock",
+        "label": "المخزون والتوريد",
+        "label_en": "Stock and supply"
+      },
+      "needs": "branches"
+    },
+    {
       "id": "inventory.products",
       "path": "/products",
       "label_en": "Products",

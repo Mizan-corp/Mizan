@@ -16,4 +16,5 @@ router.include_router(labels.router)
 router.include_router(labels.documents)
 router.include_router(stocktakes.router)
 router.include_router(stocktakes.documents)
+router.include_router(transfers.documents)  # before an address with an id
 router.include_router(transfers.router)

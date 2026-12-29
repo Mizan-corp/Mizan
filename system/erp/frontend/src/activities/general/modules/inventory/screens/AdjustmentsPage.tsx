@@ -1,5 +1,6 @@
 // Stock entered by hand (INV-9): a count of what is on the shelf, adjustments, damage (with its reason),
-// opening stock (its own permission), and transfers between two branches. Adjustments and damage post to
+// opening stock (its own permission). Whoever may send goods to a branch does it from the transfers; the form here
+// is for who only has the stock permission. Adjustments and damage post to
 // the ledger (stock.adjusted); purchases, sales and returns only come from their documents.
 import { useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,6 +13,7 @@ import { useBranch } from "@app/components/AppShell";
 import { Button, Card, Empty, ErrorBox, Input, Select, Spinner, useToast } from "@/components/ui";
 import { type MovementRow, type Paged, type ProductRow, STOCK_KEYS, saveCount, useWarehouses } from "../api";
 import { InventoryHeader } from "../components/InventoryHeader";
+import { ToTransfers } from "../transfers/ToTransfers";
 import { ProductPicker } from "../components/ProductPicker";
 import { HAND_MOVEMENTS, NO_QUANTITY, type HandMovement, handMovementIssues, movementLabel, parseNumber } from "../lib";
 import { useErpText } from "@app/lib/erpStrings";
@@ -51,13 +53,13 @@ export default function AdjustmentsPage() {
   const branch = wid || branchId || warehouses.data?.[0]?.id || "";
   return (
     <div className="flex flex-col gap-6">
-      <InventoryHeader title="التسويات والتحويلات" subtitle="جرد الموجود، وتسوية الرصيد والتالف والرصيد الافتتاحي يدوياً بسبب مكتوب، ونقل البضاعة بين الفروع" />
+      <InventoryHeader title="التسويات" subtitle="جرد الموجود، وتسوية الرصيد والتالف والرصيد الافتتاحي يدوياً بسبب مكتوب" />
       {warehouses.isError ? (
         <ErrorBox message={(warehouses.error as Error).message} onRetry={() => warehouses.refetch()} />
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
           <AdjustmentForm canOpening={can("inventory:opening")} />
-          <TransferForm />
+          {(warehouses.data?.length ?? 0) > 1 && (can("operations") ? <ToTransfers /> : <TransferForm />)}
         </div>
       )}
       <section className="flex flex-col gap-3">

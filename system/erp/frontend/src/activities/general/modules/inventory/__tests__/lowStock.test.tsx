@@ -116,7 +116,7 @@ describe("the inventory page", () => {
     expect(within(low).queryByText("شاشة")).toBeNull();
     const out = screen.getByRole("region", { name: "خلص في الفرع ده" });
     expect(within(out).getByText("شاشة").closest("tr")!.textContent).toContain("40");
-    expect(within(out).getByRole("link", { name: /تحويل/ }).getAttribute("href")).toContain("/inventory/adjustments");
+    expect(within(out).getByRole("link", { name: /تحويل/ }).getAttribute("href")).toContain("/inventory/transfers/new?to=w1&product=p3");
   });
 
   it.each([

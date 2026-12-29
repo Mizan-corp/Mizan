@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Empty, ErrorBox } from "@/components/ui";
 import { qty as fq } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/stores/auth";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { useLowStock, type LowStockRow } from "../api";
@@ -16,7 +17,7 @@ import { SampleTag } from "@app/components/SampleTag";
 
 const SHOWN = 50;
 
-function Rows({ rows, action, to }: { rows: LowStockRow[]; action: string; to: string }) {
+function Rows({ rows, action, to }: { rows: LowStockRow[]; action: string; to: (r: LowStockRow) => string }) {
   const { t, tf, named, lang } = useErpText();
   return (
     <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-xs">
@@ -43,7 +44,7 @@ function Rows({ rows, action, to }: { rows: LowStockRow[]; action: string; to: s
                   <TableCell className="num p-3 text-center text-muted-foreground">{Number(r.reorder_point) > 0 ? fq(r.reorder_point) : t("مفيش حد")}</TableCell>
                   <TableCell className="p-3 text-muted-foreground"><span lang={lang(r.unit)}>{r.unit}</span></TableCell>
                   <TableCell className="p-3 text-end">
-                    <Link to={to} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-7 gap-1 text-xs text-primary")}>
+                    <Link to={to(r)} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-7 gap-1 text-xs text-primary")}>
                       {action}
                       <ArrowUpRight aria-hidden="true" className="size-3" />
                     </Link>
@@ -62,6 +63,7 @@ function Rows({ rows, action, to }: { rows: LowStockRow[]; action: string; to: s
 export function LowStockList({ wid }: { wid: string }) {
   const { tenantTo } = useTenantNav();
   const { t, tf } = useErpText();
+  const sends = useAuth((s) => s.can)("operations");
   const q = useLowStock(wid);
 
   if (q.isLoading) {
@@ -91,7 +93,7 @@ export function LowStockList({ wid }: { wid: string }) {
               {t("اقتراحات الشراء")}
             </Link>
           </div>
-          <Rows rows={low} action={t("طلب توريد")} to={tenantTo("/purchases/suggestions")} />
+          <Rows rows={low} action={t("طلب توريد")} to={() => tenantTo("/purchases/suggestions")} />
         </section>
       )}
       {out.length > 0 && (
@@ -102,7 +104,7 @@ export function LowStockList({ wid }: { wid: string }) {
               {t("مفيش منها في الفرع ده وموجودة في فروع تانية: حوّل منها بدل ما تشتري.")}
             </p>
           </div>
-          <Rows rows={out} action={t("تحويل للفرع")} to={tenantTo("/inventory/adjustments")} />
+          <Rows rows={out} action={t("تحويل للفرع")} to={(r) => tenantTo(sends ? `/inventory/transfers/new?to=${wid}&product=${r.product_id}` : "/inventory/adjustments")} />
         </section>
       )}
     </div>

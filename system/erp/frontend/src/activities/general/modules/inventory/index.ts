@@ -3,6 +3,7 @@ import type { ModuleDefinition } from "@app/framework/types";
 import { samples } from "./samples";
 
 const APPROVE = "inventory:approve_count", COUNT = `inventory:count|${APPROVE}`; // stocktaking
+const SEND = "operations", RECEIVE = `operations:receive|${SEND}`, SEE = `${RECEIVE}|operations:approve`; // transfers
 
 // Inventory & Supply: what this module provides to the app (docs/MODULE_STANDARD.md). Routes are
 // registered in App.tsx; menus come from the manifest's "screens" and widgets render by id
@@ -26,6 +27,10 @@ const definition: ModuleDefinition = {
     { path: "inventory/stocktakes/unfinished", perm: APPROVE, component: lazy(() => import("./stocktake/UnfinishedPage")) },
     { path: "inventory/stocktakes/:id/count", perm: COUNT, component: lazy(() => import("./stocktake/CountPage")) },
     { path: "inventory/stocktakes/:id", perm: APPROVE, component: lazy(() => import("./stocktake/ReviewPage")) },
+    { path: "inventory/transfers", perm: SEE, component: lazy(() => import("./transfers/TransfersPage")) },
+    { path: "inventory/transfers/new", perm: SEND, component: lazy(() => import("./transfers/SendPage")) },
+    { path: "inventory/transfers/:id/receive", perm: RECEIVE, component: lazy(() => import("./transfers/ReceivePage")) },
+    { path: "inventory/transfers/:id", perm: SEE, component: lazy(() => import("./transfers/TransferPage")) },
     { path: "inventory/collections", perm: "inventory", component: lazy(() => import("./screens/CollectionsPage")) },
     { path: "inventory/warehouses", perm: "settings", component: lazy(() => import("./screens/WarehousesPage")) },
   ],

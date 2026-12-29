@@ -285,15 +285,6 @@ export default function InventoryPage() {
             سجل حركات المخزون
           </button>
         </div>
-
-        {/* Info strip about Operations unification */}
-        <p className="text-[11px] text-muted-foreground hidden sm:block">
-          لتحويل البضائع بين الفروع أو تسجيل محاضر الجرد، استخدم{" "}
-          <Link to={tenantTo("/operations")} className="font-semibold text-primary underline underline-offset-2">
-            شاشة العمليات المخزنية
-          </Link>
-          .
-        </p>
       </div>
 
       {/* Tab Panels */}
