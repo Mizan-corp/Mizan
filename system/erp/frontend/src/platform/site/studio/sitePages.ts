@@ -47,7 +47,8 @@ export type DraftSnapshot = {
 type ListResponse<T> = { items: T[] };
 
 export class SiteApiError extends Error {
-  constructor(public status: number, public detail: string) {
+  /** `detailEn`: the same reason in English, from the few answers that have one (`detail_en`). */
+  constructor(public status: number, public detail: string, public detailEn = '') {
     super(detail || `Request failed (${status})`);
     this.name = 'SiteApiError';
   }

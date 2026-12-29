@@ -1,7 +1,8 @@
 """Strict internal input, no inferred currency or final-price semantics."""
 from decimal import Decimal
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from app.framework.manifest import PAGE_ICONS
 
 class OfferingCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -10,8 +11,10 @@ class OfferingCreate(BaseModel):
     description: str = Field(default="", max_length=5000)
     # The English page's description (E1-06); "" means it shows `description`.
     description_en: str = Field(default="", max_length=5000)
-    starting_amount: Decimal = Field(ge=0, max_digits=14, decimal_places=2, allow_inf_nan=False)
+    starting_amount: Decimal = Field(default=Decimal(0), ge=0, max_digits=14, decimal_places=2, allow_inf_nan=False)
     currency: str = Field(pattern=r"^[A-Z]{3}$")
+    price_kind: Literal["starting_at", "fixed", "quote"] = "starting_at"
+    icon: str = ""
 
     @field_validator("currency")
     @classmethod
@@ -20,6 +23,19 @@ class OfferingCreate(BaseModel):
         if value not in {"EGP", "USD", "EUR", "GBP", "SAR", "AED", "QAR"}:
             raise ValueError("unsupported currency")
         return value
+
+    @field_validator("icon")
+    @classmethod
+    def icon_of_the_site(cls, value):
+        if value and value not in PAGE_ICONS:
+            raise ValueError("unknown icon")
+        return value
+
+    @model_validator(mode="after")
+    def no_amount_before_the_look(self):
+        if self.price_kind == "quote":
+            self.starting_amount = Decimal(0)
+        return self
 
 class OfferingArchive(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)

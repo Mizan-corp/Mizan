@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { date as fmtDate, D, qty as fq } from "@/lib/format";
 import { Input, Select } from "@/components/ui";
 import { moneyIn, useCurrency } from "@app/lib/currency";
+import { useErpText } from "@app/lib/erpStrings";
 import { ExportButtons, useBranches } from "@activities/general/modules/accounting/components/shared";
 import type { Cell } from "@activities/general/modules/accounting/lib";
 import type { DailyItems, PeriodRow } from "../api";
@@ -13,16 +14,18 @@ import { n } from "../lib";
 import { Loading } from "./FinanceReports";
 
 function BranchSelect({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
+  const { t, lang } = useErpText();
   const branches = useBranches();
   return (
     <Select id={id} className="w-44" value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">كل الفروع المتاحة لك</option>
-      {branches.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+      <option value="">{t("كل الفروع المتاحة لك")}</option>
+      {branches.data?.map((b) => <option key={b.id} value={b.id} lang={lang(b.name)}>{b.name}</option>)}
     </Select>
   );
 }
 
 export function DailyItemsView({ day, onDay }: { day: string; onDay: (d: string) => void }) {
+  const { en, t, lang } = useErpText();
   const cur = useCurrency();
   const [branch, setBranch] = useState("");
   const q = useQuery({
@@ -40,48 +43,48 @@ export function DailyItemsView({ day, onDay }: { day: string; onDay: (d: string)
     <section className="flex flex-col gap-4">
       <div className="no-print flex flex-wrap items-end gap-3 rounded-xl border border-line bg-card p-3">
         <div>
-          <label htmlFor="di-day" className="mb-1 block text-xs font-medium text-muted">اليوم</label>
+          <label htmlFor="di-day" className="mb-1 block text-xs font-medium text-muted">{en ? "Day" : "اليوم"}</label>
           <Input id="di-day" type="date" className="num w-44" value={day} onChange={(e) => onDay(e.target.value)} />
         </div>
         <div>
-          <label htmlFor="di-branch" className="mb-1 block text-xs font-medium text-muted">الفرع</label>
+          <label htmlFor="di-branch" className="mb-1 block text-xs font-medium text-muted">{t("الفرع")}</label>
           <BranchSelect id="di-branch" value={branch} onChange={setBranch} />
         </div>
       </div>
-      <Loading query={q} empty={(d) => !d.items.length && !d.expenses.length} emptyText="لا مبيعات ولا مصروفات في هذا اليوم">
+      <Loading query={q} empty={(d) => !d.items.length && !d.expenses.length} emptyText={t("لا مبيعات ولا مصروفات في هذا اليوم")}>
         {(d) => {
-          const t = totals(d);
+          const sum = totals(d);
           return (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs text-muted">
-                  المبيعات <span className="num font-semibold text-ink">{moneyIn(t.sold, cur)}</span> · المرتجعات{" "}
-                  <span className="num font-semibold text-ink">{moneyIn(t.returned, cur)}</span> · مصروفات الأدراج{" "}
-                  <span className="num font-semibold text-ink">{moneyIn(t.expenses, cur)}</span> · الصافي{" "}
-                  <span className="num font-semibold text-ink">{moneyIn(t.sold.minus(t.returned).minus(t.expenses), cur)}</span>
-                  {" "}(بعد الخصومات وبدون الضريبة)
+                  {t("المبيعات")} <span className="num font-semibold text-ink">{moneyIn(sum.sold, cur)}</span> · {t("المرتجعات")}{" "}
+                  <span className="num font-semibold text-ink">{moneyIn(sum.returned, cur)}</span> · {t("مصروفات الأدراج")}{" "}
+                  <span className="num font-semibold text-ink">{moneyIn(sum.expenses, cur)}</span> · {t("الصافي")}{" "}
+                  <span className="num font-semibold text-ink">{moneyIn(sum.sold.minus(sum.returned).minus(sum.expenses), cur)}</span>
+                  {" "}{t("(بعد الخصومات وبدون الضريبة)")}
                 </p>
-                <ExportButtons filename={`daily-items-${day}`} title="دفتر اليوم — الأصناف" subtitle={fmtDate(day)}
-                               columns={["الصنف", "الوحدة", "السعر", "الكمية", "الإجمالي", "المرتجع"]} rows={exportRows} />
+                <ExportButtons filename={`daily-items-${day}`} title={t("دفتر اليوم — الأصناف")} subtitle={fmtDate(day)}
+                               columns={[t("الصنف"), t("الوحدة"), t("السعر"), t("الكمية"), t("الإجمالي"), t("المرتجع")]} rows={exportRows} />
               </div>
               {d.items.length > 0 && (
                 <div className="overflow-x-auto rounded-xl border border-line bg-card">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-line text-xs text-muted">
-                        <th className="p-2.5 text-start">الصنف</th>
-                        <th className="p-2.5 text-end">السعر</th>
-                        <th className="p-2.5 text-end">الكمية</th>
-                        <th className="p-2.5 text-end">الإجمالي</th>
-                        <th className="p-2.5 text-end">المرتجع</th>
+                        <th className="p-2.5 text-start">{t("الصنف")}</th>
+                        <th className="p-2.5 text-end">{t("السعر")}</th>
+                        <th className="p-2.5 text-end">{t("الكمية")}</th>
+                        <th className="p-2.5 text-end">{t("الإجمالي")}</th>
+                        <th className="p-2.5 text-end">{t("المرتجع")}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {d.items.map((i, k) => (
                         <tr key={`${i.product_id}-${k}`} className="border-b border-line/60 last:border-0">
-                          <td className="p-2.5 font-semibold">{i.name}</td>
+                          <td className="p-2.5 font-semibold" lang={lang(i.name)}>{i.name}</td>
                           <td className="num p-2.5 text-end">{moneyIn(i.price, cur)}</td>
-                          <td className="num p-2.5 text-end">{fq(i.qty)} {i.unit ?? ""}</td>
+                          <td className="num p-2.5 text-end">{fq(i.qty)} <span lang={lang(i.unit)}>{i.unit}</span></td>
                           <td className="num p-2.5 text-end">{moneyIn(i.total, cur)}</td>
                           <td className="num p-2.5 text-end">{D(i.returns).isZero() ? "" : moneyIn(i.returns, cur)}</td>
                         </tr>
@@ -92,13 +95,13 @@ export function DailyItemsView({ day, onDay }: { day: string; onDay: (d: string)
               )}
               {d.expenses.length > 0 && (
                 <>
-                  <h3 className="text-sm font-bold">مصروفات الأدراج</h3>
+                  <h3 className="text-sm font-bold">{t("مصروفات الأدراج")}</h3>
                   <div className="overflow-x-auto rounded-xl border border-line bg-card">
                     <table className="w-full text-sm">
                       <tbody>
                         {d.expenses.map((e, k) => (
                           <tr key={k} className="border-b border-line/60 last:border-0">
-                            <td className="p-2.5">{e.note}</td>
+                            <td className="p-2.5" lang={lang(t(e.note))}>{t(e.note)}</td>
                             <td className="num p-2.5 text-end">{moneyIn(e.total, cur)}</td>
                           </tr>
                         ))}
@@ -118,6 +121,7 @@ export function DailyItemsView({ day, onDay }: { day: string; onDay: (d: string)
 const PERIOD_LABEL = { weekly: "أسبوعي", monthly: "شهري", yearly: "سنوي" } as const;
 
 export function PeriodicLedgerView() {
+  const { t } = useErpText();
   const cur = useCurrency();
   const [period, setPeriod] = useState<keyof typeof PERIOD_LABEL>("monthly");
   const [branch, setBranch] = useState("");
@@ -130,33 +134,33 @@ export function PeriodicLedgerView() {
     <section className="flex flex-col gap-4">
       <div className="no-print flex flex-wrap items-end gap-3 rounded-xl border border-line bg-card p-3">
         <div>
-          <label htmlFor="pl-period" className="mb-1 block text-xs font-medium text-muted">التجميع</label>
+          <label htmlFor="pl-period" className="mb-1 block text-xs font-medium text-muted">{t("التجميع")}</label>
           <Select id="pl-period" className="w-32" value={period} onChange={(e) => setPeriod(e.target.value as typeof period)}>
-            {Object.entries(PERIOD_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            {Object.entries(PERIOD_LABEL).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}
           </Select>
         </div>
         <div>
-          <label htmlFor="pl-branch" className="mb-1 block text-xs font-medium text-muted">الفرع</label>
+          <label htmlFor="pl-branch" className="mb-1 block text-xs font-medium text-muted">{t("الفرع")}</label>
           <BranchSelect id="pl-branch" value={branch} onChange={setBranch} />
         </div>
       </div>
-      <Loading query={q} empty={(d) => !d.length} emptyText="لا حركة في آخر 52 فترة">
+      <Loading query={q} empty={(d) => !d.length} emptyText={t("لا حركة في آخر 52 فترة")}>
         {(d) => (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs text-muted">آخر 52 فترة، الأحدث أولاً. المبيعات والمرتجعات بعد الخصومات وبدون الضريبة؛ المصروفات: المعتمدة ومصروفات الأدراج.</p>
-              <ExportButtons filename={`periodic-${period}`} title={`الدفتر الدوري — ${PERIOD_LABEL[period]}`} subtitle=""
-                             columns={["الفترة", "المبيعات", "المرتجعات", "المصروفات", "الصافي"]} rows={rows} />
+              <p className="text-xs text-muted">{t("آخر 52 فترة، الأحدث أولاً. المبيعات والمرتجعات بعد الخصومات وبدون الضريبة؛ المصروفات: المعتمدة ومصروفات الأدراج.")}</p>
+              <ExportButtons filename={`periodic-${period}`} title={`${t("الدفتر الدوري")} — ${t(PERIOD_LABEL[period])}`} subtitle=""
+                             columns={[t("الفترة"), t("المبيعات"), t("المرتجعات"), t("المصروفات"), t("الصافي")]} rows={rows} />
             </div>
             <div className="overflow-x-auto rounded-xl border border-line bg-card">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-line text-xs text-muted">
-                    <th className="p-2.5 text-start">الفترة</th>
-                    <th className="p-2.5 text-end">المبيعات</th>
-                    <th className="p-2.5 text-end">المرتجعات</th>
-                    <th className="p-2.5 text-end">المصروفات</th>
-                    <th className="p-2.5 text-end">الصافي</th>
+                    <th className="p-2.5 text-start">{t("الفترة")}</th>
+                    <th className="p-2.5 text-end">{t("المبيعات")}</th>
+                    <th className="p-2.5 text-end">{t("المرتجعات")}</th>
+                    <th className="p-2.5 text-end">{t("المصروفات")}</th>
+                    <th className="p-2.5 text-end">{t("الصافي")}</th>
                   </tr>
                 </thead>
                 <tbody>

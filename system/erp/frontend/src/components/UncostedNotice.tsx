@@ -23,7 +23,6 @@ addErpStrings({
   "{n} صنف": "{n} products",
 });
 
-/** `dir="auto"`: the finance and reports pages are still Arabic, right to left, in English mode. */
 export function UncostedNotice({ uncosted }: { uncosted?: Uncosted }) {
   const cur = useCurrency();
   const { t, tf } = useErpText();
@@ -36,7 +35,7 @@ export function UncostedNotice({ uncosted }: { uncosted?: Uncosted }) {
   return (
     <p role="status" className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/5 px-4 py-2.5 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
       <AlertTriangle className="size-4 shrink-0" aria-hidden />
-      <span dir="auto">
+      <span>
         {before}
         {n > 0 && (mayOpen
           ? <Link to={tenantTo(`/products?no_cost=${uncosted.product_ids.join(",")}`)} className="font-bold underline">{products}</Link>

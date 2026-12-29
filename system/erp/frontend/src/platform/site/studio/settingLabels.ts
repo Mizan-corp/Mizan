@@ -176,6 +176,11 @@ const TOKEN_LABELS: Record<string, Labels> = {
   Banknote: { ar: 'فلوس', en: 'Banknote' },
   Search: { ar: 'بحث', en: 'Search' },
   Phone: { ar: 'تليفون', en: 'Phone' },
+  Fan: { ar: 'مروحة', en: 'Fan' },
+  KeyRound: { ar: 'مفتاح', en: 'Key' },
+  Keyboard: { ar: 'كيبورد', en: 'Keyboard' },
+  Monitor: { ar: 'شاشة', en: 'Monitor' },
+  PlugZap: { ar: 'فيشة شحن', en: 'Charging plug' },
   // The title band's size.
   compact: { ar: 'مضغوط', en: 'Compact' },
 };

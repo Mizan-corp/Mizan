@@ -41,6 +41,7 @@ import "../salesStrings";
 import { ConfirmDocumentDialog } from "../components/ConfirmDocumentDialog";
 import { InvoiceMessageDialog } from "../components/InvoiceMessageDialog";
 import { EditDocumentModal } from "../components/EditDocumentModal";
+import { OrdersWithoutInvoice } from "../components/OrdersWithoutInvoice";
 import { SampleTag } from "@app/components/SampleTag";
 
 type View = "invoices" | "quotations";
@@ -284,6 +285,8 @@ export default function SalesPage() {
           </div>
         }
       />
+
+      <OrdersWithoutInvoice />
 
       {s && (
         <ListSummary figures={[{ label: t("صافي المبيعات"), value: <Money value={Number(s.net_sales)} /> },

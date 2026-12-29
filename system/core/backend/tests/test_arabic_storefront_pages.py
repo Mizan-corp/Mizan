@@ -126,7 +126,7 @@ class TheStartingPriceIsWrittenThePagesWay(unittest.IsolatedAsyncioTestCase):
         db.scalar.return_value = json.dumps({"schema": prov.SCHEMA_V1, "offerings": [PRODUCT],
                                              "show_description": False, "show_starting_price": True})
         result = MagicMock()
-        result.all.return_value = [(PRODUCT, "فك كلمة مرور الجهاز", "Device password unlock", amount, currency)]
+        result.all.return_value = [(PRODUCT, "فك كلمة مرور الجهاز", "Device password unlock", amount, currency, "starting_at")]
         db.execute.return_value = result
         from uuid import UUID
         tid = UUID(PRODUCT)
