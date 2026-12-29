@@ -158,6 +158,11 @@ async def test_a_fresh_workspace_builds_a_draft_store_and_a_rebuild_changes_noth
             # The preview wrote nothing: the state is exactly as it was.
             assert (await c.get("/site/simple/state", headers=h)).json()["state_token"] == state["state_token"]
 
+            # Two digits too many: nobody could write to it.
+            assert state["phone_rule"]["starts"] and state["phone_rule"]["length"] == 10
+            r = await c.post("/site/simple/build", json={**_body(state["state_token"]), "whatsapp": "+20 100 000 0009312"}, headers=h)
+            assert (r.status_code, r.json()["detail"]) == (422, state["phone_rule"]["wrong"]["ar"])
+
             r = await c.post("/site/simple/build", json=_body(state["state_token"]), headers=h)
             assert r.status_code == 200, r.text
             built = r.json()
