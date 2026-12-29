@@ -10,7 +10,8 @@ A module listens by having a `listeners.py` with
     LISTENERS = {"sale.confirmed": on_sale_confirmed, ...}
 where each listener is `async def fn(db, **ctx)`. A listener may raise (an HTTPException or a
 BusinessError) to refuse the change: the caller's transaction is then rolled back as a whole.
-Modules that aren't active in the workspace never run.
+Modules that aren't active in the workspace never run, and neither does a listener that is part of a
+feature that is off (`of_feature`, framework/features.py).
 """
 from __future__ import annotations
 
@@ -43,20 +44,29 @@ def listeners_of(event: str) -> list[str]:
     return [mid for mid, _ in _listeners().get(event, [])]
 
 
+def parts() -> list[tuple[str, str, str]]:
+    """(event, module id, feature) of every listener that is part of a feature of its module."""
+    return [(event, mid, fn.feature) for event, found in sorted(_listeners().items()) for mid, fn in found if hasattr(fn, "feature")]
+
+
 async def notify(event: str, db: AsyncSession, **ctx: Any) -> None:
     """Run the listeners of `event` of the workspace's active modules, in the caller's transaction."""
     subscribed = _listeners().get(event)
     if not subscribed:
         return
     from app.framework.activation import get_active_modules
+    from app.framework.features import of_workspace
     from app.platform.tenancy.context import current_tenant_id
 
     if current_tenant_id.get() is None:
         return
     active = set(await get_active_modules(db))
+    running = []  # decided before any of them runs
     for module_id, fn in subscribed:
-        if module_id not in active:
-            continue
+        feature = getattr(fn, "feature", None)
+        if module_id in active and (not feature or (await of_workspace(db)).anywhere(f"{module_id}.{feature}")):
+            running.append(fn)
+    for fn in running:
         result = fn(db, **ctx)
         if inspect.isawaitable(result):
             await result
