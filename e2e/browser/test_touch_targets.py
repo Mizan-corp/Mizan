@@ -45,7 +45,10 @@ def test_the_amounts_in_the_payment_window_fit_a_finger(browser: Browser, shop, 
     try:
         page = context.new_page()
         till = Till(page, shop)
-        till.scan_and_pay()
+        box = page.get_by_label("بحث أو باركود")
+        box.fill(shop["barcode"])
+        box.press("Enter")
+        page.get_by_role("button", name="إتمام الدفع").click()  # by hand: a phone doesn't show the cart scan_and_pay looks for
         till.received.fill("100")
         boxes = {name: till.pay.get_by_role("button", name=name, exact=True).bounding_box() for name in QUICK}
         window, confirm = till.pay.bounding_box(), till.confirm.bounding_box()
