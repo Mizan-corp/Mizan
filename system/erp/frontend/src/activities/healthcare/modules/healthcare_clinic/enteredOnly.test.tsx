@@ -8,6 +8,8 @@ import { renderWithQuery } from "@app/testing/renderWithQuery";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), api: { get, post } }));
 
+import { useI18nStore } from "@/i18n";
+import { ApiError } from "@/lib/api";
 import { useAuth, type User } from "@/stores/auth";
 import BookAppointmentDialog from "./components/BookAppointmentDialog";
 import EncounterDialog from "./components/EncounterDialog";
@@ -82,6 +84,23 @@ describe("the clinic's forms", () => {
     cleanup();
     show(<PrescriptionDialog patient={{ ...PATIENT, allergies: null }} onClose={close} />); // he doesn't read this file: no "nobody asked"
     expect(screen.queryByText(/الحساسية/)).toBeNull();
+  });
+
+  it.each([["ar", "الدواء ده مكتوب في حساسية المريض"], ["en", "This medicine is in the patient's allergies"]] as const)("say beside the medicine why it was refused, in %s, until it is changed", async (locale, why) => {
+    useI18nStore.setState({ locale });
+    signIn("d1", "clinic:doctor");
+    post.mockRejectedValue(new ApiError(400, "", { code: "allergy", detail: "الدواء ده مكتوب في حساسية المريض", detail_en: "This medicine is in the patient's allergies" }));
+    show(<PrescriptionDialog patient={{ ...PATIENT, allergies: "بنسلين" }} onClose={close} />);
+    await doctors();
+    const medicine = screen.getByPlaceholderText(/أوجمنتين/);
+    for (const [box, text] of [[medicine, "بنسلين"], [screen.getByLabelText(/^الجرعة/), "قرص"], [screen.getByLabelText(/^التكرار/), "كل 8 ساعات"], [screen.getByLabelText(/^المدة/), "5"]] as const) {
+      fireEvent.change(box, { target: { value: text } });
+    }
+    fireEvent.click(screen.getByText("إصدار وإرسال للصيدلية"));
+    await waitFor(() => expect(document.getElementById("rx-refused")?.textContent).toBe(why));
+    fireEvent.change(medicine, { target: { value: "باراسيتامول" } });
+    expect(document.getElementById("rx-refused")).toBeNull();
+    useI18nStore.setState({ locale: "ar" });
   });
 
   it("send a lab test's price as typed, in the shop's currency, and 0 for a free one", async () => {

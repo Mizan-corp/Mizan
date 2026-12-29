@@ -23,7 +23,10 @@ async def test_an_exception_after_none_still_warns(written, medicine):
         await _sql("UPDATE clinic_patients SET allergies = :a WHERE id = :p", a=written, p=pid)
         rx = {**_rx(pid), "medication_name": medicine}
         refused = await c.post("/clinic/prescriptions", json=rx, headers=env["h"]["manager"])
-        assert refused.status_code == 400 and written in refused.json()["detail"]
+        said = refused.json()
+        assert refused.status_code == 400 and said["code"] == "allergy"
+        assert f"«{written}»" in said["detail"] and f"“{written}”" in said["detail_en"]
+        assert "التجاوز" not in said["detail"]  # the window has no way past it: it never sends the doctor to one
         assert await _sql("SELECT 1 FROM clinic_prescriptions WHERE patient_id = :p", p=pid) == []
         kept = await c.post("/clinic/prescriptions", json={**rx, "allergy_override": True}, headers=env["h"]["manager"])
         assert kept.status_code == 200, kept.text

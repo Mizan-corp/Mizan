@@ -8,6 +8,7 @@ from decimal import Decimal
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -1319,10 +1320,7 @@ async def create_prescription(
     doctor_id, doctor_name = await access.writing_doctor(db, current_user, payload.doctor_user_id, payload.doctor_name)
 
     if allergies.clashes(patient.allergies, payload.medication_name) and not payload.allergy_override:
-        raise HTTPException(
-            status_code=400,
-            detail=f"تحذير دوائي: المريض لديه حساسية مسجلة تتطابق مع الدواء ({patient.allergies}). يرجى تفعيل التجاوز الطبي بعد مراجعة الطبيب المعالج.",
-        )
+        return JSONResponse(status_code=400, content={"code": "allergy", **allergies.refusal(patient.allergies)})
 
     ref = f"RX-{uuid.uuid4().hex[:6].upper()}"
     rx = ClinicPrescription(
