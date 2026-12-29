@@ -61,6 +61,7 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   leaves of it is given back, put on the customer's account (`rest`), or stays on the ticket. Whoever took it may give it back
   alone until something was done for it: a part, the repair's stage or, for an inspection, its own. The word is «مقدم», never the
   one that has a meaning in law, and the intake receipt says what was paid.
+  The ready message and the tracking page tell the customer what they paid and what is left, until there is an invoice.
 - **What it needs.** Tickets need only `core`. Parts and invoice are the feature `repairs.parts_invoice` (ADR-024), which
   needs `inventory` and `sales`: on wherever a shop has both, and there is nothing to see of it in a shop that has only repairs.
   It is new and starts on; `why_on` in the manifest says why. Off, no part is put on a ticket, one without parts gets no
