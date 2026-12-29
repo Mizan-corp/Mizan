@@ -35,7 +35,7 @@ AUDITED = {
     "sale.create:other_prices": Action("بيع[ «{product}»] بسعر تاني في فاتورة[ {record}]", "[“{product}”|Goods] at another price in invoice[ {record}]",
                                        shows="other_prices", look=BELOW_PRICE, when=_BELOW),
     "sale.create:discount": Action("خصم على فاتورة[ {record}]", "Discount on invoice[ {record}]", shows="discount", look=DISCOUNT),
-    "sale.create": Action("بيع فاتورة[ {record}]", "Made invoice[ {record}]", shows="net_total"),
+    "sale.create": Action("فاتورة بيع[ {record}]", "Made invoice[ {record}]", shows="net_total"),
     "sale.create_draft": Action("مسودة فاتورة جديدة[ {record}]", "New draft sale[ {record}]", shows="net_total"),
     "sale.update_draft": Action("تعديل مسودة[ {record}]", "Changed the draft sale[ {record}]", shows="net_total", changes=True),
     "sale.confirm_draft": Action("تأكيد مسودة الفاتورة[ {record}]", "Confirmed the draft sale[ {record}]", shows="net_total"),

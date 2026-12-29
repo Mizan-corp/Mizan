@@ -26,6 +26,7 @@ const PRICE = row({ id: "p", change: { name: "Selling price", was: money("15"), 
   details: [{ name: "Selling price", was: money("15"), now: money("12"), hidden: false }, { name: "Notes", was: null, now: null, hidden: true }],
   reason: "Season sale", open: { to: "/products?open=7", name: "Open the product" } });
 const SHORT = row({ id: "s", who: null, role: null, what: "Closed a shift", change: { name: null, was: null, now: words("Short 5.00", true) } });
+const TRIES = row({ id: "t", what: "Wrong password for Sara", change: { name: null, was: null, now: words("3 times") } });
 const OLD = row({ id: "o", what: "Edited supplier “Nile”", old: true, details: [{ name: "Credit limit", was: null, now: money("900"), hidden: false }] });
 const FILTERS: ActivityFilters = { kinds: [{ id: "sales", name: "Sales" }, { id: "money", name: "Money" }], look: ["discounts", "sales below price", "shortages"],
   people: [{ id: "u1", name: "Sara" }], branches: [{ id: "b1", name: "Maadi" }, { id: "b2", name: "Nasr City" }] };
@@ -47,7 +48,7 @@ const choose = (label: string, value: string) => fireEvent.change(screen.getByLa
 /** The line as a wide screen shows it. */
 const line = (what: string) => screen.getAllByText(what).map((e) => e.closest("tr")).find(Boolean) as HTMLElement;
 
-beforeEach(() => { items = [PRICE, SHORT, OLD]; total = 0; filters = FILTERS; });
+beforeEach(() => { items = [PRICE, SHORT, TRIES, OLD]; total = 0; filters = FILTERS; });
 afterEach(() => { cleanup(); useI18nStore.getState().setLocale("ar"); localStorage.clear(); vi.clearAllMocks(); });
 
 describe("«مين عمل إيه»", () => {
@@ -57,6 +58,7 @@ describe("«مين عمل إيه»", () => {
     expect(line("Edited product “Ruler”").textContent).toMatch(/Selling price.*15.*12/);
     expect(within(line("Closed a shift")).getByText("Not known who")).toBeTruthy();
     expect(within(line("Closed a shift")).getByText("Short 5.00").className).toContain("destructive");
+    expect(within(line("Wrong password for Sara")).getByText("3 times").className).toBe("");  // not a number: «3 مرات» isn't turned round
     expect(arabicShown()).toEqual([]);
   });
 

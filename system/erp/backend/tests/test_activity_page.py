@@ -108,7 +108,7 @@ async def test_worth_a_look(shop):  # noqa: F811
     assert await _said(shop, kind="look") == [f"إلغاء فاتورة {number[0]}", "جرد «كراسة»", f"بيع «كراسة» بسعر تاني في فاتورة {number[2]}",
                                               f"خصم على فاتورة {number[1]}"]
     everything = await _said(shop, page_size=100)
-    assert f"بيع «كراسة» بسعر تاني في فاتورة {number[3]}" in everything and f"بيع فاتورة {number[0]}" in everything
+    assert f"بيع «كراسة» بسعر تاني في فاتورة {number[3]}" in everything and f"فاتورة بيع {number[0]}" in everything
     below = next(r for r in (await _page(shop, kind="look"))["items"] if "بسعر تاني" in r["what"])
     assert _change(below) == (("12", True), ("9", True))
 

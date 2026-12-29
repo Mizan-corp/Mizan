@@ -49,9 +49,9 @@ function byDay(rows: Activity[]): [string, Activity[]][] {
   return [...days];
 }
 
-function Value({ value, quiet }: { value: ActivityValue; quiet?: boolean }) {
-  if (value.money) return <Money value={Number(value.text)} currency={!quiet} className={quiet ? "font-normal" : undefined} />;
-  return <bdi className={value.bad ? "font-semibold text-destructive-ink" : /^-?\d/.test(value.text) ? "num" : undefined}>{value.text}</bdi>;
+function Value({ value, quiet, currency = true }: { value: ActivityValue; quiet?: boolean; currency?: boolean }) {
+  if (value.money) return <Money value={Number(value.text)} currency={currency} className={quiet ? "font-normal" : undefined} />;
+  return <bdi className={value.bad ? "font-semibold text-destructive-ink" : /^-?[\d.]+$/.test(value.text) ? "num" : undefined}>{value.text}</bdi>;
 }
 
 function Change({ row }: { row: Activity }) {
@@ -62,7 +62,7 @@ function Change({ row }: { row: Activity }) {
       {c.name && <span className="me-1.5 font-normal text-muted-foreground">{c.name}</span>}
       {c.was && (
         <>
-          <span className="text-muted-foreground"><Value value={c.was} quiet /></span>
+          <span className="text-muted-foreground"><Value value={c.was} quiet currency={false} /></span>
           <ArrowLeft className="mx-1.5 inline size-3.5 text-muted-foreground ltr:rotate-180" aria-label={en ? "now" : "بقى"} />
         </>
       )}
@@ -121,7 +121,7 @@ export default function ActivityPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={title} description={say("كل تغيير مهم في المحل: مين عمله، إمتى، وكان إيه قبلها.", "Every change that matters: who made it, when, and what it was before.")}
-                  actions={<ExcelActions list="activity" params={asked} />} />
+                  beside actions={<ExcelActions list="activity" params={asked} />} />
       <ListFilters active={on - (who ? 1 : 0)}
                    search={choice("who", say("مين", "Who"), who, named(say("كل الناس", "Everyone"), filters.data?.people), (v) => set({ who: v }), "md:w-44")}>
         {choice("kind", say("النوع", "Kind"), kind,
@@ -222,7 +222,7 @@ function Opened({ row, person }: { row: Activity; person: string }) {
             </thead>
             <tbody>
               {row.details.map((d, i) => (
-                <tr key={`${d.name}-${i}`} className="border-t border-border/50 align-baseline first:border-t-0">
+                <tr key={`${d.name}-${i}`} className="border-t border-border/50 align-baseline">
                   <th scope="row" className="py-3 pe-3 text-start font-normal text-muted-foreground">{d.name}</th>
                   {compares && <td className="py-3 pe-3 text-muted-foreground">{d.was && <Value value={d.was} quiet />}</td>}
                   <td className="py-3 font-semibold">{d.now ? <Value value={d.now} /> : <span className="font-normal">{say("اتغيّر", "Changed")}</span>}</td>

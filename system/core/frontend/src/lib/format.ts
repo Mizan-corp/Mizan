@@ -117,9 +117,9 @@ export function daysFrom(iso: string, n: number): string {
 }
 /** «ديسمبر 2026» · "December 2026" */
 export const monthYear = (v: string | Date | null | undefined): string => whole(v, (d, en) => day(d, en, { month: "long", year: "numeric" }));
-/** A day of the week by its date: «السبت» · "Saturday", or its short name for the head of a calendar. */
+/** A day of the week by its date: «السبت» · "Saturday", or its short name for the head of a calendar: «سبت» · "Sat". */
 export const weekday = (v: string | Date | null | undefined, short = false): string =>
-  whole(v, (d, en) => day(d, en, { weekday: short ? "short" : "long" }));
+  whole(v, (d, en) => day(d, en, { weekday: short ? "short" : "long" }).replace(short ? /^ال/ : "", ""));
 /** «3:00 ص» · "3:00 AM" */
 export const formatTime = (v: string | Date | null | undefined): string =>
   whole(v, (d, en) => d.toLocaleTimeString(en ? "en-US" : LOC, { hour: "numeric", minute: "2-digit", timeZone: ZONE }));
