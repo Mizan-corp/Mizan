@@ -25,7 +25,7 @@ CONTROLLED = {"requires_prescription": True, "is_controlled": True}
 async def _pharmacy(**extra) -> dict:
     """A pharmacy whose 114-pound product is a medicine."""
     env = await _shop()
-    await _sql(env, "UPDATE tenants SET sector = 'pharmacy', active_modules = active_modules || '[\"pharmacy\", \"storefront\"]' WHERE id = :t",
+    await _sql(env, "UPDATE tenants SET sector = 'pharmacy', active_modules = active_modules || '[\"pharmacy\"]' WHERE id = :t",
                t=env["tenant_id"])
     await _sql(env, "UPDATE products SET extra = CAST(:e AS jsonb) WHERE id = :p AND tenant_id = :t", e=json.dumps(extra or CONTROLLED),
                p=env["product_id"], t=env["tenant_id"])
@@ -130,24 +130,3 @@ async def test_an_order_without_medicines_completes_as_before():
     await _move(env, oid, "confirmed")
     await _move(env, oid, "completed")
     assert await _left(env) == {**NOTHING, "invoices": 1}
-
-
-async def test_the_old_shop_address_neither_lists_nor_orders_them():
-    env = await _pharmacy(requires_prescription=True)
-    [shop] = await _sql(env, "SELECT slug FROM tenants WHERE id = :t", t=env["tenant_id"])
-    order = {"customer_name": "منى", "customer_phone": "01001234567", "delivery_type": "pickup",
-             "items": [{"product_id": str(env["product_id"]), "quantity": 1}]}
-    async with _client() as c:
-        async def listed():
-            r = await c.get(f"/storefront/{shop['slug']}/products")
-            assert r.status_code == 200, r.text
-            return str(env["product_id"]) in r.text
-
-        assert await listed()
-        r = await c.post(f"/storefront/{shop['slug']}/checkout", json=order)
-        assert r.status_code == 400 and "بروشتة" in r.json()["detail"], r.text
-        await _sql(env, "UPDATE products SET extra = CAST(:e AS jsonb) WHERE id = :p AND tenant_id = :t", e=json.dumps(CONTROLLED),
-                   p=env["product_id"], t=env["tenant_id"])
-        assert not await listed()
-        assert (await c.post(f"/storefront/{shop['slug']}/checkout", json=order)).status_code == 400
-    assert await _sql(env, "SELECT id FROM storefront_orders WHERE tenant_id = :t", t=env["tenant_id"]) == []

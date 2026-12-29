@@ -20,7 +20,6 @@ from app.platform.tenancy.context import bind_tenant, current_tenant_id
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.activities.general.modules.inventory.models.product import Category, Product, Subcategory
-from app.activities.general.modules.inventory.storefront import medicines
 from app.platform.tenancy.addresses import moved_workspace
 from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.user import User
@@ -223,7 +222,7 @@ async def get_public_store_categories(tenant_slug: str, db: AsyncSession = Depen
         count = (
             await db.execute(
                 select(func.count(Product.id))
-                .where(Product.category_id == c.id, medicines.on_site())
+                .where(Product.category_id == c.id, Product.is_active == True)
             )
         ).scalar() or 0
         if count > 0:
@@ -249,8 +248,8 @@ async def get_public_store_products(
     """Browse public catalog for tenant."""
     await _open_store(db, tenant_slug)
 
-    stmt = select(Product).where(medicines.on_site())
-    count_stmt = select(func.count(Product.id)).where(medicines.on_site())
+    stmt = select(Product).where(Product.is_active == True)
+    count_stmt = select(func.count(Product.id)).where(Product.is_active == True)
 
     if search:
         search_filter = or_(Product.name.ilike(f"%{search}%"), Product.code.ilike(f"%{search}%"))
@@ -366,9 +365,6 @@ async def storefront_checkout(
 
     if not cfg.is_active:
         raise HTTPException(status_code=400, detail="المتجر مغلق حالياً عن استقبال الطلبات")
-
-    if await medicines.prescription_only(db, tenant.id, [item.product_id for item in payload.items]):
-        raise HTTPException(status_code=400, detail="في الطلب دوا بيتصرف بروشتة من الصيدلية، ومينفعش يتطلب من الموقع")
 
     # Fetch products and compute subtotal
     subtotal = Decimal("0")
