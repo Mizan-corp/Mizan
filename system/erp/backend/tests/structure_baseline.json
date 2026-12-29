@@ -231,7 +231,6 @@
   "GET /settings/storage",
   "GET /settings/vat",
   "GET /settings/workspace-profile",
-  "GET /shifts/last-drawer",
   "GET /shifts/{}/people",
   "GET /site/customers",
   "GET /site/customers/pending-codes",

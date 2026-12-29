@@ -26,8 +26,10 @@ import { useErpText } from "@app/lib/erpStrings";
 import { useSaleQueue } from "@app/lib/saleSync";
 import { TenantLink } from "@app/lib/tenant";
 import { NoBranch } from "../components/NoBranch";
+import { OpeningCashSource } from "../components/OpeningCashSource";
 import { RED_WHEN_WRONG, Under, wrong } from "../components/Under";
 import { useIssues } from "../hooks/useIssues";
+import { useOpeningCash } from "../hooks/useOpeningCash";
 import { canApprove, canCancelTx, MANUAL_TYPES, TX_LABEL, txIn } from "../lib";
 import { moneyIssue, readAs } from "../money";
 import "../shiftStrings";
@@ -60,7 +62,6 @@ export default function ShiftsPage() {
   const canOpen = useSaleQueue().mine.length > 0 || !ended;
   const supervisor = !!user?.is_manager || can("supervise");
   const { branchId, noBranch, branchError, reloadBranches } = useBranch();
-  const [openAmount, setOpenAmount] = useState("0");
   const [tx, setTx] = useState({ type: "expense", amount: "", note: "", method: "cash", wallet_id: "", category_id: "" });
   const [cancelling, setCancelling] = useState<Tx | null>(null);
   const [closing, setClosing] = useState(false);
@@ -91,6 +92,7 @@ export default function ShiftsPage() {
     retry: false,
   });
   const shift = current.data ?? null;
+  const { amount: openAmount, setAmount: setOpenAmount, left: leftInDrawer } = useOpeningCash("open-amount", canOpen && current.isSuccess && !shift ? wid : null);
   const summary = useQuery({
     queryKey: ["shift-summary", shift?.id],
     queryFn: () => api.get<ShiftSummary>(`/shifts/${shift!.id}/summary`),
@@ -206,6 +208,7 @@ export default function ShiftsPage() {
               <Input {...wrong("open-amount", opening.said("amount"))} autoFocus onFocus={(e) => e.currentTarget.select()} className="num h-11 font-bold" inputMode="decimal" value={openAmount}
                      aria-describedby={opening.said("amount") ? "open-amount-wrong" : "open-amount-hint"} onChange={(e) => setOpenAmount(e.target.value)} />
               <Under of="open-amount" text={opening.said("amount")} />
+              <OpeningCashSource left={leftInDrawer} />
               <p id="open-amount-hint" className="mt-1 text-xs text-muted-foreground">{t("النقدية الموجودة في الدرج الآن. اتركها 0 إن كان الدرج فارغًا.")}</p>
             </div>
             <Button type="submit" className="h-11 font-bold" disabled={openShift.isPending || !wid}>

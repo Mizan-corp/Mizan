@@ -208,6 +208,7 @@ def test_the_drawer_says_what_is_missing_and_reads_what_is_typed(page: Page, sho
 
     # Opening one here, then at the till.
     opening = page.locator("#open-amount")
+    expect(opening).to_have_value("20.50")  # what that shift left
     opening.fill("abc")
     page.get_by_role("button", name="فتح الوردية").click()
     _refused(page, opening, "abc")
@@ -220,6 +221,7 @@ def test_the_drawer_says_what_is_missing_and_reads_what_is_typed(page: Page, sho
     page.goto(workspace_url(shop["slug"], "/pos"))
     page.get_by_role("button", name="فتح وردية").first.click()
     opening, start = page.locator("#pos-opening"), page.get_by_role("button", name="تأكيد فتح الوردية والبدء")
+    expect(opening).to_have_value("150.50")
     opening.fill("abc")
     start.click()
     _refused(page, opening, "abc")

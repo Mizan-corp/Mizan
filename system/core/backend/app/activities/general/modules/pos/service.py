@@ -530,6 +530,7 @@ async def transfer_drawer(db: AsyncSession, shift_id: uuid.UUID, to_user_id: uui
         initial_amount=amount,
         warehouse_id=shift.warehouse_id,
         supervisor_id=shift.supervisor_id,
+        started_at=shift.closed_at,  # never before the closing it follows (left_in_drawer.py)
         notes=f"استلام عهدة من {giver}" if giver else "استلام عهدة",
     )
     db.add(new_shift)

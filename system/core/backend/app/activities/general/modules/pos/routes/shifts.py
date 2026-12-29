@@ -15,6 +15,7 @@ from app.activities.general.modules.pos.schemas import (
     CloseWithManagerRequest,
     DrawerTxCreate,
     DrawerTxOut,
+    LeftInDrawer,
     RevenueDeliveryRequest,
     ShiftClose,
     ShiftCount,
@@ -24,6 +25,7 @@ from app.activities.general.modules.pos.schemas import (
     TransferDrawerRequest,
 )
 from app.activities.general.modules.pos import service as shift_service, uncounted
+from app.activities.general.modules.pos.left_in_drawer import left_in_drawer
 
 router = APIRouter(prefix="/shifts", tags=["shifts"])
 
@@ -59,16 +61,10 @@ async def open_shift(data: ShiftOpen, db: AsyncSession = Depends(get_db), curren
 
 # ── Last drawer amount ─────────────────────────────────────────────────────────
 
-@router.get("/last-drawer")
+@router.get("/last-drawer", response_model=LeftInDrawer)
 async def last_drawer_amount(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(_read)):
     await verify_warehouse_access(db, current_user, warehouse_id)
-    result = await db.execute(
-        select(Shift.next_day_drawer)  # nothing after a shift nobody counted, not what an older one left
-        .where(Shift.status == ShiftStatus.closed, Shift.warehouse_id == warehouse_id)
-        .order_by(Shift.closed_at.desc()).limit(1)
-    )
-    val = result.scalar_one_or_none()
-    return {"amount": float(val) if val is not None else 0.0}
+    return await left_in_drawer(db, warehouse_id, current_user.id)
 
 
 # ── Current shift ──────────────────────────────────────────────────────────────
