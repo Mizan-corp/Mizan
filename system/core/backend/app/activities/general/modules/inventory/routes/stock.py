@@ -10,11 +10,13 @@ from app.platform.auth.models.user import User, user_warehouses
 from app.platform.permissions.branches import changes_every_branch, readable, reads_every_branch
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.activities.general.modules.inventory.schemas.stock import CountIn, CountOut, StockMovementCreate, StockMovementOut, TransferRequest, UncountedPage
+from app.activities.general.modules.inventory.schemas.transfer import SendIn, SendLine
 from app.activities.general.modules.inventory.schemas.warehouse import WarehouseCreate, WarehouseOut, WarehouseUpdate
 from app.activities.general.modules.inventory.services import counting
 from app.activities.general.modules.inventory.services import stock as stock_service
 from app.activities.general.modules.inventory.services import warehouses as warehouses_service
 from app.activities.general.modules.inventory.services.products import READ_PERMISSIONS
+from app.activities.general.modules.inventory.transfers import service as transfers
 from app.framework.settings import Refused
 from app.platform.settings.pages_router import refused
 from app.platform.tenancy.context import bound_tenant_id
@@ -279,9 +281,10 @@ async def transfer(data: TransferRequest, db: AsyncSession = Depends(get_db), cu
         raise HTTPException(400, "لا يمكن التحويل من المخزن إلى نفسه — اختر مخزناً آخر للوجهة")
     await verify_warehouse_access(db, current_user, data.from_warehouse_id)
     await verify_warehouse_access(db, current_user, data.to_warehouse_id)
-    result = await stock_service.transfer_stock(db, data, current_user)
+    moved = await transfers.send(db, SendIn(from_warehouse_id=data.from_warehouse_id, to_warehouse_id=data.to_warehouse_id, note=data.note,
+                                            items=[SendLine(product_id=data.product_id, qty=data.qty)], arrived=True), current_user)
     await db.commit()
-    return {"detail": "تم التحويل", "ref_id": str(result["ref_id"])}
+    return {"detail": "تم التحويل", "ref_id": str(moved.id)}
 
 
 @router.get("/low-stock")
@@ -298,10 +301,12 @@ async def low_stock(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 @router.get("/valuation")
 async def valuation(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory", "reports"))):
     """The branch's counted stock at average cost and at retail price, and how many products it leaves out
-    because the branch hasn't counted them (`uncounted`)."""
+    because the branch hasn't counted them (`uncounted`). `on_the_way`: what it sent and hasn't arrived, at cost,
+    which is in no branch's stock."""
     await readable(db, current_user, warehouse_id)
     row = await stock_service.get_valuation(db, warehouse_id)
-    return {"total_cost_value": row.cost_value or 0, "total_retail_value": row.retail_value or 0, "product_count": row.product_count or 0,
+    _, on_the_way = (await stock_service.on_the_way_from(db)).get(warehouse_id, (0, 0))
+    return {"on_the_way": on_the_way, "total_cost_value": row.cost_value or 0, "total_retail_value": row.retail_value or 0, "product_count": row.product_count or 0,
             "uncounted": (await stock_service.uncounted_products(db)).get(warehouse_id, 0)}
 
 
