@@ -84,7 +84,7 @@ span.si-mark { border: 0; background: var(--si-button); color: var(--si-on-butto
 
 @container signin (max-width: 1080px) {
   .si-name { display: flex; flex-direction: column; gap: 0; padding: 24px 40px; }
-  .si-big { --stacked: 1; font-size: 48px; margin: 40px 0 34px; }
+  .si-big { --stacked: 1; align-self: stretch; font-size: 48px; margin: 40px 0 34px; }
   .si-name main { align-self: stretch; width: min(100%, 480px); }
   .si-name .si-foot { margin-top: auto; padding-top: 28px; }
 }
