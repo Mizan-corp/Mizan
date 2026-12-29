@@ -465,6 +465,7 @@ interface Movement {
 const TX_LABEL: Record<string, string> = {
   deposit: "إيداع", withdraw: "سحب", sale: "بيع", return: "مرتجع", expense: "مصروف", expense_reversed: "إلغاء مصروف",
   safe_transfer: "تحويل إلى خزنة", adjustment: "تسوية", customer_payment: "تحصيل", customer_payment_reversal: "عكس تحصيل",
+  held: "مدفوع قبل الفاتورة", held_corrected: "تصحيح مدفوع قبل الفاتورة", held_back: "ردّ مدفوع قبل الفاتورة",
 };
 
 function HistoryModal({ target, onClose }: { target: { what: "safe" | "wallet"; id: string; name: string } | null; onClose: () => void }) {

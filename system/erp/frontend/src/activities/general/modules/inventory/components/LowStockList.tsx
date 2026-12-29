@@ -11,6 +11,7 @@ import { qty as fq } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { useErpText } from "@app/lib/erpStrings";
+import { unitName } from "@app/lib/unitName";
 import { useTenantNav } from "@app/lib/tenant";
 import { useLowStock, type LowStockRow } from "../api";
 import { Shortage } from "./Shortage";
@@ -22,7 +23,7 @@ const SHOWN = 50;
 const Total = ({ qty }: { qty: string | number }) => (Number(qty) < 0 ? <Shortage qty={qty} /> : <span className="num">{fq(qty)}</span>);
 
 function Rows({ rows, action, to }: { rows: LowStockRow[]; action: string; to: (r: LowStockRow) => string }) {
-  const { t, tf, named, lang } = useErpText();
+  const { t, tf, en, named, lang } = useErpText();
   const go = useNavigate();
   return (
     <div className="overflow-hidden rounded-xl md:border md:border-border/80 md:bg-card md:shadow-xs">
@@ -47,7 +48,7 @@ function Rows({ rows, action, to }: { rows: LowStockRow[]; action: string; to: (
                   <TableCell className="num p-3 text-center font-bold text-destructive-ink">{r.current_qty == null ? <span className="font-normal text-muted-foreground">{t("لسه ما اتجردش")}</span> : Number(r.current_qty) < 0 ? <Shortage qty={r.current_qty} /> : fq(r.current_qty)}</TableCell>
                   <TableCell className="num p-3 text-center font-bold text-foreground"><Total qty={r.total_qty} /></TableCell>
                   <TableCell className="num p-3 text-center text-muted-foreground">{Number(r.reorder_point) > 0 ? fq(r.reorder_point) : t("مفيش حد")}</TableCell>
-                  <TableCell className="p-3 text-muted-foreground"><span lang={lang(r.unit)}>{r.unit}</span></TableCell>
+                  <TableCell className="p-3 text-muted-foreground"><span lang={lang(unitName(r.unit, en))}>{unitName(r.unit, en)}</span></TableCell>
                   <TableCell className="p-3 text-end">
                     <Link to={to(r)} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-7 gap-1 text-xs text-primary")}>
                       {action}
@@ -66,7 +67,7 @@ function Rows({ rows, action, to }: { rows: LowStockRow[]; action: string; to: (
             return (
               <ListRow key={r.product_id} title={<span lang={lang(name)}>{name}</span>} wholeName
                        amount={r.current_qty == null ? <span className="text-[13px] font-normal text-muted-foreground">{t("لسه ما اتجردش")}</span>
-                         : Number(r.current_qty) < 0 ? <Shortage qty={r.current_qty} /> : <bdi>{fq(r.current_qty)} <span lang={lang(r.unit)}>{r.unit}</span></bdi>}
+                         : Number(r.current_qty) < 0 ? <Shortage qty={r.current_qty} /> : <bdi>{fq(r.current_qty)} <span lang={lang(unitName(r.unit, en))}>{unitName(r.unit, en)}</span></bdi>}
                        details={[r.is_demo && <SampleTag show />, <>{t("كل الفروع")} <Total qty={r.total_qty} /></>, Number(r.reorder_point) > 0 && <>{t("حد إعادة الطلب")} <span className="num">{fq(r.reorder_point)}</span></>]}
                        aside={<RowAction aria-label={`${action}: ${name}`} onClick={() => go(to(r))}>{action}</RowAction>} />
             );

@@ -3,7 +3,7 @@ advances, shifts): it needs the `payroll` permission; approving or reopening a m
 `payroll:approve`, paying it `payroll:pay`. Reports open in a browser tab with a print token."""
 import uuid
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Path, Query, UploadFile
 from fastapi.responses import HTMLResponse, Response
@@ -404,6 +404,7 @@ async def update_payroll(
         deductions=data.deductions,
         drawer_variance=data.drawer_variance,
         notes=data.notes,
+        notes_on_slip=data.notes_on_slip,
         current_user_id=current_user.id,
     )
     return {"detail": "updated", "net_salary": net_salary}
@@ -463,9 +464,10 @@ async def payroll_monthly_report(month: Month, db: AsyncSession = Depends(get_db
 
 @router.get("/payroll/report/employee/{emp_id}")
 async def employee_report(emp_id: uuid.UUID, month: Month, report_type: str = Query('detailed', pattern="^(detailed|ticket)$"),
+                          lang: Literal["ar", "en"] = "ar", paper: Literal["A4", "80mm"] | None = None,
                           db: AsyncSession = Depends(get_db), _=Depends(_report_auth)):
-    """An employee's detailed report or payslip (report_type=ticket) for the month."""
-    return HTMLResponse(content=await payslips.employee_report(db, emp_id, month, report_type))
+    """An employee's detailed report, or their payslip (report_type=ticket) in `lang` on `paper` (the shop's own when not given)."""
+    return HTMLResponse(content=await payslips.employee_report(db, emp_id, month, report_type, lang, paper))
 
 
 @router.get("/attendance/report")

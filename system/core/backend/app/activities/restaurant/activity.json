@@ -51,6 +51,9 @@
           "screen": "restaurant.restaurant_kitchen"
         },
         {
+          "screen": "restaurant.setup"
+        },
+        {
           "screen": "pos.pos",
           "label_en": "Restaurant POS and orders",
           "label": "نقطة بيع المطعم والطلبات"

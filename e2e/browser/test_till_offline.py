@@ -4,6 +4,7 @@ the page is reloaded while it is being recorded.
 
 (Reopening the app without a connection needs the service worker, which only a production build has:
 these dev servers don't.)"""
+import re
 import uuid
 
 import httpx
@@ -11,7 +12,7 @@ import pytest
 from conftest import API, erp_login, erp_sign_in, workspace_url
 from playwright.sync_api import Page, Route, expect
 
-SAVED = "حُفظت الفاتورة على هذا الجهاز"
+SAVED = "الفاتورة اتحفظت على الجهاز ده"
 
 
 @pytest.fixture()
@@ -61,7 +62,7 @@ def test_a_sale_made_offline_is_kept_and_sent_once(page: Page, shop):
     _sell(page, shop["barcode"])
     expect(page.get_by_role("dialog", name=SAVED)).to_be_visible()
     page.get_by_role("button", name="فاتورة جديدة").click()
-    waiting = page.get_by_text("محفوظة على الجهاز وستُرسل: 1")
+    waiting = page.get_by_text("محفوظة على الجهاز، هتتبعت لوحدها: 1")
     expect(waiting).to_be_visible()
     assert shop["sold"]() == before
     page.context.set_offline(False)
@@ -77,8 +78,35 @@ def test_a_sale_made_offline_is_kept_and_sent_once(page: Page, shop):
     _sell(page, shop["barcode"])
     expect(page.get_by_role("dialog", name=SAVED)).to_be_visible()
     page.get_by_role("button", name="فاتورة جديدة").click()
-    expect(page.get_by_text("محفوظة على الجهاز وستُرسل")).to_be_hidden(timeout=30_000)
+    expect(page.get_by_text("محفوظة على الجهاز، هتتبعت لوحدها")).to_be_hidden(timeout=30_000)
     assert shop["sold"]() == before + 2
+
+
+def test_a_sale_made_offline_prints_a_temporary_receipt_whose_number_finds_it(page: Page, shop):
+    """Drawn on the device: nothing is asked of the server, and it doesn't pass for an invoice."""
+    page.context.add_init_script("window.printed = 0; window.print = () => { window.printed++ }")
+    with page.expect_response(lambda r: "/sales/receipt/blank" in r.url and r.ok) as kept:
+        _open_till(page, shop)
+    kept.value.finished()
+    page.context.set_offline(True)
+    _sell(page, shop["barcode"])
+    done = page.get_by_role("dialog", name=SAVED)
+    with page.expect_popup() as opened:
+        done.get_by_role("button", name="طباعة إيصال مؤقت").click()
+    paper = opened.value
+    paper.wait_for_function("window.printed === 1")
+    said = paper.locator("body").inner_text()
+    number = re.search(r"T-[0-9A-F]{4}-[0-9A-F]{4}", said)[0]
+    assert all(x in said for x in ("إيصال مؤقت", "مش فاتورة", "صنف الكاشير", "45.00")) and "INV-" not in said
+    assert re.match(r"@page\{size:80mm \d+mm;margin:0\}", paper.locator("#page").text_content())
+    paper.close()
+    expect(done).to_contain_text(number)
+
+    page.get_by_role("button", name="فاتورة جديدة").click()
+    page.context.set_offline(False)
+    expect(page.get_by_text("محفوظة على الجهاز، هتتبعت لوحدها: 1")).to_be_hidden(timeout=30_000)
+    found = shop["api"].get("/sales/page", params={"search": number}).json()["items"]
+    assert [i["net_total"] for i in found] == ["45.00"]
 
 
 def test_a_product_with_only_a_wholesale_price_is_not_sold_for_nothing_offline(page: Page, shop):
