@@ -12,9 +12,10 @@ import { useSearchParams } from "react-router-dom";
 import { Landmark, Lock, LockOpen, Wallet, ReceiptText, BookOpen, CalendarCheck, Building2, Coins, Tags } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
+import { Money } from "@/components/app/shared";
 import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
-import { D, dateTime, signedMoney } from "@/lib/format";
+import { D, dateTime } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { Badge, ErrorBox, Input } from "@/components/ui";
 import { UncostedNotice, type Uncosted } from "@app/components/UncostedNotice";
@@ -352,7 +353,7 @@ function CashMovementsWorkspace() {
               const kind = t(CASH_TYPE_LABEL[r.type] ?? r.type);
               return (
                 <ListRow key={r.id} wholeName title={r.note ? <span lang={lang(r.note)}>{r.note}</span> : kind}
-                         amount={<span className={`num ${into ? "text-success-ink" : ""}`}>{signedMoney(into ? "+" : "−", r.amount)} {cur}</span>}
+                         amount={<Money sign={into ? "+" : "−"} value={r.amount} currency={cur} className={into ? "text-success-ink" : ""} />}
                          details={[r.created_at && dateTime(r.created_at), r.category_name && <span lang={lang(r.category_name)}>{r.category_name}</span>,
                                    r.warehouse_name && <span lang={lang(r.warehouse_name)}>{r.warehouse_name}</span>]}
                          aside={r.note && kind} />

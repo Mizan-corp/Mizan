@@ -6,7 +6,8 @@ import { useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, Check, Pencil, Plus, ReceiptText, Repeat, Trash2, X } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
-import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
+import { ListFilters, ListRow, ListRows, ResponsiveList } from "@/components/app/list";
+import { Money } from "@/components/app/shared";
 import { ExcelActions } from "@app/components/ExcelActions";
 import { api, ApiError } from "@/lib/api";
 import { D, date as fmtDate, readAmount } from "@/lib/format";
@@ -189,6 +190,8 @@ export function ExpensesWorkspace({ start, linked }: { start?: Partial<ExpenseFo
   const rows = list.data?.data ?? [];
   const approving = picked ?? rows.find((e) => e.id === opened && e.status === "draft") ?? null;
   const closeApproval = () => { setApproving(null); setOpened(null); };
+  const statusName = (s: ExpenseStatus) => (s === "approved" ? "معتمد" : EXPENSE_STATUS[s].label);
+  const clearFilters = () => { setFilters({ status: "", search: "", date_from: "", date_to: "", expense_id: "" }); setPage(1); };
   const actions = (e: Expense, phone = false) => {
     const can = expenseActions(e);
     const size = phone ? "h-11 text-sm" : "h-8 text-xs";
@@ -253,32 +256,39 @@ export function ExpensesWorkspace({ start, linked }: { start?: Partial<ExpenseFo
         )}
       </div>
 
-      <div className="flex flex-wrap items-end gap-3 rounded-xl border border-line bg-card p-3">
-        <div>
-          <label htmlFor="exp-search" className="mb-1 block text-xs font-medium text-muted">{t("بحث")}</label>
-          <Input id="exp-search" className="w-52" maxLength={128} value={filters.search} placeholder={t("البيان أو الجهة")}
+      <div className="md:rounded-xl md:border md:border-line md:bg-card md:p-3">
+      <ListFilters active={[filters.status, filters.date_from, filters.date_to].filter(Boolean).length}
+                   said={<span className="flex flex-wrap items-center justify-between gap-x-3">
+                     <span>{[filters.status && t(statusName(filters.status as ExpenseStatus)), filters.date_from && `${t("من تاريخ")} ${fmtDate(filters.date_from)}`,
+                             filters.date_to && `${t("إلى تاريخ")} ${fmtDate(filters.date_to)}`].filter(Boolean).join(" · ")}</span>
+                     <button type="button" className="min-h-11 font-medium text-ink underline underline-offset-4" onClick={clearFilters}>{t("مسح الفلاتر")}</button>
+                   </span>}
+                   search={<>
+          <label htmlFor="exp-search" className="mb-1 block text-xs font-medium text-muted max-md:sr-only">{t("بحث")}</label>
+          <Input id="exp-search" className="max-md:h-11 md:w-52" maxLength={128} value={filters.search} placeholder={t("البيان أو الجهة")}
                  onChange={(e) => setFilter("search", e.target.value)} />
-        </div>
+        </>}>
         <div>
           <label htmlFor="exp-status" className="mb-1 block text-xs font-medium text-muted">{t("الحالة")}</label>
-          <Select id="exp-status" className="w-44" value={filters.status} onChange={(e) => setFilter("status", e.target.value)}>
+          <Select id="exp-status" className="max-md:h-11 md:w-44" value={filters.status} onChange={(e) => setFilter("status", e.target.value)}>
             <option value="">{t("كل الحالات")}</option>
-            {(Object.keys(EXPENSE_STATUS) as ExpenseStatus[]).map((s) => <option key={s} value={s}>{t(s === "approved" ? "معتمد" : EXPENSE_STATUS[s].label)}</option>)}
+            {(Object.keys(EXPENSE_STATUS) as ExpenseStatus[]).map((s) => <option key={s} value={s}>{t(statusName(s))}</option>)}
           </Select>
         </div>
         <div>
           <label htmlFor="exp-from" className="mb-1 block text-xs font-medium text-muted">{t("من تاريخ")}</label>
-          <Input id="exp-from" type="date" className="num w-40" value={filters.date_from} onChange={(e) => setFilter("date_from", e.target.value)} />
+          <Input id="exp-from" type="date" className="num max-md:h-11 md:w-40" value={filters.date_from} onChange={(e) => setFilter("date_from", e.target.value)} />
         </div>
         <div>
           <label htmlFor="exp-to" className="mb-1 block text-xs font-medium text-muted">{t("إلى تاريخ")}</label>
-          <Input id="exp-to" type="date" className="num w-40" value={filters.date_to} onChange={(e) => setFilter("date_to", e.target.value)} />
+          <Input id="exp-to" type="date" className="num max-md:h-11 md:w-40" value={filters.date_to} onChange={(e) => setFilter("date_to", e.target.value)} />
         </div>
         {filtered && (
-          <Button variant="ghost" size="sm" onClick={() => { setFilters({ status: "", search: "", date_from: "", date_to: "", expense_id: "" }); setPage(1); }}>
+          <Button variant="ghost" size="sm" className="max-md:hidden" onClick={clearFilters}>
             <X className="size-4" /> {t("مسح الفلاتر")}
           </Button>
         )}
+      </ListFilters>
       </div>
 
       {list.isLoading ? (
@@ -348,7 +358,7 @@ export function ExpensesWorkspace({ start, linked }: { start?: Partial<ExpenseFo
               return (
                 <ListRow key={e.id} wholeName title={<span lang={lang(e.description)} className={gone ? "text-muted" : ""}>{e.description}</span>}
                          openLabel={`${e.description} · ${t("التفاصيل")}`} onOpen={() => setShown(e)}
-                         amount={<span className={`num ${gone ? "text-muted line-through" : ""}`}>{moneyIn(e.amount, cur)}</span>}
+                         amount={<Money value={e.amount} currency={cur} className={gone ? "text-muted line-through" : ""} />}
                          details={[fmtDate(e.date), e.category_name && <span lang={lang(e.category_name)}>{e.category_name}</span>]}
                          aside={tone !== "success" && <span className={tone === "warning" ? "text-warning-ink" : ""}>{t(label)}</span>} />
               );
@@ -371,7 +381,7 @@ export function ExpensesWorkspace({ start, linked }: { start?: Partial<ExpenseFo
       <Modal open={!!shown} onClose={() => setShown(null)} title={shown?.description ?? ""}>
         {shown && (
           <div className="flex flex-col gap-4">
-            <p className="num text-xl font-semibold">{moneyIn(shown.amount, cur)}</p>
+            <Money value={shown.amount} currency={cur} className="text-xl font-semibold" />
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
               {([[t("الحالة"), t(expenseStatus(shown).label)], [t("التاريخ"), fmtDate(shown.date)],
                  [t("منها ضريبة القيمة المضافة"), D(shown.tax_amount ?? 0).gt(0) && moneyIn(shown.tax_amount!, cur)],

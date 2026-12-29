@@ -207,7 +207,15 @@ it("says on a phone which expense is approved and not paid yet, and opens it to 
     expect(rows[0].textContent).toMatch(/رواتب شهر نوفمبر.*12,850\.50.*معتمد، لسه ما اتصرفش/);
     expect(rows[1].textContent).not.toMatch(/معتمد/);  // paid, as most are
     expect(rows[2].textContent).toMatch(/إيجار.*مسودة بانتظار الاعتماد/);
-    fireEvent.click(within(rows[2]).getByRole("button"));
+    // The other filters wait behind one button; what is on is said under the search, with a way to clear it.
+    fireEvent.change(document.querySelector("#exp-status")!, { target: { value: "draft" } });
+    const clear = (await screen.findAllByRole("button", { name: "مسح الفلاتر" }))[0];
+    expect(clear.parentElement!.textContent).toMatch(/مسودة بانتظار الاعتماد|معتمد/);
+    screen.getByRole("button", { name: /\(1\)/ });
+    fireEvent.click(clear);
+    expect(document.querySelector<HTMLSelectElement>("#exp-status")!.value).toBe("");
+    const [, , draft] = within(await screen.findByRole("list", { name: "المصروفات" })).getAllByRole("listitem");
+    fireEvent.click(within(draft).getByRole("button"));
     const dialog = await screen.findByRole("dialog");
     within(dialog).getByText("عن ديسمبر");
     fireEvent.click(within(dialog).getByRole("button", { name: "اعتماد" }));

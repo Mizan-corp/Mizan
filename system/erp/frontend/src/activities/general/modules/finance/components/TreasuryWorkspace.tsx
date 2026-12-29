@@ -6,8 +6,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, Banknote, History, Pencil, Plus, Power, RotateCcw, Wallet } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
+import { Money } from "@/components/app/shared";
 import { api } from "@/lib/api";
-import { D, dateTime, readAmount, signedMoney } from "@/lib/format";
+import { D, dateTime, readAmount } from "@/lib/format";
 import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { moneyIn, useCurrency } from "@app/lib/currency";
 import { useErpText } from "@app/lib/erpStrings";
@@ -518,7 +519,7 @@ function HistoryModal({ target, onClose }: { target: { what: "safe" | "wallet"; 
           <ListRows label={t("الحركة")}>
             {rows.data.map((m) => (
               <ListRow key={m.id} wholeName title={m.note ? <span lang={lang(m.note)}>{m.note}</span> : kind(m)}
-                       amount={<span className={`num ${goesOut(m) ? "" : "text-success-ink"}`}>{signedMoney(goesOut(m) ? "−" : "+", D(m.amount).abs())} {cur}</span>}
+                       amount={<Money sign={goesOut(m) ? "−" : "+"} value={D(m.amount).abs().toString()} currency={cur} className={goesOut(m) ? "" : "text-success-ink"} />}
                        details={[dateTime(m.created_at), m.user_name && <span lang={lang(m.user_name)}>{m.user_name}</span>]}
                        aside={m.note && kind(m)} />
             ))}
