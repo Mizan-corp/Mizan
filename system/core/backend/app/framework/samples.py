@@ -31,7 +31,6 @@ from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from dataclasses import dataclass, field
 from functools import lru_cache
 from graphlib import TopologicalSorter
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy import String, UniqueConstraint, text
@@ -107,12 +106,12 @@ class SampleRecord(TenantScoped, Base):
 @lru_cache(maxsize=1)
 def modules() -> dict[str, Samples]:
     """Module id -> its samples.py, each after the modules it depends on."""
-    from app.framework.loader import manifest_index, module_dirs
+    from app.framework.loader import code_in, manifest_index, module_dirs
 
-    index, dirs, app_root = manifest_index(), module_dirs(), Path(__file__).resolve().parents[1]
+    index, dirs = manifest_index(), module_dirs()
     order = TopologicalSorter({m: [d for d in sorted(index[m].get("dependencies") or ()) if d in index] for m in sorted(index)})
-    return {m: importlib.import_module(".".join(("app", *dirs[m].relative_to(app_root).parts, "samples"))).SAMPLES
-            for m in order.static_order() if (dirs[m] / "samples.py").is_file()}
+    return {m: importlib.import_module(dotted).SAMPLES
+            for m in order.static_order() if (dotted := code_in(dirs[m], "samples"))}
 
 
 @lru_cache(maxsize=1)

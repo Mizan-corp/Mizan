@@ -163,13 +163,13 @@ async def employee_report(db: AsyncSession, emp_id, month: str, report_type: str
         payroll = (await _live(db, [emp], settings, shifts_map, month, emp["id"]))[0]
     payroll["currency"] = await currency(db)
 
-    start, end = payroll_service.month_range(month)
-    adv_rows = (await db.execute(text("""
-        SELECT amount, date, note, record_type FROM hr_advances
-        WHERE tenant_id = :tid AND employee_id=:eid AND date >= :start AND date < :end AND status <> 'cancelled' ORDER BY date
-    """), {"tid": bound_tenant_id(), "eid": emp["id"], "start": start, "end": end})).all()
-    finances = [{"type": KIND_LABEL[payroll_service.record_kind(r[3])], "amount": float(r[0]), "date": str(r[1]),
-                 "note": r[2] or ""} for r in adv_rows]
+    # The records the pay was calculated from: one added since isn't in it, and isn't on its slip.
+    kept = stored[0]["entry"]["calculated_from"] if stored else None
+    records = kept["records"] if kept else (await payroll_service.load_records(db, month, emp["id"])).get(emp["id"], [])
+    if stored and not kept and status in payroll_service.LOCKED_STATUSES:  # approved before entries kept them
+        records = [r for r in records if r["kind"] != "advance" or r["collected"]]
+    finances = [{"type": KIND_LABEL[r["kind"]], "amount": float(r["amount"]), "date": str(r["date"]), "note": r["note"]}
+                for r in records]
 
     employee_obj = Employee(
         emp_id=emp["emp_code"] or "", name=emp["name"], position=emp.get("position") or "",

@@ -94,6 +94,7 @@ class ModuleManifest:
     # A system module is part of the ERP itself, not something the owner installs: always on, not
     # listed in the module centre or the marketplace, cannot be removed. Only platform modules.
     system: bool = False
+    description_en: str = ""
 
 
 # Manifest v2 (ADR-006): the module's home activity (its family comes from it) and its kind.
@@ -309,6 +310,7 @@ class ModuleRegistry:
                 version=data.get("version", "1.0.0"),
                 icon=data.get("icon", "Blocks"),
                 description=data.get("description", ""),
+                description_en=data.get("description_en", ""),
                 target_business_types=data.get("target_business_types", []),
                 dependencies=data.get("dependencies", []),
                 is_core=data.get("is_core", False),
