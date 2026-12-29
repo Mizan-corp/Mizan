@@ -28,6 +28,22 @@ const WHERE: Record<string, string> = {
   whatsapp: 'واتساب المحل', phone: 'رقم المحل', email: 'إيميل المحل', map: 'مكان المحل على الخريطة', anchor: 'قسم في الصفحة', record: 'منتج أو خدمة',
 };
 
+/** On a phone the three panes are one screen each, and these lead from one to the other. */
+type Tab = 'page' | 'list' | 'form';
+const TABS: [Tab, string][] = [['page', 'المعاينة'], ['list', 'الأقسام'], ['form', 'تعديل القسم']];
+const NARROW = '(max-width:1023px)';
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(() => typeof matchMedia === 'function' && matchMedia(NARROW).matches);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const query = matchMedia(NARROW), look = () => setNarrow(query.matches);
+    look();
+    query.addEventListener('change', look);
+    return () => query.removeEventListener('change', look);
+  }, []);
+  return narrow;
+}
+
 /** What sits on every page: each is one document of the site, edited like a page and seen on the page that is open. */
 const PARTS: [string, string][] = [['header', 'أعلى الموقع'], ['phone', 'شريط الموبايل'], ['footer', 'آخر الموقع'], ['overlays', 'فوق كل الصفحات']];
 
@@ -86,6 +102,8 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
   const [selected, setSelected] = useState<string | null>(null);
   const [lang, setLang] = useState<Lang>('ar');
   const [shown, setShown] = useState<Shown>('both');
+  const [tab, setTab] = useState<Tab>('page');
+  const narrow = useNarrow();
   const [widths, setWidths] = useState(() => ({ start: storedWidth('start'), end: storedWidth('end') }));
   const form = useRef<HTMLElement | null>(null);
   const draft = useDraft(client, docId);
@@ -132,12 +150,15 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
   const type = section && types.get(section.type);
   useEffect(() => {
     if (!awaited || !(doc || sheet) || (awaited.document && awaited.document.id !== docId)) return;
-    setSelected(say(awaited, doc, types, ui).section);
+    const { section: one } = say(awaited, doc, types, ui);
+    setSelected(one);
+    if (one) setTab('form');
     setAwaited(null);
   }, [awaited, doc, sheet, docId, types, ui]);
   useEffect(() => {
     if (!goTo || !doc || goTo.document !== docId) return;
     setSelected(goTo.section);
+    setTab('form');
     setGoTo(null);
   }, [goTo, doc, docId]);
   const typeName = (s: Section) => pick(types.get(s.type)?.name, ui) || s.type;
@@ -167,7 +188,7 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
 
   function choose(id: string | null) {
     if (form.current) form.current.scrollTop = 0;
-    if (!id || doc?.sections.some((s) => s.id === id)) return setSelected(id);
+    if (!id || doc?.sections.some((s) => s.id === id)) { if (id) setTab('form'); return setSelected(id); }
     // Pressed in the preview, and it belongs to another document that is on the same page.
     const others = [pageId, ...parts.map((p) => p.id)].filter((other): other is string => !!other && other !== docId);
     void Promise.all(others.map((other) => client.page(other).catch(() => null))).then((found) => {
@@ -218,8 +239,6 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
           <button type="button" className="mz-btn ghost" disabled={!undo} onClick={undo}>{t('تراجع')}</button>
           <button type="button" className="mz-btn ghost" disabled={!redo} onClick={redo}>{t('رجّعها')}</button>
         </span>
-        {languages.length > 1 && <Pick label={t('لغة الموقع في المعاينة')} value={lang} onPick={setLang} options={languages.map((l) => [l, l === 'ar' ? 'عربي' : 'English'])} />}
-        <Pick label={t('الشاشة')} value={shown} onPick={setShown} options={[['both', t('الاتنين')], ['computer', t('كمبيوتر')], ['phone', t('موبايل')]]} />
         <LangSwitch lang={ui} onPick={(l) => { rememberSimpleLang(l); setUILang(l); }} className="se-ui-lang" />
         <button type="button" className="mz-btn primary" onClick={() => setPublishing(true)}>{t('انشر')}</button>
       </header>
@@ -227,7 +246,7 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
         <div className="se-refused" role="alert"><p>{t('آخر تعديل ما اتحفظش:')}</p>
           <ul>{draft.refused.slice(0, 3).map((problem) => { const { where, what } = say(problem, doc, types, ui); return <li key={problem.path}><bdi>{where}</bdi>: {what}</li>; })}</ul></div>
       )}
-      <div className="se-panes" style={{ gridTemplateColumns: `${widths.start}px 8px minmax(0,1fr) 8px ${widths.end}px` }}>
+      <div className={`se-panes on-${tab}`} style={narrow ? undefined : { gridTemplateColumns: `${widths.start}px 8px minmax(0,1fr) 8px ${widths.end}px` }}>
         <nav className="se-pane" aria-label={t('الصفحة وأقسامها')}>
           <label className="se-field"><span className="se-label">{t('الصفحة')}</span>
             <select className="se-input" value={partId && partId !== siteId ? `part:${parts.find((p) => p.id === partId)?.template}` : docId ?? ''}
@@ -244,7 +263,7 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
           {sheet && (
             <ol className="se-layers">
               {SITE_PARTS.map(([id, says]) => (
-                <li key={id} className={id === selected ? 'is-on' : undefined}><button type="button" className="se-layer" aria-current={id === selected || undefined} onClick={() => setSelected(id)}><b>{t(says)}</b></button></li>
+                <li key={id} className={id === selected ? 'is-on' : undefined}><button type="button" className="se-layer" aria-current={id === selected || undefined} onClick={() => { setSelected(id); setTab('form'); }}><b>{t(says)}</b></button></li>
               ))}
             </ol>
           )}
@@ -264,7 +283,7 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
                         <button type="button" disabled={n === 0} aria-label={tf('طلّع «{name}» لفوق', { name: label })} onClick={() => edit(move(doc, s.id, -1))}>↑</button>
                         <button type="button" disabled={n === doc.sections.length - 1} aria-label={tf('نزّل «{name}» لتحت', { name: label })} onClick={() => edit(move(doc, s.id, 1))}>↓</button>
                         <button type="button" onClick={() => { const [next, copy] = duplicate(doc, s.id); edit(next); setSelected(copy); }}>{t('كرّره')}</button>
-                        <button type="button" className="is-remove" onClick={() => { edit(remove(doc, s.id)); setSelected(null); }}>{t('احذفه')}</button>
+                        <button type="button" className="is-remove" onClick={() => { edit(remove(doc, s.id)); setSelected(null); setTab('list'); }}>{t('احذفه')}</button>
                       </div>
                     )}
                   </li>
@@ -276,7 +295,12 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
         </nav>
         <Divider side="start" width={widths.start} label={t('عرض قايمة الأقسام')} onWidth={(w) => resize('start', w)} />
         <main className="se-middle" aria-label={t('المعاينة')}>
-          {pageId && (partId || draft.loading !== 'older') && <Preview address={address} pageId={pageId} lang={lang} shown={shown} selected={selected} version={draft.version} onPick={choose} />}
+          <div className="se-view">
+            {languages.length > 1 && <Pick label={t('لغة الموقع في المعاينة')} value={lang} onPick={setLang} options={languages.map((l) => [l, l === 'ar' ? t('الموقع بالعربي') : t('الموقع بالإنجليزي')])} />}
+            {narrow ? <span className="se-hint">{t('دوس على أي قسم عشان تعدّله.')}</span>
+              : <Pick label={t('الشاشة')} value={shown} onPick={setShown} options={[['both', t('الاتنين')], ['computer', t('كمبيوتر')], ['phone', t('موبايل')]]} />}
+          </div>
+          {pageId && (partId || draft.loading !== 'older') && <Preview address={address} pageId={pageId} lang={lang} shown={narrow ? 'phone' : shown} selected={selected} version={draft.version} onPick={choose} />}
         </main>
         <Divider side="end" width={widths.end} label={t('عرض خانات القسم')} onWidth={(w) => resize('end', w)} />
         <aside className="se-pane" ref={form} aria-label={t('القسم اللي اخترته')}>
@@ -293,11 +317,16 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
           ) : <p className="se-hint">{section ? t('القسم ده من وحدة مقفولة، فمش بيتعدّل دلوقتي.') : t('اختار قسم من القايمة أو دوس عليه في المعاينة.')}</p>}
         </aside>
       </div>
-      {publishing && <PublishBox client={client} settle={draft.settle} onClose={() => setPublishing(false)}
+      {narrow && (
+        <div className="se-tabs" role="group" aria-label={t('إيه اللي على الشاشة')}>
+          {TABS.map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id} disabled={id === 'form' && !selected} onClick={() => setTab(id)}>{t(label)}</button>)}
+        </div>
+      )}
+      {publishing && <PublishBox client={client} address={siteAddress(address.base)} settle={draft.settle} onClose={() => setPublishing(false)}
         page={nameOf} homeId={pages.find((p) => p.is_home)?.id ?? null}
         onHide={async (id) => { await client.hide(id, true); await loadPages(); }}
         say={(problem) => say(problem, !problem.document || problem.document.id === docId ? doc : null, types, ui)}
-        onGoogle={() => { setPublishing(false); if (siteId) { openDocument(siteId); setSelected('search_engines'); } }}
+        onGoogle={() => { setPublishing(false); if (siteId) { openDocument(siteId); setSelected('search_engines'); setTab('form'); } }}
         onOpen={(problem) => {
           setPublishing(false);
           setAwaited(problem);
@@ -308,6 +337,7 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
           const [next, id] = add(doc, what, preset, selected, languages);
           edit(next);
           setSelected(id);
+          setTab('form');
           setAdding(false);
         }} />}
       {managing && <PagesPanel client={client} pages={all} current={pageId} ui={ui} languages={languages} onClose={() => setManaging(false)}
@@ -315,6 +345,12 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
         onOpen={(id) => { setManaging(false); setSelected(null); setPartId(null); setPageId(id); }} />}
     </Screen></PictureContext.Provider>
   );
+}
+
+/** Where visitors open the site: the preview's address without the preview (POST /site/preview). */
+function siteAddress(base: string): string {
+  const at = base.indexOf('/_preview/');
+  return at < 0 ? '' : `${base.slice(0, at)}/`;
 }
 
 function Screen({ ui, children }: { ui: Lang; children: ReactNode }) {

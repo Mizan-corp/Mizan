@@ -394,6 +394,7 @@ describe('the section editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'انشر' }));
     fireEvent.click(await within(document.querySelector('dialog')!).findByText('انشر'));
     expect(await screen.findByText('الناس شايفة آخر نسخة من موقعك دلوقتي.')).toBeTruthy();
+    expect(within(document.querySelector('dialog')!).getByRole('link', { name: 'افتح موقعك' }).getAttribute('href')).toBe('https://shop-c.example/');
     fireEvent.click(within(document.querySelector('dialog')!).getByText('غيّرها'));
     expect(await screen.findByRole('checkbox', { name: 'يظهر في جوجل' })).toBeTruthy();
   });
@@ -418,6 +419,23 @@ describe('the section editor', () => {
     fireEvent.click(within(dialog).getByText('انشر'));
     await waitFor(() => expect(client.publish).toHaveBeenLastCalledWith(['home']));
     expect(await screen.findByText('الناس شايفة آخر نسخة من موقعك دلوقتي.')).toBeTruthy();
+  });
+
+  it('is one screen at a time on a phone: the page, its sections, then the fields of the chosen one', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} }));
+    await open();
+    const at = () => screen.getByRole('group', { name: 'إيه اللي على الشاشة' }).querySelector('[aria-pressed=true]')?.textContent;
+    const tab = (name: string) => within(screen.getByRole('group', { name: 'إيه اللي على الشاشة' })).getByRole('button', { name }) as HTMLButtonElement;
+    expect(at()).toBe('المعاينة');
+    expect(tab('تعديل القسم').disabled).toBe(true);
+    expect(screen.queryByTitle('المعاينة على الكمبيوتر')).toBeNull();
+    fireEvent.click(tab('الأقسام'));
+    fireEvent.click(screen.getByRole('button', { name: /الأسئلة أسئلة الناس/ }));
+    expect(at()).toBe('تعديل القسم');
+    fireEvent.click(tab('الأقسام'));
+    fireEvent.click(screen.getByRole('button', { name: 'احذفه' }));
+    expect(at()).toBe('الأقسام');
+    expect(tab('تعديل القسم').disabled).toBe(true);
   });
 
   it('resizes a pane from the keyboard and remembers it', async () => {

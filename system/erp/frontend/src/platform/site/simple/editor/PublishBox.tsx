@@ -7,8 +7,8 @@ import type { Said, Problem } from './problems';
 
 type State = 'checking' | 'ask' | 'busy' | 'done' | 'nothing' | 'failed';
 
-export default function PublishBox({ client, settle, page, homeId, say, onHide, onOpen, onGoogle, onClose }: {
-  client: EditorClient; settle: () => Promise<boolean>; page: (id: string) => string; homeId: string | null; say: (problem: Problem) => Said;
+export default function PublishBox({ client, address, settle, page, homeId, say, onHide, onOpen, onGoogle, onClose }: {
+  client: EditorClient; address: string; settle: () => Promise<boolean>; page: (id: string) => string; homeId: string | null; say: (problem: Problem) => Said;
   onHide: (id: string) => Promise<unknown>;
   onOpen: (problem: Problem) => void; onGoogle: () => void; onClose: () => void;
 }) {
@@ -89,6 +89,7 @@ export default function PublishBox({ client, settle, page, homeId, say, onHide, 
       <div className="se-row">
         {asking && !must.length && <button type="button" className="mz-btn primary" disabled={state === 'busy'} onClick={() => void publish()}>{state === 'busy' ? t('بننشر…') : t('انشر')}</button>}
         {(state === 'failed' || (asking && must.length > 0)) && <button type="button" className="mz-btn primary" onClick={() => void look()}>{t('راجع تاني')}</button>}
+        {over && address && <a className="mz-btn primary" href={address} target="_blank" rel="noopener">{t('افتح موقعك')}</a>}
         <button type="button" className="mz-btn ghost" onClick={onClose}>{over ? t('تمام') : t('مش دلوقتي')}</button>
       </div>
     </dialog>

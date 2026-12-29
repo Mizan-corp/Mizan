@@ -32,7 +32,7 @@
 .se-divider{background:var(--sand-2);cursor:col-resize;touch-action:none;position:relative}
 .se-divider::after{content:"";position:absolute;inset:calc(50% - 18px) 3px auto;height:36px;border-radius:2px;background:var(--ink-3)}
 .se-divider:hover,.se-divider:focus-visible{background:var(--teal-soft)}
-.se-middle{min-width:0;min-height:0;padding:16px;display:grid}
+.se-middle{min-width:0;min-height:0;padding:12px 16px 16px;display:grid;gap:12px;grid-template-rows:auto minmax(0,1fr)}
 .se-stage{position:relative;min-width:0;min-height:0;display:flex;gap:16px;justify-content:center;align-items:flex-start;overflow:hidden}
 .se-frame{flex:none;overflow:hidden;background:#fff;border-radius:10px;box-shadow:0 1px 3px rgba(31,42,38,.18)}
 .se-frame.is-phone{border-radius:22px}
@@ -147,10 +147,22 @@ textarea.se-input{field-sizing:content;resize:vertical;overflow-wrap:anywhere}
 .se-more summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}
 .se-more[open]{padding-bottom:12px;display:grid;gap:12px}
 
+.se-app .sm-seg button,.se-note .mz-btn{min-height:44px}
+.se-view{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:center}
 @media (max-width:1023px){
-  .se-app{height:auto;min-height:100vh;overflow:visible}
-  .se-panes{display:flex;flex-direction:column}
+  .se-app{height:100dvh}
+  .se-top{padding:8px 12px;gap:8px}
+  .se-top>.mz-btn.primary{order:1}
+  .se-top .se-tools,.se-top .se-ui-lang{order:2}
+  .se-name{max-width:none;flex:1;min-width:0}
+  .se-save{margin-inline-end:0}
+  .se-tools{margin-inline-end:auto}
+  .se-panes>*{grid-area:1/1;visibility:hidden}
+  .se-panes{grid-template:minmax(0,1fr)/minmax(0,1fr)}
   .se-divider{display:none}
-  .se-pane{overflow:visible}
-  .se-middle{order:-1;height:70vh}
+  .on-page>.se-middle,.on-list>nav,.on-form>aside{visibility:visible}
+  .se-middle{padding:8px 0 0;gap:8px}
+  .se-tabs{flex:none;display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);border-top:1px solid var(--hairline);padding-bottom:env(safe-area-inset-bottom)}
+  .se-tabs button{min-height:52px;border:0;border-top:3px solid transparent;background:none;color:var(--ink-2)}
+  .se-tabs button[aria-pressed=true]{border-top-color:var(--teal);color:var(--teal-dark);font-weight:700}
 }
