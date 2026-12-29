@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+// A manager on the till of a cashier whose access was stopped: his saved sales are the manager's to send.
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const api = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock("@/lib/api", () => ({ api, ApiError: class extends Error {}, isUnreachable: () => false }));
+const me = vi.hoisted(() => ({ can: ["supervise"] as string[] }));
+vi.mock("@/stores/auth", () => {
+  const state = () => ({ user: { id: "boss", is_manager: false }, can: (p: string) => me.can.includes(p) });
+  return { useAuth: Object.assign((sel: (s: ReturnType<typeof state>) => unknown) => sel(state()), { getState: state }) };
+});
+const queue = vi.hoisted(() => ({ others: [] as unknown[], sendWaiting: vi.fn(), sendInNewShift: vi.fn() }));
+vi.mock("@app/lib/saleSync", () => ({
+  useSaleQueue: () => ({ sending: false, mine: [], waiting: [], failed: [], others: queue.others, unfinished: [] }),
+  sendWaiting: queue.sendWaiting, sendInNewShift: queue.sendInNewShift, useDeviceKeeps: () => true, retrySale: vi.fn(), discardSale: vi.fn(),
+}));
+
+import { SavedSalesChips, SavedSalesDialog, UnsentNotice } from "../components/SavedSales";
+
+const sale = (id: string, user_id: string, user_name: string) => ({
+  id, user_id, user_name, savedAt: "2026-12-28T10:00:00Z", status: "waiting", payload: { local_id: id, warehouse_id: "w" },
+  summary: { total: "50", cash: "50", customer: null, lines: [] },
+});
+const show = (what: React.ReactNode) => render(<QueryClientProvider client={new QueryClient()}>{what}</QueryClientProvider>);
+const SEND = /إرسال فواتير .*سيد.* \(2\)/;
+
+beforeEach(() => {
+  me.can = ["supervise"];
+  queue.others = [sale("1", "sayed", "سيد"), sale("2", "sayed", "سيد"), sale("3", "mona", "منى")];
+  api.get.mockResolvedValue([{ id: "sayed", full_name: "سيد" }]);
+});
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+it("offers to send the stopped cashier's, and leaves a colleague's who can sign in", async () => {
+  show(<><SavedSalesChips onOpen={vi.fn()} /><SavedSalesDialog open onClose={vi.fn()} /></>);
+  fireEvent.click(await screen.findByRole("button", { name: SEND }, { timeout: 5000 }));
+  expect(queue.sendWaiting).toHaveBeenCalledWith("sayed");
+  expect(api.get).toHaveBeenCalledWith("/shifts/stopped-cashiers?ids=mona&ids=sayed");
+  expect(screen.getByText("فواتير موظف موقوف تنتظر أن ترسلها: 2")).toBeTruthy();
+  expect(screen.getByText("محفوظة على الجهاز وستُرسل: 1")).toBeTruthy();
+  expect(screen.getAllByText("تُرسل عندما يدخل منى بحسابه على هذا الجهاز")).toHaveLength(1);
+});
+
+it("someone who doesn't approve at the counter isn't offered it", async () => {
+  me.can = ["pos", "shifts"];
+  show(<SavedSalesDialog open onClose={vi.fn()} />);
+  expect(screen.getAllByText(/تُرسل عندما يدخل/)).toHaveLength(3);
+  expect(api.get).not.toHaveBeenCalled();
+});
+
+it("sold after his shift was closed elsewhere: they go into a new one of his, and it says so", async () => {
+  queue.others = [{ ...sale("s1", "sayed", "سيد"), needs_shift: true }];
+  show(<SavedSalesDialog open onClose={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /^فتح وردية له/ }));
+  expect(queue.sendInNewShift).toHaveBeenCalledWith("sayed");
+  expect(queue.sendWaiting).not.toHaveBeenCalled();
+  expect(screen.getByText(/بعد الإرسال عُدّ نقديتها وأغلقها من الورديات/)).toBeTruthy();
+});
+
+it("closing his shift: his sales are sent first; one of a colleague at work can't be", async () => {
+  show(<UnsentNotice warehouseId="w" cashierId="sayed" />);
+  fireEvent.click(await screen.findByRole("button", { name: "إرسال الآن" }));
+  await waitFor(() => expect(queue.sendWaiting).toHaveBeenCalledWith("sayed"));
+  cleanup();
+  show(<UnsentNotice warehouseId="w" cashierId="mona" />);
+  expect(screen.getByRole("alert").textContent).toContain("تُرسل عندما يدخل منى");
+  expect(screen.queryByRole("button")).toBeNull();
+});

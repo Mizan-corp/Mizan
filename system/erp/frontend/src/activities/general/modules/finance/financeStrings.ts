@@ -103,6 +103,8 @@ addErpStrings({
   "يُصرف من *": "Paid from *",
   "لا يُصرف مصروف أكبر من رصيد الخزنة ما دام إعداد «حظر المصروفات التي تتجاوز رصيد الخزينة» مفعّلاً (مركز الوحدات).": "An expense larger than the safe's balance isn't paid while the setting that blocks expenses above the safe's balance is on (modules centre).",
   "اعتماد وصرف المبلغ": "Approve and pay",
+  "سجّله بتاريخ النهارده": "Record it as of today",
+  "اعتُمد المصروف بتاريخ النهارده وصُرف المبلغ": "Expense approved as of today and paid",
   "رفض مصروف — {name}": "Reject expense — {name}",
   "لا يخرج أي مبلغ. المصروف المرفوض مغلق: لا يُعتمد بعد ذلك، ويمكن حذفه أو تسجيله من جديد كمسودة.": "No money leaves. A rejected expense is closed: it can't be approved later, but you can delete it or record it again as a draft.",
   "سبب الرفض": "Reason for rejecting",

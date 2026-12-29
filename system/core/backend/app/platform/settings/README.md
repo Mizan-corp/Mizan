@@ -7,8 +7,8 @@ in the frontend's `platform/settings/`.
 
 ## Business profile (PLAN E1-07): `business_profile.py`
 
-What a shop says of itself, written on one screen (Settings › Shop details, `GET`/`PUT
-/settings/business-profile`, `settings`): names, logo, phones, WhatsApp and its greeting, email, address and map,
+What a shop says of itself, written on one page (Settings › Shop details: the fields are declared in `settings.json`, their
+"show on the site" switches by the `website` module, and both are saved with the page, `PUT /settings/values`): names, logo, phones, WhatsApp and its greeting, email, address and map,
 Facebook, Instagram, the Google review link, the commercial register and the tax number.
 
 - What documents print stays in its own setting (`store_name`, `store_phone`, `store_address`, `tax_number`,

@@ -265,7 +265,7 @@ _STYLE = (
     ".mz-try p{margin:0;flex:1 1 280px}.mz-try a,.mz-try summary{min-height:44px;display:inline-flex;align-items:center;color:inherit;font-weight:700;cursor:pointer}"
     ".mz-try a{border:2px solid;border-radius:8px;padding:0 14px;text-decoration:none}.mz-try summary{text-decoration:underline;text-underline-offset:4px;list-style:none}"
     ".mz-try summary::-webkit-details-marker{display:none}.mz-try :focus-visible{outline:3px solid #1A1A1A;outline-offset:2px}"
-    ".mz-try details{flex:0 1 auto}.mz-try details[open]{flex-basis:100%;order:3}.mz-try dl{margin:4px 0 8px;display:grid;gap:8px 32px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}"
+    ".mz-try details{flex:0 1 auto}.mz-try details[open]{flex-basis:100%}.mz-try dl{margin:4px 0 8px;display:grid;gap:8px 32px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}"
     ".mz-try dt{font-weight:700}.mz-try dd{margin:0;overflow-wrap:anywhere}@media print{.mz-try{display:none}}"
 )
 
@@ -293,5 +293,5 @@ def bar(tried: Tried, lang: str, slug: str | None, leave: str) -> str:
     whole = "" if tried.missing else f"<p>{say('whole')}</p>"
     return (f'<style>{_STYLE}</style><aside class="mz-try" dir="{"rtl" if lang == "ar" else "ltr"}" lang="{lang}" aria-label="{say("title")}"><div>'
             f'<p><b>{say("title")}.</b> {say("new" if slug in tried.pages else "old")}</p>'
-            f'<details><summary>{say("more")}</summary><dl>{listed}</dl>{whole}<p>{say("real")}</p></details>'
-            f'<a href="{escape(leave)}">{say("leave")}</a></div></aside>')
+            f'<a href="{escape(leave)}">{say("leave")}</a>'
+            f'<details><summary>{say("more")}</summary><dl>{listed}</dl>{whole}<p>{say("real")}</p></details></div></aside>')

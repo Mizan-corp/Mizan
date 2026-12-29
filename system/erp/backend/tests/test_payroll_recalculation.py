@@ -176,6 +176,39 @@ async def test_a_shift_or_a_rule_changed_after_the_calculation_stops_it_and_is_n
         assert await recalculation.changed(db, await payroll.get_period(db, MONTH), MONTH) == {"changed": [], "changed_rules": []}
 
 
+async def test_a_month_that_took_a_missed_check_out_twice_is_calculated_again_unless_approved():
+    from app.activities.general.modules.hr.services import payroll, recalculation
+
+    ws = await _workspace()
+    a, _ = ws["emps"]
+    db, user = await _session(ws)
+
+    async def as_it_was() -> dict:
+        """The entry as the release before left it, by its day's note; what the page says of it."""
+        await db.execute(text("UPDATE hr_payroll_entries SET net_salary = 80, daily_breakdown = replace(daily_breakdown::text, 'افتراض خروج وخصم', "
+                              "'افتراض خروج مبكر')::jsonb WHERE tenant_id = :t AND employee_id = :a"), {"t": ws["tid"], "a": a})
+        await db.commit()
+        return await recalculation.changed(db, await payroll.get_period(db, MONTH), MONTH)
+
+    async with db:
+        for key, value in (("missing_checkout_penalty_hours", "2"), ("apply_missing_checkout_penalty", "True")):
+            await db.execute(text("INSERT INTO hr_settings (key, value) VALUES (:k, :v)"), {"k": key, "v": value})
+        await _attend(db, a, 3)
+        await db.execute(text("UPDATE hr_attendance SET check_out = NULL WHERE tenant_id = :t AND employee_id = :a"), {"t": ws["tid"], "a": a})
+        await db.commit()
+        await _run(db, user, MONTH, "calculate")
+        once = (await _entry(db, a))["net_salary"]
+        assert await as_it_was() == {"changed": [], "changed_rules": ["missed_punch_counted_once"]}
+        with pytest.raises(ConflictError) as e:
+            await payroll.submit_payroll_period(db, MONTH, str(user.id))
+        assert "بعد الحساب: خصم نسيان البصمة بقى بيتحسب مرة واحدة. احسب تاني." in e.value.detail
+        await db.rollback()
+        await _run(db, user, MONTH, "calculate", "submit", "approve")
+        assert (await _entry(db, a))["net_salary"] == once
+        assert await as_it_was() == {"changed": [], "changed_rules": []}  # an approved month stays as it was approved
+        assert (await _entry(db, a))["net_salary"] == 80
+
+
 async def test_whole_salaries_go_by_no_rule_but_by_the_start_date():
     from app.activities.general.modules.hr.services import payroll, recalculation
 

@@ -90,6 +90,27 @@ async def test_a_sheet_of_a4_is_two_copies_and_a_roll_is_one(shops):  # noqa: F8
         assert (await read("A4")).count("ملغاة") == 2 and "ملغاة" in await read("58mm")
 
 
+async def test_a_shop_that_wrote_no_conditions_prints_none(shops):  # noqa: F811
+    """No words of ours in their place, on the receipt or on the sample beside its settings."""
+    t, h = await shops(["core", "repairs"], desk=DESK, owner=[*DESK, "settings"])
+    async with _client() as c:
+        ticket = await _book(c, h["desk"])
+
+        async def read(terms: str, paper: str, lang: str) -> list[str]:
+            await c.put("/repairs/settings/receipt", headers=h["owner"], json={"terms": terms, "paper": paper})
+            values = {"repairs.terms": terms, "repairs.paper": paper if paper in ("A5", "A4") else "roll", "printing.roll_width": "80mm" if paper != "58mm" else paper}
+            sample = await c.post("/settings/preview", headers=h["owner"], json={"section": "receipts/repairs", "lang": lang, "values": values})
+            return [(await _receipt(c, ticket, h["desk"], lang=lang)).text, sample.json()["html"]]
+
+        for paper in ("A4", "A5", "80mm", "58mm"):
+            for lang in ("ar", "en"):
+                for wrote, nothing in zip(await read("شرط المحل", paper, lang), await read("", paper, lang), strict=True):
+                    assert "شرط المحل" in _words(wrote) and 'class="terms"' not in nothing, (paper, lang)
+                    without = _words(wrote).replace("شرط المحل", "")
+                    # But for the time, which is the sample's own.
+                    assert re.sub(r"\d+:\d\d", "", _words(nothing)).split() == re.sub(r"\d+:\d\d", "", without).split(), (paper, lang)
+
+
 async def test_who_may_print_a_receipt(shops):  # noqa: F811
     a, h = await shops(["core", "repairs"], desk=DESK, viewer=["repairs:view"], seller=["sales"])
     _, other = await shops(["core", "repairs"], desk=DESK)
