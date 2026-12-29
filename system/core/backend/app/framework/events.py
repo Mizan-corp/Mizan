@@ -10,8 +10,9 @@ A module listens by having a `listeners.py` with
     LISTENERS = {"sale.confirmed": on_sale_confirmed, ...}
 where each listener is `async def fn(db, **ctx)`. A listener may raise (an HTTPException or a
 BusinessError) to refuse the change: the caller's transaction is then rolled back as a whole.
-Modules that aren't active in the workspace never run, and neither does a listener that is part of a
-feature that is off (`of_feature`, framework/features.py).
+Modules that aren't active in the workspace don't run, unless the listener is marked `@always`: it keeps right what its
+module already recorded (the cost of what was sold), which stays while the module is off. Neither does a listener that is
+part of a feature that is off (`of_feature`, framework/features.py).
 
 A change that is wrong without a listener's part (a completed order without its invoice) marks it `@needed`: while its
 module or its feature is off, the event refuses the change and says what to turn on. The sender doesn't know which that is.
@@ -50,6 +51,12 @@ def needed(why: str, why_en: str) -> Callable:
     return mark
 
 
+def always(fn: Callable) -> Callable:
+    """Marks a listener that runs while its module is off too: it corrects what the module already recorded, adds nothing."""
+    fn.always = True
+    return fn
+
+
 @lru_cache(maxsize=1)
 def _listeners() -> dict[str, list[tuple[str, Callable]]]:
     """Event → [(module id, listener)], from every module's listeners.py."""
@@ -76,8 +83,8 @@ def parts() -> list[tuple[str, str, str]]:
 
 
 async def notify(event: str, db: AsyncSession, **ctx: Any) -> None:
-    """Run the listeners of `event` of the workspace's active modules, in the caller's transaction. Refused before
-    any runs if one that is `needed` is in a module that is off."""
+    """Run the listeners of `event` of the workspace's active modules, and the `always` ones, in the caller's
+    transaction. Refused before any runs if one that is `needed` is in a module that is off."""
     subscribed = _listeners().get(event)
     if not subscribed:
         return
@@ -90,7 +97,7 @@ async def notify(event: str, db: AsyncSession, **ctx: Any) -> None:
     active = set(await get_active_modules(db))
     running = []  # decided before any of them runs
     for module_id, fn in subscribed:
-        if module_id not in active:
+        if module_id not in active and not hasattr(fn, "always"):
             if hasattr(fn, "needed"):
                 raise ModuleOff(module_id, *fn.needed)
             continue

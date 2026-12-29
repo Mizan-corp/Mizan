@@ -3,7 +3,7 @@ import os
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import HTTPException
 from sqlalchemy import String, cast, func, or_, select, text
@@ -314,6 +314,24 @@ def product_filters(search: str | None = None, subcategory_id: uuid.UUID | None 
     return where
 
 
+StockState = Literal["in_stock", "low_stock", "out_of_stock", "out_here", "uncounted"]
+
+
+async def in_stock_state(db: AsyncSession, warehouse_id: uuid.UUID, state: StockState) -> list:
+    """The WHERE clauses that keep the products in one state in a branch, as its stock screen marks them
+    (`stockStatus`, the inventory module's lib.ts): the page's and its Excel download's."""
+    from app.activities.general.modules.inventory.models.warehouse_product_status import WarehouseProductStatus
+
+    counted = Product.id.in_(select(WarehouseProductStatus.product_id).where(
+        WarehouseProductStatus.warehouse_id == warehouse_id, WarehouseProductStatus.status == "tracked"))
+    if state == "uncounted":
+        return [Product.kind != stock.SERVICE, Product.never_count.is_(False), ~counted]
+    named = {r.id: "out_here" if r.state == "out_here" else "out_of_stock" if r.qty <= 0 else "low_stock"
+             for r in await stock.branch_low_stock(db, warehouse_id)}
+    of_state = Product.id.not_in(named) if state == "in_stock" else Product.id.in_([i for i, s in named.items() if s == state])
+    return [Product.kind != stock.SERVICE, counted, of_state]
+
+
 async def list_products(
     db: AsyncSession,
     search: str | None = None,
@@ -325,15 +343,20 @@ async def list_products(
     current_user: User | None = None,
     status: str = "active",
     ids: list[uuid.UUID] | None = None,
+    for_sale: bool = False,
+    stock_state: StockState | None = None,
 ) -> Page:
     """One page of the products with their stock (the branch's, or the company's) and the total:
     the active ones, or (`status` inactive / all) the stopped ones too. Costs are null unless the
-    user may see them."""
+    user may see them. `for_sale`: the branch's stock is what can be sold of it, the rest beside it.
+    `stock_state` keeps to one state in the branch, before the page is cut."""
     from app.activities.general.modules.inventory.models.stock_balance import StockBalance
     from app.activities.general.modules.inventory.models.warehouse_product_status import WarehouseProductStatus
     if current_user and warehouse_id:
         await readable(db, current_user, warehouse_id)
     where = product_filters(search, subcategory_id, category_id, status, ids)
+    if stock_state and warehouse_id:
+        where += await in_stock_state(db, warehouse_id, stock_state)
     base_q = select(Product).where(*where)
     count_q = select(func.count(Product.id)).where(*where)
 
@@ -369,6 +392,13 @@ async def list_products(
             po.current_qty = balances.get(str(po.id))
             if warehouse_id:
                 po.stock_status = "tracked" if str(po.id) in balances else "untracked"
+        if warehouse_id and for_sale:
+            unsold = await stock.not_for_sale(db, product_ids, warehouse_id) or {}
+            for po in items_out:
+                cut = unsold.get((po.id, warehouse_id))
+                if cut and po.current_qty is not None:
+                    po.expired_qty, po.held_qty = cut["expired"], cut["held"]
+                    po.current_qty -= sum(cut.values())
 
     return Page(items=items_out, total=total, page=page, size=page_size, pages=pages)
 

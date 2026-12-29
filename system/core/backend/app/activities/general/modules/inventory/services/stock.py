@@ -6,7 +6,7 @@ from decimal import Decimal
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import BusinessError
+from app.core.exceptions import BusinessError, ConflictError
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.inventory.models.stock import MovementType, StockMovement
 from app.activities.general.modules.inventory.models.stock_balance import StockBalance
@@ -113,6 +113,26 @@ async def is_service(db: AsyncSession, product_id: uuid.UUID) -> bool:
 async def is_counted(db: AsyncSession, product_id: uuid.UUID, warehouse_id: uuid.UUID) -> bool:
     here = await branch_state(db, product_id, warehouse_id)
     return here is not None and here.counted
+
+
+async def not_for_sale(db: AsyncSession, product_ids: list[uuid.UUID] | None = None, warehouse_id: uuid.UUID | None = None,
+                       activity_id: str | None = None) -> dict[tuple[uuid.UUID, uuid.UUID], dict[str, Decimal]] | None:
+    """What the balances count and can't be sold: {(product, branch): {"expired": 3, "held": 0}}. An activity that
+    keeps batches answers (the hook `inventory.not_for_sale`), and there nobody sells past what they hold. None
+    elsewhere."""
+    from app.framework.hooks import emit
+
+    answers = await emit("inventory.not_for_sale", db, activity_id=activity_id, product_ids=product_ids, warehouse_id=warehouse_id)
+    return answers[0] if answers else None
+
+
+async def for_sale_words(db: AsyncSession, product_id: uuid.UUID, warehouse_id: uuid.UUID, balance: Decimal) -> str:
+    """What can be sold of a balance: «المتاح 8 علب، و3 علب صلاحيتها منتهية»."""
+    from app.framework.units import stock_words
+
+    cut = (await not_for_sale(db, [product_id], warehouse_id) or {}).get((product_id, warehouse_id), {})
+    unit = await db.scalar(text("SELECT unit FROM products WHERE id = :p"), {"p": product_id})
+    return stock_words(balance - sum(cut.values()), unit or "", cut)
 
 
 async def mark_known(db: AsyncSession, product_id: uuid.UUID, warehouse_ids: list[uuid.UUID]) -> None:
@@ -361,6 +381,23 @@ async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement
 
         await notify("stock.adjusted", db, movements=[mv], user_id=created_by)
     return mv, (results[0] or []) if results else []
+
+
+async def put_on_sale(db: AsyncSession, goods: dict[uuid.UUID, tuple[uuid.UUID, Decimal]], sale_id: uuid.UUID) -> dict[uuid.UUID, Decimal]:
+    """Goods that left before their invoice (a part put on a repair) are on it now: `goods` is movement →
+    (product, quantity). They don't leave again. Returns what each cost; a movement is on one sale at most."""
+    rows = {r.id: r for r in (await db.execute(text(
+        "SELECT id, product_id, qty, COALESCE(unit_cost, 0) AS unit_cost, sale_id, movement_type::text AS kind FROM stock_movements "
+        "WHERE tenant_id = :t AND id = ANY(:ids) ORDER BY id FOR UPDATE"), {"t": bound_tenant_id(), "ids": list(goods)})).all()}
+    for movement_id, (product_id, qty) in goods.items():
+        r = rows.get(movement_id)
+        if r is None or r.kind != "sale" or r.product_id != product_id or Decimal(str(r.qty)) != Decimal(str(qty)):
+            raise ValueError(f"stock movement {movement_id} is not {qty} of product {product_id} going out")
+        if r.sale_id is not None:
+            raise ConflictError("فيه صنف هنا متسجّل على فاتورة قبل كده")
+    await db.execute(text("UPDATE stock_movements SET sale_id = :s WHERE tenant_id = :t AND id = ANY(:ids)"),
+                     {"s": sale_id, "t": bound_tenant_id(), "ids": list(goods)})
+    return {r.id: Decimal(str(r.unit_cost)) for r in rows.values()}
 
 
 async def _take_in(db: AsyncSession, product_id, warehouse_id, movement_type: MovementType, qty, refs: dict) -> None:

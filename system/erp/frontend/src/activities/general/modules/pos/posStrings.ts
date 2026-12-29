@@ -20,6 +20,7 @@ addErpStrings({
   "سعر {name}": "Price of {name}",
   "المبلغ": "Amount",
   "المديونية: {amount}": "Owes {amount}",
+  "«{name}» غير متوفر في مخزون هذا الفرع": "“{name}” is out of stock in this branch",
   "صنف واحد": "1 product",
   "صنفين": "2 products",
   "{n} أصناف": "{n} products",
@@ -101,7 +102,7 @@ addErpStrings({
     "This sale won’t show in sales, the drawer or stock. Delete it only if you undid the sale or recorded it again.",
   "لا يوجد اتصال، ولم تُحفظ أصناف هذا الفرع على الجهاز بعد. تُحفظ أول مرة تفتح فيها نقطة البيع وأنت متصل.":
     "No connection, and this branch’s products aren’t on this device yet. They are saved the first time you open the point of sale online.",
-  "المخزون غير كافي لـ {name} (المتاح {available} حسب آخر مزامنة)": "Not enough stock of {name} ({available} left as of the last sync)",
+  "المخزون غير كافي لـ {name} (حسب آخر مزامنة: {available})": "Not enough stock of {name} (as of the last sync, {available})",
   "تجاوز حد الائتمان للعميل حسب آخر مزامنة (الحد: {limit})": "Over the customer’s credit limit as of the last sync (limit: {limit})",
   "بيع دون اتصال {at}": "Sold offline {at}",
   "تعذر حفظ الفاتورة على هذا الجهاز. لا تسلّم البضاعة قبل عودة الاتصال، أو سجّل البيع على ورق.":
@@ -165,6 +166,7 @@ addErpStrings({
   "الخصم على الفاتورة أكبر من أقصى خصم لدورك ({max}%)": "The discount on this sale is over your role’s maximum ({max}%)",
   // Quantities
   "كمية {name}": "Quantity of {name}",
+  "«{name}» لسه ما اتضافش. كتبت {typed}.": "“{name}” isn’t in the cart yet. You typed {typed}.",
   "«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)": "“{name}” is sold in whole numbers (its unit is “{unit}”)",
   "اكتب كمية أكبر من صفر، بثلاث خانات عشرية على الأكثر": "Type a quantity above zero, with up to three decimals",
   // Closing a shift with sales still on the device

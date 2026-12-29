@@ -110,7 +110,8 @@ async def _read(db: AsyncSession, sale_id: uuid.UUID) -> tuple[dict, list[dict],
     """The sale, its lines, its payments [(method, amount, wallet)], and what its returns gave back of them."""
     ids = {"tid": bound_tenant_id(), "id": sale_id}
     sale = (await db.execute(text("""
-        SELECT sa.*, COALESCE(c.name, so.customer_name) AS customer_name, COALESCE(c.phone, so.customer_phone) AS customer_phone,
+        SELECT sa.*, COALESCE(c.name, so.customer_name, sa.buyer_name) AS customer_name,
+               COALESCE(c.phone, so.customer_phone, sa.buyer_phone) AS customer_phone,
                COALESCE(c.address, so.delivery_address) AS customer_address, w.name AS branch,
                w.address AS branch_address, w.phone AS branch_phone,
                COALESCE(cashier.full_name, u.full_name) AS seller, o.invoice_number AS original
@@ -194,7 +195,7 @@ async def read(db: AsyncSession, sale_id: uuid.UUID, lang: str = "ar") -> Paper:
     rates = {_rate(i, w) for i in items if i["tax_code"]}
     each = len(rates) > 1 or not dec(sale["tax_amount"])  # one rate stands beside the VAT itself; others, on their lines
     lines = [Line(name=(lang == "en" and i["name_en"]) or i["name"], qty=i["qty"], price=i["unit_price"], unit=i["unit"], less=i["discount"],
-                  note=Html(" · ".join(x for x in (_extra(i["extra"], line_fields, lang), h(_rate(i, w)) if each and i["tax_code"] else "") if x)))
+                  note=Html(" · ".join(x for x in (h(i["note"]), _extra(i["extra"], line_fields, lang), h(_rate(i, w)) if each and i["tax_code"] else "") if x)))
              for i in items]
     total = dec(sale["net_total"])
     before, off = sum((dec(i.qty) * dec(i.price) for i in lines), NONE), sum((dec(i.less) for i in lines), NONE)

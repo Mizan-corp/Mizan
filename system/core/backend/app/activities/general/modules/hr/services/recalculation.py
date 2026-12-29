@@ -42,7 +42,7 @@ def _shift(emp: dict, days: list[dict] | None, shifts_map: dict, cfg: dict) -> s
     """The hours an employee's days are counted by, as written: their shift, else the default one, and the shift of
     any day given another."""
     default = (cfg["default_shift_start_hour"], cfg["default_shift_end_hour"])
-    own = employee_shift(emp, shifts_map) or ("-".join(f"{h:02d}:00" for h in default) if None not in default else None)
+    own = employee_shift(emp, shifts_map) or ("-".join(default) if None not in default else None)
     others = {employee_shift({"shift_id": o, "shift_schedule": o}, shifts_map) for d in days or [] if (o := d["shift_override"])}
     return "، ".join([*([own] if own else []), *sorted(others - {own})]) or None
 

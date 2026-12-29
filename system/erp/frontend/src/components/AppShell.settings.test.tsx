@@ -14,7 +14,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   api: {
     get: vi.fn(async (path: string) => {
-      if (path === "/settings/screens") return { home: "/", custom: false, shell: null, dashboard: [], screens: [], menu: [{ id: "m", label: "الشغل", items: [{ id: "a", path: "/sales", label: "الفواتير", icon: null }] }] };
+      if (path === "/settings/screens") return { home: "/", custom: false, shell: null, dashboard: [], screens: [], menu: [{ id: "m", label: "الشغل", items: [{ id: "a", path: "/sales", label: "الفواتير", icon: null }, { id: "b", path: "/inventory", label: "المخزون", icon: null }, { id: "c", path: "/inventory/transfers", label: "التحويلات", icon: null }] }] };
       if (path === "/settings/pages") return { groups: [{ id: "g", order: 1, title: "محلي", title_en: "My shop" }], pages: [{ id: "one", group: "g", order: 1, icon: "Store", title: "أول صفحة", title_en: "Page one", intro: "", intro_en: "" }], sections: [], values: {}, now: {}, checks: [] };
       if (path === "/modules") return { active_modules: [], catalog: [], presets: [], families: [] };
       return [];
@@ -62,4 +62,16 @@ describe.each(["sidebar", "rail", "topnav"] as const)("Settings in the %s layout
     expect(await within(palette).findByRole("button", { name: /أول صفحة/ })).toBeTruthy();
     fireEvent.keyDown(window, { key: "Escape" });
   });
+});
+
+it("marks one item of the menu: the nearest to the page that is open", async () => {
+  localStorage.setItem("mizan.layout", "sidebar");
+  useUiStore.setState({ layoutMode: "sidebar" });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={["/inventory/transfers/new"]}><Routes><Route element={<Shell />}><Route path="*" element={<p>page</p>} /></Route></Routes></MemoryRouter>
+    </QueryClientProvider>,
+  );
+  expect((await screen.findAllByRole("link", { name: "التحويلات" }))[0].getAttribute("aria-current")).toBe("page");
+  expect(screen.getAllByRole("link", { name: "المخزون" })[0].getAttribute("aria-current")).toBeNull();
 });

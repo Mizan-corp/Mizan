@@ -49,7 +49,7 @@ Turns on: `healthcare_clinic`, `helpdesk`, `finance`, `hr`, `website`, `site`. A
 
 ## Repair & electronics shop (`electronics`, commerce)
 
-بيع لابتوبات وموبايلات وإكسسوارات، وصيانة أجهزة بكود متابعة للعميل وضمان
+بيع لابتوبات وموبايلات وإكسسوارات، وصيانة أجهزة بكود متابعة للعميل
 
 Turns on: `pos`, `inventory`, `sales`, `purchases`, `finance`, `hr`, `repairs`, `helpdesk`, `website`, `site`. Adapts: `helpdesk`, `inventory`, `repairs`.
 
@@ -96,7 +96,7 @@ Turns on: `healthcare_clinic`, `pharmacy`, `finance`, `inventory`, `hr`.
 
 ## Pharmacy (`pharmacy`, health)
 
-دواء، تشغيلات، تواريخ صلاحية، رقابة صرف وتأمين صحي
+دواء، تشغيلات، تواريخ صلاحية، ورقابة صرف
 
 Turns on: `pharmacy`, `batches`, `inventory`, `pos`, `finance`. Adapts: `inventory`, `pos`.
 
@@ -106,7 +106,7 @@ Turns on: `pharmacy`, `batches`, `inventory`, `pos`, `finance`. Adapts: `invento
 | `drug_interactions` | Drug interaction checking | *planned* |  |
 | `drug_master` | Drug master | *planned* |  |
 | `insurance_claims` | Insurance claims | *planned* |  |
-| `pharmacy` | Pharmacy & Medication Dispensing | **active** | دليل الأدوية بالاسم العلمي والتجاري، وصرف الروشتات، والتأمين، وسجل الأدوية المراقبة. |
+| `pharmacy` | Pharmacy & Medication Dispensing | **active** | أدويتك بالاسم التجاري والعلمي وبدايل كل دواء، وكل روشتة متسجّلة مع بيعتها، وسجل الأدوية المراقبة باسم المريض والدكتور. |
 | `prescriptions` | Prescriptions | *planned* |  |
 | `recalls` | Recalled and quarantined medication | *planned* |  |
 

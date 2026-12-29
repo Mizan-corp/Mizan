@@ -134,13 +134,13 @@ async def test_a_dental_clinic_books_30_minutes_in_its_one_department(fresh_engi
         assert (await c.post("/clinic/appointments", json={**book, "time_slot": "10:30"}, headers=h["reception"])).status_code == 200
 
 
-def test_only_dental_starts_a_module_setting_of_its_own():
+def test_only_dental_and_electronics_start_a_module_setting_of_their_own():
     from app.catalog import activities
     from app.framework.composition import base_modules
     from app.framework.loader import registry
 
     started = {(a, m): v for a in activities() for m in base_modules(a) if (v := registry.starting_settings(m, a))}
-    assert started == {("dental", "helpdesk"): {"service_catalog": True}}
+    assert started == {(a, "helpdesk"): {"service_catalog": True} for a in ("dental", "electronics")}
 
 
 async def _new_workspace(sector: str, demo_data: bool = True):
@@ -256,21 +256,25 @@ async def test_a_new_clinics_site_publishes_with_its_treatments_and_nothing_to_s
 
 
 @needs_db
-async def test_other_activities_and_existing_clinics_keep_the_catalogue_off(fresh_engine):
+async def test_a_clinic_or_an_electronics_shop_from_before_keeps_the_catalogue_off(fresh_engine):
     from app.db.base import AsyncSessionLocal
     from tests.test_clinic_patient_access import _client
 
     electronics, h = await _new_workspace("electronics")
     clinic, hc = await _new_workspace("dental")
+
+    async def switches(c):
+        return [(await c.get("/modules/helpdesk/settings", headers=x)).json()["values"]["service_catalog"] for x in (h, hc)]
     try:
-        # A clinic from before this change has no saved switch.
-        async with AsyncSessionLocal() as db:
-            await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
-            await db.execute(text("DELETE FROM store_settings WHERE tenant_id = :t AND key = 'mod_settings_helpdesk'"), {"t": clinic.id})
-            await db.commit()
         async with _client() as c:
-            for headers in (h, hc):
-                assert (await c.get("/modules/helpdesk/settings", headers=headers)).json()["values"]["service_catalog"] is False
+            assert await switches(c) == [True, True]
+            # One signed up before its activity started with the list on has no saved switch.
+            async with AsyncSessionLocal() as db:
+                await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+                await db.execute(text("DELETE FROM store_settings WHERE tenant_id IN (:a, :b) AND key = 'mod_settings_helpdesk'"),
+                                 {"a": electronics.id, "b": clinic.id})
+                await db.commit()
+            assert await switches(c) == [False, False]
     finally:
         await _drop([electronics, clinic])
 

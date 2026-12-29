@@ -26,6 +26,14 @@ describe("the goods-receipt form", () => {
     expect(receiveIssues(rows.map((r) => ({ ...r, qty: "0" })))).toEqual(["أدخل كمية صنف واحد على الأقل"]);
   });
 
+  it("asks about «1,500» of a weight: a kilo and a half, or 1500", () => {
+    const [flour] = receiveRows([line("a", "2000", "0")]).map((r) => ({ ...r, unit: "كجم", qty: "1,500" }));
+    expect(receiveIssues([flour])).toEqual(["اختار كمية «صنف a»"]);
+    expect(receiveIssues([{ ...flour, unit: "قطعة" }])).toEqual([]);
+    expect(receivePayload([{ ...flour, unit: "قطعة" }])[0].qty_received).toBe("1500");
+    expect(receiveIssues([{ ...flour, qty: "1.5" }])).toEqual([]);
+  });
+
   it("sends every line by its id: 0 for what doesn't arrive, cost, batch and expiry for what does", () => {
     const [a, b] = receiveRows([line("a", "10", "4"), line("b", "5", "0")]);
     expect(receivePayload([{ ...a, qty: "٣", unit_cost: "11", batch_number: " L1 ", expiry_date: "2027-01-31" }, { ...b, qty: "" }])).toEqual([

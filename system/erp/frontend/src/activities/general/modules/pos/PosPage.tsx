@@ -45,6 +45,7 @@ import { useBarcodeReader } from "@app/lib/barcodeReader";
 import { checkConnection, isReachable, noteConnection, REMEMBERED, remembered, useConnection } from "@app/lib/connection";
 import { inCredit } from "@app/lib/customerBalance";
 import { useErpText } from "@app/lib/erpStrings";
+import { stockWords } from "@app/lib/unitWords";
 import { type NewSale, newLocalId, NotKept } from "@app/lib/offline";
 import {
   checkDeviceKeeps, checkout as recordAtTill, LOCAL_SHIFT, savePendingShift, sendWaiting, shiftHere, told, useSaleQueue,
@@ -90,8 +91,10 @@ interface Product {
   retail_price: string; wholesale_price: string; image_url: string | null;
   /** VAT code (ADR-014 D6); the rates come from /settings/vat. */
   tax_code?: TaxCode;
-  /** The branch's stock (from /products with warehouse_id); undefined when not known. */
+  /** What the branch can sell (from /products with warehouse_id); undefined when not known. */
   current_qty?: string | number | null;
+  /** What the branch has beside that and can't sell. */
+  expired_qty?: string | number | null; held_qty?: string | number | null;
   /** Values of the activity's product fields (a drug's scientific name, prescription flags…). */
   extra?: Record<string, unknown>;
 }
@@ -177,7 +180,7 @@ export default function PosPage() {
   const barcodeRef = useRef<HTMLInputElement>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const { toast } = useToast();
-  const { t, tf } = useErpText();
+  const { t, tf, en } = useErpText();
   const can = useAuth((s) => s.can);
   const userId = useAuth((s) => s.user?.id);
   const reachable = useConnection((s) => s.reachable);
@@ -248,6 +251,7 @@ export default function PosPage() {
       () => api.get<{ items: Product[] }>("/products", {
         search: asked || undefined,
         warehouse_id: warehouseId || undefined,
+        for_sale: "true",
         page: 1,
         page_size: 40,
         is_active: "true",
@@ -271,7 +275,8 @@ export default function PosPage() {
   function checkStock(p: Product, qty: Decimal, available?: string | number | null) {
     const stock = available ?? p.current_qty;
     if (stock == null || qty.lte(stock)) return true;
-    toast("warning", D(stock).gt(0) ? `المتاح من «${p.name}» ${fq(stock)} ${p.unit} فقط في هذا الفرع` : `«${p.name}» غير متوفر في مخزون هذا الفرع`);
+    toast("warning", D(stock).gt(0) || D(p.expired_qty).gt(0) || D(p.held_qty).gt(0)
+      ? stockWords(D(stock), p.unit, p, en, p.name) : tf("«{name}» غير متوفر في مخزون هذا الفرع", { name: p.name }));
     return false;
   }
 
@@ -345,6 +350,10 @@ export default function PosPage() {
       const read = times === null ? { qty: D(r.qty).gt(0) ? D(r.qty).toString() : "1" } : readQty(times, inFractions(r.product));
       if ("qty" in read) {
         return addToCart(r.product, read.qty, r.available);
+      }
+      if (read.issue === "two") {
+        miss({ code: whole, why: "two", of: { typed: times!.trim(), name: r.product.name, unit: r.product.unit } });
+        return false;
       }
       sound.error();
       toast("warning", read.issue === "whole"
@@ -629,7 +638,7 @@ export default function PosPage() {
   /** What the server would refuse, by the last sync: said now, as the sale can't be asked about. */
   function refuseHere(catalogue: Awaited<ReturnType<typeof keptCatalogue>>, payload: ReturnType<typeof body>) {
     const short = refusal(catalogue, cart, saved.mine, payload);
-    if (short) throw new ApiError(400, tf("المخزون غير كافي لـ {name} (المتاح {available} حسب آخر مزامنة)", short));
+    if (short) throw new ApiError(400, tf("المخزون غير كافي لـ {name} (حسب آخر مزامنة: {available})", short));
     const owed = saved.waiting.filter((x) => x.payload.is_credit && x.payload.customer_id === customerId)
       .reduce((sum, x) => sum.plus(D(x.summary?.total)).minus(D(x.summary?.cash)), D(customer?.balance));
     if (isCredit && customer?.credit_limit && owed.plus(onCredit.owed).gt(customer.credit_limit)) {
@@ -1040,7 +1049,7 @@ export default function PosPage() {
                 ))}
               </div>
             </div>
-            <MissedCodes codes={missed} onSeen={(code) => { setMissed((m) => m.filter((x) => x.code !== code)); barcodeRef.current?.focus(); }} />
+            <MissedCodes codes={missed} onPick={(code, qty) => scanBarcode(`${qty}*${code}`)} onSeen={(code) => { setMissed((m) => m.filter((x) => x.code !== code)); barcodeRef.current?.focus(); }} />
           </div>
 
           {/* Products grid */}
@@ -1246,7 +1255,7 @@ export default function PosPage() {
 
                         {/* Quantity Stepper & Line Total. The stepper makes room for the line's discount box. */}
                         <div className="flex shrink-0 items-center gap-2">
-                          <div className="flex items-center rounded-lg border border-line bg-secondary/40 p-0.5 group-has-[[data-discount-kind]]/line:hidden">
+                          <div className="flex flex-wrap items-center rounded-lg border border-line bg-secondary/40 p-0.5 group-has-[[data-discount-kind]]/line:hidden">
                             <button
                               type="button"
                               onClick={() => setQty(i.product, stepQty(i.qty, -1))}

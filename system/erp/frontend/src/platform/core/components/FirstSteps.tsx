@@ -12,7 +12,7 @@ import { useAuth } from "@/stores/auth";
 import { ThermalReceiptSettingsModal } from "@app/activities/general/modules/pos/components/ThermalReceiptSettingsModal";
 import { useTenantNav } from "@app/lib/tenant";
 
-type StepId = "product" | "printer" | "sale" | "website";
+type StepId = "product" | "printer" | "sale" | "repair" | "website";
 export interface FirstStepsStatus {
   show: boolean;
   steps: { id: StepId; done: boolean }[];
@@ -47,6 +47,8 @@ export function FirstSteps() {
           hint: L("الوردية مفتوحة، والكاشير جاهز.", "A shift is open and the till is ready.") }
       : { title: L("اعمل أول بيعة", "Make your first sale"), action: L("افتح وردية", "Open a shift"), to: "/shifts",
           hint: L("افتح وردية الأول، وبعدها بيع من الكاشير.", "Open a shift first, then sell from the till.") },
+    repair: { title: L("استلم أول جهاز", "Take in your first device"), action: L("استلم جهاز", "Take in a device"), to: "/repairs?new=1",
+      hint: L("اكتب العطل ورقم العميل، واطبع إيصال الاستلام.", "Write the fault and the customer's number, and print the receipt.") },
     website: { title: L("شغّل موقعك", "Switch your website on"), action: L("افتح «الموقع»", "Open Website"), to: "/website",
       hint: L("موقع لمحلك بأصنافك وأسعارك.", "A website with your products and prices.") },
   };
