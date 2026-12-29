@@ -101,6 +101,7 @@ addErpStrings({
   "اللي كتبته لسه هنا ومتحفظش، ولو فتحت النسخة الجديدة هيروح.": "What you wrote is still here but isn't saved, and opening the new version discards it.",
   "افتح النسخة الجديدة": "Open the new version",
   "احفظ بتاعتي": "Save mine",
+  "معرفناش نفتح النسخة الجديدة": "We couldn't open the new version",
   "معرفناش نفتح الدليل": "We couldn't open this guide",
   "الدليل ده مش موجود": "This guide isn't here",
   "ارجع للأدلة": "Back to guides",

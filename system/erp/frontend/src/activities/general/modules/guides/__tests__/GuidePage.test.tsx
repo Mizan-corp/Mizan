@@ -189,6 +189,34 @@ describe("what was typed isn't lost", () => {
     await waitFor(() => expect(sent()).toMatchObject({ version: 7 }));
   });
 
+  it("stays when the new version can't be opened", async () => {
+    calls.put.mockRejectedValueOnce(changed());
+    mount("g1");
+    await type("كلامي أنا");
+    press("احفظ");
+    const said = await screen.findByRole("alertdialog");
+    calls.get.mockRejectedValue(new ApiError(0, "Failed to fetch"));
+    fireEvent.click(within(said).getByRole("button", { name: "افتح النسخة الجديدة" }));
+    await screen.findByText("معرفناش نفتح النسخة الجديدة");
+    expect((await title()).value).toBe("كلامي أنا");
+  });
+
+  it("isn't called a change when the text is only visited", async () => {
+    guide = { ...GUIDE, body: '<p>من <a href="https://a.example/?x=1&amp;y=2" rel="noopener noreferrer">التراب</a>&nbsp;كله.</p>' };
+    mount("g1");
+    await title();
+    const body = document.getElementById("g-body")!;
+    fireEvent.focus(body);
+    fireEvent.blur(body);
+    expect(screen.queryByText("فيه تعديل متحفظش")).toBeNull();
+    body.innerHTML = "<p>كلام تاني</p>";
+    fireEvent.input(body);
+    expect(screen.getByText("فيه تعديل متحفظش")).toBeTruthy();
+    body.innerHTML = "";
+    fireEvent.input(body);
+    expect(screen.getByText("ناقص: الكلام.")).toBeTruthy();
+  });
+
   it("doesn't offer to cover theirs when nothing was typed", async () => {
     calls.put.mockRejectedValueOnce(changed());
     mount("g1");

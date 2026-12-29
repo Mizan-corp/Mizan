@@ -25,6 +25,7 @@ export default function BodyEditor({ id, side, value, onChange, labelledBy, desc
   const { t } = useErpText();
   const box = useRef<HTMLDivElement>(null);
   const last = useRef<string | null>(null);
+  const drawn = useRef<string | null>(null); // the value as the browser writes it, so a visit with no change isn't one
   const picked = useRef<Range | null>(null);
   const [link, setLink] = useState<{ text: string; bad: boolean } | null>(null);
 
@@ -34,12 +35,14 @@ export default function BodyEditor({ id, side, value, onChange, labelledBy, desc
     if (box.current && value !== last.current) {
       box.current.innerHTML = value;
       last.current = value;
+      drawn.current = box.current.innerHTML;
     }
   }, [value]);
 
   const report = () => {
     const el = box.current;
-    if (!el) return;
+    if (!el || el.innerHTML === drawn.current) return;
+    drawn.current = null;
     const next = bare(el.innerHTML) ? el.innerHTML : "";
     if (!next && el.innerHTML) el.innerHTML = "";
     if (next === last.current) return;

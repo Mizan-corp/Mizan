@@ -38,7 +38,8 @@ export default function GuidePage() {
   const { guideId = "" } = useParams();
   const id = guideId === "new" ? null : guideId;
   const guide = useGuide(id), site = useSite();
-  const failed = guide.error ?? site.error;
+  // Only when there is nothing to show yet: a later refresh that fails never takes the form, and what is typed in it, away.
+  const failed = (id && !guide.data && guide.error) || (!site.data && site.error);
   // Opened again after someone else's save: the form starts from what is there now.
   const [round, setRound] = useState(0);
 
@@ -57,10 +58,14 @@ export default function GuidePage() {
     );
   }
   if (!site.data || (id && !guide.data)) return <Loading />;
-  return <Editor key={round} guide={guide.data ?? null} site={site.data} reopen={async () => { await guide.refetch(); setRound((n) => n + 1); }} />;
+  return <Editor key={round} guide={guide.data ?? null} site={site.data} reopen={async () => {
+    const { isSuccess } = await guide.refetch();
+    if (isSuccess) setRound((n) => n + 1);
+    return isSuccess;
+  }} />;
 }
 
-function Editor({ guide, site, reopen }: { guide: Guide | null; site: Site; reopen: () => Promise<void> }) {
+function Editor({ guide, site, reopen }: { guide: Guide | null; site: Site; reopen: () => Promise<boolean> }) {
   const { t, tf, en } = useErpText();
   const { tenantTo } = useTenantNav();
   const navigate = useNavigate(), location = useLocation();
@@ -139,6 +144,12 @@ function Editor({ guide, site, reopen }: { guide: Guide | null; site: Site; reop
     } finally {
       setOpen(null);
     }
+  };
+
+  const openTheirs = async () => {
+    if (await reopen()) return;
+    setTheirs(null);
+    setRefused({ what: "معرفناش نفتح النسخة الجديدة", why: "اللي كتبته لسه هنا. اتأكد من النت وجرّب تاني." });
   };
 
   const write = (text: string) => change(side === "en" ? { title_en: text } : { title: text });
@@ -253,7 +264,7 @@ function Editor({ guide, site, reopen }: { guide: Guide | null; site: Site; reop
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <Button variant={theirs?.typed ? "outline" : "default"} onClick={() => void reopen()}>{t("افتح النسخة الجديدة")}</Button>
+            <Button variant={theirs?.typed ? "outline" : "default"} onClick={() => void openTheirs()}>{t("افتح النسخة الجديدة")}</Button>
             {theirs?.typed && <Button disabled={busy} onClick={() => void send(theirs.published, theirs.version)}>{t("احفظ بتاعتي")}</Button>}
           </AlertDialogFooter>
         </AlertDialogContent>
