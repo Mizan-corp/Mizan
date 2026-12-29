@@ -68,7 +68,7 @@ export default function GuidePage() {
 }
 
 function Editor({ guide, site, reopen }: { guide: Guide | null; site: Site; reopen: () => Promise<boolean> }) {
-  const { t, tf, en } = useErpText();
+  const { t, tf, en, named } = useErpText();
   const { tenantTo } = useTenantNav();
   const navigate = useNavigate(), location = useLocation();
   const save = useSaveGuide(), remove = useDeleteGuide();
@@ -156,6 +156,7 @@ function Editor({ guide, site, reopen }: { guide: Guide | null; site: Site; reop
 
   const write = (text: string) => change(side === "en" ? { title_en: text } : { title: text });
   const otherText = other && (titleOf(form, other).trim() ? 1 : 0) + (bare(bodyOf(form, other)) ? 1 : 0);
+  const called = named(before.title, before.title_en) || before.title_en || t("من غير عنوان");
   const head = saved ? t("تعديل الدليل") : t("دليل جديد");
   const bar = done || refused || !published || dirty;
   const beside = useBeside();
@@ -263,7 +264,7 @@ function Editor({ guide, site, reopen }: { guide: Guide | null; site: Site; reop
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("تمسح الدليل ده؟")}</AlertDialogTitle>
-            <AlertDialogDescription><bdi dir={dirOf(titleOf(before, main) || t("من غير عنوان"))}>{titleOf(before, main) || t("من غير عنوان")}</bdi></AlertDialogDescription>
+            <AlertDialogDescription><bdi dir={dirOf(called)}>{called}</bdi></AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <Button variant="outline" onClick={() => setOpen(null)}>{t("سيبه")}</Button>
