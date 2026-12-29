@@ -27,6 +27,12 @@ it("imports the file and says what was left out", async () => {
   expect(await dialog.findByText("أيام اتضافت: 20، واتحدّثت: 1، واتسابت: 2.")).toBeTruthy();
   expect(dialog.getByText("السطر 4: الوقت «1700» مش مقروء.")).toBeTruthy();
   expect(postForm.mock.calls[0][0]).toBe("/hr/attendance/import-csv?lang=ar");
+  postForm.mockResolvedValue({ added: 13, updated: 0, skipped: 2, total: 15, errors: [] });
+  pick("ملف الحضور");
+  expect(await dialog.findByText("أيام اتضافت: 13، واتسابت: 2.")).toBeTruthy();
+  postForm.mockResolvedValue({ added: 0, updated: 0, skipped: 0, total: 0, errors: [] });
+  pick("ملف الحضور");
+  expect(await dialog.findByText("الملف مفيهوش أيام.")).toBeTruthy();
   fireEvent.click(dialog.getByRole("button", { name: "نزّل ملف مثال" }));
   await waitFor(() => expect(download).toHaveBeenCalledWith("/hr/attendance/sample-file", undefined, "attendance-sample.xlsx"));
 });

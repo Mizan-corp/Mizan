@@ -76,6 +76,7 @@ async def test_what_a_branch_can_send_and_where_a_product_is(env):
         got = {x["product_id"]: x for x in await _call(c, env, "POST", "/stock", "storekeeper", warehouse_id=str(env["a"]), product_ids=[pid, new])}
         assert (got[pid]["counted"], float(got[pid]["free"]), got[new]["counted"]) == (True, 10, False)
         await _call(c, env, "POST", "/stock", "storekeeper", 403, warehouse_id=str(env["b"]), product_ids=[pid])
+        await _call(c, env, "POST", "/stock", "manager", 404, warehouse_id=pid, product_ids=[pid])  # no branch of this shop
         await _send(c, env, {pid: 4})
         whole = await _call(c, env, "GET", f"/where/{pid}")
         assert sorted(float(p["qty"]) for p in whole["places"]) == [6, 20] and float(whole["on_the_way"]) == 4 and float(whole["total"]) == 30

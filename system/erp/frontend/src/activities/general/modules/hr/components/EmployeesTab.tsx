@@ -7,6 +7,7 @@ import { FileText, Pencil, Power, UserPlus, Users } from "lucide-react";
 import { api } from "@/lib/api";
 import { date as fmtDate, readAmount } from "@/lib/format";
 import { AmountInput, StillNeeded } from "@app/components/AmountInput";
+import { amountProblem } from "@app/lib/amount";
 import { sound } from "@/lib/sound";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { printDocument } from "@app/lib/documents";
@@ -28,6 +29,8 @@ interface Form {
   max_lateness: string;
 }
 
+/** Minutes late, as the server takes them. */
+const LATENESS = { places: 0, min: 0, max: 1440 };
 const empty: Form = { name: "", emp_code: "", position: "", monthly_salary: "", hire_date: "", shift_id: "", shift_schedule: "",
   ignore_lateness: false, max_lateness: "" };
 
@@ -74,6 +77,7 @@ export function EmployeesTab() {
   const closeForm = () => { setForm(null); setAtShift(false); };
 
   const salaryOk = (f: Form) => !f.monthly_salary.trim() || !!readAmount(f.monthly_salary, 2);
+  const latenessOk = (f: Form) => !amountProblem(f.max_lateness, LATENESS);
   const save = useMutation({
     mutationFn: (f: Form) => {
       const body = {
@@ -82,7 +86,7 @@ export function EmployeesTab() {
         hire_date: f.hire_date || null, shift_id: f.shift_id || null,
         shift_schedule: f.shift_id ? null : f.shift_schedule.trim() || null,
         ignore_lateness: f.ignore_lateness,
-        max_lateness_before_overtime_cancellation: f.max_lateness.trim() ? Number(f.max_lateness) : null,
+        max_lateness_before_overtime_cancellation: readAmount(f.max_lateness, 0)?.toNumber() ?? null,
       };
       return f.id ? api.put(`/hr/employees/${f.id}`, body) : api.post("/hr/employees", { ...body, emp_code: f.emp_code.trim() || null });
     },
@@ -232,15 +236,14 @@ export function EmployeesTab() {
               </label>
               <div>
                 <label htmlFor="emp-maxlate" className="mb-1 block text-xs font-semibold text-muted">تأخير يلغي الإضافي (دقائق)</label>
-                <Input id="emp-maxlate" type="number" min={0} max={1440} className="num" value={form.max_lateness}
-                       onChange={(e) => setForm({ ...form, max_lateness: e.target.value })} />
+                <AmountInput id="emp-maxlate" {...LATENESS} value={form.max_lateness} onChange={(max_lateness) => setForm({ ...form, max_lateness })} />
                 <p className="mt-1 text-[11px] text-muted">فارغ: التأخير لا يلغي الإضافي.</p>
               </div>
             </div>
             <p className="text-[11px] text-muted">يُطبَّق الراتب والوردية الجديدان من الحساب التالي؛ الشهر المعتمد يبقى كما اعتُمد. كل تعديل يُسجَّل في سجل التدقيق.</p>
             {save.isError && <ErrorBox message={(save.error as Error).message} />}
-            <StillNeeded items={[!form.name.trim() && "الاسم", !salaryOk(form) && "الراتب"]} />
-            <Button type="submit" className="w-full h-10 font-bold" disabled={save.isPending || !form.name.trim() || !salaryOk(form)}>
+            <StillNeeded items={[!form.name.trim() && "الاسم", !salaryOk(form) && "الراتب", !latenessOk(form) && "تأخير يلغي الإضافي (دقائق)"]} />
+            <Button type="submit" className="w-full h-10 font-bold" disabled={save.isPending || !form.name.trim() || !salaryOk(form) || !latenessOk(form)}>
               {save.isPending ? <Spinner /> : "حفظ"}
             </Button>
           </form>

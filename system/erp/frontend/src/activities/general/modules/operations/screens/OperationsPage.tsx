@@ -5,19 +5,22 @@ import { StockRequests } from "./StockRequests";
 import { ClipboardList, PackagePlus } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
-import { D, dateTime } from "@/lib/format";
+import { dateTime, readAmount } from "@/lib/format";
 import { Badge, Button, Card, ConfirmDialog, Empty, ErrorBox, Input, Select, Spinner } from "@/components/ui";
+import { AmountInput } from "@app/components/AmountInput";
 import { BranchNote } from "@app/components/BranchNote";
+import { amountProblem } from "@app/lib/amount";
 import { newLocalId } from "@app/lib/offline";
 import { useAuth } from "@/stores/auth";
+import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { ToTransfers } from "@activities/general/modules/inventory/transfers/ToTransfers";
 
 interface Warehouse { id: string; name: string }
-interface Product { id: string; name: string; code: string | null; cost_price: string }
+interface Product { id: string; name: string; code: string | null }
 interface OpRow { id: string; doc_number: string; doc_type: string; status?: string | null; created_at: string; metadata?: Record<string, unknown> | null }
 interface OpPage { items: OpRow[]; total: number; page: number; pages: number }
-interface Line { product: Product; qty: string; unit_cost: string }
+interface Line { product: Product; qty: string }
 
 function ProductSearch({ onPick }: { onPick: (p: Product) => void }) {
   const [q, setQ] = useState("");
@@ -42,25 +45,23 @@ function ProductSearch({ onPick }: { onPick: (p: Product) => void }) {
   );
 }
 
-function Lines({ lines, setLines, showCost }: { lines: Line[]; setLines: React.Dispatch<React.SetStateAction<Line[]>>; showCost: boolean }) {
+const PIECES = { places: 3, positive: true };
+const counted = (l: Line): boolean => !!readAmount(l.qty)?.gt(0);
+
+function Lines({ lines, setLines }: { lines: Line[]; setLines: React.Dispatch<React.SetStateAction<Line[]>> }) {
+  const { t } = useErpText();
   return (
     <div className="space-y-2">
       {lines.map((l, i) => (
         <div key={l.product.id} className="flex flex-wrap items-center gap-2">
           <span className="min-w-0 flex-1 truncate text-sm font-semibold">{l.product.name}</span>
-          <Input
-            className="num w-20" inputMode="decimal" placeholder="كمية" aria-label="الكمية"
+          <AmountInput
+            className="w-20" quiet {...PIECES} placeholder="كمية" aria-label={`كمية ${l.product.name}`}
             value={l.qty}
-            onChange={(e) => setLines((ls) => ls.map((x, j) => j === i ? { ...x, qty: e.target.value } : x))}
+            onChange={(qty) => setLines((ls) => ls.map((x, j) => j === i ? { ...x, qty } : x))}
           />
-          {showCost && (
-            <Input
-              className="num w-24" inputMode="decimal" placeholder="تكلفة" aria-label="التكلفة"
-              value={l.unit_cost}
-              onChange={(e) => setLines((ls) => ls.map((x, j) => j === i ? { ...x, unit_cost: e.target.value } : x))}
-            />
-          )}
           <button className="rounded p-1 text-danger" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} aria-label="حذف">✕</button>
+          {amountProblem(l.qty, PIECES) && <p role="alert" className="w-full text-xs text-destructive-ink">{t(amountProblem(l.qty, PIECES)!)}</p>}
         </div>
       ))}
     </div>
@@ -149,7 +150,7 @@ function RequestForm() {
         from_warehouse_id: effectiveFrom,
         to_warehouse_id: effectiveTo,
         notes: notes || undefined,
-        items: lines.map((l) => ({ product_id: l.product.id, qty: D(l.qty).toNumber() })),
+        items: lines.map((l) => ({ product_id: l.product.id, qty: readAmount(l.qty)?.toNumber() })),
         client_id: clientId,
       }),
     onSuccess: () => { setLines([]); setNotes(""); setClientId(newLocalId()); qc.invalidateQueries({ queryKey: ["operations"] }); },
@@ -180,14 +181,14 @@ function RequestForm() {
       {isSameWarehouse && warehouses.length > 1 && (
         <p className="text-xs text-danger font-medium">لا يمكن أن يكون مستودع المصدر ومستودع الوجهة نفس المستودع.</p>
       )}
-      <ProductSearch onPick={(p) => !lines.find((l) => l.product.id === p.id) && setLines((ls) => [...ls, { product: p, qty: "", unit_cost: p.cost_price }])} />
-      <Lines lines={lines} setLines={setLines} showCost={false} />
+      <ProductSearch onPick={(p) => !lines.find((l) => l.product.id === p.id) && setLines((ls) => [...ls, { product: p, qty: "" }])} />
+      <Lines lines={lines} setLines={setLines} />
       <Input placeholder="ملاحظات" value={notes} onChange={(e) => setNotes(e.target.value)} />
       {run.isError && <ErrorBox message={(run.error as Error).message} />}
       {run.isSuccess && <Card className="border-success/40 bg-success/10 p-3 text-sm text-success-ink">أُرسل الطلب؛ يعتمده المدير ثم يُصرف من «الطلبات»</Card>}
       <Button
         className="w-full"
-        disabled={run.isPending || !lines.length || lines.some((l) => !l.qty) || isSameWarehouse || warehouses.length < 2}
+        disabled={run.isPending || !lines.length || !lines.every(counted) || isSameWarehouse || warehouses.length < 2}
         onClick={() => run.mutate()}
       >
         {run.isPending ? <Spinner /> : "إرسال الطلب"}

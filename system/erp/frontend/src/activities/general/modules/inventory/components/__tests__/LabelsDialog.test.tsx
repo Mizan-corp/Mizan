@@ -71,6 +71,9 @@ describe("the barcode labels dialog", () => {
     expect(screen.queryByLabelText("Start at label no.")).toBeNull();
     fireEvent.change(screen.getByLabelText("Label size (mm)"), { target: { value: "a4-24" } });
     fireEvent.change(screen.getByLabelText("Start at label no."), { target: { value: "99" } });
+    expect(screen.getByRole("alert").textContent).toBe("Write a number from 1 to 24.");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Print labels (1)" }).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Start at label no."), { target: { value: "24" } });
     fireEvent.click(screen.getByRole("button", { name: "Print labels (1)" }));
     expect(printed()[1]).toMatchObject({ items: "p1:1", size: "a4-24", lang: "en", start: 24 });
     expect(arabicShown()).toEqual([]);
