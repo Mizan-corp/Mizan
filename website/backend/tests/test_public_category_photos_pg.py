@@ -203,7 +203,7 @@ class CategoryPhotoTests(unittest.IsolatedAsyncioTestCase):
         home = (await self.client.get('/')).text
         cards = re.findall(r'<div class="mz-cat-photo">(.*?)</div>', home[home.index('mz-cat-row"'):], re.S)
         tiles = re.findall(r'<a class="mz-cat" .*?</a>', home, re.S)
-        tiles.sort(key=lambda tile: next(n for n, cat in enumerate(self.cats) if str(cat) in tile))  # by name on the page
+        tiles.sort(key=lambda tile: next(n for n, (ar, _) in enumerate(NAMES) if ar in tile))  # the page has them by name
         for drawn in (cards, tiles):
             self.assertEqual([(own in x, of in x, '<img' in x) for x in drawn], [(True, False, True), (False, True, True), (False, False, False)])
         # The category's page has its own photo or none: its products are right under its name.
