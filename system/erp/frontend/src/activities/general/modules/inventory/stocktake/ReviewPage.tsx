@@ -15,7 +15,8 @@ import { useTenantNav } from "@app/lib/tenant";
 import { movementLabel } from "../lib";
 import { approve, cancel, type Decision, decide, KEYS, type Left, type Line, type Phone, recount, type Review, useHistory, useReview, useStocktake } from "./api";
 import { HeldHere } from "./HeldHere";
-import { Changes, Haves } from "./lists";
+import { HOME as TRANSFERS, SEE } from "../transfers/api";
+import { Changes, Coming, Haves } from "./lists";
 import { Box, Failed, FOOT, GoTo, Head, Notice, Num, PAD, PAGE, Panel, ROW, Signed, SignedMoney, SMALL, Sum, TAP, Waiting } from "./parts";
 import { LateCounts, Record } from "./RecordPage";
 import { useQueue } from "./queue";
@@ -91,6 +92,7 @@ export default function ReviewPage() {
   const posted = r.lines.filter((l) => l.status !== "look" && l.status !== "skipped");
   const noPrice = posted.filter((l) => l.needs_price).length, noCost = posted.filter((l) => l.needs_cost).length, missing = posted.filter((l) => l.needs_price || l.needs_cost).length;
   const unsure = r.lines.filter((l) => l.ask === "none_left_phones_out"), looks = r.lines.filter((l) => l.status === "look" && l.ask !== "none_left_phones_out"), slips = r.lines.filter((l) => l.ask === "slip"), pairs = r.lines.filter((l) => l.ask === "two_people");
+  const arriving = posted.filter((l) => !l.first && l.coming.length).length; // a surplus that may be a transfer's goods
   const net = Number(r.totals.short.value) + Number(r.totals.over.value);
   const small = (label: string, onClick: () => void, plain?: boolean) => <Button key={label} variant={plain ? "ghost" : "outline"} className={SMALL} disabled={busy} onClick={onClick}>{label}</Button>;
   const askAgain = (l: Line) => small(t("عِدّه تاني"), () => again(l.product_id));
@@ -161,6 +163,7 @@ export default function ReviewPage() {
               {r.totals.first.products > 0 && <li>{tf("هيتسجل رصيد أول المدة لـ{items}.", { items: items(r.totals.first.products) })}</li>}</>}
             {left.length + looks.length + unsure.length + skipped.length > 0 && <li>{tf(r.first_time ? "لسه ما اتجردش: {items}. البيع شغال عادي." : "هيفضل زي ما هو: {items}.", { items: items(left.length + looks.length + unsure.length + skipped.length) })}</li>}
             {slips.length > 0 && <li className="font-semibold text-warning-ink">{tf("أرقام شكلها غلط: {items}. بصّ عليها قبل ما تعتمد.", { items: items(slips.length) })}</li>}
+            {arriving > 0 && <li className="font-semibold text-warning-ink">{tf("زيادة ممكن تكون بضاعة تحويل: {items}. بصّ عليها قبل ما تعتمد.", { items: items(arriving) })}</li>}
           </ul>
           {doubt && <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-warning/50 bg-warning/10 px-4 py-3">
             <Checkbox className="mt-0.5 size-5 bg-card" checked={agreed} onCheckedChange={(on) => setWithout(on ? asked : "")} />
@@ -212,6 +215,7 @@ function Nones({ left, busy, onSave, onClose }: { left: Left[]; busy: boolean; o
 function Details({ id, line: l, busy, onAgain, onChoose, onClose }: { id: string; line: Line; busy: boolean; onAgain: () => void; onChoose: (d: Decision) => void; onClose: () => void }) {
   const { t, tf, name, money } = useWords();
   const events = useHistory(id, l.product_id);
+  const sees = useAuth((s) => s.can)(SEE);
   const look = l.ask === "sold_while_counting", moved = l.on_hand !== l.counted;
   const cell = (label: string, value: ReactNode, tone?: string) => <div className="px-3 py-2.5 [&+&]:border-s [&+&]:border-line"><dt className="text-[13px] text-muted-foreground">{label}</dt><dd className={cn("font-semibold", tone)}>{value}</dd></div>;
   const say = (what: string, n: string, who: string | null) =>
@@ -225,6 +229,8 @@ function Details({ id, line: l, busy, onAgain, onChoose, onClose }: { id: string
         {l.first ? <>{cell(t("عندك دلوقتي"), <Num>{l.on_hand}</Num>)}{cell(t("التكلفة"), Number(l.unit_cost) ? money(l.unit_cost) : t("لسه"))}{cell(t("الإجمالي"), Number(l.unit_cost) ? money(l.value) : "—")}</>
           : <>{cell(t("العد"), <Num>{l.counted}</Num>)}{cell(t("المفروض وقتها"), <Num>{l.expected ?? 0}</Num>)}{cell(t("الفرق"), <Signed value={l.difference ?? 0} />, Number(l.difference) < 0 ? "text-destructive-ink" : Number(l.difference) > 0 ? "text-success-ink" : "")}</>}
       </dl>
+      {l.coming.length > 0 && <div className="mt-4 rounded-lg bg-warning/10 px-3 py-2"><Coming line={l} className="text-[14px]" />
+        {sees && <div className="mt-2 flex flex-wrap gap-2">{l.coming.filter((c) => !c.received).map((c) => <GoTo key={c.transfer_id} to={`${TRANSFERS}/${c.transfer_id}`}>{tf("افتح التحويل {number}", { number: c.number })}</GoTo>)}</div>}</div>}
       <ol className="my-4 grid gap-2.5 text-[14px]" aria-busy={events.isLoading}>
         {events.isLoading && <li className="h-5 w-2/3 animate-pulse rounded bg-muted" />}
         {events.isError && <li className="text-destructive-ink">{(events.error as Error).message}</li>}
