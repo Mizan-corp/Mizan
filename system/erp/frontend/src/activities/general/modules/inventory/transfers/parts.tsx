@@ -16,9 +16,10 @@ export function Status({ of }: { of: State }) {
 }
 
 const ASKED = { pending: "مستني الموافقة", approved: "بيتجهّز", fulfilled: "اتبعت لك", cancelled: "اتلغى", refused: "اترفض" };
-export function Asked({ of }: { of: keyof typeof ASKED }) {
+/** `mine`: whoever reads it asked for the goods, so they were sent to them. */
+export function Asked({ of, mine }: { of: keyof typeof ASKED; mine: boolean }) {
   const { t } = useWords();
-  return <span className={cn("shrink-0 rounded-md px-2 py-1 text-xs font-medium", of === "refused" || of === "cancelled" ? "bg-muted text-muted-foreground" : "bg-chip text-chip-foreground")}>{t(ASKED[of])}</span>;
+  return <span className={cn("shrink-0 rounded-md px-2 py-1 text-xs font-medium", of === "refused" || of === "cancelled" ? "bg-muted text-muted-foreground" : "bg-chip text-chip-foreground")}>{t(of === "fulfilled" && !mine ? "اتبعت" : ASKED[of])}</span>;
 }
 
 export function Route({ from, to }: { from: Place; to: Place }) {

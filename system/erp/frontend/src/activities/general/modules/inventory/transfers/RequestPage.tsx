@@ -118,7 +118,7 @@ function One({ x }: { x: Request }) {
           </Panel>
           <Panel title={t("مين عمل إيه")}><ol className={cn(PAD, "grid gap-3 text-[14px]")}>{log.map(([at, by, text], i) => <li key={i} className="grid gap-x-4 md:grid-cols-[150px_minmax(0,1fr)]"><span className="text-[13px] text-muted-foreground">{at && when(at)}</span><span><b className="font-semibold">{apart(by)}</b> {text}</span></li>)}</ol></Panel>
         </div>
-        <Panel title={t("التفاصيل")} side={<Asked of={x.refused ? "refused" : x.status} />}>
+        <Panel title={t("التفاصيل")} side={<Asked of={x.refused ? "refused" : x.status} mine={x.mine} />}>
           <dl className="text-[14px]"><Sum label={t("من")}>{x.from_place.name}</Sum><Sum label={t("إلى")}>{x.to_place.name}</Sum></dl>
           {x.note && <p className={cn(PAD, "border-t border-line text-[14px] whitespace-pre-line [overflow-wrap:anywhere]")}>{x.note}</p>}
           {acts.length > 0 && <div className={cn(PAD, "grid gap-2 border-t border-line")}>{acts}</div>}

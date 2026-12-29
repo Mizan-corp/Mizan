@@ -85,7 +85,7 @@ export default function TransfersPage() {
         <Panel title={t("طلباتك")}><ul>{asked.map((a) => (
           <li key={a.id} className={ROW}><Link to={tenantTo(`${REQUESTS}/${a.id}`)} className="flex min-h-16 items-center justify-between gap-3 px-4 py-2.5 hover:bg-background md:px-5">
             <span className="min-w-0 [overflow-wrap:anywhere]"><b className="block font-semibold">{tf("من {place}", { place: place({ name: a.metadata.from }) })}</b><span className="block text-[13px] text-muted-foreground"><bdi dir="ltr" className="whitespace-nowrap tabular-nums">{a.doc_number}</bdi> · {items(a.metadata.items?.length ?? 0)} · {when(a.created_at)}</span></span>
-            <Asked of={a.metadata.refused ? "refused" : a.status === "approved" ? "approved" : "pending"} />
+            <Asked of={a.metadata.refused ? "refused" : a.status === "approved" ? "approved" : "pending"} mine />
           </Link></li>
         ))}</ul></Panel>
       )}
