@@ -12,12 +12,12 @@ import { Card, Route, Status } from "./parts";
 import { useWords } from "./words";
 
 export default function TransfersPage() {
-  const { t, tf, items, num, much, named, place, apart, holder, own, when, money } = useWords();
+  const { t, tf, items, num, much, named, place, apart, holder, own, when, money, why } = useWords();
   const can = useAuth((s) => s.can);
   const sends = can(SEND);
   const branches = useBranches(), open = useOpen(), past = usePast(), asks = useAsks(sends);
   const failed = [branches, open, past].find((q) => q.isError && !q.data);
-  if (failed) return <Failed title={t("التحويلات ما فتحتش")} message={(failed.error as Error).message} onRetry={() => { void branches.refetch(); void open.refetch(); void past.refetch(); }} />;
+  if (failed) return <Failed title={t("التحويلات ما فتحتش")} message={why(failed.error)} onRetry={() => { void branches.refetch(); void open.refetch(); void past.refetch(); }} />;
   if (!branches.data || !open.data || !past.data) return <Waiting boxes={["h-14", "h-36", "h-56"]} />;
 
   const place_ = new Map(branches.data.map((b) => [b.id, b]));

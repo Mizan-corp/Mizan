@@ -22,7 +22,7 @@ export const amount = (i: Item) => parseNumber(i.qty);
 
 /** What is chosen, and the products the typed words find. `paused`: a box over the page takes the keys. */
 export function useGoods(start: Item[], paused = false) {
-  const { t } = useWords();
+  const { t, why } = useWords();
   const { toast } = useToast();
   const [items, setItems] = useState(start);
   const [find, setFind] = useState("");
@@ -55,7 +55,7 @@ export function useGoods(start: Item[], paused = false) {
     } catch (e) {
       sound.error();
       setFind("");
-      toast("error", e instanceof ApiError && e.status === 404 ? t("مفيش صنف بالباركود ده.") : (e as Error).message);
+      toast("error", e instanceof ApiError && e.status === 404 ? t("مفيش صنف بالباركود ده.") : why(e));
     }
   };
   useBarcodeReader((code) => void scan(code), { box, enabled: !paused });

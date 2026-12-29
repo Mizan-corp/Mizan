@@ -52,9 +52,9 @@
     {
       "id": "inventory.operations",
       "path": "/operations",
-      "label_en": "Stock operations",
-      "label": "العمليات المخزنية",
-      "icon": "ArrowLeftRight",
+      "label_en": "Stock requests and log",
+      "label": "طلبات المخزون والسجل",
+      "icon": "ClipboardList",
       "permission": "operations"
     },
     {
@@ -62,7 +62,7 @@
       "path": "/inventory/transfers",
       "label_en": "Transfers",
       "label": "التحويلات",
-      "icon": "Truck",
+      "icon": "ArrowLeftRight",
       "permission": "operations:receive|operations|operations:approve",
       "group": {
         "id": "stock",

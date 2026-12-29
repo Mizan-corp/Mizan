@@ -26,9 +26,9 @@ const END = "text-end whitespace-nowrap tabular-nums";
 
 export default function TransferPage() {
   const { id = "" } = useParams();
-  const { t } = useWords();
+  const { t, why } = useWords();
   const q = useTransfer(id), branches = useBranches();
-  if (q.isError && !q.data) return <Failed title={t("التحويل ما فتحش")} message={(q.error as Error).message} onRetry={() => void q.refetch()} />;
+  if (q.isError && !q.data) return <Failed title={t("التحويل ما فتحش")} message={why(q.error)} onRetry={() => void q.refetch()} />;
   if (!q.data || !branches.data) return <Waiting boxes={["h-12", "h-40", "h-40"]} />;
   return <One x={q.data} everywhere={branches.data.every((b) => b.mine)} others={!!branches.data.find((b) => b.id === q.data.to_place.id)?.others_receive} here={!!branches.data.find((b) => b.id === q.data.to_place.id)?.mine} />;
 }
@@ -103,11 +103,11 @@ function One({ x, everywhere, others, here }: { x: Transfer; everywhere: boolean
 }
 
 function WhereIs({ line, onClose }: { line: Line; onClose: () => void }) {
-  const { t, name, much, place } = useWords();
+  const { t, name, much, place, why } = useWords();
   const q = useWhere(line.product_id), w = q.data;
   return (
     <Box title={name(line)} onClose={onClose}>
-      {q.isError ? <p role="alert">{(q.error as Error).message}</p> : !w ? <Waiting boxes={["h-32"]} /> : (
+      {q.isError ? <p role="alert">{why(q.error)}</p> : !w ? <Waiting boxes={["h-32"]} /> : (
         <dl className="-mx-5">
           {w.places.map((p) => <Sum key={p.id} label={place(p)}>{p.qty === null ? <span className="font-normal text-muted-foreground">{t("لسه ما اتجردش")}</span> : much(p.qty, line)}</Sum>)}
           {Number(w.on_the_way) > 0 && <div className={cn(ROW, "flex items-baseline justify-between gap-3 px-4 py-2.5 md:px-5")}><dt>{t("في الطريق")}<small className="block text-[13px] text-muted-foreground">{t("مش بيتباع لحد ما يوصل")}</small></dt><dd className="font-semibold">{much(w.on_the_way, line)}</dd></div>}
@@ -119,7 +119,7 @@ function WhereIs({ line, onClose }: { line: Line; onClose: () => void }) {
 }
 
 function TakeBack({ x, onClose }: { x: Transfer; onClose: () => void }) {
-  const { t, tf, items, name, place, own } = useWords();
+  const { t, tf, items, name, place, own, why } = useWords();
   const { toast } = useToast();
   const qc = useQueryClient();
   const [client] = useState(newLocalId);
@@ -130,7 +130,7 @@ function TakeBack({ x, onClose }: { x: Transfer; onClose: () => void }) {
   const run = useMutation({
     mutationFn: () => takeBack(x.id, { version: x.version, client_id: client, counted: asks.map((l) => ({ line_id: l.id, in_count: said[l.id] })) }),
     onSuccess: () => { for (const k of TOUCHED) void qc.invalidateQueries({ queryKey: [k] }); toast("success", t("البضاعة رجعت للرصيد.")); onClose(); },
-    onError: (e: Error) => { toast("error", e.message); void qc.invalidateQueries({ queryKey: KEYS.one(x.id) }); onClose(); },
+    onError: (e: Error) => { toast("error", why(e)); void qc.invalidateQueries({ queryKey: KEYS.one(x.id) }); onClose(); },
   });
   return (
     <Box title={t(part ? "ترجّع الباقي؟" : "تلغي التحويل؟")} onClose={onClose} foot={<>

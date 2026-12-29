@@ -40,9 +40,10 @@
           "label": "المخزون والجرد"
         },
         {
-          "screen": "inventory.operations",
-          "label_en": "Transfers, adjustments and waste",
-          "label": "التحويلات والتسويات والهالك"
+          "screen": "inventory.transfers"
+        },
+        {
+          "screen": "inventory.operations"
         },
         {
           "screen": "inventory.purchases",
@@ -179,14 +180,15 @@
               "label": "المخزون والجرد"
             },
             {
+              "screen": "inventory.transfers"
+            },
+            {
               "screen": "inventory.products",
               "label_en": "Items, barcodes and scales",
               "label": "الأصناف والباركود والموازين"
             },
             {
-              "screen": "inventory.operations",
-              "label_en": "Transfers, adjustments and waste",
-              "label": "التحويلات والتسويات والهالك"
+              "screen": "inventory.operations"
             },
             {
               "screen": "inventory.purchases",
