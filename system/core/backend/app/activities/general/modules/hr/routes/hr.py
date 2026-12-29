@@ -5,7 +5,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Path, Query, UploadFile
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,7 +32,7 @@ from app.activities.general.modules.hr.schemas import (
 )
 from app.activities.general.modules.hr.services import advances as advances_service
 from app.activities.general.modules.hr.services import employees as employees_service
-from app.activities.general.modules.hr.services import full_salary
+from app.activities.general.modules.hr.services import attendance_file, full_salary
 from app.activities.general.modules.hr.services import attendance as hr_attendance_service
 from app.activities.general.modules.hr.services import payroll as payroll_service
 from app.activities.general.modules.hr.services import payroll_engine
@@ -245,14 +245,22 @@ async def add_attendance(data: AttendanceCreate, db: AsyncSession = Depends(get_
     return {"detail": "saved", "id": str(att_id)}
 
 
+@router.get("/attendance/sample-file", response_class=Response)
+async def attendance_sample_file(_: User = Depends(require_perm(PAYROLL))):
+    """An example of the attendance file, with every column it reads explained (attendance_file.py)."""
+    return Response(attendance_file.sample(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": "attachment; filename=attendance-sample.xlsx"})
+
+
 @router.post("/attendance/import-csv")
 async def import_attendance_csv(
     file: UploadFile = File(...),
+    lang: Annotated[str, Query(pattern="^(ar|en)$")] = "ar",
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_perm(PAYROLL)),
 ):
-    content = await file.read(hr_attendance_service.MAX_CSV_BYTES + 1)
-    return await hr_attendance_service.import_attendance_csv_stream(db, content, current_user)
+    content = await file.read(hr_attendance_service.MAX_BYTES + 1)
+    return await hr_attendance_service.import_attendance_csv_stream(db, content, current_user, file.filename or "", lang)
 
 
 # ── Payroll ────────────────────────────────────────────────────────────────
