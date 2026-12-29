@@ -141,13 +141,17 @@ name. Month filters are ranges on the indexed date columns (`work_date`, `date`)
 
 ## The attendance file (`services/attendance_file.py`)
 
-`POST /hr/attendance/import-csv?lang=ar|en` takes `.csv`, `.txt` or `.xlsx` (up to 5 MB), read by the shared import reader
+`POST /hr/attendance/import-csv?lang=ar|en` takes `.csv`, `.txt`, `.xlsx` or a ZKTeco device's `attlog.dat` (up to 5 MB), read by the shared import reader
 (`platform/imports`). `GET /hr/attendance/sample-file` is an example of it. A row is a day (date, check-in, check-out) or, from a
 device's log, one punch (a time with its date); titles are matched in Arabic and English by `COLUMNS`, so a new device's
 title is one more alias there.
 
 - A day's check-in is its first punch and its check-out the last; punches within five minutes are one. Which day a punch
   belongs to follows `day_start_hour`, and a check-out before its check-in is the next morning's.
+- One punch alone in a device's log is the check-out when the device says so, or when it is nearer to the end of the
+  employee's shift than to its start: a device writes "in" by itself when nobody presses a key.
+- `attlog.dat` has no titles and is known by its first line. It holds every punch the device kept, so what is already
+  saved the same is left as it is.
 - `3/2/2025` is 3 February, unless some date in the file can only be read month first: then the whole file is.
 - A device's `00000012` is employee `12`. A name two active employees share is refused, not guessed.
 - A row with a date or time that can't be read is left out and said, never saved as a missed punch: a time in words («تسعة») is one.

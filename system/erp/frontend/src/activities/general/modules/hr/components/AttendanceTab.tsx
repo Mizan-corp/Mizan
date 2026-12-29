@@ -249,7 +249,7 @@ export function AttendanceTab() {
             {L("ملف جهاز البصمة زي ما هو، أو ملف Excel أو CSV فيه كود الموظف أو اسمه، والتاريخ، ووقت الحضور والانصراف. اليوم المسجّل يدويًا وأيام الشهر المعتمد بيفضلوا زي ما هم.",
               "The fingerprint device's file as it is, or an Excel or CSV file with the employee's code or name, the date, and the check-in and check-out times. Days recorded by hand, and those of an approved month, stay as they are.")}
           </p>
-          <input ref={file} type="file" hidden accept=".csv,.txt,.xlsx,.xls" aria-label={L("ملف الحضور", "Attendance file")}
+          <input ref={file} type="file" hidden accept=".dat,.csv,.txt,.xlsx,.xls" aria-label={L("ملف الحضور", "Attendance file")}
                  onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { setResult(null); upload.mutate({ of: f, seen: false }); } }} />
           <div className="flex flex-wrap gap-2">
             <Button className="h-11" disabled={upload.isPending} onClick={() => file.current?.click()}>
