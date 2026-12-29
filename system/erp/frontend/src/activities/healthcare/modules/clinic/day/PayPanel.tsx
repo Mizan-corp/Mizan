@@ -60,8 +60,8 @@ export default function PayPanel({ row, today, onDone }: { row: DayRow; today: s
       ) : (
         <dl className="border-t border-line">
           {row.lines.length ? row.lines.map((l) => line(l.what, moneyIn(l.amount, cur))) : line(L("الكشف", "Visit"), moneyIn(row.fee, cur))}
-          {D(row.insurer).gt(0) && line(L("على شركة التأمين", "Paid by the insurer"), `−${moneyIn(row.insurer, cur)}`, true)}
-          {D(row.paid).gt(0) && line(L("اتدفع قبل كده", "Paid before"), `−${moneyIn(row.paid, cur)}`, true)}
+          {D(row.insurer).gt(0) && line(L("على شركة التأمين", "Paid by the insurer"), moneyIn(D(row.insurer).neg(), cur), true)}
+          {D(row.paid).gt(0) && line(L("اتدفع قبل كده", "Paid before"), moneyIn(D(row.paid).neg(), cur), true)}
           <div className="flex items-baseline justify-between gap-4 border-b border-line bg-secondary px-4 py-3 text-lg font-semibold">
             <dt>{L("الباقي", "Left")}</dt><dd className="num">{moneyIn(row.left, cur)}</dd>
           </div>

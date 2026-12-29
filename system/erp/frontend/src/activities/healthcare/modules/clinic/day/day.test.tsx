@@ -8,6 +8,7 @@ const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), api: { get, post } }));
 
 import { useAuth, type User } from "@/stores/auth";
+import { moneyIn } from "@app/lib/currency";
 import ClinicDayPage from "./ClinicDayPage";
 import type { DayRow } from "./types";
 
@@ -62,7 +63,7 @@ it("takes what is left and books the next visit in one press, with no time picke
   renderWithQuery(<ClinicDayPage />);
   fireEvent.click(await screen.findByRole("button", { name: "حصّل 150.00 ج.م" }));
   const panel = within(screen.getByRole("region", { name: "نادية حسن" }));
-  expect(panel.getByText("−150.00 ج.م")).toBeTruthy();
+  expect(panel.getByText(moneyIn(-150, "ج.م"))).toBeTruthy(); // the shared amount puts the minus where each language reads it
   fireEvent.click(panel.getByRole("button", { name: "احجز معاد" }));
   fireEvent.click(panel.getByRole("button", { name: "بعد أسبوعين" }));
   const time = await panel.findByRole("button", { name: "10:20" }, { timeout: 4000 });
