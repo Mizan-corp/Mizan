@@ -22,11 +22,11 @@ export function useClinicRefresh() {
   };
 }
 
-/** One clinic change: a request, a success toast and the lists to refetch, or the server's error. */
+/** One clinic change: a request, a success toast and the lists to refetch, or the server's error, unless the form says it itself (`inForm`). */
 export function useClinicMutation() {
   const { toast } = useToast();
   const refresh = useClinicRefresh();
-  return async (request: () => Promise<unknown>, success: string, failure: string, keys: ClinicKey[]): Promise<boolean> => {
+  return async (request: () => Promise<unknown>, success: string, failure: string, keys: ClinicKey[], inForm?: (err: unknown) => boolean): Promise<boolean> => {
     sound.click();
     try {
       await request();
@@ -34,7 +34,7 @@ export function useClinicMutation() {
       refresh(...keys);
       return true;
     } catch (err) {
-      toast("error", errorMessage(err, failure));
+      if (!inForm?.(err)) toast("error", errorMessage(err, failure));
       return false;
     }
   };

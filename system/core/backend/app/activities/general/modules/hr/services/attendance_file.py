@@ -1,6 +1,7 @@
 """The attendance file: a day per row with its two times, as a shop writes it by hand, or a row per punch, as
 fingerprint devices write it. Its titles are read in Arabic and in English, in the words the common devices use
-(ZKTeco, Hikvision, Jibble). Nothing is written here: `read` says what each day is, and what couldn't be read."""
+(ZKTeco, Hikvision, Jibble); the file ZKTeco devices give by USB (`1_attlog.dat`) has none, and is known by its shape.
+Nothing is written here: `read` says what each day is, and what couldn't be read."""
 from __future__ import annotations
 
 import re
@@ -60,6 +61,10 @@ _STATUS = {"present": ("present", "regular", "حاضر", "حضور"), "absent": 
            "mission": ("mission", "errand", "ماموريه"), "excuse": ("excuse", "excused", "عذر", "اذن")}
 STATUS = {normalize_header(word): status for status, words in _STATUS.items() for word in words}
 OUT = {"c out", "check out", "clock out", "out", "exit", "خروج", "انصراف"}
+# attlog.dat: the employee's number on the device, the time, the device, the state, how they were known, a work code. The states
+# that leave are check-out, break-out and overtime-out. 0 is check-in, and also what a device writes when nobody chose one.
+ATTLOG = re.compile(r"\s*(\d+)\s+(\d{4}-\d{1,2}-\d{1,2}\s+\d{1,2}:\d{2}(?::\d{2})?)((?:\s+\S+)*)\s*")
+ATTLOG_OUT = {"1", "2", "5"}
 
 _CLOCK = re.compile(r"(\d{1,2}):(\d{2})(?::(\d{2}))?(?:[.,]\d+)?\s*(AM|PM)?", re.IGNORECASE)
 _HALF = ((re.compile("صباح\\S*|(?<![ء-ي])ص(?![ء-ي])"), "AM"), (re.compile("مساء\\S*|(?<![ء-ي])م(?![ء-ي])"), "PM"))
@@ -74,20 +79,43 @@ class Day:
     on: date
     stamps: list[datetime] = field(default_factory=list)
     only_out: bool = False
+    punched: bool = False  # from a row per punch, where an arrival is only what the device writes by itself
     status: str = "present"
 
-    def times(self) -> tuple[datetime | None, datetime | None]:
-        """The first punch and the last. One alone is the check-in, unless the file says it is the check-out."""
+    def times(self, shift: tuple[int, int] | None = None) -> tuple[datetime | None, datetime | None]:
+        """The first punch and the last. One alone is the check-out when the file says so or, in a device's log, when it is
+        nearer to the end of `shift` than to its start; else the check-in."""
         if not self.stamps:
             return None, None
         first, last = min(self.stamps), max(self.stamps)
         if last - first >= SAME_PRESS:
             return first, last
-        return (None, last) if self.only_out else (first, None)
+        return (None, last) if self.only_out or (self.punched and shift and _leaving(first, *shift)) else (first, None)
+
+
+def _leaving(at: datetime, start: int, end: int) -> bool:
+    def away(minute: int) -> int:
+        gap = abs(at.hour * 60 + at.minute - minute)
+        return min(gap, 24 * 60 - gap)
+    return away(end) < away(start)
 
 
 def sample() -> bytes:
     return template_xlsx(COLUMNS, general=NOTES)
+
+
+def _attlog(content: bytes) -> Table | None:
+    """A ZKTeco device's own file, as a table of punches."""
+    lines = [(i, line) for i, line in enumerate(content.decode("ascii", "replace").splitlines(), 1) if line.strip()]
+    if not lines or not ATTLOG.fullmatch(lines[0][1]):
+        return None
+    rows = []
+    for i, line in lines:
+        m = ATTLOG.fullmatch(line)
+        rest = m[3].split() if m else []
+        out = len(rest) == 4 and rest[1] in ATTLOG_OUT  # with other columns than the usual ones, the state isn't guessed
+        rows.append((i, [m[1], m[2], "out" if out else ""] if m else ["", line.strip(), ""]))
+    return Table(headers=["user id", "punch time", "state"], rows=rows)
 
 
 def _matched(table: Table) -> dict[str, int]:
@@ -164,7 +192,7 @@ def _missing(at: dict[str, int], dated: bool, headers: list[str]) -> FileProblem
 def read(content: bytes, filename: str, day_start_hour: int) -> tuple[list[Day], list[Msg], int]:
     """The days in the file, what couldn't be read, and how many rows were left out.
     Raises FileProblem for a file that can't be read or that has a column missing."""
-    table = read_table(content, filename, MAX_ROWS)
+    table = _attlog(content) or read_table(content, filename, MAX_ROWS)
     at = _matched(table)
 
     def cell(cells: list, key: str) -> str:
@@ -190,7 +218,10 @@ def read(content: bytes, filename: str, day_start_hour: int) -> tuple[list[Day],
         said, given = cell(cells, "date"), {k: cell(cells, k) for k in timed}
         given = {k: v for k, v in given.items() if re.search(r"\d", v)}  # «-» and «غياب» are no time
         if not (code or name) or not (said or given):
-            left += 1
+            if code or name or not given:
+                left += 1
+            else:
+                leave(line, f"«{given[next(iter(given))]}» من غير كود ولا اسم.", f"“{given[next(iter(given))]}” has no code and no name.")
             continue
         on = _day(said, month_first)
         if said and not on:
@@ -217,6 +248,7 @@ def read(content: bytes, filename: str, day_start_hour: int) -> tuple[list[Day],
         if stamps:
             out = "check_in" not in stamps and ("check_out" in stamps or word in OUT)
             day.only_out = out and (day.only_out or not day.stamps)
+            day.punched = "punch" in stamps
             day.stamps += stamps.values()
         if STATUS.get(word, "present") != "present":
             day.status = STATUS[word]

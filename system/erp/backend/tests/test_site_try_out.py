@@ -8,7 +8,7 @@ import pytest
 
 from app.core.config import settings
 from app.models.registry import load_all_models
-from app.platform.site import tryout
+from app.platform.site import passes, tryout
 from app.platform.tenancy.context import current_tenant_id, install_tenancy_events
 from tests.test_reporting import _auth, _client, _sql
 from tests.test_site_order_warehouse import _shop
@@ -49,6 +49,20 @@ async def test_the_link_is_for_a_live_site_of_the_older_kind_and_whoever_designs
             assert (await c.post("/site/try-out", headers=clerk)).status_code == 403
             link = (await c.post("/site/try-out", headers=admin)).json()
             assert link["minutes"] == 10 and link["url"].startswith(address)
-            assert tryout.allows(link["url"].removeprefix(address), env["tenant_id"], "link")
+            assert passes.read(link["url"].removeprefix(address), tryout.LINK).tenant_id == env["tenant_id"]
             await _sql(env, "UPDATE site_pages SET published_tree = '{\"schema\": 2}' WHERE tenant_id = :t", t=env["tenant_id"])
             assert (await c.get("/site/try-out", headers=admin)).json() == {"offered": False}, "already built from sections"
+
+
+async def test_the_editors_preview_is_signed_for_the_editor_that_asks():
+    env = await _shop()
+    admin, clerk = _auth(env["admin"], env["tenant_id"]), _auth(env["clerk"], env["tenant_id"])
+    with patch.object(settings, "PUBLIC_SITE_HOST", "{slug}-c.example"), patch.object(settings, "CORS_ORIGINS", ["https://allmizan.live"]):
+        async with _client() as c:
+            out = (await c.post("/site/preview", headers={**admin, "Origin": "https://allmizan.live"})).json()
+            start, value = out["base"].rsplit("/", 1)
+            assert start == f"https://shop-{env['tenant_id'].hex[:8]}-c.example/_preview" and out["minutes"] == 60
+            assert passes.read(value, "preview") == passes.Pass(env["tenant_id"], "https://allmizan.live")
+            for origin in ("https://evil.example", f"https://shop-{env['tenant_id'].hex[:8]}-c.example"):
+                assert (await c.post("/site/preview", headers={**admin, "Origin": origin})).status_code == 400
+            assert (await c.post("/site/preview", headers={**clerk, "Origin": "https://allmizan.live"})).status_code == 403

@@ -54,10 +54,11 @@ class CustomerPaymentCreate(BaseModel):
     note: str | None = Field(None, max_length=500)
     sale_id: _uuid.UUID | None = None
     # Where the money went: a safe (bank accounts are safes of type bank) or a wallet. Cash with
-    # neither goes into the receiving cashier's open drawer.
+    # neither goes into the receiving cashier's open drawer in `warehouse_id`, the branch he works in.
     method: PaymentMethod | None = None
     safe_id: _uuid.UUID | None = None
     wallet_id: _uuid.UUID | None = None
+    warehouse_id: _uuid.UUID | None = None
     # The attempt's id: sending the same one again returns the first receipt (or Idempotency-Key).
     client_id: _uuid.UUID | None = None
 

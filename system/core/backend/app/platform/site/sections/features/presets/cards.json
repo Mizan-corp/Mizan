@@ -4,6 +4,7 @@
     "en": "Cards with icons"
   },
   "variant": "icon-cards",
+  "example": ["items.*.title", "items.*.text"],
   "content": {
     "title": {
       "ar": "بنقدّم إيه؟",

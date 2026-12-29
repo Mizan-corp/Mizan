@@ -44,9 +44,9 @@
           ],
           "label": "ورق إيصال الصيانة",
           "label_en": "Repair receipt paper",
-          "help": "الورقة اللي العميل بياخدها لما يسيب جهازه.",
-          "help_en": "What customers take when they leave a device.",
-          "words": "طابعة استلام جهاز صيانة تذكرة ورق مقاس printer repair intake ticket paper size a5 a4",
+          "help": "الورقة اللي العميل بياخدها لما يسيب جهازه، ولما يستلمه.",
+          "help_en": "What customers take when they leave a device, and when they collect it.",
+          "words": "طابعة استلام تسليم جهاز صيانة تذكرة ورق مقاس printer repair intake handover ticket paper size a5 a4",
           "read_by": [
             "core/backend/app/activities/general/modules/repairs/receipt.py"
           ],

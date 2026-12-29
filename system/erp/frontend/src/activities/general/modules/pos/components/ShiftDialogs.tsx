@@ -4,11 +4,13 @@
 import type Decimal from "decimal.js";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
 import { api } from "@/lib/api";
 import { D, date, dateTime, money, moneyEGP } from "@/lib/format";
 import { Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
-import { closeDifference, nextDayIssue } from "../lib";
+import { unbroken } from "@app/lib/unbroken";
+import { closeDifference, HELD_LABEL, nextDayIssue } from "../lib";
 import { type Issue, moneyIssue, readAs } from "../money";
 import { useIssues } from "../hooks/useIssues";
 import { RED_WHEN_WRONG, Under, wrong } from "./Under";
@@ -34,6 +36,14 @@ export interface Shift {
   closed_at: string | null;
   /** Empty when the nightly job closed it: nobody counted the drawer. */
   closed_by?: string | null;
+}
+
+/** Money taken before there is a bill, and given back, by method. */
+export interface HeldByMethod { method: string; wallet_name: string | null; taken: string; back: string }
+/** One of its payments. `corrected`: typed wrong, and another line replaced it. */
+export interface HeldLine {
+  kind: "taken" | "back" | "corrected"; method: string; wallet_name: string | null; amount: string; label: string; reason: string | null;
+  name: string | null; at: string;
 }
 
 export interface PaymentLine { method: string; wallet_name: string | null; count: number; total: string | number }
@@ -71,13 +81,15 @@ export interface ShiftSummary {
   variance: string | null;
   transaction_count: number;
   payment_breakdown: PaymentLine[];
+  held_breakdown?: HeldByMethod[];
+  held_lines?: HeldLine[];
 }
 
 interface Person { id: string; full_name: string }
 interface People { approvers: Person[]; receivers: Person[] }
 interface SafeRow { id: string; name: string; safe_type: string; is_active?: boolean }
 
-const METHOD_LABEL: Record<string, string> = { cash: "نقدي", wallet: "محفظة", credit: "آجل", bank: "تحويل بنكي", cheque: "شيك" };
+const METHOD_LABEL: Record<string, string> = { cash: "نقدي", wallet: "محفظة", credit: "آجل", bank: "تحويل بنكي", cheque: "شيك", held: "مدفوع قبل كده" };
 
 function usePeople(shiftId: string | null) {
   return useQuery({
@@ -114,6 +126,50 @@ export function LateSales({ s, counted }: { s: ShiftSummary; counted: boolean })
   );
 }
 
+/** What the shift took before there was a bill for it, and gave back: by method, then each payment with its reason. */
+function HeldMoney({ s }: { s: ShiftSummary }) {
+  const { t, tf, lang } = useErpText();
+  const lines = s.held_lines ?? [];
+  const way = (p: { method: string; wallet_name: string | null }) => p.wallet_name ?? t(METHOD_LABEL[p.method] ?? p.method);
+  const totals = (["taken", "back"] as const).flatMap((kind) => (s.held_breakdown ?? []).filter((p) => D(p[kind]).gt(0)).map((p) => ({ kind, way: way(p), amount: p[kind] })));
+  return (
+    <section aria-label={t("فلوس قبل الفاتورة")} className="rounded-lg border border-line p-2.5">
+      <p className="mb-1.5 text-xs font-semibold text-muted-foreground">{t("فلوس قبل الفاتورة")}</p>
+      <ul className="flex flex-col gap-1 text-sm">
+        {totals.map((p) => (
+          <li key={`${p.kind} ${p.way}`} className="flex items-center justify-between gap-2">
+            <span>{t(HELD_LABEL[p.kind])}: {p.way}</span>
+            <span className="num shrink-0 whitespace-nowrap font-semibold">{p.kind === "taken" ? "+" : "−"} {moneyEGP(p.amount)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1.5 text-[11px] text-muted-foreground">{t("النقدي منه في الدرج. مش مبيعات لسه: بيتخصم من الفاتورة لما تتعمل.")}</p>
+      <details className="group mt-1 text-sm">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-xs font-semibold text-primary sm:min-h-8">
+          {tf("كل دفعة وسببها ({n})", { n: lines.length })} <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <ul className="divide-y divide-line/60">
+          {lines.map((line, i) => (
+            <li key={i} className="flex items-start justify-between gap-3 py-2">
+              <div className="min-w-0">
+                <p className="wrap-anywhere"><bdi lang={lang(line.label)}>{unbroken(line.label)}</bdi></p>
+                <p className="text-xs text-muted-foreground wrap-anywhere">
+                  {[line.name, way(line), line.kind === "back" ? t(HELD_LABEL.back) : null, line.kind === "corrected" ? t("اتصحّحت") : null, line.reason]
+                    .filter(Boolean).join(" · ")}
+                </p>
+                <p className="num text-xs text-muted-foreground">{dateTime(line.at)}</p>
+              </div>
+              <span className={`num shrink-0 font-semibold ${line.kind === "corrected" ? "text-muted-foreground line-through" : ""}`}>
+                {line.kind === "back" ? "−" : "+"} {money(line.amount)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </section>
+  );
+}
+
 /** Payments found never taken since: the shortage keeps its figure, and this says what of it was explained. */
 export function Corrections({ s }: { s: ShiftSummary }) {
   const { tf } = useErpText();
@@ -131,9 +187,10 @@ export function Corrections({ s }: { s: ShiftSummary }) {
 /** The figures of a shift: what came in and out of the drawer and how its sales were paid. */
 export function SummaryView({ s }: { s: ShiftSummary }) {
   const { t, tf } = useErpText();
+  const sold = s.payment_breakdown.length > 0, held = !!s.held_lines?.length;
   const tiles: [string, string | number, string?][] = [
     [t("العهدة الافتتاحية"), s.initial_amount],
-    [t("المبيعات"), s.sales_total, "+"],
+    [t("مبيعات نقدي"), s.sales_total, "+"],
     [t("الإيداعات"), s.deposits_total, "+"],
     [t("المرتجعات"), s.returns_total, "−"],
     [t("المصروفات"), s.expenses_total, "−"],
@@ -160,20 +217,25 @@ export function SummaryView({ s }: { s: ShiftSummary }) {
           {D(s.rounding_total).gt(0) && <> {tf("منها خصم تقريب {amount}.", { amount: moneyEGP(s.rounding_total) })}</>}
         </p>
       )}
-      {s.payment_breakdown.length > 0 && (
-        <div className="rounded-lg border border-line p-2.5">
-          <p className="mb-1.5 text-xs font-semibold text-muted-foreground">{t("المبيعات حسب طريقة الدفع")}</p>
-          <ul className="flex flex-col gap-1 text-sm">
-            {s.payment_breakdown.map((p, i) => (
-              <li key={i} className="flex items-center justify-between gap-2">
-                <span>{t(METHOD_LABEL[p.method] ?? p.method)}{p.wallet_name ? ` — ${p.wallet_name}` : ""}
-                  <span className="num ms-1 text-xs text-muted-foreground">({tf("{n} فاتورة", { n: p.count })})</span>
-                </span>
-                <span className="num font-semibold">{moneyEGP(p.total)}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-1.5 text-[11px] text-muted-foreground">{t("النقدي وحده في الدرج؛ المحافظ والبنك والآجل خارجه.")}</p>
+      {(sold || held) && (
+        <div className={`grid items-start gap-3 ${sold && held ? "sm:grid-cols-2" : ""}`}>
+          {sold && (
+            <div className="rounded-lg border border-line p-2.5">
+              <p className="mb-1.5 text-xs font-semibold text-muted-foreground">{t("المبيعات حسب طريقة الدفع")}</p>
+              <ul className="flex flex-col gap-1 text-sm">
+                {s.payment_breakdown.map((p, i) => (
+                  <li key={i} className="flex items-center justify-between gap-2">
+                    <span>{t(METHOD_LABEL[p.method] ?? p.method)}{p.wallet_name ? ` — ${p.wallet_name}` : ""}
+                      <span className="ms-1 text-xs text-muted-foreground">({p.count === 1 ? t("فاتورة واحدة") : tf("{n} فاتورة", { n: p.count })})</span>
+                    </span>
+                    <span className="num font-semibold">{moneyEGP(p.total)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1.5 text-[11px] text-muted-foreground">{t("النقدي وحده في الدرج؛ المحافظ والبنك والآجل خارجه.")}</p>
+            </div>
+          )}
+          {held && <HeldMoney s={s} />}
         </div>
       )}
     </div>

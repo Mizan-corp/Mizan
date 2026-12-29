@@ -130,6 +130,9 @@
           "screen": "core.users"
         },
         {
+          "screen": "core.audit"
+        },
+        {
           "screen": "core.settings"
         },
         {

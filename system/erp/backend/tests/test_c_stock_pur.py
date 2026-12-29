@@ -493,7 +493,7 @@ async def test_a_stock_request_is_approved_then_fulfilled_as_a_dispatch():
     assert actions == {"create", "approve", "fulfil"}
 
 
-async def test_a_stock_request_is_cancelled_by_its_maker_before_approval_or_by_an_approver():
+async def test_a_stock_request_is_cancelled_by_its_maker_or_refused_by_an_approver_with_a_reason():
     env = await _env()
     async with _client() as c:
         own = await _request(c, env)
@@ -503,9 +503,9 @@ async def test_a_stock_request_is_cancelled_by_its_maker_before_approval_or_by_a
 
         approved = await _request(c, env)
         await c.post(f"/operations/stock-requests/{approved}/approve", headers=env["h"]["manager"])
-        # Once approved its maker can't cancel it; an approver can (a rejection).
-        assert (await c.post(f"/operations/stock-requests/{approved}/cancel", headers=env["h"]["storekeeper"])).status_code == 403
-        r = await c.post(f"/operations/stock-requests/{approved}/cancel", headers=env["h"]["manager"])
+        # Until it is sent an approver can still refuse it, and says why.
+        assert (await c.post(f"/operations/stock-requests/{approved}/cancel", headers=env["h"]["manager"])).status_code == 400
+        r = await c.post(f"/operations/stock-requests/{approved}/cancel", headers=env["h"]["manager"], json={"reason": "محجوزة"})
         assert r.status_code == 200 and r.json()["metadata"]["cancelled_by"] == "manager"
 
         theirs = await _request(c, env, who="manager")

@@ -1,21 +1,27 @@
 """The till's receipt (/sales/{id}/receipt): the roll's width from the printer settings, a sale and its return,
 in Arabic and English. The page a browser really prints is measured in e2e/browser/test_receipt.py."""
+import json
 import os
 import re
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal as D
+from pathlib import Path
 
 import pytest
 
 from app.activities.general.modules.finance.models.payment_wallet import PaymentWallet
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.sales.schemas import SaleCreate, SaleItemCreate, SplitPaymentItem
+from app.activities.general.modules.sales.services import numbers, papers
 from app.activities.general.modules.sales.services import sales as sales_service
 from app.db.base import AsyncSessionLocal
+from app.platform.printing import receipt as roll_parts
+from app.platform.printing.sheet import Html, Line, Shop, h
 from app.platform.tenancy.context import current_tenant_id
 from tests.test_reporting import _client, _scenario, _sql, _token
 
+CASES = json.loads((Path(__file__).parent / "receipt_cases.json").read_text(encoding="utf-8"))
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
 
@@ -191,3 +197,53 @@ async def test_a_quotation_says_how_to_confirm_it_and_the_bars_fit_the_roll():
     assert "<svg" not in receipt.foot("", "INV-2026-BRANCH-000214", "58mm")
     one = receipt.items([sheet.Line(name="ماوس <b>", qty=1, price=245)], "ar")
     assert words("<body" + one) == "ماوس &lt;b&gt; 245.00", "one piece at its own price is one line"
+
+
+# ── The temporary receipt of a sale made without a connection ─────────
+
+def _temporary(case: dict) -> str:
+    """The sale of `case` written with the receipt's own parts."""
+    sold, w, sheet_shop = case["sold"], papers.WORDS[case["lang"]], Shop(lang=case["lang"], name="")
+    lines = [Line(name=i["name"], qty=i["qty"], unit=i["unit"], price=i["price"], less=i["less"]) for i in sold["lines"]]
+    owed, customer = D(sold["owed"]), sold["customer"]
+    at = roll_parts.moment(datetime.fromisoformat(sold["at"]), case["lang"])
+    seller = f"<bdi>{h(sold['seller'])}</bdi>" if sold["seller"] else ""
+    above = [(name, value) for name, value in ((w["less"], -D(sold["less"])), (w["rounding"], -D(sold["rounding"])), (w["vat"], D(sold["vat"]))) if value]
+    if above:
+        above.insert(0, (w["gross" if D(sold["less"]) else "subtotal"], sum(D(i["qty"]) * D(i["price"]) for i in sold["lines"])))
+    after = [(w["how"][method], value) for method, value in sold["ways"]]
+    after += [(w["owed_by"].format(customer=customer), owed, True)] if owed else []
+    return (roll_parts.about(w["temporary"], case["number"], (Html(" · ".join(x for x in (at, seller) if x)), sold["branch"],
+                                                               f"{w['customer']}: {customer}" if customer and not owed else ""), w["temporary_void"])
+            + roll_parts.items(lines, case["lang"]) + roll_parts.sums(sheet_shop, above, w["total"], sold["total"], after))
+
+
+@pytest.mark.parametrize("case", CASES, ids=[c["name"] for c in CASES])
+def test_the_till_and_the_server_write_the_same_receipt(case):
+    """The till writes its own (pos/temporaryReceipt.ts) and is held to the same cases by temporaryReceipt.test.ts. When a
+    part of printing/receipt.py changes, `html` changes here, and then there."""
+    assert _temporary(case) == case["html"]
+
+
+async def test_the_till_keeps_the_shops_receipt_with_no_sale_and_no_tax_number_on_it():
+    env = await _till()
+    await _sql(env, "INSERT INTO store_settings (id, tenant_id, key, value) VALUES (gen_random_uuid(), :t, 'tax_number', '123-456-789') "
+                    "ON CONFLICT (tenant_id, key) DO UPDATE SET value = EXCLUDED.value", t=env["tenant_id"])
+    async with _client() as c:
+        for lang, name, title in (("ar", "محل النور", "إيصال مؤقت"), ("en", "Al Nour", "Temporary receipt")):
+            r = await c.get("/sales/receipt/blank", params={"lang": lang}, headers=env["headers"])
+            assert r.status_code == 200, r.text
+            blank = r.json()
+            assert blank["page"].count("<!--sold-->") == 1 and "<script" not in blank["page"]
+            assert name in words(blank["page"]) and "123-456-789" not in blank["page"]
+            assert (blank["lang"], blank["width_mm"], blank["words"]["temporary"]) == (lang, 80, title)
+
+
+async def test_either_number_finds_the_sale():
+    env, local = await _till(), uuid.UUID("4f2a91c7-1111-4222-8333-444455556666")
+    await _sql(env, "UPDATE sales SET local_id = :l WHERE id = :id", l=local, id=env["sale"])
+    assert numbers.temporary_number(local) == "T-4F2A-91C7"
+    async with _client() as c:
+        for typed, found in (("T-4F2A-91C7", 1), ("t4f2a91c7", 1), (" 4f2a-91c7 ", 1), ("T-4F2A-91C8", 0), ("T-4F2A", 0)):
+            r = await c.get("/sales/page", params={"search": typed}, headers=env["headers"])
+            assert (r.status_code, [x["id"] for x in r.json()["items"]]) == (200, [str(env["sale"])] * found), typed
