@@ -140,11 +140,15 @@ async def _steps(shop: Shop):
         s.add(bill)
         await s.commit()
     user = await shop.user()
-    for amount, where in ((120.0, {}), (50.0, {"safe_id": safe}), (30.0, {"wallet_id": wallet})):
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tenant_id"])
+        bank = await s.scalar(text("INSERT INTO safes (tenant_id, name, safe_type, balance, is_active) VALUES (:t, 'بنك مصر', 'bank', 0, true) RETURNING id"), {"t": env["tenant_id"]})
+        await s.commit()
+    for amount, where in ((100.0, {}), (50.0, {"safe_id": safe}), (30.0, {"wallet_id": wallet}), (20.0, {"safe_id": bank})):
         async with AsyncSessionLocal() as s:
             await clinic_router.pay_invoice(bill.id, clinic_router.InvoicePayRequest(amount=amount, payment_method="cash", **where),
                                             db=s, tenant_id=str(env["tenant_id"]), current_user=user, _=user)
-        yield f"a clinic's bill, in three parts: {where or 'the drawer'}"
+        yield f"a clinic's bill, in four parts: {where or 'the drawer'}"
 
     async def hold(act, *args, **kw):
         return await do(act, *args, user=await shop.user(), request=uuid.uuid4(), **kw)
