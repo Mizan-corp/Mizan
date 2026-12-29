@@ -30,6 +30,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/kit/tabs";
 import { ConfirmDialog, ErrorBox, Input, Modal, Select, useToast } from "@/components/ui";
 import { useAuth } from "@/stores/auth";
 import { useBranch } from "@app/components/AppShell";
+import { BranchNote } from "@app/components/BranchNote";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { useCurrentShift } from "../../pos/api";
@@ -312,6 +313,7 @@ export default function SalesPage() {
         )}
       </div>
 
+      <BranchNote />
       <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
         <ListFilters active={[from, to, source].filter(Boolean).length}
                      search={<SearchField value={searchInput} onChange={setSearchInput} placeholder={t("رقم المستند أو اسم العميل")} />}>
