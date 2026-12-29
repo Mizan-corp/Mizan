@@ -169,7 +169,7 @@ export default function ReportsPage() {
 
       {tab === "daily" && (
         <div className="flex flex-col gap-6">
-          <Card className="flex flex-wrap items-end gap-3 p-4">
+          <Card className="flex-row flex-wrap items-end gap-3 p-4">
             <Field label={en ? "Day" : "اليوم"}>
               <Input type="date" className="num w-44" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
             </Field>
@@ -193,7 +193,7 @@ export default function ReportsPage() {
 
       {tab === "monthly" && (
         <div className="flex flex-col gap-6">
-          <Card className="flex flex-wrap items-end gap-3 p-4">
+          <Card className="flex-row flex-wrap items-end gap-3 p-4">
             <Field label={t("السنة")}>
               <Input className="num w-28" inputMode="numeric" value={year} onChange={(e) => setYear(Number(e.target.value) || now.getFullYear())} />
             </Field>
@@ -222,7 +222,7 @@ export default function ReportsPage() {
 
       {tab === "top" && (
         <div className="flex flex-col gap-6">
-          <Card className="flex flex-wrap items-end gap-3 p-4">
+          <Card className="flex-row flex-wrap items-end gap-3 p-4">
             <Field label={t("من")}>
               <Input type="date" className="num w-40" value={from} onChange={(e) => setFrom(e.target.value)} />
             </Field>
@@ -287,7 +287,7 @@ export default function ReportsPage() {
 
       {tab === "cashier" && (
         <div className="flex flex-col gap-6">
-          <Card className="flex flex-wrap items-end gap-3 p-4">
+          <Card className="flex-row flex-wrap items-end gap-3 p-4">
             <Field label={t("من")}>
               <Input type="date" className="num w-40" value={from} onChange={(e) => setFrom(e.target.value)} />
             </Field>
