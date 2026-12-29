@@ -11,9 +11,11 @@ Add a step when a module gains something a shop can't do without.
 from __future__ import annotations
 
 import json
+import struct
 import urllib.error
 import urllib.request
 import uuid
+import zlib
 from collections.abc import Callable
 from decimal import Decimal
 
@@ -125,12 +127,47 @@ def _editor(shop: Shop, mine: dict) -> None:
     assert scripts and all("<html" not in page(s) for s in scripts), f"the editor's scripts aren't in the build: {scripts}"
 
 
+def _png(side: int = 64) -> bytes:
+    def part(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    rows = b"".join(b"\0" + b"\x20\x60\xa0" * side for _ in range(side))
+    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress(rows)) + part(b"IEND", b"")
+
+
+def _pictures(shop: Shop, mine: dict) -> None:
+    """The logo and the sign-in page's cover, at the address the app draws them from, before anybody signs in."""
+    edge = uuid.uuid4().hex
+    form = (f'--{edge}\r\nContent-Disposition: form-data; name="file"; filename="walk.png"\r\nContent-Type: image/png\r\n\r\n').encode() \
+        + _png() + f"\r\n--{edge}--\r\n".encode()
+
+    def ask(address: str, data: bytes | None = None, **headers: str):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(shop.base + address, data, headers), timeout=60, context=shop.context) as r:
+                return r.status, r.headers, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers, e.read()
+
+    signed_in = {"Authorization": f"Bearer {shop.token}"}
+    for path, key in (("/settings/upload-logo", "logo_url"), ("/settings/upload-cover", "cover_url")):
+        status, _, body = ask(f"/api{path}", form, **signed_in, **{"Content-Type": f"multipart/form-data; boundary={edge}"})
+        assert status == 200, f"{path} answered {status}: {body[:200]!r}"
+        address = json.loads(body)[key]
+        status, headers, body = ask(address)
+        got = (status, headers.get("Content-Type"), headers.get("X-Content-Type-Options"), body[:4])
+        assert got == (200, "image/png", "nosniff", b"\x89PNG"), f"{key} at its own address: {got}"
+        assert ask(address + ".gone", **signed_in)[0] == 404, f"a picture that isn't there, beside {key}, isn't a 404"
+    folder = address.rpartition("/")[0]
+    for at in (folder, folder + "/", "/uploads/", f"{folder}/%2e%2e/%2e%2e/%2e%2e/%2e%2e/mizan/state.json"):
+        assert ask(at, **signed_in)[0] == 404, f"{at} answered {ask(at, **signed_in)[0]}"
+
+
 STEPS: tuple[tuple[str, Callable[[Shop, dict], None]], ...] = (
     ("the main screens open", _pages),
     ("a sale: the invoice, and the stock it takes", sells),
     ("the roll's width and the receipt's words: saved, shown and printed", _receipt),
     ("a message to a customer is offered", _messages),
     ("the site's editor opens", _editor),
+    ("the shop's logo and its sign-in cover are drawn", _pictures),
     ("the sample data is removed, the shop's own stays", _samples),
 )
 
