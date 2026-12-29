@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { AlertTriangle, CheckCircle2, Info, Inbox, X, XCircle } from "lucide-react";
 import * as React from "react";
 import {
@@ -334,7 +334,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <ToastCtx.Provider value={{ toast }}>
+    // One place for the whole app: a device that asks for less motion gets fades only; our CSS rule doesn't reach motion/react.
+    <MotionConfig reducedMotion="user"><ToastCtx.Provider value={{ toast }}>
       {children}
       <div className="pointer-events-none fixed inset-x-0 top-4 z-[60] flex flex-col items-center gap-2 px-4" aria-live="polite">
         <AnimatePresence>
@@ -370,6 +371,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           ))}
         </AnimatePresence>
       </div>
-    </ToastCtx.Provider>
+    </ToastCtx.Provider></MotionConfig>
   );
 }

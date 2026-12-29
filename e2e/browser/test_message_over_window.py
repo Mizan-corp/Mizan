@@ -67,3 +67,41 @@ def test_a_message_over_a_window(browser: Browser, workspace, theme, width):
                 expect(dialog).to_be_visible()
     finally:
         context.close()
+
+
+# How far the window and the message were from their size and place, over the frames of their opening.
+MOVED = """() => {
+  window.moved = { dialog: 0, status: 0 };
+  const look = () => {
+    for (const role of ['dialog', 'status']) for (const e of document.querySelectorAll(`[role=${role}]`)) {
+      const m = new DOMMatrix(getComputedStyle(e).transform);
+      window.moved[role] = Math.max(window.moved[role], Math.abs(m.a - 1) * 100, Math.abs(m.f));
+    }
+    requestAnimationFrame(look);
+  };
+  look();
+}"""
+
+
+@pytest.mark.parametrize("asks", ["reduce", "no-preference"])
+def test_nothing_moves_when_the_device_asks(browser: Browser, workspace, asks):
+    context = browser.new_context(viewport={"width": 1440, "height": 844}, reduced_motion=asks)
+    try:
+        context.add_init_script("localStorage.setItem('mizan.locale', 'en')")
+        page = context.new_page()
+        assert erp_sign_in(page, workspace).ok
+        page.goto(workspace_url(workspace["slug"], "/customers"))
+        page.locator("main h1").wait_for()
+        page.evaluate(MOVED)
+        page.get_by_role("button", name="New customer").first.click()
+        expect(page.get_by_role("dialog")).to_be_visible()
+        page.evaluate(SHOW, ["info", "A message"])
+        expect(page.locator("[role=status]", has_text="A message")).to_be_visible()
+        page.wait_for_timeout(600)
+        moved = page.evaluate("window.moved")
+        if asks == "reduce":
+            assert moved == {"dialog": 0, "status": 0}
+        else:
+            assert moved["dialog"] > 0.5 and moved["status"] > 0.5, moved
+    finally:
+        context.close()
