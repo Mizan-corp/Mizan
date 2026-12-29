@@ -217,6 +217,8 @@ def create_app(
                      [{k: v for k, v in e.items() if k not in ("input", "ctx")} for e in errors])
         safe_errors = []
         for e in map(_in_plain_words, errors):
+            # Not sent back: a form sent instead of JSON arrives as bytes, which no JSON answer can hold (a 500), and it may be a password.
+            e = {k: v for k, v in e.items() if k != "input"}
             ctx = e.get("ctx", {})
             clean_ctx = {}
             for k, v in ctx.items():

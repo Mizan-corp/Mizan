@@ -1,6 +1,8 @@
 import uuid
+from dataclasses import replace
 from datetime import UTC
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +18,9 @@ from app.framework.events import always, notify
 from app.framework.hooks import emit
 from app.activities.general.modules.inventory.services import stock
 from app.activities.general.modules.sales.services import checks
+
+if TYPE_CHECKING:
+    from app.activities.general.modules.sales.services.record import Recorded
 
 
 async def _sale_event(db, event: str, sale, lines, **extra) -> list:
@@ -703,10 +708,16 @@ async def _sale_with_items(db, sale_id) -> Sale:
 
 
 async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None) -> Sale:
+    """`till_sale`, for who needs only the sale."""
+    return (await till_sale(db, data, cashier_id, actor)).sale
+
+
+async def till_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None) -> "Recorded":
     """A confirmed sale (POS), recorded where every sale is (services/record.py). The server decides everything
     the client used to (SAL-1): prices, discounts and stock follow the workspace's settings and the user's
     permissions; the money goes into the user's own open shift in the sale's branch (SAL-3). A sale sent again
-    with the same `local_id` (the POS's offline queue, a retry) is the sale recorded the first time (SAL-2).
+    with the same `local_id` (the POS's offline queue, a retry) is the sale recorded the first time (SAL-2), and
+    the answer says so, with how that one was paid.
     `actor` is someone else only when a manager sends a stopped cashier's sale (pos/stopped_till.py)."""
     from app.activities.general.modules.sales.services import record
     from app.platform.tenancy.context import current_tenant_id
@@ -721,7 +732,7 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
         till=record.TillMoney(getattr(data, "payment_method", None) or "cash", getattr(data, "wallet_id", None),
                               getattr(data, "paid_amount", None), data.is_credit))
     await db.commit()
-    return await _sale_with_items(db, done.sale.id)
+    return replace(done, sale=await _sale_with_items(db, done.sale.id))
 
 
 # ── Returns and cancellations (ADR-014 D4) ────────────────────────────────────────────────────

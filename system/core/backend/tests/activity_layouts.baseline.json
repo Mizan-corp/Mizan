@@ -174,7 +174,7 @@
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
@@ -353,7 +353,7 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
        },
        {
@@ -422,7 +422,7 @@
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
@@ -619,7 +619,7 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
        },
        {
@@ -685,7 +685,7 @@
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
@@ -874,7 +874,7 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
        },
        {
@@ -1200,7 +1200,7 @@
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
@@ -1379,7 +1379,7 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
        },
        {
@@ -1552,7 +1552,7 @@
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
@@ -1731,7 +1731,7 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
        },
        {
@@ -1895,7 +1895,7 @@
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
@@ -2074,7 +2074,7 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
        },
        {
@@ -2140,7 +2140,7 @@
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
@@ -2319,7 +2319,7 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
        },
        {

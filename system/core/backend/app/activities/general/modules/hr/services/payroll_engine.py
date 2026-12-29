@@ -25,9 +25,11 @@ ZERO = Decimal("0")
 # leave and a missing punch are then shown and paid, never deducted. Nor has the default shift.
 SETTINGS: dict[str, dict] = {
     # Whether the shop records attendance at all. False: every salary is paid whole (services/full_salary.py).
-    # None: the shop hasn't said, and payroll.pay_basis decides whether to ask.
+    # None: the shop hasn't said. It is asked before the first month these decide (payroll.unanswered).
     "records_attendance": {"default": None, "type": bool},
-    "days_in_month": {"default": 26, "type": int, "min": 1, "max": 31},
+    "days_in_month": {"default": None, "type": int, "min": 1, "max": 31},
+    # Leave days a month paid as a full shift; more are unpaid.
+    "paid_leave_days": {"default": None, "type": int, "min": 0, "max": 31},
     "grace_period_minutes": {"default": None, "type": int, "min": 0, "max": 240},
     "late_penalty_multiplier": {"default": None, "type": Decimal, "min": 0, "max": 10},
     "missing_checkout_penalty_hours": {"default": None, "type": Decimal, "min": 0, "max": 24},
@@ -38,15 +40,14 @@ SETTINGS: dict[str, dict] = {
     "weekend_day": {"default": 4, "type": int, "min": 0, "max": 6},
     # A punch before this hour belongs to the day before (a night shift's check-out).
     "day_start_hour": {"default": 5, "type": int, "min": 0, "max": 12},
-    # Leave days a month paid as a full shift; more are unpaid.
-    "paid_leave_days": {"default": 4, "type": int, "min": 0, "max": 31},
     # The shift of an employee without one, "HH:MM" (a whole hour, "9", in rows saved before minutes counted).
     "default_shift_start_hour": {"default": None, "type": "clock"},
     "default_shift_end_hour": {"default": None, "type": "clock"},
 }
-# The deduction rules and the default shift: the shop may empty them again. Whether it records attendance is
-# an answer, changed but never taken back.
-MAY_BE_EMPTY = {k for k, rule in SETTINGS.items() if rule["default"] is None} - {"records_attendance"}
+# What only the shop can say: an answer, changed but never taken back.
+ANSWERS = ("records_attendance", "days_in_month", "paid_leave_days")
+# The deduction rules and the default shift: the shop may empty them again.
+MAY_BE_EMPTY = {k for k, rule in SETTINGS.items() if rule["default"] is None} - set(ANSWERS)
 
 
 def _money(value) -> Decimal:
@@ -162,6 +163,15 @@ def not_counted(days: list[dict] | None, settings: dict, ignore_lateness: bool =
     return parts if any(parts.values()) else None
 
 
+def away_all_day(day: dict) -> date | None:
+    """The date of a leave or an errand recorded with no time on it, as the form and the attendance file allow; None for
+    any other day."""
+    on = day.get('work_date')
+    if day.get('status') not in ('leave', 'mission') or day.get('check_in') or day.get('check_out') or not on:
+        return None
+    return on if isinstance(on, date) else date.fromisoformat(str(on)[:10])
+
+
 def shift_minutes(start: int, end: int) -> int:
     """How long a shift is; one that ends at or before its start ends the next day."""
     return end - start if end > start else 24 * 60 - start + end
@@ -218,7 +228,8 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
     Full payroll calculation.
     employee: dict with name, monthly_salary, shift_id / shift_schedule, ignore_lateness, max_lateness_before_overtime_cancellation
     attendances: list of dicts with check_in, check_out, status, excuse_*, shift_override, edited
-    settings: dict from hr_settings table (key → stored text), read through effective_settings
+    settings: dict from hr_settings table (key → stored text), read through effective_settings; the shop has
+        answered `days_in_month` and `paid_leave_days` (payroll.month_basis refuses before)
     shifts_map: {id: {name, start_time, end_time}}
     month: 'YYYY-MM' string
     Money (salary, rate, deductions, pay, net) comes back as Decimal.
@@ -278,6 +289,9 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
             day = attendance_day(ref_ts, day_start_hour)
             if day:
                 grouped[day].append(att)
+        elif away := away_all_day(att):  # nothing to punch: the day it was written on is the day
+            if not (att['status'] == 'leave' and weekend_paid and away.weekday() == weekend_day):  # off that day anyway
+                grouped[away].append(att)
 
     scheduled_hours = Decimal(days_in_month * shift_length) / 60 if shift_length else 0
     hourly_rate = (monthly_salary / scheduled_hours) if scheduled_hours else None

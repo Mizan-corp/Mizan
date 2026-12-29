@@ -126,7 +126,7 @@ class PastStocktake(StocktakeOut):
     counted_by: list[str]
     products: int  # posted, once approved; until then, counted
     net: Decimal | None  # what the approved differences are worth; None: only first counts, or not shown to this person
-    late: int  # products counts of which arrived after it was closed
+    late: int  # products counts of which arrived after it was closed, still to decide
 
 
 class PhoneOut(BaseModel):
@@ -231,6 +231,12 @@ class UnfinishedOut(BaseModel):
     products: list[UnfinishedProduct]
 
 
+class CountedPart(BaseModel):
+    user_id: uuid.UUID
+    kind: str | None  # the phone; None: not known, or all of the person's phones together
+    qty: Decimal
+
+
 class ReviewLine(BaseModel):
     """`expected` and `difference` are None on a first count: there was nothing to compare with."""
     product_id: uuid.UUID
@@ -252,6 +258,7 @@ class ReviewLine(BaseModel):
     needs_cost: bool
     sold_soon_after: bool
     by_person: dict[uuid.UUID, Decimal]
+    parts: list[CountedPart]  # where it was counted apart, for «two_people»
     last_at: datetime | None
 
 
@@ -279,16 +286,24 @@ class ReviewTotals(BaseModel):
 
 
 class LateLine(BaseModel):
-    """A product counts of which arrived after the approval, and changed nothing."""
+    """A product counts of which arrived after the approval: they change nothing until he says so."""
     product_id: uuid.UUID
     name: str
     name_en: str | None
     unit: str
     shelf_number: str | None
-    approved: Decimal | None  # what was counted when it was approved; None: nobody had counted it
+    approved: Decimal | None  # what was counted when it was approved, or with what he added since; None: nobody had counted it
     counted: Decimal  # with what came after
     by_person: dict[uuid.UUID, Decimal]  # what came after
     last_at: datetime
+    entries: int  # how many counts came after: what he decides about
+    balance: Decimal | None  # in the branch now; None: never counted there
+    would_be: Decimal  # the balance if they are added
+    blocked: Literal["counted_since", "sold_more"] | None  # why they can't be added
+    decision: Literal["added", "left"] | None  # None: still to decide
+    decided_by: str | None
+    decided_at: datetime | None
+    difference: Decimal | None  # what adding them changed
 
 
 class ReviewOut(BaseModel):
@@ -304,17 +319,25 @@ class ReviewOut(BaseModel):
     phones_known: bool  # false: started before phones were known, so others than `phones` may hold counts
     phones: list[PhoneOut]  # open: those not finished, but for the one that asks; approved: those it was approved without
     not_counted: int
-    late: int
+    closed_by_name: str | None  # who approved or cancelled it, and when: the approval's own answer is its record
+    closed_at: datetime | None
+    late: int  # of late_lines, those still to decide
     late_lines: list[LateLine]
 
 
 class Decision(BaseModel):
     product_id: uuid.UUID
     decision: Literal["keep", "skip", "none", "gone"] | None
+    counted: Decimal | None = None  # the number he saw; another now answers 409
 
 
 class DecisionsIn(BaseModel):
     items: list[Decision] = Field(..., min_length=1, max_length=5000)
+
+
+class LateDecisionIn(BaseModel):
+    decision: Literal["added", "left"]
+    entries: int = Field(..., ge=1)  # LateLine.entries as he saw it
 
 
 class ApproveIn(BaseModel):

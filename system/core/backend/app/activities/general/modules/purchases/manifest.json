@@ -21,7 +21,16 @@
       "area": "stock"
     }
   ],
-  "screens": [],
+  "screens": [
+    {
+      "id": "inventory.purchases",
+      "path": "/purchases",
+      "label_en": "Purchasing and supply",
+      "label": "المشتريات والتوريد",
+      "icon": "Truck",
+      "permission": "purchases"
+    }
+  ],
   "widgets": [],
   "variants": [
     "standard"

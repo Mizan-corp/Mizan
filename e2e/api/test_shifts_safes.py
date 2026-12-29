@@ -24,6 +24,20 @@ def test_open_current_close_flow(admin_api, reg, wh):
     assert closed.get("status") == "closed" or "final_amount" in closed
 
 
+def test_an_open_shift_closes_while_the_till_is_off_and_no_other_opens(owner_api, admin_api, reg, wh):
+    sh = open_shift(admin_api, reg, wh["id"], initial="100")
+    work = owner_api.ok(owner_api.get("/modules/pos/uninstall-preview"))["open_work"]
+    assert any(w["module"] == "pos" and w["text"] and w["text_en"] and w["at"] for w in work)
+    owner_api.ok(owner_api.post("/modules/pos/uninstall", json={"data": "keep"}))
+    try:
+        admin_api.ok(admin_api.post(f"/shifts/{sh['id']}/close", json={"closing_balance": "100"}))
+        r = admin_api.post("/shifts/open", json={"initial_amount": "0", "warehouse_id": wh["id"]})
+        assert r.status_code == 409 and "نقطة البيع" in r.json()["detail"], r.text[:200]
+    finally:
+        owner_api.ok(owner_api.post("/modules/pos/toggle", json={"enabled": True}))
+    open_shift(admin_api, reg, wh["id"], initial="0")
+
+
 def test_shift_drawer_transactions(admin_api, reg, wh, product):
     sh = open_shift(admin_api, reg, wh["id"], initial="0")
     tx = admin_api.ok(admin_api.post(f"/shifts/{sh['id']}/transactions",
