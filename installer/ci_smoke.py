@@ -7,10 +7,12 @@ Uses installer/build/ output. Mints a throwaway licence signed with a key made
 for this run, then:
 0. the built server has everything the checkout has: module routes, event listeners,
    hooks, site sections, print templates, jobs (`mizan-server contents`);
-1. single device: `payload/server/mizan-server install`, run, health, sign-in, products and sales;
+1. single device, with sample data: `payload/server/mizan-server install`, run, health, sign-in, products and
+   sales, then the shop's own work (walk.py);
 2. LAN: the one-file `dist/MizanSetup-*` headless install (unpacks its embedded
    payload), run, HTTPS health, sign-in, products and sales, the tills' certificate download;
-3. on that server: a restore over a database a newer version changed, then an update.
+3. on that server: a restore over a database a newer version changed, then an update;
+4. the version shops download today, installed, worked with, updated to this build and walked again.
 No background service is registered; everything lives in a temporary folder.
 
     python installer/ci_smoke.py --service
@@ -22,6 +24,8 @@ running again, on the data it had.
 from __future__ import annotations
 
 import base64
+import contextlib
+import hashlib
 import json
 import os
 import ssl
@@ -31,16 +35,21 @@ import tempfile
 import time
 import urllib.request
 import uuid
+import zipfile
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from walk import Shop, before, close_shift, sells, walk
 
 HERE = Path(__file__).resolve().parent
 BUILD = HERE / "build"
 WINDOWS = os.name == "nt"
 EXE = ".exe" if WINDOWS else ""
+RELEASES = "https://github.com/mizan-corp/mizan-releases/releases"
+MODULES = ["inventory", "sales", "pos", "finance", "contacts", "purchases", "operations", "hr", "repairs"]
 PASSWORD = "-Smoke1234!"  # starts with "-": it must never be taken for an option
 UNVERIFIED = ssl._create_unverified_context()
 
@@ -62,7 +71,7 @@ def licence(mode: str) -> str:
         "v": 1,
         "lid": str(uuid.uuid4()),
         "workspace": {"id": str(uuid.uuid4()), "name": f"Smoke {mode}", "slug": f"smoke-{mode}", "sector": "retail",
-                      "scale": "small", "modules": ["inventory", "pos", "finance"], "palette": {"hue": 350, "name": "mizan"}},
+                      "scale": "small", "modules": MODULES, "palette": {"hue": 350, "name": "mizan"}},
         "owner": {"login": "owner", "full_name": "Smoke Test"},
         "mode": mode,
         "plan": "trial",
@@ -131,7 +140,8 @@ def check_modules(name: str, base: str, token: str) -> None:
             raise SystemExit(f"{name}: {path} answered {status}: {body[:300]!r}")
 
 
-def check(name: str, cmd: list[str], env: dict, base: str, home: Path, server: Path, lan: bool) -> None:
+def check(name: str, cmd: list[str], env: dict, base: str, home: Path, server: Path, lan: bool,
+          then: Callable[[], None] | None = None) -> None:
     print(f"\n▸ {name}: install", flush=True)
     r = subprocess.run(cmd, env=env, text=True, encoding="utf-8", errors="replace", capture_output=True)
     print(r.stdout[-2500:], r.stderr[-2500:], sep="\n")
@@ -171,6 +181,8 @@ def check(name: str, cmd: list[str], env: dict, base: str, home: Path, server: P
         if bk.returncode != 0:
             raise SystemExit(f"{name}: backup failed: {bk.stdout}{bk.stderr}")
         print(f"✔ {name}: healthy, sign-in, products and sales, licence active, backup", flush=True)
+        if then:
+            then()
     finally:
         proc.terminate()
         try:
@@ -191,9 +203,6 @@ def update_to_newer(env: dict, home: Path, install_dir: Path, tmp: Path, *, brok
     """Offer this build with a bumped VERSION, as Mizan Cloud does, and take it with `mizan-server update --yes`.
     Returns the version offered, the recorded outcome and the log. broken: without its modules' manifests, so
     it migrates and then refuses to start (system_api/router.py)."""
-    import hashlib
-    import zipfile
-
     current = (install_dir / "VERSION").read_text(encoding="utf-8").strip()
     parts = current.split("-")[0].split(".")
     newer = ".".join([*parts[:-1], str(int(parts[-1]) + 1)])
@@ -260,6 +269,79 @@ def check_update(env: dict, base: str, home: Path, install_dir: Path, tmp: Path)
             proc.kill()
         pg_ctl = install_dir / "pgsql" / "bin" / f"pg_ctl{EXE}"
         subprocess.run([str(pg_ctl), "stop", "-D", str(home / "pg"), "-m", "fast"], capture_output=True)
+
+
+def published(tmp: Path) -> Path:
+    """The version shops download today, unpacked: the one most of them update from."""
+    here = os.environ.get("MIZAN_SMOKE_PUBLISHED")  # its payload-*.zip, when it is already on this computer
+    if here:
+        archive = Path(here)
+    else:
+        with urllib.request.urlopen(f"{RELEASES}/latest", timeout=60) as r:
+            tag = r.url.rsplit("/", 1)[-1]
+        name = f"payload-{tag.removeprefix('v')}-{'windows' if WINDOWS else 'linux'}.zip"
+        with urllib.request.urlopen(f"{RELEASES}/download/{tag}/SHA256SUMS.txt", timeout=60) as r:
+            wanted = dict(reversed(line.split()) for line in r.read().decode().splitlines())[name]
+        archive = tmp / name
+        urllib.request.urlretrieve(f"{RELEASES}/download/{tag}/{name}", archive)
+        if hashlib.sha256(archive.read_bytes()).hexdigest() != wanted:
+            raise SystemExit(f"published: {name} isn't what SHA256SUMS.txt says")
+    folder = tmp / "published"
+    with zipfile.ZipFile(archive) as z:
+        for info in z.infolist():
+            path = Path(z.extract(info, folder))
+            if (mode := (info.external_attr >> 16) & 0o777) and not info.is_dir():
+                path.chmod(mode)
+    return folder
+
+
+@contextlib.contextmanager
+def running(install_dir: Path, env: dict, base: str, home: Path, log: str) -> Iterator[None]:
+    with open(home / log, "w") as out:
+        proc = subprocess.Popen([str(install_dir / "server" / f"mizan-server{EXE}"), "run"], env=env, stdout=out, stderr=subprocess.STDOUT)
+    try:
+        wait_healthy(base, proc, home / log)
+        yield
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(30)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        subprocess.run([str(install_dir / "pgsql" / "bin" / f"pg_ctl{EXE}"), "stop", "-D", str(home / "pg"), "-m", "fast"], capture_output=True)
+
+
+def check_published_update(tmp: Path) -> None:
+    """A shop that installed the published version, tried it on the sample data, made some of it its own and sold."""
+    install_dir, home, base = published(tmp), tmp / "from-published", "http://127.0.0.1:47902"
+    was = (install_dir / "VERSION").read_text(encoding="utf-8").strip()
+    print(f"\n▸ from the published version ({was}) to this build", flush=True)
+    env = {**environment(tmp), "MIZAN_HOME": str(home), "MIZAN_ADMIN_PASSWORD": PASSWORD}
+    r = subprocess.run([str(install_dir / "server" / f"mizan-server{EXE}"), "install", "--licence", licence("desktop"), "--port", "47902",
+                        "--admin-username", "owner", "--no-service", "--demo", *TEST_ARGS],
+                       env=env, text=True, encoding="utf-8", errors="replace", capture_output=True)
+    if r.returncode != 0:
+        raise SystemExit(f"{was}: install failed ({r.returncode}):\n{r.stdout[-2500:]}\n{r.stderr[-2500:]}")
+    with running(install_dir, env, base, home, "run-published.log"):
+        shop = Shop(base, PASSWORD, UNVERIFIED)
+        mine = before(shop)
+        sells(shop, mine)
+        close_shift(shop)
+    newer, last, said = update_to_newer(env, home, install_dir, tmp)
+    if not last.get("ok"):
+        raise SystemExit(f"{was} → this build: {last.get('error')}\n{said}")
+    with running(install_dir, env, base, home, "run-from-published.log"):
+        walk(f"{was} updated to this build", Shop(base, PASSWORD, UNVERIFIED), mine)
+    print(f"✔ {was} → {newer}: updated, and walked", flush=True)
+
+
+def environment(tmp: Path) -> dict:
+    """This process's, without a way to a Mizan already on this computer: its shortcuts and its user service are under the home folder."""
+    if WINDOWS:
+        return dict(os.environ)
+    apart = {k: v for k, v in os.environ.items() if k not in ("XDG_RUNTIME_DIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "DBUS_SESSION_BUS_ADDRESS", "MIZAN_CONFIG")}
+    (tmp / "home").mkdir(exist_ok=True)
+    return {**apart, "HOME": str(tmp / "home")}
 
 
 def psql(home: Path, install_dir: Path, sql: str) -> str:
@@ -400,17 +482,22 @@ def main() -> int:
 
     # 1. Single device, from the payload folder.
     home = tmp / "desktop"
-    env = {**os.environ, "MIZAN_HOME": str(home), "MIZAN_ADMIN_PASSWORD": PASSWORD}
+    env = {**environment(tmp), "MIZAN_HOME": str(home), "MIZAN_ADMIN_PASSWORD": PASSWORD}
+
+    def worked() -> None:
+        shop = Shop("http://127.0.0.1:47900", PASSWORD, UNVERIFIED)
+        walk("a new install", shop, before(shop))
+
     check("single device", [str(server), "install", "--licence", licence("desktop"), "--port", "47900", "--admin-username", "owner",
-                            "--no-service", *TEST_ARGS],
-          env, "http://127.0.0.1:47900", home, server, lan=False)
+                            "--no-service", "--demo", *TEST_ARGS],
+          env, "http://127.0.0.1:47900", home, server, lan=False, then=worked)
 
     # 2. LAN, from the one-file Mizan Setup.
     setup = next((BUILD / "dist").glob(f"MizanSetup-*{EXE}" if WINDOWS else "MizanSetup-*-linux"), None)
     if not setup:
         raise SystemExit("No dist/MizanSetup-* built")
     home, install_dir = tmp / "lan", tmp / "lan-program"
-    env = {**os.environ, "MIZAN_HOME": str(home), "MIZAN_INSTALL_DIR": str(install_dir), "MIZAN_ADMIN_PASSWORD": PASSWORD}
+    env = {**environment(tmp), "MIZAN_HOME": str(home), "MIZAN_INSTALL_DIR": str(install_dir), "MIZAN_ADMIN_PASSWORD": PASSWORD}
     # The job the setup window runs, as it hands it to its elevated copy on Windows.
     options, progress = tmp / "options.json", tmp / "progress.jsonl"
     options.write_text(json.dumps({"licence": licence("lan"), "admin_password": PASSWORD, "admin_username": "owner",
@@ -420,6 +507,7 @@ def main() -> int:
           env, "https://127.0.0.1:8543", home, install_dir / "server" / f"mizan-server{EXE}", lan=True)
     check_restore(env, home, install_dir)
     check_update(env, "https://127.0.0.1:8543", home, install_dir, tmp)
+    check_published_update(tmp)
 
     print("\n✔ Smoke test passed")
     return 0

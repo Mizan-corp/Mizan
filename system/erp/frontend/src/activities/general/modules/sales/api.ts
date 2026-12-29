@@ -79,5 +79,12 @@ export interface SalesSummary {
   draft_count: number;
 }
 
+/** GET /sales/orders-without-invoice: a website order that was completed and has no invoice. `by_hand_*`: who said
+ * its sale is recorded already, and when. */
+export interface OrderWithoutInvoice {
+  id: string; order_number: string; customer_name: string; total_amount: string; completed_at: string;
+  by_hand_by: string | null; by_hand_at: string | null;
+}
+
 /** Where a confirmed quotation's money goes (POST /sales/{id}/confirm-quotation). */
 export type Destination = "drawer" | "safe" | "wallet" | "credit";

@@ -340,64 +340,74 @@
   ],
   "services": [
     {
-      "name": "فحص وتشخيص لابتوب", "name_en": "Laptop check and diagnosis", "from": 150,
+      "name": "فحص وتشخيص لابتوب", "name_en": "Laptop check and diagnosis", "from": 0, "price_kind": "fixed", "icon": "Stethoscope",
       "description": "فحص الجهاز لتحديد العطل وتكلفة إصلاحه.",
       "description_en": "Checking the device to find the fault and the cost of the repair."
     },
     {
-      "name": "تنظيف داخلي وتغيير المعجون الحراري", "name_en": "Internal cleaning and new thermal paste", "from": 350,
+      "name": "تنظيف داخلي وتغيير المعجون الحراري", "name_en": "Internal cleaning and new thermal paste", "from": 350, "price_kind": "starting_at", "icon": "Fan",
       "description": "تنظيف المراوح ومجاري الهوا وتغيير المعجون الحراري للمعالج.",
       "description_en": "Cleaning the fans and air paths and replacing the processor's thermal paste."
     },
     {
-      "name": "تغيير شاشة لابتوب", "name_en": "Laptop screen replacement", "from": 400,
+      "name": "تغيير شاشة لابتوب", "name_en": "Laptop screen replacement", "from": 400, "price_kind": "starting_at", "icon": "Laptop",
       "description": "تركيب شاشة جديدة. سعر الشاشة نفسها حسب الموديل.",
       "description_en": "Fitting a new screen. The screen itself is priced by model."
     },
     {
-      "name": "تغيير كيبورد لابتوب", "name_en": "Laptop keyboard replacement", "from": 250,
+      "name": "تغيير كيبورد لابتوب", "name_en": "Laptop keyboard replacement", "from": 250, "price_kind": "starting_at", "icon": "Keyboard",
       "description": "تركيب كيبورد جديد. سعر الكيبورد نفسه حسب الموديل.",
       "description_en": "Fitting a new keyboard. The keyboard itself is priced by model."
     },
     {
-      "name": "تغيير بطارية لابتوب", "name_en": "Laptop battery replacement", "from": 200,
+      "name": "تغيير بطارية لابتوب", "name_en": "Laptop battery replacement", "from": 200, "price_kind": "starting_at", "icon": "BatteryCharging",
       "description": "تركيب بطارية جديدة. سعر البطارية نفسها حسب الموديل.",
       "description_en": "Fitting a new battery. The battery itself is priced by model."
     },
     {
-      "name": "إصلاح مدخل الشحن", "name_en": "Charging port repair", "from": 350,
+      "name": "إصلاح مدخل الشحن", "name_en": "Charging port repair", "from": 350, "price_kind": "starting_at", "icon": "PlugZap",
       "description": "إصلاح مدخل الشحن في اللابتوب أو تغييره.",
       "description_en": "Repairing or replacing a laptop's charging port."
     },
     {
-      "name": "صيانة بوردة لابتوب", "name_en": "Laptop motherboard repair", "from": 800,
+      "name": "صيانة بوردة لابتوب", "name_en": "Laptop motherboard repair", "price_kind": "quote", "icon": "Cpu",
       "description": "إصلاح أعطال البوردة بعد الفحص.",
       "description_en": "Repairing motherboard faults after a check."
     },
     {
-      "name": "تسطيب ويندوز وتعريفات", "name_en": "Windows installation and drivers", "from": 200,
+      "name": "تسطيب ويندوز وتعريفات", "name_en": "Windows installation and drivers", "from": 200, "price_kind": "fixed", "icon": "MonitorCog",
       "description": "تسطيب ويندوز والتعريفات والبرامج الأساسية.",
       "description_en": "Installing Windows, the drivers and the basic programs."
     },
     {
-      "name": "استرجاع بيانات", "name_en": "Data recovery", "from": 600,
+      "name": "استرجاع بيانات", "name_en": "Data recovery", "from": 600, "price_kind": "starting_at", "icon": "HardDriveDownload",
       "description": "محاولة استرجاع الملفات من هارد أو فلاشة. السعر النهائي حسب حالة الهارد.",
       "description_en": "Trying to recover files from a drive or a flash drive. The final price depends on the drive's state."
     },
     {
-      "name": "تركيب رامات أو هارد SSD", "name_en": "Memory or SSD upgrade", "from": 100,
+      "name": "تركيب رامات أو هارد SSD", "name_en": "Memory or SSD upgrade", "from": 100, "price_kind": "fixed", "icon": "MemoryStick",
       "description": "تركيب رامة أو هارد SSD، ونقل النظام عليه لو محتاج.",
       "description_en": "Fitting a memory module or an SSD, and moving the system over if needed."
     },
     {
-      "name": "تجميع كمبيوتر مكتبي", "name_en": "Desktop PC assembly", "from": 500,
+      "name": "تجميع كمبيوتر مكتبي", "name_en": "Desktop PC assembly", "from": 500, "price_kind": "fixed", "icon": "Monitor",
       "description": "تجميع القطع وتسطيب ويندوز واختبار الجهاز.",
       "description_en": "Assembling the parts, installing Windows and testing the PC."
     },
     {
-      "name": "ضبط شبكة البيت أو المكتب", "name_en": "Home or office network setup", "from": 400,
+      "name": "ضبط شبكة البيت أو المكتب", "name_en": "Home or office network setup", "from": 400, "price_kind": "starting_at", "icon": "Network",
       "description": "تركيب وضبط الراوتر والسويتش ومقويات الواي فاي.",
       "description_en": "Installing and setting up the router, the switch and the Wi-Fi extenders."
+    },
+    {
+      "name": "فتح جهاز نسيت كلمة مروره", "name_en": "Unlocking a device you're locked out of", "from": 50, "price_kind": "fixed", "icon": "KeyRound",
+      "description": "لصاحب الجهاز فقط، بعد ما نتأكد إنه ليه.",
+      "description_en": "For the device's owner only, once we have checked it's theirs."
+    },
+    {
+      "name": "دعم فني للشركات", "name_en": "IT support for companies", "price_kind": "quote", "icon": "Headphones",
+      "description": "زيارات ومتابعة لأجهزة الشركة وشبكتها، باتفاق.",
+      "description_en": "Visits and care for a company's devices and network, by agreement."
     }
   ]
 }

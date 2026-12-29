@@ -99,8 +99,8 @@ class AdvanceCancel(BaseModel):
     reason: str | None = Field(None, max_length=500)
 
 
-class EarlierAdvance(BaseModel):
-    """What the month being prepared does with an advance from an earlier one."""
+class EarlierRecord(BaseModel):
+    """What the month being prepared does with a record from an earlier one."""
     state: Literal["collect", "left_out", "settled"]
     reason: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
 
@@ -111,7 +111,7 @@ class EarlierAdvance(BaseModel):
         return self
 
 
-class EarlierAdvanceDecided(BaseModel):
+class EarlierRecordDecided(BaseModel):
     id: uuid.UUID
     state: Literal["collect", "left_out", "settled"]
 

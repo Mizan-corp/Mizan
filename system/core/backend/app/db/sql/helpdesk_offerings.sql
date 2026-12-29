@@ -13,6 +13,9 @@ CREATE TABLE IF NOT EXISTS helpdesk_offerings (
     description_en text NOT NULL DEFAULT '',
     starting_amount numeric(14,2) NOT NULL CONSTRAINT helpdesk_amount_nonnegative CHECK (starting_amount >= 0),
     currency varchar(3) NOT NULL CHECK (currency IN ('EGP','USD','EUR','GBP','SAR','AED','QAR')),
+    price_kind varchar(16) NOT NULL DEFAULT 'starting_at'
+        CONSTRAINT helpdesk_offerings_price_kind_check CHECK (price_kind IN ('starting_at','fixed','quote')),
+    icon varchar(40) NOT NULL DEFAULT '',
     is_active boolean NOT NULL DEFAULT true,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()

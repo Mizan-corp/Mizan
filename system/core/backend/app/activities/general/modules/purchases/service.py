@@ -23,7 +23,7 @@ from app.activities.general.modules.inventory.schemas.stock import StockMovement
 from app.activities.general.modules.purchases.schemas.supplier_price import (
     SupplierPriceOut,
 )
-from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, no_stock, record_movement
+from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, lock_many, no_stock, record_movement
 from app.platform.tenancy.context import bound_tenant_id
 
 # ── Purchase Suggestions ────────────────────────────────────────────────────
@@ -433,6 +433,7 @@ async def receive_purchase(
     db.add(receipt)
     await db.flush()
 
+    await lock_many(db, po.warehouse_id, [item.product_id for item, *_ in plan])
     costs = text("SELECT id, name, avg_cost, cost_price FROM products WHERE id = ANY(:ids) ORDER BY name")
     received = {"ids": [item.product_id for item, *_ in plan]}
     costs_before = {r["id"]: r for r in (await db.execute(costs, received)).mappings()}

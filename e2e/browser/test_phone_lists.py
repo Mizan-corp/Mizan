@@ -100,6 +100,7 @@ def test_what_a_list_is_read_for_is_on_the_phone(browser: Browser, shop, lang):
         "/customers": [NAME, "48,250.75", {"ar": "تحصيل", "en": "Collect"}[lang]],
         "/sales": [NAME, shop["invoice"], "48,250.75", {"ar": "متبقي", "en": "Unpaid"}[lang]],
         "/products": [PRODUCT, "48,250.75", {"ar": "لسه ما اتجردش", "en": "Not counted yet"}[lang]],
+        "/inventory": [PRODUCT, {"ar": "لسه ما اتجردش", "en": "Not counted yet"}[lang]],
     }
     context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
     try:

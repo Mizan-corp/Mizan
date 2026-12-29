@@ -100,7 +100,7 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         token = current_tenant_id.set(A)
         try:
             items = await runtime.items(SourceContext(A, 'en', frozenset({'helpdesk'})), 'helpdesk', 'services', 8)
-            self.assertEqual(dict(items[0].values), {'name': 'صيانة تكييف', 'description': None, 'starting_price': None})
+            self.assertEqual(dict(items[0].values), {'name': 'صيانة تكييف', 'description': None, 'starting_price': None, 'price_kind': None})
             sql = str(db.execute.call_args.args[0])
             self.assertIn('helpdesk_offerings.tenant_id', sql)
             self.assertIn('helpdesk_offerings.is_active IS true', sql)
@@ -329,13 +329,13 @@ class V1ProviderTests(unittest.IsolatedAsyncioTestCase):
         from decimal import Decimal
         stored = json.dumps({'schema': prov.SCHEMA_V1, 'offerings': [str(A)],
                              'show_description': True, 'show_starting_price': True})
-        items, db = await self._run(stored, [(A, 'دعم فني', None, 'دعم عن بعد', 'Remote support', Decimal('1500.00'), 'EGP')])
+        items, db = await self._run(stored, [(A, 'دعم فني', None, 'دعم عن بعد', 'Remote support', Decimal('1500.00'), 'EGP', 'starting_at')])
         sql = str(db.execute.call_args.args[0])
         for col in ['description', 'starting_amount', 'currency']:
             self.assertIn(col, sql)
         # An English page, the offering with no English name: its own name, the English description (E1-06).
         self.assertEqual(dict(items[0].values), {'name': 'دعم فني', 'description': 'Remote support',
-                                                 'starting_price': '1,500 EGP'})
+                                                 'starting_price': '1,500 EGP', 'price_kind': 'starting_at'})
 
     async def test_a_description_with_no_english_shows_its_own_on_an_english_page(self):
         stored = json.dumps({'schema': prov.SCHEMA_V1, 'offerings': [str(A)],
@@ -366,7 +366,7 @@ class V1ProviderTests(unittest.IsolatedAsyncioTestCase):
                              'show_description': True, 'show_starting_price': True})
         from app.framework.storefront_collections import ProjectionInvalid
         with self.assertRaises((SourceUnavailable, ProjectionInvalid)):
-            await self._run(stored, [(A, 'دعم فني', None, 'x' * 201, '', Decimal('1.00'), 'EGP')])
+            await self._run(stored, [(A, 'دعم فني', None, 'x' * 201, '', Decimal('1.00'), 'EGP', 'starting_at')])
 
 
 class V1RouterTests(unittest.IsolatedAsyncioTestCase):
