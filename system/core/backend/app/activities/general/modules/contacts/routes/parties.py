@@ -236,7 +236,7 @@ async def add_payment(cid: uuid.UUID, data: CustomerPaymentCreate, db: AsyncSess
     if (replay := await idempotency.claim(db, "customer.payment", key, payload, current_user.id)) is not None:
         return replay
     p = await contacts_service.receive_payment(db, cid, data.amount, current_user, sale_id=data.sale_id, note=data.note,
-                                               method=data.method, safe_id=data.safe_id, wallet_id=data.wallet_id)
+                                               method=data.method, safe_id=data.safe_id, wallet_id=data.wallet_id, warehouse_id=data.warehouse_id)
     await db.flush()
     await db.refresh(p)
     result = {**_payment_out(p), **(await settlements.of_payments(db, [p.id]))[p.id]}

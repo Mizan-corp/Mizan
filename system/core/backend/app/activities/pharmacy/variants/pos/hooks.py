@@ -1,7 +1,8 @@
 """POS, pharmacy variant: dispensing is a sale (uses `pharmacy` and `batches`).
 
 before_confirm: a sale with a prescription-only drug needs the prescriber and the patient; a
-controlled drug also needs the patient's national ID and the prescriber's licence.
+controlled drug also needs the patient's national ID and the prescriber's licence. A website order, a quotation and a
+draft have nowhere to write them: they are refused, and the till sells it.
 after_confirm: the prescription is recorded against the sale (numbered if it had no number), and
 each controlled line goes into the controlled-drug log with the batches it came from.
 Batches themselves (first expiry first out) come from the inventory pharmacy variant.
@@ -28,7 +29,7 @@ async def _drugs(db, lines) -> dict:
     return {r.id: (r.name, r.extra or {}) for r in rows}
 
 
-async def before_confirm(db, activity_id=None, sale=None, lines=(), **_):
+async def before_confirm(db, activity_id=None, sale=None, lines=(), order=None, **_):
     if not variants.setting("pos", "prescription_check", activity_id, True):
         return None
     drugs = await _drugs(db, lines)
@@ -41,6 +42,10 @@ async def before_confirm(db, activity_id=None, sale=None, lines=(), **_):
     missing = [LABELS[k] for k in needed if not str(given.get(k) or "").strip()]
     if missing:
         what = "أدوية مراقبة" if controlled else "أدوية تُصرف بروشتة"
+        if order is not None or sale.status in ("quotation", "draft"):  # nowhere to write a prescription on those
+            what_it_is = f"الطلب {order.order_number}" if order is not None else f"المستند {sale.invoice_number}"
+            raise HTTPException(422, f"{what_it_is} فيه {what} ({'، '.join(controlled or rx)}). "
+                                     f"بيعها من نقطة البيع بالروشتة، وبعدها الغي {what_it_is}.")
         raise HTTPException(422, f"الفاتورة فيها {what} ({'، '.join(controlled or rx)}): أدخل {'، '.join(missing)}")
     return None
 

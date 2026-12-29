@@ -56,16 +56,26 @@ async def _payable_invoice(db: AsyncSession, customer_id: uuid.UUID, sale_id: uu
 
 async def receive_payment(db: AsyncSession, customer_id: uuid.UUID, amount: Decimal, user, *,
                           sale_id: uuid.UUID | None = None, note: str | None = None, method: str | None = None,
-                          safe_id: uuid.UUID | None = None, wallet_id: uuid.UUID | None = None) -> CustomerPayment:
+                          safe_id: uuid.UUID | None = None, wallet_id: uuid.UUID | None = None,
+                          warehouse_id: uuid.UUID | None = None) -> CustomerPayment:
     """Money received from a customer: lowers their balance, settles the invoice given, else their
     oldest debts (settlements.py), and goes where the payment says (ADR-014 D4): into the chosen safe or wallet, or, for cash with
-    no source chosen, into the receiving cashier's open drawer. Without either it is refused."""
+    no source chosen, into the cashier's own open drawer in `warehouse_id`, the branch he works in. He may have one open in
+    another branch too, and the invoice may be of another: the cash is in neither. Without any of them it is refused."""
     from app.activities.general.modules.finance.services import payments
 
     if amount <= 0:
         raise HTTPException(400, "المبلغ يجب أن يكون أكبر من 0")
     if safe_id and wallet_id:
         raise HTTPException(400, payments.ONE_SOURCE)
+    method = payments.method_of(safe_id, wallet_id, method)
+    shift = None
+    if not safe_id and not wallet_id:
+        if method != "cash":
+            raise HTTPException(400, "حدد الخزنة (أو الحساب البنكي) أو المحفظة التي استلمت المبلغ")
+        from app.activities.general.modules.pos.service import own_drawer
+
+        shift = await own_drawer(db, user.id, warehouse_id)  # locked before the customer, as undoing a payment does
     customer = (await db.execute(select(Customer).where(Customer.id == customer_id).with_for_update())).scalar_one_or_none()
     if not customer:
         raise NotFoundError(CUSTOMER_NOT_FOUND)
@@ -73,21 +83,6 @@ async def receive_payment(db: AsyncSession, customer_id: uuid.UUID, amount: Deci
     if sale_id:
         sale = await _payable_invoice(db, customer_id, sale_id, amount)
         sale_warehouse = sale.warehouse_id
-
-    method = payments.method_of(safe_id, wallet_id, method)
-    shift = None
-    if not safe_id and not wallet_id:
-        if method != "cash":
-            raise HTTPException(400, "حدد الخزنة (أو الحساب البنكي) أو المحفظة التي استلمت المبلغ")
-        # Into the cashier's open drawer (the invoice's warehouse's shift, if there is an invoice).
-        from app.activities.general.modules.pos.models import Shift, ShiftStatus
-
-        shift_query = select(Shift).where(Shift.cashier_id == user.id, Shift.status == ShiftStatus.open)
-        if sale_warehouse:
-            shift_query = shift_query.where(Shift.warehouse_id == sale_warehouse)
-        shift = (await db.execute(shift_query.limit(1))).scalar_one_or_none()
-        if shift is None:
-            raise HTTPException(400, "لا توجد وردية مفتوحة لك — اختر الخزنة أو المحفظة التي استلمت المبلغ")
 
     payment = CustomerPayment(customer_id=customer_id, sale_id=sale_id, amount=amount, note=note, created_by=user.id,
                               method=method, safe_id=safe_id, wallet_id=wallet_id, shift_id=shift.id if shift else None)
@@ -110,6 +105,22 @@ async def receive_payment(db: AsyncSession, customer_id: uuid.UUID, amount: Deci
     else:
         await payments.money_in(db, amount, safe_id=safe_id, wallet_id=wallet_id, ref_type="customer_payment",
                                 ref_id=payment.id, note=label, user_id=user.id)
+    await notify("customer_payment.received", db, payment=payment, user_id=user.id)
+    return payment
+
+
+async def receive_held(db: AsyncSession, customer_id: uuid.UUID, amount: Decimal, user, *, note: str) -> CustomerPayment:
+    """Money already taken for a record of his (sales/services/held.py) that he leaves on his account: a receipt
+    that moves no cash, since it came in when it was taken."""
+    customer = (await db.execute(select(Customer).where(Customer.id == customer_id).with_for_update())).scalar_one_or_none()
+    if not customer:
+        raise NotFoundError(CUSTOMER_NOT_FOUND)
+    payment = CustomerPayment(customer_id=customer_id, amount=amount, note=note, created_by=user.id, method="held")
+    db.add(payment)
+    customer.balance = (customer.balance or 0) - amount
+    await db.flush()
+    await audit_log(db, "customer_payment", "create", user.id, user.full_name, payment.id,
+                    {"customer_id": str(customer_id), "amount": float(amount), "method": "held"}, f"دفعة من {customer.name}")
     await notify("customer_payment.received", db, payment=payment, user_id=user.id)
     return payment
 
@@ -242,6 +253,8 @@ async def reverse_payment(db: AsyncSession, payment_id: uuid.UUID, reason: str, 
         raise HTTPException(409, ALREADY_REVERSED)
     if drawer is not None and not closed:
         raise HTTPException(409, "استُلمت هذه الدفعة في درج وردية: ألغِ حركة الدرج من شاشة الوردية")
+    if paid.method == "held":
+        raise HTTPException(409, "الفلوس دي كانت مدفوعة قبل الفاتورة واتحطت على حسابه، فمش بتتلغي من هنا")
     choose = closed and not paid.wallet_id
     if not choose and (safe_id or shift_id):
         raise HTTPException(400, "الدفعة دي بترجع من المكان اللي دخلته")

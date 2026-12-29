@@ -67,7 +67,9 @@ def inventory_providers(db):
             if consent is not None and consent['show_price']:columns.append(Product.retail_price)
             if consent is not None and consent['show_image']:columns.append(Product.image_url)
             query=select(*columns).where(model.tenant_id==context.tenant_id,model.id.in_(selected))
-            if kind=='products':query=query.where(Product.is_active.is_(True))
+            if kind=='products':
+                from .medicines import on_site
+                query=query.where(on_site())
             # Stable UUID ordering, no result joins or raw/private row serialization.
             rows=(await db.execute(query.order_by(model.id).limit(limit))).all()
             result=[]

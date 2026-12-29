@@ -348,7 +348,8 @@ _FORM_ERROR: ContextVar[str | None] = ContextVar("mz_form_error", default=None)
 # record) whose empty state is the main heading. Set by render_document; a page rendered on its
 # own (the Studio's checks, tests) has none, and the blocks fall back to their own content.
 _PAGE_CTX: ContextVar[dict | None] = ContextVar("mz_page_ctx", default=None)
-# The published categories' readable addresses (category id -> segment), set by the visitor route.
+# The published categories' readable addresses (category id -> segment, or None for one that isn't on the site), set by
+# the visitor route.
 _CATEGORY_SEGMENTS: ContextVar[dict] = ContextVar("mz_category_segments", default={})
 _CATEGORY_BY_ID = re.compile(r"^/category/c/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?=$|[?#])")
 
@@ -757,6 +758,9 @@ def _checkout_error(error, lang: str) -> tuple[str | None, str]:
     return None, ""
 
 
+# In place of every way to order a medicine sold by prescription (inventory/storefront/medicines.py).
+BY_PRESCRIPTION = ("بيتصرف بروشتة من الصيدلية", "Sold at the pharmacy, with a prescription")
+
 # What the shop can't sell now, in the cart and on the checkout; only on pages that say it.
 _BLOCKED_CSS = (".mz-cart-line-out .mz-cart-name{opacity:.7}.mz-cart-line:has(.mz-cart-out) .mz-button{margin:0}"
                 # Above the storefront checkout's summary too, which a phone draws before the form.
@@ -774,6 +778,7 @@ _BLOCKED_CSS = (".mz-cart-line-out .mz-cart-name{opacity:.7}.mz-cart-line:has(.m
 _BLOCKED_WHY = {
     "gone": ("مبقاش معروض في المتجر", "No longer in the shop"),
     "price": ("من غير سعر دلوقتي", "Has no price right now"),
+    "prescription": BY_PRESCRIPTION,
     "sold_out": ("خلص من عندنا", "Sold out"),
     "too_many": ("طلبت {n}، والمتاح {left} بس", "You asked for {n}, and only {left} left"),
 }
@@ -866,6 +871,8 @@ def _cart_notice(cart, lang: str, code: str = "stock") -> str:
         message = ("المنتج ده لسه من غير سعر. كلّمنا نقولك سعره." if lang == "ar"
                    else "This product has no price yet. Contact us for it.")
         return f'<p class="mz-form-error" role="alert">{_esc(message)}</p>'
+    if error == "prescription" and code == "stock":
+        return f'<p class="mz-form-error" role="alert">{_esc(BY_PRESCRIPTION[0 if lang == "ar" else 1])}</p>'
     if error != code:
         return ""
     message = ("الكمية المطلوبة أكتر من المتاح في المخزن." if lang == "ar"
@@ -1762,6 +1769,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # carried only its Arabic label. Read it with the per-field fallback the
         # renderer already uses for an image source or a link.
         product = _content_ref(node, lang, "product")
+        if s.get("by_prescription"):  # set on the finished page (mark_prescriptions), never by an editor
+            return f'<p class="mz-addcart mz-rx{align_cls}">{_esc(BY_PRESCRIPTION[0 if lang == "ar" else 1])}</p>'
         if cart_add_base and isinstance(product, str) and 1 <= len(product) <= 80:
             # lang rides the action URL so the post-add redirect returns the
             # visitor to the same language (same contract as the cart endpoints).
@@ -2501,6 +2510,11 @@ def _link_label(entry, lang: str) -> str:
     return _chrome_label(entry.get("labels"), lang, plain if isinstance(plain, str) else "")
 
 
+def _off_the_site(href: str) -> bool:
+    by_id = _CATEGORY_BY_ID.match(href)
+    return bool(by_id) and _CATEGORY_SEGMENTS.get().get(by_id[1], "") is None
+
+
 def _theme_links(entries, limit: int = 8, link_base: str | None = None, lang: str = "ar",
                  link_lang: str | None = None) -> list:
     links = []
@@ -2509,7 +2523,7 @@ def _theme_links(entries, limit: int = 8, link_base: str | None = None, lang: st
             continue
         href = _safe_href(entry.get("href"))
         label = _link_label(entry, lang)
-        if href is None or not label:
+        if href is None or not label or _off_the_site(href):
             continue
         links.append((_site_link(href, link_base, link_lang), label[:40]))
     return links

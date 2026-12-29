@@ -45,10 +45,14 @@ async def _admin(env) -> dict:
     return {"Authorization": "Bearer " + create_access_token({"sub": str(uid), "tid": str(env["tid"])})}
 
 
+async def _set(c, headers, limits: dict):
+    return await c.put("/settings/values", json={"values": {f"sales.discount_limits@{code}": v for code, v in limits.items()}}, headers=headers)
+
+
 async def _limits(c, env, **limits):
-    r = await c.put("/sales/discount-limits", json={"limits": limits}, headers=await _admin(env))
+    r = await _set(c, await _admin(env), limits)
     assert r.status_code == 200, r.text
-    return {x["code"]: x for x in r.json()}
+    return {name.partition("@")[2]: v for name, v in r.json()["values"].items() if name.startswith("sales.discount_limits@")}
 
 
 async def _post(c, env, who="cashier", **kw):
@@ -64,7 +68,7 @@ async def test_a_cashier_gives_no_discount_until_the_shop_sets_a_maximum():
             r = await _post(c, env, **kw)
             assert r.status_code == 400 and "دورك لا يسمح بالخصم" in r.json()["detail"], r.text
         assert (await c.get("/sales/discount-limit", headers=env["h"]["manager"])).json() == {"percent": "100"}
-        assert (await _limits(c, env, cashier=10))["cashier"]["percent"] == "10"
+        assert (await _limits(c, env, cashier=10))["cashier"] == 10
         assert (await c.get("/sales/discount-limit", headers=h)).json() == {"percent": "10"}
 
 
@@ -111,7 +115,7 @@ async def test_the_permission_and_the_setting_both_stop_it():
                    r=rid, t=env["tid"], u=env["cashier"])
         await _sql(env, "UPDATE users SET active_role_id = :r WHERE id = :u", r=rid, u=env["cashier"])
         assert (await _post(c, env, line="10")).status_code == 200
-        await _limits(c, env, **{code: "2.5"})
+        await _limits(c, env, **{code: 2.5})
         assert (await _post(c, env, line="2.50")).status_code == 200
         assert (await _post(c, env, line="2.51")).status_code == 400
         await _sql(env, "UPDATE sys_roles SET grants = '[\"pos\", \"sales\", \"shifts\"]' WHERE id = :r", r=rid)
@@ -136,21 +140,37 @@ async def test_a_quotations_discount_follows_the_same_rule():
 async def test_only_who_manages_users_sets_maximums_and_never_above_their_own():
     env, other = await _env(), await _env()
     async with _client() as c:
-        body = {"limits": {"cashier": 5}}
-        for who in ("cashier", "manager"):
-            assert (await c.put("/sales/discount-limits", json=body, headers=env["h"][who])).status_code == 403
+        for who in ("cashier", "manager"):  # changing settings isn't enough: a limit is part of a role
+            assert (await _set(c, env["h"][who], {"cashier": 5})).status_code == 403
         boss = await _admin(env)
-        assert (await c.put("/sales/discount-limits", json={"limits": {"nobody": 5}}, headers=boss)).status_code == 404
-        for bad in (-1, 101, "abc", "1.234"):
-            assert (await c.put("/sales/discount-limits", json={"limits": {"cashier": bad}}, headers=boss)).status_code == 422
-        assert (await c.put("/sales/discount-limits", json={"limits": {"admin": 20}}, headers=boss)).status_code == 200
-        r = await c.put("/sales/discount-limits", json={"limits": {"cashier": 30}}, headers=boss)
-        assert r.status_code == 403, r.text
-        assert (await c.put("/sales/discount-limits", json=body, headers=boss)).status_code == 200
-        rows = {x["code"]: x["percent"] for x in (await c.get("/sales/discount-limits", headers=boss)).json()}
-        assert rows["cashier"] == "5" and rows["admin"] == "20" and rows["manager"] == "100"
+        # Only a role that may give discounts has a limit: a storekeeper has no field, nor has a role that isn't there.
+        limits = await _limits(c, env)
+        assert {"admin", "manager", "cashier"} <= limits.keys() and "storekeeper" not in limits
+        for nobody in ("nobody", "storekeeper"):
+            assert (await _set(c, boss, {nobody: 5})).status_code == 403
+        for bad in (-1, 101, "abc", 1.234):
+            r = await _set(c, boss, {"cashier": bad})
+            assert r.status_code == 422 and "sales.discount_limits@cashier" in r.json()["problems"], r.text
+        assert (await _set(c, boss, {"admin": 20})).status_code == 200
+        r = await _set(c, boss, {"cashier": 30, "manager": 10})
+        assert r.status_code == 422 and list(r.json()["problems"]) == ["sales.discount_limits@cashier"], r.text
+        assert (await _set(c, boss, {"cashier": 5})).status_code == 200
+        limits = await _limits(c, env)
+        assert (limits["cashier"], limits["admin"], limits["manager"]) == (5, 20, 100)
         assert (await c.get("/sales/discount-limit", headers=other["h"]["cashier"])).json() == {"percent": "0"}
-        assert len(await _sql(env, "SELECT 1 FROM audit_log WHERE action_type = 'discount_limits'")) == 2
+        log = await _sql(env, "SELECT details FROM audit_log WHERE entity_type = 'settings' ORDER BY created_at")
+        assert len(log) == 2 and "sales.discount_limits@cashier" in str(log[1])
+
+
+async def test_the_receipts_words_and_the_limits_are_saved_apart():
+    # Two things sales keeps elsewhere: changing one leaves the other as it was.
+    env = await _env()
+    async with _client() as c:
+        boss = await _admin(env)
+        assert (await c.put("/settings/values", json={"values": {"sales.header_note": "أهلاً"}}, headers=boss)).status_code == 200
+        await _limits(c, env, cashier=10)
+        values = (await c.get("/settings/pages", headers=boss)).json()["values"]
+        assert values["sales.header_note"] == "أهلاً" and values["sales.discount_limits@cashier"] == 10
 
 
 async def test_it_reaches_the_drawer_the_shift_the_reports_and_comes_back_with_a_return():

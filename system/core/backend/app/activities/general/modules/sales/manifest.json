@@ -19,38 +19,46 @@
   "permissions": [
     {
       "id": "sales",
-      "name": "المبيعات والفواتير",
-      "name_en": "Sales and invoices"
+      "name": "سجل فواتير البيع",
+      "name_en": "The list of sales invoices",
+      "area": "selling"
     },
     {
       "id": "quotations",
-      "name": "عروض الأسعار",
-      "name_en": "Quotations"
+      "name": "يعمل عروض أسعار",
+      "name_en": "Make quotations",
+      "area": "selling"
     },
     {
       "id": "sales:cancel",
-      "name": "إلغاء فواتير المبيعات",
-      "name_en": "Cancel sales invoices"
+      "name": "يلغي فاتورة",
+      "name_en": "Cancel an invoice",
+      "area": "selling"
     },
     {
       "id": "sales:return",
-      "name": "مرتجعات المبيعات (من وردية المستخدم المفتوحة)",
-      "name_en": "Sales returns (refunded from the user's own open shift)"
+      "name": "يعمل مرتجع من ورديته",
+      "name_en": "Refund from their own shift",
+      "area": "selling"
     },
     {
       "id": "sales:override_price",
-      "name": "البيع بسعر غير سعر الصنف (إن سمحت إعدادات نقطة البيع)",
-      "name_en": "Sell at a price other than the product's (when the POS settings allow it)"
+      "name": "يبيع بسعر غير سعر الصنف",
+      "name_en": "Sell at another price",
+      "area": "selling"
     },
     {
       "id": "sales:discount",
-      "name": "الخصم عند البيع، حتى أقصى خصم للدور",
-      "name_en": "Give discounts, up to the role's maximum"
+      "name": "يعمل خصم، لحد أقصى خصم لدوره",
+      "name_en": "Give discounts, up to their role's limit",
+      "area": "selling",
+      "roles": ["cashier", "manager", "pharmacist"]
     },
     {
       "id": "sales:negative_stock",
-      "name": "البيع بأكثر من الرصيد المتاح",
-      "name_en": "Sell more than the stock on hand"
+      "name": "يبيع أكتر من الرصيد",
+      "name_en": "Sell more than is in stock",
+      "area": "selling"
     }
   ],
   "screens": [],

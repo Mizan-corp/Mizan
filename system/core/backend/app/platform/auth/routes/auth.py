@@ -147,7 +147,7 @@ async def change_password(data: UserPasswordUpdate, request: Request, current_us
     """Ends every other session (#77) and returns a fresh token for this one."""
     if current_user.owner_account_id:
         # One password for the owner everywhere: it is changed in the owner panel (#75).
-        raise HTTPException(409, "كلمة مرور حساب المالك تُغيَّر من لوحة المالك")
+        raise HTTPException(409, "كلمة سر حساب المالك تُغيَّر من لوحة المالك")
     from app.platform.auth.sessions import sessions_end_now
 
     user = await db.merge(current_user)

@@ -6,7 +6,7 @@ import { Check, ExternalLink, Image as ImageIcon, Trash2, Upload } from "lucide-
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
 import { businessName } from "@/lib/businessName";
-import { Button, Card, ErrorBox, Input, Spinner } from "@/components/ui";
+import { Button, Card, ErrorBox, Input, Spinner, useToast } from "@/components/ui";
 import { useAuth } from "@/stores/auth";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
@@ -44,6 +44,7 @@ export default function SignInSettings({ onDirty }: { onDirty?: (dirty: boolean)
   const { tenantTo } = useTenantNav();
   const base = useId();
   const qc = useQueryClient();
+  const { toast } = useToast();
   const tenant = useAuth((s) => s.tenant);
   const user = useAuth((s) => s.user);
   const q = useQuery({ queryKey: ["settings"], queryFn: () => api.get<SignIn>("/settings") });
@@ -54,10 +55,12 @@ export default function SignInSettings({ onDirty }: { onDirty?: (dirty: boolean)
   const form: SignIn = { ...q.data, ...changes };
   const change = (more: SignIn) => setChanges((old) => ({ ...old, ...more }));
   const save = useMutation({
-    mutationFn: () => api.put("/settings", changes),
-    onSuccess: async () => {
+    mutationFn: (sent: SignIn) => api.put("/settings", sent),
+    onSuccess: async (_, sent) => {
+      toast("success", t("اتحفظ"));
       await qc.invalidateQueries({ queryKey: ["settings"] });
-      setChanges({});
+      // What was changed while it was saving is still to be saved.
+      setChanges((now) => Object.fromEntries(Object.entries(now).filter(([key, value]) => value !== sent[key as keyof SignIn])));
     },
   });
 
@@ -158,7 +161,7 @@ export default function SignInSettings({ onDirty }: { onDirty?: (dirty: boolean)
 
         {save.isError && <ErrorBox message={(save.error as Error).message} />}
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-          <Button disabled={!dirty || save.isPending} onClick={() => save.mutate()}>{save.isPending ? <Spinner /> : t("احفظ صفحة الدخول")}</Button>
+          <Button disabled={!dirty || save.isPending} onClick={() => save.mutate(changes)}>{save.isPending ? <Spinner /> : t("احفظ صفحة الدخول")}</Button>
           {dirty && <Button variant="ghost" onClick={() => setChanges({})}>{t("تراجع")}</Button>}
           <a href={address} target="_blank" rel="noreferrer" className="ms-auto inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-primary hover:underline">
             {t("افتح صفحة الدخول")}<ExternalLink className="size-3.5" aria-hidden />

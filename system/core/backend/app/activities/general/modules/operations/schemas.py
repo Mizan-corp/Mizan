@@ -1,6 +1,6 @@
 """Stock operations: request schemas (dispatch, stock request)."""
 import uuid
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, Field, model_validator
@@ -51,6 +51,72 @@ class FulfilLine(BaseModel):
     product_id: uuid.UUID
     qty: Decimal = Field(gt=0, le=MAX_QTY, max_digits=12, decimal_places=3)
     note: str | None = Field(None, max_length=500)
+
+
+class ApprovedLine(BaseModel):
+    product_id: uuid.UUID
+    qty: Decimal = Field(ge=0, le=MAX_QTY, max_digits=12, decimal_places=3)
+
+
+class ApproveRequest(BaseModel):
+    """`items`: what is approved of each product, never more than was asked; one left out isn't sent. Without it, all."""
+    note: str | None = Field(None, max_length=500)
+    items: list[ApprovedLine] | None = Field(None, min_length=1, max_length=500)
+
+
+class EnoughLine(BaseModel):
+    product_id: uuid.UUID
+    qty: Decimal = Field(ge=0, le=MAX_QTY)
+
+
+class EnoughRequest(BaseModel):
+    warehouse_id: uuid.UUID
+    items: list[EnoughLine] = Field(..., min_length=1, max_length=500)
+
+
+class EnoughOut(BaseModel):
+    product_id: uuid.UUID
+    enough: bool
+
+
+class RequestLineOut(BaseModel):
+    """`approved`: None until someone answers. `available`: what the source has, only for who may approve it."""
+    product_id: uuid.UUID
+    name: str
+    name_en: str | None
+    unit: str
+    asked: Decimal
+    approved: Decimal | None
+    available: Decimal | None
+
+
+class RequestMay(BaseModel):
+    answer: bool
+    cancel: bool
+    prepare: bool
+
+
+class RequestPlace(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class RequestOut(BaseModel):
+    id: uuid.UUID
+    number: str
+    status: str
+    refused: bool
+    from_place: RequestPlace
+    to_place: RequestPlace
+    asked_by: str
+    asked_at: datetime
+    mine: bool
+    note: str | None
+    answered_by: str | None
+    answered_at: datetime | None
+    reason: str | None
+    lines: list[RequestLineOut]
+    may: RequestMay
 
 
 class FulfilRequest(BaseModel):

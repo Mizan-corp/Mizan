@@ -40,12 +40,12 @@ describe("what a product is to the stock", () => {
   it("takes the first count, says empty isn't zero, and asks for a branch only when there are several", () => {
     const onChange = vi.fn();
     const one = [{ id: "a", name: "الفرع" }], two = [...one, { id: "b", name: "المخزن" }];
-    const { rerender } = render(<OpeningQtyField id="q" qty="" warehouseId="a" warehouses={one} onChange={onChange} />);
+    const { rerender } = render(<OpeningQtyField id="q" qty="" unit="قطعة" warehouseId="a" warehouses={one} onChange={onChange} />);
     expect(screen.getByText(/مش عارف العدد؟ سيبها فاضية وعدّه بعدين/)).toBeTruthy();
     expect(screen.queryByRole("combobox")).toBeNull();
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "٥" } });
     expect(onChange).toHaveBeenLastCalledWith("٥", "a");
-    rerender(<OpeningQtyField id="q" qty="كتير" warehouseId="a" warehouses={two} onChange={onChange} />);
+    rerender(<OpeningQtyField id="q" qty="كتير" unit="قطعة" warehouseId="a" warehouses={two} onChange={onChange} />);
     expect(screen.getByRole("alert").textContent).toContain("اكتب رقم");
     fireEvent.change(screen.getByLabelText("في أنهي فرع"), { target: { value: "b" } });
     expect(onChange).toHaveBeenLastCalledWith("كتير", "b");

@@ -44,6 +44,7 @@ _COPY = {
     "ask_back_label": ("اسأل عن التوفر على واتساب", "Ask on WhatsApp when it is back"),
     "unavailable": ("غير متوفر", "Unavailable"),
     "ask_price": ("اسأل عن السعر", "Ask for the price"),
+    "by_prescription": R.BY_PRESCRIPTION,
     "ask_price_text": ("عايز أعرف سعر: ", "How much is: "),
     "save": ("احفظ في المفضلة", "Save to wishlist"),
     "saved": ("محفوظ في المفضلة", "Saved to your wishlist"),
@@ -265,6 +266,8 @@ def _add_control(p: dict, lang: str, *, big: bool = False, form_id: str | None =
     WhatsApp a sold-out card has no button: the line under its price already says so."""
     ctx = _ctx()
     name = p.get("name") or ""
+    if p.get("by_prescription"):
+        return f'<p class="mz-ask mz-rx">{R._esc(_t(lang, "by_prescription"))}</p>'
     if p.get("availability") == "out_of_stock":
         wa = _wa(_t(lang, "ask_back") + name)
         if wa:
@@ -385,7 +388,7 @@ def _cart_notices(items: list) -> str:
     added = cart.get("added")
     if added and any(isinstance(p, dict) and p.get("id") == added for p in items):
         out += R._added_notice(cart, added, lang, ctx.get("link_base"), ctx.get("link_lang"))
-    if cart.get("error") in ("stock", "price") and not ctx.get("_stock_said"):
+    if cart.get("error") in ("stock", "price", "prescription") and not ctx.get("_stock_said"):
         ctx["_stock_said"] = True
         out += R._cart_notice(cart, lang, "stock")
     return out
@@ -932,7 +935,7 @@ def detail_html(node: dict, s: dict, c: dict, lang: str) -> str:
         buy_now = (f'<button class="mz-btn mz-btn-buy" type="submit" form="{form_id}" name="go" value="checkout" '
                    f'aria-label="{R._esc(_t(lang, "buy_now_named") + name)}"><span>{R._esc(_t(lang, "buy_now"))}</span></button>')
     wa_order = ""
-    if s.get("whatsapp") is not False and p.get("availability") != "out_of_stock" and not p.get("ask_price"):
+    if s.get("whatsapp") is not False and p.get("availability") != "out_of_stock" and not p.get("ask_price") and not p.get("by_prescription"):
         url = (ctx.get("origin") or "") + (_product_href(p) or "")
         wa = _wa(_t(lang, "order_wa_text", name=name, price=_money(p["price"], lang) if now is not None else "", url=url).strip())
         if wa:
@@ -973,7 +976,7 @@ def detail_html(node: dict, s: dict, c: dict, lang: str) -> str:
     bar = ""
     if live and now is not None:
         bar_btn = ""
-        if p.get("availability") != "out_of_stock" and ctx.get("cart_add_base"):
+        if p.get("availability") != "out_of_stock" and not p.get("by_prescription") and ctx.get("cart_add_base"):
             # With «اشترِ الآن» beside it the add is its icon, so both fit a phone's width.
             bar_btn = (f'<button class="mz-btn mz-btn-primary{" mz-btn-icon" if buy_now else ""}" type="submit" '
                        f'form="{form_id}" aria-label="{R._esc(_t(lang, "add_to_cart"))}">{_g("cart_plus")}'
@@ -1007,8 +1010,8 @@ def _detail_seo(p: dict, trail) -> None:
                "image": images or None, "description": _seo_text(p.get("description"))[:500] or None,
                "brand": {"@type": "Brand", "name": p["brand"]} if p.get("brand") else None}
     if isinstance(p.get("price"), dict):
-        availability = {"in_stock": "InStock", "on_order": "BackOrder", "out_of_stock": "OutOfStock"}.get(
-            p.get("availability"))
+        availability = "InStoreOnly" if p.get("by_prescription") else {
+            "in_stock": "InStock", "on_order": "BackOrder", "out_of_stock": "OutOfStock"}.get(p.get("availability"))
         product["offers"] = {"@type": "Offer", "price": p["price"]["amount"], "priceCurrency": p["price"]["currency"],
                              "url": url or None,
                              "availability": f"https://schema.org/{availability}" if availability else None}

@@ -145,7 +145,8 @@ export type ProductSwitches = {
   public_ready: boolean;
 };
 
-export type ProductRow = { id: string; name: string; name_en: string | null; price: string | number | null; image_url: string | null; has_image_record: boolean; on_site: boolean; category_id: string | null; subcategory_id: string | null };
+/** `medicine`: one the site never shows (`controlled`), or shows with no way to order it (`prescription`). */
+export type ProductRow = { id: string; name: string; name_en: string | null; price: string | number | null; image_url: string | null; has_image_record: boolean; on_site: boolean; category_id: string | null; subcategory_id: string | null; medicine?: 'controlled' | 'prescription' | null };
 export type ProductPage = { items: ProductRow[]; total: number; page: number; pages: number };
 export type ProductFilter = 'all' | 'on' | 'off' | 'no_photo';
 export type ProductChanges = { on_site_count: number; changed: string[] | number; unchanged: string[] | number; dropped_inactive: string[] | number; categories_added: string[] | number };

@@ -158,8 +158,9 @@ async def load_snapshot(db: AsyncSession, *, lock: bool = False) -> Snapshot:
         country=await workspace_country(db), services_off=SERVICES_OFF_KEY in rows and rows[SERVICES_OFF_KEY].value == "true")
     if snap.has_inventory:
         from app.activities.general.modules.inventory.models.product import Category, Product
+        from app.activities.general.modules.inventory.storefront.medicines import on_site
         snap.p_row, snap.c_row = rows.get(P_KEY), rows.get(C_KEY)
-        active = (Product.tenant_id == tid, Product.is_active.is_(True))
+        active = (Product.tenant_id == tid, on_site())
         snap.products = [tuple(r) for r in (await db.execute(
             select(Product.id, Product.category_id, Product.subcategory_id).where(*active)
             .order_by(Product.id).limit(SITE_LIMIT + 1))).all()]

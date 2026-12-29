@@ -17,6 +17,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
     get: vi.fn(async (path: string) => {
       if (path === "/settings/screens") return { home: "/", custom: false, shell: null, dashboard: [], screens: [], menu: [] };
       if (path === "/modules") return { active_modules: [], catalog: [], presets: [], families: [] };
+      if (path === "/settings/pages") return { groups: [], pages: [], sections: [], values: {}, now: {}, checks: [] };
       return [];
     }),
     post: vi.fn(async () => ({})),
@@ -26,7 +27,7 @@ vi.mock("@app/lib/tenant", () => ({
   HOST_WORKSPACE: false,
   useTenantNav: () => {
     const at = useLocation().pathname;
-    return { tenantTo: (p: string) => p, isPathActive: (p: string) => at === p };
+    return { tenantTo: (p: string) => p, isPathActive: (p: string) => at === p || at.startsWith(`${p}/`) };
   },
 }));
 vi.mock("@app/components/AppearanceSettingsModal", () => ({ AppearanceSettingsModal: () => null }));
@@ -71,6 +72,24 @@ it.each([["a screen", "/sales"], ["another page of Settings", "/settings/one"]])
   expect(moving().opacity).toBe("1");
   expect(mounted).toHaveBeenCalledTimes(1);
   expect(asked).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a settings page as it is while one moves within it: from one person to the next", async () => {
+  vi.clearAllMocks();
+  const Staff = () => <><Link to={useLocation().pathname.replace("ahmed", "mona")}>open</Link><Till /></>;
+  const { container } = render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={["/settings/staff/ahmed"]}>
+        <Routes><Route element={<Shell />}><Route path="settings/*" element={<Staff />} /></Route></Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  fireEvent.change(screen.getByRole("textbox", { name: "scan" }), { target: { value: "mo" } });
+  fireEvent.click(screen.getByText("open"));
+  expect(screen.getByText("open").getAttribute("href")).toBe("/settings/staff/mona");
+  expect((screen.getByRole("textbox", { name: "scan" }) as HTMLInputElement).value).toBe("mo");
+  expect(container.querySelector<HTMLElement>("main > div")!.style.opacity).not.toBe("0");
+  expect(mounted).toHaveBeenCalledTimes(1);
 });
 
 it("leaves the old screen up while the next one's code is on its way: no loader, no jump to the top", async () => {
