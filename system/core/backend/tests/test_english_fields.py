@@ -71,7 +71,7 @@ class OfferingEditTests(unittest.IsolatedAsyncioTestCase):
 
         row = types.SimpleNamespace(id=uuid.uuid4(), name="صيانة", name_en=None, description="كشف",
                                     description_en=None, starting_amount=Decimal("150.00"), currency="EGP",
-                                    is_active=True)
+                                    price_kind="starting_at", icon="", is_active=True)
         result = MagicMock()
         result.scalar_one_or_none.return_value = row
         db = AsyncMock()
