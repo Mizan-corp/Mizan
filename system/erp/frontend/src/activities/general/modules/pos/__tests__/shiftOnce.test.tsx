@@ -33,7 +33,7 @@ it("a shift whose answer was lost is kept with the id it went out with", async (
   api.get.mockImplementation(async (path: string) => ANSWERS[path] ?? null);
   api.post.mockRejectedValue(new Error("no answer"));
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><ToastProvider><PosPage /></ToastProvider></MemoryRouter></QueryClientProvider>);
-  fireEvent.click((await screen.findAllByRole("button", { name: /فتح وردية|افتح وردية|فتح الوردية/ }))[0]!);
+  fireEvent.click((await screen.findAllByRole("button", { name: /فتح الآن/ }))[0]!);
   fireEvent.click(await screen.findByRole("button", { name: "تأكيد فتح الوردية والبدء" }));
   await waitFor(() => expect(savePendingShift).toHaveBeenCalledTimes(1));
   const [, sent] = api.post.mock.calls.find(([path]) => path === "/shifts/open")!;
