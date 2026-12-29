@@ -4,8 +4,8 @@ Everything that installs and runs Mizan on a client's own computer
 ([ADR-005](../docs/decisions/ADR-005-deployment-modes.md)). One licence key decides
 the workspace and the mode; the same installer handles both modes on Windows and Linux.
 
-**Current release: v1.0.3** in [mizan-corp/mizan-releases](https://github.com/mizan-corp/mizan-releases/releases/latest)
-(`MizanSetup-1.0.3-windows.exe`, `MizanSetup-1.0.3-linux`, `mizan-setup-1.0.3-linux-x86_64.run`, and the update payloads `payload-1.0.3-*.zip`).
+**Current release: v1.0.4** in [mizan-corp/mizan-releases](https://github.com/mizan-corp/mizan-releases/releases/latest)
+(`MizanSetup-1.0.4-windows.exe`, `MizanSetup-1.0.4-linux`, `mizan-setup-1.0.4-linux-x86_64.run`, and the update payloads `payload-1.0.4-*.zip`).
 User-facing guide: the website's docs, [running on site](https://allmizan.live/docs/deploy/modes).
 
 | Part | What it is |
@@ -124,7 +124,7 @@ fine-grained token with Contents read/write on mizan-releases). By hand:
 
 ```bash
 gh run download <run id> --dir dist && cd dist && mv */* . && sha256sum MizanSetup-* mizan-setup-* payload-* > SHA256SUMS.txt
-gh release create v1.0.3 MizanSetup-* mizan-setup-* payload-* SHA256SUMS.txt --repo mizan-corp/mizan-releases --title "Mizan v1.0.3"
+gh release create v1.0.4 MizanSetup-* mizan-setup-* payload-* SHA256SUMS.txt --repo mizan-corp/mizan-releases --title "Mizan v1.0.4"
 ```
 
 Then point the owner panel at them: `MIZAN_INSTALLERS` on the owner API (production) and the admin
