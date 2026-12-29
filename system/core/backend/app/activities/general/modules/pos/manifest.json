@@ -31,8 +31,14 @@
     },
     {
       "id": "shifts",
-      "name": "يفتح ورديته ويقفلها",
-      "name_en": "Open and close their shift",
+      "name": "يفتح ورديته ويقفلها، ويسجّل دخول وخروج فلوس من الدرج",
+      "name_en": "Open and close their shift, and record cash put in or taken out",
+      "area": "selling"
+    },
+    {
+      "id": "shifts:own",
+      "name": "يفتح ورديته ويقفلها بس، من غير حركات الدرج",
+      "name_en": "Only open and close their own shift, no other drawer movements",
       "area": "selling"
     }
   ],
@@ -59,7 +65,7 @@
       "label_en": "Shifts",
       "label": "الورديات",
       "icon": "Clock",
-      "permission": "shifts"
+      "permission": "shifts|shifts:own"
     }
   ],
   "widgets": [
@@ -67,7 +73,7 @@
       "id": "pos.shift_status",
       "label": "حالة الوردية",
       "label_en": "Shift status",
-      "permission": "pos|shifts",
+      "permission": "pos|shifts|shifts:own",
       "size": "s"
     },
     {

@@ -58,7 +58,7 @@ function InvoiceForm({ free, ticket, bill, stages, api, onBilled, onClose }: Pro
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const wallets = useQuery({ queryKey: ["wallets"], queryFn: () => erp.get<{ id: string; name: string }[]>("/wallets"), enabled: method === "wallet" });
-  const shift = useQuery({ queryKey: ["shift", "topbar", branch], queryFn: () => shiftHere(branch!), enabled: !free && !!branch && can("shifts") });
+  const shift = useQuery({ queryKey: ["shift", "topbar", branch], queryFn: () => shiftHere(branch!), enabled: !free && !!branch && can("shifts|shifts:own") });
   // Known before he presses for cash; for the rest it is the till's setting, and the server says.
   const noShift = error === NO_SHIFT || (!free && method === "cash" && shift.isSuccess && !shift.data);
   const missing = free ? (reason.trim().length < 3 ? "اكتب السبب عشان نسجّلها مجانية." : "")
@@ -133,7 +133,7 @@ function InvoiceForm({ free, ticket, bill, stages, api, onBilled, onClose }: Pro
       {noShift && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/60 p-3 text-sm">
           <span role={error === NO_SHIFT ? "alert" : undefined} className={error === NO_SHIFT ? "text-destructive-ink" : undefined}>{t(NO_SHIFT)}</span>
-          {can("shifts") && <Button className={TOUCH} variant="outline" nativeButton={false} render={<Link to={tenantTo("/shifts")} />}>{t("افتح وردية")}</Button>}
+          {can("shifts|shifts:own") && <Button className={TOUCH} variant="outline" nativeButton={false} render={<Link to={tenantTo("/shifts")} />}>{t("افتح وردية")}</Button>}
         </div>
       )}
       <DialogFooter>
