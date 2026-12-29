@@ -90,7 +90,8 @@ def _by_the_day(days: list[dict] | None, shift) -> bool:
 def _report_fields(result: dict, emp: dict, settings: dict, shifts_map: dict, month: str) -> dict:
     """The fields the report templates read, from an engine result or a stored entry."""
     cfg = effective_settings(settings)
-    days = cfg["days_in_month"]
+    # The days the month was divided by, whatever the setting says now. None were in a whole salary.
+    days = (result["working_days"] or 0) + (result["absent_days"] or 0) - (result["bonus_days"] or 0)
     shift = parse_shift(employee_shift(emp, shifts_map), shifts_map, default_shift_of(cfg))
     rate = float(result.get("hourly_rate") or 0)
     salary, minutes = float(result["base_salary"]), shift_minutes(*shift) if shift else 0

@@ -4,7 +4,8 @@
 - Adding a module (`installable`): from `general`, the workspace's activity or its family, or a
   module of another activity that has a variant for this one; platform modules and connectors
   always; planned modules never.
-- Removing a module: a preview of the consequences (`uninstall_preview`), then `uninstall`: the
+- Removing a module: a preview of the consequences (`uninstall_preview`), with what is unfinished in it
+  (`open_work.py` in its folder: `async def open_work(db) -> list[dict]`, each {"text", "text_en"}), then `uninstall`: the
   modules that depend on it go too, and the owner chooses to keep the data hidden for 30 days
   (reinstalling restores it) or delete it now, after an export. `purge_due` deletes kept data
   after 30 days. Data of the core ERP modules (`general`) is never deleted: everything else
@@ -13,6 +14,7 @@
 from __future__ import annotations
 
 import gzip
+import importlib
 import json
 import uuid
 from datetime import UTC, date, datetime, timedelta
@@ -148,6 +150,29 @@ def keeps_data(module_id: str) -> bool:
     return _manifests().get(module_id, {}).get("activity", "general") == "general"
 
 
+async def off_since(db: AsyncSession, module_id: str) -> datetime | None:
+    """When a module that is off was last turned off; None: this workspace never had it."""
+    from app.platform.tenancy.context import bound_tenant_id
+
+    return await db.scalar(text("SELECT max(removed_at) FROM module_retention WHERE tenant_id = :t AND module_id = :m AND mode <> 'restored'"),
+                           {"t": bound_tenant_id(), "m": module_id})
+
+
+def unfinished() -> dict[str, str]:
+    """The `open_work.py` of each module that has one."""
+    from app.framework.loader import code_in, module_dirs
+
+    return {mid: dotted for mid, path in sorted(module_dirs().items()) if (dotted := code_in(path, "open_work"))}
+
+
+async def open_work(db: AsyncSession, going: list[str]) -> list[dict]:
+    """What is unfinished in the modules that go, in their own words. Turning them off isn't refused for it: whoever
+    does it reads this first."""
+    found = unfinished()
+    return [{**work, "module": mid} for mid in going if mid in found
+            for work in await importlib.import_module(found[mid]).open_work(db)]
+
+
 async def uninstall_preview(db: AsyncSession, module_id: str, active: list[str], activity_id: str | None = None) -> dict:
     from app.platform.tenancy.context import bound_tenant_id
 
@@ -173,6 +198,7 @@ async def uninstall_preview(db: AsyncSession, module_id: str, active: list[str],
         "removed": [{"id": mid, "name": manifests.get(mid, {}).get("name", mid), "name_en": manifests.get(mid, {}).get("name_en")}
                     for mid in going],
         "data": data,
+        "open_work": await open_work(db, going),
         "roles": roles,
         "data_kept_always": [mid for mid in going if keeps_data(mid)],
         "keep_days": KEEP_DAYS,
