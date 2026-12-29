@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { newLocalId } from "@app/lib/offline";
 import { Box, TAP } from "../stocktake/parts";
 import { decide, type EventKind, KEYS, type Line, type Responsible, TOUCHED, type Transfer } from "./api";
-import { FIELD, InCount, PICK } from "./parts";
+import { FIELD, InCount, Pick } from "./parts";
 import { useWords } from "./words";
 
 export function Decide({ x, line, onClose }: { x: Transfer; line: Line; onClose: () => void }) {
@@ -45,8 +45,8 @@ export function Decide({ x, line, onClose }: { x: Transfer; line: Line; onClose:
         </label>
       ))}</div>
       {at && <div className="mt-3"><InCount at={at} answer={counted} onAnswer={setCounted} /></div>}
-      {how === "lost" && <label className="mt-3 grid gap-1.5 font-medium"><span>{t("مين المسؤول؟")}</span><select className={cn(PICK, "font-normal")} value={who} onChange={(e) => setWho(e.target.value as Responsible)}>
-        {people.map(([value_, person, label]) => <option key={value_} value={value_}>{tf(label, { who: person! })}</option>)}<option value="nobody">{t("محدش")}</option></select></label>}
+      {how === "lost" && <label className="mt-3 grid gap-1.5 font-medium"><span>{t("مين المسؤول؟")}</span><Pick value={who} onChange={(e) => setWho(e.target.value as Responsible)}>
+        {people.map(([value_, person, label]) => <option key={value_} value={value_}>{tf(label, { who: person! })}</option>)}<option value="nobody">{t("محدش")}</option></Pick></label>}
       <label className="mt-3 grid gap-1.5 font-medium"><span>{t("ملاحظة")}</span><Input className={FIELD} autoComplete="off" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></label>
     </Box>
   );

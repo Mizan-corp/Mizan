@@ -56,7 +56,7 @@ function One({ x, everywhere, others, here }: { x: Transfer; everywhere: boolean
           {x.status === "short" && (
             <Panel tone="ask" title={<><CircleAlert className="size-5" aria-hidden />{t(x.may.decide ? "محتاج قرارك" : "مستني قرار الإدارة")}</>}>
               <ul>{open.map((l) => { const extra = Number(l.extra) > 0; return (
-                <li key={l.id} className={cn(ROW, "flex items-center gap-3 px-4 py-3 md:px-5")}>
+                <li key={l.id} className={cn(ROW, "grid gap-3 px-4 py-3 md:flex md:items-center md:px-5")}>
                   <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><b className="block font-semibold">{tf(extra ? "زيادة {n} من {name}" : "ناقص {n} من {name}", { n: much(extra ? l.extra : l.on_the_way, l), name: apart(name(l)) })}</b>
                     <span className="block text-[13px] text-muted-foreground">{extra ? t("مش محسوبة في رصيد أي فرع لحد ما تقرر.") : [tf("كانت مع {who}", { who: holder(x) }), Number(l.value) > 0 && money(l.value!)].filter(Boolean).join(" · ")}</span></span>
                   {x.may.decide && <Button variant="outline" className={TAP} onClick={() => setBox({ kind: "decide", line: l })}>{t("قرّر")}</Button>}
@@ -68,7 +68,7 @@ function One({ x, everywhere, others, here }: { x: Transfer; everywhere: boolean
               <thead><tr className="border-b border-line"><th className={HEAD}>{t("الصنف")}</th><th className={cn(HEAD, "text-end")}>{t("اتبعت")}</th><th className={cn(HEAD, "text-end")}>{t("وصل")}</th><th className={cn(HEAD, "hidden md:table-cell")}>{own.rest}</th></tr></thead>
               <tbody>{x.lines.map((l) => (
                 <tr key={l.id} className="border-line [&+&]:border-t">
-                  <td className={cn(CELL, "[overflow-wrap:anywhere]")}><button type="button" className="min-h-6 text-start font-medium underline-offset-4 hover:text-primary hover:underline" lang={lang(name(l))} onClick={() => setBox({ kind: "where", line: l })}>{name(l)}</button>
+                  <td className={cn(CELL, "[overflow-wrap:anywhere]")}><button type="button" className="min-h-6 text-start max-md:-my-2.5 max-md:py-2.5 font-medium underline-offset-4 hover:text-primary hover:underline" lang={lang(name(l))} onClick={() => setBox({ kind: "where", line: l })}>{name(l)}</button>
                     {l.batch_number && <small className="block text-[13px] text-muted-foreground">{tf("تشغيلة {n}", { n: apart(l.batch_number) })}</small>}<small className="block text-[13px] md:hidden">{rest(l)}</small></td>
                   <td className={cn(CELL, END)}>{much(l.sent, l)}</td><td className={cn(CELL, END)}>{much(l.arrived, { unit: "" })}</td><td className={cn(CELL, "hidden md:table-cell")}>{rest(l)}</td>
                 </tr>
