@@ -1,0 +1,1 @@
+{"extends":"./tsconfig.json","include":["src/vite-env.d.ts","src/platform/core/screens/ActivityPage.tsx","src/platform/core/screens/ActivityPage.test.tsx","src/components/DateField.test.tsx","src/App.tsx"]}
