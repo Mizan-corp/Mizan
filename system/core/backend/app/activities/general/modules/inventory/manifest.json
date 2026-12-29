@@ -44,18 +44,10 @@
     {
       "id": "inventory.inventory",
       "path": "/inventory",
-      "label_en": "Stock and valuation",
-      "label": "المخزون والتقييم",
+      "label_en": "Stock",
+      "label": "المخزون",
       "icon": "Boxes",
       "permission": "inventory"
-    },
-    {
-      "id": "inventory.operations",
-      "path": "/operations",
-      "label_en": "Stock requests and log",
-      "label": "طلبات المخزون والسجل",
-      "icon": "ClipboardList",
-      "permission": "operations"
     },
     {
       "id": "inventory.transfers",
@@ -85,15 +77,7 @@
       "label_en": "Stocktake",
       "label": "الجرد",
       "icon": "ListChecks",
-      "permission": "inventory:count|inventory:approve_count"
-    },
-    {
-      "id": "inventory.purchases",
-      "path": "/purchases",
-      "label_en": "Purchasing and supply",
-      "label": "المشتريات والتوريد",
-      "icon": "Truck",
-      "permission": "purchases"
+      "permission": "inventory:count|inventory:approve_count|reports:finance"
     }
   ],
   "widgets": [

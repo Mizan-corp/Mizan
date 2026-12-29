@@ -18,9 +18,11 @@ from app.platform.auth.models.user import User
 from app.platform.permissions.branches import must_change, must_read, readable
 from app.activities.general.modules.sales.schemas import (
     ConfirmQuotationRequest,
+    PaidBy,
     PartialReturnRequest,
     SaleCreate,
     SaleItemUpdate,
+    SaleMade,
     SaleOut,
     SalesPage,
     SalesSummary,
@@ -49,11 +51,14 @@ async def _sale_in_reach(db: AsyncSession, sale_id: uuid.UUID, user: User, reach
 
 async def _writable(db: AsyncSession, user: User, sale: SaleCreate | None = None) -> None:
     """Refuses a sale in a workspace that is suspended or whose trial or subscription ended, unless a till saved
-    it before the end. The plan's monthly invoices never refuse one: after it, _tell_invoice_limit."""
+    it before the end; and in one whose till is off, unless a till saved it before that. The plan's monthly invoices
+    never refuse one: after it, _tell_invoice_limit."""
     if user.tenant_id:
-        from app.activities.general.modules.pos.offline import saved_at
+        from app.activities.general.modules.pos.offline import saved_at, till_takes
         from app.platform.billing.services.plan_gating import check_tenant_active_and_writable
-        await check_tenant_active_and_writable(db, user.tenant_id, made_at=saved_at(sale) if sale else None)
+        made_at = saved_at(sale) if sale else None
+        await check_tenant_active_and_writable(db, user.tenant_id, made_at=made_at)
+        await till_takes(db, made_at)
 
 
 async def _tell_invoice_limit(db: AsyncSession, user: User) -> None:
@@ -63,7 +68,7 @@ async def _tell_invoice_limit(db: AsyncSession, user: User) -> None:
     await after_sale(db, user.tenant_id)
 
 
-@router.post("", response_model=SaleOut)
+@router.post("", response_model=SaleMade)
 @decides_after_end
 async def create_sale(data: SaleCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos")), _=Depends(require_open_period)):
     await _writable(db, current_user, data)
@@ -73,11 +78,12 @@ async def create_sale(data: SaleCreate, db: AsyncSession = Depends(get_db), curr
         from app.activities.general.modules.pos.stopped_till import stand_in
         cashier_id = (await stand_in(db, current_user, data.sold_by)).id
     try:
-        sale = await sale_service.create_sale(db, data, cashier_id, actor=current_user)
+        done = await sale_service.till_sale(db, data, cashier_id, actor=current_user)
     except PriceChanged as e:
         return JSONResponse(status_code=e.status_code, content={"detail": e.detail, "detail_en": e.en})
-    await record.after_sale(db, sale)
-    return sale
+    await record.after_sale(db, done.sale)
+    return SaleMade.model_validate(done.sale).model_copy(update={
+        "already_recorded": not done.new, "payments": [PaidBy(method=p.method, amount=p.amount, wallet_id=p.wallet_id) for p in done.payments]})
 
 
 @router.post("/draft", response_model=SaleOut)

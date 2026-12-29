@@ -355,7 +355,7 @@ async def test_the_page_says_how_much_is_counted():
         assert (after["products"], after["counted"]) == (before["products"] + 1, before["counted"] + 1)
 
 
-async def test_the_record_prints_for_who_approves():
+async def test_the_record_prints_for_who_approves_or_keeps_the_books():
     env = await _shop()
     async with _client() as c:
         first, known = await _add(env, c, "ماوس <b>", cost_price="50"), await _add(env, c, "كيبورد")
@@ -375,9 +375,9 @@ async def test_the_record_prints_for_who_approves():
         # Two lists, and the signatures once, in the last of them: never alone on the next page.
         assert ar.text.count("<table class=\"lines\">") == 2 and ar.text.count("<footer") == 1
         assert ar.text.rindex('<table class="lines">') < ar.text.index("<footer") < ar.text.rindex("</table>")
-        # It holds costs: refused without the permission, also to who reads every branch (the accountant). Who
+        # It holds costs: refused to who neither approves nor keeps the books. The accountant reads every branch. Who
         # may approve opens it in the branch they work in, and in another it doesn't exist.
-        assert [(await page(who)).status_code for who in ("storekeeper", "accountant")] == [403, 403]
+        assert [(await page(who)).status_code for who in ("storekeeper", "cashier", "accountant")] == [403, 403, 200]
         await _sql(env, "UPDATE sys_roles SET grants = CAST('[\"inventory:approve_count\"]' AS jsonb) WHERE tenant_id = :t AND code LIKE 'storekeeper-%'", t=env["tenant_id"])
         assert (await page("storekeeper")).status_code == 200
         await _sql(env, "UPDATE user_warehouses SET warehouse_id = :b WHERE user_id IN (SELECT id FROM users WHERE tenant_id = :t AND role = 'storekeeper')", b=env["b"], t=env["tenant_id"])

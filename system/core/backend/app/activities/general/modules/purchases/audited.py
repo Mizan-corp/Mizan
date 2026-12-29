@@ -5,6 +5,7 @@ AUDITED = {
     "purchase.create": Action("عمل أمر شراء", "Made a purchase order"),
     "purchase.update": Action("عدّل أمر شراء", "Changed a purchase order"),
     "purchase.receive": Action("استلم بضاعة", "Received goods"),
+    "purchase.supplier": Action("حط مورد على أمر شراء", "Put a supplier on a purchase order"),
     "purchase.close": Action("قفل أمر شراء من غير الباقي", "Closed a purchase order without the rest"),
     "purchase.cancel": Action("لغى أمر شراء", "Cancelled a purchase order"),
     "purchase.delete": Action("حذف مسودة أمر شراء", "Deleted a draft purchase order"),
