@@ -144,10 +144,10 @@ export function editBody(form: { lines: EditLine[]; discount: string; notes: str
 }
 
 /** The quantities typed for a partial return, those above zero. */
-export function returnItems(qty: Record<string, string>): { product_id: string; qty: string }[] {
-  return Object.entries(qty).flatMap(([product_id, typed]) => {
+export function returnItems(qty: Record<string, string>): { line_id: string; qty: string }[] {
+  return Object.entries(qty).flatMap(([line_id, typed]) => {
     const q = readAmount(typed);
-    return q?.gt(0) ? [{ product_id, qty: q.toString() }] : [];
+    return q?.gt(0) ? [{ line_id, qty: q.toString() }] : [];
   });
 }
 
