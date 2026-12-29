@@ -11,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.reporting import service as report_service
+from app.activities.general.modules.reporting.schemas import StockBehindPage
 from app.activities.general.modules.reporting.scope import FINANCE, branch_scope, day_range, today
 from app.db.base import get_db
 from app.dependencies import get_print_user, require_perm
@@ -72,6 +73,15 @@ async def profit(from_date: date, to_date: date, warehouse_id: uuid.UUID | None 
     out = await report_service.profit_report(db, from_date, to_date, scope)
     await db.commit()  # the ledger's chart may just have been copied (accounting/services/chart.py)
     return out
+
+
+@router.get("/profit/stock", response_model=StockBehindPage)
+async def profit_stock(line: Literal["loss", "transfer_loss", "surplus"], from_date: date, to_date: date, warehouse_id: uuid.UUID | None = None,
+                       page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200),
+                       db: AsyncSession = Depends(get_db), user: User = Depends(MONEY)):
+    """The stock movements behind a line of the profit report."""
+    scope = await branch_scope(db, user, warehouse_id)
+    return await report_service.stock_movements_behind(db, line, from_date, to_date, scope, page, page_size)
 
 
 async def inventory_print_report(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db),

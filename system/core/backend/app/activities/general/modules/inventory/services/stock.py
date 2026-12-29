@@ -244,6 +244,14 @@ ADJUSTMENT_TYPES = ("adjustment_in", "adjustment_out", "damage")
 HAND_TYPES = ADJUSTMENT_TYPES
 OPENING_TYPE = "opening_stock"
 UNCOUNTED_NOTE = "خرج من غير ما يكون محسوب في الجرد"
+# What a movement `m` is to the profit, as the ledger posts it (accounting/posting/inventory.py): 'loss' (a count's
+# shortage, damage), 'transfer_loss', 'surplus' (goods a count had that a transfer brought after it are taken off
+# it: STOCK_SIGN), or NULL. Opening stock is none of them, nor is a first count that found less than was recorded.
+LOSS, TRANSFER_LOSS, SURPLUS = "loss", "transfer_loss", "surplus"
+STOCK_RESULT = """(CASE WHEN m.movement_type::text = 'adjustment_in' OR (m.movement_type::text = 'adjustment_out' AND m.ref_type = 'transfer_counted') THEN 'surplus'
+        WHEN m.movement_type::text NOT IN ('adjustment_out', 'damage') OR m.first_count OR m.ref_type = 'transfer_first_count' THEN NULL
+        WHEN m.ref_type = 'transfer_lost' THEN 'transfer_loss' ELSE 'loss' END)"""
+STOCK_SIGN = "(CASE WHEN m.ref_type = 'transfer_counted' THEN -1 ELSE 1 END)"
 
 
 def _average_with(on_hand: Decimal, avg: Decimal, qty, cost: Decimal) -> Decimal:
@@ -269,7 +277,7 @@ async def first_costs(db: AsyncSession, costs: dict[uuid.UUID, Decimal], user_id
         UPDATE stock_movements m SET unit_cost = v.cost
           FROM unnest(CAST(:ids AS uuid[]), CAST(:costs AS numeric[])) AS v(id, cost)
          WHERE m.tenant_id = :t AND m.product_id = v.id AND COALESCE(m.unit_cost, 0) = 0
-        RETURNING m.id, m.product_id, m.warehouse_id, m.movement_type::text AS kind, m.qty, m.sale_id, m.ref_type, m.ref_id, m.created_at"""),
+        RETURNING m.id, m.product_id, m.warehouse_id, m.movement_type::text AS kind, m.qty, m.sale_id, m.ref_type, m.ref_id, m.first_count, m.created_at"""),
         {**ids, "costs": [costs[i] for i in ids["ids"]]})).all()
     if not movements:
         return
@@ -425,6 +433,7 @@ class Difference:
     unit_cost: Decimal | None
     note: str
     lot: dict | None = None
+    first: bool = False  # a first count that found less than was recorded
 
 
 @dataclass
@@ -490,7 +499,7 @@ async def apply_differences(db: AsyncSession, warehouse_id: uuid.UUID, lines: li
             cost = Decimal(str(line.unit_cost))
             averages[p.id] = _average_with(Decimal(str(p.on_hand)), Decimal(str(p.avg)), line.qty, cost)
         movements.append(StockMovement(id=uuid.uuid4(), product_id=p.id, warehouse_id=warehouse_id, movement_type=line.movement_type,
-                                       qty=line.qty, unit_cost=cost, note=line.note, created_by=created_by, ref_type=ref_type, ref_id=ref_id))
+                                       qty=line.qty, unit_cost=cost, note=line.note, created_by=created_by, ref_type=ref_type, ref_id=ref_id, first_count=line.first))
     db.add_all(movements)
     await db.flush()
     await db.execute(text("""

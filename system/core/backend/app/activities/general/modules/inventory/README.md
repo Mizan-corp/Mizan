@@ -54,7 +54,7 @@ Documents copy it onto their lines when they are made; changing it never changes
   - Sample products come counted. Removing the sample data (`samples.py`) keeps what the owner counted, to
     the unit, and takes the mark off the branches where nothing of his says the balance (`forget_unfounded`).
 - **Counting** (`GET /inventory/stock/uncounted?warehouse_id=`, `POST /inventory/stock/counts`): anyone with
-  `inventory`. The first count is opening stock at cost, never a gain; a later one is an adjustment. A line
+  `inventory`. The first count is opening stock at cost, never a gain or a shortage (`stock_movements.first_count` when it found less); a later one is an adjustment. A line
   that changes a number the books hold (a later count that differs, or a first one below what is recorded)
   needs `inventory:approve_count`. Without it that line answers `needs_approval`, isn't saved and is kept in
   the audit log; the other lines are saved. `first_only` leaves what was counted meanwhile as it is

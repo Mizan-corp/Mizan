@@ -26,7 +26,13 @@ const API: Record<string, unknown> = {
   "/reports/ledger/periodic": [{ period: "2026-12-28", income: "300.00", returns: "0", expenses: "20.00", net: "280.00" }],
   "/reports/profit": { from_date: "2026-12-01", to_date: "2026-12-28", source: "ledger", ledger_start: "2026-12-10", total_revenue: "1000.00", total_returns: "100.00", net_revenue: "900.00",
     total_cogs: "500.00", gross_profit: "400.00", total_expenses: "50.00", other_income: "10.00", net_profit: "360.00", gross_margin: 44.4, net_margin: 40,
-    expenses_detail: [{ note: "إيجارات", note_en: "Rent", amount: "50.00" }], uncosted: { products: 2, sales: "30.00" } },
+    stock_surplus: { amount: "4.00", without_cost: 0 },
+    expenses_detail: [{ note: "إيجارات", note_en: "Rent", amount: "30.00", stock: null, without_cost: 0 }, { note: "بضاعة ضاعت في النقل", note_en: "Goods lost in transfer", amount: "20.00", stock: "transfer_loss", without_cost: 2 }], uncosted: { products: 2, sales: "30.00" } },
+  "/reports/profit/stock": { total: 2, total_value: "15.00", page: 1, pages: 1, items: [
+    { id: "m1", at: "2026-12-20T10:00:00Z", product_id: "p1", name: "كابل", name_en: "Cable", unit: "قطعة", branch: "Main branch", kind: "adjustment_out", ref_type: "transfer_lost", qty: "-3.000", value: "15.00",
+      note: "ضاع أو اتكسر في التحويل", by_name: "Ahmed", transfer_id: "t1", transfer_number: "TR-7", stocktake_id: null, stocktake_number: null },
+    { id: "m2", at: "2026-12-19T10:00:00Z", product_id: "p2", name: "Case", name_en: null, unit: "قطعة", branch: "Main branch", kind: "damage", ref_type: null, qty: "-1.000", value: null,
+      note: "dropped", by_name: null, transfer_id: null, transfer_number: null, stocktake_id: null, stocktake_number: null }] },
   "/reports/cash-flow": { from_date: "2026-12-01", to_date: "2026-12-28", source: "operations", ledger_start: null, lines: Object.keys(FLOW_LABEL).map((key) => ({ key, in: "5.00", out: "1.00", net: "4.00" })),
     total_in: "5.00", total_out: "1.00", net_cash_flow: "4.00", opening_balance: "10.00", closing_balance: "14.00", sales_by_method: { cash: "5.00", credit: "1.00", wallet: "1.00" },
     accounts: [{ code: "1101", name: "خزنة — الرئيسية", name_en: "Safe — Main", kind: "safe", opening: "10.00", in: "5.00", out: "1.00", closing: "14.00" }] },
@@ -61,6 +67,16 @@ describe("the reports page in English", () => {
     await screen.findAllByText(text);
     noArabic();
     expect(screen.getByRole("tab", { name: "Day book" })).toBeTruthy(); // "دفتر اليوم" is the home's "Today"
+  });
+
+  it("opens the movements behind what the stock lost, and says what has no cost", async () => {
+    show("profit");
+    expect(await screen.findByText("Products with no cost: 2")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Goods lost in transfer" }));
+    expect((await screen.findByRole("link", { name: "Transfer TR-7" })).getAttribute("href")).toContain("/inventory/transfers/t1");
+    expect([screen.getByText("No cost"), screen.getByText("dropped"), screen.getByText("Damaged")]).toHaveLength(3);
+    expect(screen.getByText(/The books have 20\.00 EGP and these movements 15\.00 EGP/)).toBeTruthy();
+    noArabic();
   });
 
   it("opens a debtor's invoices, and counts the debtors", async () => {

@@ -12,7 +12,8 @@ import { useErpText } from "@app/lib/erpStrings";
 import { ExportButtons, type Range, RangeFilters, SkeletonRows, useBranches } from "@activities/general/modules/accounting/components/shared";
 import type { Cell } from "@activities/general/modules/accounting/lib";
 import type { AgingReport, AgingSide, CashFlowReport, Overview, ProfitReport } from "../api";
-import { agingRows, BUCKET_LABEL, BUCKETS, bucketShare, cashFlowRows, flowLabel, METHOD_LABEL, MONEY_KIND, n, profitRows } from "../lib";
+import { agingRows, BUCKET_LABEL, BUCKETS, bucketShare, cashFlowRows, flowLabel, METHOD_LABEL, MONEY_KIND, n, profitRows, type ProfitRow } from "../lib";
+import { StockBehind } from "./StockBehind";
 import "../reportsStrings";
 
 function useSubtitle(range: Range, single = false): string {
@@ -62,6 +63,8 @@ export function ProfitView({ range, onRange }: { range: Range; onRange: (r: Rang
     enabled: !!range.from && !!range.to,
   });
   const rows = q.data ? profitRows(q.data, t, en) : [];
+  const [opened, setOpened] = useState<ProfitRow | null>(null);
+  const bare = (r: ProfitRow) => (r.without_cost ? tf("صنف من غير تكلفة: {n}", { n: r.without_cost }) : "");
   return (
     <section className="flex flex-col gap-4">
       <RangeFilters value={range} onChange={onRange} />
@@ -76,7 +79,7 @@ export function ProfitView({ range, onRange }: { range: Range; onRange: (r: Rang
                 {range.warehouse_id ? ` ${t("تقرير الفرع لا يشمل مصروفات الشركة العامة.")}` : ""}
               </p>
               <ExportButtons filename="profit" title={t("تقرير الأرباح")} subtitle={subtitle} columns={[t("البند"), t("المبلغ")]}
-                             rows={rows.map((r) => [r.label, n(r.amount)])} />
+                             rows={rows.map((r) => [bare(r) ? `${r.label} (${bare(r)})` : r.label, n(r.amount)])} />
             </div>
             <div className="grid gap-3 sm:grid-cols-4">
               <Stat label={t("صافي المبيعات")} value={moneyIn(p.net_revenue, cur)} />
@@ -91,13 +94,19 @@ export function ProfitView({ range, onRange }: { range: Range; onRange: (r: Rang
                 <tbody>
                   {rows.map((r, i) => (
                     <tr key={i} className={`border-b border-line/60 last:border-0 ${r.kind === "result" ? "bg-elevated/60 font-black" : ""}`}>
-                      <td className="p-2.5" style={r.kind === "line" ? { paddingInlineStart: "1.75rem" } : undefined} lang={lang(r.label)}>{r.label}</td>
+                      <td className="p-2.5" style={r.kind === "line" ? { paddingInlineStart: "1.75rem" } : undefined} lang={lang(r.label)}>
+                        {r.stock
+                          ? <button type="button" onClick={() => setOpened(r)} className="-my-2.5 min-h-11 text-start font-semibold text-primary underline underline-offset-4">{r.label}</button>
+                          : r.label}
+                        {bare(r) && <span className="block pb-1 text-xs font-semibold text-amber-800 dark:text-amber-300">{bare(r)}</span>}
+                      </td>
                       <td className={`num p-2.5 text-end ${D(r.amount).lt(0) ? "text-destructive" : ""}`}>{moneyIn(r.amount, cur)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            {opened?.stock && <StockBehind line={opened.stock} title={opened.label} amount={opened.amount} source={p.source} range={range} onClose={() => setOpened(null)} />}
           </>
         )}
       </Loading>

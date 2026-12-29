@@ -257,20 +257,87 @@ async def uncosted_sales(db: AsyncSession, start: datetime, end: datetime, scope
                                                                    "product_ids": list(dict.fromkeys(r.ids or []))[:100]} for r in rows}
 
 
+# The lines of what the stock lost, by the accounts of the ledger they are in there.
+STOCK_LINES = {"loss": ("عجز وتلف المخزون", "Inventory shortage and damage", "inventory_loss"),
+               "transfer_loss": ("بضاعة ضاعت في النقل", "Goods lost in transfer", "transfer_loss")}
+
+
+def _stock_results(scope: Scope, params: dict) -> str:
+    """FROM and WHERE of the stock movements `m`, of products `p`, that are a loss or a surplus in [:start, :end): `r.line`
+    says which, `r.value` how much (NULL where no cost is known), as the ledger posts them. A movement whose own cost is
+    NULL puts a balance right when sample goods are cleared (stock.settle_own_stock): no loss, and not in the ledger."""
+    from app.activities.general.modules.inventory.services.stock import STOCK_RESULT, STOCK_SIGN
+
+    return f"""FROM stock_movements m JOIN products p ON p.id = m.product_id AND p.tenant_id = :tid
+         CROSS JOIN LATERAL (SELECT {STOCK_RESULT} AS line, CASE WHEN COALESCE(m.unit_cost, 0) = 0 AND COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) = 0
+                                   THEN NULL ELSE {STOCK_SIGN} * ROUND(m.qty * COALESCE(m.unit_cost, 0), 2) END AS value) r
+         WHERE m.tenant_id = :tid AND r.line IS NOT NULL AND m.unit_cost IS NOT NULL
+           AND m.created_at >= :start AND m.created_at < :end{scope.sql('m.warehouse_id', params)}"""
+
+
+async def stock_results(db: AsyncSession, start: datetime, end: datetime, scope: Scope) -> dict[str, tuple[Decimal, int]]:
+    """Per line ('loss', 'transfer_loss', 'surplus'): its value, and how many products are in it with no known cost."""
+    params: dict = {"tid": bound_tenant_id(), "start": start, "end": end}
+    rows = (await db.execute(text(
+        "SELECT r.line, COALESCE(SUM(r.value), 0) AS value, COUNT(DISTINCT m.product_id) FILTER (WHERE r.value IS NULL) AS without_cost "
+        f"{_stock_results(scope, params)} GROUP BY r.line"), params)).all()
+    found = {r.line: (D(r.value), r.without_cost) for r in rows}
+    return {k: found.get(k, (ZERO, 0)) for k in (*STOCK_LINES, "surplus")}
+
+
+async def stock_movements_behind(db: AsyncSession, line: str, date_from: date, date_to: date, scope: Scope, page: int, size: int) -> dict:
+    """The stock movements a line of the profit report adds up, the newest first. `total_value` is of all of them. In a
+    ledger's report the line can differ: a loss with no cost is posted on the day its cost is found, and an entry can be
+    made by hand."""
+    start, end = day_range(date_from, date_to)
+    params: dict = {"tid": bound_tenant_id(), "start": start, "end": end, "line": line}
+    behind = _stock_results(scope, params) + " AND r.line = :line"
+    of = (await db.execute(text(f"SELECT COUNT(*) AS n, COALESCE(SUM(r.value), 0) AS value {behind}"), params)).one()
+    rows = (await db.execute(text(f"""
+        SELECT x.*, w.name AS branch, u.full_name AS by_name, t.id AS transfer_id, t.number AS transfer_number, s.id AS stocktake_id, s.number AS stocktake_number
+          FROM (SELECT m.id, m.created_at AS at, m.product_id, p.name, p.name_en, p.unit, m.movement_type::text AS kind, m.ref_type, m.ref_id,
+                       m.qty * (CASE WHEN m.movement_type::text = 'adjustment_in' THEN 1 ELSE -1 END) AS qty, r.value, m.note, m.warehouse_id, m.created_by
+                       {behind} ORDER BY m.created_at DESC, m.id LIMIT :lim OFFSET :off) x
+          LEFT JOIN warehouses w ON w.tenant_id = :tid AND w.id = x.warehouse_id
+          LEFT JOIN users u ON u.tenant_id = :tid AND u.id = x.created_by
+          LEFT JOIN stock_transfers t ON t.tenant_id = :tid AND x.ref_type IN ('transfer_lost', 'transfer_counted') AND t.id = x.ref_id
+          LEFT JOIN stocktakes s ON s.tenant_id = :tid AND x.ref_type = 'stocktake' AND s.id = x.ref_id
+         ORDER BY x.at DESC, x.id"""), {**params, "lim": size, "off": (page - 1) * size})).mappings().all()
+    return {"items": [{**dict(r), "value": None if r["value"] is None else money(r["value"])} for r in rows],
+            "total": of.n, "total_value": money(of.value), "page": page, "pages": max(1, -(-of.n // size))}
+
+
 async def profit_report(db: AsyncSession, date_from: date, date_to: date, scope: Scope) -> dict:
     from app.framework.activation import get_active_modules
     from app.platform.tenancy.context import current_tenant_id
 
     uncosted = (await uncosted_sales(db, *day_range(date_from, date_to), scope))[None]
+    stock = await stock_results(db, *day_range(date_from, date_to), scope)
     tenant_id = current_tenant_id.get()
     ledger_start = None
     if "accounting" in await get_active_modules(db):
         ledger_start = await _ledger_start(db, tenant_id)
         if ledger_start is not None and date_from >= ledger_start:
-            out = await _profit_from_ledger(db, tenant_id, date_from, date_to, scope)
+            out = await _profit_from_ledger(db, tenant_id, date_from, date_to, scope, stock)
             return {**out, "source": "ledger", "ledger_start": ledger_start.isoformat(), "uncosted": uncosted}
-    out = await _profit_from_operations(db, date_from, date_to, scope)
+    out = await _profit_from_operations(db, date_from, date_to, scope, stock)
     return {**out, "source": "operations", "ledger_start": ledger_start.isoformat() if ledger_start else None, "uncosted": uncosted}
+
+
+def _expense_lines(lines: list[tuple[str, str | None, Decimal]], losses: dict[str, Decimal], stock: dict) -> list[dict]:
+    """The report's expenses, the largest first. A line of what the stock lost names itself (`stock`), to open what is
+    behind it, and says how many products in it have no known cost: it is there for them even at 0.00."""
+    out = [(v, {"note": k, "note_en": en, "amount": money(v), "stock": None, "without_cost": 0}) for k, en, v in lines]
+    for key, (name, name_en, _) in STOCK_LINES.items():
+        value, bare = losses[key], stock[key][1]
+        if value or bare:
+            out.append((value, {"note": name, "note_en": name_en, "amount": money(value), "stock": key, "without_cost": bare}))
+    return [line for _, line in sorted(out, key=lambda x: -x[0])]
+
+
+def _surplus(value: Decimal, stock: dict) -> dict | None:
+    """What counts found over the record, which is in `other_income`."""
+    return {"amount": money(value), "without_cost": stock["surplus"][1]} if value or stock["surplus"][1] else None
 
 
 def _margins(out: dict, net_revenue: Decimal, gross: Decimal, net: Decimal) -> dict:
@@ -279,7 +346,7 @@ def _margins(out: dict, net_revenue: Decimal, gross: Decimal, net: Decimal) -> d
     return out
 
 
-async def _profit_from_ledger(db: AsyncSession, tenant_id: uuid.UUID, date_from: date, date_to: date, scope: Scope) -> dict:
+async def _profit_from_ledger(db: AsyncSession, tenant_id: uuid.UUID, date_from: date, date_to: date, scope: Scope, stock: dict) -> dict:
     """The income statement's figures (accounting/services/reports.py), summed over the branches of
     the scope. A branch report leaves out lines with no branch (as the income statement does)."""
     from app.activities.general.modules.accounting.services import reports as acc_reports
@@ -288,28 +355,41 @@ async def _profit_from_ledger(db: AsyncSession, tenant_id: uuid.UUID, date_from:
     totals = dict.fromkeys(("revenue", "sales_returns", "cogs", "operating_expenses", "other_income", "other_expenses"), ZERO)
     expense_lines: dict[str, Decimal] = {}
     english: dict[str, str | None] = {}
+    roles = {r.id: r.role for r in (await db.execute(text("SELECT id, role FROM acc_accounts WHERE tenant_id = :t AND role IS NOT NULL"), {"t": tenant_id})).all()}
+    of_stock = {role: key for key, (_, _, role) in STOCK_LINES.items()}
+    losses = dict.fromkeys(STOCK_LINES, ZERO)
     for wh in targets:
         stmt = await acc_reports.income_statement(db, tenant_id, date_from, date_to, wh)
         for key in totals:
             totals[key] += D(str(stmt[key]["total"]))
         for key in ("operating_expenses", "other_expenses"):
             for line in stmt[key]["lines"]:
+                if lost := of_stock.get(roles.get(line["id"])):
+                    losses[lost] += D(str(line["amount"]))
+                    continue
                 expense_lines[line["name"]] = expense_lines.get(line["name"], ZERO) + D(str(line["amount"]))
                 english[line["name"]] = line["name_en"]
     net_revenue = totals["revenue"] - totals["sales_returns"]
     gross = net_revenue - totals["cogs"]
     expenses = totals["operating_expenses"] + totals["other_expenses"]
     net = gross - expenses + totals["other_income"]
+    params: dict = {"t": tenant_id, "df": date_from, "dt": date_to}
+    surplus = D((await db.execute(text(f"""
+        SELECT COALESCE(SUM(l.credit - l.debit), 0) FROM acc_lines l JOIN acc_entries e ON e.id = l.entry_id AND e.tenant_id = :t
+          JOIN acc_accounts a ON a.id = l.account_id AND a.tenant_id = :t
+         WHERE l.tenant_id = :t AND a.role = 'other_income' AND e.source_type = 'stock_movement'
+           AND e.date >= :df AND e.date <= :dt{scope.sql('l.warehouse_id', params)}"""), params)).scalar_one())
     out = {"from_date": date_from.isoformat(), "to_date": date_to.isoformat(), "warehouse_ids": scope.out(),
            "total_revenue": money(totals["revenue"]), "total_returns": money(totals["sales_returns"]),
            "net_revenue": money(net_revenue), "total_cogs": money(totals["cogs"]), "gross_profit": money(gross),
            "total_expenses": money(expenses), "other_income": money(totals["other_income"]),
-           "expenses_detail": [{"note": k, "note_en": english[k], "amount": money(v)} for k, v in sorted(expense_lines.items(), key=lambda kv: -kv[1])],
+           "expenses_detail": _expense_lines([(k, english[k], v) for k, v in expense_lines.items()], losses, stock),
+           "stock_surplus": _surplus(surplus, stock),
            "net_profit": money(net)}
     return _margins(out, net_revenue, gross, net)
 
 
-async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: date, scope: Scope) -> dict:
+async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: date, scope: Scope, stock: dict) -> dict:
     """From the documents, by the ledger's rules (ADR-014 D3) so both agree where they can:
     - revenue: the goods of confirmed sales, without VAT; returns: the return documents'. Delivery fees
       (website orders) are other income, so they don't raise the margin on the goods;
@@ -319,6 +399,9 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
       are the shop's own money moving: only one with a category is other income (or an expense).
       Expenses and drawer rows are separate records (an expense is paid from a safe or wallet, a drawer row from the drawer), so
       nothing is counted twice. A branch report leaves out expenses with no branch.
+    - what the stock lost and what counts found over the record (_stock_results), by the ledger's rules, dated when they
+      happened. A product that gets its first cost later gives it to its old movements: here they count on their day,
+      in the ledger on the day the cost was found.
     Not included (the ledger has them): shift shortages and surpluses, other income put in a safe and
     wallet resets entered by hand."""
     start, end = day_range(date_from, date_to)
@@ -361,13 +444,14 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
     detail: dict[str, Decimal] = {}
     for r in expense_rows:
         detail[r.note] = detail.get(r.note, ZERO) + D(r.total)
-    other_income = D(docs.delivery)
+    other_income = D(docs.delivery) + stock["surplus"][0]
     for r in drawer_rows:
         if r.kind == "deposit":
             other_income += D(r.total)
         else:
             detail[r.note] = detail.get(r.note, ZERO) + D(r.total)
-    expenses = sum(detail.values(), ZERO)
+    losses = {k: stock[k][0] for k in STOCK_LINES}
+    expenses = sum(detail.values(), ZERO) + sum(losses.values(), ZERO)
 
     net_revenue = D(docs.sales) - D(docs.returned)
     gross = net_revenue - D(cogs)
@@ -376,7 +460,8 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
            "total_revenue": money(docs.sales), "total_returns": money(docs.returned), "net_revenue": money(net_revenue),
            "total_cogs": money(cogs), "gross_profit": money(gross), "total_expenses": money(expenses),
            "other_income": money(other_income),
-           "expenses_detail": [{"note": k, "amount": money(v)} for k, v in sorted(detail.items(), key=lambda kv: -kv[1])],
+           "expenses_detail": _expense_lines([(k, None, v) for k, v in detail.items()], losses, stock),
+           "stock_surplus": _surplus(stock["surplus"][0], stock),
            "net_profit": money(net)}
     return _margins(out, net_revenue, gross, net)
 

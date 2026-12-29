@@ -14,9 +14,21 @@ export interface ProfitReport {
   from_date: string; to_date: string; source: "ledger" | "operations"; ledger_start: string | null;
   total_revenue: MoneyStr; total_returns: MoneyStr; net_revenue: MoneyStr; total_cogs: MoneyStr; gross_profit: MoneyStr;
   total_expenses: MoneyStr; other_income: MoneyStr; net_profit: MoneyStr; gross_margin: number; net_margin: number;
-  expenses_detail: { note: string; note_en?: string | null; amount: MoneyStr }[];
+  /** `stock`: a line of what the stock lost, which opens its movements; `without_cost` products in it have no known cost. */
+  expenses_detail: { note: string; note_en?: string | null; amount: MoneyStr; stock?: StockLine | null; without_cost?: number }[];
+  /** What counts found over the record, part of `other_income`. */
+  stock_surplus?: { amount: MoneyStr; without_cost: number } | null;
   uncosted?: Uncosted;
 }
+
+export type StockLine = "loss" | "transfer_loss" | "surplus";
+/** A stock movement behind a line of the profit report; `value` is null when no cost is known. */
+export interface StockBehind {
+  id: string; at: string; product_id: string; name: string; name_en: string | null; unit: string; branch: string | null; kind: string; ref_type: string | null;
+  qty: string; value: MoneyStr | null; note: string | null; by_name: string | null;
+  transfer_id: string | null; transfer_number: string | null; stocktake_id: string | null; stocktake_number: number | null;
+}
+export interface StockBehindPage { items: StockBehind[]; total: number; total_value: MoneyStr; page: number; pages: number }
 
 export interface CashFlowLine { key: string; in: MoneyStr; out: MoneyStr; net: MoneyStr }
 export interface CashFlowAccount { code: string; name: string; name_en?: string | null; kind: string; opening: MoneyStr; in: MoneyStr; out: MoneyStr; closing: MoneyStr }
