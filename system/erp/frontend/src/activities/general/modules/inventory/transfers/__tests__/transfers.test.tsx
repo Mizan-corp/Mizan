@@ -38,7 +38,7 @@ beforeEach(() => {
     if (path === "/operations/") return { items: asks.filter((a) => a.status === params?.status) };
     if (path === "/stock/warehouses") return places;
     if (path.startsWith("/products/barcode/")) return { id: "p1", name: "ماوس", name_en: null, unit: "عدد", kind: "stocked" };
-    if (path === "/products") return { items: [{ id: "p1", name: "ماوس", name_en: null, unit: "عدد", kind: "stocked" }] };
+    if (path === "/products" || path.startsWith("/products?ids=")) return { items: [{ id: "p1", name: "ماوس", name_en: null, unit: "عدد", kind: "stocked" }] };
     if (path === "/inventory/transfers/t1") return one;
     throw new Error(path);
   });
@@ -115,6 +115,11 @@ describe("sending", () => {
     asks = [{ ...ask, metadata: { ...ask.metadata, approved_items: [{ product_id: "p1", name: "", qty: 7 }] } }];
     show("/inventory/transfers/new?request=r1");
     expect(await screen.findByDisplayValue("7")).toBeTruthy();
+  });
+  it("asks for a request's products one by one, not as one name", async () => {
+    asks = [{ ...ask, metadata: { ...ask.metadata, items: [{ product_id: "p1", name: "ماوس", qty: 3 }, { product_id: "p2", name: "كيبورد", qty: 1 }] } }];
+    show("/inventory/transfers/new?request=r1");
+    await waitFor(() => expect(get.mock.calls.map(([p]) => p)).toContain("/products?ids=p1&ids=p2"));
   });
   it("never sends a request's goods as an ordinary transfer once the request is gone", async () => {
     asks = [{ ...ask, metadata: { ...ask.metadata, items: [{ product_id: "p1", name: "ماوس", qty: 3 }] } }];
