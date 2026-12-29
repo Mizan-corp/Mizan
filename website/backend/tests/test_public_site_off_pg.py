@@ -112,7 +112,8 @@ class SiteOffTests(shop.Shop):
         for page in ('a-page', 'zz-page'):  # one read before the shop's own, and one after
             await self.sql("INSERT INTO site_activation (tenant_id, host, slug, page_path, enabled) VALUES (:o, :h, :s, :p, true)",
                            o=other, h=self.host, s=self.slug, p=page)
-        for mine, theirs, status in ((('website',), ('inventory',), 200), (('inventory',), ('website',), 503)):
+        shut = ('inventory', 'storefront')
+        for mine, theirs, status in (((*shut, 'website'), shut, 200), (shut, (*shut, 'website'), 503)):
             await self.modules(*mine)
             await self.sql("UPDATE tenants SET active_modules = CAST(:m AS jsonb) WHERE id = :o", m=json.dumps(theirs), o=other)
             async with self.client() as c:
