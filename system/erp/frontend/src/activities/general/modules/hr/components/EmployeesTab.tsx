@@ -214,7 +214,7 @@ export function EmployeesTab() {
             {editing && (
               <div className="flex flex-wrap gap-2 max-md:[&_button]:h-11">
                 <Button type="button" variant="outline" size="sm" disabled={changed} onClick={() => { closeForm(); setReport({ emp: editing, month: currentMonth() }); }}>
-                  <FileText className="size-4" /> {L("القسيمة والتقرير", "Payslip and report")}
+                  <FileText className="size-4" /> {L("إيصال المرتب والتقرير", "Payslip and report")}
                 </Button>
                 <Button type="button" variant="outline" size="sm" disabled={changed || setActive.isPending} onClick={() => { closeForm(); stop(editing); }}>
                   <Power className="size-4" /> {editing.is_active ? L("إيقاف", "Stop") : L("تفعيل", "Bring back")}
@@ -305,7 +305,7 @@ export function EmployeesTab() {
               </Button>
               <Button variant="outline" disabled={!report.month}
                       onClick={() => printDocument(`/hr/payroll/report/employee/${report.emp.id}`, { month: report.month, report_type: "ticket", ...receiptParams() })}>
-                <FileText className="size-4" /> {L("قسيمة الراتب", "Payslip")}
+                <FileText className="size-4" /> {L("إيصال المرتب", "Payslip")}
               </Button>
             </div>
             <p className="text-[11px] text-muted">{L("الشهر المعتمد يُعرض كما اعتُمد؛ الشهر الذي لم يُحسب بعد يُعرض تقديراً بالبيانات الحالية.", "An approved month shows as it was approved. A month not calculated yet shows an estimate from today's records.")}</p>

@@ -14,7 +14,7 @@ from app.platform.printing.amount_words import in_words
 from app.platform.printing.sheet import Html, Shop, amount, code, h, quantity, text
 
 WORDS = {
-    "ar": {"title": "قسيمة مرتب", "for": "الموظف", "code": "الكود", "monthly": "المرتب الشهري", "item": "البند", "earned": "المستحق",
+    "ar": {"title": "إيصال المرتب", "for": "الموظف", "code": "الكود", "monthly": "المرتب الشهري", "item": "البند", "earned": "المستحق",
            "off": "المخصوم", "net": "الصافي", "payer": "اللي سلّم المرتب", "receiver": "اللي استلمه", "open": "لسه ماتعتمدش",
            "approved": "اتعتمد", "paid": "اتصرف",
            "base": "المرتب", "overtime": "وقت إضافي", "extra_days": "أيام زيادة", "bonus": "مكافأة", "drawer": "فرق الدرج",
@@ -168,7 +168,7 @@ def slip(shop: Shop, employee: dict, month: str, pay: dict, records: list[dict],
         monthly = Html(f'{h(w["monthly"])}: {amount(pay["base_salary"])}')
         return receipt.page(
             shop, w["title"], file, receipt.heading(shop),
-            receipt.about(f"{w['title']} {named}", under=(Html(f'<b dir="auto">{h(employee["name"])}</b>'), *works, monthly, said), void=void),
+            receipt.about(w["title"], under=(Html(f"<b>{h(named)}</b>"), Html(f'<b dir="auto">{h(employee["name"])}</b>'), *works, monthly, said), void=void),
             f'<ul class="pay">{rows}</ul>', receipt.sums(shop, totals, w["net"], net),
             "".join(f"<p>{h(x)}</p>" for x in (in_words(net, lang, shop.currency), late_said) if x),
             "".join(f'<p class="sign">{h(label)}{f": <bdi>{h(who)}</bdi>" if who else ""}</p>' for label, who in signs), width=width, css=_ROLL)

@@ -49,9 +49,9 @@ it("shows each employee whole, with who stopped and when in words", async () => 
 it("prints the payslip and stops someone from their own details", async () => {
   show();
   let dialog = await open("بيانات محمد");
-  fireEvent.click(dialog.getByRole("button", { name: "القسيمة والتقرير" }));
+  fireEvent.click(dialog.getByRole("button", { name: "إيصال المرتب والتقرير" }));
   dialog = within(await screen.findByRole("dialog", { name: "تقرير محمد" }));
-  fireEvent.click(dialog.getByRole("button", { name: "قسيمة الراتب" }));
+  fireEvent.click(dialog.getByRole("button", { name: "إيصال المرتب" }));
   expect(print).toHaveBeenCalledWith("/hr/payroll/report/employee/e1", { month: currentMonth(), report_type: "ticket", lang: "ar" });
   fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

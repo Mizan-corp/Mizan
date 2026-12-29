@@ -335,8 +335,8 @@ export default function PayrollPage() {
               <label htmlFor="adj-notes" className="mb-1 block text-xs font-semibold text-muted">{L("ملاحظات", "Notes")}</label>
               <Input id="adj-notes" maxLength={1000} aria-describedby="adj-notes-hint" value={adjusting.notes} onChange={(e) => setAdjusting({ ...adjusting, notes: e.target.value, wrote: true })} />
               <p id="adj-notes-hint" className="mt-1 text-xs text-muted">{adjusting.notes && !adjusting.wrote && !adjusting.entry.notes_on_slip
-                ? L("الملاحظة دي قديمة ومابتتطبعش في القسيمة. لو عدّلتها هتتطبع.", "This is an older note and isn't printed on the payslip. If you change it, it will be.")
-                : L("بتتطبع في قسيمة المرتب جنب المبلغ اللي غيّرته.", "Printed on the payslip, beside the amount you changed.")}</p>
+                ? L("الملاحظة دي قديمة ومابتتطبعش في إيصال المرتب. لو عدّلتها هتتطبع.", "This is an older note and isn't printed on the payslip. If you change it, it will be.")
+                : L("بتتطبع في إيصال المرتب جنب المبلغ اللي غيّرته.", "Printed on the payslip, beside the amount you changed.")}</p>
             </div>
             {adjust.isError && <ErrorBox message={(adjust.error as Error).message} />}
             <StillNeeded items={adjustNeeds} />
@@ -399,7 +399,7 @@ export default function PayrollPage() {
                           </Button>
                         )}
                         <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => printSlip(e)}>
-                          {L("قسيمة", "Payslip")}
+                          {L("إيصال المرتب", "Payslip")}
                         </Button>
                       </div>
                     </td>
@@ -747,7 +747,7 @@ function BreakdownModal({ entry, onClose, currency, onAdjust, onPrint }: {
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap gap-2 max-md:[&_button]:h-11">
             {onAdjust && <Button variant="outline" size="sm" onClick={() => onAdjust(entry)}><Pencil size={16} /> {L("تعديل الراتب", "Change pay")}</Button>}
-            <Button variant="outline" size="sm" onClick={() => onPrint(entry)}><FileText size={16} /> {L("قسيمة", "Payslip")}</Button>
+            <Button variant="outline" size="sm" onClick={() => onPrint(entry)}><FileText size={16} /> {L("إيصال المرتب", "Payslip")}</Button>
           </div>
           <table className="w-full text-sm [&_td.num]:whitespace-nowrap">
             <tbody>

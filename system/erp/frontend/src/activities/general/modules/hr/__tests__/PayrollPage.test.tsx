@@ -387,7 +387,7 @@ describe("the month's payroll on a phone", () => {
     expect(off.textContent!.match(/عطلة أسبوعية/g)).toHaveLength(1);
     expect(noExit.textContent).toContain("لم يسجل خروج");
     expect(noExit.textContent).not.toMatch(/[–—]/);
-    fireEvent.click(within(dialog).getByRole("button", { name: /قسيمة/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /إيصال المرتب/ }));
     expect(print).toHaveBeenCalledWith("/hr/payroll/report/employee/e1", expect.objectContaining({ report_type: "ticket" }));
     fireEvent.click(within(dialog).getByRole("button", { name: /تعديل الراتب/ }));
     expect(await screen.findByLabelText("مكافأة")).toHaveProperty("value", "250.00");
@@ -399,7 +399,7 @@ describe("the month's payroll on a phone", () => {
     show();
     const dialog = await open();
     expect(within(dialog).queryByRole("button", { name: /تعديل الراتب/ })).toBeNull();
-    expect(within(dialog).getByRole("button", { name: /قسيمة/ })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: /إيصال المرتب/ })).toBeTruthy();
   });
 
   it("keeps the table where there is room for it", async () => {
@@ -524,7 +524,7 @@ describe("a month whose books are closed", () => {
 describe("the note beside a changed salary", () => {
   beforeEach(reset);
   afterEach(cleanup);
-  const printed = "بتتطبع في قسيمة المرتب جنب المبلغ اللي غيّرته.", old = "الملاحظة دي قديمة ومابتتطبعش في القسيمة. لو عدّلتها هتتطبع.";
+  const printed = "بتتطبع في إيصال المرتب جنب المبلغ اللي غيّرته.", old = "الملاحظة دي قديمة ومابتتطبعش في إيصال المرتب. لو عدّلتها هتتطبع.";
   const change = async () => {
     fireEvent.click((await screen.findAllByRole("button", { name: /^تعديل راتب محمد/ }))[0]);
     return (await screen.findByLabelText("ملاحظات")) as HTMLInputElement;
