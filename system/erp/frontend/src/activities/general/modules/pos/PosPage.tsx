@@ -1660,7 +1660,7 @@ export default function PosPage() {
           )}
 
           {/* Action triggers - Sticky pinned at bottom */}
-          <div className="sticky bottom-0 -mx-5 -mb-4 mt-2 flex flex-wrap gap-2 border-t border-border/80 bg-card/95 px-5 py-3.5 backdrop-blur shadow-lg">
+          <div className="sticky -bottom-4 -mx-5 -mb-4 mt-2 flex flex-wrap gap-2 border-t border-border/80 bg-card/95 px-5 py-3.5 backdrop-blur shadow-lg">
             {checkout.isError && <div className="w-full"><ErrorBox message={(checkout.error as Error).message} /></div>}
             {!isCredit && !payment.unread && settled.short.gt(0) && (
               <div className="w-full space-y-2">
