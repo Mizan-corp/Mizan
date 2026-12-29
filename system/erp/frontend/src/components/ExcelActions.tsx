@@ -13,7 +13,8 @@ const EXPORTS = {
 };
 
 export function ExcelActions({ list, params, onImport, more = [] }: {
-  list: keyof typeof EXPORTS;
+  /** Without it: only the page's own actions (another tab is open). */
+  list?: keyof typeof EXPORTS;
   params?: Record<string, string | string[] | undefined>;
   onImport?: () => void;
   /** The page's own lesser actions, beside these: on a phone they share the one «…». */
@@ -22,7 +23,7 @@ export function ExcelActions({ list, params, onImport, more = [] }: {
   const { en } = useErpText();
   const actions: NonNullable<typeof more> = [
     ...(onImport ? [{ icon: FileSpreadsheet, label: en ? "Import from Excel" : "استيراد من Excel", run: onImport }] : []),
-    { icon: Download, label: en ? "Download Excel" : "تنزيل Excel", run: () => void downloadFile(EXPORTS[list], params, `${list}.xlsx`) },
+    ...(list ? [{ icon: Download, label: en ? "Download Excel" : "تنزيل Excel", run: () => void downloadFile(EXPORTS[list], params, `${list}.xlsx`) }] : []),
     ...more,
   ];
   return (

@@ -81,6 +81,12 @@ out. `cart_words()` on the section carries what `cart` says. Their rows come fro
 only records can fill is declared `by_hand=False`, and a section without rows draws nothing and leaves the page's `h1`
 to the next one.
 
+A service's price is drawn in one place, `service_price(p)` (`_partials/service_card.html`), from a row of
+`helpdesk.service_prices`: «من», one price, «مجانًا» for a fixed price of 0, «حسب الحالة», or nothing when the owner keeps
+prices off the site. `service_name(p, link)` leads where the owner chose, else to a WhatsApp question that names the
+service. `example_ticket()` (`_partials/ticket.html`) is a repair ticket that always says «مثال»: a section never draws a
+made-up ticket without it.
+
 What moves is declared, never written in a section's CSS: a variant's `motion=Slots(...)` names the presets it allows,
 the theme's own first, and the page says what plays (`data-mz-motion`). `_motion.css` draws the presets and the runtime's
 `motion` module plays them. A template marks two things: `data-mz-items` on a list whose items come in one by one, lift or

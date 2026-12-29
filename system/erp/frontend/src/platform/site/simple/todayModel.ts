@@ -52,9 +52,9 @@ export function createTodayClient(options:{baseUrl:string;fetchImpl?:FetchLike})
   const headers=siteRequestHeaders(baseUrl,method,body!==undefined,typeof document==='undefined'?'':document.cookie);
   const response=await fetchImpl(`${baseUrl}${path}`,{method,credentials:'include',cache:'no-store',headers,body:body===undefined?undefined:JSON.stringify(body)});
   if(!response.ok){
-   let detail='';
-   try{const data:unknown=await response.json();const d=data&&typeof data==='object'?(data as {detail?:unknown}).detail:undefined;if(typeof d==='string')detail=d}catch{/* not JSON */}
-   throw new SiteApiError(response.status,detail);
+   let detail='',detailEn:string|undefined;
+   try{const data=await response.json() as {detail?:unknown;detail_en?:string}|null;if(typeof data?.detail==='string'){detail=data.detail;detailEn=data.detail_en}}catch{/* not JSON */}
+   throw new SiteApiError(response.status,detail,detailEn);
   }
   return (await response.json()) as T;
  }

@@ -19,6 +19,7 @@ export function ShiftsTab() {
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["hr-shifts"] });
     qc.invalidateQueries({ queryKey: ["hr-employees"] });
+    qc.invalidateQueries({ queryKey: ["payroll-period"] });
   };
   const save = useMutation({
     mutationFn: (f: Form) => {

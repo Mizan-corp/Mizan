@@ -1,0 +1,22 @@
+.mz-v--compact-priced .mz-head{gap:.25rem;margin-block-end:1.25rem}
+.mz-v--compact-priced .mz-lead{font-size:.9375rem;line-height:1.6}
+.mz-sm-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.625rem;list-style:none;margin:0;padding:0}
+.mz-sm-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:.75rem;min-inline-size:0;padding:.875rem;border:1px solid var(--mz-border);border-radius:min(1rem,var(--mz-radius-tile));background:var(--mz-surface-2)}
+.mz-sm-card:has(a):hover{border-color:var(--mz-heading)}
+.mz-sm-icon{display:flex;align-items:center;justify-content:center;inline-size:2.5rem;block-size:2.5rem;border-radius:min(.75rem,var(--mz-radius-tile));background:var(--mz-soft);color:var(--mz-link)}
+.mz-sm-icon .mz-i{inline-size:1.25rem;block-size:1.25rem}
+.mz-sm-name{font-size:.9375rem;font-weight:700;line-height:1.45;overflow-wrap:anywhere}
+.mz-sm-card .mz-sv-price{margin-block-start:auto;white-space:normal}
+.mz-sm-way{display:flex;align-items:center;gap:.625rem;min-block-size:3.5rem;padding:.5rem .875rem;border-radius:min(1rem,var(--mz-radius-tile));color:var(--mz-heading);font-size:.875rem;font-weight:600;line-height:1.45;text-decoration:none}
+.mz-sm-way>.mz-i{flex:none;inline-size:1.25rem;block-size:1.25rem;color:var(--mz-link)}
+.mz-sm-short{border:1px solid var(--mz-border);background:var(--mz-surface-2)}
+.mz-sm-short:hover{border-color:var(--mz-heading)}
+.mz-sm-bar{gap:.75rem;margin-block-end:.75rem;padding-inline:1rem;font-size:.9375rem}
+.mz-sm-bar:hover{background:var(--mz-surface-2)}
+.mz-sm-bar .mz-i{color:var(--mz-accent)}
+.mz-sm-go{margin-inline-start:auto}
+.mz-sm-go .mz-i{display:block;inline-size:1.25rem;block-size:1.25rem;scale:-1 1}
+[dir=rtl] .mz-sm-go .mz-i{scale:1 1}
+.mz-sm-ways{margin-block-start:.75rem}
+@media (min-width:640px){.mz-sm-cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}.mz-sm-card{padding:1.25rem}.mz-sm-name{font-size:1.0625rem}}
+@media (min-width:1024px){.mz-sm-cards{grid-template-columns:repeat(4,minmax(0,1fr))}}
