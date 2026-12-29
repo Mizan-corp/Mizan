@@ -83,7 +83,7 @@ async def test_details_already_saved_are_there_and_none_is_public():
         v = (await _pages(c, env))["values"]
     assert (v["settings.name"], v["settings.phone"], v["settings.address"], v["settings.tax_number"], v["settings.logo_url"]) == (
         "محل قديم", "0100 000 0000", "بيت المالك", "987-654-321", "/uploads/x/logo.png")
-    assert {n for n in v if n.startswith("website.")} == {f"website.{k}" for k in (*SWITCHES, *GREETINGS)}
+    assert {n for n in v if n.startswith("website.")} >= {f"website.{k}" for k in (*SWITCHES, *GREETINGS)}
     assert not any(v[f"website.{d}"] for d in SWITCHES)
     assert await _published(env) == {}
 

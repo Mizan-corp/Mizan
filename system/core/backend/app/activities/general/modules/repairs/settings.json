@@ -1,4 +1,16 @@
 {
+  "pages": [
+    {
+      "id": "repairs",
+      "group": "services",
+      "order": 10,
+      "icon": "Wrench",
+      "title": "الصيانة",
+      "title_en": "Repairs",
+      "intro": "من أول ما الجهاز يدخل لحد ما العميل يستلمه.",
+      "intro_en": "From the moment a device comes in until its owner takes it back."
+    }
+  ],
   "sections": [
     {
       "page": "receipts",
@@ -37,6 +49,9 @@
           "words": "طابعة استلام جهاز صيانة تذكرة ورق مقاس printer repair intake ticket paper size a5 a4",
           "read_by": [
             "core/backend/app/activities/general/modules/repairs/receipt.py"
+          ],
+          "also_on": [
+            "repairs/intake"
           ]
         },
         {
@@ -52,6 +67,9 @@
           "words": "شروط احكام ضمان مسؤولية توقيع صيانة استلام جهاز terms conditions warranty repair signature liability",
           "read_by": [
             "core/backend/app/activities/general/modules/repairs/receipt.py"
+          ],
+          "also_on": [
+            "repairs/intake"
           ]
         },
         {
@@ -76,6 +94,69 @@
         "note": "العميل والجهاز مثال.",
         "note_en": "The customer and device are an example."
       }
+    },
+    {
+      "page": "repairs",
+      "id": "intake",
+      "order": 10,
+      "permission": "settings",
+      "title": "إيصال الاستلام",
+      "title_en": "Intake receipt"
+    },
+    {
+      "page": "repairs",
+      "id": "price",
+      "order": 20,
+      "permission": "settings",
+      "title": "السعر",
+      "title_en": "The price",
+      "settings": [
+        {
+          "key": "who_prices",
+          "type": "link",
+          "to": "/settings/staff",
+          "order": 10,
+          "label": "مين يحدد سعر الإصلاح",
+          "label_en": "Who sets a repair's price",
+          "help": "دي صلاحية بتديها من صفحة الموظفين.",
+          "help_en": "A permission you give on the Staff page.",
+          "words": "سعر تسعير صلاحية مين يسعر تكلفة price pricing quote who permission"
+        },
+        {
+          "key": "approved",
+          "type": "fact",
+          "default": "",
+          "order": 20,
+          "label": "موافقة العميل",
+          "label_en": "The customer's approval",
+          "help": "بالتليفون والفريق يسجّلها، أو من صفحة المتابعة لو عندك موقع. كل سعر جديد محتاج موافقة جديدة.",
+          "help_en": "By phone and the team writes it down, or on the tracking page if you have a website. Every new price needs a new approval.",
+          "words": "موافقة عميل عرض سعر يوافق approve approval quote estimate",
+          "read_by": [
+            "core/backend/app/activities/general/modules/repairs/prices.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "repairs",
+      "id": "stages",
+      "order": 30,
+      "permission": "settings",
+      "title": "اللي العميل بيشوفه",
+      "title_en": "What the customer sees",
+      "view": "repairs.stages",
+      "words": "مراحل حالة متابعة تتبع العميل stages status tracking progress"
+    },
+    {
+      "page": "repairs",
+      "id": "device",
+      "order": 40,
+      "permission": "settings",
+      "title": "بيانات الجهاز في التذكرة",
+      "title_en": "The device's details on a ticket",
+      "view": "repairs.device",
+      "words": "خانات بيانات الجهاز ماركة موديل سيريال باسورد device details brand model serial imei password fields"
     }
   ]
 }

@@ -1,189 +1,168 @@
 /**
- * Settings › Fields (ERP-GAPS G4): the fields a record's form shows beyond its built-in ones.
+ * Settings › Extra fields (ERP-GAPS G4): the fields a record's form shows beyond its built-in ones.
  * The activity's fields (from its variants) can be renamed, hidden and flagged; the workspace's
- * own can also be removed (values already saved stay on the records). /settings/fields.
+ * own can also be deleted (values already saved stay on the records).
  */
-import { useState } from "react";
+import { Plus } from "lucide-react";
+import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, ApiError } from "@/lib/api";
-import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Select } from "@/components/ui";
-import { Textarea } from "@/components/kit/textarea";
+import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { ErrorBox, useToast } from "@/components/ui";
+import { Button } from "@/components/kit/button";
 import { Skeleton } from "@/components/kit/skeleton";
-import { useTranslation } from "@/i18n";
+import { Textarea } from "@/components/kit/textarea";
+import { Editor } from "@app/framework/settings/Editor";
+import { FIELD } from "@app/framework/settings/SettingRow";
+import type { SettingsViewProps } from "@app/framework/settings/types";
+import { useErpText } from "@app/lib/erpStrings";
 import { optionLabel, type FieldDef, type FieldType } from "@app/lib/workspace";
-import { dataLang } from "@app/lib/erpStrings";
+import { type RecordName, RecordRow, RecordTabs, Tick } from "./records";
 
-interface EditorField extends FieldDef { own: boolean; changed: boolean }
-interface EditorRecord { record: string; label: string; label_en: string; builtin: { key: string; label: string; label_en?: string | null }[]; fields: EditorField[] }
-interface Draft { label: string; label_en: string; type: FieldType; options: string; required: boolean; sensitive: boolean; public: boolean; searchable: boolean; hidden: boolean }
+export interface EditorField extends FieldDef { own: boolean; changed: boolean }
+export interface FieldRecord extends RecordName { fields: EditorField[] }
 
-const S = {
-  ar: {
-    title: "الحقول", intro: "حقول نشاطك تظهر هنا كمان: تقدر تغيّر اسمها أو تخفيها.",
-    builtin: "الحقول الأساسية", none: "لا توجد حقول إضافية بعد", noneHint: "أضف حقلًا ليظهر في نموذج", add: "أضف حقلًا",
-    edit: "تعديل", hide: "إخفاء", show: "إظهار", remove: "حذف", reset: "رجّعه زي النشاط", fromActivity: "من نشاطك", own: "من مساحة العمل",
-    required: "مطلوب", sensitive: "حساس", public: "يظهر في الموقع", searchable: "للبحث", hidden: "مخفي",
-    name: "اسم الحقل", nameEn: "الاسم بالإنجليزي", type: "النوع", options: "الاختيارات (اختيار في كل سطر)", save: "حفظ", cancel: "إلغاء",
-    sensitiveHint: "يظهر •••• في القوائم والتصدير لمن ليس لديه صلاحية «رؤية البيانات الحساسة».",
-    publicHint: "يمكن عرضه للعميل في الموقع (مثلاً موديل الجهاز في صفحة المتابعة).", typeFixed: "النوع لا يتغير بعد الإضافة.",
-    removeTitle: "حذف الحقل؟", removeBody: "الحقل يختفي من النماذج. القيم المحفوظة على السجلات تفضل كما هي.",
-    resetTitle: "رجوع لإعداد النشاط؟", resetBody: "الاسم والإعدادات ترجع كما يحددها نشاطك.", error: "تعذر تحميل الحقول.",
-    types: { text: "نص قصير", long_text: "نص طويل", number: "رقم", money: "مبلغ", date: "تاريخ", bool: "نعم / لا", choice: "اختيار واحد",
-             multi_choice: "اختيارات متعددة", reference: "ربط بسجل", structured: "بيانات منظمة" },
-  },
-  en: {
-    title: "Fields", intro: "Your activity's fields show here too: you can rename or hide them.",
-    builtin: "Built-in fields", none: "No extra fields yet", noneHint: "Add a field to show it in the form of", add: "Add a field",
-    edit: "Edit", hide: "Hide", show: "Show", remove: "Remove", reset: "Reset to the activity's", fromActivity: "From your activity", own: "Workspace",
-    required: "Required", sensitive: "Sensitive", public: "On the site", searchable: "Searchable", hidden: "Hidden",
-    name: "Field name", nameEn: "English name", type: "Type", options: "Choices (one per line)", save: "Save", cancel: "Cancel",
-    sensitiveHint: "Shows •••• in lists and exports to anyone without the «See sensitive fields» permission.",
-    publicHint: "May be shown to the customer on the site (e.g. the device model on the tracking page).", typeFixed: "The type can't change once added.",
-    removeTitle: "Remove the field?", removeBody: "It leaves the forms. Values already saved on records stay as they are.",
-    resetTitle: "Back to the activity's setup?", resetBody: "Its name and settings go back to what your activity defines.", error: "Could not load the fields.",
-    types: { text: "Short text", long_text: "Long text", number: "Number", money: "Amount", date: "Date", bool: "Yes / no", choice: "One choice",
-             multi_choice: "Several choices", reference: "Link to a record", structured: "Structured data" },
-  },
+export const useFieldRecords = () => useQuery({ queryKey: ["settings-fields"], queryFn: () => api.get<{ types: FieldType[]; records: FieldRecord[] }>("/settings/fields") });
+
+const TYPES: Record<FieldType, string> = {
+  text: "كلام قصير", long_text: "كلام طويل", number: "رقم", money: "مبلغ", date: "تاريخ", bool: "أيوه أو لأ",
+  choice: "اختيار من قايمة", multi_choice: "أكتر من اختيار", reference: "مربوطة بسجل تاني", structured: "بيانات متجمّعة",
+};
+/** What an empty record suggests, by its name. */
+const SUCH_AS: Record<string, string> = {
+  customer: "زي عيد ميلاد العميل أو اسم اللي رشّحه لك.", supplier: "زي رقم الحساب البنكي للمورد.",
 };
 
-const blank: Draft = { label: "", label_en: "", type: "text", options: "", required: false, sensitive: false, public: false, searchable: false, hidden: false };
+export default function FieldsSettings({ path }: Pick<SettingsViewProps, "path">) {
+  const { t, tf, named } = useErpText();
+  const q = useFieldRecords();
+  const [open, setOpen] = useState(false);
+  // The last one opened stays drawn while the editor closes.
+  const [shown, setShown] = useState<EditorField>();
+  const edit = (field?: EditorField) => { setShown(field); setOpen(true); };
+
+  if (q.isPending) return <div className="max-w-[47.5rem] space-y-4" role="status" aria-label={t("جاري التحميل")}><Skeleton className="h-10 w-80 max-w-full" /><Skeleton className="h-60 w-full rounded-lg" /></div>;
+  const { records = [], types = [] } = q.data ?? {};
+  const current = records.find((r) => r.record === path) ?? records[0];
+  if (!current) return <div className="max-w-[47.5rem]"><ErrorBox message={t("الخانات ماتحمّلتش.")} onRetry={() => q.refetch()} /></div>;
+  const name = (f: EditorField) => named(f.label || f.key, f.label_en), record = named(current.label, current.label_en);
+  const says = (f: EditorField) => [t(TYPES[f.type]), f.required && t("لازم تتكتب"), f.sensitive && t("سرّية"), f.public && t("بتظهر في الموقع"), f.hidden && t("مخفية")].filter(Boolean).join(" · ");
+
+  return (
+    <div className="max-w-[47.5rem] space-y-5">
+      <RecordTabs page="fields" records={records} current={current.record} count={(r) => records.find((x) => x.record === r)!.fields.length} />
+      {current.fields.length > 0 ? (
+        <ul className="overflow-hidden rounded-lg border border-border bg-card">
+          {current.fields.map((f) => <RecordRow key={f.key} name={name(f)} says={says(f)} off={f.hidden} onClick={() => edit(f)} />)}
+        </ul>
+      ) : (
+        <div className="rounded-lg border border-dashed border-border px-5 py-8 text-center text-sm">
+          <p className="font-medium">{t("مفيش خانات زيادة هنا")}</p>
+          {SUCH_AS[current.record] && <p className="mt-1 text-muted-foreground">{t(SUCH_AS[current.record])}</p>}
+        </div>
+      )}
+      <Button variant={current.fields.length ? "outline" : "default"} className={cn("h-11 px-4 md:h-10", current.fields.length > 0 && "bg-card")} onClick={() => edit()}><Plus className="size-4" aria-hidden />{tf("ضيف خانة على {record}", { record })}</Button>
+      <Editor title={shown ? name(shown) : tf("خانة جديدة على {record}", { record })} open={open} onClose={() => setOpen(false)}>
+        <FieldForm key={`${current.record}/${shown?.key ?? "new"}`} record={current.record} field={shown} types={types} onDone={() => setOpen(false)} />
+      </Editor>
+    </div>
+  );
+}
+
+interface Draft { label: string; label_en: string; type: FieldType; options: string; required: boolean; sensitive: boolean; public: boolean; searchable: boolean; hidden: boolean }
+const BLANK: Draft = { label: "", label_en: "", type: "text", options: "", required: false, sensitive: false, public: false, searchable: false, hidden: false };
 
 function toDraft(f: EditorField): Draft {
   return { label: f.label ?? "", label_en: f.label_en ?? "", type: f.type, options: (f.options ?? []).map((o) => optionLabel(o)).join("\n"),
            required: !!f.required, sensitive: !!f.sensitive, public: !!f.public, searchable: !!f.searchable, hidden: !!f.hidden };
 }
 
+const listed = (type: FieldType) => type === "choice" || type === "multi_choice";
+
 /** What PUT/POST take. An activity's choices that weren't touched aren't sent: they keep their
  * English names, which this form doesn't edit. */
 function body(d: Draft, field?: EditorField) {
-  const typed = d.type === "choice" || d.type === "multi_choice";
   const untouched = !!field && !field.own && d.options === toDraft(field).options;
-  return { ...d, options: typed && !untouched ? d.options.split("\n").map((o) => o.trim()).filter(Boolean) : undefined };
+  return { ...d, options: listed(d.type) && !untouched ? d.options.split("\n").map((o) => o.trim()).filter(Boolean) : undefined };
 }
 
-export default function FieldsSettings() {
-  const { locale } = useTranslation();
-  const t = S[locale];
+function FieldForm({ record, field, types, onDone }: { record: string; field?: EditorField; types: FieldType[]; onDone: () => void }) {
+  const { t, tf } = useErpText();
+  const { toast } = useToast();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["settings-fields"], queryFn: () => api.get<{ types: FieldType[]; records: EditorRecord[] }>("/settings/fields") });
-  const [record, setRecord] = useState("");
-  const [editing, setEditing] = useState<{ field: EditorField | null; draft: Draft } | null>(null);
-  const [confirm, setConfirm] = useState<EditorField | null>(null);
-  const [error, setError] = useState("");
-  const records = q.data?.records ?? [];
-  const current = records.find((r) => r.record === record) ?? records[0];
-
-  const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["settings-fields"] });
-    qc.invalidateQueries({ queryKey: ["record-form"] });
-    qc.invalidateQueries({ queryKey: ["workspace-profile"] });
+  const id = useId();
+  const [d, setDraft] = useState<Draft>(field ? toDraft(field) : BLANK);
+  const [problem, setProblem] = useState<"" | "label" | "options">("");
+  const [sure, setSure] = useState(false);
+  const set = (patch: Partial<Draft>) => { setDraft((old) => ({ ...old, ...patch })); setProblem(""); };
+  const at = `/settings/fields/${record}`;
+  const write = useMutation({
+    mutationFn: (next: Draft | "remove"): Promise<unknown> => (next === "remove" ? api.del(`${at}/${field!.key}`) : field ? api.put(`${at}/${field.key}`, body(next, field)) : api.post(at, body(next))),
+    onSuccess: (_, next) => {
+      toast("success", next === "remove" && field!.own ? tf("«{name}» اتمسحت.", { name: field!.label || field!.key }) : t("اتحفظ"));
+      void qc.invalidateQueries(); // every form and list that shows the record's fields
+      onDone();
+    },
+  });
+  const busy = write.isPending;
+  const save = () => {
+    const wrong = (!field || field.own) && !d.label.trim() ? "label" : listed(d.type) && !d.options.trim() ? "options" : "";
+    setProblem(wrong);
+    if (wrong) document.getElementById(`${id}-${wrong}`)?.focus(); else if (!busy) write.mutate(d);
   };
-  const save = useMutation({
-    mutationFn: ({ field, draft }: { field: EditorField | null; draft: Draft }) => field
-      ? api.put(`/settings/fields/${current!.record}/${field.key}`, body(draft, field))
-      : api.post(`/settings/fields/${current!.record}`, body(draft)),
-    onSuccess: () => { setEditing(null); setError(""); refresh(); },
-    onError: (e) => setError(e instanceof ApiError ? e.message : String(e)),
-  });
-  const toggle = useMutation({
-    mutationFn: (f: EditorField) => api.put(`/settings/fields/${current!.record}/${f.key}`, body({ ...toDraft(f), hidden: !f.hidden }, f)),
-    onSuccess: refresh,
-  });
-  const remove = useMutation({
-    mutationFn: (f: EditorField) => api.del(`/settings/fields/${current!.record}/${f.key}`),
-    onSuccess: () => { setConfirm(null); refresh(); },
-  });
-
-  if (q.isPending) return <div className="space-y-3" aria-busy="true"><Skeleton className="h-10 w-1/3" /><Skeleton className="h-24 w-full" /></div>;
-  if (q.isError || !current) return <ErrorBox message={t.error} onRetry={() => q.refetch()} />;
-  const name = (f: FieldDef) => (locale === "en" && f.label_en) || f.label || f.key;
-  const d = editing?.draft;
-  const set = (patch: Partial<Draft>) => editing && setEditing({ ...editing, draft: { ...editing.draft, ...patch } });
+  const why = (key: "label" | "options", text: string) => problem === key && <p id={`${id}-${key}-why`} role="alert" className="mt-1.5 text-[13px] text-destructive-ink">{t(text)}</p>;
 
   return (
-    <section dir={locale === "ar" ? "rtl" : "ltr"} lang={locale} className="max-w-[47.5rem] space-y-4 rounded-lg border border-border bg-card p-4 sm:p-5">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="max-w-2xl text-sm text-muted-foreground">{t.intro}</p>
+    <form noValidate className="space-y-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
+      <div>
+        <label htmlFor={`${id}-label`} className="mb-1.5 block text-sm font-medium">{t("اسم الخانة")}</label>
+        <input id={`${id}-label`} dir="auto" autoComplete="off" autoFocus={!field} maxLength={128} value={d.label} onChange={(e) => set({ label: e.target.value })} className={cn(FIELD, "h-11 md:h-10")}
+          aria-invalid={problem === "label" || undefined} aria-describedby={problem === "label" ? `${id}-label-why` : undefined} />
+        {why("label", "اكتب اسم الخانة.")}
+      </div>
+      <div>
+        <label htmlFor={`${id}-en`} className="mb-1.5 block text-sm font-medium">{t("الاسم بالإنجليزي (اختياري)")}</label>
+        <input id={`${id}-en`} dir="ltr" autoComplete="off" maxLength={128} value={d.label_en} onChange={(e) => set({ label_en: e.target.value })} className={cn(FIELD, "h-11 rtl:text-right md:h-10")} />
+      </div>
+      <div>
+        <label htmlFor={`${id}-type`} className="mb-1.5 block text-sm font-medium">{t("بيتكتب فيها إيه")}</label>
+        <select id={`${id}-type`} value={d.type} disabled={!!field} onChange={(e) => set({ type: e.target.value as FieldType })} aria-describedby={field ? `${id}-fixed` : undefined} className={cn(FIELD, "h-11 md:h-10")}>
+          {(field ? [d.type] : types).map((k) => <option key={k} value={k}>{t(TYPES[k])}</option>)}
+        </select>
+        {field && <p id={`${id}-fixed`} className="mt-1.5 text-[13px] text-muted-foreground">{t("النوع مابيتغيّرش بعد ما الخانة تتضاف.")}</p>}
+      </div>
+      {listed(d.type) && (
+        <div>
+          <label htmlFor={`${id}-options`} className="mb-1.5 block text-sm font-medium">{t("الاختيارات، كل واحد في سطر")}</label>
+          <Textarea id={`${id}-options`} dir="auto" rows={4} value={d.options} onChange={(e) => set({ options: e.target.value })} className={cn(FIELD, "min-h-24 py-2")}
+            aria-invalid={problem === "options" || undefined} aria-describedby={problem === "options" ? `${id}-options-why` : undefined} />
+          {why("options", "اكتب اختيار واحد على الأقل.")}
         </div>
-        <Button onClick={() => { setError(""); setEditing({ field: null, draft: blank }); }}>{t.add}</Button>
-      </header>
-      <div role="tablist" aria-label={t.title} className="flex flex-wrap gap-1.5">
-        {records.map((r) => (
-          <button key={r.record} type="button" role="tab" aria-selected={r.record === current.record} onClick={() => setRecord(r.record)}
-                  className={"rounded-lg px-3 py-1.5 text-sm " + (r.record === current.record ? "bg-primary text-primary-foreground" : "bg-secondary hover:bg-accent")}>
-            {locale === "en" ? r.label_en : r.label} <span className="opacity-70">({r.fields.length})</span>
-          </button>
+      )}
+      <div>
+        <Tick label={t("لازم تتكتب")} checked={d.required} onChange={(required) => set({ required })} />
+        <Tick label={t("البحث يلاقي بيها")} checked={d.searchable} onChange={(searchable) => set({ searchable })} />
+        <Tick label={t("سرّية")} help={t("بتظهر •••• للي مالوش صلاحية البيانات السرية.")} checked={d.sensitive} disabled={!!field?.sensitive && !field.own}
+          onChange={(sensitive) => set(sensitive ? { sensitive, public: false } : { sensitive })} />
+        <Tick label={t("تظهر للعميل في الموقع")} help={d.sensitive ? t("الخانة السرّية مابتظهرش في الموقع.") : undefined} checked={d.public} disabled={d.sensitive} onChange={(shown) => set({ public: shown })} />
+      </div>
+      {write.isError && <p role="alert" className="text-[13px] text-destructive-ink">{(write.error as Error).message || t("ماتحفظش. جرّب تاني.")}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" className="h-11 min-w-24 px-7 md:h-10 md:px-4" disabled={busy}>{t(busy ? "بنحفظ…" : "احفظ")}</Button>
+        <Button type="button" variant="outline" className="h-11 bg-card px-6 md:h-10 md:px-4" onClick={onDone}>{t("إلغاء")}</Button>
+        {field && (field.own ? (
+          <Button type="button" variant="ghost" disabled={busy} className="ms-auto h-11 text-destructive-ink hover:text-destructive-ink md:h-10" onClick={() => (sure ? write.mutate("remove") : setSure(true))}>{t(sure ? "أيوه، امسحها" : "امسحها")}</Button>
+        ) : (
+          <Button type="button" variant="ghost" disabled={busy} className={cn("ms-auto h-11 md:h-10", !field.hidden && "text-destructive-ink hover:text-destructive-ink")} onClick={() => write.mutate({ ...d, hidden: !field.hidden })}>{t(field.hidden ? "اظهرها" : "اخفيها")}</Button>
         ))}
       </div>
-      <p className="text-xs text-muted-foreground"><span className="font-semibold">{t.builtin}:</span> {((names) => <span lang={dataLang(locale, names)}>{names}</span>)(current.builtin.map((b) => (locale === "en" && b.label_en) || b.label).join(locale === "en" ? ", " : "، "))}</p>
-      {current.fields.length === 0 ? <Empty text={t.none} hint={`${t.noneHint} «${locale === "en" ? current.label_en : current.label}».`} /> : (
-        <ul className="divide-y divide-border rounded-xl border border-border">
-          {current.fields.map((f) => (
-            <li key={f.key} className={"flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between " + (f.hidden ? "opacity-60" : "")}>
-              <div className="min-w-0">
-                <p className="font-semibold">{dataLang(locale, name(f)) ? <span lang="ar">{name(f)}</span> : name(f)} <span className="text-xs font-normal text-muted-foreground">· {t.types[f.type]}</span></p>
-                <div className="mt-1 flex flex-wrap gap-1">
-                  <Badge tone={f.own ? "muted" : "brand"}>{f.own ? t.own : t.fromActivity}</Badge>
-                  {f.required && <Badge tone="warning">{t.required}</Badge>}
-                  {f.sensitive && <Badge tone="danger">{t.sensitive}</Badge>}
-                  {f.public && <Badge tone="success">{t.public}</Badge>}
-                  {f.searchable && <Badge>{t.searchable}</Badge>}
-                  {f.hidden && <Badge>{t.hidden}</Badge>}
-                </div>
-              </div>
-              <div className="flex shrink-0 flex-wrap gap-1.5">
-                <Button size="sm" variant="outline" onClick={() => { setError(""); setEditing({ field: f, draft: toDraft(f) }); }}>{t.edit}</Button>
-                <Button size="sm" variant="outline" disabled={toggle.isPending} onClick={() => toggle.mutate(f)}>{f.hidden ? t.show : t.hide}</Button>
-                {(f.own || f.changed) && <Button size="sm" variant="ghost" onClick={() => setConfirm(f)}>{f.own ? t.remove : t.reset}</Button>}
-              </div>
-            </li>
-          ))}
-        </ul>
+      {sure && <p role="status" className="text-[13px] leading-relaxed text-muted-foreground">{t("هتختفي من كل الشاشات. اللي اتكتب فيها قبل كده بيفضل محفوظ.")}</p>}
+      {field && !field.own && (
+        <p className="text-[13px] leading-relaxed text-muted-foreground">
+          {t("جاية مع نشاطك، فبتتخفي ومابتتمسحش.")}
+          {field.changed && <>{" "}<button type="button" disabled={busy} onClick={() => write.mutate("remove")} className="text-primary underline underline-offset-3 max-md:inline-block max-md:py-2.5">{t("رجّعها زي ما كانت مع نشاطك")}</button></>}
+        </p>
       )}
-
-      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing?.field ? `${t.edit}: ${name(editing.field)}` : t.add}>
-        {d && (
-          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate({ field: editing!.field, draft: d }); }}>
-            <label className="block text-sm font-semibold">{t.name}
-              <Input className="mt-1" required={!editing?.field || editing.field.own} maxLength={128} value={d.label} onChange={(e) => set({ label: e.target.value })} />
-            </label>
-            <label className="block text-sm font-semibold">{t.nameEn}
-              <Input className="mt-1" dir="ltr" maxLength={128} value={d.label_en} onChange={(e) => set({ label_en: e.target.value })} />
-            </label>
-            <label className="block text-sm font-semibold">{t.type}
-              <Select className="mt-1" value={d.type} disabled={!!editing?.field} onChange={(e) => set({ type: e.target.value as FieldType })}>
-                {(editing?.field ? [d.type] : q.data!.types).map((k) => <option key={k} value={k}>{t.types[k]}</option>)}
-              </Select>
-              {editing?.field && <span className="mt-1 block text-xs font-normal text-muted-foreground">{t.typeFixed}</span>}
-            </label>
-            {(d.type === "choice" || d.type === "multi_choice") && (
-              <label className="block text-sm font-semibold">{t.options}
-                <Textarea className="mt-1" rows={4} value={d.options} onChange={(e) => set({ options: e.target.value })} />
-              </label>
-            )}
-            <fieldset className="space-y-2 rounded-xl border border-border p-3">
-              {(["required", "searchable", "sensitive", "public"] as const).map((flag) => (
-                <label key={flag} className="flex items-start gap-2 text-sm">
-                  <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={d[flag]}
-                         disabled={(flag === "public" && d.sensitive) || (flag === "sensitive" && !!editing?.field?.sensitive && !editing.field.own)}
-                         onChange={(e) => set(flag === "sensitive" && e.target.checked ? { sensitive: true, public: false } : { [flag]: e.target.checked } as Partial<Draft>)} />
-                  <span>{t[flag]}{flag === "sensitive" && <span className="block text-xs text-muted-foreground">{t.sensitiveHint}</span>}
-                    {flag === "public" && <span className="block text-xs text-muted-foreground">{t.publicHint}</span>}</span>
-                </label>
-              ))}
-            </fieldset>
-            {error && <p role="alert" className="text-sm text-destructive-ink">{error}</p>}
-            <div className="flex gap-2 pt-1">
-              <Button type="submit" disabled={save.isPending}>{t.save}</Button>
-              <Button type="button" variant="ghost" onClick={() => setEditing(null)}>{t.cancel}</Button>
-            </div>
-          </form>
-        )}
-      </Modal>
-      <ConfirmDialog open={!!confirm} onClose={() => setConfirm(null)} onConfirm={() => confirm && remove.mutate(confirm)}
-                     title={confirm?.own ? t.removeTitle : t.resetTitle} message={confirm?.own ? t.removeBody : t.resetBody}
-                     confirmLabel={confirm?.own ? t.remove : t.reset} />
-    </section>
+    </form>
   );
 }

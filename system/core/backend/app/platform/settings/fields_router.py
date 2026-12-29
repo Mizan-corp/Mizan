@@ -17,7 +17,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.framework import fields as F
+from app.framework.activation import get_active_modules
 from app.framework.hooks import workspace_activity
+from app.framework.screens import installed
 
 router = APIRouter()
 
@@ -66,9 +68,9 @@ async def _out(db: AsyncSession, record: str, activity_id: str | None) -> dict:
 
 @router.get("/fields")
 async def list_records(db: AsyncSession = Depends(get_db), _=Depends(require_perm("settings"))):
-    """Every record the editor offers, with its fields (hidden ones too) and the owner's types."""
-    activity_id = await workspace_activity(db)
-    return {"types": list(F.OWNER_TYPES), "records": [await _out(db, r, activity_id) for r in _records()]}
+    """Every record of a module that is on, with its fields (hidden ones too), and the owner's types."""
+    activity_id, active = await workspace_activity(db), await get_active_modules(db)
+    return {"types": list(F.OWNER_TYPES), "records": [await _out(db, r, activity_id) for r, form in _records().items() if installed(form["module"], active)]}
 
 
 def _new_key(data: FieldIn, taken: set[str]) -> str:

@@ -86,7 +86,7 @@ class SettingOut(BaseModel):
     said where it isn't given. `missing`: said by the field while a check of the first page names it."""
     name: str
     key: str
-    type: Literal["boolean", "choice", "text", "long_text", "number", "image", "fact", "link"]
+    type: Literal["boolean", "choice", "many", "text", "long_text", "number", "image", "fact", "link"]
     order: int
     label: str
     label_en: str

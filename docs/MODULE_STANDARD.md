@@ -109,7 +109,7 @@ Older modules keep some screens at the module root (`PosPage.tsx`) until they ar
 Everything about a setting is in its owner's folder (ADR-022 D9, D10). The owner is a module, or a part of the platform
 (`platform/printing`). The frame (`framework/settings.py`, and `src/framework/settings/` in the app) draws what it is given and
 names no module, page or setting, so a new one needs no change there. **One home per setting:** another page may show it as a
-link (`also_on`), never as a second control.
+link (`also_on`), never as a second control. A panel may hold such links only.
 
 `settings.json` in the backend folder:
 
@@ -131,7 +131,7 @@ link (`also_on`), never as a second control.
 | page | `id`, `group`, `order`, `icon` (a name in `lib/nav.ts`), `title`, `intro`; for a page its owner draws whole: `view`, `permission`, `words`; for one that is a screen elsewhere for now: `to` (its address) in place of `view`; `each` (below) |
 | section | `page`, `id`, `order`, `permission` (`a\|b` for either; null for anyone signed in), `title` (a panel that is clear without one has none), `note` (a line of text; what follows a line break is drawn smaller), `settings`, `view` (drawn by the owner, below the settings), `words` when it has a view or a note, `advanced` (folded), `optional`, `beside`, `each` (below) |
 | setting | `key`, `type`, `default`, `order`, `label`, `help`, `words`, `read_by`; `permission` when it needs one more than its section's; `options` (`value`, `label`, `help`), `min`, `max`, `unit`, `placeholder`, `suggest`, `ltr`, `also_on` (`["till/rules"]`), `to`, `now`, `beside`, `needs`, `missing` |
-| types | `boolean`, `choice`, `text`, `long_text`, `number`, `image` (PNG, JPG or WebP up to 5 MB, below), `fact` (shown, not changed; its value may be `{"ar", "en"}`; one that never changes is its `default`), `link` (opens the screen at `to`; the owner's `values()` may say what is there now) |
+| types | `boolean`, `choice`, `many` (several of its `options`, kept as `"fri,sat"` in their order; `max` is how many at most), `text`, `long_text`, `number`, `image` (PNG, JPG or WebP up to 5 MB, below), `fact` (shown, not changed; its value may be `{"ar", "en"}`; one that never changes is its `default`), `link` (opens the screen at `to`; the owner's `values()` may say what is there now) |
 | group | `id`, `order`, `title`, `folded`: declared by `platform/settings` only |
 
 - **Every text has its `_en`.** `words` are what people call it, in both languages, for search. A page or section may be
@@ -153,7 +153,8 @@ link (`also_on`), never as a second control.
   opens the page at the first, and each says what its own `missing` text says until it's written.
 - **A switch about a field** (`"beside": "settings.phone"`, any owner's field in the same section) stands in a column next to it, and is off
   while the field is empty. The section's `beside` names the column (`title`), the switch on a phone (`label`) and its states (`on`, `off`).
-- **A switch that means nothing without another** on its page says so: `"needs": "settings.vat_registered"`. It rests while that one is off.
+- **A setting that means nothing without another** on its page says so: `"needs": "settings.vat_registered"` for a switch that is on,
+  `"needs": "website.pickup_place=other"` for a choice that was made. A switch rests until then; anything else isn't drawn.
 - **A setting asked about each of several things** another page lists (a limit for each role): that page names what it lists and where,
   `"each": {"role": "roles"}` (`/settings/staff/roles`), and the asking section says `"each": "role"`. Its settings (numbers, for now) have a
   value for each, named `<owner>.<key>@<which>`: the owner's `values()` gives one for each thing it is asked about, and `save()` gets the

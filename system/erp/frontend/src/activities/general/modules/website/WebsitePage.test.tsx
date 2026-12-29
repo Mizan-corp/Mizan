@@ -132,7 +132,7 @@ describe("WebsitePage", () => {
     live();
     site.delivery.mockResolvedValue({ zones: [{ active: false }], pickup: { enabled: false, address: null, address_en: null } });
     mount();
-    expect((await screen.findByRole("link", { name: "حدّد التوصيل" })).getAttribute("href")).toBe("/website/delivery");
+    expect((await screen.findByRole("link", { name: "حدّد التوصيل" })).getAttribute("href")).toBe("/settings/delivery");
     cleanup();
     site.delivery.mockResolvedValue({ zones: [{ active: true }], pickup: { enabled: false, address: null, address_en: null } });
     mount();

@@ -47,8 +47,8 @@ RECORDS: dict[str, str | None] = {
     "website_order": "storefront_orders", "site_customer": "site_customers", "appointment": None,
 }
 RECORD_LABELS = {
-    "product": ("المنتجات", "Products"), "sale": ("المبيعات", "Sales"), "sale_line": ("بنود المبيعات", "Sale lines"),
-    "customer": ("العملاء", "Customers"), "supplier": ("الموردون", "Suppliers"),
+    "product": ("الأصناف", "Products"), "sale": ("المبيعات", "Sales"), "sale_line": ("بنود المبيعات", "Sale lines"),
+    "customer": ("العملاء", "Customers"), "supplier": ("الموردين", "Suppliers"),
     "purchase_line": ("بنود المشتريات", "Purchase lines"), "repair_ticket": ("تذاكر الصيانة", "Repair tickets"),
     "service_request": ("طلبات الخدمة", "Service requests"), "website_order": ("طلبات الموقع", "Website orders"),
     "site_customer": ("عملاء الموقع", "Site customers"), "appointment": ("المواعيد", "Appointments"),
