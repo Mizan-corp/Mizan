@@ -273,7 +273,7 @@ async def site_for(db, tenant_id: uuid.UUID, *, served: set[str], theme: Mapping
 _SAY = {
     "title": ("تجربة الشكل الجديد", "Trying the new look"),
     "new": ("تجربة، إنت بس اللي شايفها", "A try-out only you see"),
-    "old": ("الصفحة دي لسه بشكلها الحالي", "This page has today's look"),
+    "old": ("الصفحة دي لسه بشكلها الحالي", "Still in today's look"),
     "visitors": ("زوارك شايفين موقعك زي ما هو.", "Your visitors still see your site as it is."),
     "more": ("إيه اللي اتغيّر؟", "What changed?"),
     "made": ("بالشكل الجديد", "In the new look"),
@@ -285,8 +285,8 @@ _SAY = {
     "leave": ("ارجع لموقعك", "Back to your site"),
 }
 _STYLE = (  # closed, it is two lines with the way back beside them, on a phone too
-    ".mz-try{background:#FFD84D;color:#1A1A1A;font:500 15px/22px system-ui,'Segoe UI',Tahoma,sans-serif;padding:6px 16px;position:relative;z-index:1}"
-    ".mz-try *{box-sizing:border-box}.mz-try>div{max-width:1200px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px}"
+    ".mz-try{background:#FFD84D;color:#1A1A1A;font:500 15px/22px system-ui,'Segoe UI',Tahoma,sans-serif;padding:6px 0;position:relative;z-index:1}"
+    ".mz-try *{box-sizing:border-box}.mz-try>div{max-width:var(--mz-wrap,1200px);margin:auto;padding-inline:var(--mz-gutter,16px);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px}"
     ".mz-try p,.mz-try dl{margin:0 0 8px}.mz-try .mz-try-say{margin:0;font-weight:700}"
     ".mz-try a{position:relative;z-index:1;grid-column:2;grid-row:1/3;align-self:start;min-height:44px;display:inline-flex;align-items:center;border:2px solid;border-radius:8px;padding:0 12px;color:inherit;font-weight:700;text-decoration:none}"
     ".mz-try details{grid-column:1/-1;grid-row:2}.mz-try summary{position:relative;display:inline-block;font-size:13px;text-decoration:underline;text-underline-offset:4px;cursor:pointer;list-style:none}"

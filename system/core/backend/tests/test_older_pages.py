@@ -164,7 +164,7 @@ class TheSiteItMakes(unittest.TestCase):
         bar = tryout.bar(site, 'ar', 'home', '/_try/off')
         for words in ('تجربة، إنت بس اللي شايفها', 'زوارك شايفين موقعك زي ما هو', 'لسه بشكلها الحالي', 'قالوا عننا', 'السلة', 'حقيقية وبتوصل لمحلك'):
             self.assertIn(words, bar)
-        self.assertIn('This page has today&#x27;s look', tryout.bar(site, 'en', 'shop', '/_try/off'))
+        self.assertIn('Still in today&#x27;s look', tryout.bar(site, 'en', 'shop', '/_try/off'))
 
 
 class ThePass(unittest.TestCase):
