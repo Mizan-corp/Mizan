@@ -32,6 +32,7 @@ RESERVED = {
     "app": ("", "health", "version", "uploads"),
     "system_api": ("platform", "tenants"),
     "platform/archive": ("archive",),
+    "platform/audit": ("audit",),
     "platform/auth": ("auth", "account", "users"),
     "platform/billing": ("billing",),
     "platform/community": ("ext",),

@@ -4,6 +4,7 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
@@ -34,7 +35,7 @@ async def activity_filters(lang: Lang = "ar", db: AsyncSession = Depends(get_db)
     return await activity.choices(db, user, lang)
 
 
-@router.get("/activity/export")
+@router.get("/activity/export", response_class=StreamingResponse)
 async def export_activity(filters: activity.Asked = Depends(asked), db: AsyncSession = Depends(get_db), user=Depends(can_read)):
     rows = await activity.sheet(db, user, filters)
     return download(await to_excel(rows, "مين عمل إيه", COLUMNS), "who-did-what.xlsx")
