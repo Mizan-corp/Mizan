@@ -12,7 +12,7 @@ OVERVIEW = {
     "period": {"from": "2026-12-01", "to": "2026-12-29"},
     "summary": {"profit_margin": 100, **{k: BIG for k in (
         "total_revenue", "total_profit", "total_stock_cost", "total_stock_retail", "total_customer_debt", "total_supplier_debt",
-        "total_cash_in_drawers", "total_safes_balance", "net_capital")}},
+        "total_cash_in_drawers", "net_capital")}, "total_safes_balance": "0"},
     "branches": [{"id": "1", "name": "الفرع الرئيسي", "invoice_count": 291, **{k: BIG for k in (
         "revenue", "gross_profit", "uncosted_sales", "credit_sales", "cash_sales")}}],
     "stock_per_warehouse": [{"id": "1", "name": "الفرع الرئيسي", "stock_cost_value": BIG, "stock_retail_value": BIG, "total_units": 9, "uncounted": 6}],

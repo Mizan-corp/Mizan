@@ -385,12 +385,12 @@ function Table({ title, head, rows }: { title: string; head: string[]; rows: (st
         <p className="rounded-xl border border-dashed border-line p-4 text-center text-xs text-muted">{t("لا شيء")}</p>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-line bg-card">
-          <table className="w-full text-sm">
-            <thead><tr className="border-b border-line text-xs text-muted">{head.map((h, i) => <th key={h} className={`px-2 py-2.5 ${i ? "text-end" : "text-start"}`}>{h}</th>)}</tr></thead>
+          <table className="w-full text-sm lg:max-xl:text-xs">
+            <thead><tr className="border-b border-line text-xs text-muted">{head.map((h, i) => <th key={h} className={`px-2 py-2.5 lg:max-xl:px-1.5 ${i ? "text-end" : "text-start"}`}>{h}</th>)}</tr></thead>
             <tbody>
               {rows.map((r, i) => (
                 <tr key={i} className="border-b border-line/60 last:border-0">
-                  {r.map((c, j) => <td key={j} className={`px-2 py-2.5 ${j ? "num whitespace-nowrap text-end" : "font-semibold"}`} lang={lang(String(c))}>{c}</td>)}
+                  {r.map((c, j) => <td key={j} className={`px-2 py-2.5 lg:max-xl:px-1.5 ${j ? "num whitespace-nowrap text-end lg:max-xl:tracking-tight" : "font-semibold"}`} lang={lang(String(c))}>{c}</td>)}
                 </tr>
               ))}
             </tbody>
