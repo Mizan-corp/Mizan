@@ -16,9 +16,10 @@ router = APIRouter()
 
 @router.get("/screens")
 async def my_screens(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
-    """The acting role's home, menu and dashboard, and every screen it may open."""
+    """The acting role's home, menu and dashboard, every screen it may open, and the features that are on:
+    {"hr.attendance": true}, or the ids of the user's branches where one that is per branch is."""
     from app.framework import layouts
-    from app.framework.activation import get_active_modules
+    from app.framework.features import open_to
     from app.framework.hooks import workspace_activity
     from app.framework.screens import offers, resolve
 
@@ -34,7 +35,8 @@ async def my_screens(db: AsyncSession = Depends(get_db), user: User = Depends(ge
     activity = await workspace_activity(db)
     from app.platform.layout_studio import service as layout_studio
     override = await layout_studio.published_override(db, activity, acting["code"] if acting else None)
-    granted, active = getattr(user, "effective_permissions", frozenset()), await get_active_modules(db)
+    modules, features = await open_to(db, user)
+    granted, active = getattr(user, "effective_permissions", frozenset()), [*modules, *features]
     out = resolve(layout, activity, acting["code"] if acting else None, granted, active, own, activity_override=override)
     out["menu"] += offers(activity, granted, active)
     # Community modules' screens (ADR-007) the menu doesn't place, in a group of their own.
@@ -45,7 +47,7 @@ async def my_screens(db: AsyncSession = Depends(get_db), user: User = Depends(ge
                             "items": [{k: c.get(k) for k in ("id", "path", "label", "label_en", "icon")} for c in rest]})
     out["screens"] += [{**{k: c.get(k) for k in ("id", "path", "label", "label_en", "icon")}, "module": c["module"]}
                        for c in community]
-    return out
+    return {**out, "features": features}
 
 
 @router.get("/forms/{record}")

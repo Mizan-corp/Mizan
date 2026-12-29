@@ -45,6 +45,8 @@ export interface RoleScreens {
   custom: boolean;
   /** The activity's default shell (navigation placement); null/absent = classic. A saved personal choice wins. */
   shell?: "sidebar" | "rail" | "topnav" | null;
+  /** The modules' features that are on: true, or the person's branches where one that is per branch is. */
+  features?: Record<string, true | string[]>;
 }
 
 /** The acting role's home, menu, dashboard and available screens. */
@@ -56,4 +58,11 @@ export function useRoleScreens() {
     staleTime: 5 * 60_000,
     ...REMEMBERED,
   });
+}
+
+/** Whether a feature of a module is on ("hr.attendance"), for a button or a tab of a page that stays; a screen that is
+ * part of one isn't in the menu at all. One that is per branch: in `branch`, or in any of the person's without it. */
+export function useFeature(name: string, branch?: string | null): boolean {
+  const on = useRoleScreens().data?.features?.[name];
+  return Array.isArray(on) ? (branch ? on.includes(branch) : on.length > 0) : on === true;
 }
