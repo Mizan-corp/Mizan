@@ -155,6 +155,13 @@ __PAYLOAD_BELOW__
 """
 
 
+def refuse_closed(archive: str, modes: dict[str, int]) -> None:
+    """The service runs as its own user: what a file's owner may read or run in an archive, everyone must."""
+    closed = [name for name, mode in modes.items() if (mode >> 6) & ~mode & 0o5]
+    if closed:
+        raise SystemExit(f"{archive}: {len(closed)} file(s) only their owner can open, so Mizan wouldn't start: {', '.join(closed[:10])}")
+
+
 def package_linux_run() -> Path:
     step("Linux installer (.run)")
     DIST.mkdir(parents=True, exist_ok=True)
@@ -164,6 +171,7 @@ def package_linux_run() -> Path:
     with tarfile.open(fileobj=buf, mode="w:gz", compresslevel=6) as tar:
         for item in sorted(PAYLOAD.iterdir()):
             tar.add(item, arcname=item.name)
+        refuse_closed(name, {m.name: m.mode for m in tar.getmembers()})
     out.write_bytes(RUN_HEADER.format(version=VERSION, name=name).encode() + buf.getvalue())
     out.chmod(0o755)
     print(f"  {out} ({out.stat().st_size // 1_000_000} MB)")
@@ -178,6 +186,7 @@ def package_payload_zip(target: str) -> Path:
         for f in sorted(PAYLOAD.rglob("*")):
             if f.is_file():
                 z.write(f, f.relative_to(PAYLOAD).as_posix())
+        refuse_closed(out.name, {i.filename: i.external_attr >> 16 for i in z.infolist()})
     digest = hashlib.sha256(out.read_bytes()).hexdigest()
     (DIST / f"{out.name}.json").write_text(json.dumps({"version": VERSION, "platform": target, "sha256": digest}), encoding="utf-8")
     print(f"  {out} ({out.stat().st_size // 1_000_000} MB)")
