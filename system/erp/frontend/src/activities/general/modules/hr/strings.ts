@@ -12,6 +12,7 @@ export function useText(): { en: boolean; L: Say } {
 /** What the server writes beside a day, in English; the manager's own words («[…]») stay as typed. */
 const DAY_NOTES: [RegExp, string][] = [
   [/^قبل تاريخ التعيين$/, "before the start date"],
+  [/^بعد آخر يوم شغل$/, "after the last day"],
   [/^عطلة أسبوعية$/, "weekly day off"],
   [/^غياب$/, "absent"],
   [/^لم يتم تسجيل حضور اليوم$/, "no attendance yet today"],

@@ -23,3 +23,14 @@ export const readsTwoWays = (typed: string, unit: string | null | undefined): bo
 /** A quantity typed in a unit, up to three decimals; null when it can't be read, or reads two ways. */
 export const readQuantity = (typed: string, unit: string | null | undefined): Decimal | null =>
   readsTwoWays(typed, unit) ? null : readAmount(typed);
+
+/** Something is typed that isn't a quantity yet: a «1,500» nobody has answered, or a slip. */
+export const unread = (typed: string, unit: string | null | undefined): boolean => !!typed.trim() && !readQuantity(typed, unit);
+
+/** What was typed with `by` more (or less, never below none). What isn't a quantity yet stays as typed: adding one to it
+ * would throw away what the person meant. */
+export const stepped = (typed: string, unit: string | null | undefined, by: number): string => {
+  if (unread(typed, unit)) return typed;
+  const n = (readQuantity(typed, unit) ?? D(0)).plus(by);
+  return (n.lt(0) ? D(0) : n).toString();
+};
