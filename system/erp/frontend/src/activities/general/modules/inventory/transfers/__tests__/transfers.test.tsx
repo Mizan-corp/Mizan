@@ -116,6 +116,17 @@ describe("sending", () => {
     show("/inventory/transfers/new?request=r1");
     expect(await screen.findByDisplayValue("7")).toBeTruthy();
   });
+  it("never sends a request's goods as an ordinary transfer once the request is gone", async () => {
+    asks = [{ ...ask, metadata: { ...ask.metadata, items: [{ product_id: "p1", name: "ماوس", qty: 3 }] } }];
+    show("/inventory/transfers/new?request=r1");
+    const send = await screen.findByRole("button", { name: "ابعتها" });
+    await waitFor(() => expect((send as HTMLButtonElement).disabled).toBe(false));
+    post.mockImplementation(async (path: string) => { if (path.endsWith("/stock")) return stock; asks = []; throw new Error("الطلب ده اتلغى"); });
+    fireEvent.click(send);
+    expect(await screen.findByText("الطلب ده مبقاش مستني تجهيز.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "ابعتها" })).toBeNull();
+    expect(sent("/inventory/transfers")).toBeUndefined();
+  });
   it("makes one line of two of a product scanned before the first answered", async () => {
     show("/inventory/transfers/new");
     const box = await screen.findByPlaceholderText("امسح الباركود أو اكتب الاسم");

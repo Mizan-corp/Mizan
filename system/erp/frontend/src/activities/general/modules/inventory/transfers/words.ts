@@ -34,6 +34,7 @@ addErpStrings({
   "العدد ده محتاج موافقة المدير.": "This count needs a manager’s approval.",
   "التحويل بيبقى بين مكانين. ضيف فرع أو مخزن تاني الأول.": "A transfer is between two places. Add another branch or store first.",
 
+  "الطلب ده مبقاش مستني تجهيز.": "This request no longer waits to be prepared.", "ممكن يكون اتبعت أو اتلغى.": "It may have been sent or cancelled.",
   "الطلب ده بيجهّزه اللي شغال في {place}.": "Whoever works in {place} prepares this request.",
 
   // Receiving
@@ -86,7 +87,7 @@ addErpStrings({
   "ملاحظة": "Note", "سجّل القرار": "Record the decision", "القرار اتسجل باسمك.": "Decision recorded in your name.",
 
   // The pages transfers left
-  "نقل البضاعة بين الفروع بقى في صفحة لوحده.": "Moving goods between branches has a page of its own.", "افتح التحويلات": "Open transfers",
+  "نقل البضاعة بين الفروع وطلبها بقوا في صفحة لوحدهم.": "Moving goods between branches, and asking for them, has a page of its own.", "افتح التحويلات": "Open transfers",
 });
 
 export const STATUS: Record<Status, string> = { sent: "في الطريق", partly: "وصل جزء", short: "محتاج قرار", received: "وصل", less: "وصل ناقص", cancelled: "اتلغى" };

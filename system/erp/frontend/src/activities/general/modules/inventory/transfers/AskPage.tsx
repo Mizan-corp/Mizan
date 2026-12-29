@@ -44,7 +44,7 @@ function Form({ branches, before }: { branches: Branch[]; before?: Request }) {
   const [client] = useState(newLocalId);
   const goods = useGoods((before?.lines ?? []).map((l) => ({ product: { ...l, id: l.product_id }, qty: String(Number(l.asked)) })));
   const lines = goods.items.flatMap((i) => { const n = amount(i); return n?.gt(0) ? [{ product_id: i.product.id, qty: n.toString() }] : []; });
-  const enough = useEnough(from, useDebounced(lines, 400));
+  const enough = useEnough(from, JSON.parse(useDebounced(JSON.stringify(lines), 400)) as typeof lines);
   const send = useMutation({
     mutationFn: () => askFor({ from_warehouse_id: from, to_warehouse_id: to, items: lines, notes: note.trim() || null, client_id: client }),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ["operations"] }); toast("success", t("الطلب اتبعت. هيوصلك الرد هنا.")); navigate(tenantTo(HOME)); },
