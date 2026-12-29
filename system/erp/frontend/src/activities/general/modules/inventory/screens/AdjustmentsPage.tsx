@@ -255,7 +255,7 @@ function TransferForm() {
             </div>
           </div>
           {available === null && product?.kind !== "service" && <p className="text-xs text-destructive">{t("الصنف ده لسه ما اتجردش في الفرع اللي هتحوّل منه. اجرده الأول.")}</p>}
-          <p className="text-[11px] text-muted">التحويل لا يغيّر قيمة المخزون في الدفاتر؛ للتحويل بمستند مرقّم استخدم «إذن صرف» في العمليات المخزنية.</p>
+          <p className="text-[11px] text-muted">التحويل لا يغيّر قيمة المخزون في الدفاتر.</p>
           {send.isError && <ErrorBox message={(send.error as Error).message} />}
           <Button className="h-10 w-full font-bold" disabled={!ready || send.isPending} onClick={() => send.mutate()}>
             {send.isPending ? <Spinner /> : "تحويل"}

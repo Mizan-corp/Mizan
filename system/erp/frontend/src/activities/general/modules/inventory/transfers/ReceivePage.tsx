@@ -21,10 +21,10 @@ import { useWords } from "./words";
 
 export default function ReceivePage() {
   const { id = "" } = useParams();
-  const { t } = useWords();
+  const { t, why } = useWords();
   const { tenantTo } = useTenantNav();
   const q = useTransfer(id);
-  if (q.isError && !q.data) return <Failed title={t("التحويل ما فتحش")} message={(q.error as Error).message} onRetry={() => void q.refetch()} />;
+  if (q.isError && !q.data) return <Failed title={t("التحويل ما فتحش")} message={why(q.error)} onRetry={() => void q.refetch()} />;
   if (!q.data) return <Waiting boxes={["h-12", "h-64"]} />;
   if (!q.data.may.receive) return <Navigate to={tenantTo(`${HOME}/${id}`)} replace />;
   // What was typed is about the transfer as he saw it: when it changed meanwhile, the page starts again.
@@ -32,7 +32,7 @@ export default function ReceivePage() {
 }
 
 function Receive({ x }: { x: Transfer }) {
-  const { t, tf, items, name, place, apart, much, when, lang } = useWords();
+  const { t, tf, items, name, place, apart, much, when, lang, why } = useWords();
   const { tenantTo } = useTenantNav();
   const navigate = useNavigate(), qc = useQueryClient();
   const { toast } = useToast();
@@ -56,7 +56,7 @@ function Receive({ x }: { x: Transfer }) {
       navigate(tenantTo(HOME));
     },
     onError: (e: Error) => {
-      toast("error", isUnreachable(e) ? t("مفيش نت. الأرقام اللي كتبتها هنا، وتقدر تستلم لما النت يرجع.") : e.message);
+      toast("error", isUnreachable(e) ? t("مفيش نت. الأرقام اللي كتبتها هنا، وتقدر تستلم لما النت يرجع.") : why(e));
       if (!isUnreachable(e)) void qc.invalidateQueries({ queryKey: KEYS.one(x.id) });
     },
   });

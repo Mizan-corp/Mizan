@@ -17,9 +17,9 @@ import { useWords } from "./words";
 
 export default function RequestPage() {
   const { id = "" } = useParams();
-  const { t } = useWords();
+  const { t, why } = useWords();
   const q = useRequest(id);
-  if (q.isError && !q.data) return <Failed title={t("الطلب ما فتحش")} message={(q.error as Error).message} onRetry={() => void q.refetch()} />;
+  if (q.isError && !q.data) return <Failed title={t("الطلب ما فتحش")} message={why(q.error)} onRetry={() => void q.refetch()} />;
   if (!q.data) return <Waiting boxes={["h-12", "h-48", "h-32"]} />;
   return q.data.may.answer ? <Answer x={q.data} /> : <One x={q.data} />;
 }
@@ -27,8 +27,9 @@ export default function RequestPage() {
 /** What any change to a request does after it. */
 function useDone() {
   const qc = useQueryClient();
+  const { why } = useWords();
   const { toast } = useToast();
-  return { ok: (text: string) => { void qc.invalidateQueries({ queryKey: ["operations"] }); toast("success", text); }, no: (e: Error) => { void qc.invalidateQueries({ queryKey: ["operations"] }); toast("error", e.message); } };
+  return { ok: (text: string) => { void qc.invalidateQueries({ queryKey: ["operations"] }); toast("success", text); }, no: (e: Error) => { void qc.invalidateQueries({ queryKey: ["operations"] }); toast("error", why(e)); } };
 }
 
 function Answer({ x }: { x: Request }) {
