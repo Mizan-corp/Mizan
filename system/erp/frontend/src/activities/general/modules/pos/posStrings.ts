@@ -20,7 +20,6 @@ addErpStrings({
   "سعر {name}": "Price of {name}",
   "المبلغ": "Amount",
   "المديونية: {amount}": "Owes {amount}",
-  "ليه عندك {amount}": "{amount} in credit",
   "صنف واحد": "1 product",
   "صنفين": "2 products",
   "{n} أصناف": "{n} products",

@@ -70,6 +70,18 @@ async def test_customers_and_suppliers_are_the_ones_listed():
         assert len(_sheet(await c.get("/export/customers", headers=h))) >= 5
 
 
+async def test_the_customers_file_says_where_each_account_stands():
+    env = await _scenario()
+    accounts = {"عليه": (70, None, "عليه مستحق"), "فوق السقف": (70, 50, "تجاوز السقف"), "دافع مقدم": (-150, 50, "ليه عندك"), "مخلّص": (0, None, "خالص")}
+    for name, (balance, limit, _) in accounts.items():
+        await _sql(env, "INSERT INTO customers (id, tenant_id, name, balance, credit_limit, is_active, is_cash) VALUES (:id, :t, :n, :b, :l, true, false)",
+                   id=uuid.uuid4(), t=env["tenant_id"], n=name, b=balance, l=limit)
+    async with _client() as c:
+        rows = {row["الاسم"].value: row for row in _sheet(await c.get("/contacts/customers/export", headers=_auth(env["users"]["manager"], env["tenant_id"])))}
+    for name, (balance, _, state) in accounts.items():
+        assert (rows[name]["الرصيد"].value, rows[name]["حالة الائتمان"].value) == (balance, state), name
+
+
 async def test_products_and_stock_are_the_ones_listed():
     env = await _scenario()
     t = env["tenant_id"]

@@ -4,7 +4,7 @@ import { erpFormat } from "@app/lib/erpStrings";
 import "../posStrings";
 import {
   CASH_NEEDS_SHIFT, SHIFT_REQUIRED, canApprove, canCancelTx, canOverridePrice, chargingNothing, closeDifference, creditParts, discountOf, gapDiscount, linePrice, lineTotal,
-  inCredit, itemCount, nextDayIssue, openingAmount, overLimit, paidParts, paymentGate, posSettings, priceChanged, readDiscount, readQty, soldInFractions, settle, splitScan, stepQty, tooMuch,
+  itemCount, nextDayIssue, openingAmount, overLimit, paidParts, paymentGate, posSettings, priceChanged, readDiscount, readQty, soldInFractions, settle, splitScan, stepQty, tooMuch,
 } from "../lib";
 
 const holder = (...perms: string[]) => (p: string) => p.split("|").some((x) => perms.includes(x));
@@ -22,14 +22,6 @@ it("itemCount counts as people do", () => {
   const say = (locale: "ar" | "en") => [1, 2, 3, 11].map((n) => itemCount(n, (ar, vars) => erpFormat(locale, ar, vars)));
   expect(say("ar")).toEqual(["صنف واحد", "صنفين", "3 أصناف", "11 صنف"]);
   expect(say("en")).toEqual(["1 product", "2 products", "3 products", "11 products"]);
-});
-
-it("says what a customer has left with the shop, and never as a debt below zero", () => {
-  const say = (locale: "ar" | "en", balance: string) => inCredit(balance, (ar, vars) => erpFormat(locale, ar, vars));
-  expect(say("ar", "-190.00")).toMatch(/^ليه عندك 190\.00 /);
-  expect(say("en", "-190.00")).toMatch(/^190\.00 .+ in credit$/);
-  expect(say("ar", "190.00")).toBeNull();
-  expect(say("ar", "0")).toBeNull();
 });
 
 describe("a product nobody has priced", () => {

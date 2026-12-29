@@ -43,6 +43,7 @@ import { Kbd } from "@/components/kit/kbd";
 import { ACCESS_KEY, useAccess } from "@app/lib/access";
 import { useBarcodeReader } from "@app/lib/barcodeReader";
 import { checkConnection, isReachable, noteConnection, REMEMBERED, remembered, useConnection } from "@app/lib/connection";
+import { inCredit } from "@app/lib/customerBalance";
 import { useErpText } from "@app/lib/erpStrings";
 import { type NewSale, newLocalId, NotKept } from "@app/lib/offline";
 import {
@@ -79,7 +80,7 @@ import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, s
 import { useNoPrice } from "./noPrice";
 import "./posStrings";
 import {
-  canOverridePrice, type Discount, discountOf, hasPrice, inCredit, itemCount, lineAmount, linePrice, listedPrice, overLimit, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty, tooMuch,
+  canOverridePrice, type Discount, discountOf, hasPrice, itemCount, lineAmount, linePrice, listedPrice, overLimit, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty, tooMuch,
 } from "./lib";
 import { readMoney, UNREAD } from "./money";
 
