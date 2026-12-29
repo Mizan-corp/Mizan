@@ -127,3 +127,27 @@ def test_what_a_list_is_read_for_is_on_the_phone(browser: Browser, shop, lang):
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (path, lang, "the page scrolls sideways")
     finally:
         context.close()
+
+
+EXPENSE = "صيانة وتجديد واجهة المحل ولوحة الإعلانات المضيئة وتركيب كشافات جديدة للشارع الرئيسي"
+
+
+@pytest.mark.parametrize("lang", ["ar", "en"])
+def test_an_expense_shows_its_amount_and_status_on_the_phone(browser: Browser, workspace, lang):
+    token = erp_login(workspace["slug"], workspace["login"], workspace["password"]).json()["access_token"]
+    made = httpx.post(f"{API}/expenses", headers={"Authorization": f"Bearer {token}"}, timeout=60, json={"description": EXPENSE, "amount": "48250.75"})
+    assert made.is_success, made.text[:300]
+    context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    try:
+        context.add_init_script(f"localStorage.setItem('mizan.locale', '{lang}')")
+        page = context.new_page()
+        assert erp_sign_in(page, workspace).ok
+        page.goto(workspace_url(workspace["slug"], "/finance"))
+        page.get_by_role("button", name={"ar": "مصادقات وسجل المصروفات", "en": "Expenses"}[lang]).first.click()
+        page.locator("main li").get_by_text(EXPENSE).first.wait_for()
+        texts = ["48,250.75", {"ar": "مسودة بانتظار الاعتماد", "en": "Draft"}[lang]]
+        problems = {text: why for text, why in page.evaluate(UNREADABLE, [EXPENSE, texts]).items() if why}
+        assert not problems, (lang, problems)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (lang, "the page scrolls sideways")
+    finally:
+        context.close()

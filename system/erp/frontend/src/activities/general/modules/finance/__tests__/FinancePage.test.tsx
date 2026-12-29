@@ -191,3 +191,26 @@ it("shows on a phone what each movement moved and which way, for the drawers and
     expect(safe[1]).toMatch(/إيداع.*\+12,500\.00/);
   } finally { width.mockRestore(); }
 });
+
+it("says on a phone which expense is approved and not paid yet, and opens it to be approved", async () => {
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(358);
+  const expense = (id: string, description: string, more: object) => ({ id, description, date: "2026-12-05", amount: "12850.50", tax_amount: 0, status: "approved",
+    payment_method: "safe", safe_id: "s1", wallet_id: null, is_recurring: false, category_name: "مرافق", ...more });
+  api.get.mockImplementation(async (path: string) => path === "/expenses" ? { total: 3, page: 1, page_size: 25, data: [
+    expense("e1", "رواتب شهر نوفمبر", { payment_method: "payroll", safe_id: null }), expense("e2", "كهربا", {}), expense("e3", "إيجار", { status: "draft", notes: "عن ديسمبر" })] }
+    : path.startsWith("/reports") || path === "/financial-ledger" || path === "/expenses/summary" ? {} : []);
+  try {
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter><ToastProvider><FinancePage /></ToastProvider></MemoryRouter></QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "مصادقات وسجل المصروفات" }));
+    const rows = within(await screen.findByRole("list", { name: "المصروفات" })).getAllByRole("listitem");
+    expect(rows[0].textContent).toMatch(/رواتب شهر نوفمبر.*12,850\.50.*معتمد، لسه ما اتصرفش/);
+    expect(rows[1].textContent).not.toMatch(/معتمد/);  // paid, as most are
+    expect(rows[2].textContent).toMatch(/إيجار.*مسودة بانتظار الاعتماد/);
+    fireEvent.click(within(rows[2]).getByRole("button"));
+    const dialog = await screen.findByRole("dialog");
+    within(dialog).getByText("عن ديسمبر");
+    fireEvent.click(within(dialog).getByRole("button", { name: "اعتماد" }));
+    await screen.findByRole("button", { name: "اعتماد وصرف المبلغ" });
+  } finally { width.mockRestore(); }
+});
