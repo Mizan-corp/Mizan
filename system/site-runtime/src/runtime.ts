@@ -8,9 +8,12 @@ export interface Runtime {
   on(name: string, listener: (detail: unknown) => void): () => void;
   /** A short vibration on touch screens, for a tap that changed something. */
   haptic(ms?: number): void;
+  /** Opens a link's page in place (`nav`), instead of the current history entry if `replace`; false: not one it can. */
+  visit?(link: HTMLAnchorElement, replace?: boolean): boolean;
 }
 
-/** A module core loads when the page names it: `init` runs once, after the page is parsed. */
+/** A module core loads when the page names it: `init` runs once, after the page is parsed; what
+ * works on elements it finds does so again on `mz:page`, for the next page's (`nav`). */
 export interface RuntimeModule {
   init(runtime: Runtime): void | Promise<void>;
 }

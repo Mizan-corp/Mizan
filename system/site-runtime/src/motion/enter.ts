@@ -86,7 +86,8 @@ function lines(title: HTMLElement): number {
 
 type Waiting = { element: HTMLElement; preset: string; undo?: () => void; lasts: number };
 
-export function entrances(win: Win): void {
+/** Returns what makes another page, put in place of this one (`nav`), wait for its own first scroll. */
+export function entrances(win: Win): () => void {
   const doc = win.document;
 
   const settle = ({ element, undo }: Waiting): void => {
@@ -104,7 +105,11 @@ export function entrances(win: Win): void {
     win.setTimeout(() => settle(waiting), delay + lasts + 60);
   };
 
+  const armed = new WeakSet<Element>(); // a page come back to has played what it had
   const arm = (): void => {
+    const page = doc.querySelector('main') ?? doc.body;
+    if (armed.has(page)) return;
+    armed.add(page);
     if (win.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const fold = win.innerHeight * 1.05;
     const waiting = new Map<Element, Waiting>();
@@ -154,5 +159,11 @@ export function entrances(win: Win): void {
     }
   };
 
-  win.addEventListener('scroll', arm, { passive: true, once: true });
+  const once = () => win.addEventListener('scroll', arm, { passive: true, once: true });
+  once();
+  return () => {
+    win.removeEventListener('scroll', arm);
+    // The next frame: putting the page at its top is a scroll too, but not the visitor's.
+    win.requestAnimationFrame(once);
+  };
 }

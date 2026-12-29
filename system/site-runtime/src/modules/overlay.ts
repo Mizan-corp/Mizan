@@ -157,6 +157,10 @@ export function init(runtime: Runtime): void {
   function follow(link: HTMLAnchorElement, event: Event): void {
     if ((link.target && link.target !== '_self') || link.hasAttribute('download') || !/^https?:$/.test(link.protocol)) return;
     const entry = layers.some((layer) => layer.entry);
+    if (runtime.visit?.(link, entry)) {
+      event.preventDefault();
+      return;
+    }
     const samePage = link.hash !== '' && link.href.split('#')[0] === win.location.href.split('#')[0];
     if (samePage) close(layers.length, { entries: false, refocus: false });
     if (!entry) return;
@@ -272,16 +276,25 @@ export function init(runtime: Runtime): void {
 
   // ---- The page as it is now ------------------------------------------------------------------
 
-  for (const opener of doc.querySelectorAll<HTMLElement>('[data-mz-open]')) {
-    const el = find(opener.dataset.mzOpen);
-    if (!el) continue;
-    expanded(opener, false);
-    opener.setAttribute('aria-controls', el.id);
-    if (el instanceof win.HTMLDialogElement) opener.setAttribute('aria-haspopup', 'dialog');
-  }
-  for (const link of doc.querySelectorAll('a[data-mz-open][href^="#"],a[data-mz-close][href^="#"]')) {
-    link.setAttribute('role', 'button');
-  }
+  const dress = () => {
+    for (const opener of doc.querySelectorAll<HTMLElement>('[data-mz-open]')) {
+      const el = find(opener.dataset.mzOpen);
+      if (!el) continue;
+      expanded(opener, el.hasAttribute('data-open'));
+      opener.setAttribute('aria-controls', el.id);
+      if (el instanceof win.HTMLDialogElement) opener.setAttribute('aria-haspopup', 'dialog');
+    }
+    for (const link of doc.querySelectorAll('a[data-mz-open][href^="#"],a[data-mz-close][href^="#"]')) {
+      link.setAttribute('role', 'button');
+    }
+  };
+  dress();
+  runtime.on('page', dress);
+  // The next page takes the place of the overlay's own history entries (`nav`).
+  runtime.on('page-leaving', () => {
+    shutMenu();
+    close(layers.length, { entries: false, refocus: false });
+  });
   root.setAttribute('data-mz-overlays', ''); // from here the module opens them, not `:target`
   fresh();
   // Opened by its link before this module had loaded.

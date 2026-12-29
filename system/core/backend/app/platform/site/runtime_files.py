@@ -29,7 +29,7 @@ from pathlib import Path
 PREFIX = "/_m/"
 _HERE = Path(__file__).resolve().parent
 APP_DIR = _HERE.parents[1]
-BASE_CSS = [_HERE / "sections" / name for name in ("_base.css", "_overlay.css", "_forms.css", "_motion.css")]
+BASE_CSS = [_HERE / "sections" / name for name in ("_base.css", "_overlay.css", "_forms.css", "_motion.css", "_nav.css")]
 # What decides the built modules' bytes, besides everything under src/.
 _BUILD_INPUTS = ("build.mjs", "package.json", "tsconfig.json")
 

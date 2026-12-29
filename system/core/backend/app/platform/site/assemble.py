@@ -940,6 +940,8 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
     own = "" if theme is themes.themes()[theme_id] else "<style>" + themes.stylesheet(theme) + "</style>\n"
     styles = (fonts + "<style>" + themes.faces(theme) + "</style>\n" + linked(stylesheet_url("base"))
               + (own or linked(stylesheet_url(f"theme-{theme_id}"))) + linked(*page.css))
+    if caption is None:
+        page.runtime.add("nav")
     runtime = f' data-mz-runtime="{escape(" ".join(sorted(page.runtime)))}"' if page.runtime else ""
     return _DOCUMENT.format(
         lang=escape(page.lang), dir=direction(page.lang), runtime=runtime, title=escape(full_title),
