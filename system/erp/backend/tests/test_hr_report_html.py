@@ -29,7 +29,7 @@ def test_report_html_escapes_what_users_typed():
         *(slip.slip(Shop(lang=lang, name=x, address=x), {"name": x, "position": x, "emp_code": x}, "2025-02",
                     {**payroll, "base_pay": 100, "total_hours": 8, "overtime_pay": 0, "deductions": 6, "advances": 5, "net_salary": 94},
                     [{"kind": kind, "amount": 5, "date": date(2025, 2, 3), "note": x} for kind in ("advance", "deduction", "bonus")],
-                    notes=x, width=width) for lang in ("ar", "en") for width in (None, "80mm")),
+                    note=x, width=width) for lang in ("ar", "en") for width in (None, "80mm")),
         ReportGenerator.generate_attendance_report(
             [{"name": x, "uid": x, "date": x, "checkin": x, "checkout": x, "status": x, "edited": True,
               "edit_reason": x}], x),
