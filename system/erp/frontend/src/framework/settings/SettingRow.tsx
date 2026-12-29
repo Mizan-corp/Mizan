@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/kit/button";
 import { Switch } from "@/components/kit/switch";
 import { useErpText } from "@app/lib/erpStrings";
+import { opensAsPicture } from "@app/lib/pictures";
 import { useTenantNav } from "@app/lib/tenant";
 import { useDeclared, useShown } from "./data";
 import { Roll } from "./Paper";
@@ -152,10 +153,11 @@ function Picture({ id, what, help, described, value, onChange }: { id: string; w
   const file = useRef<HTMLInputElement>(null);
   const [wrong, setWrong] = useState("");
   const named = { what: en ? what.toLowerCase() : what };
-  const take = (picked: File | undefined) => {
+  const take = async (picked: File | undefined) => {
     if (!picked) return;
     if (!PICTURES.includes(picked.type)) return setWrong(t("النوع ده مش مدعوم. ارفع PNG أو JPG أو WebP."));
     if (picked.size > MOST_MB * 1024 * 1024) return setWrong(tf("الصورة أكبر من {n} ميجا.", { n: MOST_MB }));
+    if (!(await opensAsPicture(picked))) return setWrong(t("الملف ده مش صورة، حتى لو اسمه كده. اختار صورة بتفتح عندك."));
     setWrong("");
     const reader = new FileReader();
     reader.onload = () => onChange(String(reader.result));
@@ -175,7 +177,7 @@ function Picture({ id, what, help, described, value, onChange }: { id: string; w
           {value && <Button type="button" variant="ghost" className="h-11 md:h-10" onClick={() => { setWrong(""); onChange(""); }}>{tf("شيل {what}", named)}</Button>}
         </div>
       </div>
-      <input ref={file} type="file" hidden accept={PICTURES.join(",")} onChange={(e) => { take(e.target.files?.[0]); e.target.value = ""; }} />
+      <input ref={file} type="file" hidden accept={PICTURES.join(",")} onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} />
       {help && <p id={`${id}-help`} className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">{help}</p>}
       {wrong && <p role="alert" className="mt-1.5 text-[13px] text-destructive-ink">{wrong}</p>}
     </div>

@@ -522,11 +522,16 @@ describe("fields with a column of switches", () => {
     Object.defineProperty(big, "size", { value: 6 * 1024 * 1024 });
     pick(big);
     expect(screen.getByRole("alert").textContent).toContain("أكبر من 5 ميجا");
+    // A text file renamed .png says it's one: the browser can't open it.
+    vi.stubGlobal("createImageBitmap", vi.fn().mockRejectedValueOnce(new Error("no picture")).mockResolvedValue({ close: vi.fn() }));
+    pick(new File(["a note"], "note.png", { type: "image/png" }));
+    expect(await screen.findByText(/الملف ده مش صورة/)).toBeTruthy();
     pick(new File([new Uint8Array([0, 0, 0])], "flag.png", { type: "image/png" }));
     expect((await screen.findByAltText("العلم")).getAttribute("src")).toBe(FLAG);
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.click(save());
     await waitFor(() => expect(state.put).toHaveBeenCalledWith("/settings/values", { values: { "moon.flag": FLAG } }));
+    vi.unstubAllGlobals();
   }, 20_000);
 
   it("opens the page at the first thing still to write", async () => {

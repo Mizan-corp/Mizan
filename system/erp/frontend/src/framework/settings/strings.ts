@@ -31,6 +31,7 @@ addErpStrings({
   "ارفع {what}": "Upload the {what}",
   "غيّر {what}": "Change the {what}",
   "شيل {what}": "Remove the {what}",
+  "الملف ده مش صورة، حتى لو اسمه كده. اختار صورة بتفتح عندك.": "This file isn't a picture, even if its name says so. Choose one that opens on your device.",
   "النوع ده مش مدعوم. ارفع PNG أو JPG أو WebP.": "That type isn't supported. Upload a PNG, JPG or WebP.",
   "الصورة أكبر من {n} ميجا.": "The picture is over {n} MB.",
   "الصورة ماتقريتش. جرّب صورة تانية.": "The picture couldn't be read. Try another.",
