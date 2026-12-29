@@ -39,10 +39,10 @@ install_tenancy_events()
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
-# A 1x1 PNG: real bytes, so nothing in the path depends on a fake file.
+# A 1x1 PNG that opens: an upload is judged by its bytes.
 PNG = bytes.fromhex(
     "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
-    "0000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082")
+    "0000000d4944415478da63f8cfc0f01f00050001ff56c72f0d0000000049454e44ae426082")
 
 
 @pytest.fixture(autouse=True)

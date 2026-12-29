@@ -174,7 +174,7 @@ async def facts(db: AsyncSession) -> dict:
            "pages": sorted({("/" if p.is_home else "/" + p.slug) for p in snap.pages if p.status != "archived"}
                            | ({"/"} if any(p.slug == "home" for p in snap.pages) else set()))}
     if snap.has_inventory:
-        from app.activities.general.modules.inventory.models.product import Product
+        from app.activities.general.modules.inventory.models.product import Category, Product
         on_site = on_site_ids(snap.c_row.value if snap.c_row is not None else None)
         # The card reader shows only products in the catalogue selection (P) too, so the gallery's
         # products are the ones a card can really draw: on the site in both records, and active.
@@ -194,7 +194,10 @@ async def facts(db: AsyncSession) -> dict:
         for p in out["products"]:
             if p["category_id"]:
                 counts[p["category_id"]] = counts.get(p["category_id"], 0) + 1
-        out["categories"] = [{"id": str(cid), "name": name.strip()[:200], "count": counts[str(cid)]}
+        english = dict((await db.execute(select(Category.id, Category.name_en).where(
+            Category.tenant_id == tid, Category.id.in_([uuid.UUID(x) for x in counts])))).all()) if counts else {}
+        out["categories"] = [{"id": str(cid), "name": name.strip()[:200], "name_en": (english.get(cid) or "").strip()[:200] or None,
+                              "count": counts[str(cid)]}
                              for cid, name in snap.categories
                              if str(cid) in counts and isinstance(name, str) and name.strip()]
     if snap.has_helpdesk:
@@ -206,6 +209,10 @@ async def facts(db: AsyncSession) -> dict:
         out["services"] = [{"name": r.name, "name_en": r.name_en, "price": str(r.starting_amount), "currency": r.currency}
                            for r in rows]
     return out
+
+
+def _category_name(category: dict, lang: str) -> str:
+    return (category.get("name_en") if lang == "en" else None) or category["name"]
 
 
 def on_site_ids(raw) -> list[str]:
@@ -381,7 +388,7 @@ def build(kind: str, o: dict, f: dict, typed_lang: str = "ar") -> list[dict]:
         if kind == "products":
             title = {lang: o["title"].get(lang) or kit._pick(COPY["products_title"], lang) for lang in langs}
         else:
-            title = {lang: o["category"]["name"] for lang in langs}
+            title = {lang: _category_name(o["category"], lang) for lang in langs}
         plan = {"limit": max(1, o["count"])}
         if o.get("pick"):
             plan["products"] = list(o["pick"])
@@ -390,7 +397,7 @@ def build(kind: str, o: dict, f: dict, typed_lang: str = "ar") -> list[dict]:
         title = {lang: o["title"].get(lang) or kit._pick(COPY["categories_title"], lang) for lang in langs}
         tiles = p.row("tiles", [
             p.column(f"tile/{c['id']}", [
-                p.heading(f"tile/{c['id']}/name", lambda lang, c=c: c["name"], level=3),
+                p.heading(f"tile/{c['id']}/name", lambda lang, c=c: _category_name(c, lang), level=3),
                 p.node(f"tile/{c['id']}/button", "button",
                        p.per_lang(lambda lang, c=c: {"label": kit._pick(COPY["browse"], lang), "href": "/category/c/" + c["id"]}),
                        settings={"desktop": {"style": "ghost"}}),

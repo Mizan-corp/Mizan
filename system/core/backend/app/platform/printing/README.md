@@ -36,8 +36,10 @@ One family: `heading`, `party`, `lines`, `sums` and `foot` are its parts, `page`
 plain text and escape it (`Html` marks a piece that is ready), in the shop's own colour (`shop_on_paper`),
 with its fonts inside the page (`typefaces.py`) and the total in words (`amount_words.py`, Egyptian pounds).
 - A document that fits one page has its foot at the bottom; a longer one repeats its headings, numbers its
-  pages and keeps its last line, the total and the foot together. The page's script tells which it is; for a
-  PDF, `html_to_pdf` does.
+  pages and keeps its last line, the total and the foot together: give `sums` and `foot` to `lines(end=…)`, which
+  puts them in the table's last body (Chrome forgets `break-before: avoid` after a table that has crossed a page).
+  The page's script tells which it is; for a PDF, `html_to_pdf` does.
+- A line's unit goes through `unit`: Mizan's own units are in the paper's language, a unit the shop made up is as typed.
 - The logo the shop uploaded goes inside the page, at the size it prints: a PDF can't read `/uploads/…`.
 - A sheet laid out another way (the repairs' intake receipt, two copies on one A4) starts from `BASE` and `heading`, and
   is put together with `style`, `shell` and `when_ready`.

@@ -40,11 +40,13 @@ export function SettingsHome({ answer }: { answer: SettingsAnswer }) {
     input.setSelectionRange(input.value.length, input.value.length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // The address follows the box as one types; Back, Forward and links are the other way round.
-  useEffect(() => {
+  // The address follows the box as one types; Back, Forward and links are the other way round. Drawn together:
+  // set once the page is on the screen, it would undo what was pressed in between.
+  const [at, setAt] = useState(key);
+  if (at !== key) {
+    setAt(key);
     if (how !== "REPLACE") setText(asked ?? "");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }
   const ask = (next: string) => {
     setText(next);
     setParams(next.trim() ? { q: next } : {}, { replace: true });

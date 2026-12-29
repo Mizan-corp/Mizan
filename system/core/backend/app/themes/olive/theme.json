@@ -4,7 +4,7 @@
   "name_en": "Olive",
   "version": "1.0.0",
   "kind": "theme",
-  "description": "أخضر زيتوني طبيعي. تركيبة أصلية من ألوان Open Color (MIT).",
+  "description": "أخضر زيتوني طبيعي.",
   "palette": "olive",
   "fonts": {
     "body": "Tajawal",

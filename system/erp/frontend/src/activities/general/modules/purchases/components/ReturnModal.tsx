@@ -5,10 +5,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
 import { D, money, moneyEGP } from "@/lib/format";
+import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { useAuth } from "@/stores/auth";
 import { Button, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
-import { parseNumber } from "@activities/general/modules/inventory/lib";
+import { readAmount } from "@activities/general/modules/inventory/lib";
 import type { PurchaseRow, Returnable } from "../api";
 
 export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onClose: () => void }) {
@@ -24,22 +25,24 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
     queryFn: () => api.get<{ returnable: Returnable[] }>(`/purchases/${order!.id}/returns`),
     enabled: !!order,
   });
-  const lines = (info.data?.returnable ?? []).filter((r) => (parseNumber(qty[r.product_id]) ?? D(0)).gt(0));
+  const lines = (info.data?.returnable ?? []).filter((r) => (readAmount(qty[r.product_id]) ?? D(0)).gt(0));
   const bad = (info.data?.returnable ?? []).some((r) => {
     const raw = qty[r.product_id]?.trim();
     if (!raw) return false;
-    const q = parseNumber(raw);
+    const q = readAmount(raw);
     return q === null || q.gt(D(r.returnable));
   });
-  const total = lines.reduce((s, r) => s.plus(parseNumber(qty[r.product_id])!.times(D(r.unit_cost).plus(D(r.unit_tax ?? 0)))), D(0));
-  const refunding = canPay && (parseNumber(refund, 2)?.gt(0) ?? false);
+  const total = lines.reduce((s, r) => s.plus(readAmount(qty[r.product_id])!.times(D(r.unit_cost).plus(D(r.unit_tax ?? 0)))), D(0));
+  const refunding = canPay && (readAmount(refund, 2)?.gt(0) ?? false);
+  const badRefund = canPay && !!refund.trim() && !readAmount(refund, 2);
+  const needs = [!lines.length && "كمية صنف واحد على الأقل", bad && "الكميات", badRefund && "المسترد نقداً", refunding && !source && "استُلم في"].filter(Boolean) as string[];
   const close = () => { setQty({}); setRefund(""); setSource(""); setNotes(""); onClose(); };
 
   const send = useMutation({
     mutationFn: () => api.post<{ return_number: string }>(`/purchases/${order!.id}/returns`, {
-      items: lines.map((r) => ({ product_id: r.product_id, qty: parseNumber(qty[r.product_id])!.toString() })),
+      items: lines.map((r) => ({ product_id: r.product_id, qty: readAmount(qty[r.product_id])!.toString() })),
       notes: notes.trim() || null,
-      ...(refunding ? { refund_amount: parseNumber(refund, 2)!.toString(), ...sourceFields(source) } : {}),
+      ...(refunding ? { refund_amount: readAmount(refund, 2)!.toString(), ...sourceFields(source) } : {}),
     }),
     onSuccess: (r) => {
       toast("success", `سُجّل المرتجع ${r.return_number}`);
@@ -50,7 +53,7 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
 
   return (
     <Modal open={!!order} onClose={close} title={`مرتجع للمورد — ${order?.po_number ?? ""}`} wide>
-      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (lines.length && !bad && (!refunding || source) && !send.isPending) send.mutate(); }}>
+      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!needs.length && !send.isPending) send.mutate(); }}>
         <p className="text-xs text-muted">
           ترجع البضاعة بتكلفتها في أمر الشراء وتخرج من المخزن، بحد أقصى ما استُلم ولم يُرجع. تُخصم القيمة من رصيد المورد، أو تدخل الخزنة أو المحفظة إن استرددتها نقداً.
         </p>
@@ -94,7 +97,7 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
           {canPay && (
             <div>
               <label htmlFor="ret-refund" className="mb-1 block text-xs font-semibold text-muted">المسترد نقداً من المورد — اختياري</label>
-              <Input id="ret-refund" className="num font-bold" inputMode="decimal" placeholder="0.00" value={refund} onChange={(e) => setRefund(e.target.value)} />
+              <AmountInput id="ret-refund" className="font-bold" placeholder="0.00" value={refund} onChange={setRefund} />
             </div>
           )}
           {refunding && (
@@ -109,7 +112,8 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
           </div>
         </div>
         {send.isError && <ErrorBox message={(send.error as Error).message} />}
-        <Button type="submit" className="h-11 w-full font-bold" disabled={!lines.length || bad || (refunding && !source) || send.isPending}>
+        <StillNeeded items={needs} />
+        <Button type="submit" className="h-11 w-full font-bold" disabled={needs.length > 0 || send.isPending}>
           {send.isPending ? <Spinner /> : "تأكيد المرتجع"}
         </Button>
       </form>

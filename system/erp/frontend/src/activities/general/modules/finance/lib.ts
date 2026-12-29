@@ -1,6 +1,5 @@
 // Finance: the screens' rules that aren't drawing (tested in __tests__/lib.test.ts). They mirror the
 // server's (routes/expenses.py, services/expenses.py): the server decides again.
-import { D } from "@/lib/format";
 
 export type ExpenseStatus = "draft" | "approved" | "rejected" | "cancelled";
 export type RecurringInterval = "weekly" | "monthly" | "yearly";
@@ -50,14 +49,6 @@ export interface ExpenseForm {
   is_recurring: boolean;
   recurring_interval: RecurringInterval;
   recurring_end_date: string;
-}
-
-/** An amount typed by hand as the API takes it ("1234.50"); null when it isn't a positive number. */
-export function amountOrNull(raw: string): string | null {
-  const s = raw.trim().replace(/[٠-٩]/g, (c) => String("٠١٢٣٤٥٦٧٨٩".indexOf(c))).replace(/٫/g, ".").replace(/,/g, "");
-  if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
-  const v = D(s);
-  return v.gt(0) ? v.toFixed(2) : null;
 }
 
 /** The recurrence fields of a form as the API takes them: none when the expense doesn't recur. */

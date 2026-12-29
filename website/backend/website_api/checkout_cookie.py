@@ -1,10 +1,11 @@
-"""What a visitor typed into a checkout that was refused, kept in their own browser and nowhere else.
+"""What a visitor typed into a checkout or a contact form (`FORM`) that was refused, kept in their own browser and
+nowhere else.
 
-The refusal's answer sets it as a cookie, and the checkout page fills its form from it. Nothing of it
-is written on the server before there is an order. It is personal data, so:
+The refusal's answer sets it as a cookie, and the page fills its form from it. Nothing of it is written on the
+server before there is an order or a message. It is personal data, so:
 
-- it lasts half an hour, and the answer that places the order wipes it (`wipe`);
-- the browser sends it with the checkout page only (its path), never with the shop's other pages, its
+- it lasts half an hour, and the answer that places the order or takes the message wipes it (`wipe`);
+- the browser sends it with that page only (its path), never with the shop's other pages, its
   photos or the cart;
 - no script can read it (HttpOnly).
 
@@ -18,6 +19,7 @@ from app.core.cookies import secure_cookie
 from app.platform.site.addresses import LANGUAGES, encoded
 
 NAME = "mizan_checkout"
+FORM = "mizan_form"
 MINUTES = 30
 # What a browser takes for one cookie is 4,096 bytes with its name and attributes.
 _MAX = 3700
@@ -40,7 +42,7 @@ def _pack(fields: dict) -> str | None:
     return value if len(value) <= _MAX else None
 
 
-def keep(response, request, fields: dict, where: list[str]) -> None:
+def keep(response, request, fields: dict, where: list[str], name: str = NAME) -> None:
     """Set `fields` on `response`; the longest text is left out when they don't fit a cookie together."""
     fields = {k: v for k, v in fields.items() if v}
     while fields and (value := _pack(fields)) is None:
@@ -48,21 +50,21 @@ def keep(response, request, fields: dict, where: list[str]) -> None:
     if not fields:
         return
     for path in where:
-        response.set_cookie(NAME, value, max_age=MINUTES * 60, path=path, httponly=True,
+        response.set_cookie(name, value, max_age=MINUTES * 60, path=path, httponly=True,
                             secure=secure_cookie(request), samesite="lax")
 
 
-def wipe(response, request, slug: str, page_path: str, *, clean: bool) -> None:
+def wipe(response, request, slug: str, page_path: str, *, clean: bool, name: str = NAME) -> None:
     """Remove it from every address it may have been set for."""
     where = {p for lang in LANGUAGES for p in paths(slug, page_path, clean=clean, lang=lang)} | ({"/"} if clean else set())
     for path in sorted(where):
-        response.delete_cookie(NAME, path=path, httponly=True, secure=secure_cookie(request), samesite="lax")
+        response.delete_cookie(name, path=path, httponly=True, secure=secure_cookie(request), samesite="lax")
 
 
-def read(request, limits: dict[str, int]) -> dict:
+def read(request, limits: dict[str, int], name: str = NAME) -> dict:
     """The kept fields named in `limits`, each a text within its limit. {} for anything else: the value
     comes from the browser, and the form escapes it like any other."""
-    value = (getattr(request, "cookies", None) or {}).get(NAME)
+    value = (getattr(request, "cookies", None) or {}).get(name)
     if not isinstance(value, str) or not 0 < len(value) <= _MAX:
         return {}
     try:

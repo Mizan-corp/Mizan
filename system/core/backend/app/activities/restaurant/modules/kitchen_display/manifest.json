@@ -13,7 +13,8 @@
   "version": "1.0.0",
   "icon": "ChefHat",
   "badge": "مباشر",
-  "description": "شاشات تحضير الطلبات اللحظية لطهاة المطبخ والبار، ترتيب التذاكر حسب الأولوية، ومتابعة أوقات الإعداد.",
+  "description": "الطلبات على شاشة المطبخ والبار أول ما تتسجّل، بالترتيب ووقت التحضير.",
+  "description_en": "Orders on the kitchen and bar screens as soon as they are placed, in order and with their preparation time.",
   "dependencies": [
     "core",
     "pos"

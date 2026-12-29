@@ -21,6 +21,7 @@ describe('the delivery model',()=>{
   expect(zoneProblem({name:'x',name_en:'',fee:'1.234',free_above:'',active:true})).toMatch(/قرشين/);
   expect(zoneProblem({name:'x',name_en:'',fee:'0',free_above:'0',active:true})).toMatch(/مجاني من/);
   expect(zoneProblem({name:'x',name_en:'',fee:'0',free_above:'',active:true})).toBeNull();
+  expect(zoneBody({name:'x',name_en:'',fee:'33,5',free_above:'١٬٠٠٠',active:true,days_min:'٢',days_max:''})).toMatchObject({fee:'33.5',free_above:'1000',days_min:2});
   // Left empty it was saved as free, which the shop never said.
   expect(zoneProblem({name:'x',name_en:'',fee:' ',free_above:'',active:true})).toBe('اكتب مصاريف التوصيل، أو 0 لو التوصيل مجاني.');
   expect(zoneBody({name:' السويس ',name_en:'',fee:'0',free_above:'',active:true})).toEqual({name:'السويس',name_en:null,fee:'0',free_above:null,active:true,days_min:null,days_max:null});
