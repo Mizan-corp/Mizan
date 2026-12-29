@@ -324,10 +324,10 @@
     "component": "ReportsPage"
   },
   {
-    "path": "restaurant/kitchen",
-    "perm": "kitchen_display:orders",
+    "path": "restaurant/kitchen/:station?",
+    "perm": "restaurant:kitchen",
     "module": "restaurant",
-    "component": "KitchenDisplayPage"
+    "component": "KitchenPage"
   },
   {
     "path": "restaurant/setup/:part?",
@@ -336,10 +336,22 @@
     "component": "SetupPage"
   },
   {
-    "path": "restaurant/tables",
-    "perm": "restaurant:serve|restaurant:recipes|restaurant:waste",
+    "path": "restaurant/orders/:kind/:id?",
+    "perm": "restaurant:serve",
     "module": "restaurant",
-    "component": "RestaurantTablesPage"
+    "component": "OrderPage"
+  },
+  {
+    "path": "restaurant/recipes",
+    "perm": "restaurant:recipes|restaurant:waste",
+    "module": "restaurant",
+    "component": "RecipesAndWastePage"
+  },
+  {
+    "path": "restaurant/tables",
+    "perm": "restaurant:serve",
+    "module": "restaurant",
+    "component": "HallPage"
   },
   {
     "path": "sales",
