@@ -244,6 +244,12 @@ ADJUSTMENT_TYPES = ("adjustment_in", "adjustment_out", "damage")
 HAND_TYPES = ADJUSTMENT_TYPES
 OPENING_TYPE = "opening_stock"
 UNCOUNTED_NOTE = "خرج من غير ما يكون محسوب في الجرد"
+# The number of the stocktake a movement `sm` came from (approving it, or adding a count that came late), so a
+# screen says its note in the reader's language. None: the note is what someone typed.
+STOCKTAKE_NUMBER = """COALESCE(
+    (SELECT s.number FROM stocktakes s WHERE sm.ref_type = 'stocktake' AND s.tenant_id = sm.tenant_id AND s.id = sm.ref_id),
+    (SELECT s.number FROM stocktake_late_decisions d JOIN stocktakes s ON s.id = d.stocktake_id AND s.tenant_id = d.tenant_id
+      WHERE sm.ref_type = 'stocktake_late' AND d.tenant_id = sm.tenant_id AND d.id = sm.ref_id)) AS stocktake_number"""
 
 
 def _average_with(on_hand: Decimal, avg: Decimal, qty, cost: Decimal) -> Decimal:

@@ -16,7 +16,7 @@ import { type MovementRow, type Paged, type ProductRow, STOCK_KEYS, saveCount, u
 import { InventoryHeader } from "../components/InventoryHeader";
 import { ToTransfers } from "../transfers/ToTransfers";
 import { ProductPicker } from "../components/ProductPicker";
-import { HAND_MOVEMENTS, NO_QUANTITY, type HandMovement, handMovementIssues, movementLabel, readAmount } from "../lib";
+import { HAND_MOVEMENTS, NO_QUANTITY, type HandMovement, handMovementIssues, movementLabel, movementNote, readAmount } from "../lib";
 import { TwoReadings } from "@app/components/TwoReadings";
 import { useErpText } from "@app/lib/erpStrings";
 import { readsTwoWays } from "@app/lib/quantity";
@@ -274,6 +274,7 @@ function TransferForm() {
 }
 
 function RecentMovements({ warehouseId }: { warehouseId: string }) {
+  const { t, tf } = useErpText();
   const [page, setPage] = useState(1);
   const list = useQuery({
     queryKey: ["movements-ledger", "recent", warehouseId, page],
@@ -309,7 +310,7 @@ function RecentMovements({ warehouseId }: { warehouseId: string }) {
                   <td className={`num p-3 text-end font-bold ${meta.inbound ? "text-success" : "text-destructive"}`} dir="ltr">
                     {meta.inbound ? "+" : "−"}{fq(m.qty)}
                   </td>
-                  <td className="max-w-72 truncate p-3 text-xs text-muted">{m.note || "—"}</td>
+                  <td className="max-w-72 truncate p-3 text-xs text-muted">{movementNote(m, { t, tf }) || "—"}</td>
                 </tr>
               );
             })}
