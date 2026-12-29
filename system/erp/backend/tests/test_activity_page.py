@@ -160,7 +160,8 @@ async def test_who_reads_what(shop):  # noqa: F811
     seller, _, _ = await _user(shop)
     for about in (boss["id"], seller["id"]):
         await _insert(shop, "user", "reset_password", {}, entity_id=about)
-    _, manager = await _signed_in(shop, ["audit", "supervise", "pos", "sales", "customers", "shifts", "quotations", "sales:return", "sales:discount"])
+    held = (await shop.do("GET", f"/permissions/{seller['id']}"))[0]["permissions"]
+    _, manager = await _signed_in(shop, ["audit", "supervise", *held])
     seen = await _said(shop, manager, kind="people", page_size=100)
     assert "كلمة مرور جديدة لـ سيد" in seen and not [r for r in seen if "صاحب المحل" in r]
     assert "كلمة مرور جديدة لـ صاحب المحل" in await _said(shop, kind="people", page_size=100)

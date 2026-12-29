@@ -10,6 +10,7 @@ import { useErpText } from "@app/lib/erpStrings";
 const EXPORTS = {
   products: "/inventory/products/export", stock: "/inventory/stock/export", customers: "/contacts/customers/export",
   suppliers: "/purchases/suppliers/export", purchases: "/purchases/export", expenses: "/finance/expenses/export", sales: "/sales/export",
+  activity: "/audit/activity/export",
 };
 
 export function ExcelActions({ list, params, onImport, more = [] }: {

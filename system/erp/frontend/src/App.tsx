@@ -9,6 +9,7 @@ const SettingsFrame = lazy(() => import("@app/framework/settings/SettingsFrame")
 const CommunityEntityPage = lazy(() => import("@app/platform/community/screens/EntityPage"));
 const SuppliersPage = lazy(() => import("@app/activities/general/modules/purchases/screens/SuppliersPage"));
 const UsersPage = lazy(() => import("@app/platform/core/screens/UsersPage"));
+const ActivityPage = lazy(() => import("@app/platform/core/screens/ActivityPage"));
 const ReportsPage = lazy(() => import("@app/activities/general/modules/reporting/screens/ReportsPage"));
 const ArchivePage = lazy(() => import("@app/activities/general/modules/documents/screens/ArchivePage"));
 const OperationsPage = lazy(() => import("@app/activities/general/modules/operations/screens/OperationsPage"));
@@ -126,6 +127,7 @@ function renderErpChildRoutes(includeIndex: boolean = true) {
       <Route path="archive" element={<Guard perm="archive"><ArchivePage /></Guard>} />
       <Route path="reports" element={<Guard perm="reports"><ReportsPage /></Guard>} />
       <Route path="users" element={<Guard perm="users"><UsersPage /></Guard>} />
+      <Route path="audit" element={<Guard perm="audit"><ActivityPage /></Guard>} />
       <Route path="customer-messages" element={<Guard perm=""><CustomerMessagesPage /></Guard>} />
       {/* The settings pages, as their owners declare them; each is open by its own permission. */}
       <Route path="settings/*" element={<Guard perm=""><SettingsFrame /></Guard>} />
