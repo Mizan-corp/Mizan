@@ -1,9 +1,12 @@
 /** Search in the settings, by the words people use for them (`words` in each settings.json), in Arabic and
  * English at once, whatever the screen's language. No server: everything it looks in is already here. */
-import type { SettingsAnswer, SettingsPageInfo, Setting } from "./types";
+import type { Setting, SettingsAnswer, SettingsPageInfo, SettingsSection } from "./types";
 
 /** Where a page is: here, or for now the screen it stands for. */
 export const addressOf = (page: SettingsPageInfo) => page.to ?? `/settings/${page.id}`;
+
+/** Where a section's settings are: on its page, or on the list of the things it asks about. */
+export const placeOf = (page: SettingsPageInfo, section: SettingsSection) => [`/settings/${page.id}`, section.each && page.each?.[section.each]].filter(Boolean).join("/");
 
 /** Something that can be found: a setting, a page, or a panel its owner draws itself. */
 export interface Entry {
@@ -11,6 +14,8 @@ export interface Entry {
   page: SettingsPageInfo;
   title: string;
   title_en: string;
+  /** Where it is, when that isn't its page's own address. */
+  at?: string;
   /** The setting, when it is one: its value is shown beside it. */
   setting?: Setting;
   /** Each field's words, and how much finding it there counts. */
@@ -18,7 +23,7 @@ export interface Entry {
 }
 
 /** Where what was found opens: its page, at the setting or the panel itself. */
-export const openAt = ({ id, page }: Entry) => (id === page.id ? addressOf(page) : `/settings/${page.id}?at=${encodeURIComponent(id)}`);
+export const openAt = ({ id, page, at }: Entry) => (id === page.id ? addressOf(page) : `${at ?? `/settings/${page.id}`}?at=${encodeURIComponent(id)}`);
 
 /** One spelling for the ways a word is written: أ/ا, ة/ه, ى/ي, marks, Arabic digits. */
 const spelling = (text: string) => text.toLowerCase().normalize("NFKD")
@@ -45,7 +50,7 @@ export function entriesOf({ pages, sections }: SettingsAnswer): Entry[] {
       out.push({ id: `${s.page}/${s.id}`, page, title: s.title, title_en: s.title_en, fields: [[wordsOf(s.title, s.title_en), 3], [wordsOf(s.words), 2], within(page), [wordsOf(s.note, s.note_en), 0.8]] });
     }
     for (const setting of s.settings) {
-      out.push({ id: setting.name, page, title: setting.label, title_en: setting.label_en, setting, fields: [
+      out.push({ id: setting.name, page, at: placeOf(page, s), title: setting.label, title_en: setting.label_en, setting, fields: [
         [wordsOf(setting.label, setting.label_en), 3],
         [wordsOf(setting.words, ...(setting.options ?? []).flatMap((o) => [o.label, o.label_en])), 2],
         within(page), [wordsOf(setting.help, setting.help_en), 0.8],

@@ -3,7 +3,7 @@ from app.platform.audit.actions import PEOPLE, Action, Detail, Record
 from app.platform.permissions.roles import ROLE_LABELS, ROLE_LABELS_EN
 
 KIND = PEOPLE
-RECORDS = {"user": Record("users", "full_name", saved=("name",), page="/users", open_ar="افتح المستخدمين", open_en="Open users", needs=("users",))}
+RECORDS = {"user": Record("users", "full_name", saved=("name",), page="/settings/staff/{id}", open_ar="افتح صفحته", open_en="Open their page", needs=("users",))}
 DETAILS = {
     "full_name": Detail("الاسم", "Name"),
     "role": Detail("الدور", "Role", words={code: (name, ROLE_LABELS_EN[code]) for code, name in ROLE_LABELS.items()}),

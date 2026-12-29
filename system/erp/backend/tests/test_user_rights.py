@@ -87,6 +87,8 @@ def _to_a_user(s, uid) -> dict:
         "POST /users/{user_id}/reset-password": ("POST", f"/users/{uid}/reset-password", {"new_password": OTHER}),
         "DELETE /users/{user_id}": ("DELETE", f"/users/{uid}", None),
         "PUT /users/{user_id}/warehouses": ("PUT", f"/users/{uid}/warehouses", {"warehouse_ids": []}),
+        "PUT /users/{user_id}/work": ("PUT", f"/users/{uid}/work", {
+            "seen": "", "role_id": s.roles["cashier"] or None, "permissions": ["pos"], "other_role_ids": [], "is_manager": False, "position_id": None, "warehouse_ids": []}),
         "PUT /permissions/{user_id}": ("PUT", f"/permissions/{uid}", {"permissions": ["pos"], "is_manager": False}),
         "PUT /authz/access/users/{user_id}/roles": ("PUT", f"/authz/access/users/{uid}/roles", {"role_ids": [s.roles["cashier"]]}),
         "PUT /authz/access/users/{user_id}/position": ("PUT", f"/authz/access/users/{uid}/position", {"position_id": s.position}),
@@ -198,6 +200,9 @@ async def test_everyday_work_goes_on(shop):
                 continue  # the standard cashier holds more than this clerk does
             if name.endswith("/roles") and who == "clerk":
                 request = (*request[:2], {"role_ids": [shop.ids["role:clerk"]]})
+            if name.endswith("/work"):  # over what they have now, which goes back whole
+                now = await shop.ok(who, "GET", request[1])
+                request = (*request[:2], {k: v for k, v in now.items() if k not in ("locked", "role_code")})
             if not name.startswith("DELETE"):
                 assert "password_hash" not in (await shop.ok(who, *request) or {})
         await shop.ok(who, "DELETE", f"/users/{shop.ids[target]}")
@@ -236,6 +241,7 @@ EXEMPT = {
     "app/platform/permissions/access.py ensure_standard_roles": "the platform's own roles, from the code",
     "app/platform/permissions/access.py assign_roles": "the write itself: rights.give_roles asks first",
     "app/platform/permissions/access.py set_access": "the write itself: rights.give_access asks first",
+    "app/platform/permissions/access.py own_role": "the write itself: rights.give_access and give_work ask first",
     "app/platform/permissions/positions.py set_position": "the write itself; a title grants nothing",
     "app/platform/auth/services/branches.py set_branches": "the write itself: its callers ask first",
     "app/platform/auth/services/branches.py assign_only_branch": "a shop's only branch, to those with none",

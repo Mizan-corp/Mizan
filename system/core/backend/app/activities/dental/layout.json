@@ -126,8 +126,8 @@
         },
         {
           "screen": "core.users",
-          "label": "المستخدمون والصلاحيات",
-          "label_en": "Users and permissions"
+          "label": "الموظفين والصلاحيات",
+          "label_en": "Staff and permissions"
         },
         {
           "screen": "core.audit"
