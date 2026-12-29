@@ -55,6 +55,7 @@ export function AttendanceTab() {
       toast("success", "حُفظ يوم الحضور");
       setForm(null);
       qc.invalidateQueries({ queryKey: ["hr-attendance"] });
+      qc.invalidateQueries({ queryKey: ["payroll-period"] });
     },
     onError: () => sound.error(),
   });
@@ -68,6 +69,7 @@ export function AttendanceTab() {
       sound.success();
       setResult(r);
       qc.invalidateQueries({ queryKey: ["hr-attendance"] });
+      qc.invalidateQueries({ queryKey: ["payroll-period"] });
     },
     onError: () => sound.error(),
   });
