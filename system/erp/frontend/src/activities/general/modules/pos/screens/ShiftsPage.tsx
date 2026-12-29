@@ -455,7 +455,7 @@ export default function ShiftsPage() {
       />
       <CloseShiftModal shift={closing ? shift : null} summary={summary.data} onClose={() => setClosing(false)} />
       <RevenueDeliveryModal shift={delivering ? shift : null} expected={expected} onClose={() => setDelivering(false)} />
-      <HandoverModal shift={handing ? shift : null} expected={expected} awaySince={summary.data?.till_away_since} onClose={() => setHanding(false)} />
+      <HandoverModal shift={handing ? shift : null} expected={expected} awaySince={summary.data?.till_away_since} stopped={summary.data?.cashier_stopped} onClose={() => setHanding(false)} />
       <CloseShiftModal shift={colleague} summary={theirs.data} managerId={user?.id} onClose={() => setColleague(null)} />
       <ShiftSummaryModal shift={viewing} onClose={() => setViewing(null)}
         onCloseShift={viewing?.status === "open" && viewing.cashier_id !== user?.id && supervisor

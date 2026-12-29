@@ -16,7 +16,6 @@ addErpStrings({
   "ما اتضافش: مفيش منتج عليه الباركود ده.": "wasn’t added: no product has this barcode.",
   "ما اتضافش، لأننا ما عرفناش ندوّر عليه: {why}": "wasn’t added, because it couldn’t be looked up: {why}",
   "شيل {code} من هنا": "Dismiss {code}",
-  "المبلغ ده مش مفهوم. اكتبه بالأرقام، وبقرشين بالأكتر، زي 33.50.": "This amount can’t be read. Type it in digits, with two decimals at most, like 33.50.",
   "في مبلغ مش مفهوم": "An amount can’t be read",
   "سعر {name}": "Price of {name}",
   "المبلغ": "Amount",
@@ -78,6 +77,14 @@ addErpStrings({
   "لم يقبلها الخادم": "The server refused it",
   "تنتظر وردية مفتوحة: افتح وردية لتُرسل فيها": "Waiting for an open shift: open one and it is sent into it",
   "محفوظة على الجهاز، وتُرسل عند عودة الاتصال": "Saved on this device, sent when the connection is back",
+  "محفوظة على الجهاز، ولم تُرسل بعد": "Saved on this device, not sent yet",
+  "لا توجد له وردية مفتوحة تُسجَّل فيها": "They have no open shift for it to go into",
+  "فواتير موظف موقوف تنتظر أن ترسلها: {n}": "A stopped colleague’s, for you to send: {n}",
+  "دخول {name} متوقف. أرسل فواتيره أنت، وتُسجَّل باسمه.": "{name}’s access is stopped. Send their invoices yourself; they are recorded under their name.",
+  "إرسال فواتير {name} ({n})": "Send {name}’s invoices ({n})",
+  "ورديته أُغلقت قبل هذه الفواتير، فتُفتح باسمه وردية جديدة تُسجَّل فيها. بعد الإرسال عُدّ نقديتها وأغلقها من الورديات.":
+    "Their shift was closed before these invoices, so a new shift is opened under their name to record them. After sending, count its cash and close it from Shifts.",
+  "فتح وردية له وإرسال فواتيره ({n})": "Open a shift and send them ({n})",
   "السبب: {why}": "Reason: {why}",
   "إعادة الإرسال": "Send again",
   "حذفها من الجهاز": "Delete from this device",
@@ -160,8 +167,10 @@ addErpStrings({
   "«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)": "“{name}” is sold in whole numbers (its unit is “{unit}”)",
   "اكتب كمية أكبر من صفر، بثلاث خانات عشرية على الأكثر": "Type a quantity above zero, with up to three decimals",
   // Closing a shift with sales still on the device
-  "على هذا الجهاز فواتير لم تُرسل بعد ({n}). أرسلها أولًا، وإلا ظهرت نقديتها زيادة في الدرج.":
-    "Invoices on this device aren’t sent yet ({n}). Send them first, or their cash shows as a surplus in the drawer.",
+  "على هذا الجهاز فواتير لم تُرسل بعد ({n})، نقديتها {cash}. أرسلها أولًا، وإلا ظهرت زيادة في الدرج.":
+    "Invoices on this device aren’t sent yet ({n}), {cash} in cash. Send them first, or it shows as a surplus in the drawer.",
+  "على هذا الجهاز فواتير لم تُرسل بعد ({n})، ونقديتها {cash} غير محسوبة في المتوقع.":
+    "Invoices on this device aren’t sent yet ({n}), and their cash, {cash}, isn’t in the expected amount.",
   "على هذا الجهاز فواتير لم يقبلها الخادم ({n})، ونقديتها {cash} غير محسوبة في المتوقع. راجعها من نقطة البيع قبل الإغلاق.":
     "Invoices on this device were refused ({n}), and their cash, {cash}, isn’t in the expected amount. Look at them in the point of sale before closing.",
 });

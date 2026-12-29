@@ -31,6 +31,7 @@ ARRIVALS = APP + "platform/site/arrivals.py"
 WRITERS = {
     APP + "activities/general/modules/accounting/services/nightly.py": 1,   # the books and balances differ
     APP + "activities/general/modules/inventory/services/stock.py": 1,      # low stock after a sale
+    APP + "activities/general/modules/inventory/stocktake/late.py": 1,      # counts came after the approval
     APP + "activities/general/modules/inventory/transfers/messages.py": 2,  # goods on their way, a difference to decide
     APP + "activities/general/modules/operations/messages.py": 1,           # a request for goods, and its answer
     APP + "activities/general/modules/pos/recount.py": 1,                   # a closed shift's difference changed

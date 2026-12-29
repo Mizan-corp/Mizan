@@ -9,6 +9,8 @@ import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/kit/button";
 import { Input } from "@/components/kit/input";
 import { Badge } from "@/components/kit/badge";
+import { AmountInput } from "@app/components/AmountInput";
+import { amountProblem } from "@app/lib/amount";
 import { ListState } from "@/components/app/shared";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
@@ -65,6 +67,7 @@ export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
   }
   if (!view || !pickup) return <section aria-label={t("التوصيل")}><p role="status" className="text-sm text-muted-foreground">{t("بنحمّل التوصيل…")}</p></section>;
   const problem = editing ? zoneProblem(editing.draft) : null;
+  const saidByItsBox = !!editing && !!(amountProblem(editing.draft.fee) || amountProblem(editing.draft.free_above, { positive: true }));
   const move = (i: number, by: -1 | 1) => {
     const ids = view.zones.map((z) => z.id); const j = i + by;
     if (j < 0 || j >= ids.length) return;
@@ -139,9 +142,9 @@ export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
           <label className="flex flex-col gap-1 text-sm">{t("الاسم بالإنجليزي (اختياري)")}
             <Input dir="ltr" value={editing.draft.name_en} maxLength={128} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, name_en: e.target.value } })} /></label>
           <label className="flex flex-col gap-1 text-sm">{t("مصاريف التوصيل (ج.م)")}
-            <Input dir="ltr" inputMode="decimal" value={editing.draft.fee} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, fee: e.target.value } })} /></label>
+            <AmountInput dir="ltr" value={editing.draft.fee} onChange={(fee) => setEditing({ ...editing, draft: { ...editing.draft, fee } })} /></label>
           <label className="flex flex-col gap-1 text-sm">{t("مجاني من (اختياري)")}
-            <Input dir="ltr" inputMode="decimal" value={editing.draft.free_above} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, free_above: e.target.value } })} /></label>
+            <AmountInput dir="ltr" positive value={editing.draft.free_above} onChange={(free_above) => setEditing({ ...editing, draft: { ...editing.draft, free_above } })} /></label>
           <label className="flex flex-col gap-1 text-sm">{t("بيوصل في (أقل عدد أيام، اختياري)")}
             <Input dir="ltr" inputMode="numeric" value={editing.draft.days_min ?? ""} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, days_min: e.target.value } })} /></label>
           <label className="flex flex-col gap-1 text-sm">{t("لحد (أكتر عدد أيام، اختياري)")}
@@ -153,7 +156,7 @@ export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
             <Button type="submit" disabled={busy || !!problem}>{t("حفظ المنطقة")}</Button>
             <Button type="button" variant="ghost" onClick={() => setEditing(null)}>{t("إلغاء")}</Button>
           </div>
-          {problem && editing.draft.name && <p role="alert" className="m-0 text-sm text-destructive sm:col-span-2">{problem}</p>}
+          {problem && !saidByItsBox && <p role={editing.draft.name ? "alert" : undefined} className={`m-0 text-sm sm:col-span-2 ${editing.draft.name ? "text-destructive" : "text-muted-foreground"}`}>{problem}</p>}
         </form>
       )}
       <fieldset className="flex flex-col gap-2 rounded-lg border border-border p-3">

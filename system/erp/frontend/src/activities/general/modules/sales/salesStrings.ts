@@ -25,6 +25,8 @@ addErpStrings({
   "ملغاة": "Cancelled",
   "عرض سعر": "Quotation",
   "مسودة": "Draft",
+  "البائع {seller}. أُرسلت من جهازه بحساب {sender} بعد إيقاف دخوله.":
+    "Sold by {seller}. Sent from their device by {sender} after their access was stopped.",
   "حُذف المستند {number}": "{number} deleted",
   "حُذف عرض السعر {number}": "{number} deleted",
   "تم تسجيل المرتجع {number}": "Return {number} recorded",
@@ -156,5 +158,6 @@ addErpStrings({
   "كمية «{name}» غير صحيحة": "The quantity of “{name}” is not right",
   "سعر «{name}» غير صحيح": "The price of “{name}” is not right",
   "خصم «{name}» غير صحيح": "The discount on “{name}” is not right",
+  "خصم الفاتورة غير صحيح": "The invoice's discount can't be read",
   "خصم «{name}» أكبر من قيمة البند": "The discount on “{name}” is more than the line",
 });

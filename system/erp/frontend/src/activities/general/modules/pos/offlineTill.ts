@@ -4,9 +4,10 @@ import Decimal from "decimal.js";
 import { D } from "@/lib/format";
 import { api, ApiError } from "@/lib/api";
 import { useI18nStore } from "@/i18n";
+import { useAuth } from "@/stores/auth";
 import { erpFormat } from "@app/lib/erpStrings";
 import { deviceKey, noteConnection } from "@app/lib/connection";
-import { kvGet, kvSet } from "@app/lib/deviceStore";
+import { kvGet, kvSet, SYNCED_KEY } from "@app/lib/deviceStore";
 import type { QueuedSale, SalePayload } from "@app/lib/offline";
 import type { TaxCode } from "@app/lib/vat";
 
@@ -27,6 +28,7 @@ export interface Catalogue {
 
 const PAGE = 40;
 const key = (warehouseId: string) => deviceKey(`till:${warehouseId}`);
+const syncedKey = (warehouseId: string, userId: string) => `${SYNCED_KEY}${userId}|${warehouseId}`;
 let loaded: { key: string; catalogue: Catalogue } | null = null;
 
 export async function syncCatalogue(warehouseId: string): Promise<Catalogue> {
@@ -36,8 +38,14 @@ export async function syncCatalogue(warehouseId: string): Promise<Catalogue> {
   noteConnection(true);
   loaded = { key: key(warehouseId), catalogue };
   await kvSet(loaded.key, catalogue);
+  const seller = useAuth.getState().user?.id;
+  if (seller) await kvSet(syncedKey(warehouseId, seller), catalogue.at);
   return catalogue;
 }
+
+/** When this device last synced as that cashier's till: what the server keeps as `till_seen_at` of their shift. */
+export const syncedHere = (warehouseId: string, cashierId: string) =>
+  kvGet<string>(syncedKey(warehouseId, cashierId)).then((at) => at ?? null, () => null);
 
 export async function keptCatalogue(warehouseId: string): Promise<Catalogue | null> {
   if (loaded?.key === key(warehouseId)) return loaded.catalogue;
