@@ -35,7 +35,7 @@ import {
 import { Skeleton } from "@/components/kit/skeleton";
 import { api, ApiError, apiUrl, isUnreachable } from "@/lib/api";
 import { printDocument, printReceipt, receiptParams, receiptPath } from "@app/lib/documents";
-import { D, formatTime, money, qty as fq, writeWhen } from "@/lib/format";
+import { D, formatTime, money, moneyEGP, qty as fq, writeWhen } from "@/lib/format";
 import { Button, ConfirmDialog, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { Stagger, StaggerItem } from "@/components/motion";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/kit/input-group";
@@ -43,6 +43,7 @@ import { Kbd } from "@/components/kit/kbd";
 import { ACCESS_KEY, useAccess } from "@app/lib/access";
 import { useBarcodeReader } from "@app/lib/barcodeReader";
 import { checkConnection, isReachable, noteConnection, REMEMBERED, remembered, useConnection } from "@app/lib/connection";
+import { inCredit } from "@app/lib/customerBalance";
 import { useErpText } from "@app/lib/erpStrings";
 import { stockWords } from "@app/lib/unitWords";
 import { type NewSale, newLocalId, NotKept } from "@app/lib/offline";
@@ -60,6 +61,7 @@ import { DiscountControl, discountControlId, WHOLE_SALE } from "./components/Dis
 import { MissedCodes, type MissedCode } from "./components/MissedCodes";
 import { NoBranch } from "./components/NoBranch";
 import { SellingEnded } from "./components/SellingEnded";
+import { AccountBalance } from "./components/AccountBalance";
 import { NoProducts } from "./components/NoProducts";
 import { PriceField } from "./components/PriceField";
 import { PriceNow } from "./components/PriceNow";
@@ -1432,9 +1434,9 @@ export default function PosPage() {
 
       {/* ── High-Velocity Payment Modal with Cash Tender Numpad ── */}
       <Modal open={payOpen} onClose={() => { if (!checkout.isPending) setPayOpen(false); }} title="إتمام الدفع والمحاسبة">
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4 pointer-coarse:gap-2.5">
           {/* Due hero banner */}
-          <div className="precision-surface flex items-center justify-between rounded-xl p-4 bg-secondary/30">
+          <div className="precision-surface flex items-center justify-between rounded-xl p-4 pointer-coarse:py-2 bg-secondary/30">
             <div>
               <p className="text-xs text-muted-foreground font-medium">المطلوب سداده</p>
               <p className="num font-mono text-3xl font-black text-foreground mt-0.5">
@@ -1483,7 +1485,7 @@ export default function PosPage() {
                 <Select id="pos-credit-customer" value={customerId} onChange={(e) => { sound.click(); setCustomerId(e.target.value); }}>
                   <option value="">— اختر العميل —</option>
                   {customers.data?.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name} (المديونية: {money(c.balance)} ج.م)</option>
+                    <option key={c.id} value={c.id}>{c.name} ({inCredit(c.balance, tf) ?? tf("المديونية: {amount}", { amount: moneyEGP(c.balance) })})</option>
                   ))}
                 </Select>
               </div>
@@ -1492,7 +1494,7 @@ export default function PosPage() {
                 <div className="rounded-lg bg-secondary/50 p-2.5 text-xs space-y-1">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">الرصيد السابق:</span>
-                    <span className="num font-mono font-bold">{money(customer.balance)} ج.م</span>
+                    <AccountBalance value={customer.balance} />
                   </div>
                   {customer.credit_limit && (
                     <div className="flex justify-between">
@@ -1502,7 +1504,7 @@ export default function PosPage() {
                   )}
                   <div className="flex justify-between border-t border-border/40 pt-1 font-bold">
                     <span>الرصيد الجديد المتوقع:</span>
-                    <span className="num font-mono text-primary">{money(D(customer.balance).plus(onCredit.owed))} ج.م</span>
+                    <AccountBalance value={D(customer.balance).plus(onCredit.owed)} className="text-primary" />
                   </div>
                 </div>
               )}
@@ -1545,7 +1547,7 @@ export default function PosPage() {
               {/* Tender input + Quick denomination chips */}
               {gate.cashAllowed && (
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex items-center justify-between pointer-coarse:-mt-2 text-xs">
                   <label className="font-bold">المبلغ المستلم نقداً</label>
                   <div className="flex items-center gap-2.5">
                     {cashInput && (
@@ -1555,7 +1557,7 @@ export default function PosPage() {
                           sound.click();
                           setCashInput("");
                         }}
-                        className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+                        className="pointer-coarse:min-h-11 pointer-coarse:min-w-11 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
                       >
                         مسح
                       </button>
@@ -1563,7 +1565,7 @@ export default function PosPage() {
                     <button
                       type="button"
                       onClick={() => handleQuickTender(total.toNumber())}
-                      className="text-xs font-bold text-primary hover:underline"
+                      className="pointer-coarse:min-h-11 text-xs font-bold text-primary hover:underline"
                     >
                       استلام المبلغ بالكامل
                     </button>
@@ -1592,7 +1594,7 @@ export default function PosPage() {
                       key={amt}
                       type="button"
                       onClick={() => handleQuickTender(amt)}
-                      className="tactile-btn num rounded-md border border-line bg-secondary/50 px-2.5 py-1 text-xs font-mono font-bold hover:border-primary/50 hover:bg-primary/10 transition"
+                      className="tactile-btn num rounded-md border border-line bg-secondary/50 px-2.5 py-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:flex-1 text-xs font-mono font-bold hover:border-primary/50 hover:bg-primary/10 transition"
                     >
                       {amt}
                     </button>
@@ -1604,7 +1606,7 @@ export default function PosPage() {
                       const nextRound = Math.ceil(cur.toNumber() / 50) * 50 || 50;
                       handleQuickTender(nextRound);
                     }}
-                    className="tactile-btn rounded-md border border-line bg-secondary/50 px-2 py-1 text-xs font-bold text-muted-foreground hover:text-foreground transition"
+                    className="tactile-btn rounded-md border border-line bg-secondary/50 px-2 py-1 pointer-coarse:min-h-11 pointer-coarse:flex-1 whitespace-nowrap text-xs font-bold text-muted-foreground hover:text-foreground transition"
                   >
                     لأقرب 50
                   </button>
@@ -1667,7 +1669,7 @@ export default function PosPage() {
           )}
 
           {/* Action triggers - Sticky pinned at bottom */}
-          <div className="sticky bottom-0 -mx-5 -mb-4 mt-2 flex flex-wrap gap-2 border-t border-border/80 bg-card/95 px-5 py-3.5 backdrop-blur shadow-lg">
+          <div className="sticky -bottom-4 -mx-5 -mb-4 mt-2 flex flex-wrap gap-2 border-t border-border/80 bg-card/95 px-5 py-3.5 backdrop-blur shadow-lg">
             {checkout.isError && <div className="w-full"><ErrorBox message={(checkout.error as Error).message} /></div>}
             {!isCredit && !payment.unread && settled.short.gt(0) && (
               <div className="w-full space-y-2">

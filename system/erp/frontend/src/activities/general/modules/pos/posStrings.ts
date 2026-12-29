@@ -19,6 +19,7 @@ addErpStrings({
   "في مبلغ مش مفهوم": "An amount can’t be read",
   "سعر {name}": "Price of {name}",
   "المبلغ": "Amount",
+  "المديونية: {amount}": "Owes {amount}",
   "«{name}» غير متوفر في مخزون هذا الفرع": "“{name}” is out of stock in this branch",
   "صنف واحد": "1 product",
   "صنفين": "2 products",
