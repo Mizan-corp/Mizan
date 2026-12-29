@@ -1,9 +1,11 @@
 """Each page's Excel download holds the rows the page lists with the same search and filters, follows the
 user's permissions and branches, and never turns text into a formula."""
 import io
+import threading
 import uuid
 
 import openpyxl
+from app.framework import sheets
 from tests.test_b_platform import _user
 from tests.test_reporting import _auth, _client, _scenario, _sql, cleanup_db_connections, pytestmark  # noqa: F401
 
@@ -151,3 +153,12 @@ async def test_downloads_follow_the_users_branches_and_hide_costs():
             assert "سعر التكلفة" in _sheet(await c.get(path, params=params, headers=manager))[0], path
         for path in ("/contacts/customers/export", "/finance/expenses/export", "/sales/export"):
             assert (await c.get(path, headers=store)).status_code == 403, path
+
+
+async def test_a_file_is_written_beside_the_other_requests(monkeypatch):
+    """A big one takes seconds, and the server's other users don't wait for them."""
+    write, threads = sheets._written, []
+    monkeypatch.setattr(sheets, "_written", lambda *a: (threads.append(threading.current_thread()), write(*a))[1])
+    book = await sheets.to_excel([{"name": "كراسة"}])
+    assert len(threads) == 1 and threads[0] is not threading.main_thread()
+    assert openpyxl.load_workbook(io.BytesIO(book)).active["A2"].value == "كراسة"
