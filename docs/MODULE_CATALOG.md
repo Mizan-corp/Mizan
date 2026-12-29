@@ -21,6 +21,7 @@ Turns on: `core`, `contacts`, `inventory`, `operations`, `sales`, `purchases`, `
 | `customer_portal` | Customer portal | *planned* |  |
 | `documents` | Document management | *planned* |  |
 | `finance` | Finance & Treasury | **active** | الخزن والحسابات البنكية والمحافظ، والمصروفات واعتمادها، وحركة الفلوس كل يوم، وإقفال الشهر. |
+| `guides` | Guides | **active** | مقالات قصيرة يكتبها المحل على موقعه، تجاوب على سؤال الزبون وتوصّله لخدمة أو منتج. |
 | `helpdesk` | Help Desk | **active** | قايمة الخدمات اللي بتقدّمها، وطلبات الخدمة اللي بتيجي من عملائك. |
 | `hr` | Human Resources & Payroll | **active** | بيانات الموظفين والحضور والانصراف، ومرتبات كل شهر، والسلف والخصومات. |
 | `inventory` | Inventory & Supply | **active** | منتجاتك وكمياتها في كل فرع ومخزن، والجرد والتسويات. |
