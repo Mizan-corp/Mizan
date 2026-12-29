@@ -60,16 +60,17 @@
 [dir=rtl] .mz-path-photo::after{background:linear-gradient(to right,transparent 62%,color-mix(in srgb,var(--mz-path-bg,var(--mz-surface-2)) 42%,transparent))}
 .mz-path:is(.mz-surface-ink,.mz-surface-paper){--mz-path-bg:var(--mz-bg)}
 .mz-hero-cards:not(.mz-hero-cards--3) .mz-path--photo .mz-path-body{max-inline-size:62%}
+/* two cards beside each other: the products grow to the taller one's height */
+.mz-hero-cards--2 .mz-path-products{flex:1}
+.mz-hero-cards--2 .mz-path-products .mz-plate{position:relative;inline-size:100%;min-block-size:100%}
+.mz-hero-cards--2 .mz-path-products img{position:absolute;inset:0}
 }
-/* a computer's cards stand side by side: the services fill the place of a photo, and the products grow to the card's height */
+/* the services fill the place of a photo */
 @media (min-width:1024px){
 .mz-path-services{--mz-path-line:1px solid color-mix(in srgb,var(--mz-heading) 14%,transparent);display:block;margin-block-start:1rem!important;border-block:var(--mz-path-line)}
 .mz-path-services li{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;padding-block:.5rem;color:var(--mz-heading);font-size:.9375rem;font-weight:600;line-height:1.5}
 .mz-path-services li+li{border-block-start:var(--mz-path-line)}
 .mz-path-services .mz-sv-price:not(.mz-sv-price--quote){color:var(--mz-accent)}
-.mz-hero-cards--2 .mz-path-products{flex:1}
-.mz-hero-cards--2 .mz-path-products .mz-plate{position:relative;inline-size:100%;min-block-size:100%}
-.mz-hero-cards--2 .mz-path-products img{position:absolute;inset:0}
 }
 /* the photo across the page */
 .mz-hero-stage{--mz-hero-pad:clamp(2rem,1.2rem + 4vw,4rem);display:flex;align-items:flex-end;min-block-size:min(34rem,72svh)}
