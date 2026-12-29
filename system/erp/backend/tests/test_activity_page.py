@@ -107,6 +107,31 @@ async def test_a_row_says_who_what_and_what_it_was(shop):  # noqa: F811
     assert (row["who"], row["role"], _plain(row), row["change"]["now"]["text"]) == (None, None, "كلمة السر غلط على حساب سيد", "3 مرات")
 
 
+async def test_what_someone_does_changed_on_their_page(shop):  # noqa: F811
+    user, _, _ = await _user(shop)
+    work = (await shop.do("GET", f"/users/{user['id']}/work"))[0]
+    roles = {r["code"]: r for r in (await shop.do("GET", "/authz/access/roles"))[0]}
+    wanted = {k: v for k, v in work.items() if k not in ("locked", "role_code")}
+    await shop.do("PUT", f"/users/{user['id']}/work", {**wanted, "role_id": roles["storekeeper"]["id"], "permissions": roles["storekeeper"]["grants"]})
+    row = (await _page(shop, kind="main"))["items"][0]
+    assert _plain(row) == "تغيير شغل وصلاحيات سيد" and row["open"] == {"to": f"/settings/staff/{user['id']}", "name": "افتح صفحته"}
+    assert (row["change"]["was"]["text"], row["change"]["now"]["text"]) == ("كاشير", "أمين مخازن") and not row["old"]
+    assert {"الدور", "اتضاف", "اتشال"} <= {d["name"] for d in row["details"]}
+    english = (await _page(shop, kind="main", lang="en"))["items"][0]
+    assert _plain(english) == "Changed what سيد does" and english["change"]["was"]["text"] == "Cashier"
+
+
+async def test_a_role_s_highest_discount_says_whose_and_what_it_was(shop):  # noqa: F811
+    mine = (await shop.do("POST", "/authz/access/roles", {"name": "بياع الجملة", "grants": ["pos", "sales:discount"]}))[0]
+    for code, name in (("cashier", "كاشير"), (mine["code"], "بياع الجملة")):
+        await shop.do("PUT", "/settings/values", {"values": {f"sales.discount_limits@{code}": 5}})
+        row = (await _page(shop, kind="main"))["items"][0]
+        assert (_plain(row), row["change"]["name"]) == ("تغيير في الإعدادات", f"أقصى خصم % ({name})")
+        assert (row["change"]["was"]["text"], row["change"]["now"]["text"]) == ("0", "5")
+    names = [r["change"]["name"] for r in (await _page(shop, kind="main", lang="en"))["items"][:2]]
+    assert names == ["Highest discount % (بياع الجملة)", "Highest discount % (Cashier)"]
+
+
 async def test_worth_a_look(shop):  # noqa: F811
     product, shift, sales = await _sales(shop)
     counts = {"warehouse_id": shop.wh, "items": [{"product_id": product["id"], "qty": "44"}]}  # 46 are recorded

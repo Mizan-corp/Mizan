@@ -95,7 +95,8 @@ Older modules keep some screens at the module root (`PosPage.tsx`) until they ar
 | `version` | yes | Semantic version. |
 | `icon`, `description`, `description_en` | | Shown on the modules page, except for `platform` modules, which it never lists. Say what a shop does with the module, in its own words; every finished module has both languages. |
 | `dependencies` | | Module ids that must be on too (checked at startup). |
-| `permissions` | | What the module's routes check: `[{"id": "pharmacy.dispense", "name": "…", "name_en": "…"}]`. Roles grant these ids; `require_perm("<id>")` checks them. `"roles": ["manager", "cashier"]` (optional) names the standard roles that hold it from the start (`platform/permissions/roles.py`); admin holds every one. An id is declared by one module only. Every route of a new module checks one from day one: the route sweep fails otherwise (`SECURITY_STANDARDS.md` §7; only today's activity prototypes are excused, and that list only shrinks). |
+| `permissions` | | What the module's routes check: `[{"id": "pharmacy.dispense", "name": "…", "name_en": "…"}]`. Roles grant these ids; `require_perm("<id>")` checks them. The names say what the person does ("Cancels an invoice"), as someone's page shows them; `"area"` is where it stands there: `selling`, `stock`, `customers`, `website`, `money` or `management` (`platform/permissions/access.py`), or under the module's own name without one. `"roles": ["manager", "cashier"]` (optional) names the standard roles that hold it from the start (`platform/permissions/roles.py`); admin holds every one. An id is declared by one module only. Every route of a new module checks one from day one: the route sweep fails otherwise (`SECURITY_STANDARDS.md` §7; only today's activity prototypes are excused, and that list only shrinks). |
+| `brings_roles` | | The standard roles that mean nothing without this module: `["doctor", "nurse"]`. A shop is offered them while one that brings them is on; a role no module brings is offered everywhere. |
 | `screens` | | Pages the module offers: `[{"id": "<module>.<name>", "path": "/products", "label", "icon": "<lucide name>", "permission": "inventory\|purchases", "group": {"id": "stock", "label": "المخزون والتوريد"}}]`. Activities arrange them into menus (`activity.json` "menu"); a role only sees those its permissions allow (ADR-006 phase 5). `group` is optional and says where the screen belongs when no menu places it: `/settings/screens` appends a screen of an installed module that the resolved menu (the workspace's saved role layout, the activity's, or general's) does not place, into that group, or into one shared `extra` group when the screen declares none. So a menu arranges and renames screens; it never hides an installed module. `"offer": true` keeps the screen in the menu while its module is off, for whoever may switch it on (`settings`), where the activity can have the module; its route then gives an `off` page with the switch (`ModuleRoute.off`; Website uses it). |
 | `widgets` | | Dashboard widgets: `[{"id": "<module>.<name>", "label", "permission", "size": "s\|m\|l"}]`; each id is registered to a component in the module's `index.ts`. |
 | `forms` | | A record's form and its built-in fields, which the screen builder arranges with the workspace's custom fields: `{"product": {"label", "fields": [{"key", "label", "locked"?, "hidden"?}]}}` (`locked`: can't be hidden; `hidden`: off until the builder shows it). |
@@ -128,8 +129,8 @@ link (`also_on`), never as a second control.
 
 | Where | Keys |
 |---|---|
-| page | `id`, `group`, `order`, `icon` (a name in `lib/nav.ts`), `title`, `intro`; for a page its owner draws whole: `view`, `permission`, `words`; for one that is a screen elsewhere for now: `to` (its address) in place of `view` |
-| section | `page`, `id`, `order`, `permission` (`a\|b` for either; null for anyone signed in), `title` (a panel that is clear without one has none), `note` (a line of text; what follows a line break is drawn smaller), `settings`, `view` (drawn by the owner, below the settings), `words` when it has a view or a note, `advanced` (folded), `optional`, `beside` (below) |
+| page | `id`, `group`, `order`, `icon` (a name in `lib/nav.ts`), `title`, `intro`; for a page its owner draws whole: `view`, `permission`, `words`; for one that is a screen elsewhere for now: `to` (its address) in place of `view`; `each` (below) |
+| section | `page`, `id`, `order`, `permission` (`a\|b` for either; null for anyone signed in), `title` (a panel that is clear without one has none), `note` (a line of text; what follows a line break is drawn smaller), `settings`, `view` (drawn by the owner, below the settings), `words` when it has a view or a note, `advanced` (folded), `optional`, `beside`, `each` (below) |
 | setting | `key`, `type`, `default`, `order`, `label`, `help`, `words`, `read_by`; `permission` when it needs one more than its section's; `options` (`value`, `label`, `help`), `min`, `max`, `unit`, `placeholder`, `suggest`, `ltr`, `also_on` (`["till/rules"]`), `to`, `now`, `beside`, `needs`, `missing` |
 | types | `boolean`, `choice`, `text`, `long_text`, `number`, `image` (PNG, JPG or WebP up to 5 MB, below), `fact` (shown, not changed; its value may be `{"ar", "en"}`; one that never changes is its `default`), `link` (opens the screen at `to`; the owner's `values()` may say what is there now) |
 | group | `id`, `order`, `title`, `folded`: declared by `platform/settings` only |
@@ -154,6 +155,11 @@ link (`also_on`), never as a second control.
 - **A switch about a field** (`"beside": "settings.phone"`, any owner's field in the same section) stands in a column next to it, and is off
   while the field is empty. The section's `beside` names the column (`title`), the switch on a phone (`label`) and its states (`on`, `off`).
 - **A switch that means nothing without another** on its page says so: `"needs": "settings.vat_registered"`. It rests while that one is off.
+- **A setting asked about each of several things** another page lists (a limit for each role): that page names what it lists and where,
+  `"each": {"role": "roles"}` (`/settings/staff/roles`), and the asking section says `"each": "role"`. Its settings (numbers, for now) have a
+  value for each, named `<owner>.<key>@<which>`: the owner's `values()` gives one for each thing it is asked about, and `save()` gets the
+  changed ones by the same names. The page's view puts them where they belong with `about("role", code, name)`, and neither owner knows
+  the other. One about a permission names it, `"grant": "sales:discount"`, and says in `not_granted` why it rests where that isn't given.
 - **A picture** (`image`) comes to the owner's `save()` as a `data:` URL with the rest of the page: `framework.settings.picture(value)` gives its
   bytes and type, and the owner keeps it and answers with its address. `""` takes it away.
 - **A preview** beside a page: the page says so in `preview` (`title`, `open`: the button on a phone, `note` and `source`: the page the rest
@@ -165,8 +171,10 @@ link (`also_on`), never as a second control.
   the same things.
 - **A component of its own** (`view`): a name `"<owner>.<what>"` in the `index.ts` of the same owner,
   `settings: { "printing.roll": lazy(() => import("./settings/Roll")) }`. One that opens a single thing of a list to change it does so in
-  `Editor` (`src/framework/settings/Editor.tsx`). It is given `{ values, set, problems, path, onDirty }`
-  (`src/framework/settings/types.ts`): the page's unsaved values, and its one save bar.
+  `Editor` (`src/framework/settings/Editor.tsx`). It is given `{ values, set, problems, path, onDirty,
+  onWork, about, aboutHelp }` (`src/framework/settings/types.ts`): the page's unsaved values, and its one save bar. A view that changes
+  something that isn't a setting hands it to that bar with `onWork({ count, says, save, discard })`; `says` is shown above "Save".
+  A view with a page for each thing it lists calls `useWithin(title, "/settings/staff")`, so a phone's top bar says whose it is.
 - **A module that is off leaves nothing:** no page, search result or address.
 - **No pointless repeats:** a panel with one setting shows no heading (the frame leaves it out), and a `view` doesn't open with
   the page's title or intro again.

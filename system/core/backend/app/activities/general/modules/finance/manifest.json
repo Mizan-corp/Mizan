@@ -15,8 +15,9 @@
   "permissions": [
     {
       "id": "finance",
-      "name": "المالية والخزائن",
-      "name_en": "Finance and safes"
+      "name": "الخزن والمصروفات",
+      "name_en": "Safes and expenses",
+      "area": "money"
     }
   ],
   "screens": [
