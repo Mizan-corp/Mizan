@@ -9,6 +9,8 @@ const state = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), api: { get: state.get, post: state.post } }));
 vi.mock("@/stores/auth", () => ({ useAuth: (pick: (s: unknown) => unknown) => pick({ can: () => true, user: null }) }));
 
+import { useI18nStore } from "@/i18n";
+import { arabicShown } from "@app/testing/arabicShown";
 import type { PurchaseDetail } from "../api";
 import { ReceiveModal } from "../components/ReceiveModal";
 
@@ -25,7 +27,7 @@ const confirm = () => screen.getByRole("button", { name: "تأكيد الاست�
 
 describe("receiving goods on a phone", () => {
   beforeEach(() => { vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(342); });
-  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); useI18nStore.getState().setLocale("ar"); });
 
   it("has the quantity and the cost of each product without a table", async () => {
     show([SAFE]);
@@ -50,5 +52,15 @@ describe("receiving goods on a phone", () => {
     await screen.findByRole("option", { name: "خزنة الفرع" });
     fireEvent.change(screen.getByLabelText("دُفع من *"), { target: { value: "safe:s2" } });
     expect(confirm().disabled).toBe(false);
+  });
+  it.each([342, 900])("is all in English on an English screen, %i px wide", async (width) => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+    useI18nStore.getState().setLocale("en");
+    show([{ ...SAFE, name: "Main safe" }, { ...SAFE, id: "s2", name: "Branch safe" }]);
+    fireEvent.change(await screen.findByLabelText("Paid now (EGP)"), { target: { value: "500" } });
+    fireEvent.change(screen.getByLabelText("Quantity received of كابل نحاس"), { target: { value: "11" } });
+    expect(screen.getByRole("dialog", { name: "Receive goods — PO-000001" })).toBeTruthy();
+    expect(screen.getByText(/more than what is left \(10\), Choose the safe or wallet/)).toBeTruthy();
+    expect(arabicShown(document.body, ["كابل نحاس"]).filter((x) => !x.startsWith("The quantity of “كابل نحاس”"))).toEqual([]);
   });
 });
