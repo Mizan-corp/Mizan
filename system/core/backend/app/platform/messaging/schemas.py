@@ -20,9 +20,10 @@ class MessageText(BaseModel):
 
 class ReadyMessages(BaseModel):
     """The messages ready to send about a record. `whatsapp`: the digits of the customer's number for
-    wa.me, or null when it can't be one; `lang`: the language they wrote in, null when they wrote no
+    wa.me, or null when it can't be one, or the record is a sample (`sample`); `lang`: the language they wrote in, null when they wrote no
     letters; `consent`: what they answered to being messaged, null when nobody asked."""
     whatsapp: str | None
+    sample: bool = False
     lang: Literal["ar", "en"] | None
     suggested: str | None
     items: list[MessageText]

@@ -401,7 +401,7 @@ function AppTopNav() {
 
 function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpenSearch?: () => void }) {
   const navigate = useNavigate();
-  const { user, tenant, setUser } = useAuth();
+  const { user, tenant, setUser, can } = useAuth();
   const queryClient = useQueryClient();
   // Act as another assigned role: its permissions replace the current ones (#94).
   const switchRole = useMutation({
@@ -425,7 +425,7 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
   const shift = useQuery({
     queryKey: ["shift", "topbar", branchId],
     queryFn: () => shiftHere(branchId!),
-    enabled: !!branchId,
+    enabled: !!branchId && can("shifts"),
     retry: false,
     refetchInterval: 60_000,
     ...REMEMBERED,
@@ -481,8 +481,8 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
           </DropdownMenuContent>
         </DropdownMenu>
 
-        {/* Active Shift Indicator */}
-        <Link to={tenantTo("/shifts")} className="hidden sm:block">
+        {/* Active Shift Indicator: for whoever opens one */}
+        {can("shifts") && <Link to={tenantTo("/shifts")} className="hidden sm:block">
           {shift.data ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-chip px-2 py-0.5 text-[12px] font-bold text-chip-foreground">
               <span className="size-1.5 animate-pulse rounded-full bg-chip-foreground/70" aria-hidden />
@@ -494,7 +494,7 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
               {t("بدون وردية")}
             </Badge>
           )}
-        </Link>
+        </Link>}
       </div>
 
       {/* Zone 2: Centered Global Command Search, except where the screen has its own */}

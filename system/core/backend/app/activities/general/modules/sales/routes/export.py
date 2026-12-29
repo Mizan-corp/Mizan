@@ -41,7 +41,7 @@ async def export_sales_page(from_date: date | None = None, to_date: date | None 
     ids = (await db.execute(select(Sale.id).outerjoin(Customer, Sale.customer_id == Customer.id).where(*listed))).scalars().all()
     params = {"tid": bound_tenant_id(), "ids": ids, "lim": EXPORT_LIMIT}
     data = await sheet(db, f"""
-        SELECT s.invoice_number, (s.created_at AT TIME ZONE '{TZ_NAME}')::date AS date, COALESCE(c.name, o.customer_name) as customer,
+        SELECT s.invoice_number, (s.created_at AT TIME ZONE '{TZ_NAME}')::date AS date, COALESCE(c.name, o.customer_name, s.buyer_name) as customer,
                s.total, s.discount_amount, s.net_total, COALESCE(s.tax_amount, 0) AS tax_amount, s.delivery_fee,
                s.source, o.order_number, s.paid_amount, s.is_credit,
                s.payment_method, u.full_name as cashier, {_STATUS} AS status, w.name as warehouse, s.extra

@@ -23,6 +23,7 @@ describe("saleActions", () => {
   });
 
   it("lets drafts be changed by sales or POS users and quotations by quotation makers", () => {
+    expect(saleActions(doc("confirmed", { is_demo: true }), holder("sales")).message, "nobody is written to from a sample").toBe(false);
     expect(saleActions(doc("draft"), holder("pos"))).toMatchObject({ confirm: true, edit: true, remove: true });
     expect(saleActions(doc("draft"), holder("quotations"))).toMatchObject({ confirm: false, edit: false, remove: false });
     expect(saleActions(doc("quotation"), holder("quotations"))).toMatchObject({ confirm: true, edit: true, remove: true, message: false });
@@ -79,7 +80,7 @@ describe("editing a draft or a quotation", () => {
 describe("returns and paging", () => {
   it("keeps the quantities above zero", () => {
     expect(returnItems({ a: "1", b: "", c: "0", d: "x", e: "2.5", f: "٠٫١٢٥" }))
-      .toEqual([{ product_id: "a", qty: "1" }, { product_id: "e", qty: "2.5" }, { product_id: "f", qty: "0.125" }]);
+      .toEqual([{ line_id: "a", qty: "1" }, { line_id: "e", qty: "2.5" }, { line_id: "f", qty: "0.125" }]);
   });
   it("counts pages from the total", () => {
     expect(pagesOf(0, 25)).toBe(1);

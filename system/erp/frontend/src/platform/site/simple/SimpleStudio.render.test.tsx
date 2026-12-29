@@ -13,6 +13,7 @@ import {createSimpleClient,type BuildBody,type ProductSwitches,type SimpleState}
 // Typed mocks of the ADR-017 D4 contract: the wizard is written against these shapes until the
 // kit and switches endpoints land, and the same shapes are checked against them end to end.
 const wirya:SimpleState={enabled:true,built:false,kit_version:null,answers:null,state_token:'a'.repeat(64),live:false,pages:[],
+ phone_rule:{cc:'20',trunk:'0',length:10,starts:['10','11','12','15'],wrong:{ar:'',en:''}},
  prefill:{name:'وريا',phone:'01067790350',logo:null,activity:'retail',has_inventory:true,has_helpdesk:true,product_count:12,category_count:6,service_count:2}};
 const switches:ProductSwitches={consent_version:'mizan.inventory-website-cards.experimental.v5',wording:'mizan.simple-studio.products.v2',recorded_schema:null,show_prices:false,show_images:false,currency:null,on_site:[],counts:{active:12,on_site:0,no_photo:3},limit:200,needs_align:[],public_ready:false};
 type Call={method:string;path:string;body:unknown};

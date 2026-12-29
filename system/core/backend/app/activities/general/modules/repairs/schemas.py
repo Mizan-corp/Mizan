@@ -130,6 +130,13 @@ class TicketListOut(TicketPageOut):
     items: list[TicketOut]
 
 
+class OpenTicketsOut(BaseModel):
+    """The shop's open tickets, each in one of three: they add up to all of them."""
+    ready: int  # the customer can come for it
+    answer: int  # its price waits for the customer's answer
+    workshop: int  # the others: the shop's own to move
+
+
 class TicketDetailOut(TicketPageOut):
     item: TicketOut
     prices: list[PriceOut]  # every price given, the last first
