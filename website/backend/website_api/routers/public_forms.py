@@ -10,9 +10,11 @@ at the renderer's own limits. A hidden honeypot field ("website") answers bots
 with a fake success and stores nothing.
 
 A form that shows both a phone and an email field takes either one: at least one
-must be given (a phone counts when it holds a digit), and a post that leaves both
-empty goes back to the form with ?form_error=<node> so the visitor reads what to
-fix. A form without a phone field keeps the email required.
+must be given, and a phone that is given must be one the shop can call back
+(countries/phone.py: a landline or a number from abroad will do, "123" won't).
+Otherwise the visitor goes back to the form with ?form_error=<node>, reads what to
+fix at the field, and finds what they wrote still there (checkout_cookie.py). A
+form without a phone field keeps the email required.
 
 A `form` section of a page built from sections (ADR-021, PLAN M1-23c) posts here too, named by its section id:
 its fields, their rules and what is kept are app/platform/site/form_posts.py's. What a visitor has to correct
@@ -36,12 +38,14 @@ from app.core.client_ip import client_ip
 from app.core.ratelimit import BoundedHits
 from app.db.base import get_db
 from app.framework.manifest import PAGE_LANGUAGE, PAGE_NODE_ID
+from app.platform.settings import countries
+from app.platform.settings.countries import phone as country_phone
 from app.platform.site import addresses, arrivals, form_posts
 from app.platform.site.models import SiteFormSubmission
 from app.platform.site.sections.kinds import SECTION_ID
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
-from .. import ratelimit
+from .. import checkout_cookie, ratelimit
 from ..limits import TooMany, until_next
 from .public_pages import (_SECTION_HEADERS, _SLUG_RE, _activation, _not_found, _page_languages, _public_host,
                            _workspace_gate, _workspace_label, section_page, wants_json)
@@ -62,6 +66,8 @@ _SECTION_BODY_BYTES = 65536
 # Server-side caps mirror the rendered maxlengths; email's is the RFC 5321
 # address limit, the rest are the block schema's own content caps.
 _FIELD_CAPS = {"name": 120, "email": 254, "phone": 40, "message": 2000}
+# What a refused form shows again of what the visitor typed; `node` says which form of the page it was.
+TYPED_LIMITS = {"node": 32, **_FIELD_CAPS}
 _EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]+$")
 
 
@@ -198,8 +204,6 @@ async def submit_form(slug: str, page_path: str, node_id: str, request: Request,
         f"/site/{slug}/{page_path}?form_sent={node_id}{lang_suffix}", status_code=303)
     if in_section and wants_json(request):
         sent_redirect = JSONResponse({"sent": True})
-    error_redirect = RedirectResponse(
-        f"/site/{slug}/{page_path}?form_error={node_id}{lang_suffix}", status_code=303)
 
     # The declared Content-Length above is only a fast pre-read rejection; it
     # can be absent (chunked) or understated. The real cap is enforced on the
@@ -226,7 +230,7 @@ async def submit_form(slug: str, page_path: str, node_id: str, request: Request,
         if in_section:
             return await _section_form(db, request, row, posted, slug, page_path, node_id, lang)
         page = (await db.execute(text(
-            "SELECT id, published_tree FROM site_pages"
+            "SELECT id, is_home, published_tree FROM site_pages"
             " WHERE tenant_id = :tid AND slug = :p AND status = 'published' AND published_tree IS NOT NULL"
         ), {"tid": row.tid, "p": page_path})).first()
         if page is None:
@@ -253,13 +257,28 @@ async def submit_form(slug: str, page_path: str, node_id: str, request: Request,
             if key == "email" and (value or not either) and not _EMAIL_RE.fullmatch(value):
                 raise HTTPException(400, "Invalid form submission")
             payload[key] = value
-        if either and not payload["email"] and not any(ch.isdigit() for ch in payload["phone"]):
-            return error_redirect
+
+        clean = _workspace_label(host) is not None
+
+        def back(field: str) -> RedirectResponse:
+            answer = RedirectResponse(
+                f"/site/{slug}/{page_path}?form_error={node_id}{'&form_field=phone' if field == 'phone' else ''}{lang_suffix}"
+                f"#mz-f-{node_id}-{field}", status_code=303)
+            where = checkout_cookie.paths(slug, page_path, clean=clean, lang=lang, home=clean and bool(getattr(page, "is_home", False)))
+            checkout_cookie.keep(answer, request, {"node": node_id, **payload}, where, checkout_cookie.FORM)
+            return answer
+
+        if payload.get("phone"):
+            if country_phone.callable_number(payload["phone"], countries.known(getattr(row, "country", None))) is None:
+                return back("phone")
+        elif either and not payload["email"]:
+            return back("email")
 
         submission = SiteFormSubmission(page_id=page.id, block_id=node_id, payload=payload)
         db.add(submission)
         await arrivals.tell(db, row.tid, "message", submission)
         await db.commit()
+        checkout_cookie.wipe(sent_redirect, request, slug, page_path, clean=clean, name=checkout_cookie.FORM)
         return sent_redirect
     finally:
         current_tenant_id.set(None)

@@ -37,6 +37,7 @@ export const SIMPLE_STRINGS:Record<string,string>={
  'من غير شعار دلوقتي':'No logo for now','الاسم مكتوب بخط واضح مكانه':'Your name in a clear typeface instead',
  'الشعار لازم يكون صورة PNG أو JPEG أو GIF أو WebP.':'The logo must be a PNG, JPEG, GIF or WebP picture.',
  'الصورة أكبر من 5 ميجا. اختار صورة أصغر.':'The picture is over 5 MB. Choose a smaller one.',
+ 'الملف ده مش صورة، حتى لو اسمه كده. اختار صورة بتفتح عندك: JPEG أو PNG أو GIF أو WebP.':'This file isn’t a picture, even if its name says so. Choose one that opens on your device: JPEG, PNG, GIF or WebP.',
  'مقدرناش نرفع الصورة. جرّب تاني.':'We could not upload the picture. Try again.',
  'ارفع صورة الشعار الأول، أو اختار حاجة تانية.':'Upload the logo picture first, or choose another option.',
  'اختار ألوان موقعك':'Choose your site’s colours','اللون الأول للزراير، والتاني للخلفيات الغامقة.':'The first colour is for buttons, the second for dark backgrounds.',

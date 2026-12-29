@@ -89,9 +89,13 @@ async def _check_stock(db, items, warehouse_id, actor, sold_at=None) -> bool:
     allowed = None
     for item in sorted(items, key=lambda i: str(i.product_id)):
         here = await stock.branch_state(db, item.product_id, warehouse_id)
+        if here.kind == stock.SERVICE:
+            continue
+        # Locked before the invoice's number whether it is checked or not: a sale that took them the other way
+        # round and one that didn't would each wait for the other, and the database stops one of the two.
+        balance = await stock.get_balance(db, item.product_id, warehouse_id, for_update=True)
         if not here.counted or stock.missed_by_count(here, sold_at) is not None:
             continue
-        balance = await stock.get_balance(db, item.product_id, warehouse_id, for_update=True)
         if balance >= item.qty:
             continue
         name = here.name

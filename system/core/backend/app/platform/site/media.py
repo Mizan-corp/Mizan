@@ -29,6 +29,7 @@ from app.db.base import get_db
 from app.dependencies import require_perm
 from app.framework import files
 from app.framework.files import WorkspaceFile
+from app.framework.pictures import picture_type
 from app.platform.auth.models.user import User
 from app.platform.site import images, photos
 from app.platform.site.models import SiteMedia, SiteMediaRef
@@ -57,21 +58,10 @@ def _signature_matches(data: bytes, content_type: str) -> bool:
     return any(data.startswith(sig) for sig in _SIGNATURES[content_type])
 
 
-_PIL_FORMATS = {"image/png": "PNG", "image/jpeg": "JPEG", "image/gif": "GIF", "image/webp": "WEBP"}
-
-
 def _decodes_as(data: bytes, content_type: str) -> bool:
     """Structural validation: the whole payload must parse as the declared image type,
     not only start with its signature. Truncated or appended-garbage files fail."""
-    from io import BytesIO
-
-    try:
-        from PIL import Image
-        with Image.open(BytesIO(data)) as img:
-            img.verify()
-            return img.format == _PIL_FORMATS[content_type]
-    except Exception:
-        return False
+    return picture_type(data) == content_type
 
 
 def _row(f: WorkspaceFile, m: SiteMedia | None = None) -> dict:

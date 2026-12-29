@@ -108,6 +108,7 @@ async def preview_page(data: PreviewIn, db: AsyncSession = Depends(get_db), _=De
     from app.platform.site.storefront.registry import collection_registry, item_resolver, scalar_registry
     from app.platform.site.storefront.repeats import has_repeat
     from app.platform.site.storefront.router import _sample_route_item, context
+    from app.platform.site.storefront.shop import category_card_photos
 
     if not await simple_studio_enabled(db):
         raise HTTPException(404, "غير متاح")
@@ -155,5 +156,6 @@ async def preview_page(data: PreviewIn, db: AsyncSession = Depends(get_db), _=De
                                   # A product page drawn with a sample product, as visitors get it.
                                   route_kind="p" if "p" in service.route_references(tree) and service.route_references(tree)["p"]
                                   and getattr(ctx, "route_item", None) else None,
-                                  categories=await _preview_categories(db, ctx, theme))
+                                  categories=await _preview_categories(db, ctx, theme),
+                                  category_photos=await category_card_photos(db, resolved, ctx))
     return out

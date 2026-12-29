@@ -12,7 +12,8 @@
   ],
   "version": "3.0.0",
   "icon": "Boxes",
-  "description": "تتبع الأرصدة اللحظية، إدارة الفروع والمستودعات، تسويات الجرد، وأوامر الشراء والتوريد.",
+  "description": "منتجاتك وكمياتها في كل فرع ومخزن، والجرد والتسويات.",
+  "description_en": "Your products and how many you have in each branch and warehouse, with stocktaking and adjustments.",
   "dependencies": [
     "core"
   ],

@@ -1,9 +1,10 @@
 """Brands, specs and extra product photos (ADR-020 P2-D1). Logic in services/catalog.py."""
 import uuid
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.inventory.routes.products import read_picture
 from app.activities.general.modules.inventory.schemas.product import (
     AttributeDefIn,
     AttributeDefOut,
@@ -16,11 +17,7 @@ from app.activities.general.modules.inventory.schemas.product import (
     SpecValueOut,
 )
 from app.activities.general.modules.inventory.services import catalog
-from app.activities.general.modules.inventory.services.products import (
-    ALLOWED_IMAGE_TYPES,
-    MAX_UPLOAD_SIZE,
-    READ_PERMISSIONS,
-)
+from app.activities.general.modules.inventory.services.products import READ_PERMISSIONS
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.auth.models.user import User
@@ -113,15 +110,8 @@ async def list_images(product_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 @router.post("/products/{product_id}/images", response_model=ProductImageOut)
 async def add_image(product_id: uuid.UUID, file: UploadFile = File(...), db: AsyncSession = Depends(get_db),
                     user: User = Depends(can_edit)):
-    if file.content_type not in ALLOWED_IMAGE_TYPES:
-        raise HTTPException(400, "نوع الملف غير مدعوم. الأنواع المسموحة: JPEG, PNG, GIF, WebP")
-    contents = await file.read()
-    if len(contents) > MAX_UPLOAD_SIZE:
-        raise HTTPException(400, "حجم الملف يتجاوز 5 ميجابايت")
-    from app.framework.storage import ensure_room
-
-    await ensure_room(db, len(contents))  # storage quota (ADR-006 D3)
-    image = await catalog.add_product_image(db, product_id, contents, file.filename or "img.png", file.content_type, user)
+    contents, kind = await read_picture(db, file)
+    image = await catalog.add_product_image(db, product_id, contents, file.filename or "img.png", kind, user)
     await db.commit()
     return image
 

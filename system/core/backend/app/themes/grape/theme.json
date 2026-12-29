@@ -4,7 +4,7 @@
   "name_en": "Grape",
   "version": "1.0.0",
   "kind": "theme",
-  "description": "عنبي عميق وهادئ. تركيبة أصلية من ألوان Open Color (MIT).",
+  "description": "عنبي عميق وهادئ.",
   "palette": "grape",
   "fonts": {
     "body": "Tajawal",
