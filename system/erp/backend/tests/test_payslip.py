@@ -1,4 +1,5 @@
 """The payslip (hr/services/slip.py): its lines make its net, whatever the month held, on both papers and in both languages."""
+import html
 import os
 import re
 from datetime import UTC, date, datetime
@@ -34,7 +35,7 @@ def _sum(items) -> D:
 
 
 def _said(page: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"<(style|script).*?</\1>", "", page, flags=re.S)))
+    return html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"<(style|script).*?</\1>", "", page, flags=re.S))))
 
 
 @pytest.mark.parametrize("change, records, line", [
