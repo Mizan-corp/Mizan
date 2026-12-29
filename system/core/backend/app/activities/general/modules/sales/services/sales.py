@@ -13,7 +13,7 @@ from app.activities.general.modules.sales.models.sale import Sale, SaleItem, Sal
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
 from app.activities.general.modules.pos.recount import recount
 from app.activities.general.modules.inventory.models.stock import MovementType
-from app.framework.events import notify
+from app.framework.events import always, notify
 from app.framework.hooks import emit
 from app.activities.general.modules.inventory.services import stock
 from app.activities.general.modules.sales.services import checks, sold_at
@@ -656,6 +656,7 @@ async def _take_stock(db: AsyncSession, item, warehouse_id, sale_id, user_id, al
     return lots
 
 
+@always
 async def on_cost_found(db: AsyncSession, *, costs, **_) -> None:
     """A product that had no cost got its first: the lines it was sold and returned on at none take it, so
     those sales' profit is right. So do the website orders whose goods already left, for the invoice they
