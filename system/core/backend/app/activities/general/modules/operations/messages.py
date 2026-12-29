@@ -8,16 +8,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.inventory.transfers.messages import who_holds
 from app.framework.settings import counted
 from app.platform.archive.models import ArchivedDocument
-from app.platform.notifications.write import add_notification, count, isolated
+from app.platform.notifications.write import Words, add_notification, count, isolated
 from app.platform.tenancy.context import bound_tenant_id
 
 NEW, REFUSED, LOWERED, ENDED = "request_new", "request_refused", "request_lowered", "request_cancelled"
 
 
-def _tell(db: AsyncSession, doc: ArchivedDocument, to: list[uuid.UUID], **message) -> None:
+def _tell(db: AsyncSession, doc: ArchivedDocument, to: list[uuid.UUID], *, title: Words, body: Words, **more) -> None:
     for user_id in to:
-        add_notification(db, tenant_id=bound_tenant_id(), user_id=user_id, data={"request": str(doc.id)},
-                         link=f"/inventory/transfers/requests/{doc.id}", **message)
+        add_notification(db, tenant_id=bound_tenant_id(), user_id=user_id, title=title, body=body, data={"request": str(doc.id)},
+                         link=f"/inventory/transfers/requests/{doc.id}", **more)
 
 
 def _asker(doc: ArchivedDocument, user) -> list[uuid.UUID]:
