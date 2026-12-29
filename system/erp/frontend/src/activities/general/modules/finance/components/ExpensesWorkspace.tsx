@@ -20,7 +20,7 @@ import { moneyIn, useCurrency } from "@app/lib/currency";
 import { useErpText } from "@app/lib/erpStrings";
 import { useVat } from "@app/lib/vat";
 import {
-  EXPENSE_STATUS, expenseActions, type ExpenseForm, type ExpenseStatus, INTERVAL_LABEL, pageCount,
+  EXPENSE_STATUS, expenseActions, expenseStatus, type ExpenseForm, type ExpenseStatus, INTERVAL_LABEL, pageCount,
   recurrenceBody, type RecurringInterval,
 } from "../lib";
 
@@ -46,9 +46,14 @@ interface Expense {
   vendor_name?: string | null;
   warehouse_name?: string | null;
   created_by_name?: string | null;
+  /** What a customer's payment never taken owes the cashier who left: his name, and whose payment it was. */
+  correction_id?: string | null;
+  owed_to?: string | null;
+  owed_for?: string | null;
 }
 
-interface ExpensePage { data: Expense[]; total: number; page: number; page_size: number }
+/** `within_balance`: a safe pays no more than it holds (the finance setting). */
+interface ExpensePage { data: Expense[]; total: number; page: number; page_size: number; within_balance: boolean }
 interface Named { id: string; name: string; type?: string; is_active?: boolean }
 
 const PAGE_SIZE = 25;
@@ -67,7 +72,8 @@ const formOf = (e: Expense): ExpenseForm => ({
   recurring_interval: e.recurring_interval ?? "monthly", recurring_end_date: e.recurring_end_date ?? "",
 });
 
-export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | null }) {
+/** `linked`: an expense to open on, from another page: it alone is listed, and its approval is asked if it waits for it. */
+export function ExpensesWorkspace({ start, linked }: { start?: Partial<ExpenseForm> | null; linked?: string | null }) {
   const { t, tf, lang } = useErpText();
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -75,11 +81,12 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
   const vat = useVat();
   const manage = useAuth((s) => s.can("finance"));
   const away = useAway();
-  const [filters, setFilters] = useState({ status: "", search: "", date_from: "", date_to: "" });
+  const [filters, setFilters] = useState({ status: "", search: "", date_from: "", date_to: "", expense_id: linked ?? "" });
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<{ row: Expense | null; form: ExpenseForm } | null>(
     start ? { row: null, form: { ...emptyForm(), ...start } } : null);
-  const [approving, setApproving] = useState<Expense | null>(null);
+  const [picked, setApproving] = useState<Expense | null>(null);
+  const [opened, setOpened] = useState(linked);
   const [approveSource, setApproveSource] = useState("");
   const [rejecting, setRejecting] = useState<Expense | null>(null);
   const [rejectNote, setRejectNote] = useState("");
@@ -110,7 +117,7 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
   const save = useMutation({
     mutationFn: ({ row, form }: { row: Expense | null; form: ExpenseForm }) => {
       const notesOnly = row && expenseActions(row).edit === "notes";
-      if (notesOnly) return api.put(`/expenses/${row.id}`, { notes: form.notes || null, ...recurrenceBody(form) });
+      if (notesOnly) return api.put(`/expenses/${row.id}`, { notes: form.notes || null, ...(!row.correction_id && recurrenceBody(form)) });
       const src = sourceFields(form.source);
       const body = {
         description: form.description.trim(),
@@ -138,7 +145,7 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
     mutationFn: (today: boolean) => api.post(`/expenses/${approving!.id}/approve`,
       { approved: true, ...sourceFields(approveSource), ...(today && { date_today: true }) }),
     onSuccess: (_r, today) => {
-      setApproving(null);
+      closeApproval();
       done(today ? t("اعتُمد المصروف بتاريخ النهارده وصُرف المبلغ") : t("اعتُمد المصروف وصُرف المبلغ"));
     },
     onError: () => sound.error(),
@@ -177,6 +184,10 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
   });
 
   const rows = list.data?.data ?? [];
+  const approving = picked ?? rows.find((e) => e.id === opened && e.status === "draft") ?? null;
+  const closeApproval = () => { setApproving(null); setOpened(null); };
+  const owed = (e: Expense | null, said = "ده حق {name} من تصحيح دفعة {customer}.") =>
+    e?.correction_id ? tf(said, { name: e.owed_to ?? "", customer: e.owed_for ?? "" }) : null;
   const pages = pageCount(list.data?.total ?? 0, PAGE_SIZE);
   const setFilter = (k: keyof typeof filters, v: string) => {
     setFilters({ ...filters, [k]: v });
@@ -214,7 +225,7 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
           <label htmlFor="exp-status" className="mb-1 block text-xs font-medium text-muted">{t("الحالة")}</label>
           <Select id="exp-status" className="w-44" value={filters.status} onChange={(e) => setFilter("status", e.target.value)}>
             <option value="">{t("كل الحالات")}</option>
-            {(Object.keys(EXPENSE_STATUS) as ExpenseStatus[]).map((s) => <option key={s} value={s}>{t(EXPENSE_STATUS[s].label)}</option>)}
+            {(Object.keys(EXPENSE_STATUS) as ExpenseStatus[]).map((s) => <option key={s} value={s}>{t(s === "approved" ? "معتمد" : EXPENSE_STATUS[s].label)}</option>)}
           </Select>
         </div>
         <div>
@@ -226,7 +237,7 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
           <Input id="exp-to" type="date" className="num w-40" value={filters.date_to} onChange={(e) => setFilter("date_to", e.target.value)} />
         </div>
         {filtered && (
-          <Button variant="ghost" size="sm" onClick={() => { setFilters({ status: "", search: "", date_from: "", date_to: "" }); setPage(1); }}>
+          <Button variant="ghost" size="sm" onClick={() => { setFilters({ status: "", search: "", date_from: "", date_to: "", expense_id: "" }); setPage(1); }}>
             <X className="size-4" /> {t("مسح الفلاتر")}
           </Button>
         )}
@@ -281,7 +292,7 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
                         {D(e.tax_amount ?? 0).gt(0) && <div className="text-[10px] font-normal text-muted"><bdi>{tf("منها ضريبة {amount}", { amount: moneyIn(e.tax_amount!, cur) })}</bdi></div>}
                       </td>
                       <td className="p-3 text-xs text-muted" lang={lang(`${e.category_name ?? ""}${e.vendor_name ?? ""}`)}>{[e.category_name, e.vendor_name].filter(Boolean).join(" · ") || "—"}</td>
-                      <td className="p-3"><Badge tone={EXPENSE_STATUS[e.status]?.tone ?? "muted"}>{t(EXPENSE_STATUS[e.status]?.label ?? e.status)}</Badge></td>
+                      <td className="p-3"><Badge tone={expenseStatus(e).tone}>{t(expenseStatus(e).label)}</Badge></td>
                       <td className="p-3">
                         {manage && (
                           <div className="flex items-center justify-end gap-1">
@@ -335,16 +346,17 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
         </div>
       )}
 
-      <Modal open={!!approving} onClose={() => { setApproving(null); approve.reset(); }} title={tf("اعتماد صرف — {name}", { name: approving?.description ?? "" })}>
+      <Modal open={!!approving} onClose={() => { closeApproval(); approve.reset(); }} title={tf("اعتماد صرف — {name}", { name: approving?.description ?? "" })}>
         <form className="flex flex-col gap-4" onSubmit={(ev) => { ev.preventDefault(); if (!approve.isPending && approveSource) approve.mutate(offersToday); }}>
           <div className="rounded-xl border border-line bg-elevated/40 p-3 text-xs">
             <span className="text-muted">{t("المبلغ:")} </span>
             <strong className="num text-sm font-bold">{moneyIn(approving?.amount ?? 0, cur)}</strong>
           </div>
+          <Owed text={owed(approving, "ده حق {name} من تصحيح دفعة {customer}. اعتمده لما تسلّمهوله.")} />
           <div>
             <label htmlFor="approve-source" className="mb-1 block text-xs font-semibold text-muted">{t("يُصرف من *")}</label>
             <PaySourceSelect id="approve-source" value={approveSource} onChange={setApproveSource} />
-            <p className="mt-1 text-[11px] text-muted">{t("لا يُصرف مصروف أكبر من رصيد الخزنة ما دام إعداد «حظر المصروفات التي تتجاوز رصيد الخزينة» مفعّلاً (مركز الوحدات).")}</p>
+            {list.data?.within_balance && <p className="mt-1 text-[11px] text-muted">{t("مش هينفع تصرف أكتر من اللي في الخزنة.")}</p>}
           </div>
           {approve.isError ? <ErrorBox message={(approve.error as Error).message} /> : <AwayNote what="المصروف ده" branches={[approving?.warehouse_id]} />}
           <Button type="submit" className="w-full h-11 font-bold text-xs rounded-xl" disabled={approve.isPending || !approveSource}>
@@ -355,6 +367,7 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
 
       <Modal open={!!rejecting} onClose={() => setRejecting(null)} title={tf("رفض مصروف — {name}", { name: rejecting?.description ?? "" })}>
         <form className="flex flex-col gap-4" onSubmit={(ev) => { ev.preventDefault(); if (!reject.isPending) reject.mutate(); }}>
+          <Owed text={owed(rejecting)} />
           <p className="text-xs text-muted leading-relaxed">
             {t("لا يخرج أي مبلغ. المصروف المرفوض مغلق: لا يُعتمد بعد ذلك، ويمكن حذفه أو تسجيله من جديد كمسودة.")}
           </p>
@@ -371,6 +384,7 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
 
       <Modal open={!!cancelling} onClose={() => { setCancelling(null); setCancelReason(""); cancel.reset(); }} title={tf("إلغاء مصروف — {name}", { name: cancelling?.description ?? "" })}>
         <form className="flex flex-col gap-4" onSubmit={(ev) => { ev.preventDefault(); if (!cancel.isPending) cancel.mutate(); }}>
+          <Owed text={owed(cancelling, "ده حق {name} من تصحيح دفعة {customer}، فهيتسجّل تاني مصروف مسودة لحد ما ياخده.")} />
           <p className="text-xs text-muted leading-relaxed">
             {back} <strong className="num text-ink">{moneyIn(cancelling?.amount ?? 0, cur)}</strong> {toSource}
           </p>
@@ -390,7 +404,7 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
         onClose={() => setDeleting(null)}
         onConfirm={() => deleting && !remove.isPending && remove.mutate(deleting)}
         title={deleting ? tf("حذف {name}", { name: deleting.description }) : ""}
-        message={away("المصروف ده", deleting?.warehouse_id) ?? t("يُحذف المصروف نهائياً (لم يُصرف منه شيء). لا يمكن التراجع.")}
+        message={away("المصروف ده", deleting?.warehouse_id) ?? [owed(deleting), t("يُحذف المصروف نهائياً (لم يُصرف منه شيء). لا يمكن التراجع.")].filter(Boolean).join(" ")}
         confirmLabel={t("حذف")}
       />
 
@@ -402,6 +416,7 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
           onSubmit={() => !save.isPending && save.mutate(editing)}
           pending={save.isPending}
           error={save.isError ? (save.error as Error).message : null}
+          owed={owed(editing.row, "ده حق {name} من تصحيح دفعة {customer}. مبلغه ما بيتغيّرش، والخزنة بتختارها وإنت بتعتمده.")}
           vatRegistered={!!vat.data?.vat_registered}
           categories={(cats.data ?? []).filter((c) => c.type !== "income")}
           vendors={vendors.data ?? []}
@@ -413,13 +428,18 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
   );
 }
 
-function ExpenseFormModal({ editing, onChange, onClose, onSubmit, pending, error, vatRegistered, categories, vendors, branches, currency }: {
+function Owed({ text }: { text: string | null }) {
+  return text ? <p className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs leading-relaxed">{text}</p> : null;
+}
+
+function ExpenseFormModal({ editing, onChange, onClose, onSubmit, pending, error, owed, vatRegistered, categories, vendors, branches, currency }: {
   editing: { row: Expense | null; form: ExpenseForm };
   onChange: (f: ExpenseForm) => void;
   onClose: () => void;
   onSubmit: () => void;
   pending: boolean;
   error: string | null;
+  owed: string | null;
   vatRegistered: boolean;
   categories: Named[];
   vendors: Named[];
@@ -437,9 +457,10 @@ function ExpenseFormModal({ editing, onChange, onClose, onSubmit, pending, error
     <Modal open onClose={onClose} title={row ? tf("تعديل مصروف — {name}", { name: row.description }) : t("تسجيل مصروف جديد")} wide>
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (valid) onSubmit(); }}>
         <AwayNote what="المصروف ده" branches={[row?.warehouse_id]} />
-        {notesOnly && (
+        <Owed text={owed} />
+        {notesOnly && !owed && (
           <p className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs">
-            {tf("{status}: لا يتغير المبلغ ولا المصدر بعد القرار. يمكن تعديل الملاحظات وإيقاف التكرار أو تحديد نهايته.", { status: t(EXPENSE_STATUS[row!.status].label) })}
+            {tf("{status}: لا يتغير المبلغ ولا المصدر بعد القرار. يمكن تعديل الملاحظات وإيقاف التكرار أو تحديد نهايته.", { status: t(expenseStatus(row!).label) })}
           </p>
         )}
         {!notesOnly && (
@@ -511,7 +532,7 @@ function ExpenseFormModal({ editing, onChange, onClose, onSubmit, pending, error
           <label htmlFor="ex-notes" className="mb-1 block text-xs font-semibold text-muted">{t("ملاحظات")}</label>
           <Input id="ex-notes" maxLength={2000} value={form.notes} onChange={(e) => set({ notes: e.target.value })} />
         </div>
-        <fieldset className="rounded-xl border border-line p-3">
+        <fieldset hidden={!!owed} className="rounded-xl border border-line p-3">
           <label className="flex items-center gap-2 text-xs font-semibold">
             <input type="checkbox" checked={form.is_recurring} onChange={(e) => set({ is_recurring: e.target.checked })} />
             {t("مصروف دوري (تُنشأ مسودته التالية تلقائياً كل فترة)")}

@@ -137,7 +137,8 @@ class TheCartLeadsOnToCheckout(_Base):
 
 class AnAcceptedAddSaysSo(_Base):
     async def render(self, query, lookup):
-        db = db_scripted(script(tree(add_button(PRODUCT), add_button(OTHER)), slug="shop"))
+        # The last answer: which of its products need a prescription.
+        db = db_scripted(script(tree(add_button(PRODUCT), add_button(OTHER)), None, slug="shop"))
         with patch(_MODULES, new=AsyncMock(return_value=[])), \
                 patch.object(pp, "_function_page_path", new=lookup):
             res = await pp.public_page("site", "shop", make_request(query), db)

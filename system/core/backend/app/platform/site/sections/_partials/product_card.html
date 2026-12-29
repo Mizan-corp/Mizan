@@ -22,6 +22,7 @@
 <{{ tag }} class="mz-mini-name">{% if p.href %}<a class="mz-card-link" href="{{ p.href }}" title="{{ p.name }}">{{ product_name(p.name) }}</a>{% else %}{{ product_name(p.name) }}{% endif %}</{{ tag }}>
 <div class="mz-mini-foot"><div class="mz-mini-words">
 {%- if p.price %}{{ price(p.price.amount, p.price.currency, p.compare_at.amount if p.compare_at else none) }}{% elif p.offer == "ask" %}<span class="mz-mini-ask">{{ ui("ask_price") }}</span>{% endif %}
+{%- if p.offer == "rx" %}<span class="mz-mini-ask">{{ ui("by_prescription") }}</span>{% endif %}
 {%- if p.stock %}<span class="mz-mini-stock mz-mini-stock--{{ p.stock | replace("_", "-") }}">{{ ui(p.stock) }}</span>{% endif %}</div>
 {%- if p.offer == "add" and cart_address() %}
 <form class="mz-mini-add" method="post" action="{{ cart_address() }}" data-mz-add><input type="hidden" name="product" value="{{ p.key }}"><input name="website" tabindex="-1" autocomplete="off" hidden>
@@ -34,5 +35,5 @@
 
 {#- What the runtime's `cart` module says after an add, on an element that holds the cards. -#}
 {% macro cart_words() -%}
-{% set to = action("cart") %}{% if cart_address() %} data-mz-cart="{{ {"href": to.href, "label": to.label, "stock": ui("cart_stock"), "price": ui("cart_price")} | tojson | forceescape }}"{% endif %}
+{% set to = action("cart") %}{% if cart_address() %} data-mz-cart="{{ {"href": to.href, "label": to.label, "stock": ui("cart_stock"), "price": ui("cart_price"), "prescription": ui("by_prescription")} | tojson | forceescape }}"{% endif %}
 {%- endmacro %}

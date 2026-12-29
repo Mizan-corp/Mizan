@@ -119,6 +119,8 @@ next. Those from earlier months are listed before the approval
 (`earlier_records` of the period), and each can be left out of this month or marked as settled outside the payroll,
 with a reason (`services/earlier_records.py`). Settling moves no cash and posts nothing: in the ledger the employee
 still owes a settled advance until an accountant's entry. The slip lists the records its pay was calculated from, each with its date.
+A shift's shortage or surplus keeps its shift (`hr_advances.shift_id`): a payment of that shift found later to have never been
+taken gives back only what was deducted for it and still stands (`pos/never_taken.py`).
 
 ## Advances, deductions, bonuses (`hr_advances`)
 
@@ -139,13 +141,17 @@ name. Month filters are ranges on the indexed date columns (`work_date`, `date`)
 
 ## The attendance file (`services/attendance_file.py`)
 
-`POST /hr/attendance/import-csv?lang=ar|en` takes `.csv`, `.txt` or `.xlsx` (up to 5 MB), read by the shared import reader
+`POST /hr/attendance/import-csv?lang=ar|en` takes `.csv`, `.txt`, `.xlsx` or a ZKTeco device's `attlog.dat` (up to 5 MB), read by the shared import reader
 (`platform/imports`). `GET /hr/attendance/sample-file` is an example of it. A row is a day (date, check-in, check-out) or, from a
 device's log, one punch (a time with its date); titles are matched in Arabic and English by `COLUMNS`, so a new device's
 title is one more alias there.
 
 - A day's check-in is its first punch and its check-out the last; punches within five minutes are one. Which day a punch
   belongs to follows `day_start_hour`, and a check-out before its check-in is the next morning's.
+- One punch alone in a device's log is the check-out when the device says so, or when it is nearer to the end of the
+  employee's shift than to its start: a device writes "in" by itself when nobody presses a key.
+- `attlog.dat` has no titles and is known by its first line. It holds every punch the device kept, so what is already
+  saved the same is left as it is.
 - `3/2/2025` is 3 February, unless some date in the file can only be read month first: then the whole file is.
 - A device's `00000012` is employee `12`. A name two active employees share is refused, not guessed.
 - A row with a date or time that can't be read is left out and said, never saved as a missed punch. A missing column
@@ -192,13 +198,25 @@ HTML-escaped (`printing.routes.h`). Amounts carry the workspace's currency (stor
 attendance report marks the workspace's weekend day; a payslip shows the advance carried to the
 next month.
 
+The payslip (`report_type=ticket`, `services/slip.py`) is one of the shop's papers: built from `printing/sheet.py` on A4 and
+`receipt.py` on the roll, by the shop's paper setting (or `paper=A4|80mm`), in `lang`. A line for each earning and deduction with its
+reason, the net in figures and in words, and two signatures. It prints the figures the month stored and never works them out again.
+Its lines always add up to the net: what someone changed by hand, what the pay couldn't cover, and, in a month from before all its
+figures were kept, the difference between them and the net are lines too. A month not approved says so.
+The note on a salary changed by hand is printed only when `notes_on_slip` is set: it was written where the screen says it is
+printed. Without it the line says «تعديل من الإدارة» and the amount.
+
 ## Settings (`GET` / `PUT /hr/settings`)
 
 `records_attendance`: above. Typed (`services/payroll_engine.SETTINGS`), each with its default, the value that used to be fixed
-(HR-12): `days_in_month` (26; also the reports' month), `overtime_enabled`, `weekend_paid` (on), `weekend_day` (Python's
-weekday, Friday 4), `day_start_hour` (5: a punch before it belongs to the previous day),
-`paid_leave_days` (4 a month). `GET` returns them all, typed; anything else is a 422, and a bad stored
+(HR-12): `overtime_enabled`, `weekend_paid` (on), `weekend_day` (Python's
+weekday, Friday 4), `day_start_hour` (5: a punch before it belongs to the previous day). `GET` returns them all, typed; anything else is a 422, and a bad stored
 value falls back to the default.
+
+Three are answers only the shop has: `records_attendance`, `days_in_month` (what the salary is divided by)
+and `paid_leave_days`. They are `null` until it gives them, and a `null` sent takes none back. `GET
+/hr/payroll/period` lists the missing ones in `asks`; the payroll page asks them, and no month is calculated
+from attendance before (`payroll.unanswered`). A calculated month keeps the days it was divided by.
 
 The deduction rules have no default: `grace_period_minutes`, `late_penalty_multiplier`,
 `missing_checkout_penalty_hours` and `apply_missing_checkout_penalty` are `null` (off) until the shop
@@ -206,7 +224,8 @@ sets them, and a `null` sent for one removes it. With no late rule, lateness and
 the time is paid (`credited_hours` of a day) and the payslip says it wasn't deducted; with no missed-punch
 rule, a day with one punch counts as the shift. With one, a missed check-in and a missed check-out cost the same: the
 shift counts to its start or its end, and the rule's hours are deducted once. An entry not yet approved whose day took
-them twice (`افتراض خروج مبكر` in its note) asks to be calculated again (`missed_punch_counted_once` in `changed_rules`). With a late rule, the late time isn't paid and the
+them twice (`افتراض خروج مبكر` in its note) asks to be calculated again (`missed_punch_counted_once` in `changed_rules`). A leave or an errand counts
+by its date when it has no time on it; an entry not yet approved that took one for an absence asks the same (`days_away_counted`). With a late rule, the late time isn't paid and the
 multiplier's hours are deducted on top. `default_shift_start_hour` / `default_shift_end_hour` (for an
 employee without a shift) are empty too. An employee with no shift at all (or one that can't be read) has no
 hours, and none are made up: each day attended is one day's pay (`no_shift`), with no overtime, no lateness

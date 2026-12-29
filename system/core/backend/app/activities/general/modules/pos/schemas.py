@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -20,6 +20,8 @@ class ShiftOpen(BaseModel):
     supervisor_id: uuid.UUID | None = None
     # When the till opened it without a connection.
     opened_at: AwareDatetime | None = None
+    # While the till is off: the device has sales it saved before that and couldn't send, and they need a shift.
+    for_saved_sales: bool = False
     # The stopped cashier it is opened for (stopped_till.py). `cashier_opened`: they did open it, on a till with no
     # connection, and it is only sent now; otherwise the one asking opens it, in their name.
     cashier_id: uuid.UUID | None = None
@@ -98,7 +100,34 @@ class DrawerTxOut(BaseModel):
     created_at: datetime
     cancelled_at: datetime | None = None
     cancelled_by: uuid.UUID | None = None
+    # Money taken before there is a bill, or given back: changed from the record it was taken for.
+    held_payment_id: uuid.UUID | None = None
     model_config = {"from_attributes": True}
+
+
+class HeldByMethod(BaseModel):
+    method: str
+    wallet_name: str | None = None
+    taken: Decimal
+    back: Decimal
+
+
+class HeldLine(BaseModel):
+    kind: str  # taken, back, or corrected: recorded wrong and replaced by another of the lines
+    method: str
+    wallet_name: str | None = None
+    amount: Decimal
+    label: str
+    reason: str | None = None
+    name: str | None = None
+    at: datetime
+
+
+class ShortageCorrected(BaseModel):
+    """A payment of a closed shift found never taken (never_taken.py), and how much of the shortage it explained."""
+    amount: Decimal
+    on: date
+    customer: str | None
 
 
 class ShiftSummary(BaseModel):
@@ -121,6 +150,7 @@ class ShiftSummary(BaseModel):
     # Below zero: the cashier's to settle, from a month whose pay is closed. Above: a surplus not put on their pay.
     pay_to_settle: Decimal = Decimal("0")
     opened_by_name: str | None = None  # a manager, in the cashier's name
+    corrections: list[ShortageCorrected] = []  # the shortage itself stays as it was closed
     expected_balance: Decimal
     cash_in_drawer: Decimal | None = None
     wallet_total: Decimal | None = None
@@ -131,6 +161,11 @@ class ShiftSummary(BaseModel):
     transaction_count: int
     payment_breakdown: list = []
     wallet_tx_breakdown: list = []
+    # Money taken before there is a bill (sales/services/held.py), in every method. Its cash is in the cash expected.
+    held_taken_total: Decimal = Decimal("0")
+    held_back_total: Decimal = Decimal("0")
+    held_breakdown: list[HeldByMethod] = []
+    held_lines: list[HeldLine] = []
 
 
 class LeftInDrawer(BaseModel):

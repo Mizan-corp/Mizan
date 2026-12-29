@@ -34,7 +34,7 @@ from app.activities.general.modules.finance.services.periods import is_closed
 from app.activities.general.modules.hr.services import full_salary, recalculation
 from app.activities.general.modules.hr.services.audit import audit
 from app.activities.general.modules.hr.services.payroll_engine import calculate_payroll as calc_engine
-from app.activities.general.modules.hr.services.payroll_engine import effective_settings
+from app.activities.general.modules.hr.services.payroll_engine import ANSWERS, effective_settings
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -119,6 +119,7 @@ async def hr_settings(db: AsyncSession) -> dict:
 
 
 ASK_FIRST = "قول الأول: المحل بيسجّل حضور الموظفين ولا لأ؟ المرتبات بتتحسب على أساسها."
+ASK_DAYS = "قول الأول: المرتب بيتقسم على كام يوم في الشهر، وكام يوم إجازة بأجر؟ المرتبات بتتحسب على أساسها."
 NOT_STARTED = "الشهر ده لسه مابدأش"
 
 
@@ -135,12 +136,21 @@ async def pay_basis(db: AsyncSession, stored: dict) -> str:
     return "attendance" if any_day else "ask"
 
 
+def unanswered(basis: str, stored: dict) -> list[str]:
+    """The questions the shop is asked before a month is calculated on `basis`. A whole salary (`full`) takes
+    none of them: it is divided by the calendar's days, and only for who joined during the month."""
+    settings = effective_settings(stored)
+    return [] if basis == "full" else [k for k in ANSWERS if settings[k] is None and (k != "records_attendance" or basis == "ask")]
+
+
 async def month_basis(db: AsyncSession, stored: dict, month: str) -> str:
     """The basis to calculate `month` with; refused while the shop hasn't said, and a whole salary isn't
     calculated for a month that hasn't started."""
     basis = await pay_basis(db, stored)
     if basis == "ask":
         raise BusinessError(ASK_FIRST)
+    if unanswered(basis, stored):
+        raise BusinessError(ASK_DAYS)
     if basis == "full" and month > month_of(clock.now().date()):
         raise BusinessError(NOT_STARTED)
     return basis
@@ -731,9 +741,11 @@ async def update_payroll_entry(
     drawer_variance,
     notes: str | None,
     current_user_id=None,
+    notes_on_slip: bool = False,
 ) -> float:
     """Set an entry's manual adjustments while its month is a draft or in review (the period
-    locked). The net is composed again from the engine's prorated base, as calculate does."""
+    locked). The net is composed again from the engine's prorated base, as calculate does.
+    `notes_on_slip`: the note was written knowing it is printed; one left as it was keeps what it had."""
     period_id = (await db.execute(text("SELECT period_id FROM hr_payroll_entries WHERE id=:id"),
                                   {"id": payroll_id})).scalar_one_or_none()
     if period_id is None:
@@ -760,11 +772,12 @@ async def update_payroll_entry(
         text("""
             UPDATE hr_payroll_entries
             SET bonus=:bonus, bonuses=:bonus, deductions=:ded, drawer_variance=:var, net_salary=:net,
-                advances_carried=:carried, notes=:notes
+                advances_carried=:carried, notes=:notes, notes_on_slip=:on_slip
             WHERE id=:id
         """),
         {"id": payroll_id, "bonus": bonus, "ded": deductions, "var": drawer_variance, "net": net_salary,
-         "carried": carried, "notes": notes or ""},
+         "carried": carried, "notes": notes or "",
+         "on_slip": bool(notes) and (notes_on_slip or (row["notes_on_slip"] and notes == row["notes"]))},
     )
     await audit(db, "update", "payroll_entry", payroll_id, current_user_id, "تعديل راتب", {
         "month": period["month"], "employee_id": str(row["employee_id"]),

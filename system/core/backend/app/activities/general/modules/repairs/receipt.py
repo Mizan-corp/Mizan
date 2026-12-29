@@ -1,11 +1,15 @@
-"""Repairs: the intake receipt, the paper a customer leaves with when their device stays, from the shared
-parts of a sheet and of a roll (platform/printing/sheet.py and receipt.py), in Arabic or English.
+"""Repairs: a ticket's receipt, from the shared parts of a sheet and of a roll (platform/printing/sheet.py and
+receipt.py), in Arabic or English. It follows the ticket: the intake receipt, the paper a customer leaves with when
+their device stays, then, once it is handed over, the handover receipt they leave with.
 
-It says what was taken in: the ticket's code, the customer, the device with the activity's fields
+The intake receipt says what was taken in: the ticket's code, the customer, the device with the activity's fields
 (its condition, what came with it) and the fault, then the shop's own conditions and where to follow
 the ticket, if the shop has a page for it. A sensitive field (the device's password) is never printed,
 whoever prints. A sheet of A4 is two copies to cut apart, the customer's and the shop's, each signed by the
 other; A5 and the rolls are one copy that both sign.
+
+The handover receipt is on the same paper: the day it was handed over, what was done and its price, or how the ticket
+ended when it wasn't repaired. It never says the price was paid.
 """
 from __future__ import annotations
 
@@ -16,10 +20,12 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.repairs import prices
 from app.activities.general.modules.repairs.messages import lang_of
 from app.activities.general.modules.repairs.models import RepairTicket
 from app.activities.general.modules.repairs.schemas import ReceiptSettings
-from app.activities.general.modules.repairs.service import fields_of
+from app.activities.general.modules.repairs.service import RECORD, fields_of, stages_of
+from app.framework import stages as S
 from app.framework import tracking
 from app.platform.printing import receipt as roll
 from app.platform.printing import sheet
@@ -28,22 +34,28 @@ from app.platform.printing.roll import roll_width, set_roll_width
 from app.platform.printing.sheet import Html, code, h
 from app.platform.settings import countries
 from app.platform.settings.branding import upsert_setting
+from app.platform.settings.countries import money
 from app.platform.settings.models import StoreSetting
 from app.platform.tenancy.context import bound_tenant_id
 
 SETTING_KEY = "repairs.receipt"
 WORDS = {
     "title": ("استلام جهاز", "Device received"),
+    "handed_over": ("تسليم جهاز", "Device handed over"),
     "code": ("كود التذكرة", "Ticket code"),
     "track_code": ("كود المتابعة", "Tracking code"),  # when the shop has a page to follow it on
     "customer": ("العميل", "Customer"),
     "device": ("الجهاز", "Device"),
     "fault": ("العطل", "Fault"),
+    "done": ("اللي اتعمل", "What was done"),
+    "price": ("السعر", "Price"),
+    "ended": ("النتيجة", "Outcome"),
     "track": ("تابع جهازك بالكود ورقم تليفونك على", "Follow your device with the code and your phone number at"),
     "track_short": ("تابع جهازك:", "Follow your device:"),
     "customer_copy": ("نسخة العميل", "Customer’s copy"),
     "shop_copy": ("نسخة المحل", "Shop’s copy"),
     "customer_sign": ("توقيع العميل", "Customer’s signature"),
+    "collected_sign": ("توقيع العميل بالاستلام", "Customer’s signature on collection"),
     "shop_sign": ("توقيع المحل", "Shop’s signature"),
     "cut": ("قص هنا", "Cut here"),
     "cancelled": ("ملغاة", "CANCELLED"),
@@ -145,15 +157,38 @@ def field_text(field: dict, value, en: bool) -> str:
     return names.get(value) or str(value)
 
 
-def _facts(ticket: RepairTicket, fields: list[dict], en: bool) -> Html:
-    """The customer, the device, the fault, then the activity's own fields, less those the device's name already says."""
+async def _handover(db: AsyncSession, ticket: RepairTicket, lang: str) -> tuple[datetime | None, list[tuple[str, str]], bool] | None:
+    """When the device was handed over, what came of it, and whether it was repaired; None while the shop has it. The day is
+    the move's own (a later note doesn't change it), and None for a ticket from before moves were recorded."""
+    en, stages = lang == "en", await stages_of(db)
+    stage = S.by_id(stages, ticket.stage)
+    if stage is None or stage["kind"] != "done":
+        return None
+    at = await db.scalar(select(S.StageEvent.created_at).where(
+        S.StageEvent.tenant_id == bound_tenant_id(), S.StageEvent.record == RECORD, S.StageEvent.record_id == ticket.id,
+        S.StageEvent.to_stage == ticket.stage).order_by(S.StageEvent.created_at.desc()).limit(1))
+    # The ladder ends at its first closed stage; any other says in its name how it went («تم التسليم دون إصلاح»).
+    if stage is not next(s for s in stages if s["kind"] == "done"):
+        shown = S.for_customer(stages, ticket.stage) or stage
+        return at, [(WORDS["ended"][en], (en and shown["name_en"]) or shown["name"])], False
+    price = (await prices.current(db, bound_tenant_id(), [ticket.id])).get(ticket.id)
+    if price is None or price.decision == "declined":
+        return at, [], price is None
+    return at, [(WORDS["done"][en], price.note or ""), (WORDS["price"][en], money.format(price.amount, lang, price.currency))], True
+
+
+def _facts(ticket: RepairTicket, fields: list[dict], en: bool, outcome: list[tuple[str, str]] | None = None) -> Html:
+    """The customer, the device, the fault, then the activity's own fields, less those the device's name already says. Once
+    it is handed over, only the fields that tell it from another device (its serial), then what came of it."""
+    if outcome is not None:
+        fields = [f for f in fields if f.get("searchable")]
     device = ticket.device_label.strip()
     known = {w.casefold() for w in device.split()}
     own = [(_named(f, en), field_text(f, (ticket.extra or {}).get(f["key"]), en).strip()) for f in fields
            if not f["sensitive"] and f["type"] not in ("reference", "structured")]
     rows = [(WORDS["customer"][en], Html(" · ".join([f"<bdi>{h(ticket.customer_name.strip())}</bdi>"] + ([code(ticket.customer_phone)] if ticket.customer_phone else [])))),
             (WORDS["device"][en], device), (WORDS["fault"][en], ticket.fault.strip()),
-            *((label, said) for label, said in own if not {w.casefold() for w in said.split()} <= known)]
+            *((label, said) for label, said in own if not {w.casefold() for w in said.split()} <= known), *(outcome or [])]
     drawn = []
     for label, said in rows:
         if not said:
@@ -183,25 +218,28 @@ async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None 
     rolled = own.paper not in SHEETS
     shop = await sheet.shop_on_paper(db, lang, black=rolled)
     zone = ZoneInfo(await countries.workspace_time_zone(db))
-    title, number = WORDS["title"][en], ticket.tracking_code
+    over = None if sample_of else await _handover(db, ticket, lang)
+    at, outcome, repaired = over or (ticket.created_at, None, True)
+    title, number, customer_sign = WORDS["handed_over" if over else "title"][en], ticket.tracking_code, "collected_sign" if over else "customer_sign"
     void = WORDS["sample"][en] if sample_of else WORDS["cancelled"][en] if ticket.cancelled_at else ""
-    facts = _facts(ticket, await fields_of(db), en)
-    said = (en and own.terms_en) or own.terms
+    facts = _facts(ticket, await fields_of(db), en, outcome)
+    # The shop's conditions speak of a repair («ضمان التصليح…»): not on the paper of a device that had none.
+    said = ((en and own.terms_en) or own.terms) if repaired else ""
     terms = f'<p class="terms" dir="auto">{h(said)}</p>' if said else ""
-    link = await tracking.page_url(db, lang)
+    link = None if over else await tracking.page_url(db, lang)  # nothing left to follow
     page = f'<bdi class="link" dir="ltr">{h(link.removeprefix("https://"))}</bdi>' if link else ""
     label = f"<span>{w('track_code' if link else 'code')}</span><b>{code(number)}</b>"
-    signs = f'<div class="signs"><p class="sign">{w("customer_sign")}</p><p class="sign">{w("shop_sign")}</p></div>'
+    signs = f'<div class="signs"><p class="sign">{w(customer_sign)}</p><p class="sign">{w("shop_sign")}</p></div>'
 
     if rolled:
         follow = f'<footer>{qr(link, 26)}<p>{w("track_short")} {page}</p></footer>' if link else ""
         others = Html(" · ".join(f"{h(who)} {code(phone)}".strip() for who, phone in shop.contacts if phone != shop.phone))
-        return roll.page(shop, title, number, roll.heading(shop, others), roll.about(title, "", (roll.moment(ticket.created_at, lang, zone),), void),
+        return roll.page(shop, title, number, roll.heading(shop, others), roll.about(title, "", (roll.moment(at, lang, zone) if at else "",), void),
                          f'<div class="track">{label}</div>', facts, terms, signs, follow,
                          width=own.paper, dialog=not sample_of, css=_ROLL + (_ROLL_58 if own.paper == "58mm" else ""))
 
     def top(whose: str = "") -> Html:
-        return sheet.heading(shop, title, under=(sheet.moment(ticket.created_at, lang, zone), whose), void=void)
+        return sheet.heading(shop, title, under=(sheet.moment(at, lang, zone) if at else "", whose), void=void)
 
     follow = f"<p>{w('track')} {page}</p>" if link else ""
     ticket_of_customer = f'<div class="ticket"><div>{label}{follow}</div>{qr(link, 22) if link else ""}</div>'
@@ -213,7 +251,7 @@ async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None 
 
         body = (f'<section class="copy">{top(WORDS["customer_copy"][en])}{ticket_of_customer}{facts}{agree("shop_sign")}</section>'
                 f'<div class="cut"><span>{w("cut")}</span></div>'
-                f'<section class="copy">{top(WORDS["shop_copy"][en])}<div class="ticket"><div>{label}</div></div>{facts}{agree("customer_sign")}</section>')
+                f'<section class="copy">{top(WORDS["shop_copy"][en])}<div class="ticket"><div>{label}</div></div>{facts}{agree(customer_sign)}</section>')
         css, fit = _A4, _FIT
     copies = f'<main class="copies">{body}</main>'
     return sheet.shell(shop, f"{title} {number}", sheet.style(shop, sheet.BASE + _SHEET + css + (_LOOK if sample_of else "")),

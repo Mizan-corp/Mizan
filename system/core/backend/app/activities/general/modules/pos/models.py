@@ -96,6 +96,8 @@ class DrawerTransaction(TenantScoped, Base):
     cancelled_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     # The customer receipt a deposit row recorded (a customer paying off their debt at the drawer).
     customer_payment_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("customer_payments.id", ondelete="SET NULL"), nullable=True)
+    # Money taken before there is a bill, or given back (sales/services/held.py): neither income nor an expense.
+    held_payment_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("held_payments.id"), nullable=True, index=True)
 
     shift: Mapped["Shift"] = relationship(back_populates="transactions")
     sale = relationship("Sale", foreign_keys=[ref_id], primaryjoin="DrawerTransaction.ref_id == Sale.id", viewonly=True)

@@ -74,6 +74,62 @@ async def test_a_shop_that_hasnt_said_is_asked_and_nothing_is_calculated():
         assert log[0]["details"] == {"records_attendance": {"from": None, "to": False}} and log[0]["performed_by_name"]
 
 
+async def test_what_the_salary_is_divided_by_and_the_paid_leave_are_asked_too():
+    """Both used to be filled in (26 and 4) without anyone saying so."""
+    ws = await _workspace()
+    db, _ = await _session(ws)
+    async with db:
+        await db.execute(text("DELETE FROM hr_settings WHERE tenant_id = :t"), {"t": ws["tid"]})
+        await _attend(db, ws["emps"][0], 3)
+        await db.commit()
+    h = _headers(ws, "admin")
+    async with _client() as c:
+        period = lambda: c.get("/hr/payroll/period", params={"month": MONTH}, headers=h)  # noqa: E731
+        calculate = lambda: c.post("/hr/payroll/calculate", json={"month": MONTH}, headers=h)  # noqa: E731
+        put = lambda **s: c.put("/hr/settings", json={"settings": s}, headers=h)  # noqa: E731
+        fresh = (await c.get("/hr/settings", headers=h)).json()
+        assert (fresh["days_in_month"], fresh["paid_leave_days"]) == (None, None)
+        # Attendance is recorded, so that isn't asked; a slip of a month not calculated waits for the answers too.
+        assert (await period()).json()["basis"] == "attendance" and (await period()).json()["asks"] == ["days_in_month", "paid_leave_days"]
+        r = await calculate()
+        assert 400 <= r.status_code < 500 and "بيتقسم على كام يوم" in r.json()["detail"]
+        assert (await c.get("/hr/payroll", params={"month": MONTH}, headers=h)).json() == []
+
+        await put(days_in_month=30)
+        assert (await period()).json()["asks"] == ["paid_leave_days"] and (await calculate()).status_code >= 400
+        await put(paid_leave_days=0)  # none is an answer
+        assert (await period()).json()["asks"] == []
+        assert (await calculate()).status_code == 200
+        entry = (await c.get("/hr/payroll", params={"month": MONTH}, headers=h)).json()[0]
+        assert D(str(entry["base_pay"])) == D("86.67")  # a day of 2600 / 30
+        # An answer changes and is never taken back.
+        assert (await put(days_in_month=None, paid_leave_days=None)).json()["days_in_month"] == 30
+        # A whole salary is divided by nothing, so nothing more is asked.
+        db, _ = await _session(ws)
+        async with db:
+            await db.execute(text("DELETE FROM hr_settings WHERE tenant_id = :t"), {"t": ws["tid"]})
+            await db.commit()
+        await put(records_attendance=False)
+        assert (await period()).json()["asks"] == []
+
+
+async def test_a_calculated_months_slip_keeps_the_days_it_was_divided_by():
+    from app.activities.general.modules.hr.services import payroll, payslips
+
+    ws = await _workspace()
+    emp = ws["emps"][0]
+    db, user = await _session(ws)
+    async with db:
+        await _attend(db, emp, 3)
+        await payroll.calculate_payroll_month(db, MONTH, str(user.id))
+        before = await payslips.employee_report(db, emp, MONTH)
+        assert "26.00 × 8" in before
+        await db.execute(text("UPDATE hr_settings SET value = '30' WHERE tenant_id = :t AND key = 'days_in_month'"), {"t": ws["tid"]})
+        await db.commit()
+        after = await payslips.employee_report(db, emp, MONTH)
+        assert "26.00 × 8" in after and "30.00 ×" not in after
+
+
 async def test_the_whole_salary_less_advances_and_what_was_typed():
     from app.activities.general.modules.hr.services import payroll
 
@@ -320,8 +376,8 @@ async def test_an_approved_month_keeps_what_it_said_when_the_shop_starts_recordi
         await payroll.submit_payroll_period(db, MONTH, str(user.id))
         assert await payroll.approve_payroll_period(db, MONTH, str(user.id)) == 3900.0
         slips = [await payslips.employee_report(db, e, MONTH, "ticket") for e in ws["emps"]]
-        assert "محسوب من غير حضور" in slips[0] and "2,600.00" in slips[0] and "حضور <b>" not in slips[0]
-        assert "من 15 فبراير لآخر الشهر: 14 يوم من 28، والشهر كامل 2,600.00" in slips[1] and "1,300.00" in slips[1]
+        assert "الشهر كامل" in slips[0] and "2,600.00" in slips[0] and "حضور" not in slips[0]
+        assert "من 15 فبراير لآخر الشهر: 14 يوم من 28" in slips[1] and "2,600.00" in slips[1] and "1,300.00" in slips[1]
 
         await _says(db, True)
         await db.execute(text("UPDATE hr_employees SET hire_date = '2025-02-20', monthly_salary = 9000 WHERE tenant_id = :t"),
@@ -356,7 +412,7 @@ async def test_the_reports_say_how_it_was_calculated_and_show_no_attendance():
         emp = await _employee(db, "ياسر")
         await db.commit()
         slip, detailed = await payslips.employee_report(db, emp, MONTH, "ticket"), await payslips.employee_report(db, emp, MONTH)
-        assert "الاستقطاعات" not in slip and str(emp) not in slip + detailed + await payslips.monthly_report(db, MONTH)
+        assert "المخصوم" not in slip and str(emp) not in slip + detailed + await payslips.monthly_report(db, MONTH)
 
 
 async def test_the_ledger_records_what_was_earned():

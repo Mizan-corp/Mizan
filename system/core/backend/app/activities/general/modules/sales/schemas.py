@@ -194,6 +194,7 @@ class SaleOut(BaseModel):
     from_record: uuid.UUID | None = None
     from_part: str | None = None
     over_credit_limit: Decimal | None = None
+    paid_before: Decimal = Decimal("0")  # part of paid_amount: money held for him before this bill (services/held.py)
     # A return document points to the sale it returns; a sale shows how much has been returned.
     return_of: uuid.UUID | None = None
     returns_total: Decimal | None = None
@@ -206,9 +207,43 @@ class SaleOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class PaidBy(BaseModel):
+    """One of the ways a sale was paid: cash, wallet, bank, cheque, or credit (the customer's account)."""
+    method: str
+    amount: Decimal
+    wallet_id: uuid.UUID | None = None
+
+
+class SaleMade(SaleOut):
+    """The answer to a till's sale. `already_recorded`: this same sale (`local_id`) was recorded before, and this is what
+    was recorded then, whatever was sent now. `payments`: how it was paid."""
+    already_recorded: bool = False
+    payments: list[PaidBy] = []
+
+
 class SalesPage(BaseModel):
     items: list[SaleOut]
     total: int
+    page: int
+    page_size: int
+
+
+class HeldRecord(BaseModel):
+    """What is held for one record of a module, with no bill yet."""
+    module: str
+    record: uuid.UUID
+    held: Decimal
+    payments: int
+    since: datetime
+    label: str
+    name: str | None = None
+    phone: str | None = None
+
+
+class HeldPage(BaseModel):
+    items: list[HeldRecord]
+    total: Decimal  # money
+    count: int  # records
     page: int
     page_size: int
 

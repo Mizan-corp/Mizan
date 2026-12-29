@@ -10,6 +10,7 @@
  * sent by the user who made it.
  */
 import { ApiError, isUnreachable } from "@/lib/api";
+import { errorWords } from "@/lib/errorWords";
 import { change, idb, SALE_QUEUE } from "./deviceStore";
 
 /** waiting: will be sent. failed: the server answered no; it stays, with why, until someone acts.
@@ -47,6 +48,8 @@ export interface QueuedSale {
   /** When its request went out from the till, while no answer has come. */
   sending_since?: number;
   recorded?: RecordedSale;
+  /** What its temporary receipt says (pos/temporaryReceipt.ts). */
+  receipt?: unknown;
   /** The till's cart, to put back if the server refuses a sale whose page is gone. */
   bill?: unknown;
   /** What the list shows; the payload alone has no names. */
@@ -72,7 +75,7 @@ export function withLocalId<T>(payload: T): T & { local_id: string } {
   return { ...p, local_id: p.local_id || newLocalId() };
 }
 
-export type NewSale = Pick<QueuedSale, "payload" | "in_shift" | "user_id" | "user_name" | "summary" | "bill">;
+export type NewSale = Pick<QueuedSale, "payload" | "in_shift" | "user_id" | "user_name" | "summary" | "receipt" | "bill">;
 
 /** Its local_id is its key here too: the same sale is never on the device twice. */
 const entry = (sale: NewSale): QueuedSale => {
@@ -236,8 +239,10 @@ export async function sendSales(sales: QueuedSale[], io: SendIo): Promise<Sendin
         count(sale, "sent");
         await io.change(id, (s) => (s.unfinished ? { ...s, status: "recorded", recorded: { id: saleId, invoice_number }, error: undefined } : undefined));
       } catch (e) {
-        const error = e instanceof Error ? e.message : String(e);
-        const error_en = (e instanceof ApiError && (e.body as { detail_en?: string } | undefined)?.detail_en) || undefined;
+        // Kept in both languages: whoever opens the till later may read the other one.
+        const answered = e instanceof ApiError && e.body !== undefined;
+        const error = answered ? errorWords(e.status, e.body, false) : e instanceof Error ? e.message : String(e);
+        const error_en = answered ? errorWords(e.status, e.body, true) : undefined;
         const again = (over: Partial<QueuedSale>) => io.change(id, (s) => ({ ...s, status: "waiting", ...over }));
         if (!isRefusal(e)) {
           // The server's own fault: again next time.

@@ -12,7 +12,7 @@ const ROOT = resolve(__dirname, "../../../../..");
 const BACKEND = join(ROOT, "system/core/backend/app");
 const FRONTEND = join(ROOT, "system/erp/frontend/src");
 
-interface Manifest { id: string; kind?: string; activity?: string; status?: string; screens?: { id: string; path: string }[] }
+interface Manifest { id: string; kind?: string; activity?: string; status?: string; system?: boolean; screens?: { id: string; path: string }[] }
 
 function manifests(dir: string, out: Manifest[] = []): Manifest[] {
   for (const name of readdirSync(dir)) {
@@ -29,10 +29,12 @@ const active = all.filter((m) => m.status === "active" && m.id);
 // The archive's screen is live in the app itself; the old storefront's is opened by nothing.
 const PLANNED_WITH_SCREENS = ["documents", "storefront"];
 const appSource = readFileSync(join(FRONTEND, "App.tsx"), "utf8");
+// "restaurant/setup/:part?" is the page "restaurant/setup" as well.
+const opens = (path: string) => path.replace(/(\/:\w+\?)+$/, "");
 // Routes live in App.tsx or, since migration step 2, in a module's index.ts (ModuleDefinition.routes).
 const routes = new Set([
   ...[...appSource.matchAll(/path="([^"]*)"/g)].map((m) => m[1].replace(/\/\*$/, "")),
-  ...moduleDefinitions.flatMap((m) => m.routes ?? []).map((r) => r.path),
+  ...moduleDefinitions.flatMap((m) => m.routes ?? []).map((r) => opens(r.path)),
 ]);
 
 function indexPath(m: Manifest): string | null {
@@ -52,6 +54,25 @@ describe("module contract", () => {
       (m.screens ?? []).filter((s) => !routes.has(s.path.replace(/^\/+/, ""))).map((s) => `${m.id}: ${s.path}`),
     );
     expect(missing).toEqual([]);
+  });
+
+  it("every page of a module that can be turned off names it, so that it closes with it", () => {
+    // Open whatever is on: the branches, and the reports, whose module is on no shop's list.
+    const EVERY_SHOP = ["inventory/warehouses", "reports"];
+    const guard = new Map([
+      ...[...appSource.matchAll(/<Route path="([^"]*)" element=\{<Guard perm="[^"]*"(?: module="([^"]*)")?>/g)].map((m) => [m[1], m[2] ?? ""] as const),
+      ...moduleDefinitions.flatMap((m) => m.routes ?? []).map((r) => [opens(r.path), r.module ?? ""] as const),
+    ]);
+    const always = ["core", ...all.filter((m) => m.system).map((m) => m.id)];
+    const screens = all.filter((m) => m.status !== "planned")
+      .flatMap((m) => (m.screens ?? []).map((s) => ({ id: m.id, path: s.path.replace(/^\/+|\?.*$/g, "") })));
+    // A page is its screen's: the kitchen's is the restaurant's, and drawn by another module.
+    const pages = [
+      ...screens,
+      ...moduleDefinitions.flatMap((m) => (m.routes ?? []).map((r) => ({ id: m.id, path: opens(r.path) }))).filter((r) => !screens.some((s) => s.path === r.path)),
+    ].filter((p) => !always.includes(p.id) && !EVERY_SHOP.includes(p.path));
+    expect(pages.length).toBeGreaterThan(30);
+    expect(pages.filter((p) => !(guard.get(p.path) ?? "").split("|").includes(p.id)).map((p) => `${p.id}: ${p.path}`)).toEqual([]);
   });
 
   it("every active module has a frontend index.ts", () => {

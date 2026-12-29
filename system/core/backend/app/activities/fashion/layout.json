@@ -36,8 +36,8 @@
         },
         {
           "screen": "inventory.inventory",
-          "label": "المخزون والجرد",
-          "label_en": "Stock and stocktaking"
+          "label": "المخزون",
+          "label_en": "Stock"
         },
         {
           "screen": "inventory.transfers"
@@ -120,6 +120,9 @@
           "screen": "core.users"
         },
         {
+          "screen": "core.audit"
+        },
+        {
           "screen": "core.settings"
         },
         {
@@ -188,8 +191,8 @@
           "items": [
             {
               "screen": "inventory.inventory",
-              "label": "المخزون والجرد",
-              "label_en": "Stock and stocktaking"
+              "label": "المخزون",
+              "label_en": "Stock"
             },
             {
               "screen": "inventory.transfers"

@@ -31,8 +31,9 @@ main:focus{outline:none}
 .mz-head{display:grid;gap:var(--mz-gap-xs);margin-block-end:var(--mz-gap-l);max-inline-size:48rem}
 .mz-head--row{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:var(--mz-gap-xs) 2.5rem;max-inline-size:none}
 .mz-head-words{display:grid;gap:var(--mz-gap-xs);max-inline-size:56rem}
-.mz-head--h3 .mz-title{font-size:var(--mz-text-h3)}
-.mz-head--h2 .mz-title{font-size:var(--mz-text-h2)}
+.mz-head .mz-title,.mz-cta-title{font-size:var(--mz-text-h3)}
+/* what a section lists is titled smaller than the section */
+.mz-prose h3,.mz-fx-title,.mz-faq-qtext{font-size:clamp(1.0625rem,1rem + .3vw,1.25rem)}
 .mz-head--display{gap:1.25rem 2.5rem;margin-block-end:clamp(2rem,1.4rem + 2.4vw,3.5rem);max-inline-size:56rem}
 .mz-head--display.mz-head--row{max-inline-size:none}
 .mz-head--display .mz-head-words{gap:1.25rem}

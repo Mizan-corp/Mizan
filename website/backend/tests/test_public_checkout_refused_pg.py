@@ -17,7 +17,9 @@ import re
 import sys
 import unittest
 import uuid
+from datetime import date, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 os.environ.setdefault('DATABASE_URL', 'postgresql+asyncpg://unused:unused@127.0.0.1/unused')
@@ -42,8 +44,10 @@ def tree(*types):
                 {'id': 'n_' + t.replace('_', ''), 'type': t, 'settings': {}, 'content': {}, 'children': []} for t in types]}]}]}
 
 
-@unittest.skipUnless(DB_URL, 'no migrated Postgres (MIZAN_SIMPLE_DB or DATABASE_URL)')
-class CheckoutRefusedTests(unittest.IsolatedAsyncioTestCase):
+class Shop(unittest.IsolatedAsyncioTestCase):
+    """A shop of three products with a home, a cart and a checkout page."""
+    PAGES = (('home', ()), ('cart', ('cart',)), ('checkout', ('checkout',)))
+
     async def asyncSetUp(self):
         from app.models.registry import load_all_models
 
@@ -94,7 +98,7 @@ class CheckoutRefusedTests(unittest.IsolatedAsyncioTestCase):
                            WarehouseProductStatus(tenant_id=self.t, product_id=pid, warehouse_id=shop.id, status='tracked')])
             await s.commit()
         await self.publish(self.p.values())
-        for page, blocks in (('home', ()), ('cart', ('cart',)), ('checkout', ('checkout',))):
+        for page, blocks in self.PAGES:
             await self.sql("INSERT INTO site_pages (id, tenant_id, slug, titles, status, published_tree, is_home)"
                            " VALUES (:id, :t, :s, CAST(:ti AS jsonb), 'published', CAST(:tr AS jsonb), :h)",
                            id=uuid.uuid4(), s=page, ti=json.dumps({'ar': page, 'en': page}), tr=json.dumps(tree(*blocks)),
@@ -159,6 +163,9 @@ class CheckoutRefusedTests(unittest.IsolatedAsyncioTestCase):
         """The cart's number on the home, cart and checkout pages."""
         return [re.findall(r'mz-header-icon-count">([^<]+)<', (await c.get(path)).text) for path in ('/', '/cart', '/checkout')]
 
+
+@unittest.skipUnless(DB_URL, 'no migrated Postgres (MIZAN_SIMPLE_DB or DATABASE_URL)')
+class CheckoutRefusedTests(Shop):
     async def test_whatever_the_product_lost_the_form_says_so_and_orders_the_rest(self):
         mouse = self.p[MOUSE]
         for why, lose, back in (
@@ -228,6 +235,42 @@ class CheckoutRefusedTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await self.sql("SELECT i.product_name, i.quantity::int FROM storefront_order_items i JOIN storefront_orders o"
                                             " ON o.id = i.order_id WHERE o.tenant_id = :t ORDER BY i.quantity"),
                              [(CABLE, 1), (MOUSE, 2)])
+
+    async def test_a_pharmacys_expired_packs_are_not_stock(self):
+        """The site said «متوفر» of a drug that had only expired packs left, and took the order."""
+        from app.activities.general.modules.inventory.storefront.stock import availability_for
+        from app.platform.tenancy.context import bind_tenant, current_tenant_id
+
+        mouse, today = self.p[MOUSE], date.today()
+        lot = ("INSERT INTO batches_lots (id, tenant_id, product_id, warehouse_id, batch_number, expiry_date, qty)"
+               " SELECT :i, :t, :p, w.id, :b, :e, :q FROM warehouses w WHERE w.tenant_id = :t AND w.code = :w")
+
+        async def state():
+            async with self.sm() as s:
+                await bind_tenant(s, self.t)
+                row = SimpleNamespace(id=mouse, stock_status='tracked', allow_backorder=False)
+                out = (await availability_for(s, self.t, [row]))[mouse]
+            current_tenant_id.set(None)
+            return out
+
+        await self.sql("UPDATE tenants SET sector = 'pharmacy' WHERE id = :t")
+        await self.sql("INSERT INTO warehouses (id, tenant_id, code, name, is_active) VALUES (:i, :t, 'W2', 'فرع ما جردش', true)", i=uuid.uuid4())
+        await self.sql(lot, i=uuid.uuid4(), p=mouse, b='GOOD', e=today, q=5, w='W1')
+        await self.sql(lot, i=uuid.uuid4(), p=mouse, b='OLD', e=today - timedelta(days=1), q=9, w='W2')  # not in the site's number, nor off it
+        async with self.client() as c:
+            await self.fill(c, mouse=4, cable=1)
+            self.assertEqual(await state(), 'in_stock')
+            await self.sql("UPDATE batches_lots SET qty = 2 WHERE product_id = :p AND batch_number = 'GOOD'", p=mouse)
+            await self.sql(lot, i=uuid.uuid4(), p=mouse, b='OLD', e=today - timedelta(days=1), q=3, w='W1')
+            where, html = await self.send(c)
+            self.assertIn('cart_error=checkout_items', where)
+            self.assertIn('طلبت 4، والمتاح 2 بس', html)
+            res = await c.post(f'/cart/{self.slug}/cart/set', data={'product': str(mouse), 'qty': '3'})
+            self.assertIn('cart_error=cart_stock', res.headers['location'])
+            where, _ = await self.send(c, left=f'{mouse}:2')
+            self.assertIn('ordered=', where)
+            await self.sql("UPDATE batches_lots SET expiry_date = :e WHERE product_id = :p", e=today - timedelta(days=1), p=mouse)
+            self.assertEqual(await state(), 'out_of_stock')
 
     async def test_a_quantity_never_goes_up_by_the_button(self):
         async with self.client() as c:

@@ -116,8 +116,11 @@
       "screen": "hr.hr"
      },
      {
-      "label": "المستخدمون والصلاحيات",
+      "label": "الموظفين والصلاحيات",
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "label": "إعدادات العيادة",
@@ -171,7 +174,7 @@
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
@@ -233,6 +236,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"
@@ -347,7 +353,7 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
        },
        {
@@ -416,7 +422,7 @@
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
@@ -498,6 +504,9 @@
       "screen": "core.users"
      },
      {
+      "screen": "core.audit"
+     },
+     {
       "screen": "core.settings"
      },
      {
@@ -610,7 +619,7 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
        },
        {
@@ -676,7 +685,7 @@
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
@@ -750,6 +759,9 @@
       "screen": "core.users"
      },
      {
+      "screen": "core.audit"
+     },
+     {
       "screen": "core.settings"
      },
      {
@@ -862,7 +874,7 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
        },
        {
@@ -1011,6 +1023,9 @@
       "screen": "core.users"
      },
      {
+      "screen": "core.audit"
+     },
+     {
       "screen": "core.settings"
      }
     ],
@@ -1135,6 +1150,9 @@
       "screen": "core.users"
      },
      {
+      "screen": "core.audit"
+     },
+     {
       "label": "إعدادات العيادات والمجمع",
       "screen": "core.settings"
      }
@@ -1182,7 +1200,7 @@
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
@@ -1244,6 +1262,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"
@@ -1358,7 +1379,7 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
        },
        {
@@ -1531,7 +1552,7 @@
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
@@ -1593,6 +1614,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"
@@ -1707,7 +1731,7 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
        },
        {
@@ -1747,6 +1771,9 @@
      },
      {
       "screen": "restaurant.restaurant_kitchen"
+     },
+     {
+      "screen": "restaurant.setup"
      },
      {
       "label": "نقطة بيع المطعم والطلبات",
@@ -1871,7 +1898,7 @@
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
@@ -1933,6 +1960,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"
@@ -2047,7 +2077,7 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
        },
        {
@@ -2113,7 +2143,7 @@
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
@@ -2175,6 +2205,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"
@@ -2289,7 +2322,7 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
        },
        {

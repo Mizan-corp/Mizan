@@ -1,6 +1,6 @@
 """Accounting: the events it posts journal entries for (app/framework/events.py). Each runs in the
 transaction of the document that raised it, only in workspaces where accounting is active."""
-from app.activities.general.modules.accounting.posting import (clinic, finance, imports, inventory, payroll, pos, purchases, receipts,
+from app.activities.general.modules.accounting.posting import (clinic, finance, held, imports, inventory, payroll, pos, purchases, receipts,
                                                              sales, site_orders)
 
 LISTENERS = {
@@ -10,6 +10,9 @@ LISTENERS = {
     "customer_payment.received": receipts.on_customer_payment,
     "customer_payment.reversed": receipts.on_customer_payment_reversed,
     "customer_adjustment.created": receipts.on_customer_adjustment,
+    "held.taken": held.on_held_taken,
+    "held.cancelled": held.on_held_cancelled,
+    "held.given_back": held.on_held_given_back,
     "drawer.transaction_added": pos.on_drawer_transaction,
     "drawer.transaction_cancelled": pos.on_drawer_cancelled,
     "drawer.revenue_delivered": pos.on_revenue_delivered,
@@ -23,6 +26,7 @@ LISTENERS = {
     "wallet.balance_reset": finance.on_wallet_reset,
     "purchase.received": purchases.on_purchase_received,
     "purchase.returned": purchases.on_purchase_returned,
+    "purchase.supplier_chosen": purchases.on_supplier_chosen,
     "supplier.payment": purchases.on_supplier_payment,
     "supplier.charge": purchases.on_supplier_charge,
     "stock.adjusted": inventory.on_stock_adjusted,

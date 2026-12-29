@@ -18,15 +18,17 @@ from app.platform.auth.models.user import User
 from app.platform.permissions.branches import must_change, must_read, readable
 from app.activities.general.modules.sales.schemas import (
     ConfirmQuotationRequest,
+    PaidBy,
     PartialReturnRequest,
     SaleCreate,
     SaleItemUpdate,
+    SaleMade,
     SaleOut,
     SalesPage,
     SalesSummary,
     UpdateSale,
 )
-from app.activities.general.modules.sales.services import record
+from app.activities.general.modules.sales.services import held, numbers, record
 from app.activities.general.modules.sales.services import sales as sale_service
 from app.activities.general.modules.sales.services.checks import PriceChanged
 from app.platform.tenancy.context import bound_tenant_id
@@ -49,11 +51,14 @@ async def _sale_in_reach(db: AsyncSession, sale_id: uuid.UUID, user: User, reach
 
 async def _writable(db: AsyncSession, user: User, sale: SaleCreate | None = None) -> None:
     """Refuses a sale in a workspace that is suspended or whose trial or subscription ended, unless a till saved
-    it before the end. The plan's monthly invoices never refuse one: after it, _tell_invoice_limit."""
+    it before the end; and in one whose till is off, unless a till saved it before that. The plan's monthly invoices
+    never refuse one: after it, _tell_invoice_limit."""
     if user.tenant_id:
-        from app.activities.general.modules.pos.offline import saved_at
+        from app.activities.general.modules.pos.offline import saved_at, till_takes
         from app.platform.billing.services.plan_gating import check_tenant_active_and_writable
-        await check_tenant_active_and_writable(db, user.tenant_id, made_at=saved_at(sale) if sale else None)
+        made_at = saved_at(sale) if sale else None
+        await check_tenant_active_and_writable(db, user.tenant_id, made_at=made_at)
+        await till_takes(db, made_at)
 
 
 async def _tell_invoice_limit(db: AsyncSession, user: User) -> None:
@@ -63,7 +68,7 @@ async def _tell_invoice_limit(db: AsyncSession, user: User) -> None:
     await after_sale(db, user.tenant_id)
 
 
-@router.post("", response_model=SaleOut)
+@router.post("", response_model=SaleMade)
 @decides_after_end
 async def create_sale(data: SaleCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos")), _=Depends(require_open_period)):
     await _writable(db, current_user, data)
@@ -73,11 +78,12 @@ async def create_sale(data: SaleCreate, db: AsyncSession = Depends(get_db), curr
         from app.activities.general.modules.pos.stopped_till import stand_in
         cashier_id = (await stand_in(db, current_user, data.sold_by)).id
     try:
-        sale = await sale_service.create_sale(db, data, cashier_id, actor=current_user)
+        done = await sale_service.till_sale(db, data, cashier_id, actor=current_user)
     except PriceChanged as e:
         return JSONResponse(status_code=e.status_code, content={"detail": e.detail, "detail_en": e.en})
-    await record.after_sale(db, sale)
-    return sale
+    await record.after_sale(db, done.sale)
+    return SaleMade.model_validate(done.sale).model_copy(update={
+        "already_recorded": not done.new, "payments": [PaidBy(method=p.method, amount=p.amount, wallet_id=p.wallet_id) for p in done.payments]})
 
 
 @router.post("/draft", response_model=SaleOut)
@@ -149,8 +155,11 @@ async def sale_filters(db: AsyncSession, user: User, *, from_date=None, to_date=
     where = []
     if search and search.strip():
         term = f"%{search.strip()}%"
-        where.append(or_(Sale.invoice_number.ilike(term), Customer.name.ilike(term), Sale.buyer_name.ilike(term), Sale.order_id.in_(
-            select(_ORDERS.c.id).where(or_(_ORDERS.c.order_number.ilike(term), _ORDERS.c.customer_name.ilike(term))))))
+        found = [Sale.invoice_number.ilike(term), Customer.name.ilike(term), Sale.buyer_name.ilike(term), Sale.order_id.in_(
+            select(_ORDERS.c.id).where(or_(_ORDERS.c.order_number.ilike(term), _ORDERS.c.customer_name.ilike(term))))]
+        if first := numbers.temporary(search):
+            found.append(Sale.local_id.between(*first))
+        where.append(or_(*found))
     branches = (await readable(db, user, warehouse_id)).warehouses
     if branches is not None:
         where.append(Sale.warehouse_id.in_(branches))
@@ -190,10 +199,12 @@ async def _rows_out(db: AsyncSession, rows, user=None) -> list[dict]:
     if all_pids:
         prod_rows = await db.execute(text("SELECT id, name FROM products WHERE id = ANY(:ids)"), {"ids": all_pids})
         pnames = {r.id: r.name for r in prod_rows.fetchall()}
+    before = await held.paid_before(db, [sale.id for sale, *_ in rows])
     result = []
     for sale, cname, order_number in rows:
         d = SaleOut.model_validate(sale).model_dump()
         d["order_number"] = order_number
+        d["paid_before"] = before.get(sale.id, 0)
         d["extra"] = mask(d.get("extra"))
         d["customer_name"] = cname
         d["created_by_name"] = user_names.get(sale.created_by, "")
@@ -301,7 +312,7 @@ async def sales_summary(
                          - func.coalesce(Sale.paid_amount, 0), 0)
     row = (await db.execute(
         select(
-            func.count().filter(confirmed).label("invoices"),
+            func.count().filter(confirmed, ~Sale.nothing_paid).label("invoices"),
             func.count().filter(is_return).label("returns"),
             func.count().filter(Sale.status == SaleStatus.cancelled).label("cancelled"),
             func.count().filter(Sale.status == SaleStatus.quotation).label("quotations"),
@@ -460,6 +471,7 @@ async def get_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), curre
         "note": p.note,
         "created_at": p.created_at.isoformat() if p.created_at else None,
     } for p in payments]
+    result["paid_before"] = float((await held.paid_before(db, [sale_id])).get(sale_id, 0))
     # Returns are their own documents (ADR-014 D4): the sale lists them and how much of each
     # product came back; a return names the sale it returns.
     returns = (await db.execute(sqlt(

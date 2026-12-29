@@ -39,7 +39,8 @@ export interface Patient {
 }
 
 /** A patient picked for a form: enough to send patient_id and show the name. */
-export type PatientRef = Pick<Patient, "id" | "full_name"> & { patient_mrn?: string };
+/** `allergies`: as written; "" when nobody asked, null when this user doesn't read the file. */
+export type PatientRef = Pick<Patient, "id" | "full_name"> & { patient_mrn?: string; allergies?: string | null };
 
 export type AppointmentStatus = "scheduled" | "waiting" | "in_consultation" | "completed" | "cancelled" | "no_show";
 

@@ -13,9 +13,10 @@ from app.activities.general.modules.contacts.models.party import Customer
 from app.activities.general.modules.finance.services.access import require_finance_or_manager
 from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
-from app.activities.general.modules.contacts.schemas import (CustomerCreate, CustomerPaymentCreate, CustomerUpdate, GiveBackFrom, OpenInvoice, PaymentReverse,
+from app.activities.general.modules.contacts.schemas import (CustomerCreate, CustomerPaymentCreate, CustomerUpdate, GiveBackFrom, NeverTaken, OpenInvoice, PaymentReverse,
                                                              SetBalanceRequest)
 from app.activities.general.modules.contacts import service as contacts_service, settlements
+from app.platform.permissions.access import can
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(tags=["parties"])
@@ -235,7 +236,7 @@ async def add_payment(cid: uuid.UUID, data: CustomerPaymentCreate, db: AsyncSess
     if (replay := await idempotency.claim(db, "customer.payment", key, payload, current_user.id)) is not None:
         return replay
     p = await contacts_service.receive_payment(db, cid, data.amount, current_user, sale_id=data.sale_id, note=data.note,
-                                               method=data.method, safe_id=data.safe_id, wallet_id=data.wallet_id)
+                                               method=data.method, safe_id=data.safe_id, wallet_id=data.wallet_id, warehouse_id=data.warehouse_id)
     await db.flush()
     await db.refresh(p)
     result = {**_payment_out(p), **(await settlements.of_payments(db, [p.id]))[p.id]}
@@ -250,15 +251,29 @@ async def give_back_from(db: AsyncSession = Depends(get_db), current_user: User 
     return await contacts_service.give_back_from(db, current_user)
 
 
+@router.get("/customers/payments/{pid}/never-taken", response_model=NeverTaken)
+async def never_taken(pid: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("finance"))):
+    """What cancelling a payment nobody took would change, once the shift that recorded it is closed."""
+    return await contacts_service.never_taken(db, pid, current_user)
+
+
 @router.post("/customers/payments/{pid}/reverse")
 async def reverse_payment(pid: uuid.UUID, data: PaymentReverse, db: AsyncSession = Depends(get_db),
                           current_user: User = Depends(require_perm("finance", "supervise", "shifts")), _=Depends(require_open_period)):
     """Undo a receipt: the money goes back out, the customer owes it again, the ledger entry is reversed. One into a safe
     or wallet needs `finance`; one into a drawer, who approves at the counter while its shift is open, and after that
-    `finance`, saying which safe or open drawer the money left from."""
-    reversal = await contacts_service.reverse_payment(db, pid, data.reason.strip(), current_user, safe_id=data.safe_id, shift_id=data.shift_id)
+    `finance`, saying which safe or open drawer the money left from, or that nobody took it (`never_taken`)."""
+    expense_id = None
+    if data.never_taken:
+        if data.safe_id or data.shift_id:
+            raise HTTPException(400, "لو محدش أخد الفلوس، مفيش حاجة تطلع من خزنة أو درج")
+        if not can(current_user, "finance"):
+            raise HTTPException(403, "إلغاء دفعة ورديتها اتقفلت محتاج حد معاه صلاحية المالية")
+        reversal, expense_id = await contacts_service.cancel_never_taken(db, pid, data.reason.strip(), current_user)
+    else:
+        reversal = await contacts_service.reverse_payment(db, pid, data.reason.strip(), current_user, safe_id=data.safe_id, shift_id=data.shift_id)
     await db.flush()
     await db.refresh(reversal)
-    out = _payment_out(reversal)
+    out = {**_payment_out(reversal), "expense_id": str(expense_id) if expense_id else None}
     await db.commit()
     return out

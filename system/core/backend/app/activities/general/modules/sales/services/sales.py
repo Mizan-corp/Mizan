@@ -1,6 +1,8 @@
 import uuid
+from dataclasses import replace
 from datetime import UTC
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +18,9 @@ from app.framework.events import always, notify
 from app.framework.hooks import emit
 from app.activities.general.modules.inventory.services import stock
 from app.activities.general.modules.sales.services import checks
+
+if TYPE_CHECKING:
+    from app.activities.general.modules.sales.services.record import Recorded
 
 
 async def _sale_event(db, event: str, sale, lines, **extra) -> list:
@@ -83,6 +88,11 @@ def _price_changes(other_prices: list[dict], discount) -> dict:
     """What a sale's audit row says of its prices: the lines not sold at their price
     (checks.check_prices), and everything taken off them."""
     return {**({"discount": str(discount)} if discount else {}), **({"other_prices": other_prices} if other_prices else {})}
+
+
+def _discount(sale: Sale) -> Decimal:
+    """What was taken off the invoice's prices: the lines' discounts and its own."""
+    return sum((_d(i.discount) for i in sale.items), _d(sale.discount_amount))
 
 
 async def _check_stock(db, items, warehouse_id, actor, sold_at=None) -> bool:
@@ -285,7 +295,7 @@ async def _record_payments(db, sale: Sale, user_id, payments=None, paid_amount=N
         elif method == "credit":
             sale.over_credit_limit = await _check_credit_limit(db, sale.customer_id, amount, work_done=work_done)
             await _change_customer_balance(db, sale.customer_id, amount)
-        else:  # bank, cheque
+        else:  # bank, cheque, and held: paid before the bill (services/held.py)
             paid += amount
     sale.paid_amount = paid
 
@@ -533,7 +543,7 @@ async def confirm_quotation(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.
 
     await _audit(db, actor, "quotation", "confirm", sale.id,
                  {"quotation": quotation_number, "invoice_number": sale.invoice_number, "destination": destination,
-                  "net_total": str(sale.net_total)},
+                  "net_total": str(sale.net_total), **_price_changes([], _discount(sale))},
                  f"تأكيد عرض السعر {quotation_number} — فاتورة {sale.invoice_number}", sale.warehouse_id)
     _hooks = await _sale_event(db, "sale.confirmed", sale, sorted_items)
     await db.commit()
@@ -626,7 +636,8 @@ async def confirm_draft_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid
                             amount=sale.net_total, ref_id=sale.id, created_by=user_id,
                             metadata_={"items_count": len(sale.items)}))
     await _audit(db, actor, "sale", "confirm_draft", sale.id,
-                 {"draft_number": draft_number, "invoice_number": new_inv, "net_total": str(sale.net_total)},
+                 {"draft_number": draft_number, "invoice_number": new_inv, "net_total": str(sale.net_total),
+                  **_price_changes([], _discount(sale))},
                  f"تأكيد مسودة {draft_number} — فاتورة {new_inv}", sale.warehouse_id)
     _hooks = await _sale_event(db, "sale.confirmed", sale, sorted_items)
     await db.commit()
@@ -697,10 +708,16 @@ async def _sale_with_items(db, sale_id) -> Sale:
 
 
 async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None) -> Sale:
+    """`till_sale`, for who needs only the sale."""
+    return (await till_sale(db, data, cashier_id, actor)).sale
+
+
+async def till_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None) -> "Recorded":
     """A confirmed sale (POS), recorded where every sale is (services/record.py). The server decides everything
     the client used to (SAL-1): prices, discounts and stock follow the workspace's settings and the user's
     permissions; the money goes into the user's own open shift in the sale's branch (SAL-3). A sale sent again
-    with the same `local_id` (the POS's offline queue, a retry) is the sale recorded the first time (SAL-2).
+    with the same `local_id` (the POS's offline queue, a retry) is the sale recorded the first time (SAL-2), and
+    the answer says so, with how that one was paid.
     `actor` is someone else only when a manager sends a stopped cashier's sale (pos/stopped_till.py)."""
     from app.activities.general.modules.sales.services import record
     from app.platform.tenancy.context import current_tenant_id
@@ -715,7 +732,7 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
         till=record.TillMoney(getattr(data, "payment_method", None) or "cash", getattr(data, "wallet_id", None),
                               getattr(data, "paid_amount", None), data.is_credit))
     await db.commit()
-    return await _sale_with_items(db, done.sale.id)
+    return replace(done, sale=await _sale_with_items(db, done.sale.id))
 
 
 # ── Returns and cancellations (ADR-014 D4) ────────────────────────────────────────────────────
@@ -821,6 +838,10 @@ async def _give_back(db, sale: Sale, method: str, amount: Decimal, user_id, *, w
         from app.platform.auth.models.user import User
 
         await safe_service.withdraw(db, safe_id, amount, note, await db.get(User, user_id))
+    elif method == "held":
+        from app.activities.general.modules.sales.services import held
+
+        await held.put_back(db, sale, amount, ref_id, user_id)
 
 
 async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_id, shift_id=None, *,

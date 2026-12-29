@@ -6,10 +6,20 @@ export type RecurringInterval = "weekly" | "monthly" | "yearly";
 
 export const EXPENSE_STATUS: Record<ExpenseStatus, { label: string; tone: "success" | "warning" | "danger" | "muted" }> = {
   draft: { label: "مسودة بانتظار الاعتماد", tone: "warning" },
-  approved: { label: "معتمد ومصروف", tone: "success" },
+  approved: { label: "معتمد ومصروف", tone: "success" }, // salaries can be approved before they are paid: expenseStatus
   rejected: { label: "مرفوض", tone: "danger" },
   cancelled: { label: "ملغى (أُعيد المبلغ)", tone: "muted" },
 };
+
+/** What the list says of an expense. A month's salaries are approved first and paid later, from a safe or a wallet: until
+ *  then no money left, and none came back when they were reopened. Salaries of 0 (all of it taken in advance) have none to pay. */
+export function expenseStatus(e: { status: ExpenseStatus; amount?: string | number; payment_method?: string | null; safe_id?: string | null; wallet_id?: string | null }) {
+  const unpaid = e.payment_method === "payroll" && !e.safe_id && !e.wallet_id;
+  if (unpaid && e.status === "approved" && Number(e.amount) === 0) return { label: "معتمد", tone: "success" as const };
+  if (unpaid && e.status === "approved") return { label: "معتمد، لسه ما اتصرفش", tone: "warning" as const };
+  if (unpaid && e.status === "cancelled") return { label: "ملغى", tone: "muted" as const };
+  return EXPENSE_STATUS[e.status] ?? { label: e.status, tone: "muted" as const };
+}
 
 export const INTERVAL_LABEL: Record<RecurringInterval, string> = { weekly: "أسبوعياً", monthly: "شهرياً", yearly: "سنوياً" };
 
@@ -23,11 +33,12 @@ export interface ExpenseActions {
 }
 
 /** What can be done with an expense: only a draft is decided or edited in full; an approved one
- *  is cancelled (its money goes back), never deleted; payroll's is managed from the payroll screen. */
-export function expenseActions(e: { status: ExpenseStatus; payment_method?: string | null }): ExpenseActions {
+ *  is cancelled (its money goes back), never deleted; payroll's is managed from the payroll screen. What a
+ *  correction owes someone who left (`correction_id`) keeps its amount: only its notes change. */
+export function expenseActions(e: { status: ExpenseStatus; payment_method?: string | null; correction_id?: string | null }): ExpenseActions {
   const draft = e.status === "draft";
   return {
-    edit: draft ? "full" : "notes",
+    edit: draft && !e.correction_id ? "full" : "notes",
     approve: draft,
     reject: draft,
     remove: draft || e.status === "rejected",

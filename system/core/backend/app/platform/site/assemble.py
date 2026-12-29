@@ -32,6 +32,8 @@ name in `data-mz-runtime`. The page carries no inline script.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import re
 from collections.abc import Callable, Mapping
@@ -113,6 +115,7 @@ UI = {
     "out_of_stock": {"ar": "غير متوفر حاليًا", "en": "Out of stock"},
     "add_to_cart": {"ar": "أضف للسلة: {name}", "en": "Add to cart: {name}"},
     "ask_price": {"ar": "اسأل عن السعر", "en": "Ask for the price"},
+    "by_prescription": {"ar": "بيتصرف بروشتة من الصيدلية", "en": "Sold at the pharmacy, with a prescription"},
     "ask_price_of": {"ar": "عايز أعرف سعر: {name}", "en": "How much is: {name}"},
     "from_amount": {"ar": "من {price}", "en": "From {price}"},
     "free": {"ar": "مجانًا", "en": "Free"},
@@ -321,6 +324,9 @@ class PageRender:
     cart_said: str | None = None
     country: str | None = None
     forms: Mapping[str, form_posts.State] = field(default_factory=dict)
+    # The origin of the editor that shows this page as a preview (preview.py): the page tells it what was pressed.
+    editor: str | None = None
+    draft: str = ""  # which drafts that preview was drawn from, so it can tell what was saved since
     css: list[str] = field(default_factory=list)
     runtime: set[str] = field(default_factory=set)
 
@@ -487,6 +493,8 @@ class PageRender:
         if kind == "record":
             found = self.record_href(to.get("source"), to.get("id")) if self.record_href else None
             return (found, False) if found else None
+        if kind == "path":  # only in a page nobody saved (tryout.py): the validator knows no such link
+            return self.internal(to["path"]), False
         if kind == "anchor":
             return ("#" + to["section"], False) if isinstance(to.get("section"), str) else None
         if kind == "whatsapp":
@@ -816,7 +824,7 @@ _DOCUMENT = (
 
 def _cart_said(page: PageRender) -> str:
     """What became of an add to the cart, on the page a browser without script came back to."""
-    words = {"added": "toast_added", "stock": "cart_stock", "price": "cart_price"}.get(page.cart_said or "")
+    words = {"added": "toast_added", "stock": "cart_stock", "price": "cart_price", "prescription": "by_prescription"}.get(page.cart_said or "")
     to = page.action("cart")
     if not words or to is None:
         return ""
@@ -951,11 +959,15 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
     own = "" if theme is themes.themes()[theme_id] else "<style>" + themes.stylesheet(theme) + "</style>\n"
     styles = (fonts + "<style>" + themes.faces(theme) + "</style>\n" + linked(stylesheet_url("base"))
               + (own or linked(stylesheet_url(f"theme-{theme_id}"))) + linked(*page.css))
-    if caption is None:
+    if page.editor:
+        page.runtime.add("editor-bridge")
+    elif caption is None:
         page.runtime.add("nav")
         if theme["motion"].get("smooth_scroll") and page.place not in _FORMS and all(s.type.id != "form" for s in sections):
             page.runtime.add("smooth-scroll")
     runtime = f' data-mz-runtime="{escape(" ".join(sorted(page.runtime)))}"' if page.runtime else ""
+    if page.editor:
+        runtime += f' data-mz-editor="{escape(page.editor)}" data-mz-draft="{page.draft}"'
     return _DOCUMENT.format(
         lang=escape(page.lang), dir=direction(page.lang), runtime=runtime, title=escape(full_title),
         head="".join(head), styles=styles, scripts=scripts(page.runtime), theme=theme_id,
@@ -1001,6 +1013,40 @@ async def resolve_data(runtime, context, sections, link_base: str = "") -> dict[
                     by_key = {r["key"]: r for r in rows}
                     rows = [by_key[k] for k in binding.get("ids") or [] if k in by_key]
             out.setdefault(section["id"], {})[slot] = rows
+    return out
+
+
+def record_links(*documents) -> dict[str, list[str]]:
+    """Source -> the ids of its records that a link of these documents leads to."""
+    wanted: dict[str, dict[str, None]] = {}
+    stack = list(documents)
+    while stack:
+        value = stack.pop()
+        if isinstance(value, dict):
+            if value.get("kind") == "record" and isinstance(value.get("source"), str) and isinstance(value.get("id"), str):
+                wanted.setdefault(value["source"], {})[value["id"]] = None
+            stack.extend(value.values())
+        elif isinstance(value, list):
+            stack.extend(value)
+    return {source: list(ids) for source, ids in wanted.items()}
+
+
+async def record_paths(runtime, context, wanted: Mapping[str, list[str]]) -> dict[tuple[str, str], str]:
+    """(source, record id) -> its address in this site. A record the site no longer shows, or that has no address of its
+    own, is left out, and its link isn't drawn."""
+    from app.framework.storefront_runtime import SourceUnavailable
+
+    out: dict[tuple[str, str], str] = {}
+    for source, ids in wanted.items():
+        module, _, name = source.partition(".")
+        try:
+            most = runtime.declaration(context, module, name)["max_items"]
+            for start in range(0, len(ids), most):
+                items = await runtime.items(context, module, name, most, tuple(ids[start:start + most]))
+                for key, path in (await runtime.item_links(context, module, name, items)).items():
+                    out[source, key] = path if path.startswith("/") else "/" + path
+        except SourceUnavailable as err:
+            log.info("links to %s: %s", source, err)
     return out
 
 
@@ -1055,6 +1101,12 @@ def has_data_bindings(doc) -> bool:
 
 # ---- A visitor's page -------------------------------------------------------------------------
 
+def _mark(rows) -> str:
+    """The same for the same documents, and another once any of them is changed."""
+    told = [[str(r.id), r.slug, r.titles, r.published_tree] for r in sorted(rows, key=lambda r: str(r.id))]
+    return hashlib.sha256(json.dumps(told, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
 async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: str, path: str,
                       canonical: str | None, contacts: Mapping[str, str] | None = None,
                       served: set[str] | None = None, allow_data: bool = False, indexable: bool = False,
@@ -1062,26 +1114,29 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
                       counts: Mapping[str, int] | None = None, details: Mapping | None = None,
                       form_base: str | None = None, cart_base: str | None = None, cart_said: str | None = None,
                       country: str | None = None,
-                      forms: Mapping[str, form_posts.State] | None = None) -> str:
+                      forms: Mapping[str, form_posts.State] | None = None, tried=None, rows=None,
+                      editor: str | None = None) -> str:
     """A published schema-2 page for an anonymous visitor: the site document, the groups and the
     page map as published, the page drawn in the requested language when the site has it.
     `served`: the page paths a visitor can open on this host; links to other pages are not drawn.
     `counts`: the visitor's own numbers for the header's badges ({"cart": 2}). `details`: what the
     shop shows of its business profile, where the site has none of its own. `form_base`, `cart_base`, `cart_said`, `country` and
-    `forms`: see PageRender."""
+    `forms`: see PageRender. `tried`: the site document and groups of a try-out (tryout.Tried), which nobody saved.
+    `rows` and `editor`: the site's documents as their drafts have them, for the editor's preview (preview.py)."""
     from sqlalchemy import text
 
     from app.framework.activation import get_active_modules
 
     from .sections import registry
 
-    rows = (await db.execute(text(
-        "SELECT id, kind, template, slug, is_home, published_tree FROM site_pages"
-        " WHERE tenant_id = :t AND kind <> 'template' AND status = 'published' AND published_tree IS NOT NULL"
-    ), {"t": tenant_id})).all()
+    if rows is None:
+        rows = (await db.execute(text(
+            "SELECT id, kind, template, slug, is_home, published_tree FROM site_pages"
+            " WHERE tenant_id = :t AND kind <> 'template' AND status = 'published' AND published_tree IS NOT NULL"
+        ), {"t": tenant_id})).all()
     details = details or {}
-    site = shop_details.with_identity(next((r.published_tree for r in rows if r.kind == "site"), None), details)
-    groups = {r.template: r.published_tree for r in rows if r.kind == "group"}
+    site = shop_details.with_identity(tried.site if tried else next((r.published_tree for r in rows if r.kind == "site"), None), details)
+    groups = tried.groups if tried else {r.template: r.published_tree for r in rows if r.kind == "group"}
     served = served if served is not None else {r.slug for r in rows if r.kind == "page"}
     pages = {str(r.id): ("" if r.is_home else r.slug) for r in rows if r.kind == "page" and r.slug in served}
     home_slug = next((r.slug for r in rows if r.kind == "page" and r.is_home), None)
@@ -1093,17 +1148,22 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
     page = PageRender(lang=chosen, languages=languages, link_base=link_base, path=path, here=here, pages=pages,
                       served=frozenset(served), contacts=dict(contacts or {}), prefixed=prefixed, details=details,
                       counts=dict(counts or {}), form_base=form_base, cart_base=cart_base, cart_said=cart_said,
-                      country=country,
+                      country=country, editor=editor, draft=_mark(rows) if editor else "",
                       forms=dict(forms or {}),
                       place=place_of(page_row.slug, page_row.slug == home_slug))
     doc = page_row.published_tree
     bound = [d for d in (doc, *groups.values()) if has_data_bindings(d)]
-    if allow_data and chosen in ("ar", "en") and bound:
+    linked = record_links(doc, site, *groups.values())
+    if allow_data and chosen in ("ar", "en") and (bound or linked):
         from app.framework.storefront_runtime import SourceContext
 
         from .storefront.registry import collection_registry
         context = SourceContext(tenant_id, chosen, frozenset(await get_active_modules(db)), audience="public")
-        page.data = await resolve_data(collection_registry(db, link_products=True), context, [s for d in bound for s in d["sections"]])
+        runtime = collection_registry(db, link_products=True)
+        if linked:
+            paths = await record_paths(runtime, context, linked)
+            page.record_href = lambda source, key: page.internal(paths[source, key]) if (source, key) in paths else None
+        page.data = await resolve_data(runtime, context, [s for d in bound for s in d["sections"]])
         for row in (r for slots in page.data.values() for rows in slots.values() for r in rows if r["href"]):
             row["href"] = page.internal(row["href"])
     page.media = await media_facts(db, tenant_id, media_files(doc, site, *groups.values(), page.data))

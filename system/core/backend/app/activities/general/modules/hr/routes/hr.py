@@ -3,7 +3,7 @@ advances, shifts): it needs the `payroll` permission; approving or reopening a m
 `payroll:approve`, paying it `payroll:pay`. Reports open in a browser tab with a print token."""
 import uuid
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Path, Query, UploadFile
 from fastapi.responses import HTMLResponse, Response
@@ -304,21 +304,23 @@ async def calculate_payroll(
 @router.get("/payroll/period")
 async def get_payroll_period(month: Month, db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
     """The month's period (read only: a month nobody calculated yet is a draft without an id); `basis`: what
-    calculating it now would go by (payroll.pay_basis); `attendance_days`: the days recorded in it; `changed`
-    and `changed_rules`: the employees something changed for since it was calculated, and what, and the shop's rules
-    (recalculation.py); `earlier_records`: the advances, deductions and bonuses from earlier months it would count,
-    until it is approved (earlier_records.py); `leavers`: who stopped working and isn't paid right in it, which
-    calculating doesn't mend (leavers.py); `month_closed`: its books are closed, so approving it is an expense of
-    today, titled `expense_title`."""
+    calculating it now would go by (payroll.pay_basis); `asks`: the settings to answer first (payroll.unanswered);
+    `attendance_days`: the days recorded in it; `changed` and `changed_rules`: the employees something changed for
+    since it was calculated, and what, and the shop's rules (recalculation.py); `earlier_records`: the advances,
+    deductions and bonuses from earlier months it would count, until it is approved (earlier_records.py); `leavers`:
+    who stopped working and isn't paid right in it, which calculating doesn't mend (leavers.py); `month_closed`: its
+    books are closed, so approving it is an expense of today, titled `expense_title`."""
     start, end = payroll_service.month_range(month)
     recorded = await db.scalar(text("SELECT count(*) FROM hr_attendance WHERE tenant_id = :tid AND work_date >= :s AND work_date < :e"),
                                {"tid": bound_tenant_id(), "s": start, "e": end})
     period = await payroll_service.get_period(db, month)
-    basis = await payroll_service.pay_basis(db, await payroll_service.load_hr_settings(db))
+    stored = await payroll_service.load_hr_settings(db)
+    basis = await payroll_service.pay_basis(db, stored)
     return {**period, "attendance_days": recorded, "basis": basis, **await recalculation.changed(db, period, month),
             "earlier_records": await earlier_records.listed(db, period, month),
             "leavers": await leavers.to_look_at(db, month, period, basis),
-            "month_closed": await is_closed(db, bound_tenant_id(), start), "expense_title": payroll_service.expense_title(month)}
+            "month_closed": await is_closed(db, bound_tenant_id(), start), "expense_title": payroll_service.expense_title(month),
+            "asks": payroll_service.unanswered(basis, stored)}
 
 
 @router.post("/payroll/period/earlier-records/{advance_id}", response_model=EarlierRecordDecided)
@@ -402,6 +404,7 @@ async def update_payroll(
         deductions=data.deductions,
         drawer_variance=data.drawer_variance,
         notes=data.notes,
+        notes_on_slip=data.notes_on_slip,
         current_user_id=current_user.id,
     )
     return {"detail": "updated", "net_salary": net_salary}
@@ -461,9 +464,10 @@ async def payroll_monthly_report(month: Month, db: AsyncSession = Depends(get_db
 
 @router.get("/payroll/report/employee/{emp_id}")
 async def employee_report(emp_id: uuid.UUID, month: Month, report_type: str = Query('detailed', pattern="^(detailed|ticket)$"),
+                          lang: Literal["ar", "en"] = "ar", paper: Literal["A4", "80mm"] | None = None,
                           db: AsyncSession = Depends(get_db), _=Depends(_report_auth)):
-    """An employee's detailed report or payslip (report_type=ticket) for the month."""
-    return HTMLResponse(content=await payslips.employee_report(db, emp_id, month, report_type))
+    """An employee's detailed report, or their payslip (report_type=ticket) in `lang` on `paper` (the shop's own when not given)."""
+    return HTMLResponse(content=await payslips.employee_report(db, emp_id, month, report_type, lang, paper))
 
 
 @router.get("/attendance/report")

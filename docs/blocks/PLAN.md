@@ -234,6 +234,14 @@ and stay afterwards.
 | M1-40 | **Delete schema-1 code**, in a backend PR and a frontend PR (§4.7). | The bench site and the editor pass the M1 browser suite. |
 | M1-41 | **Docs.** ADR-021 becomes accepted, and the parts of ADR-015, ADR-017 and ADR-020 that D20 lists are marked superseded. `docs/builder/*`, `docs/studio-*.md` and `docs/INDEX.md` are rewritten or deleted. A CI check fails when a backticked path in the docs does not exist (R25). | none |
 
+**The try-out, before the cut-over (29 Dec 2026).** A shop still on schema 1 can see its own site built from sections: «جرّب
+الشكل الجديد» on the ERP's website screen (`site.design`) hands out a link to the site's own address that works for ten
+minutes, and only the browser that opened it is served the new look, for twelve hours. Nothing is written:
+`platform/site/older_pages.py` turns the published schema-1 pages into sections on every view, and `tryout.py` adds the site
+document, the groups and a bar that says who sees it, which pages still have today's look and what of the home page no section
+shows. An order or message sent from it is real. The files go with schema 1 in M1-40, unless the reset of M1-38 keeps a shop's
+pages by converting them with `older_pages.py`.
+
 ### 4.7 Advanced Studio removal map
 
 What the advanced Studio alone does today, and what replaces it before it is deleted. Sources: the
