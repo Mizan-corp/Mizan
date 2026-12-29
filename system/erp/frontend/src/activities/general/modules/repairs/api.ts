@@ -53,6 +53,8 @@ export type TicketDetail = Omit<TicketList, "items"> & {
   prices?: TicketPrice[];
   /** The message that fits it waits for someone to open WhatsApp. */
   message_waiting?: boolean;
+  /** Its parts and invoice are there to read. */
+  has_bill?: boolean;
 };
 
 /** Where an open ticket is: each is in one of them (GET /repairs/tickets/open counts them). */
@@ -136,7 +138,7 @@ export type TicketInvoice = {
   at: string;
 };
 
-/** The ticket's parts and invoice: for a shop that has stock and sales. */
+/** The ticket's parts and invoice. */
 export type TicketBill = {
   parts: TicketPart[];
   parts_total: string;
@@ -145,6 +147,10 @@ export type TicketBill = {
   over_by: string | null;
   /** The branch its parts left from. */
   branch_id: string | null;
+  /** New parts can be put on tickets. */
+  adds: boolean;
+  /** This ticket can have an invoice: also with `adds` off, for the parts it has. */
+  bills: boolean;
   can_change: boolean;
   can_bill: boolean;
   invoice: TicketInvoice | null;

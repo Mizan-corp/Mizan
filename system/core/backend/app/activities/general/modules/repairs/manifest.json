@@ -20,10 +20,11 @@
       "opens": "القطع بتخرج من المخزون وهي على التذكرة، وفاتورة الإصلاح بتتعمل وتتحصّل من التذكرة نفسها.",
       "opens_en": "Parts leave stock from the ticket, and the repair is invoiced and paid for there.",
       "default": "on",
+      "why_on": "New, and on from the start: no repairs shop was live yet, so no shop's way of working changes; the owner approved it as how repairs work; and there was no page yet to turn it on.",
       "needs": ["inventory", "sales"],
-      "open_work": true,
-      "stays": "الفواتير اللي اتعملت تفضل في المبيعات، وسبب التسليم من غير فاتورة يفضل على التذكرة.",
-      "stays_en": "Invoices already made stay in Sales, and why a device went without one stays on its ticket."
+      "open_work": false,
+      "stays": "القطع اللي على التذاكر تفضل عليها لحد ما تدخل في فاتورة أو تتشال وترجع المخزون. والفواتير اللي اتعملت، وسبب التسليم من غير فاتورة، يفضلوا زي ما هم.",
+      "stays_en": "Parts already on tickets stay there until they are invoiced or taken off, back to stock. Invoices already made, and why a device went without one, stay as they are."
     }
   ],
   "permissions": [

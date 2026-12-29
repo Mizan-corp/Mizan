@@ -18,7 +18,7 @@ import { AddPartDialog, LowerPriceDialog } from "./PartDialogs";
 import { PriceDialog } from "./TicketPriceCard";
 
 /** The parts on the ticket and its invoice, which is the price the customer approved: the parts, and the rest is
- * labour. Only in a shop with stock and sales. */
+ * labour. Turned off, it only finishes what is already on the ticket. */
 export default function BillCard({ ticket, bill, stages, next, api, onBill, onBilled, onPriced }: {
   ticket: Ticket; bill: TicketBill; stages: Stage[]; next: Step | null; api: RepairsClient;
   onBill: (bill: TicketBill) => void; onBilled: (done: BilledResult) => void; onPriced: () => void;
@@ -36,6 +36,7 @@ export default function BillCard({ ticket, bill, stages, next, api, onBill, onBi
   const money = (amount: string) => <bdi>{moneyText(amount, lang, ticket.price?.currency)}</bdi>;
   const manage = can("repairs:manage");
   const change = manage && bill.can_change;
+  const adds = change && bill.adds;
   const takes = manage && can("repairs:bill");
   const { parts, invoice } = bill;
   // `?invoice`: they were handing the device over without one, and chose to make it.
@@ -67,7 +68,7 @@ export default function BillCard({ ticket, bill, stages, next, api, onBill, onBi
     onBilled(done);
   };
   // Why there is no invoice to make yet; the price's own card has what to do about it.
-  const waits = invoice || ticket.cancelled ? "" : !ticket.price ? "الفاتورة بتتعمل بعد ما تحدد السعر والعميل يوافق عليه."
+  const waits = invoice || ticket.cancelled || !bill.bills ? "" : !ticket.price ? "الفاتورة بتتعمل بعد ما تحدد السعر والعميل يوافق عليه."
     : ticket.price.state !== "approved" ? "الفاتورة بتتعمل بعد ما العميل يوافق على السعر." : "";
   return (
     <div className="flex flex-col gap-3 text-sm">
@@ -149,15 +150,20 @@ export default function BillCard({ ticket, bill, stages, next, api, onBill, onBi
       {note && <p role="status" className="m-0">{note}</p>}
       {error && <p role="alert" className="m-0 text-destructive-ink">{error}</p>}
       {waits && manage && <p className="m-0 text-xs text-muted-foreground">{t(waits)}</p>}
-      {(change || (takes && bill.can_bill)) && (
+      {!bill.adds && change && parts.length > 0 && (
+        <p className="m-0 text-xs text-muted-foreground">
+          {t(bill.bills ? "إضافة القطع مقفولة عندكم. اللي على التذكرة يدخل في فاتورتها، أو شيله يرجع المخزون." : "إضافة القطع مقفولة عندكم. شيل اللي على التذكرة عشان يرجع المخزون.")}
+        </p>
+      )}
+      {(adds || (takes && bill.can_bill)) && (
         <div className="flex flex-wrap gap-2">
-          {change && (
+          {adds && (
             <Button type="button" className={TOUCH} variant="outline" onClick={() => setAdding(true)}><Plus data-icon="inline-start" />{t("ضيف قطعة")}</Button>
           )}
           {takes && bill.can_bill && (
             <Button type="button" className={TOUCH} variant={next === "invoice" ? "default" : "outline"} onClick={() => setBilling("paid")}>{t("اعمل الفاتورة")}</Button>
           )}
-          {takes && !invoice && !ticket.cancelled && can("repairs:price") && (
+          {takes && bill.bills && !invoice && !ticket.cancelled && can("repairs:price") && (
             <Button type="button" className={TOUCH} variant="outline" onClick={() => setBilling("free")}>{t("صيانة مجانية")}</Button>
           )}
         </div>

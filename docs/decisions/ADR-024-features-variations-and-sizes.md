@@ -100,6 +100,9 @@ anyway. Reading costs one indexed query a request, kept for the rest of it.
 | A part cut out of a module that already did it | `on` | Keeps it |
 | Something new | `off` | Doesn't get it, and sees one line saying it's there |
 
+**Something new may start `on` when no live shop's way of working changes**, with the reason written beside it in the manifest (`why_on`). The first
+is repairs' parts and invoice: no repairs shop was live yet, the owner approved it as how repairs work, and there was no page to turn it on.
+
 So no update and no migration writes a row in any shop, in the cloud or on its own computer. A size writes a row for every feature of its modules, on
 or off, so a shop that picked one doesn't depend on defaults. CI refuses a change of `default` on master: it would turn something on or off in every
 shop that has no row.

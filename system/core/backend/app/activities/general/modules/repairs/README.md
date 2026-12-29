@@ -41,7 +41,9 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   is the invoice on the paper the intake receipt prints on, for whoever works on tickets.
 - **What it needs.** Tickets need only `core`. Parts and invoice are the feature `repairs.parts_invoice` (ADR-024), which
   needs `inventory` and `sales`: on wherever a shop has both, and there is nothing to see of it in a shop that has only repairs.
-  Off, the addresses of `bills` in `router.py` answer 404 `feature_off`, and nobody is asked about an invoice at handover.
+  It is new and starts on; `why_on` in the manifest says why. Off, no part is put on a ticket, one without parts gets no
+  invoice (404 `feature_off`), and nobody is asked about an invoice at handover. Parts already on a ticket stay on it, and
+  are billed or taken off as before; once the shop has no sales they can only come off.
 - **Intake receipt** (`receipt.py`): `/repairs/tickets/{id}/receipt?lang=`, opened with a print token
   (platform/printing/README.md). It prints the ticket, every visible field that isn't sensitive (never
   the device's password, whoever prints), the shop's own conditions, and the tracking page's address

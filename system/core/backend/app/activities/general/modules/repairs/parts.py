@@ -24,6 +24,22 @@ NOT_BILLED_EN = "The customer agreed to the price and this repair has no invoice
 BILLED = "التذكرة دي ليها فاتورة ({number}). لو فيها غلط اعملها مرتجع من المبيعات الأول."
 
 
+async def is_on(db: AsyncSession) -> bool:
+    return (await features.of_workspace(db)).has(FEATURE)
+
+
+async def may_bill(db: AsyncSession, on: list[RepairPart]) -> bool:
+    """Off, the parts already on a ticket (`on`) can still be billed, so none is stuck there; not once the shop has no
+    sales to bill in: then they only come off."""
+    now = await features.of_workspace(db)
+    return now.has(FEATURE) or (bool(on) and now.modules.issuperset(features.declared().feature(FEATURE).needs))
+
+
+async def shown(db: AsyncSession, ticket: RepairTicket) -> bool:
+    """The ticket has something to say of parts and invoice: the feature is on, or something was done while it was."""
+    return await is_on(db) or bool(ticket.unbilled_reason or await on_ticket(db, ticket)) or await invoice_of(db, ticket) is not None
+
+
 async def on_ticket(db: AsyncSession, ticket: RepairTicket) -> list[RepairPart]:
     """The parts on it now, in the order they were put on."""
     return list((await db.execute(select(RepairPart).where(
@@ -76,7 +92,7 @@ async def check_billed(db: AsyncSession, ticket: RepairTicket, price, reason: st
     shop that makes no invoices here."""
     if price is None or price.decision != "approved" or await invoice_of(db, ticket) is not None:
         return False
-    if not (await features.of_workspace(db)).has(FEATURE):
+    if not await is_on(db):
         return False
     if not reason:
         raise NotBilled

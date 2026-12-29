@@ -113,6 +113,8 @@ addStrings({
   "رجوع": "Back",
   "اكتب المبلغ عشان تقدر تحفظ.": "Enter the amount to save it.",
   "اكتب الكمية عشان تقدر تضيفها.": "Enter the quantity to add it.",
+  "إضافة القطع مقفولة عندكم. اللي على التذكرة يدخل في فاتورتها، أو شيله يرجع المخزون.": "Adding parts is turned off. What is on the ticket goes on its invoice, or take it off and it goes back to stock.",
+  "إضافة القطع مقفولة عندكم. شيل اللي على التذكرة عشان يرجع المخزون.": "Adding parts is turned off. Take off what is on the ticket and it goes back to stock.",
   "ده رقم أرضي، فمش هينفع تبعتله على واتساب.": "This is a landline, so you can’t message it on WhatsApp.",
   "مقدرناش نحفظ. جرّب تاني.": "We couldn’t save. Try again.",
   "فلتر المرحلة": "Filter by stage",

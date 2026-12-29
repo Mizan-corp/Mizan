@@ -15,7 +15,6 @@ vi.mock("../api", async (original) => ({ ...(await original<typeof import("../ap
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
 import { useI18nStore } from "@/i18n";
 import { getUILang } from "@app/platform/site/studio/uiStrings";
-import { useModulesStore } from "@app/stores/modules";
 import { RepairsError } from "../api";
 import TicketPage from "./TicketPage";
 
@@ -51,7 +50,7 @@ beforeEach(() => {
   state.messages.mockResolvedValue(MESSAGES);
   state.history.mockResolvedValue({ items: [{ from: "received", to: "waiting_parts", name: "x", name_en: null, public_note: null, internal_note: null, user_name: "Omar", at: ITEM.updated_at }] });
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); useModulesStore.setState({ activeModules: ["core", "repairs"] }); useI18nStore.setState({ locale: "ar" }); document.documentElement.lang = "ar"; });
+afterEach(() => { cleanup(); vi.clearAllMocks(); useI18nStore.setState({ locale: "ar" }); document.documentElement.lang = "ar"; });
 
 describe("a repair ticket's page", () => {
   it("shows the ticket, its fields, notes and moves, all in English on an English screen", async () => {
@@ -265,8 +264,8 @@ describe("a repair ticket's page", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
-  it("has its parts and invoice only in a shop with stock and sales, and is whole without them", async () => {
-    const bill = { parts: [], parts_total: "0.00", labour: "1850.00", over_by: null, branch_id: null, can_change: true, can_bill: true, invoice: null };
+  it("has its parts and invoice only where the server has them, and is whole without them", async () => {
+    const bill = { parts: [], parts_total: "0.00", labour: "1850.00", over_by: null, branch_id: null, adds: true, bills: true, can_change: true, can_bill: true, invoice: null };
     const price = { id: "p1", amount: "1850.00", currency: "EGP", note: null, state: "approved", set_at: ITEM.updated_at, set_by: "Omar", answered_at: null, answered_via: null, answered_by: null };
     const ready = { ...DETAIL, stages: [...DETAIL.stages, stage("delivered", "تم التسليم", "Delivered", "done")],
       item: { ...ITEM, stage: "repairing", step_key: "repairing", moves: [{ id: "delivered", how: "forward" }], price } };
@@ -277,7 +276,7 @@ describe("a repair ticket's page", () => {
     expect(screen.queryByText("القطع والفاتورة")).toBeNull();
     cleanup();
 
-    useModulesStore.setState({ activeModules: ["core", "repairs", "inventory", "sales"] });
+    state.get.mockResolvedValue({ ...ready, has_bill: true });
     state.bill.mockRejectedValueOnce(new Error("")).mockResolvedValue(bill);
     open();
     fireEvent.click(await screen.findByRole("button", { name: "جرّب تاني" }));

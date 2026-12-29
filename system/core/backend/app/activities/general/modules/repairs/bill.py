@@ -5,6 +5,8 @@ sales runs its tickets all the same.
   for it (inventory/services/ahead.py). All the parts of a ticket are of one branch, the one it is billed in.
 - The invoice is the price the customer approved, never more: the parts at their prices, and the rest is labour. The
   tax is inside it. A part's price can be lowered, by whoever may give discounts, never raised.
+- Off (`repairs.parts_invoice`), nothing new is put on a ticket. What is on one is finished all the same: billed, or
+  taken off and back on the shelf.
 - The sale is recorded like any other (sales/services/record.py), in the ticket's own transaction. From then on the
   parts and the price stay as they are; returning the whole invoice in Sales frees them for a corrected one.
 """
@@ -30,6 +32,7 @@ from app.activities.general.modules.repairs.schemas import InvoiceIn, PartIn
 from app.activities.general.modules.sales.services import checks, discounts, invoices, receipts
 from app.activities.general.modules.sales.services import record as sales
 from app.dependencies import verify_warehouse_access
+from app.framework.features import FeatureOff
 from app.framework.stages import CLOSED, by_id
 from app.platform.permissions.access import can
 from app.platform.printing.routes import not_found
@@ -73,7 +76,10 @@ async def _price(db: AsyncSession, ticket: RepairTicket):
 
 async def view(db: AsyncSession, ticket_id: uuid.UUID, user) -> dict:
     """What the ticket's page shows of its parts and its invoice."""
-    return await _view(db, await service.own_ticket(db, ticket_id, user))
+    ticket = await service.own_ticket(db, ticket_id, user)
+    if not await P.shown(db, ticket):
+        raise FeatureOff(P.FEATURE)
+    return await _view(db, ticket)
 
 
 async def _view(db: AsyncSession, ticket: RepairTicket) -> dict:
@@ -81,6 +87,7 @@ async def _view(db: AsyncSession, ticket: RepairTicket) -> dict:
     total = P.total_of(on)
     closed = _closed(ticket, await service.stages_of(db)) or ticket.cancelled_at is not None
     returned = sale is None and bool(await P.taken(db, on))
+    bills = await P.may_bill(db, on)
     return {
         "parts": [{"id": p.id, "product_id": p.product_id, "name": p.name, "name_en": p.name_en, "unit": p.unit, "qty": qty_text(p.qty),
                    "list_price": money.exact(p.list_price), "price": money.exact(p.price), "total": money.exact(discounts.cents(p.qty * p.price)),
@@ -89,8 +96,10 @@ async def _view(db: AsyncSession, ticket: RepairTicket) -> dict:
         "labour": money.exact(price.amount - total) if price is not None and price.amount >= total else None,
         "over_by": money.exact(total - price.amount) if price is not None and price.amount < total else None,
         "branch_id": on[0].warehouse_id if on else None,
+        "adds": await P.is_on(db),
+        "bills": bills,
         "can_change": sale is None and ticket.cancelled_at is None and (not closed or returned),
-        "can_bill": sale is None and ticket.cancelled_at is None and price is not None and prices.state(price) == "approved" and price.amount >= total,
+        "can_bill": bills and sale is None and ticket.cancelled_at is None and price is not None and prices.state(price) == "approved" and price.amount >= total,
         "invoice": None if sale is None else {
             "id": sale.id, "number": sale.invoice_number, "total": money.exact(sale.net_total), "paid": money.exact(sale.paid_amount or ZERO),
             "returned": money.exact(sale.returns_total or ZERO), "over_credit_limit": sale.over_credit_limit and money.exact(sale.over_credit_limit),
@@ -212,9 +221,11 @@ async def make_invoice(db: AsyncSession, ticket_id: uuid.UUID, data: InvoiceIn, 
         return await _billed(db, ticket, await service.answer(db, ticket, user), await sales.payments_of(db, first), again=True)
     if (live := await P.invoice_of(db, ticket)) is not None:
         raise sales.AlreadyBilled(live, await sales.payments_of(db, live))
+    on, price, free = await P.on_ticket(db, ticket), await _price(db, ticket), data.free_reason is not None
+    if not await P.may_bill(db, on):
+        raise FeatureOff(P.FEATURE)
     if ticket.cancelled_at is not None:
         raise HTTPException(status_code=409, detail=CANCELLED)
-    on, price, free = await P.on_ticket(db, ticket), await _price(db, ticket), data.free_reason is not None
     if free and not can(user, "repairs:price"):
         raise HTTPException(status_code=403, detail=FREE_NOT_YOURS)
     if not free and (price is None or prices.state(price) != "approved"):

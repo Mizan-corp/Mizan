@@ -186,6 +186,7 @@ class TicketDetailOut(TicketPageOut):
     item: TicketOut
     prices: list[PriceOut]  # every price given, the last first
     message_waiting: bool  # the message that fits it waits for someone to open WhatsApp
+    has_bill: bool  # its parts and invoice are there to read (parts.shown)
 
 
 class TicketWriteOut(BaseModel):
@@ -236,6 +237,8 @@ class BillOut(BaseModel):
     labour: str | None
     over_by: str | None
     branch_id: uuid.UUID | None  # the branch its parts left from
+    adds: bool  # new parts can be put on tickets: the feature is on
+    bills: bool  # this ticket can have an invoice: the feature is on, or it was when these parts were put on
     can_change: bool
     can_bill: bool
     invoice: BilledOut | None

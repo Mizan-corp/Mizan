@@ -188,7 +188,7 @@ async def ticket_detail(db: AsyncSession, ticket_id: uuid.UUID, user) -> dict:
     stages, fields = await stages_of(db), await fields_of(db)
     prices = await P.of_ticket(db, ticket.tenant_id, ticket.id)
     return {"item": out(ticket, stages, await F.masker(db, RECORD, user), prices[0] if prices else None),
-            "prices": [P.out(p) for p in prices], **await _page(db, stages, fields)}
+            "prices": [P.out(p) for p in prices], "has_bill": await parts.shown(db, ticket), **await _page(db, stages, fields)}
 
 
 async def create_ticket(db: AsyncSession, data: TicketIn, user) -> dict:

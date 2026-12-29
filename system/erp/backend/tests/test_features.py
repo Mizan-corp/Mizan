@@ -71,6 +71,8 @@ def test_a_well_made_declaration_has_no_problems(declare):
     ({"name_en": " "}, "'name_en' is missing"),
     ({"opens": None}, "'opens' is missing"),
     ({"default": True}, "'default' is"),
+    ({"why_on": " "}, "'why_on' says why"),
+    ({"why_on": "مفيش محل شغال بيه", "default": "off"}, "'why_on' says why"),
     ({"per": "device"}, "'per' is company or branch"),
     ({"open_work": None}, "'open_work' says whether"),
     ({"stays": None}, "'stays' is missing: what can still be read"),

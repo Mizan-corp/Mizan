@@ -412,23 +412,89 @@ async def test_a_shop_with_only_repairs_works_as_before_the_update():
     assert (await new.ok("POST", f"{new.ticket}/cancel"))["item"]["stage"] == "cancelled"
     # What it doesn't have isn't there for it, as for any module that is off.
     for method, path, body in (("GET", "bill", {}), ("POST", "parts", new.part()), ("POST", "invoice", new.bill())):
-        r = await new.call(method, f"{new.ticket}/{path}", **body)
-        assert (r.status_code, r.json().get("code")) == (404, "feature_off"), r.text
+        await _off(new, method, path, **body)
     assert (await _sql(env, "SELECT active_modules FROM tenants WHERE id = :t", t=env["tenant_id"]))[0][0] == ["core", "repairs"]
+
+
+async def _turn(env, value: str) -> None:
+    """What the page that turns features on and off will write."""
+    await _sql(env, "INSERT INTO workspace_choices (tenant_id, name, place_id, value, source) VALUES (:t, 'repairs.parts_invoice', :t, :v, 'hand') "
+                    "ON CONFLICT (tenant_id, name, place_id) DO UPDATE SET value = :v", t=env["tenant_id"], v=value)
+
+
+async def _off(desk, method, path, **body) -> None:
+    r = await desk.call(method, f"{desk.ticket}/{path}", **body)
+    assert (r.status_code, r.json().get("code")) == (404, "feature_off"), r.text
 
 
 async def test_a_shop_that_turned_parts_and_invoice_off_isnt_asked_for_one_and_still_reads_those_it_made():
     env = await _shop()
     billed, later = await Desk(env).book("342"), await Desk(env).book("200")
     number = (await billed.ok("POST", f"{billed.ticket}/invoice", **billed.bill()))["bill"]["invoice"]["number"]
-    await _sql(env, "INSERT INTO workspace_choices (tenant_id, name, place_id, value, source) VALUES (:t, 'repairs.parts_invoice', :t, 'off', 'hand')",
-               t=env["tenant_id"])
+    await _turn(env, "off")
 
-    assert (await later.call("GET", f"{later.ticket}/bill")).json()["code"] == "feature_off"
+    assert (await later.ok("GET", later.ticket))["has_bill"] is False
+    for method, path, body in (("GET", "bill", {}), ("POST", "parts", later.part()), ("POST", "invoice", later.bill())):
+        await _off(later, method, path, **body)
     await later.ready()
     assert (await later.ok("POST", f"{later.ticket}/stage", stage="delivered"))["item"]["stage"] == "delivered"
+    assert (await billed.ok("GET", billed.ticket))["has_bill"] is True
+    assert (await billed.ok("GET", f"{billed.ticket}/bill"))["invoice"]["number"] == number
     page = await _printed(billed)
     assert (page.status_code, number in page.text) == (200, True), page.text[:300]
+
+
+async def test_turning_parts_and_invoice_off_loses_no_part_that_is_on_a_ticket():
+    """Nothing new is put on a ticket; what is on one is billed or goes back to the shelf, and the books agree all along."""
+    env = await _shop()
+    await _open_books(env)
+    kept, taken_off, waits = [await Desk(env).book("342") for _ in range(3)]
+    for desk in (kept, taken_off, waits):
+        await desk.add()
+    assert await _on_shelf(env) == 47
+    await _turn(env, "off")
+
+    for desk in (kept, taken_off, waits):
+        assert (await desk.ok("GET", desk.ticket))["has_bill"] is True
+        bill = await desk.ok("GET", f"{desk.ticket}/bill")
+        assert (len(bill["parts"]), bill["adds"], bill["bills"], bill["can_change"], bill["can_bill"]) == (1, False, True, True, True)
+    await _off(kept, "POST", "parts", **kept.part())
+    await _off(kept, "GET", f"parts/search?search=ab&warehouse_id={env['warehouse_id']}")
+    assert await _on_shelf(env) == 47
+    await _books_agree(env)
+
+    # It still doesn't close over a part nobody paid for: billed, or taken off.
+    await kept.ready()
+    assert (await kept.call("POST", f"{kept.ticket}/stage", stage="delivered")).status_code == 409
+    done = await kept.ok("POST", f"{kept.ticket}/invoice", **kept.bill(stage="delivered"))
+    assert (done["item"]["stage"], done["bill"]["invoice"]["total"]) == ("delivered", "342.00")
+
+    part, = (await taken_off.ok("GET", f"{taken_off.ticket}/bill"))["parts"]
+    left = await taken_off.ok("POST", f"{taken_off.ticket}/parts/{part['id']}/remove")
+    assert (left["parts"], left["bills"], await _on_shelf(env)) == ([], False, 48)
+    await taken_off.ready()
+    assert (await taken_off.ok("POST", f"{taken_off.ticket}/stage", stage="delivered"))["item"]["stage"] == "delivered"
+    await _books_agree(env)
+
+    # On again: the ticket nobody touched is as it was, and takes parts.
+    await _turn(env, "on")
+    assert len((await waits.add())["parts"]) == 2
+    assert await _on_shelf(env) == 47
+    await _books_agree(env)
+
+
+async def test_parts_come_off_a_ticket_in_a_shop_that_has_no_sales_any_more():
+    env = await _shop()
+    desk = await Desk(env).book("342")
+    await desk.add()
+    await _sql(env, "UPDATE tenants SET active_modules = active_modules - 'sales' WHERE id = :t", t=env["tenant_id"])
+    bill = await desk.ok("GET", f"{desk.ticket}/bill")
+    assert (len(bill["parts"]), bill["bills"], bill["can_change"], bill["can_bill"]) == (1, False, True, False)
+    await _off(desk, "POST", "invoice", **desk.bill())
+    await desk.ok("POST", f"{desk.ticket}/parts/{bill['parts'][0]['id']}/remove")
+    assert await _on_shelf(env) == 50
+    await desk.ready()
+    assert (await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered"))["item"]["stage"] == "delivered"
 
 
 # ── A repair for nothing ─────────────────────────────────────────────────────────────────────────

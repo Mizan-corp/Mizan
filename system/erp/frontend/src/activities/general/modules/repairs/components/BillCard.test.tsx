@@ -24,7 +24,7 @@ const TICKET = {
   moves: [{ id: "delivered", how: "forward" }], price: { id: "p1", amount: "1850.00", currency: "EGP", state: "approved" },
 } as unknown as Ticket;
 const PART = { id: "x1", product_id: "s1", name: "شاشة", name_en: "Screen", unit: "قطعة", qty: "2", list_price: "450.00", price: "400.00", total: "800.00", added_by: "منى", added_at: "2026-12-28T10:00:00Z" };
-const BILL: TicketBill = { parts: [PART], parts_total: "800.00", labour: "1050.00", over_by: null, branch_id: "b2", can_change: true, can_bill: true, invoice: null };
+const BILL: TicketBill = { parts: [PART], parts_total: "800.00", labour: "1050.00", over_by: null, branch_id: "b2", adds: true, bills: true, can_change: true, can_bill: true, invoice: null };
 const INVOICE = { id: "i1", number: "INV-7", total: "1850.00", paid: "1850.00", returned: "0.00", over_credit_limit: null, at: "2026-12-28T12:00:00Z" };
 const EVERYTHING = ["repairs:manage", "repairs:bill", "repairs:price", "sales:discount", "sales", "shifts"];
 
@@ -52,6 +52,20 @@ describe("a ticket's parts and invoice", () => {
     const part = within(screen.getByRole("list", { name: "القطع" })).getByRole("listitem");
     for (const text of ["شاشة", "2 × 400 ج.م", "بدل 450 ج.م", "800 ج.م"]) expect(part.textContent).toContain(text);
     expect(screen.getByText("المصنعية").nextSibling!.textContent).toBe("1,050 ج.م");
+  });
+
+  it("with parts turned off, finishes what is on the ticket and adds nothing", () => {
+    open({ adds: false });
+    expect(screen.queryByRole("button", { name: "ضيف قطعة" })).toBeNull();
+    expect(button("إجراءات شاشة")).toBeTruthy();
+    expect(button("اعمل الفاتورة").disabled).toBe(false);
+    expect(screen.getByText(/اللي على التذكرة يدخل في فاتورتها/)).toBeTruthy();
+    cleanup();
+    // A shop with no sales any more can only take them off.
+    open({ adds: false, bills: false, can_bill: false });
+    expect(button("إجراءات شاشة")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /الفاتورة|مجانية/ })).toBeNull();
+    expect(screen.getByText(/شيل اللي على التذكرة عشان يرجع المخزون/)).toBeTruthy();
   });
 
   it("says why a device went without its invoice, until it has one", () => {

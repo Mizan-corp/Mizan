@@ -8,7 +8,6 @@ import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
 import { Card } from "@/components/kit/card";
 import { useAuth } from "@/stores/auth";
-import { useModulesStore } from "@app/stores/modules";
 import { t } from "@app/platform/site/simple/simpleStrings";
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
@@ -49,8 +48,8 @@ export default function TicketPage() {
   const api = useMemo(() => createRepairsClient({ baseUrl: API_BASE }), []);
   const [detail, setDetail] = useState<TicketDetail | null>(null);
   const [status, setStatus] = useState<"loading" | "error" | "missing" | "ready">("loading");
-  // Parts and the invoice need stock and sales; without them the ticket is whole all the same.
-  const billable = useModulesStore((s) => s.hasModule("inventory") && s.hasModule("sales"));
+  // The server says whether there are parts and an invoice to show; without them the ticket is whole all the same.
+  const billable = !!detail?.has_bill;
   const [bill, setBill] = useState<TicketBill | "failed" | null>(null);
   const [dialog, setDialog] = useState<"stage" | "cancel" | "customer" | null>(null);
 
@@ -117,7 +116,7 @@ export default function TicketPage() {
                 <h2 className="m-0 text-xs font-semibold text-muted-foreground">{t("السعر")}</h2>
                 <TicketPriceCard ticket={ticket} prices={detail?.prices ?? []} stages={stages} next={next} api={api} onChanged={() => void load(true)} />
               </Card>
-              {billable && bill && (
+              {billable && bill && (bill === "failed" || bill.adds || bill.parts.length > 0 || bill.invoice || ticket.unbilled) && (
                 <Card className="gap-3 p-4">
                   <h2 className="m-0 text-xs font-semibold text-muted-foreground">{t("القطع والفاتورة")}</h2>
                   {bill === "failed" ? (

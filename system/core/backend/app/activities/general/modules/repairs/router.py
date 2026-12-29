@@ -128,8 +128,9 @@ async def set_consent(ticket_id: uuid.UUID, data: ConsentIn, db: AsyncSession = 
     return await service.set_consent(db, ticket_id, data.agreed, user)
 
 
-# Parts and invoice (bill.py): on their own, for a shop that has stock and sales.
+# Parts and invoice (bill.py). Putting something new on a ticket needs the feature; finishing what is on one doesn't.
 bills = APIRouter()
+_NEW = [Depends(require_feature(FEATURE))]
 
 
 @bills.get("/{ticket_id}/bill", response_model=BillOut)
@@ -137,13 +138,13 @@ async def get_bill(ticket_id: uuid.UUID, db: AsyncSession = Depends(get_db), use
     return await bill.view(db, ticket_id, user)
 
 
-@bills.get("/{ticket_id}/parts/search", response_model=list[PartFoundOut])
+@bills.get("/{ticket_id}/parts/search", response_model=list[PartFoundOut], dependencies=_NEW)
 async def find_parts(ticket_id: uuid.UUID, search: Annotated[str, Query(min_length=2, max_length=64)], warehouse_id: uuid.UUID,
                      db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(MANAGE))):
     return await bill.find_parts(db, ticket_id, search, warehouse_id, user)
 
 
-@bills.post("/{ticket_id}/parts", response_model=BillOut)
+@bills.post("/{ticket_id}/parts", response_model=BillOut, dependencies=_NEW)
 async def add_part(ticket_id: uuid.UUID, data: PartIn, db: AsyncSession = Depends(get_db),
                    user: User = Depends(require_perm(MANAGE))):
     return await bill.add_part(db, ticket_id, data, user)
@@ -219,7 +220,7 @@ async def ticket_invoice(ticket_id: uuid.UUID, lang: Annotated[str | None, Query
 _ON = [Depends(require_module("repairs"))]
 router = APIRouter(tags=["Repairs"])
 router.include_router(tickets, prefix="/repairs/tickets", dependencies=_ON)
-router.include_router(bills, prefix="/repairs/tickets", dependencies=[*_ON, Depends(require_feature(FEATURE))])
+router.include_router(bills, prefix="/repairs/tickets", dependencies=_ON)
 router.include_router(documents, prefix="/repairs/tickets")
 router.include_router(settings, prefix="/repairs/settings", dependencies=_ON)
 # The paths before the module: a tab opened before the release still calls them. They go with the
