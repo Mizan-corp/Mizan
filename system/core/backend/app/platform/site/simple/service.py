@@ -637,12 +637,14 @@ def _perms(user) -> tuple[bool, bool]:
 class ShowServicesIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     state_token: str = Field(pattern=r"^[0-9a-f]{64}$")
+    consent_version: str | None = Field(None, max_length=120)
 
 
 async def show_services(db: AsyncSession, body: ShowServicesIn, user) -> dict:
     """Put every active service on the site's list. The build writes the list from the services there
     were: a clinic that adds its first treatment afterwards had an empty one, and no screen to change
-    it. What a service shows (description, starting price) stays as the owner chose at the build."""
+    it. What a service shows (description, starting price) stays as the owner chose at the build; a site
+    built without services never asked him, so the press carries his word that they show with both."""
     from app.activities.general.modules.helpdesk.storefront import provider
     from app.framework.storefront_runtime import SourceUnavailable
     from app.platform.audit import service as audit
@@ -658,23 +660,29 @@ async def show_services(db: AsyncSession, body: ShowServicesIn, user) -> dict:
     try:
         current = provider.service_policy(snap.h_row.value if snap.h_row else None)
     except SourceUnavailable:
+        current = {}  # a list nobody can read is no list: he is asked again
+    agreed = current.get("schema") == provider.SCHEMA_V1
+    if not agreed and body.consent_version != provider.SCHEMA_V1:
         await db.rollback()
-        raise HTTPException(422, MSG_STORED_INVALID) from None
-    # Only a site whose owner agreed to show services (the wizard's wording), and that has some.
-    if snap.h_row is None or current.get("schema") != provider.SCHEMA_V1 or not snap.offerings:
+        raise HTTPException(409, MSG_CONSENT)
+    if not snap.offerings:
         await db.rollback()
         raise HTTPException(409, MSG_NO_SERVICES)
     if len(snap.offerings) > SITE_LIMIT:
         await db.rollback()
         raise HTTPException(422, MSG_TOO_MANY_SERVICES)
     offerings = sorted(str(x) for x in snap.offerings)
-    snap.h_row.value = json.dumps({"schema": provider.SCHEMA_V1, "offerings": offerings,
-                                   "show_description": current["show_description"],
-                                   "show_starting_price": current["show_starting_price"]}, sort_keys=True)
+    value = json.dumps({"schema": provider.SCHEMA_V1, "offerings": offerings,
+                        "show_description": current["show_description"] if agreed else True,
+                        "show_starting_price": current["show_starting_price"] if agreed else True}, sort_keys=True)
+    if snap.h_row is None:
+        db.add(StoreSetting(tenant_id=current_tenant_id.get(), key=provider.SETTING_KEY, value=value))
+    else:
+        snap.h_row.value = value
     await audit.log(db, "site_simple_services", "show", user.id, getattr(user, "full_name", None),
-                    changes={"offerings": len(offerings)})
+                    changes={"offerings": len(offerings), **({} if agreed else {"services_consent_version": provider.SCHEMA_V1})})
     await db.commit()
-    return await publish.publish_view(db)
+    return await publish.publish_view(db, user)
 
 
 async def preview(db: AsyncSession, body, user) -> dict:

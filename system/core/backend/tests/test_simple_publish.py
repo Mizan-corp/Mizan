@@ -8,6 +8,7 @@ none, everything is one transaction with one commit, a refusal anywhere rolls ev
 and names the page, and a second press publishes nothing. The real-SQL version of the press
 is test_simple_publish_pg.py.
 """
+import json
 import os
 import sys
 import unittest
@@ -286,6 +287,27 @@ class Checklist(Base):
         items = await self.items([page('home'), services], modules=('helpdesk',))
         self.assertEqual((items['services']['level'], items['services']['ok']), ('must', False))
         self.assertNotIn('products', items)
+
+    def test_services_stop_the_publish_only_where_this_user_can_answer(self):
+        agreed = SimpleNamespace(value=json.dumps({'schema': 'mizan.helpdesk-website-services.experimental.v1', 'offerings': [],
+                                                   'show_description': True, 'show_starting_price': True}))
+        owner, designer = (SimpleNamespace(effective_permissions=frozenset(p)) for p in (('helpdesk:manage', 'settings'), ('site.design',)))
+
+        def line(user, *, modules=('helpdesk',), catalogue=True, services=1, row=None):
+            snap = snapshot([page('home')], modules=modules)
+            snap.helpdesk_catalog_on, snap.offerings, snap.h_row = catalogue, [uuid.uuid4() for _ in range(services)], row
+            item = pub._services_item(snap, user)
+            return item['level'], (item['fix'] or {}).get('path') or (item['fix'] or {}).get('action'), item['agree']
+        # Built without services: the same tap as for a site built before them, and it asks for his word first.
+        self.assertEqual(line(owner), ('must', 'services', True))
+        self.assertEqual(line(owner, row=agreed), ('must', 'services', False))
+        self.assertEqual(line(owner, row=SimpleNamespace(value='{')), ('must', 'services', True))
+        self.assertEqual(line(owner, services=0)[:2], ('must', '/helpdesk'))
+        self.assertEqual(line(owner, catalogue=False)[:2], ('must', '/settings/services'))
+        # Someone who may not touch them, and a shop whose module is off, are told and not stopped.
+        for ask in ({}, {'services': 0}, {'catalogue': False}):
+            self.assertEqual(line(designer, **ask)[:2], ('can_wait', None))
+        self.assertEqual(line(owner, modules=())[:2], ('can_wait', '/modules'))
 
 
 class Press(Base):

@@ -198,6 +198,7 @@ async def _publish(c, h):
 @needs_db
 async def test_a_clinic_without_treatments_is_told_to_add_one_and_then_publishes(fresh_engine, monkeypatch):
     from app.core.config import settings
+    from app.db.base import AsyncSessionLocal
     from tests.test_clinic_patient_access import _client
 
     tenant, h = await _new_workspace("dental", demo_data=False)
@@ -227,6 +228,22 @@ async def test_a_clinic_without_treatments_is_told_to_add_one_and_then_publishes
             # What the owner chose at the build stays: no starting price.
             value = (await c.get("/site/module-settings/helpdesk", headers=h)).json()["value"]
             assert (len(value["offerings"]), value["show_starting_price"]) == (1, False)
+
+            # A site built without services was never told they may show: the tap says so first.
+            async with AsyncSessionLocal() as db:
+                await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+                await db.execute(text("DELETE FROM store_settings WHERE tenant_id = :t AND key = :k"),
+                                 {"t": tenant.id, "k": "helpdesk_website_publication_v0"})
+                await db.commit()
+            view = (await c.get("/site/simple/publish", headers=h)).json()
+            line = next(i for i in view["checklist"] if i["id"] == "services")
+            assert (line["ok"], line["agree"], line["fix"]["action"]) == (False, True, "services")
+            assert (await show(c, view["state_token"])).status_code == 409  # no word given
+            shown = await c.post("/site/simple/services", headers=h, json={
+                "state_token": view["state_token"], "consent_version": "mizan.helpdesk-website-services.experimental.v1"})
+            assert shown.status_code == 200, shown.text
+            value = (await c.get("/site/module-settings/helpdesk", headers=h)).json()["value"]
+            assert (len(value["offerings"]), value["show_description"], value["show_starting_price"]) == (1, True, True)
     finally:
         await _drop([tenant])
 

@@ -17,14 +17,16 @@ export default function Tour({menu,switches,hasInventory,publish,live,name,onSte
  if(hidden)return null;
  const items=tourItems({shop:view?.shop??null,languages:view?.languages??[],switches,hasInventory,publish,live,shared});
  const left=items.filter(i=>!i.done).length;
+ // The name and the logo are asked for only once it is known that they are missing.
+ const known=(id:TourStep)=>!!view||(id!=='shop'&&id!=='logo');
  // The link is worth sending once visitors can open it.
  const url=publish?.published||live?publish?.public_url??null:null;
  return <section className="sm-panel sm-tour" aria-labelledby="sm-tour-title">
-  <div className="sm-tour-head"><h2 id="sm-tour-title">{t('اعمل جولة')}</h2><small>{left?tf('فاضل {n} من {m}',{n:left,m:items.length}):t('خلصت الجولة')}</small></div>
+  <div className="sm-tour-head"><h2 id="sm-tour-title">{t('اعمل جولة')}</h2><small>{!view?null:left?tf('فاضل {n} من {m}',{n:left,m:items.length}):t('خلصت الجولة')}</small></div>
   <ol>{items.map(i=><li key={i.id} className={i.done?'is-done':''}>
    <i aria-hidden>{i.done?TICK:null}</i>
    <span><b>{t(i.title)}</b><small>{t(i.detail)}</small></span>
-   {!i.done&&(i.id==='share'
+   {!i.done&&known(i.id)&&(i.id==='share'
     ?(url?<a className="mz-btn ghost" href={shareLinks(url,name).whatsapp} target="_blank" rel="noopener" onClick={()=>{markShared();setShared(true)}}>{t(i.action)}</a>
      :<small className="sm-hint">{t('بعد ما تنشر')}</small>)
     :<button type="button" className="mz-btn ghost" onClick={()=>onStep(i.id as Exclude<TourStep,'share'>)}>{t(i.action)}</button>)}

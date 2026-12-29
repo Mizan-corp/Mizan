@@ -268,7 +268,7 @@ async def _services_items(db, tenant_id, with_keys: bool = False, language: str 
             continue
         entry = {"name": item.get("name"),
                  "description": item.get("description"),
-                 "starting_price": item.get("starting_price")}
+                 "starting_price": item.get("starting_price"), "price_kind": item.get("price_kind")}
         if with_keys:
             entry["key"] = item.get("item_key")
         out.append(entry)

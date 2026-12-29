@@ -52,7 +52,7 @@ async def build(data: BuildIn, db: AsyncSession = Depends(get_db), user: User = 
 @router.get("/publish")
 async def publish_state(db: AsyncSession = Depends(get_db), user: User = Depends(require_enabled)):
     """What one press of «انشر» would publish, and the plain checklist before it."""
-    return await publisher.publish_view(db)
+    return await publisher.publish_view(db, user)
 
 
 @router.post("/publish")
