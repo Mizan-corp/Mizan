@@ -95,6 +95,8 @@ class ModuleManifest:
     # listed in the module centre or the marketplace, cannot be removed. Only platform modules.
     system: bool = False
     description_en: str = ""
+    # False: it does nothing alone (scheduling). It comes with the module that needs it, and the modules page never shows it.
+    offered: bool = True
 
 
 # Manifest v2 (ADR-006): the module's home activity (its family comes from it) and its kind.
@@ -118,6 +120,8 @@ def manifest_problems(data: dict[str, Any]) -> list[str]:
         problems.append("'system' must be true or false, and only a platform module can be a system module")
     if data.get("status", "active") not in ("active", "planned"):
         problems.append("status must be 'active' or 'planned'")
+    if not isinstance(data.get("offered", True), bool):
+        problems.append("'offered' must be true or false")
     if not isinstance(data.get("srs", []), list):
         problems.append("'srs' must be a list of SRS requirement ids")
     if "category" in data:
@@ -307,6 +311,7 @@ class ModuleRegistry:
                 activity=data["activity"],
                 kind=data.get("kind", "business"),
                 system=bool(data.get("system", False)),
+                offered=data.get("offered", True),
                 version=data.get("version", "1.0.0"),
                 icon=data.get("icon", "Blocks"),
                 description=data.get("description", ""),

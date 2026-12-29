@@ -92,6 +92,7 @@ Older modules keep some screens at the module root (`PosPage.tsx`) until they ar
 | `activity` | yes | Home activity (decides the folder and the family). |
 | `kind` | yes | `business`, `platform`, `integration`. |
 | `status` | yes | `active` or `planned`. |
+| `offered` | | `false` for a module that does nothing alone (`scheduling`): it comes with the module that depends on it, and the modules page never shows it, on or off. |
 | `version` | yes | Semantic version. |
 | `icon`, `description`, `description_en` | | Shown on the modules page, except for `platform` modules, which it never lists. Say what a shop does with the module, in its own words; every finished module has both languages. |
 | `dependencies` | | Module ids that must be on too (checked at startup). |
