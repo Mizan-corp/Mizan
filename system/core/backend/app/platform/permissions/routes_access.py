@@ -77,14 +77,15 @@ class RoleOut(BaseModel):
 
 @router.get("/permissions", response_model=list[PermissionOut])
 async def list_permissions(db: AsyncSession = Depends(get_db), _=Depends(require_perm("users"))):
-    """Every permission that can be granted, area by area, each saying whether its module is installed in
-    this workspace (the staff page lists those, and any the person already holds)."""
-    from app.framework.activation import get_active_modules
+    """Every permission that can be granted, area by area, each saying whether its module, and its feature when it is
+    part of one, is on in this workspace (the staff page lists those, and any the person already holds)."""
+    from app.framework.features import open_to
     from app.framework.screens import installed
     from app.platform.community.service import workspace_permissions
 
-    active = await get_active_modules(db)
-    found = ([{**p, "installed": installed(p["module"], active)} for p in access.declared_permissions()]
+    modules, features = await open_to(db)
+    active = {*modules, *features}
+    found = ([{**p, "installed": installed(p["module"], active, p.get("feature"))} for p in access.declared_permissions()]
              + [{**p, "installed": True} for p in await workspace_permissions(db)])
     return sorted(({**p, "area": access.area_of(p)} for p in found), key=lambda p: access.area_order(p["area"]["id"]))
 
