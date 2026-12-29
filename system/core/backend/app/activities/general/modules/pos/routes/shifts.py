@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.platform.permissions.access import can
 from app.platform.permissions.branches import must_change, must_read, readable
-from app.dependencies import allowed_after_end, decides_after_end, require_perm, verify_warehouse_access
+from app.dependencies import allowed_after_end, decides_after_end, require_open_period, require_perm, verify_warehouse_access
 from app.activities.general.modules.pos.models import DrawerTransaction, Shift, ShiftStatus
 from app.platform.auth.models.user import User
 from app.activities.general.modules.pos.schemas import (
@@ -222,9 +222,9 @@ async def list_shifts(
 
 @router.delete("/transactions/{tx_id}", status_code=204)
 async def delete_drawer_transaction(tx_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                                    current_user: User = Depends(require_perm("shifts", "supervise"))):
+                                    current_user: User = Depends(require_perm("shifts", "supervise")), _=Depends(require_open_period)):
     """Cancel a drawer row entered by hand: those who approve at the counter (`supervise`, or a
-    manager with `shifts`: can_approve), in a branch they reach."""
+    manager with `shifts`: can_approve), in a branch they reach. Refused in a closed month."""
     if not shift_service.can_approve(current_user):
         raise HTTPException(status_code=403, detail="إلغاء حركات الدرج للمشرف أو المدير فقط")
     tx = await db.get(DrawerTransaction, tx_id)

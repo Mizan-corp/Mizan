@@ -148,7 +148,6 @@ export default function ShiftsPage() {
   const cancelTx = useMutation({
     mutationFn: (id: string) => api.del(`/shifts/transactions/${id}`),
     onSuccess: () => { toast("success", t("أُلغيت الحركة")); setCancelling(null); refresh(); },
-    onError: (e) => { setCancelling(null); toast("error", (e as Error).message); },
   });
 
   const expenseCats = (categories.data ?? []).filter((c) => c.type === "expense" && c.is_active !== false);
@@ -447,11 +446,13 @@ export default function ShiftsPage() {
 
       <ConfirmDialog
         open={!!cancelling}
-        onClose={() => setCancelling(null)}
+        onClose={() => { setCancelling(null); cancelTx.reset(); }}
         onConfirm={() => cancelling && !cancelTx.isPending && cancelTx.mutate(cancelling.id)}
         title={cancelling ? tf("إلغاء حركة {type} {amount}", { type: t(TX_LABEL[cancelling.type] ?? ""), amount: moneyEGP(cancelling.amount) }) : ""}
         message={t("تبقى الحركة في السجل مُعلَّمة ملغاة ولا تدخل في رصيد الدرج؛ تُعكس حركة المحفظة إن وُجدت، ويعود دين العميل إن كانت تحصيلاً.")}
         confirmLabel={t("إلغاء الحركة")}
+        backLabel={t("رجوع")}
+        error={cancelTx.isError ? (cancelTx.error as Error).message : undefined}
       />
       <CloseShiftModal shift={closing ? shift : null} summary={summary.data} onClose={() => setClosing(false)} />
       <RevenueDeliveryModal shift={delivering ? shift : null} expected={expected} onClose={() => setDelivering(false)} />

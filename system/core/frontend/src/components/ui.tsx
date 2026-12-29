@@ -216,6 +216,8 @@ export function ConfirmDialog({
   message,
   confirmLabel,
   danger = true,
+  backLabel,
+  error,
 }: {
   open: boolean;
   onConfirm: () => void;
@@ -224,32 +226,40 @@ export function ConfirmDialog({
   message: string;
   confirmLabel?: string;
   danger?: boolean;
+  /** What leaves without doing it, where "Cancel" would read as the act itself. */
+  backLabel?: string;
+  /** Why it was refused, in place of the message: the way out is then the only button. */
+  error?: string;
 }) {
   const { t } = useTranslation();
   return (
     <Modal open={open} onClose={onClose} title={title}>
       <div className="space-y-4">
-        <p className="text-sm text-muted-foreground leading-relaxed">{message}</p>
+        {error ? <ErrorBox message={error} /> : <p className="text-sm text-muted-foreground leading-relaxed">{message}</p>}
         <div className="flex gap-2.5 pt-2">
+          {!error && (
+            <Button
+              variant={danger ? "danger" : "default"}
+              className="flex-1 h-10 font-bold"
+              onClick={() => {
+                sound.click();
+                onConfirm();
+              }}
+            >
+              {confirmLabel ?? t("common.confirm")}
+            </Button>
+          )}
           <Button
-            variant={danger ? "danger" : "default"}
-            className="flex-1 h-10 font-bold"
-            onClick={() => {
-              sound.click();
-              onConfirm();
-            }}
-          >
-            {confirmLabel ?? t("common.confirm")}
-          </Button>
-          <Button
-            variant="ghost"
+            key={error ? "refused" : "asked"}
+            autoFocus={!!error}
+            variant={error ? "outline" : "ghost"}
             className="flex-1 h-10 font-medium"
             onClick={() => {
               sound.click();
               onClose();
             }}
           >
-            {t("common.cancel")}
+            {backLabel ?? t("common.cancel")}
           </Button>
         </div>
       </div>

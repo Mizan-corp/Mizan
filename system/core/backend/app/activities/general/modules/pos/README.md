@@ -106,7 +106,8 @@ with each shift's summary for its cashier and supervisors).
   over: the rules of `transfer`, without an open shift in the branch).
 - `DELETE /shifts/transactions/{id}` cancels a row entered by hand: those who approve at the counter
   (`supervise`, or the manager flag with `shifts`; it used to be the manager flag alone), in a branch
-  they reach; audited (`cancel_drawer_tx`). A row that took a customer's receipt is undone through
+  they reach; audited (`cancel_drawer_tx`). A row of a closed month isn't cancelled: the answer names the
+  opposite row to enter today. A row that took a customer's receipt is undone through
   contacts (`reverse_drawer_receipt`): the customer and the invoice the receipt paid owe the amount
   again (`sales.paid_amount` goes down), and the ledger entry is reversed, so the three agree.
 

@@ -14,7 +14,7 @@ from app.framework.events import notify
 from app.platform.audit.service import log as audit_log
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
 from app.activities.general.modules.pos.offline import away_since, within
-from app.platform.tenancy.clock import today
+from app.platform.tenancy.clock import local_date, today
 from app.platform.tenancy.context import bound_tenant_id
 
 SHIFT_NOT_FOUND = "الوردية غير موجودة"
@@ -754,6 +754,16 @@ async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_
     }
 
 
+def _opposite(tx: dict, amount: Decimal) -> str:
+    """What to enter today to undo a drawer row entered by hand, in the shift screen's words."""
+    if tx["type"] == "deposit":
+        entry, what = ("مصروف", "") if tx["category_id"] else ("سحب", "")
+    else:  # an expense, or a withdrawal: with a category it is an expense too
+        entry, what = "إيداع", "، إيراد من غير البيع" if tx["type"] == "expense" or tx["category_id"] else "، من فلوس المحل"
+    place = "في نفس المحفظة" if tx.get("payment_method") == "wallet" else "في الدرج"
+    return f"سجّل عكسها النهارده {place}: «{entry}» بمبلغ {amount:.2f} ج.م{what}."
+
+
 async def delete_drawer_transaction(db: AsyncSession, tx_id: uuid.UUID, current_user_id: uuid.UUID) -> None:
     """Cancel a drawer row entered by hand (who may is checked by the route: those who approve at
     the counter, in a branch they reach). The row is kept and marked cancelled (ADR-014 D4), so the
@@ -780,6 +790,13 @@ async def delete_drawer_transaction(db: AsyncSession, tx_id: uuid.UUID, current_
         raise BusinessError("هذه العملية تخص فاتورة — ألغِ الفاتورة أو سجّل مرتجعاً بدلاً من حذفها")
 
     amt = Decimal(str(tx["amount"]))
+    from app.activities.general.modules.finance.services.periods import is_closed
+
+    # A customer's receipt is undone by a receipt of today, so its month keeps it; any other row would leave its month.
+    entered = local_date(tx["created_at"])
+    if not tx.get("customer_payment_id") and await is_closed(db, bound_tenant_id(), entered):
+        raise BusinessError(f"الحركة دي من شهر {entered:%Y-%m}، وهو مغلق، فمش هتتلغي. {_opposite(tx, amt)}")
+
     # Reverse wallet balance if wallet payment
     if tx.get("wallet_id") and tx.get("payment_method") == "wallet":
         from app.activities.general.modules.finance.services.wallets import record_wallet_tx
