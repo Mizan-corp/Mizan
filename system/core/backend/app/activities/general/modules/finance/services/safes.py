@@ -11,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.finance.services.wallets import record_wallet_tx
+from app.platform.audit.service import changed, log as audit_log
 
 
 async def _lock_safe(db: AsyncSession, safe_id: uuid.UUID) -> dict:
@@ -52,15 +53,16 @@ async def ensure_default_safe(db: AsyncSession, tenant_id: uuid.UUID) -> uuid.UU
     """), {"t": tenant_id, "n": DEFAULT_SAFE_NAME})).scalar_one()
 
 
-async def create_safe(db: AsyncSession, tenant_id: uuid.UUID, name: str, location: str | None, safe_type: str) -> dict:
+async def create_safe(db: AsyncSession, user, name: str, location: str | None, safe_type: str) -> dict:
     row = (await db.execute(text("""
         INSERT INTO safes (id, tenant_id, name, location, safe_type, balance, is_active)
         VALUES (gen_random_uuid(), :t, :name, :loc, :type, 0, true) RETURNING *
-    """), {"t": tenant_id, "name": name.strip(), "loc": location, "type": safe_type})).mappings().one()
+    """), {"t": user.tenant_id, "name": name.strip(), "loc": location, "type": safe_type})).mappings().one()
+    await audit_log(db, "safe", "create", user.id, user.full_name, row["id"], {"safe": row["name"]})
     return dict(row)
 
 
-async def update_safe(db: AsyncSession, safe_id: uuid.UUID, changes: dict) -> dict:
+async def update_safe(db: AsyncSession, safe_id: uuid.UUID, changes: dict, user) -> dict:
     """Change only the fields given; the balance changes only through movements."""
     safe = await _lock_safe(db, safe_id)
     changes = {k: v for k, v in changes.items() if k in ("name", "location", "safe_type")}
@@ -72,16 +74,20 @@ async def update_safe(db: AsyncSession, safe_id: uuid.UUID, changes: dict) -> di
         changes.pop("safe_type")
     if not changes:
         return safe
+    if what := changed(safe, changes):
+        await audit_log(db, "safe", "update", user.id, user.full_name, safe_id, {"safe": safe["name"], **what})
     sets = ", ".join(f"{k} = :{k}" for k in changes)
     return dict((await db.execute(text(f"UPDATE safes SET {sets} WHERE id = :id RETURNING *"),
                                   {**changes, "id": safe_id})).mappings().one())
 
 
-async def set_active(db: AsyncSession, safe_id: uuid.UUID, active: bool) -> dict:
+async def set_active(db: AsyncSession, safe_id: uuid.UUID, active: bool, user) -> dict:
     """Stop or resume a safe. A safe holding money can't be stopped: move its balance first."""
     safe = await _lock_safe(db, safe_id)
     if not active and Decimal(str(safe["balance"])) != 0:
         raise HTTPException(409, f"لا يمكن إيقاف خزنة رصيدها {safe['balance']} ج.م. حوّل الرصيد أو اسحبه أولاً")
+    if safe["is_active"] != active:
+        await audit_log(db, "safe", "activate" if active else "stop", user.id, user.full_name, safe_id, {"safe": safe["name"]})
     return dict((await db.execute(text("UPDATE safes SET is_active = :a WHERE id = :id RETURNING *"),
                                   {"a": active, "id": safe_id})).mappings().one())
 
@@ -105,7 +111,10 @@ async def transfer_from_wallet(db: AsyncSession, wallet_id: uuid.UUID, safe_id: 
     safe = _active(await _lock_safe(db, safe_id))
     await record_wallet_tx(db, wallet_id, -amount, "safe_transfer", safe_id,
                            note or f"تحويل إلى خزنة {safe['name']}", user.id)
-    await _post(db, safe_id, "deposit", amount, note or f"تحويل من {wallet['name']}", user.id)
+    balance = await _post(db, safe_id, "deposit", amount, note or f"تحويل من {wallet['name']}", user.id)
+    await audit_log(db, "safe", "transfer", user.id, user.full_name, safe_id,
+                    {"amount": str(amount), "wallet": wallet["name"], "safe": safe["name"],
+                     **changed(safe, {"balance": balance})}, note)
 
 
 async def deposit(db: AsyncSession, safe_id: uuid.UUID, amount: Decimal, user, *, shift_id=None, warehouse_id=None,
@@ -154,7 +163,10 @@ async def withdraw(db: AsyncSession, safe_id: uuid.UUID, amount: Decimal, note: 
     safe = _active(await _lock_safe(db, safe_id))
     if Decimal(safe["balance"]) < amount:
         raise HTTPException(400, f"رصيد الخزنة غير كافٍ ({safe['balance']} ج.م)")
-    return await _post(db, safe_id, "withdraw", -amount, note or "", user.id)
+    balance = await _post(db, safe_id, "withdraw", -amount, note or "", user.id)
+    await audit_log(db, "safe", "withdraw", user.id, user.full_name, safe_id,
+                    {"amount": str(amount), "safe": safe["name"], **changed(safe, {"balance": balance})}, note)
+    return balance
 
 
 async def strict_balance(db: AsyncSession) -> bool:

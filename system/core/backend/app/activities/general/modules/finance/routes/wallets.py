@@ -11,6 +11,7 @@ from app.db.base import get_db
 from app.framework import idempotency
 from app.framework.events import notify
 from app.dependencies import get_current_user, require_perm
+from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
 from app.activities.general.modules.finance.schemas.wallet import WalletCreate, WalletReset, WalletUpdate
 from app.activities.general.modules.finance.services import wallets as wallets_service
@@ -43,6 +44,7 @@ DUPLICATE_NAME = wallets_service.DUPLICATE_NAME
 @router.post("", status_code=201)
 async def create_wallet(data: WalletCreate, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("finance"))):
     wallet = await wallets_service.create_wallet(db, data.name, data.type, data.phone, user.tenant_id)
+    await audit_log(db, "wallet", "create", user.id, user.full_name, wallet["id"], {"wallet": wallet["name"]})
     await db.commit()
     return wallet
 
@@ -55,7 +57,7 @@ async def _lock(db: AsyncSession, wid: uuid.UUID) -> dict:
 
 
 @router.put("/{wid}")
-async def update_wallet(wid: uuid.UUID, data: WalletUpdate, db: AsyncSession = Depends(get_db), _=Depends(require_perm("finance"))):
+async def update_wallet(wid: uuid.UUID, data: WalletUpdate, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("finance"))):
     """Change only the fields sent."""
     wallet = await _lock(db, wid)
     changes = data.model_dump(exclude_unset=True)
@@ -73,25 +75,31 @@ async def update_wallet(wid: uuid.UUID, data: WalletUpdate, db: AsyncSession = D
                                     {**changes, "id": wid})).mappings().one()
     except IntegrityError:
         raise HTTPException(status_code=409, detail=DUPLICATE_NAME) from None
+    if what := changed(wallet, changes):
+        await audit_log(db, "wallet", "update", user.id, user.full_name, wid, {"wallet": wallet["name"], **what})
     await db.commit()
     return dict(row)
 
 
 @router.delete("/{wid}", status_code=204)
-async def delete_wallet(wid: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("finance"))):
+async def delete_wallet(wid: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("finance"))):
     """Stop a wallet (it keeps its history). Only an empty wallet can be stopped."""
     wallet = await _lock(db, wid)
     if wallet["balance"] and wallet["balance"] != 0:
         raise HTTPException(409, f"لا يمكن إيقاف المحفظة — رصيدها {wallet['balance']} ج.م. قم بتحويل الرصيد أولاً")
     await db.execute(text("UPDATE payment_wallets SET is_active=false WHERE id=:id"), {"id": wid})
+    if wallet["is_active"]:
+        await audit_log(db, "wallet", "stop", user.id, user.full_name, wid, {"wallet": wallet["name"]})
     await db.commit()
 
 
 @router.post("/{wid}/activate")
-async def activate_wallet(wid: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("finance"))):
-    await _lock(db, wid)
+async def activate_wallet(wid: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("finance"))):
+    wallet = await _lock(db, wid)
     row = (await db.execute(text("UPDATE payment_wallets SET is_active=true WHERE id=:id RETURNING *"),
                             {"id": wid})).mappings().one()
+    if not wallet["is_active"]:
+        await audit_log(db, "wallet", "activate", user.id, user.full_name, wid, {"wallet": wallet["name"]})
     await db.commit()
     return dict(row)
 
@@ -147,11 +155,14 @@ async def reset_wallet_balance(wid: uuid.UUID, data: WalletReset | None = None, 
     key = idempotency.key_of(idempotency_key, data.client_id if data else None)
     if await idempotency.claim(db, "wallet.reset", key, {"wallet_id": wid}, current_user.id) is not None:
         return
-    old_balance = (await _lock(db, wid))["balance"]
+    wallet = await _lock(db, wid)
+    old_balance = wallet["balance"]
     if old_balance != 0:
         await wallets_service.record_wallet_tx(db, wid, -old_balance, "adjustment", None, "تصفير الرصيد", current_user.id)
         await notify("wallet.balance_reset", db, movement_id=uuid.uuid4(), wallet_id=wid, old_balance=old_balance,
                      user_id=current_user.id)
+        await audit_log(db, "wallet", "reset", current_user.id, current_user.full_name, wid,
+                        {"wallet": wallet["name"], **changed({"balance": old_balance}, {"balance": 0})})
     await idempotency.remember(db, "wallet.reset", key, {"old_balance": old_balance})
     await db.commit()
 

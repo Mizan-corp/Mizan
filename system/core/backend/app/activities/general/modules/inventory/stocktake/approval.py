@@ -259,7 +259,8 @@ async def approve(db: AsyncSession, stocktake_id: uuid.UUID, seen: str, user) ->
     totals = _totals(lines)
     await log(db, "stocktake", "approve", user.id, user.full_name, s.id, {
         "number": s.number, "warehouse_id": str(s.warehouse_id), "first": totals["first"]["products"], "same": totals["same"],
-        "short": str(totals["short"]["value"]), "over": str(totals["over"]["value"])}, f"اعتماد جرد رقم {s.number}")
+        "short": str(totals["short"]["value"]), "over": str(totals["over"]["value"])}, f"اعتماد جرد رقم {s.number}",
+              branch_id=s.warehouse_id)
     await db.flush()
     return s
 

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import require_perm
+from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
 from app.platform.permissions import access, rights
 from app.platform.permissions.roles import role_name_en
@@ -80,6 +81,7 @@ async def create_role(data: RoleIn, db: AsyncSession = Depends(get_db), user: Us
         VALUES (gen_random_uuid(), :t, :code, :name, :name, false, false, CAST(:g AS jsonb))
         RETURNING id, code, name, name_en, grants, tenant_id
     """), {"t": user.tenant_id, "code": code, "name": data.name.strip(), "g": json.dumps(grants)})).mappings().one()
+    await audit_log(db, "role", "create", user.id, user.full_name, row["id"], {"name": row["name"], "added": grants}, f"إضافة دور {row['name']}")
     await db.commit()
     return _out(dict(row))
 
@@ -98,8 +100,8 @@ async def _workspace_role(db: AsyncSession, role_id: uuid.UUID) -> dict:
 async def update_role(role_id: uuid.UUID, data: RoleUpdate, db: AsyncSession = Depends(get_db),
                       user: User = Depends(require_perm("users"))):
     role = await _workspace_role(db, role_id)
-    before = role["grants"] or []
-    rights.may_give(user, before)  # can't take over a role above your own
+    before = dict(role)
+    rights.may_give(user, before["grants"] or [])  # can't take over a role above your own
     if data.grants is not None:
         role["grants"] = await _check_grants(db, data.grants, user)
     if data.name is not None:
@@ -109,7 +111,11 @@ async def update_role(role_id: uuid.UUID, data: RoleUpdate, db: AsyncSession = D
     await db.execute(text("UPDATE sys_roles SET name = :n, name_en = :en, grants = CAST(:g AS jsonb), updated_at = now()"
                           " WHERE id = :id"), {"n": role["name"], "en": role["name_en"], "g": json.dumps(role["grants"]),
                                                "id": role_id})
-    await rights.role_changed(db, role, before)
+    await rights.role_changed(db, role, before["grants"] or [])
+    had, has = set(before["grants"] or []), set(role["grants"] or [])
+    if changes := {**changed({"name": before["name"]}, {"name": role["name"]}),
+                   **({"added": sorted(has - had)} if has - had else {}), **({"removed": sorted(had - has)} if had - has else {})}:
+        await audit_log(db, "role", "update", user.id, user.full_name, role_id, changes, f"تعديل دور {role['name']}")
     await db.commit()
     return _out(role)
 
@@ -123,6 +129,7 @@ async def delete_role(role_id: uuid.UUID, db: AsyncSession = Depends(get_db), us
     if holders:
         raise HTTPException(409, f"الدور مُسند إلى {holders} مستخدم؛ أزله منهم أولًا")
     await db.execute(text("DELETE FROM sys_roles WHERE id = :id"), {"id": role_id})
+    await audit_log(db, "role", "delete", user.id, user.full_name, role_id, {"name": role["name"]}, f"حذف دور {role['name']}")
     await db.commit()
 
 
@@ -146,11 +153,10 @@ async def set_user_roles(user_id: uuid.UUID, data: UserRolesIn, db: AsyncSession
     roles = {r["id"]: r for r in await access.available_roles(db)}
     if any(rid not in roles for rid in data.role_ids):
         raise HTTPException(404, "دور غير موجود")
+    had = sorted(r["name"] for r in await access.roles_of(db, user_id))
     await rights.give_roles(db, user, target, [roles[rid] for rid in data.role_ids], data.active_role_id)
-    from app.platform.audit.service import log as audit_log
-
-    await audit_log(db, "user", "assign_roles", user.id, user.full_name, user_id,
-                    {"roles": [roles[rid]["code"] for rid in data.role_ids]}, "تعيين الأدوار")
+    if changes := changed({"roles": had}, {"roles": sorted(roles[rid]["name"] for rid in data.role_ids)}):
+        await audit_log(db, "user", "assign_roles", user.id, user.full_name, user_id, changes, f"أدوار {target.full_name}")
     await db.commit()
     return {"roles": [_out(roles[rid]) for rid in data.role_ids]}
 
@@ -182,6 +188,10 @@ async def set_user_position(user_id: uuid.UUID, data: UserPositionIn, db: AsyncS
         found = await db.scalar(text("SELECT 1 FROM org_positions WHERE id = :p AND is_active"), {"p": data.position_id})
         if not found:
             raise HTTPException(404, "المسمى الوظيفي غير موجود")
+    titles = text("SELECT p.name FROM user_positions u JOIN org_positions p ON p.id = u.position_id WHERE u.user_id = :u LIMIT 1")
+    had = await db.scalar(titles, {"u": user_id})
     await set_position(db, target, data.position_id)
+    if changes := changed({"position": had}, {"position": await db.scalar(titles, {"u": user_id})}):
+        await audit_log(db, "user", "position", user.id, user.full_name, user_id, changes, f"مسمى {target.full_name}")
     await db.commit()
     return {"position_id": str(data.position_id) if data.position_id else None}
