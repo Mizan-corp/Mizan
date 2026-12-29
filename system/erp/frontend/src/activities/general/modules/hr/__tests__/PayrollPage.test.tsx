@@ -549,7 +549,7 @@ describe("the note beside a changed salary", () => {
     expect(hint()).toBe(old);
     fireEvent.change(note, { target: { value: "بدل انتقال" } });
     expect(hint()).toBe(printed);
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "إغلاق" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^إغلاق/ }));
     await change();
     expect(hint()).toBe(old); // closed without saving
     save();
