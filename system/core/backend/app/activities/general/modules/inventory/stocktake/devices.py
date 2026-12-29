@@ -3,9 +3,9 @@ two of these, and two people on one phone are two as well. A phone says it is he
 while it stays, so the owner sees the one whose counts haven't arrived. Functions don't commit.
 """
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import case, func, or_, select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +14,7 @@ from app.platform.auth.models.user import User
 
 UNNAMED = uuid.UUID(int=0)  # a page from before phones had names
 Me = tuple[uuid.UUID, uuid.UUID]  # the person and the phone in their hand
+ONLINE = timedelta(seconds=75)  # a phone with the count open says it is here twice a minute
 
 
 async def seen(db: AsyncSession, stocktake_id: uuid.UUID, me: Me, *, kind: str | None = None, waiting: int = 0,
@@ -50,12 +51,17 @@ def _rows(stocktake_id: uuid.UUID):
         User, User.id == d.user_id).where(d.stocktake_id == stocktake_id).order_by(d.opened_at, d.device_id)
 
 
-async def unfinished(db: AsyncSession, stocktake_id: uuid.UUID, me: Me | None = None) -> list[dict]:
-    """The phones that haven't said «خلّصت», but for the one he is looking from (`me`)."""
-    q = _rows(stocktake_id).where(StocktakeDevice.done_at.is_(None))
-    if me:
-        q = q.where(or_(StocktakeDevice.user_id != me[0], StocktakeDevice.device_id != me[1]))
-    return [dict(r._mapping) for r in (await db.execute(q)).all()]
+async def unfinished(db: AsyncSession, stocktake_id: uuid.UUID) -> list[dict]:
+    """The phones that haven't said «خلّصت»."""
+    return [dict(r._mapping) for r in (await db.execute(_rows(stocktake_id).where(StocktakeDevice.done_at.is_(None)))).all()]
+
+
+async def awaited(db: AsyncSession, stocktake_id: uuid.UUID, me: Me | None) -> list[dict]:
+    """Of those, the ones an approval may leave a count on. Not the one he looks from (`me`), which sends what it holds
+    before it approves; and not one online now that counted nothing and holds nothing."""
+    now = datetime.now(UTC)
+    return [p for p in await unfinished(db, stocktake_id) if (p["user_id"], p["device_id"]) != me
+            and (p["last_entry_at"] or p["waiting"] or now - p["last_seen_at"] > ONLINE)]
 
 
 async def left_out(db: AsyncSession, stocktake_id: uuid.UUID) -> list[dict]:

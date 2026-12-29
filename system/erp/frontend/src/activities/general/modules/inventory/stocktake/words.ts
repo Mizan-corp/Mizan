@@ -103,7 +103,7 @@ addErpStrings({
   "اللي عدّيته على الجهاز ده لسه ما وصلش. استنى النت واعتمد تاني.": "What you counted on this device hasn’t arrived yet. Wait for the connection and approve again.",
   "وصل جديد بعد ما فتحت المراجعة. بصّ عليه واعتمد تاني.": "Something new arrived since you opened the review. Look at it and approve again.",
   "فيه جهاز لسه ما خلّصش عد. حدّث الصفحة وشوف مين، وبعدها اعتمد.": "A phone hasn’t finished counting. Refresh the page to see whose, then approve.",
-  "، ": ", ", "آيفون": "iPhone", "آيباد": "iPad", "موبايل أندرويد": "Android phone", "تابلت أندرويد": "Android tablet", "كمبيوتر": "computer", "جهاز": "device",
+  "، ": ", ", "{who} ({phone})": "{who} ({phone})", "آيفون": "iPhone", "آيباد": "iPad", "موبايل أندرويد": "Android phone", "تابلت أندرويد": "Android tablet", "كمبيوتر": "computer", "جهاز": "device",
   "اللي عندك": "What you have", "اتعدّوا لأول مرة": "Counted for the first time", "التكلفة": "Cost", "الإجمالي": "Total", "من غير تكلفة لسه": "No cost yet",
   "التكلفة {cost}": "Cost {cost}", "شوف الـ{n} كلهم": "See all {n}",
   "الفرق، الأكبر الأول": "Differences, biggest first", "مفيش ولا فرق. كل اللي اتجرد قبل كده مطابق.": "No differences. Everything counted before matches.",

@@ -88,7 +88,7 @@ export const useStocktake = (id: string) => useQuery({
 });
 export const useReview = (id: string) => useQuery({
   queryKey: KEYS.review(id), queryFn: () => api.get<Review>(`${URL}/${id}/review`, { device_id: phoneId() }),
-  refetchInterval: (q) => (q.state.data?.status === "open" && q.state.data.phones.length ? 15_000 : false), // what they still hold may arrive
+  refetchInterval: (q) => (q.state.data?.status !== "open" ? false : q.state.data.phones.length ? 15_000 : 30_000), // what they still hold may arrive, or one may go offline
 });
 export const useUnfinished = (branch: string | null, enabled = true) => useQuery({
   queryKey: [...KEYS.all, "unfinished", branch], enabled: !!branch && enabled,

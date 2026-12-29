@@ -22,8 +22,12 @@ async def _begin(c, env) -> str:
     return st
 
 
-async def _here(c, env, st, phone, who="storekeeper", kind="android", opened=True, **more):
+async def _here(c, env, st, phone, who="storekeeper", kind="android", opened=True, online=False, **more):
+    """A phone says it is here; not `online`: it was five minutes ago, and nothing was heard from it since."""
     await _post(c, env, f"/{st}/here", {"device_id": phone, "device_kind": kind, "opened": opened, **more}, who, ok=204)
+    if not online:
+        await _sql(env, "UPDATE stocktake_devices SET last_seen_at = now() - interval '5 minutes' WHERE tenant_id = :t AND device_id = :d",
+                   t=env["tenant_id"], d=phone)
 
 
 async def _sends(c, env, st, phone, counted: dict, who="storekeeper", op="set", ago=10, elsewhere="0", waiting=0, **more):
@@ -113,6 +117,32 @@ async def test_approving_past_a_phone_that_hasnt_finished_is_said_and_kept():
         said = (await _sql(env, "SELECT details, reason FROM audit_log WHERE tenant_id = :t AND entity_type = 'stocktake' AND action_type = 'approve'",
                            t=env["tenant_id"]))[0]
         assert [p["user_id"] for p in json.loads(said.details)["without_phones"]] == [str(env["users"]["storekeeper"])] and "storekeeper" in said.reason
+
+
+async def test_a_phone_online_that_counted_nothing_isnt_one_to_wait_for():
+    env = await _shop()
+    async with _client() as c:
+        a = await _add(env, c, "ماوس")
+        st = await _begin(c, env)
+
+        async def out() -> list:
+            return [(p["full_name"], p["device_id"]) for p in (await _review(c, env, st))["phones"]]
+        await _sends(c, env, st, DESK, {a: 10}, who="manager")  # the one he looks from: never his own name
+        await _here(c, env, st, FLOOR, who="manager", online=True)
+        await _here(c, env, st, STORE, online=True)
+        assert await out() == []
+        assert len((await c.get(f"{URL}/{st}", headers=env["h"]["manager"])).json()["phones"]) == 3  # the counting page knows them all
+        await _here(c, env, st, STORE, online=True, opened=False, waiting=2)
+        assert await out() == [("storekeeper", STORE)]  # it holds something
+        await _sends(c, env, st, STORE, {a: 2})
+        assert await out() == [("storekeeper", STORE)]  # it counted, and may count more
+        await _post(c, env, f"/{st}/done", {"device_id": STORE}, "storekeeper", ok=204)
+        await _here(c, env, st, FLOOR, who="manager", opened=False)
+        assert await out() == [("manager", FLOOR)]  # gone quiet: what it counts since isn't known
+        await _here(c, env, st, FLOOR, who="manager", online=True, opened=False)
+        await _approves(c, env, st)
+        assert (await _review(c, env, st))["phones"] == []
+    assert await _known(env, a) == D(12)
 
 
 async def test_a_phone_that_opens_the_count_after_he_looked_stops_the_approval():

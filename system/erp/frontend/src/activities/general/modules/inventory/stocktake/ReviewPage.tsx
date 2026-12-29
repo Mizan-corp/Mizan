@@ -81,7 +81,7 @@ export default function ReviewPage() {
   });
 
   const phones = r.phones, asked = `${r.phones_known}${phones.map((p) => p.user_id + p.device_id).join()}`, doubt = phones.length > 0 || !r.phones_known, agreed = !doubt || without === asked;
-  const told = (p: Phone) => `${names([p.full_name])}${t("، ")}${phone(p.kind)}`;
+  const told = (p: Phone) => tf("{who} ({phone})", { who: names([p.full_name]), phone: phone(p.kind) });
   const who = (user: string) => r.people.find((p) => p.user_id === user)?.full_name ?? "";
   const first = r.lines.filter((l) => l.status === "first"), changed = r.lines.filter((l) => !l.first && (l.status === "difference" || l.status === "none_left"));
   const gone = r.left.filter((l) => l.none_left), left = r.left.filter((l) => !l.none_left), skipped = r.lines.filter((l) => l.status === "skipped");
@@ -154,7 +154,7 @@ export default function ReviewPage() {
         <Box title={t(r.first_time ? "ده اللي عندك؟" : "تعتمد الجرد؟")} onClose={() => setBox(null)} foot={<><Button className={cn(TAP, "flex-1")} disabled={busy || !agreed} onClick={yes}>{t(r.first_time ? "أيوه، اعتمد" : "اعتمد")}</Button><Button variant="ghost" className={TAP} onClick={() => setBox(null)}>{t("لسه")}</Button></>}>
           <ul className="grid gap-2.5">
             {r.first_time ? <li>{tf(Number(r.totals.first.value) ? "هيتسجل {items} بالعدد اللي عدّيتوه، والقيمة {value}." : "هيتسجل {items} بالعدد اللي عدّيتوه.", { items: items(r.totals.first.products), value: money(r.totals.first.value) })}</li> : <>
-              <li>{tf("رصيد {items} هيتعدّل.", { items: items(changed.length) })}</li>
+              {changed.length > 0 && <li>{tf("رصيد {items} هيتعدّل.", { items: items(changed.length) })}</li>}
               {r.totals.first.products > 0 && <li>{tf("هيتسجل رصيد أول المدة لـ{items}.", { items: items(r.totals.first.products) })}</li>}</>}
             {left.length + looks.length + unsure.length + skipped.length > 0 && <li>{tf(r.first_time ? "لسه ما اتجردش: {items}. البيع شغال عادي." : "هيفضل زي ما هو: {items}.", { items: items(left.length + looks.length + unsure.length + skipped.length) })}</li>}
             {slips.length > 0 && <li className="font-semibold text-warning-ink">{tf("أرقام شكلها غلط: {items}. بصّ عليها قبل ما تعتمد.", { items: items(slips.length) })}</li>}
@@ -162,7 +162,8 @@ export default function ReviewPage() {
           {doubt && <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-warning/50 bg-warning/10 px-4 py-3">
             <Checkbox className="mt-0.5 size-5 bg-card" checked={agreed} onCheckedChange={(on) => setWithout(on ? asked : "")} />
             <span className="min-w-0"><b className="block font-semibold">{t(!r.phones_known ? "هوافق من غير أي عدّ لسه ما وصلش" : phones.length > 1 ? "هوافق من غير اللي عليهم" : "هوافق من غير اللي عليه")}</b>
-              <span className="block text-[14px] leading-relaxed">{phones.length > 0 && `${phones.map(told).join(t(" و"))}. `}{t("اللي هيوصل بعد كده مش هيغيّر الرصيد.")}</span></span></label>}
+              {phones.map((p) => <span key={p.user_id + p.device_id} className="block text-[14px] leading-relaxed">{told(p)}</span>)}
+              <span className="block text-[14px] leading-relaxed">{t("اللي هيوصل بعد كده مش هيغيّر الرصيد.")}</span></span></label>}
           <p className="mt-4 text-[14px] text-muted-foreground">{t("بيتسجل باسمك وما بيتمسحش. لو طلع رقم غلط، اجرد الصنف تاني.")}</p>
         </Box>
       )}

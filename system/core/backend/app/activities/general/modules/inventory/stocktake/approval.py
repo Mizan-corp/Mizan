@@ -175,7 +175,7 @@ async def review(db: AsyncSession, stocktake_id: uuid.UUID, me: devices.Me | Non
         lines, left, phones = await _record(db, s), [], await devices.left_out(db, s.id)
     else:
         tallies, decided = await service.counts(db, s.id), await _decisions(db, s.id)
-        phones = await devices.unfinished(db, s.id, me)
+        phones = await devices.awaited(db, s.id, me)
         lines = await _lines(db, s, tallies, decided, phones_out=bool(phones) or not s.phones_known)
         left = [{**r, "none_left": decided.get(r["product_id"]) in NONE} for r in await _left(db, s, list(tallies))]
     after = await late.lines(db, s.id)
@@ -240,13 +240,13 @@ async def approve(db: AsyncSession, stocktake_id: uuid.UUID, seen: str, user, *,
     if s.status == APPROVED:
         return s
     service.must_be_open(s)
-    phones = await devices.unfinished(db, s.id, (user.id, device_id) if device_id else None)
-    if await version(db, s.id, phones) != seen:
-        raise ConflictError("وصل جديد بعد ما فتحت المراجعة. بصّ عليه واعتمد تاني.")
+    phones = await devices.awaited(db, s.id, (user.id, device_id) if device_id else None)
     if not s.phones_known and not without_phones:
         raise ConflictError("الجرد ده بدأ قبل ما السيستم يعرف الأجهزة اللي بتعدّ. حدّث الصفحة وبصّ عليه، وبعدها اعتمد.")
     if phones and not without_phones:
         raise ConflictError("فيه جهاز لسه ما خلّصش عد. حدّث الصفحة وشوف مين، وبعدها اعتمد.")
+    if await version(db, s.id, phones) != seen:
+        raise ConflictError("وصل جديد بعد ما فتحت المراجعة. بصّ عليه واعتمد تاني.")
     tallies, decided = await service.counts(db, s.id), await _decisions(db, s.id)
     # From here nothing moves in these products until this commits.
     await stock.lock_many(db, s.warehouse_id, [*tallies, *(p for p, d in decided.items() if d in NONE)])

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -47,12 +47,15 @@ describe("while a phone hasn't finished", () => {
   it("the review names it, and approving without it takes a tick", async () => {
     show(<ReviewPage />, { r: review({ phones: [phone({ waiting: 3 }), phone({ user_id: "ahmed", full_name: "أحمد", device_id: "d3", kind: "iphone" })] }) });
     expect(await screen.findByText("أجهزة لسه ما خلّصتش عد")).toBeTruthy();
-    expect(screen.getByText(/منى.*، موبايل أندرويد/)).toBeTruthy();
-    expect(screen.getByText(/أحمد.*، آيفون/)).toBeTruthy(); // his own second phone too
+    expect(screen.getByText(/منى.* \(موبايل أندرويد\)/)).toBeTruthy();
+    expect(screen.getByText(/أحمد.* \(آيفون\)/)).toBeTruthy(); // his own second phone too
     expect(document.body.textContent).toContain("عليه 3 ما اتبعتش");
     fireEvent.click(screen.getAllByRole("button", { name: /ده اللي عندي/ })[0]);
     const yes = await screen.findByRole("button", { name: "أيوه، اعتمد" });
     expect((yes as HTMLButtonElement).disabled).toBe(true);
+    const box = within(screen.getByRole("dialog"));
+    expect(box.getByText(/^.?منى.? \(موبايل أندرويد\)$/)).toBeTruthy(); // one to a line
+    expect(box.getByText(/^.?أحمد.? \(آيفون\)$/)).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: /هوافق من غير اللي عليهم/ }));
     fireEvent.click(yes);
     await waitFor(() => expect(sent("/approve")).toEqual([{ version: "v", device_id: phoneId(), without_phones: true }]));
@@ -74,6 +77,14 @@ describe("while a phone hasn't finished", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /هوافق من غير أي عدّ لسه ما وصلش/ }));
     fireEvent.click(yes);
     await waitFor(() => expect(sent("/approve")).toMatchObject([{ without_phones: true }]));
+  });
+
+  it("the confirm box has no line of zero", async () => {
+    show(<ReviewPage />, { r: review({ first_time: false, left: [{ product_id: "p3", name: "شاشة", name_en: null, unit: "عدد", shelf_number: null, recorded: "4", none_left: false }] }) });
+    fireEvent.click((await screen.findAllByRole("button", { name: /اعتمد الجرد/ }))[0]);
+    const said = (await screen.findByRole("dialog")).textContent;
+    expect(said).toContain("رصيد أول المدة");
+    expect(said).not.toContain("رصيد 0");
   });
 
   it("nothing is asked when every phone is in", async () => {

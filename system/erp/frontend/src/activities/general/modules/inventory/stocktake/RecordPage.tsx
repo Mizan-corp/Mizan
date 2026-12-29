@@ -68,7 +68,7 @@ export function Record({ s, r, just }: { s: Stocktake; r: Review; just: boolean 
               {first.length > 0 && <Sum label={t("رصيد أول المدة")} n={first.length}>{worth(r.totals.first.value)}</Sum>}
               {r.not_counted > 0 && <Sum label={t("ما اتعدّش")}>{items(r.not_counted)}</Sum>}
               {!r.phones_known && <Sum label={t("أجهزة ما خلّصتش")}>{t("مش معروف")}</Sum>}
-              {r.phones.length > 0 && <Sum label={t("اتعتمد من غير اللي على")}>{r.phones.map((p) => <span key={p.user_id + p.device_id} className="block">{names([p.full_name])}{t("، ")}{phone(p.kind)}<small className="block text-[13px] font-normal text-muted-foreground">{tf("آخر اتصال {when}", { when: when(p.last_seen_at) })}</small></span>)}</Sum>}
+              {r.phones.length > 0 && <Sum label={t("اتعتمد من غير اللي على")}>{r.phones.map((p) => <span key={p.user_id + p.device_id} className="block">{tf("{who} ({phone})", { who: names([p.full_name]), phone: phone(p.kind) })}<small className="block text-[13px] font-normal text-muted-foreground">{tf("آخر اتصال {when}", { when: when(p.last_seen_at) })}</small></span>)}</Sum>}
             </dl>
             <div className={cn(PAD, "border-t border-line")}><Button variant="outline" className={TAP} onClick={print}><Printer className="size-[18px]" aria-hidden />{t("اطبع المحضر")}</Button></div>
           </Panel>
