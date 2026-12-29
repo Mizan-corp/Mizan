@@ -34,7 +34,7 @@ from app.activities.general.modules.finance.services.periods import is_closed
 from app.activities.general.modules.hr.services import full_salary, recalculation
 from app.activities.general.modules.hr.services.audit import audit
 from app.activities.general.modules.hr.services.payroll_engine import calculate_payroll as calc_engine
-from app.activities.general.modules.hr.services.payroll_engine import effective_settings
+from app.activities.general.modules.hr.services.payroll_engine import ANSWERS, effective_settings
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -119,6 +119,7 @@ async def hr_settings(db: AsyncSession) -> dict:
 
 
 ASK_FIRST = "قول الأول: المحل بيسجّل حضور الموظفين ولا لأ؟ المرتبات بتتحسب على أساسها."
+ASK_DAYS = "قول الأول: المرتب بيتقسم على كام يوم في الشهر، وكام يوم إجازة بأجر؟ المرتبات بتتحسب على أساسها."
 NOT_STARTED = "الشهر ده لسه مابدأش"
 
 
@@ -135,12 +136,21 @@ async def pay_basis(db: AsyncSession, stored: dict) -> str:
     return "attendance" if any_day else "ask"
 
 
+def unanswered(basis: str, stored: dict) -> list[str]:
+    """The questions the shop is asked before a month is calculated on `basis`. A whole salary (`full`) takes
+    none of them: it is divided by the calendar's days, and only for who joined during the month."""
+    settings = effective_settings(stored)
+    return [] if basis == "full" else [k for k in ANSWERS if settings[k] is None and (k != "records_attendance" or basis == "ask")]
+
+
 async def month_basis(db: AsyncSession, stored: dict, month: str) -> str:
     """The basis to calculate `month` with; refused while the shop hasn't said, and a whole salary isn't
     calculated for a month that hasn't started."""
     basis = await pay_basis(db, stored)
     if basis == "ask":
         raise BusinessError(ASK_FIRST)
+    if unanswered(basis, stored):
+        raise BusinessError(ASK_DAYS)
     if basis == "full" and month > month_of(clock.now().date()):
         raise BusinessError(NOT_STARTED)
     return basis
@@ -158,19 +168,22 @@ async def load_shifts_map(db: AsyncSession) -> dict:
 
 EMPLOYEE_COLUMNS = (
     "id", "emp_code", "name", "position", "monthly_salary", "shift_schedule", "shift_id",
-    "hire_date", "ignore_lateness", "max_lateness_before_overtime_cancellation",
+    "hire_date", "left_on", "ignore_lateness", "max_lateness_before_overtime_cancellation",
 )
 
 
 async def load_month_employees(db: AsyncSession, month: str, basis: str, employee_id=None, period_id=None) -> list[dict]:
     """Who is paid for `month`: the active employees, and whoever has a pay in it already (`period_id`) and was
-    stopped since. With whole salaries, not those hired after it (attendance pays them nothing by itself)."""
+    stopped since. With whole salaries, also those whose last day was in it or later, and neither those who left
+    before it nor those hired after it (attendance pays them nothing by itself)."""
     emp_q = (f"SELECT {', '.join(EMPLOYEE_COLUMNS)} FROM hr_employees WHERE tenant_id = :tid AND (is_active=TRUE OR id IN "
-             "(SELECT employee_id FROM hr_payroll_entries WHERE tenant_id = :tid AND period_id = CAST(:pid AS uuid)))")
+             "(SELECT employee_id FROM hr_payroll_entries WHERE tenant_id = :tid AND period_id = CAST(:pid AS uuid))")
     params = {"tid": bound_tenant_id(), "pid": period_id}
-    if basis == "full":
-        emp_q += " AND (hire_date IS NULL OR hire_date < :end)"
-        params["end"] = month_range(month)[1]
+    if basis == "full":  # `left_on` is a stopped employee's only
+        emp_q += " OR left_on >= :start) AND (left_on IS NULL OR left_on >= :start) AND (hire_date IS NULL OR hire_date < :end)"
+        params["start"], params["end"] = month_range(month)
+    else:
+        emp_q += ")"
     if employee_id:
         emp_q += " AND id=:eid"
         params["eid"] = employee_id
@@ -387,7 +400,7 @@ async def calculate_month(db: AsyncSession, month: str, employees: list[dict], s
         None, partial(_run_engine, employees, attendance, {e: _sums(r) for e, r in records.items()}, settings, shifts_map, month))
     for emp, result in zip(employees, results, strict=True):
         result["calculated_from"] = recalculation.calculated_from(
-            emp, records.get(emp["id"], []), (attendance or {}).get(emp["id"]), settings, shifts_map, basis)
+            emp, records.get(emp["id"], []), (attendance or {}).get(emp["id"]), settings, shifts_map, basis, month)
     return results
 
 
@@ -413,12 +426,12 @@ async def calculate_payroll_month(
     employee_id = _uuid(employee_id)
     employees = await load_month_employees(db, month, basis, employee_id, period["id"])
     computed = await calculate_month(db, month, employees, settings, shifts_map, employee_id, basis=basis)
-    if basis == "full":  # whoever turned out to join after this month has no pay in it
+    if basis == "full":  # whoever turned out to join after this month, or leave before it, has no pay in it
         await db.execute(text("""
             DELETE FROM hr_payroll_entries pe USING hr_employees e
             WHERE pe.tenant_id = :tid AND pe.period_id = :p AND e.id = pe.employee_id
-              AND (CAST(:eid AS uuid) IS NULL OR e.id = :eid) AND e.hire_date >= :end
-        """), {"tid": bound_tenant_id(), "p": period["id"], "eid": employee_id, "end": month_range(month)[1]})
+              AND (CAST(:eid AS uuid) IS NULL OR e.id = :eid) AND (e.hire_date >= :end OR (NOT e.is_active AND e.left_on < :start))
+        """), {"tid": bound_tenant_id(), "p": period["id"], "eid": employee_id, "start": month_range(month)[0], "end": month_range(month)[1]})
     before = {r["employee_id"]: dict(r) for r in (await db.execute(
         text("SELECT employee_id, drawer_variance, bonus, deductions, calculated_from FROM hr_payroll_entries "
              "WHERE tenant_id = :tid AND period_id = :p"),

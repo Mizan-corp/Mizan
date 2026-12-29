@@ -193,7 +193,8 @@ async def test_an_order_cancelled_puts_them_back_in_the_same_order(monkeypatch):
 
 async def test_goods_received_and_a_sale_of_them(monkeypatch):
     env = await _shop(books=False)
-    made = await shop._call(env, "POST", "/purchases", warehouse_id=str(env["a"]),
+    supplier = await shop._call(env, "POST", "/suppliers", ok=201, name="مورد")
+    made = await shop._call(env, "POST", "/purchases", warehouse_id=str(env["a"]), supplier_id=supplier["id"],
                             items=[{"product_id": str(p), "qty": 5, "unit_cost": 50} for p in (env["pa"], env["pb"])])
     for line, product in zip(await _sql(env, "SELECT id FROM purchase_order_items WHERE po_id = :o ORDER BY id", o=uuid.UUID(made["id"])),
                              (env["pb"], env["pa"]), strict=True):  # received by the lines' ids: here `b` comes first

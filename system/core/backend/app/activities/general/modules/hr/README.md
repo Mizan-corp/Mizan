@@ -47,16 +47,31 @@ A monthly salary doesn't need attendance. `records_attendance` says which kind o
 - `true`: calculated from attendance (below). A month with none stays zero, and the payroll page questions
   it; it never becomes a full salary by itself.
 - `false`: `services/full_salary.py` pays the whole salary, less advances and deductions, plus bonuses.
-  Whoever joined inside the month (`hire_date`) is paid for the calendar days from there (20 of November's
-  30). A month that hasn't started isn't calculated.
+  Whoever joined or left inside the month (`hire_date`, `left_on`) is paid for the calendar days between
+  (20 of November's 30). A month that hasn't started isn't calculated.
 - empty (a shop that hasn't said): attendance, if it ever recorded any; otherwise `POST /hr/payroll/calculate`
   and the previews are refused until it says, and the payroll page asks.
 
 An entry paid without attendance has no `working_days`, `absent_days`, `total_hours` or `hourly_rate`, and
-the days of its breakdown are `unrecorded` (`pre-hire` for those not paid). The routes give it
+the days of its breakdown are `unrecorded` (`pre-hire` and `left` for those not paid). The routes give it
 `without_attendance` (days paid, of how many, in words); slips and reports read it from there, so an
 approved month keeps saying what it said whatever the setting becomes. The ledger takes such an entry's
 `base_pay` as the pay earned: days before the job are neither an expense nor pay withheld.
+
+## Who leaves
+
+`left_on` is the last day a stopped employee worked: asked for when they are stopped
+(`DELETE /hr/employees/{id}?last_day=`, today when not sent), corrected in their form, emptied when they are
+brought back. It is never before `hire_date` nor after the current month. Without attendance, the month it
+falls in pays the days up to it, and the months after pay nothing.
+
+With attendance nothing changes: an employee stopped before the month is calculated isn't in it.
+An approved or paid month never changes by itself.
+
+A last day written, corrected or emptied after the month was calculated is one of its `changed`: it is calculated
+again before it is submitted or approved (`services/recalculation.py`). What calculating doesn't mend is in
+`leavers` of `GET /hr/payroll/period` (`services/leavers.py`), named on the payroll page: `day` (stopped before
+the last day was kept, so nobody knows it) and `out` (a shop with attendance: not in the month).
 
 ## Entries (`hr_payroll_entries`)
 
@@ -104,6 +119,8 @@ next. Those from earlier months are listed before the approval
 (`earlier_records` of the period), and each can be left out of this month or marked as settled outside the payroll,
 with a reason (`services/earlier_records.py`). Settling moves no cash and posts nothing: in the ledger the employee
 still owes a settled advance until an accountant's entry. The slip lists the records its pay was calculated from, each with its date.
+A shift's shortage or surplus keeps its shift (`hr_advances.shift_id`): a payment of that shift found later to have never been
+taken gives back only what was deducted for it and still stands (`pos/never_taken.py`).
 
 ## Advances, deductions, bonuses (`hr_advances`)
 
@@ -180,10 +197,14 @@ next month.
 ## Settings (`GET` / `PUT /hr/settings`)
 
 `records_attendance`: above. Typed (`services/payroll_engine.SETTINGS`), each with its default, the value that used to be fixed
-(HR-12): `days_in_month` (26; also the reports' month), `overtime_enabled`, `weekend_paid` (on), `weekend_day` (Python's
-weekday, Friday 4), `day_start_hour` (5: a punch before it belongs to the previous day),
-`paid_leave_days` (4 a month). `GET` returns them all, typed; anything else is a 422, and a bad stored
+(HR-12): `overtime_enabled`, `weekend_paid` (on), `weekend_day` (Python's
+weekday, Friday 4), `day_start_hour` (5: a punch before it belongs to the previous day). `GET` returns them all, typed; anything else is a 422, and a bad stored
 value falls back to the default.
+
+Three are answers only the shop has: `records_attendance`, `days_in_month` (what the salary is divided by)
+and `paid_leave_days`. They are `null` until it gives them, and a `null` sent takes none back. `GET
+/hr/payroll/period` lists the missing ones in `asks`; the payroll page asks them, and no month is calculated
+from attendance before (`payroll.unanswered`). A calculated month keeps the days it was divided by.
 
 The deduction rules have no default: `grace_period_minutes`, `late_penalty_multiplier`,
 `missing_checkout_penalty_hours` and `apply_missing_checkout_penalty` are `null` (off) until the shop
@@ -230,6 +251,6 @@ first; a tap opens the rest.
 ## Known limits
 
 Still fixed: the Egypt time zone. The pickers of the
-attendance and advances tabs list the first 200 active employees (no search yet). Shifts are not in the HR audit log. Nothing keeps an employee's last day of work: whoever
+attendance and advances tabs list the first 200 active employees (no search yet). Shifts are not in the HR audit log. With attendance, whoever
 is stopped before the month is calculated isn't in it. A carried advance of an employee who is stopped before the
 next month waits in the advances list (and the ledger) until the employee is active again.

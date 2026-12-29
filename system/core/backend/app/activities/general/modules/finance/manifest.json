@@ -21,15 +21,6 @@
   ],
   "screens": [
     {
-      "id": "finance.customers",
-      "path": "/customers",
-      "label_en": "Customers (AR)",
-      "label": "العملاء (AR)",
-      "icon": "Contact",
-      "permission": "customers",
-      "place": "customers"
-    },
-    {
       "id": "finance.finance",
       "path": "/finance",
       "label_en": "Finance and cash boxes",

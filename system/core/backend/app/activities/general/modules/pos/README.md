@@ -57,6 +57,9 @@ The till goes on selling when the server can't be reached (`lib/connection.ts`, 
   difference was. A sale made after its shift was closed from another device goes into the cashier's open shift,
   or waits for one. A shift can be opened without a connection; closing or handing over one waits until this
   device's sales are sent.
+- **A payment nobody took** (`never_taken.py`): undoing a customer's payment that was recorded in the drawer but never taken corrects the
+  shortage of its closed shift today; the shift's own difference stays, and its details list each correction (`corrections`).
+  What a closing put on the cashier's pay carries its shift (`hr_advances.shift_id`), so he gets back that and no more.
 - **Nobody counted it:** the nightly job closes a shift open for over 24 hours with its expected cash only: no
   counted figure, no difference, nothing in the ledger. The shift says so until a manager enters the count
   (`uncounted.py`).
@@ -117,7 +120,8 @@ with each shift's summary for its cashier and supervisors).
   they reach; audited (`cancel_drawer_tx`). A row of a closed month isn't cancelled: the answer names the
   opposite row to enter today. A row that took a customer's receipt is undone through
   contacts (`reverse_drawer_receipt`): the customer and the invoice the receipt paid owe the amount
-  again (`sales.paid_amount` goes down), and the ledger entry is reversed, so the three agree.
+  again (`sales.paid_amount` goes down), and the ledger entry is reversed, so the three agree. A row that gave a
+  payment back after its own shift was closed (`give_from_drawer`) isn't cancelled: he pays again.
 
 ## Manager approvals (POS-4)
 Closing with a manager (`/shifts/{id}/close-with-manager`) and revenue delivery take a manager's id

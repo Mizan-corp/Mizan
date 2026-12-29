@@ -556,7 +556,7 @@ class ReportGenerator:
 
         # With no shift the salary is divided by days: the hours the engine divides a day by are no one's shift.
         no_shift = payroll.get('no_shift')
-        day_wage = payroll['base_salary'] / (payroll.get('effective_days_in_month') or 26)
+        day_wage = payroll['base_salary'] / (payroll['effective_days_in_month'] or 1)
 
         html_calc = ""
         if 'calc' in sections:
@@ -572,7 +572,7 @@ class ReportGenerator:
                 <div class="info-card">
                     <div class="info-label">إجمالي الساعات المطلوبة</div>
                     <div class="info-value">{fmt(payroll['scheduled_month_hours'])} ساعة</div>
-                    <div class="formula">{fmt(payroll.get('effective_days_in_month', 26))} × {payroll.get('shift_length', 0)}</div>
+                    <div class="formula">{fmt(payroll['effective_days_in_month'])} × {payroll.get('shift_length', 0)}</div>
                 </div>
                 <div class="info-card">
                 <div class="info-label">استثناء من التأخير</div>
@@ -591,7 +591,7 @@ class ReportGenerator:
                 <div class="info-card">
                     <div class="info-label">أيام العمل المطلوبة</div>
                     <div class="info-value">
-                        {fmt(payroll.get('effective_days_in_month', 26))} يوم
+                        {fmt(payroll['effective_days_in_month'])} يوم
                     </div>
                 </div>
 {basis_cards}            </div>
@@ -775,7 +775,7 @@ class ReportGenerator:
                     <tr class="calc-row">
                         <td>
                             مكافآت أيام البونص
-                            <div class="info-label">أيام عمل إضافية فوق الـ {payroll.get('days_in_month', 26)} يوم</div>
+                            <div class="info-label">أيام عمل إضافية فوق الـ {payroll['days_in_month']} يوم</div>
                         </td>
                         <td>
                             <div class="formula">
