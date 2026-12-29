@@ -1,4 +1,4 @@
-import { AnimatePresence, motion, MotionConfig } from "motion/react";
+import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "motion/react";
 import { AlertTriangle, CheckCircle2, Info, Inbox, X, XCircle } from "lucide-react";
 import * as React from "react";
 import {
@@ -124,6 +124,7 @@ export function Modal({
   mustRead?: boolean;
 }) {
   const { t } = useTranslation();
+  const still = useReducedMotion(); // MotionConfig alone would show it out of place for a frame, then jump
   useEffect(() => {
     if (!open) return;
     const originalOverflow = document.body.style.overflow;
@@ -174,9 +175,9 @@ export function Modal({
             role="dialog"
             aria-modal="true"
             aria-label={title}
-            initial={{ opacity: 0, scale: 0.96, y: 10 }}
+            initial={still ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 6 }}
+            exit={still ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 6 }}
             transition={spring}
           >
             {/* Pinned Sticky Header */}
@@ -316,6 +317,7 @@ export const useToast = () => useContext(ToastCtx);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const { t: tr } = useTranslation();
+  const still = useReducedMotion();
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toast = useCallback((kind: ToastKind, message: string) => {
     if (kind === "success") {
@@ -342,9 +344,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           {toasts.map((t) => (
             <motion.div
               key={t.id}
-              initial={{ opacity: 0, y: -16, scale: 0.97 }}
+              initial={still ? { opacity: 0 } : { opacity: 0, y: -16, scale: 0.97 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -10, scale: 0.98 }}
+              exit={still ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.98 }}
               transition={spring}
               onClick={() => {
                 sound.click();
