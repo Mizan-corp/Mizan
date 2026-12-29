@@ -1,8 +1,9 @@
 """A button from the shared kits is at least 44 px each way under a finger, and as small as it was under a mouse."""
 import pytest
-from playwright.sync_api import Browser
-
 from conftest import erp_sign_in, workspace_url
+from playwright.sync_api import Browser, expect
+from test_till_credit import Till
+from test_till_offline import shop  # noqa: F401  (a fixture)
 
 # One page per kit (components/kit/button, components/ui), and the ✕ of the dialog the button opens.
 SIZES = """() => [...document.querySelectorAll('[role=dialog] button, main button')]
@@ -29,5 +30,34 @@ def test_shared_buttons_fit_a_finger(browser: Browser, workspace, touch):
             assert sizes, path
             small = [s for s in sizes if min(s[1:]) < 44]
             assert not small if touch else small, (path, sizes)
+    finally:
+        context.close()
+
+
+QUICK = ["مسح", "استلام المبلغ بالكامل", "20", "50", "100", "200", "500", "لأقرب 50"]
+
+
+@pytest.mark.parametrize("width,touch", [(390, True), (1024, True), (1280, False)], ids=["phone", "tablet", "mouse"])
+def test_the_amounts_in_the_payment_window_fit_a_finger(browser: Browser, shop, width, touch):  # noqa: F811
+    """They were 26 px high, and the two beside the box 16 (28 Dec 2026)."""
+    context = browser.new_context(viewport={"width": width, "height": 844}, is_mobile=touch, has_touch=touch, locale="ar-EG", reduced_motion="reduce")
+    context.set_default_timeout(30_000)
+    try:
+        page = context.new_page()
+        till = Till(page, shop)
+        till.scan_and_pay()
+        till.received.fill("100")
+        boxes = {name: till.pay.get_by_role("button", name=name, exact=True).bounding_box() for name in QUICK}
+        window, confirm = till.pay.bounding_box(), till.confirm.bounding_box()
+        small = {name: (b["width"], b["height"]) for name, b in boxes.items() if min(b["width"], b["height"]) < 44}
+        if touch:
+            assert not small
+        else:
+            assert max(b["height"] for b in boxes.values()) < 30
+        assert all(b["x"] >= window["x"] and b["x"] + b["width"] <= window["x"] + window["width"] for b in boxes.values())
+        assert confirm["y"] + confirm["height"] <= 844  # without scrolling
+        assert all(b["y"] + b["height"] <= confirm["y"] for b in boxes.values())
+        till.pay.get_by_role("button", name="50", exact=True).click()
+        expect(till.received).to_have_value("50.00")
     finally:
         context.close()

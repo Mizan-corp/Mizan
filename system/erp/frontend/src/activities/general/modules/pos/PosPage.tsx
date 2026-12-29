@@ -1546,7 +1546,7 @@ export default function PosPage() {
                           sound.click();
                           setCashInput("");
                         }}
-                        className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+                        className="pointer-coarse:min-h-11 pointer-coarse:min-w-11 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
                       >
                         مسح
                       </button>
@@ -1554,7 +1554,7 @@ export default function PosPage() {
                     <button
                       type="button"
                       onClick={() => handleQuickTender(total.toNumber())}
-                      className="text-xs font-bold text-primary hover:underline"
+                      className="pointer-coarse:min-h-11 text-xs font-bold text-primary hover:underline"
                     >
                       استلام المبلغ بالكامل
                     </button>
@@ -1583,7 +1583,7 @@ export default function PosPage() {
                       key={amt}
                       type="button"
                       onClick={() => handleQuickTender(amt)}
-                      className="tactile-btn num rounded-md border border-line bg-secondary/50 px-2.5 py-1 text-xs font-mono font-bold hover:border-primary/50 hover:bg-primary/10 transition"
+                      className="tactile-btn num rounded-md border border-line bg-secondary/50 px-2.5 py-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:flex-1 text-xs font-mono font-bold hover:border-primary/50 hover:bg-primary/10 transition"
                     >
                       {amt}
                     </button>
@@ -1595,7 +1595,7 @@ export default function PosPage() {
                       const nextRound = Math.ceil(cur.toNumber() / 50) * 50 || 50;
                       handleQuickTender(nextRound);
                     }}
-                    className="tactile-btn rounded-md border border-line bg-secondary/50 px-2 py-1 text-xs font-bold text-muted-foreground hover:text-foreground transition"
+                    className="tactile-btn rounded-md border border-line bg-secondary/50 px-2 py-1 pointer-coarse:min-h-11 pointer-coarse:flex-1 whitespace-nowrap text-xs font-bold text-muted-foreground hover:text-foreground transition"
                   >
                     لأقرب 50
                   </button>
