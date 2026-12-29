@@ -59,7 +59,8 @@ interface ModulesState {
   fetchModules: () => Promise<void>;
   hasModule: (moduleId: string) => boolean;
   applyPreset: (presetId: string) => Promise<boolean>;
-  toggleModule: (moduleId: string, enabled: boolean) => Promise<boolean>;
+  /** Turns it on, and answers all that came on: itself, what it needs, and what had stopped along with it. */
+  toggleModule: (moduleId: string, enabled: boolean) => Promise<string[]>;
 }
 
 const DEFAULT_ACTIVE = ["core", "inventory", "pos", "finance", "hr"];
@@ -156,6 +157,7 @@ export const useModulesStore = create<ModulesState>((set, get) => ({
       const res = await api.post<{
         detail: string;
         active_modules: string[];
+        added: string[];
       }>(`/modules/${moduleId}/toggle`, { enabled });
 
       sound.success();
@@ -165,10 +167,10 @@ export const useModulesStore = create<ModulesState>((set, get) => ({
         activeModules: res.active_modules,
         catalog: state.catalog.map((m) => ({
           ...m,
-          is_installed: res.active_modules.includes(m.id),
+          is_installed: m.is_installed || res.active_modules.includes(m.id),
         })),
       }));
-      return true;
+      return res.added ?? [moduleId];
     } catch (e) {
       sound.error();
       throw e;

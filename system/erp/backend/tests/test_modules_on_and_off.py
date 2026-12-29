@@ -1,5 +1,6 @@
 """Turning a module on says what comes on with it, turning one off says what goes, and what happens to the data is what the
-screen says (the features design's rules 2 and 4: off hides, never deletes; on brings what it needs, and says so first)."""
+screen says (the features design's rules 2 and 4: off hides, never deletes; on brings what it needs and what had stopped with it,
+and says so first)."""
 import os
 import uuid
 
@@ -123,8 +124,63 @@ async def test_turning_off_a_general_module_takes_what_needs_it_and_deletes_noth
     assert kept == dict.fromkeys(going, ("kept", None, False))
 
     back = await _call(env, "POST", "/inventory/toggle", enabled=True)
-    assert back["restored"] == ["inventory"] and "sales" not in back["active_modules"]
+    assert set(back["restored"]) == going == set(back["added"]) and going <= set(back["active_modules"])
     assert await _count(env, "products") == products
+
+
+SELLING = ("inventory", "contacts", "finance", "pos", "sales", "purchases", "operations")
+
+
+@pytest.mark.parametrize("first, back", [
+    ("inventory", {"pos", "sales", "purchases", "operations"}),
+    ("pos", {"inventory", "sales", "purchases", "operations"}),  # as on production: only stock came with the till
+    ("purchases", {"inventory", "pos", "sales", "operations"}),
+])
+async def test_what_stopped_together_comes_back_together(first, back):
+    env = await _shop(*SELLING)
+    await _call(env, "POST", "/inventory/uninstall", data="keep")
+    assert set((await _module(env, first))["comes_with"]) == back  # and it is said before
+    done = await _call(env, "POST", f"/{first}/toggle", enabled=True)
+    assert done["added"][0] == first and set(done["added"]) == {first} | back
+    assert set(SELLING) <= set(done["active_modules"])
+    assert await _call(env, "GET", "/retention") == []
+
+
+async def test_what_the_shop_stopped_itself_stays_off():
+    env = await _shop(*SELLING, "repairs")
+    await _call(env, "POST", "/purchases/uninstall", data="keep")
+    await _call(env, "POST", "/inventory/uninstall", data="keep")
+    assert set((await _module(env, "inventory"))["comes_with"]) == {"pos", "sales", "operations"}
+    assert "purchases" not in (await _call(env, "POST", "/inventory/toggle", enabled=True))["active_modules"]
+    assert (await _module(env, "purchases"))["comes_with"] == []
+
+
+async def test_one_still_missing_something_waits_for_it():
+    env = await _shop(*SELLING)
+    await _call(env, "POST", "/inventory/uninstall", data="keep")
+    await _call(env, "POST", "/contacts/uninstall", data="keep")  # the till and sales need it too
+    on = set((await _call(env, "POST", "/inventory/toggle", enabled=True))["active_modules"])
+    assert {"purchases", "operations"} <= on and not {"contacts", "pos", "sales"} & on
+    assert set((await _module(env, "contacts"))["comes_with"]) == {"pos", "sales"}
+    assert set((await _call(env, "POST", "/contacts/toggle", enabled=True))["added"]) == {"contacts", "pos", "sales"}
+
+
+async def test_a_shop_left_with_some_of_them_off_can_turn_each_on():
+    """As shops were left before: the till and stock on, the rest off. Nothing unrelated brings them, and each has its own switch."""
+    env = await _shop(*SELLING)
+    await _call(env, "POST", "/inventory/uninstall", data="keep")
+    await _sql(env, "UPDATE module_retention SET mode = 'restored' WHERE tenant_id = :t AND module_id IN ('inventory', 'pos')", t=env["tid"])
+    await _sql(env, "UPDATE tenants SET active_modules = '[\"core\", \"inventory\", \"pos\", \"contacts\", \"finance\"]' WHERE id = :t", t=env["tid"])
+    assert (await _module(env, "repairs"))["comes_with"] == []
+    for module in ("sales", "purchases", "operations"):
+        off = await _module(env, module)
+        assert off["is_core"] and off["listed"] and not off["is_installed"] and off["comes_with"] == []
+        assert module in (await _call(env, "POST", f"/{module}/toggle", enabled=True))["active_modules"]
+
+
+async def test_reports_are_always_on():
+    env = await _shop("inventory")
+    assert (await _module(env, "reporting"))["is_installed"]
 
 
 async def test_deleting_with_a_module_that_goes_along_deletes_only_what_can_be():

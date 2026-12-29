@@ -30,8 +30,6 @@ addErpStrings({
   "شغّل الوحدات": "Turn them on",
   "اشتغلت «{name}»": "“{name}” is on",
   "اشتغلت «{name}»، ومعاها: {names}": "“{name}” is on, along with: {names}",
-  "اتثبّتت وحدة «{name}»": "“{name}” is installed",
-  "اتثبّتت وحدة «{name}» والوحدات اللي معاها": "“{name}” and the modules with it are installed",
   "مقدرناش نثبّت الوحدة.": "We couldn’t install the module.",
   "إيقاف وحدة «{name}»": "Turn off “{name}”",
   "هتقف معاها كمان، لأنها بتعتمد عليها:": "These turn off with it, because they depend on it:",

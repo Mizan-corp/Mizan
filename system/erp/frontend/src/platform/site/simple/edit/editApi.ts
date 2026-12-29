@@ -5,6 +5,8 @@ import {SiteApiError,siteRequestHeaders} from '../../studio/sitePages';
 import type {PageNode} from '../../studio/pagetree';
 import type {Lang} from './editModel';
 import type {Added,Gallery,SectionKind} from './gallery';
+import {t} from './editStrings';
+import {NOT_A_PICTURE,opensAsPicture} from '@app/lib/pictures';
 
 export type Drawn={html:string;status:'draft'|'published'|'archived';draft:boolean;products:Record<string,string>};
 /** The fields of GET /products/{id} the product sheet uses. */
@@ -66,8 +68,8 @@ export type EditClient=ReturnType<typeof createEditClient>;
 export const PICTURE_TYPES=['image/png','image/jpeg','image/gif','image/webp'];
 export const PICTURE_MAX=5*1024*1024;
 /** The plain reason a picture cannot be used, before it is sent (the server says the same). */
-export function pictureProblem(file:File):'type'|'size'|null{
- if(!PICTURE_TYPES.includes(file.type))return 'type';
- if(file.size>PICTURE_MAX)return 'size';
- return null;
+export async function pictureProblem(file:File):Promise<string|null>{
+ if(!PICTURE_TYPES.includes(file.type))return t('الصورة لازم تكون PNG أو JPEG أو GIF أو WebP.');
+ if(file.size>PICTURE_MAX)return t('الصورة أكبر من 5 ميجا. اختار صورة أصغر.');
+ return await opensAsPicture(file)?null:t(NOT_A_PICTURE);
 }

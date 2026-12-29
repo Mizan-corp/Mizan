@@ -92,6 +92,11 @@ p.mz-ask{margin:0;font-size:14px;font-weight:700;line-height:40px}
 a.mz-cat:hover{border-color:var(--sf-primary)}
 .mz-cat-ic{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--sf-primary-soft);color:var(--sf-primary)}
 .mz-cat-ic .mz-icon{width:22px;height:22px}
+.mz-cat-plate{position:relative;display:grid;place-items:center;aspect-ratio:4/3;background:#F4F4F3;color:#7A7A76;overflow:hidden}
+.mz-cat-plate img{position:absolute;inset:5%;width:90%;height:90%;object-fit:contain;mix-blend-mode:multiply}
+.mz-cat-plate .mz-icon{width:32px;height:32px;opacity:.55}
+.mz-cats-photos .mz-cat{gap:0;padding:0;overflow:hidden}
+.mz-cats-photos .mz-cat>span:last-child{padding:10px 14px 12px}
 .mz-cat b{display:block;font-size:15px;line-height:1.4}
 .mz-cat small{color:var(--sf-muted);font-size:12px}
 @media (max-width:1024px){.mz-cats{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}}
@@ -105,6 +110,8 @@ a.mz-cat:hover{border-color:var(--sf-primary)}
 .mz-lst.mz-lst-plain{grid-template-columns:minmax(0,1fr)}
 .mz-lst-main{display:grid;gap:14px;min-width:0}
 .mz-lst-title{margin:0;font-size:24px}
+.mz-lst-head{display:flex;align-items:center;gap:16px}
+.mz-lst-head .mz-cat-plate{flex:none;width:112px;border:1px solid var(--sf-line);border-radius:var(--sf-radius)}
 .mz-lst-side{position:sticky;top:16px;padding:4px 16px 16px;border:1px solid var(--sf-line);border-radius:var(--sf-radius);background:var(--sf-card)}
 .mz-lst-cats{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
 .mz-pill{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--sf-line-strong);background:var(--sf-card);color:var(--sf-foreground);font-size:14px;font-weight:600;text-decoration:none;white-space:nowrap}
@@ -278,6 +285,17 @@ a.mz-hero-feat:hover{outline:1px solid var(--sf-primary-on-dark)}
 .mz-cart-photo{flex:none;display:grid;place-items:center;width:64px;height:64px;border-radius:var(--sf-radius-s);background:#F4F4F3;color:var(--sf-line-strong);overflow:hidden}
 .mz-cart-photo img{width:56px;height:56px;object-fit:contain;mix-blend-mode:multiply}
 .mz-cart-photo .mz-icon{width:28px;height:28px}
+/* Remove goes to the second line with the total, never alone. */
+@media (min-width:1000px){.mz-cart-sf .mz-cart-name{flex-basis:320px}}
+/* Wide enough for one row: the price of one goes under the name, so the buttons stay on it in either language. */
+@media (min-width:1160px){
+  .mz-cart-sf .mz-cart-line{display:grid;grid-template-columns:64px minmax(0,1fr) auto minmax(100px,auto) auto;gap:2px 14px}
+  .mz-cart-line>.mz-cart-photo,.mz-cart-line>.mz-cart-qtyform,.mz-cart-line>.mz-cart-total,.mz-cart-line>.mz-cart-rmform{grid-row:1/3}
+  .mz-cart-line>.mz-cart-name{grid-area:1/2;align-self:end}
+  .mz-cart-line>.mz-cart-unit{grid-area:2/2;align-self:start}
+  .mz-cart-line>.mz-cart-rmform{grid-column:5}
+  .mz-cart-line>.mz-cart-out{grid-column:2/-1}
+}
 .mz-cart-side{position:sticky;top:16px;display:grid;gap:12px;padding:16px;border:1px solid var(--sf-line);border-radius:var(--sf-radius);background:var(--sf-card)}
 .mz-cart-side .mz-cart-checkout{align-self:stretch;margin:0;text-align:center}
 .mz-cart-delivery{display:flex;gap:8px;align-items:flex-start;margin:0;font-size:14px;line-height:1.55;color:var(--sf-muted)}

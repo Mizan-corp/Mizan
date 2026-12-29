@@ -24,7 +24,7 @@ export const RECORD_TYPE: Record<string, { label: string; tone: "success" | "war
 };
 
 export const AUDIT_ACTION: Record<string, string> = {
-  create: "إضافة", update: "تعديل", cancel: "إلغاء", carry: "ترحيل", delete: "حذف", stop: "إيقاف", start: "إعادة تفعيل",
+  create: "إضافة", update: "تعديل", cancel: "إلغاء", carry: "ترحيل", leave_out: "ترك لشهر تاني", settle: "تسوية", collect: "خصم مع الشهر", delete: "حذف", stop: "إيقاف", start: "إعادة تفعيل",
   import: "استيراد", calculate: "حساب", submit: "إرسال للمراجعة", approve: "اعتماد", pay: "صرف", reopen: "إعادة فتح",
 };
 export const AUDIT_ENTITY: Record<string, string> = {
