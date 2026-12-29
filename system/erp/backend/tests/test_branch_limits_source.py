@@ -37,6 +37,7 @@ WEBSITE = "website orders name no branch; stock leaves the one the user works in
 ORDER_SALE = ("website orders name no branch: whoever holds `site.orders` reads them all and completes them, which makes this same "
               "invoice, in the branch the goods left. These ask for `sales` as well: stricter than completing one")
 COUNT = "how many invoices the company's plan has left this month: a number"
+ETA = "the company's one registration with the tax authority: who runs the workspace (`settings`) fills in every branch"
 # "file:function" -> why it is right without the rule.
 OPEN = {
     "accounting/router.py:get_settings": BOOKS,
@@ -72,6 +73,14 @@ OPEN = {
     "sales/routes/orders.py:make_order_invoice": ORDER_SALE,
     "sales/routes/orders.py:order_recorded_by_hand": ORDER_SALE,
     "sales/routes/orders.py:order_not_recorded_by_hand": ORDER_SALE,
+    "eta_einvoice/router.py:get_setup": ETA,
+    "eta_einvoice/router.py:put_profile": ETA,
+    "eta_einvoice/router.py:put_branch": ETA,
+    "eta_einvoice/router.py:post_till": ETA,
+    "eta_einvoice/router.py:put_till": ETA,
+    "eta_einvoice/router.py:delete_till": ETA,
+    "eta_einvoice/router.py:put_connection": ETA,
+    "eta_einvoice/router.py:delete_connection": ETA,
 }
 
 

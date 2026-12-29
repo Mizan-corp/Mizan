@@ -1,0 +1,19 @@
+{
+  "id": "eta_einvoice",
+  "name": "الإيصال الإلكتروني",
+  "name_en": "Tax authority e-receipts",
+  "activity": "general",
+  "kind": "integration",
+  "status": "planned",
+  "version": "0.1.0",
+  "icon": "Blocks",
+  "description": "",
+  "dependencies": [
+    "core"
+  ],
+  "permissions": [],
+  "screens": [],
+  "widgets": [],
+  "srs": [],
+  "settings_schema": []
+}

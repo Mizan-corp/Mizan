@@ -20,6 +20,7 @@ CORE = (
     "app.framework.samples",  # sample_records
     "app.framework.stages",  # workspace_stages, record_stage_events
     "app.framework.storage",  # storage_usage
+    "app.framework.tenant_secrets",  # tenant_secrets
     "app.models.schema_migration",
     "app.platform.archive.models",
     "app.platform.audit.models",
