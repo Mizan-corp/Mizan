@@ -327,3 +327,16 @@ async def test_a_listener_of_a_feature_that_is_off_does_not_run(shop, monkeypatc
     assert await happen() == ["stock", "points"]
     await _pick(shop, "inventory.points", "off")
     assert await happen() == ["stock"]
+
+    # A change that is wrong without a listener's part is refused while that is off, before anything runs.
+    why = ("بيعمل الفاتورة", "it makes the invoice")
+    monkeypatch.setattr(events, "_listeners", lambda: {"sale.confirmed": [
+        ("inventory", hears("stock")), ("inventory", of_feature("points", events.needed(*why)(hears("points"))))]})
+    with pytest.raises(features.FeatureOff):
+        await happen()
+    assert ran == []
+    monkeypatch.setattr(events, "_listeners", lambda: {"sale.confirmed": [
+        ("inventory", hears("stock")), ("restaurant", events.needed(*why)(hears("kitchen")))]})
+    with pytest.raises(events.ModuleOff, match="بيعمل الفاتورة"):
+        await happen()
+    assert ran == []

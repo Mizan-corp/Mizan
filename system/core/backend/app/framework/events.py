@@ -12,6 +12,9 @@ where each listener is `async def fn(db, **ctx)`. A listener may raise (an HTTPE
 BusinessError) to refuse the change: the caller's transaction is then rolled back as a whole.
 Modules that aren't active in the workspace never run, and neither does a listener that is part of a
 feature that is off (`of_feature`, framework/features.py).
+
+A change that is wrong without a listener's part (a completed order without its invoice) marks it `@needed`: while its
+module or its feature is off, the event refuses the change and says what to turn on. The sender doesn't know which that is.
 """
 from __future__ import annotations
 
@@ -22,6 +25,29 @@ from functools import lru_cache
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import ConflictError
+
+
+class ModuleOff(ConflictError):
+    """What was asked needs a module that is off. `en` is for a screen in English (`detail_en`, app/factory.py)."""
+
+    def __init__(self, module_id: str, why: str, why_en: str):
+        from app.framework.loader import manifest_index
+
+        found = manifest_index().get(module_id, {})
+        name = found.get("name") or module_id
+        super().__init__(f"وحدة «{name}» واقفة، و{why}. شغّلها من «الوحدات» في الإعدادات، أو اطلب من صاحب المحل، وجرّب تاني.")
+        self.en = (f"The “{found.get('name_en') or name}” module is off, and {why_en}. Turn it on under Settings › Modules, "
+                   "or ask the shop's owner, then try again.")
+
+
+def needed(why: str, why_en: str) -> Callable:
+    """Marks a listener its event can't go without. `why`: what it does, as the refusal says it after "and"."""
+    def mark(fn: Callable) -> Callable:
+        fn.needed = (why, why_en)
+        return fn
+    return mark
 
 
 @lru_cache(maxsize=1)
@@ -50,12 +76,13 @@ def parts() -> list[tuple[str, str, str]]:
 
 
 async def notify(event: str, db: AsyncSession, **ctx: Any) -> None:
-    """Run the listeners of `event` of the workspace's active modules, in the caller's transaction."""
+    """Run the listeners of `event` of the workspace's active modules, in the caller's transaction. Refused before
+    any runs if one that is `needed` is in a module that is off."""
     subscribed = _listeners().get(event)
     if not subscribed:
         return
     from app.framework.activation import get_active_modules
-    from app.framework.features import of_workspace
+    from app.framework.features import FeatureOff, of_workspace
     from app.platform.tenancy.context import current_tenant_id
 
     if current_tenant_id.get() is None:
@@ -63,9 +90,15 @@ async def notify(event: str, db: AsyncSession, **ctx: Any) -> None:
     active = set(await get_active_modules(db))
     running = []  # decided before any of them runs
     for module_id, fn in subscribed:
-        feature = getattr(fn, "feature", None)
-        if module_id in active and (not feature or (await of_workspace(db)).anywhere(f"{module_id}.{feature}")):
-            running.append(fn)
+        if module_id not in active:
+            if hasattr(fn, "needed"):
+                raise ModuleOff(module_id, *fn.needed)
+            continue
+        if (feature := getattr(fn, "feature", None)) and not (await of_workspace(db)).anywhere(f"{module_id}.{feature}"):
+            if hasattr(fn, "needed"):
+                raise FeatureOff(f"{module_id}.{feature}")
+            continue
+        running.append(fn)
     for fn in running:
         result = fn(db, **ctx)
         if inspect.isawaitable(result):

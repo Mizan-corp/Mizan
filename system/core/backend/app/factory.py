@@ -24,6 +24,7 @@ from app.core.config import settings
 from app.core.origins import SessionCORSMiddleware, cors_allows
 from app.platform.tenancy.context import install_tenancy_events
 from app.db.base import Base, engine
+from app.framework.events import ModuleOff
 from app.middleware import add_csrf_middleware
 from app.framework.features import FeatureOff
 from app.models.registry import load_all_models
@@ -205,6 +206,10 @@ def create_app(
     async def feature_off(request: Request, exc: FeatureOff):
         return JSONResponse(status_code=exc.status_code, content={
             "detail": exc.detail, "detail_en": exc.en, "code": "feature_off", "feature": exc.name})
+
+    @app.exception_handler(ModuleOff)
+    async def module_is_off(request: Request, exc: ModuleOff):
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail, "detail_en": exc.en})
 
     @app.exception_handler(DBAPIError)
     async def database_refused_input(request: Request, exc: DBAPIError):

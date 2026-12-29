@@ -55,5 +55,6 @@ export function orderErrorText(e:unknown):string{
  }
  if(/الرصيد غير كاف|المخزون غير كافي/.test(err.detail))return t('المخزون مش مكفّي المنتج ده في المخزن. زوّد المخزون في ميزان، أو الغِ الطلب.');
  if(ar&&ARABIC.test(err.detail))return err.detail;
+ if(!ar&&err.detailEn)return err.detailEn;
  return t('مقدرناش نغيّر الحالة. جرّب تاني.');
 }
