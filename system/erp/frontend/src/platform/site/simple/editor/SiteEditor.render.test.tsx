@@ -362,6 +362,14 @@ describe('the section editor', () => {
     await waitFor(() => expect(heard).toContainEqual([{ mz: 'editor', do: 'refresh' }, 'https://shop-c.example']), { timeout: 3000 });
   });
 
+  it('shows the page in the language he writes in', async () => {
+    const form = await pick();
+    const shown = () => new URL((screen.getByTitle('المعاينة على الكمبيوتر') as HTMLIFrameElement).src).searchParams.get('lang');
+    await waitFor(() => expect(shown()).toBe('ar'));
+    fireEvent.input(box(form, 'العنوان English'), { target: { value: 'New title' } });
+    expect(shown()).toBe('en');
+  });
+
   it('says which field was refused, and that the page was changed somewhere else', async () => {
     const form = await pick();
     vi.mocked(client.save).mockRejectedValueOnce(new EditorError(422, '', [{ path: 'sections.0.content.title.ar', message: 'is longer than 20 characters' }]));

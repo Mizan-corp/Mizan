@@ -15,7 +15,8 @@ export const FormContext = createContext<{
   ui: Lang; languages: Lang[]; icons: Record<string, string>; photo: (file: string) => string; where: (link: Link) => string;
   pages: [id: string, title: string][]; sections: [id: string, title: string][];
   offers: Offer[]; records: FindRecords;
-}>({ ui: 'ar', languages: ['ar', 'en'], icons: {}, photo: (file) => file, where: () => '', pages: [], sections: [], offers: [], records: async () => ({ offered: false, items: [] }) });
+  writing: (lang: Lang) => void; // he writes in this language: the page beside the form shows it
+}>({ ui: 'ar', languages: ['ar', 'en'], icons: {}, photo: (file) => file, where: () => '', pages: [], sections: [], offers: [], records: async () => ({ offered: false, items: [] }), writing: () => {} });
 
 /** Where the section being edited takes its records from (SectionType.data), for the lists whose items have their own. */
 export const SlotsContext = createContext<{ slots: Record<string, Slot>; data: Record<string, unknown>; put: (key: string, binding: Binding | undefined) => void }>({ slots: {}, data: {}, put: () => undefined });
@@ -44,14 +45,14 @@ export function useLabel(name: string, field: Field): string {
 
 /** The field's name over one box per language of the site. */
 function PerLanguage({ label, field, children }: { label: string; field: Field; children: (lang: Lang, labelledBy: string) => ReactNode }) {
-  const { languages } = useContext(FormContext);
+  const { languages, writing } = useContext(FormContext);
   const id = useId();
   return (
     <div className="se-field" role="group" aria-labelledby={id}>
       <span className="se-label" id={id}>{label}{field['x-required'] && <i aria-hidden="true" title={t('لازم يتكتب')}> *</i>}</span>
       <div className={languages.length > 1 ? 'se-pair' : undefined}>
         {languages.map((lang) => (
-          <div key={lang} className="se-lang">
+          <div key={lang} className="se-lang" onInput={() => writing(lang)}>
             {languages.length > 1 && <small id={`${id}-${lang}`}>{LANGUAGE[lang]}</small>}
             {children(lang, languages.length > 1 ? `${id} ${id}-${lang}` : id)}
           </div>

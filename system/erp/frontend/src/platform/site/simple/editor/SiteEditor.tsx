@@ -122,7 +122,8 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
       const list = ((site?.draft_tree ?? site?.published_tree) as { languages?: { list?: Lang[] } } | null)?.languages?.list;
       setRegistry(types);
       setSiteId(site?.id ?? null);
-      if (list?.length) { setLanguages(list); setLang(list[0]!); }
+      if (list?.length) setLanguages(list);
+      setLang(simpleDefaultLang()); // or the site's first language, when it hasn't this one
       setPageId((was) => was ?? (open.find((p) => p.id === initialPageId) ?? open.find((p) => p.is_home) ?? open[0])?.id ?? null);
     }, () => setFailed(true));
   };
@@ -209,7 +210,7 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
   const context = useMemo(() => ({
     ui, languages, icons: registry?.icons ?? {}, photo: (file: string) => file,
     pages: pages.map((p): [string, string] => [p.id, pageTitle(p)]),
-    offers: registry?.records ?? [], records,
+    offers: registry?.records ?? [], records, writing: setLang,
     sections: (doc?.sections ?? []).filter((s) => s.id !== selected).map((s): [string, string] => [s.id, says(s) || typeName(s)]),
     where: ({ to }: Link) => {
       if (to.kind === 'page') return pages.filter((p) => p.id === to.page).map(pageTitle)[0] ?? t('صفحة اتشالت');
