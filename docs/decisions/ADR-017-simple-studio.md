@@ -228,7 +228,7 @@ and no reader changes.
 
 | Owner sees | Stored as |
 | --- | --- |
-| «يظهر في الموقع» on product X | X ∈ `P.products` **and** X ∈ `C.products`, always both or neither (lockstep). Switching on also adds X's `category_id` and `subcategory_id` to `P.categories`. Switching off never removes categories: an empty category page shows its empty text. |
+| «يظهر في الموقع» on product X | X ∈ `P.products` **and** X ∈ `C.products`, always both or neither (lockstep). Switching on also adds X's `category_id` and `subcategory_id` to `P.categories`. A product already on the site that is filed elsewhere later brings its new category too, and so does a category given a photo or one a published page leads to (`simple.bring_categories`); only where the Simple Studio is on. Switching off never removes categories: an empty category page shows its empty text. |
 | «اعرض الأسعار» | `C.show_price`. `C.currency` is set when prices are on (default `EGP`, from `CURRENCIES`) and `null` when off (`cards.py:71-76`). |
 | «اعرض الصور» | `C.show_image`. A picture only shows if it is a workspace `product_image` file (`cards.py:234-237`). The products screen counts products whose picture fails this check as "no photo", which is proof defect 5. |
 | (not a switch) | `C.show_description = true` and `C.show_availability = true`. The wording below names both. |

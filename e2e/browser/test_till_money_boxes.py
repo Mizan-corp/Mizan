@@ -10,7 +10,7 @@ from playwright.sync_api import Page, expect
 from test_till_credit import PRICE, Till
 from test_till_offline import _open_till, shop  # noqa: F401  (a fixture)
 
-UNREAD = "المبلغ ده مش مفهوم. اكتبه بالأرقام، وبقرشين بالأكتر، زي 33.50."
+UNREAD = "اكتبه بالأرقام، 33.50 مثلًا."
 
 
 @pytest.fixture

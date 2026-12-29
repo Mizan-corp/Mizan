@@ -11,7 +11,7 @@ def contents() -> dict[str, list[str]]:
     from fastapi.routing import APIRoute
 
     from app.db.base import Base
-    from app.framework import hooks, tracking, variants
+    from app.framework import hooks, messages, samples, settings, tracking, variants
     from app.framework.events import _listeners
     from app.framework.loader import manifest_index, registry
     from app.models.registry import load_all_models
@@ -33,6 +33,9 @@ def contents() -> dict[str, list[str]]:
         "hooks": sorted(f"{module} {variant}" for module, found in variants.all_variants().items() for variant in found
                         if hooks._hooks_module(module, variant)),
         "tracking": sorted(module for module, _ in tracking._sources()),
+        "messages": sorted(module for module, _ in messages._sources()),
+        "samples": sorted(samples.modules()),
+        "settings": sorted(owner.id for owner in settings.owners() if owner.code()),
         "sections": sorted(types.types),
         "styles": sorted(stylesheets()),
         "templates": sorted(f"{module} {template}" for module, found in templates.items() for template in found),

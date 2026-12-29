@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AccountNode } from "../api";
 import {
-  type AccountInfo, emptyLine, fiscalYearOf, fiscalYearRange, flattenChart, type LineForm, lineIssues, monthLabel, natural, parseAmount,
-  postable, printHtml, requiredParty, sourceLabel, toCsv, toPayload, totals,
+  type AccountInfo, emptyLine, fiscalYearOf, fiscalYearRange, flattenChart, type LineForm, lineIssues, monthLabel, natural, parseAmount, postable, printHtml, requiredParty, sourceLabel, toCsv, toPayload, totals, losesLine,
 } from "../lib";
 
 const ACC: Record<string, AccountInfo> = {
@@ -83,7 +82,7 @@ describe("lineIssues: the posting rules of a manual entry (ADR-014 D9)", () => {
     expect(lineIssues([line("", "10"), line("cash", "", "10")], accounts)[0]).toContain("اختر الحساب");
     expect(lineIssues([line("rent", "5", "5"), line("cash", "", "0")], accounts).some((i) => i.includes("لا الاثنان"))).toBe(true);
     expect(lineIssues([line("rent", "10")], accounts).some((i) => i.includes("سطرين"))).toBe(true);
-    expect(lineIssues([line("rent", "1.234"), line("cash", "", "1")], accounts)[0]).toContain("المبلغ غير صحيح");
+    expect(lineIssues([line("rent", "1.234"), line("cash", "", "1")], accounts)[0]).toContain("السطر 1: بعد العلامة رقمين بالكتير، 33.50 مثلًا.");
   });
   it("ignores the empty lines of the form", () => {
     expect(lineIssues([line("rent", "10"), emptyLine(), line("cash", "", "10"), emptyLine()], accounts)).toEqual([]);
@@ -162,4 +161,11 @@ describe("export", () => {
     expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");
     expect(html).not.toContain("<b>x</b>");
   });
+});
+
+it("keeps a draft waiting rather than dropping a line from it", () => {
+  const line = (debit: string, account_id = "a") => ({ ...emptyLine(), account_id, debit });
+  expect(losesLine([line("33,5"), emptyLine()])).toBe(false);
+  expect(losesLine([line("abc")])).toBe(true);
+  expect(losesLine([line("50", "")])).toBe(true);
 });

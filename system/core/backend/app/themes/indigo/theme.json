@@ -4,7 +4,7 @@
   "name_en": "Indigo",
   "version": "1.0.0",
   "kind": "theme",
-  "description": "نيلي رسمي مناسب للشركات. تركيبة أصلية من ألوان Open Color (MIT).",
+  "description": "نيلي رسمي مناسب للشركات.",
   "palette": "indigo",
   "fonts": {
     "body": "Almarai",

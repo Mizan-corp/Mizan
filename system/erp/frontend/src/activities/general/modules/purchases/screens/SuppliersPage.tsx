@@ -18,7 +18,8 @@ import { Skeleton } from "@/components/kit/skeleton";
 import { Badge } from "@/components/kit/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
 import { api } from "@/lib/api";
-import { D, dateTime, moneyEGP } from "@/lib/format";
+import { dateTime, moneyEGP, readAmount } from "@/lib/format";
+import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { Button, Card, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { sound } from "@/lib/sound";
 import { RecordFormFields, cleanExtra, missingRequired, useRecordForm, type ExtraValues } from "@app/framework/forms";
@@ -175,10 +176,11 @@ export default function SuppliersPage() {
     onError: () => sound.error(),
   });
 
+  const txNeeds = [!readAmount(txAmount, 2)?.gt(0) && "المبلغ", txType === "credit" && !txSource && "دُفع من"].filter(Boolean) as string[];
   const tx = useMutation({
     mutationFn: () =>
       api.post(`/suppliers/${txFor!.id}/transactions`, {
-        amount: D(txAmount).toNumber(),
+        amount: readAmount(txAmount, 2)!.toFixed(2),
         type: txType,
         notes: txNotes.trim() || null,
         ...(txType === "credit" ? sourceFields(txSource) : {}),
@@ -363,7 +365,7 @@ export default function SuppliersPage() {
               </TableHeader>
               <TableBody>
                 {suppliers.map((s) => {
-                  const bal = parseFloat(s.balance || "0");
+                  const bal = Number(s.balance || 0);
                   const isDue = bal > 0;
 
                   return (
@@ -546,7 +548,7 @@ export default function SuppliersPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (!tx.isPending && txAmount) tx.mutate();
+            if (!tx.isPending && !txNeeds.length) tx.mutate();
           }}
           className="flex flex-col gap-4"
         >
@@ -576,15 +578,7 @@ export default function SuppliersPage() {
               <label className="mb-1.5 block text-xs font-semibold text-foreground">
                 المبلغ (ج.م) *
               </label>
-              <Input
-                autoFocus
-                className="num text-lg font-bold"
-                inputMode="decimal"
-                placeholder="0.00"
-                value={txAmount}
-                onChange={(e) => setTxAmount(e.target.value)}
-                required
-              />
+              <AmountInput autoFocus className="text-lg font-bold" positive placeholder="0.00" value={txAmount} onChange={setTxAmount} required />
             </div>
           </div>
 
@@ -603,11 +597,12 @@ export default function SuppliersPage() {
           </div>
 
           {tx.isError && <ErrorBox message={(tx.error as Error).message} />}
+          <StillNeeded items={txNeeds} />
 
           <Button
             type="submit"
             className="w-full h-10 font-bold"
-            disabled={tx.isPending || !txAmount || (txType === "credit" && !txSource)}
+            disabled={tx.isPending || txNeeds.length > 0}
           >
             {tx.isPending ? <Spinner /> : "تسجيل الحركة في الحساب"}
           </Button>

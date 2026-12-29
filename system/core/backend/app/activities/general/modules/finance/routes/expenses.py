@@ -254,8 +254,8 @@ async def approve_expense(eid: uuid.UUID, data: ExpenseApprove, db: AsyncSession
 
 @router.post("/expenses/{eid}/cancel")
 async def cancel_expense(eid: uuid.UUID, data: ExpenseCancel | None = None, db: AsyncSession = Depends(get_db),
-                         current_user=Depends(require_perm("finance"))):
-    """Cancel an approved expense: its money goes back to the safe or wallet it came from."""
+                         current_user=Depends(require_perm("finance")), _=Depends(require_open_period)):
+    """Cancel an approved expense: its money goes back to the safe or wallet it came from. Refused in a closed month."""
     row = await expenses_service.cancel(db, eid, data.reason if data else None, current_user)
     await db.commit()
     return row

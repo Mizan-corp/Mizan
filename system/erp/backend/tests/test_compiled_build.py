@@ -6,11 +6,12 @@ none, and ran healthy with no products, no sales and no till. The built server i
 checkout in installer/ci_smoke.py; here the same lookups run with every .py file hidden from them.
 """
 import os
+import re
 from pathlib import Path
 
 import pytest
 
-from app.framework import events, hooks, loader, tracking, variants
+from app.framework import events, hooks, loader, messages, samples, settings, tracking, variants
 from app.framework.loader import APP_DIR, ModuleRegistry
 from app.models.registry import model_files
 from app.platform.site import runtime_files
@@ -28,6 +29,9 @@ def _found() -> dict:
         "hooks": sorted((module, variant) for module, all_ in variants.all_variants().items() for variant in all_
                         if hooks._hooks_module(module, variant)),
         "tracking": [module for module, _ in tracking._sources.__wrapped__()],
+        "messages": [module for module, _ in messages._sources.__wrapped__()],
+        "samples": list(samples.modules.__wrapped__()),
+        "settings": [owner.id for owner in settings.owners.__wrapped__() if owner.code()],
         "sections": sorted(types.types),
         "models": model_files(),
         "styles": sorted(runtime_files.stylesheets.__wrapped__()),
@@ -61,6 +65,14 @@ def test_a_build_without_sources_has_everything_the_checkout_has(no_sources, mon
     for what, expected in checkout.items():
         assert without[what] == expected, what
         assert expected or what == "errors", f"the checkout has no {what}: this test is looking in the wrong place"
+
+
+def test_nothing_looks_for_a_python_file_on_the_disk():
+    """1.0.3 had no customer messages, no sample records and no settings of the printer's: each new lookup asked
+    the disk again. Ask `loader.code_in`. Only the tool that writes a new module works on the sources."""
+    asks = re.compile(r"""/ f?["'][^"']*\.py["']|glob\(f?["'][^"']*\.py["']""")
+    found = {str(f.relative_to(APP_DIR)) for f in APP_DIR.rglob("*.py") if asks.search(f.read_text(encoding="utf-8"))}
+    assert found == {"framework/scaffold.py"}
 
 
 def test_a_build_with_manifests_and_no_module_routes_refuses_to_start(monkeypatch):

@@ -200,6 +200,19 @@ class StylesheetTests(unittest.TestCase):
 
         self.assertEqual(len({rest(t) for t in SHIPPED}), 1)
 
+    def test_the_theme_says_how_one_page_gives_way_to_the_next(self):
+        """The runtime's `nav` reads --mz-page and _nav.css moves by it; a page the browser loads whole
+        crosses over only in a theme with motion, and for a visitor who hasn't asked for less."""
+        whole = '@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}'
+        for personality, page in (('none', 'none'), ('calm', 'fade'), ('lively', 'app')):
+            theme = copy.deepcopy(SHIPPED['tech'])
+            theme['motion']['personality'] = personality
+            css = themes.stylesheet(theme)
+            self.assertIn(f'--mz-page:{page};', css)
+            self.assertEqual(whole in css, personality != 'none', personality)
+        css = (APP_DIR / 'platform/site/sections/_nav.css').read_text(encoding='utf-8')
+        self.assertEqual(set(re.findall(r'data-mz-swap=([a-z]+)', css)), {'app'}, 'fade is what every swap starts from')
+
     def test_a_theme_without_motion_opens_and_closes_at_once(self):
         def durations(theme_id):
             root = re.search(r':root\{(.*?)\}', themes.stylesheet(SHIPPED[theme_id])).group(1)
