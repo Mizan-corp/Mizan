@@ -36,8 +36,8 @@ addErpStrings({
   "الفروع التي يعمل فيها *": "Branches they work in *",
   "هذا الدور يعمل في كل الفروع.": "This role works in every branch.",
   "يعمل في «{name}»، الفرع الوحيد في المنشأة.": "Works in “{name}”, the workspace’s only branch.",
-  "لا يوجد فرع بعد. أول فرع تضيفه من «المخازن والفروع» يُسند إليه تلقائيًا.":
-    "There is no branch yet. The first one you add in “Warehouses and branches” is assigned to them by itself.",
+  "لا يوجد فرع بعد. أول فرع تضيفه من «الفروع والمخازن» يُسند إليه تلقائيًا.":
+    "There is no branch yet. The first one you add in “Branches and stores” is assigned to them by itself.",
   "اختر فرعًا واحدًا على الأقل: بدونه لا يستطيع البيع أو العمل على المخزون.":
     "Pick at least one branch: without one they can’t sell or work on stock.",
   "دوره يصل إلى كل الفروع الآن. ما تختاره هنا يُطبَّق إذا عمل بدور آخر.":

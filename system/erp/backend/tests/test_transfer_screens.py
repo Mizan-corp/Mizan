@@ -83,6 +83,7 @@ async def test_what_a_branch_can_send_and_where_a_product_is(env):
         his = await _call(c, env, "GET", f"/where/{pid}", "storekeeper")
         assert [p["id"] for p in his["places"]] == [str(env["a"])] and his["total"] is None
         assert (await _call(c, env, "GET", f"/where/{new}"))["places"][0]["qty"] is None  # not counted isn't zero
+        await _call(c, env, "GET", f"/where/{env['a']}", ok=404)  # no product of this shop
 
 
 async def test_the_list_says_what_is_missing(env):
