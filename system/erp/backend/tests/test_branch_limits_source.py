@@ -35,6 +35,7 @@ CUSTOMERS = "a customer is the company's: every branch reads what they owe and t
 PAYROLL = "payroll is the company's: its expense names no branch"
 WEBSITE = "website orders name no branch; stock leaves the one the user works in (_stock_warehouse_id)"
 COUNT = "how many invoices the company's plan has left this month: a number"
+ETA = "the company's one registration with the tax authority: who runs the workspace (`settings`) fills in every branch"
 # "file:function" -> why it is right without the rule.
 OPEN = {
     "accounting/router.py:get_settings": BOOKS,
@@ -67,6 +68,14 @@ OPEN = {
     "billing/router.py:get_my_subscription": COUNT,
     "notifications/router.py:generate_system_alerts": COUNT,
     "site/orders.py:update_order_status": WEBSITE,
+    "eta_einvoice/router.py:get_setup": ETA,
+    "eta_einvoice/router.py:put_profile": ETA,
+    "eta_einvoice/router.py:put_branch": ETA,
+    "eta_einvoice/router.py:post_till": ETA,
+    "eta_einvoice/router.py:put_till": ETA,
+    "eta_einvoice/router.py:delete_till": ETA,
+    "eta_einvoice/router.py:put_connection": ETA,
+    "eta_einvoice/router.py:delete_connection": ETA,
 }
 
 
