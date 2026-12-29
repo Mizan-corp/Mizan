@@ -75,8 +75,8 @@ export default function PublishBox({ client, address, settle, page, homeId, say,
           <h3>{t('صفحات هتظهر للناس لأول مرة')}</h3>
           {news && <p role="alert">{t('القايمة اتغيّرت. راجعها وانشر تاني.')}</p>}
           <ul className="se-firsts">
-            {first.map(({ id, slug }) => (
-              <li key={id}><b><bdi>{page(id) || slug}</bdi></b><small dir="ltr">{id === homeId ? '/' : `/${slug}`}</small>
+            {first.map(({ id, slug, empty }) => (
+              <li key={id}><b><bdi>{page(id) || slug}</bdi></b><small dir="ltr">{id === homeId ? '/' : `/${slug}`}</small>{empty && <em>{t('لسه فاضية')}</em>}
                 {id !== homeId && <button type="button" className="mz-btn ghost" disabled={state === 'busy'} aria-label={tf('سيب «{name}» مخفية', { name: page(id) || slug })} onClick={() => void hide(id)}>{t('سيبها مخفية')}</button>}</li>
             ))}
           </ul>

@@ -132,6 +132,10 @@ class DocumentRef(BaseModel):
     slug: str | None
 
 
+class NewPage(DocumentRef):
+    empty: bool  # no section on it yet
+
+
 class PublishProblem(BaseModel):
     document: DocumentRef
     path: str
@@ -141,7 +145,7 @@ class PublishProblem(BaseModel):
 
 class PublishCheck(BaseModel):
     documents: list[DocumentRef]
-    first_shown: list[DocumentRef]
+    first_shown: list[NewPage]
     problems: list[PublishProblem]
     search_engines: bool
 

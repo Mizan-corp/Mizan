@@ -170,7 +170,10 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
   /** Opens a page, or a part of every page over the page that is on screen. */
   function openDocument(id: string) {
     setSelected(null);
-    if (id === siteId) setSelected('theme');
+    if (id === siteId) {
+      setSelected('theme');
+      if (!partId && doc && !doc.sections.length) setPageId(pages.find((p) => p.is_home)?.id ?? pageId); // colours show on a page with something in it
+    }
     if (id === siteId || parts.some((p) => p.id === id)) return setPartId(id);
     setPartId(null);
     setPageId(id);
@@ -226,6 +229,7 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
       </div></Screen>
     );
   }
+  const speaks = <LangSwitch lang={ui} onPick={(l) => { rememberSimpleLang(l); setUILang(l); }} className="se-ui-lang" />;
   return (
     <PictureContext.Provider value={pictures}><Screen ui={ui}>
       <header className="se-top">
@@ -239,7 +243,7 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
           <button type="button" className="mz-btn ghost" disabled={!undo} onClick={undo}>{t('تراجع')}</button>
           <button type="button" className="mz-btn ghost" disabled={!redo} onClick={redo}>{t('رجّعها')}</button>
         </span>
-        <LangSwitch lang={ui} onPick={(l) => { rememberSimpleLang(l); setUILang(l); }} className="se-ui-lang" />
+        {!narrow && speaks}
         <button type="button" className="mz-btn primary" onClick={() => setPublishing(true)}>{t('انشر')}</button>
       </header>
       {draft.refused.length > 0 && (
@@ -292,6 +296,7 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
             </ol>
           )}
           {doc && <button type="button" className="se-add" onClick={() => setAdding(true)}>{t('+ ضيف قسم')}</button>}
+          {narrow && speaks}
         </nav>
         <Divider side="start" width={widths.start} label={t('عرض قايمة الأقسام')} onWidth={(w) => resize('start', w)} />
         <main className="se-middle" aria-label={t('المعاينة')}>

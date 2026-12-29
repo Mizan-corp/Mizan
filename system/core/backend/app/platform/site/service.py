@@ -395,7 +395,8 @@ async def publish_check(db: AsyncSession) -> dict:
     rows, changed, found = await _site_changes(db)
     site = next((p.draft_tree for p in rows if p.kind == SITE_KIND), None)
     return {"documents": [_document_ref(p) for p in changed],
-            "first_shown": [_document_ref(p) for p in await page_access.first_shown(db, rows, changed)] if changed else [],
+            "first_shown": [{**_document_ref(p), "empty": not ((p.draft_tree if p in changed else p.published_tree) or {}).get("sections")}
+                            for p in await page_access.first_shown(db, rows, changed)] if changed else [],
             "problems": sorted(found, key=lambda p: p["level"] == "can_wait")[:100],
             "search_engines": bool(isinstance(site, dict) and site.get("search_engines"))}
 

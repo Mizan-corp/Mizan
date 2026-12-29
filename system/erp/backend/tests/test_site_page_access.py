@@ -70,8 +70,8 @@ async def test_the_owner_is_told_which_pages_go_public_and_a_hidden_unfinished_o
 
     db = shop
     await service.create_page(db, slug=None, titles={}, kind="site")
-    ids = {slug: (await service.create_page(db, slug=slug, titles=TITLES, tree=document(fixture("faq", f"s_{slug}00000")))).id
-           for slug in ("home", "offers")}
+    ids = {slug: (await service.create_page(db, slug=slug, titles=TITLES, tree=document(*sections))).id
+           for slug, sections in (("home", [fixture("faq", "s_home00000")]), ("offers", []))}
     unfinished = fixture("faq", "s_drafty00000")
     unfinished["content"]["items"] = [{**i, "q": {}} for i in unfinished["content"]["items"]]
     draft = (await service.create_page(db, slug="drafty", titles=TITLES, tree=document(unfinished))).id
@@ -82,7 +82,7 @@ async def test_the_owner_is_told_which_pages_go_public_and_a_hidden_unfinished_o
 
     await page_access.set_hidden(db, draft, True)
     asked = await service.publish_check(db)
-    assert [d["slug"] for d in asked["first_shown"]] == ["home", "offers"]
+    assert [(d["slug"], d["empty"]) for d in asked["first_shown"]] == [("home", False), ("offers", True)]
     assert {p["level"] for p in asked["problems"] if p["document"]["slug"] == "drafty"} == {"can_wait"}
     # A page the list didn't name: nothing goes out.
     with pytest.raises(HTTPException) as refused:

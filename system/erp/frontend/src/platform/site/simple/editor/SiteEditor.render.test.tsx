@@ -402,11 +402,12 @@ describe('the section editor', () => {
   it('names the pages that go public for the first time, and keeps the one the owner hides there', async () => {
     await open();
     const all = { documents: [{ id: 'home' }], problems: [], search_engines: true };
-    vi.mocked(client.check).mockResolvedValueOnce({ ...all, first_shown: [{ id: 'home', slug: 'home' }, { id: 'about', slug: 'about' }] })
+    vi.mocked(client.check).mockResolvedValueOnce({ ...all, first_shown: [{ id: 'home', slug: 'home' }, { id: 'about', slug: 'about', empty: true }] })
       .mockResolvedValue({ ...all, first_shown: [{ id: 'home', slug: 'home' }] });
     fireEvent.click(screen.getByRole('button', { name: 'انشر' }));
     const dialog = document.querySelector('dialog')!;
     expect(await within(dialog).findByText('صفحات هتظهر للناس لأول مرة')).toBeTruthy();
+    expect(within(dialog).getAllByText('لسه فاضية')).toHaveLength(1);
     const hides = within(dialog).getAllByText('سيبها مخفية');
     expect(hides).toHaveLength(1); // the home page can't be hidden
     fireEvent.click(hides[0]!);

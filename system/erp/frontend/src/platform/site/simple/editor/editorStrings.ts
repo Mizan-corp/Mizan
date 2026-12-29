@@ -7,7 +7,7 @@ export const EDITOR_STRINGS: Record<string, string> = {
   'المحرر ما فتحش': 'The editor didn’t open', 'موقعك لسه مفيهوش صفحات': 'Your site has no pages yet', 'حاول تاني': 'Try again', 'رجوع': 'Back', 'انشر': 'Publish',
   'لغة الموقع في المعاينة': 'The site’s language in the preview', 'الشاشة': 'Screen', 'الاتنين': 'Both', 'كمبيوتر': 'Computer', 'موبايل': 'Phone',
   'الصفحة وأقسامها': 'The page and its sections', 'الصفحة': 'Page', 'أقسام الصفحة': 'Sections of the page', 'بنفتح الصفحة…': 'Opening the page…', 'الصفحة ما فتحتش.': 'The page didn’t open.',
-  'الصفحة دي لسه بالشكل القديم، ومش بتتعدّل من هنا.': 'This page still has the older look and can’t be edited here.', 'الصفحة فاضية.': 'The page is empty.',
+  'الصفحة دي لسه بالشكل القديم، ومش بتتعدّل من هنا.': 'This page still has the older look and can’t be edited here.', 'الصفحة فاضية.': 'The page is empty.', 'لسه فاضية': 'Still empty',
   'الموبايل بس': 'Phones only', 'الكمبيوتر بس': 'Computers only', 'كرّره': 'Duplicate', 'احذفه': 'Delete',
   'طلّع «{name}» لفوق': 'Move “{name}” up', 'نزّل «{name}» لتحت': 'Move “{name}” down', 'شيل «{name}»': 'Remove “{name}”',
   'عرض قايمة الأقسام': 'Width of the sections list', 'عرض خانات القسم': 'Width of the section’s fields', 'القسم اللي اخترته': 'The section you chose',
