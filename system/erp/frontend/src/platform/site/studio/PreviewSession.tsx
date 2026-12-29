@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useState} from 'react';
 import NativeStudio from './NativeStudio';
-import NewPage from './NewPage';
+import NewPage from './NewPageForm';
 import DraftPageKit from './DraftPageKit';
 import {type PreviewConfig} from './previewConfig';
 import {createSitePagesClient,siteRequestHeaders,ssoWorkspace,type PageStatus} from './sitePages';
