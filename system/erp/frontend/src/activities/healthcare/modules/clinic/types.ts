@@ -145,6 +145,8 @@ export interface Invoice {
   patient_id: string;
   patient_name: string;
   appointment_id: string | null;
+  /** Empty on a bill from before branches were kept. */
+  warehouse_id: string | null;
   total: number;
   copay_percent: number;
   insurance_amount: number;
