@@ -37,5 +37,5 @@ async def activity_filters(lang: Lang = "ar", db: AsyncSession = Depends(get_db)
 
 @router.get("/activity/export", response_class=StreamingResponse)
 async def export_activity(filters: activity.Asked = Depends(asked), db: AsyncSession = Depends(get_db), user=Depends(can_read)):
-    rows = await activity.sheet(db, user, filters)
-    return download(await to_excel(rows, "مين عمل إيه", COLUMNS), "who-did-what.xlsx")
+    rows, note = await activity.sheet(db, user, filters)
+    return download(await to_excel(rows, "مين عمل إيه", COLUMNS, note), "who-did-what.xlsx")

@@ -19,7 +19,8 @@ export interface Activity {
   reason: string | null;
   open: { to: string; name: string } | null;
 }
-export interface ActivityPage { items: Activity[]; total: number; page: number; page_size: number }
+/** `in_file`: how many of `total` its Excel file holds. */
+export interface ActivityPage { items: Activity[]; total: number; in_file: number; page: number; page_size: number }
 export interface ActivityFilters {
   kinds: { id: string; name: string }[];
   /** What «محتاج مراجعة» lists, in words. */

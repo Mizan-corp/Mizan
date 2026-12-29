@@ -27,7 +27,7 @@ from app.platform.permissions import rights
 from app.platform.permissions.access import can
 from app.platform.permissions.branches import Branches, readable
 from app.platform.permissions.roles import ROLE_LABELS, role_name_en
-from app.platform.tenancy.clock import day_bounds
+from app.platform.tenancy.clock import TZ, day_bounds
 from app.platform.tenancy.context import bound_tenant_id
 
 LOOK, MAIN = "look", "main"  # «محتاج مراجعة» and «المهم», beside the kinds
@@ -152,9 +152,14 @@ _FROM = "FROM audit_log al, LATERAL (SELECT CAST(al.details AS jsonb) AS d) AS s
 
 async def page(db: AsyncSession, user, asked: Asked, lang: str, number: int, size: int) -> dict:
     where, params = await _where(db, user, asked)
-    total = await db.scalar(text(f"SELECT count(*) {_FROM}{where}"), params)  # noqa: S608
+    total = await _count(db, where, params)
     rows = await _rows(db, where, params, size, (number - 1) * size) if total else []
-    return {"items": _in_words(rows, user, lang, await _names(db, rows, lang)), "total": total, "page": number, "page_size": size}
+    return {"items": _in_words(rows, user, lang, await _names(db, rows, lang)), "total": total, "in_file": min(total, EXPORT_LIMIT),
+            "page": number, "page_size": size}
+
+
+async def _count(db: AsyncSession, where: str, params: dict) -> int:
+    return await db.scalar(text(f"SELECT count(*) {_FROM}{where}"), params)  # noqa: S608
 
 
 async def _rows(db: AsyncSession, where: str, params: dict, limit: int, offset: int = 0) -> list[dict]:
@@ -459,13 +464,18 @@ def _role(person, lang: str) -> str | None:
 
 
 # ── The Excel file ────────────────────────────────────────────────────────
-async def sheet(db: AsyncSession, user, asked: Asked) -> list[dict]:
-    """The page's rows for its download, in Arabic like every other one."""
+async def sheet(db: AsyncSession, user, asked: Asked) -> tuple[list[dict], str | None]:
+    """The page's rows for its download, in Arabic like every other one, and what to write above them when
+    they aren't all there: how many are, and the days they cover."""
     where, params = await _where(db, user, asked)
     rows = await _rows(db, where, params, EXPORT_LIMIT)
+    note = None
+    if len(rows) == EXPORT_LIMIT and (total := await _count(db, where, params)) > EXPORT_LIMIT:
+        newest, oldest = (f"{r['created_at'].astimezone(TZ):%d/%m/%Y %H:%M}" for r in (rows[0], rows[-1]))
+        note = f"أحدث {EXPORT_LIMIT:,} سطر من {total:,}، من {oldest} لحد {newest}. قلّل المدة عشان تاخد الباقي."
     said = await asyncio.to_thread(_in_words, rows, user, "ar", await _names(db, rows, "ar"), isolate=False)
     return [{"date": r["at"], "who": r["who"] or "مش معروف مين", "what": r["what"], "was": _cell((r["change"] or {}).get("was")),
-             "now": _cell((r["change"] or {}).get("now")), "all_details": _in_a_line(r), "warehouse": r["branch"], "reason": r["reason"]} for r in said]
+             "now": _cell((r["change"] or {}).get("now")), "all_details": _in_a_line(r), "warehouse": r["branch"], "reason": r["reason"]} for r in said], note
 
 
 def _cell(value: dict | None) -> Decimal | str | None:
