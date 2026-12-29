@@ -333,6 +333,13 @@ async def test_the_website_has_a_guide_while_it_is_published_in_the_languages_it
         assert await ask(pages.photo_shown, photo) is True and await ask(pages.photo_shown, "/uploads/other.png") is False
         assert await ask(pages.read, "مش-موجود") is None
 
+        # The website asks about a photo in Arabic whatever the visitor reads: an English guide's is shown too.
+        async with AsyncSessionLocal() as s:
+            await bind_tenant(s, shop["id"])
+            await s.execute(text("UPDATE guides SET title = '', body = '', title_en = 'RAM', body_en = '<p>8 GB</p>' WHERE id = :g"), {"g": draft["id"]})
+            await s.commit()
+        assert await ask(pages.photo_shown, photo) is True
+
         await _put(c, f"/guides/{draft['id']}", _guide(title="بالعربي بس", photo_url=photo, record=record), h)
         assert await ask(pages.read, "بالعربي-بس") is None and await ask(pages.photo_shown, photo) is False
 
