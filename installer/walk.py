@@ -113,11 +113,24 @@ def _pages(shop: Shop, mine: dict) -> None:
         shop("GET", path)
 
 
+def _editor(shop: Shop, mine: dict) -> None:
+    """The site's editor is a page beside the app. Left out of a build, its address answers with the app: 1.0.4 was so."""
+    def page(path: str) -> str:
+        with urllib.request.urlopen(shop.base + path, timeout=60, context=shop.context) as r:
+            return r.read().decode("utf-8")
+
+    editor = page("/studio-preview.html")
+    assert editor != page("/"), "the editor's address answers with the app"
+    scripts = [part.split('"')[0] for part in editor.split('src="')[1:]]
+    assert scripts and all("<html" not in page(s) for s in scripts), f"the editor's scripts aren't in the build: {scripts}"
+
+
 STEPS: tuple[tuple[str, Callable[[Shop, dict], None]], ...] = (
     ("the main screens open", _pages),
     ("a sale: the invoice, and the stock it takes", sells),
     ("the roll's width and the receipt's words: saved, shown and printed", _receipt),
     ("a message to a customer is offered", _messages),
+    ("the site's editor opens", _editor),
     ("the sample data is removed, the shop's own stays", _samples),
 )
 
