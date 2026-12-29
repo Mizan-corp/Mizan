@@ -321,6 +321,8 @@ class PageRender:
     cart_said: str | None = None
     country: str | None = None
     forms: Mapping[str, form_posts.State] = field(default_factory=dict)
+    # The origin of the editor that shows this page as a preview (preview.py): the page tells it what was pressed.
+    editor: str | None = None
     css: list[str] = field(default_factory=list)
     runtime: set[str] = field(default_factory=set)
 
@@ -953,11 +955,15 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
     own = "" if theme is themes.themes()[theme_id] else "<style>" + themes.stylesheet(theme) + "</style>\n"
     styles = (fonts + "<style>" + themes.faces(theme) + "</style>\n" + linked(stylesheet_url("base"))
               + (own or linked(stylesheet_url(f"theme-{theme_id}"))) + linked(*page.css))
-    if caption is None:
+    if page.editor:
+        page.runtime.add("editor-bridge")
+    elif caption is None:
         page.runtime.add("nav")
         if theme["motion"].get("smooth_scroll") and page.place not in _FORMS and all(s.type.id != "form" for s in sections):
             page.runtime.add("smooth-scroll")
     runtime = f' data-mz-runtime="{escape(" ".join(sorted(page.runtime)))}"' if page.runtime else ""
+    if page.editor:
+        runtime += f' data-mz-editor="{escape(page.editor)}"'
     return _DOCUMENT.format(
         lang=escape(page.lang), dir=direction(page.lang), runtime=runtime, title=escape(full_title),
         head="".join(head), styles=styles, scripts=scripts(page.runtime), theme=theme_id,
@@ -1064,23 +1070,26 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
                       counts: Mapping[str, int] | None = None, details: Mapping | None = None,
                       form_base: str | None = None, cart_base: str | None = None, cart_said: str | None = None,
                       country: str | None = None,
-                      forms: Mapping[str, form_posts.State] | None = None, tried=None) -> str:
+                      forms: Mapping[str, form_posts.State] | None = None, tried=None, rows=None,
+                      editor: str | None = None) -> str:
     """A published schema-2 page for an anonymous visitor: the site document, the groups and the
     page map as published, the page drawn in the requested language when the site has it.
     `served`: the page paths a visitor can open on this host; links to other pages are not drawn.
     `counts`: the visitor's own numbers for the header's badges ({"cart": 2}). `details`: what the
     shop shows of its business profile, where the site has none of its own. `form_base`, `cart_base`, `cart_said`, `country` and
-    `forms`: see PageRender. `tried`: the site document and groups of a try-out (tryout.Tried), which nobody saved."""
+    `forms`: see PageRender. `tried`: the site document and groups of a try-out (tryout.Tried), which nobody saved.
+    `rows` and `editor`: the site's documents as their drafts have them, for the editor's preview (preview.py)."""
     from sqlalchemy import text
 
     from app.framework.activation import get_active_modules
 
     from .sections import registry
 
-    rows = (await db.execute(text(
-        "SELECT id, kind, template, slug, is_home, published_tree FROM site_pages"
-        " WHERE tenant_id = :t AND kind <> 'template' AND status = 'published' AND published_tree IS NOT NULL"
-    ), {"t": tenant_id})).all()
+    if rows is None:
+        rows = (await db.execute(text(
+            "SELECT id, kind, template, slug, is_home, published_tree FROM site_pages"
+            " WHERE tenant_id = :t AND kind <> 'template' AND status = 'published' AND published_tree IS NOT NULL"
+        ), {"t": tenant_id})).all()
     details = details or {}
     site = shop_details.with_identity(tried.site if tried else next((r.published_tree for r in rows if r.kind == "site"), None), details)
     groups = tried.groups if tried else {r.template: r.published_tree for r in rows if r.kind == "group"}
@@ -1095,7 +1104,7 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
     page = PageRender(lang=chosen, languages=languages, link_base=link_base, path=path, here=here, pages=pages,
                       served=frozenset(served), contacts=dict(contacts or {}), prefixed=prefixed, details=details,
                       counts=dict(counts or {}), form_base=form_base, cart_base=cart_base, cart_said=cart_said,
-                      country=country,
+                      country=country, editor=editor,
                       forms=dict(forms or {}),
                       place=place_of(page_row.slug, page_row.slug == home_slug))
     doc = page_row.published_tree

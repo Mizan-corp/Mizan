@@ -274,6 +274,9 @@ router.include_router(simple_preview_router)
 # The shop's site as sections, for its owner to try before anything changes.
 from .tryout_router import tryout_router
 router.include_router(tryout_router)
+# The editor's preview of a draft, on the site's own host.
+from .preview import preview_router
+router.include_router(preview_router)
 
 # Section types for schema-2 documents (ADR-021 D3): the registry as JSON Schema for the editor.
 from .sections.router import sections_router
