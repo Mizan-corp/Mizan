@@ -37,7 +37,9 @@ async def owner_login(data: OwnerLogin, db: AsyncSession = Depends(get_db), _=De
         # Not an owner: an employee with the right password learns where to sign in.
         try:
             user = await auth_service.authenticate(db, data.login.strip(), data.password)
-        except HTTPException:
+        except HTTPException as employee_error:
+            if employee_error.status_code == 403:  # the right password, and his access was stopped
+                raise
             raise owner_error from None
         slug = await db.scalar(select(Tenant.slug).where(Tenant.id == user.tenant_id))
         if not slug:

@@ -15,6 +15,12 @@ describe("businessName", () => {
     expect(businessName({ company_name_en: "Wirya", company_name: "legacy" }, "tenant-record", true)).toBe("Wirya");
   });
 
+  it("shows the Arabic name given at sign-up on an Arabic page, once an English one is added", () => {
+    expect(businessName({ company_name_en: "Signup Test", company_name: "تجربة تسجيل" }, "rec", true)).toBe("تجربة تسجيل");
+    expect(businessName({ company_name_en: "Signup Test" }, "تجربة تسجيل", true)).toBe("تجربة تسجيل");
+    expect(businessName({ company_name_en: "Signup Test" }, "تجربة تسجيل", false)).toBe("Signup Test");
+  });
+
   it("keeps the single field as the fallback for workspaces that never set two", () => {
     expect(businessName({ company_name: "ويريا" }, "tenant-record", true)).toBe("ويريا");
     expect(businessName({ company_name: "ويريا" }, "tenant-record", false)).toBe("ويريا");
