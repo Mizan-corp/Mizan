@@ -23,11 +23,12 @@ export interface ExpenseActions {
 }
 
 /** What can be done with an expense: only a draft is decided or edited in full; an approved one
- *  is cancelled (its money goes back), never deleted; payroll's is managed from the payroll screen. */
-export function expenseActions(e: { status: ExpenseStatus; payment_method?: string | null }): ExpenseActions {
+ *  is cancelled (its money goes back), never deleted; payroll's is managed from the payroll screen. What a
+ *  correction owes someone who left (`correction_id`) keeps its amount: only its notes change. */
+export function expenseActions(e: { status: ExpenseStatus; payment_method?: string | null; correction_id?: string | null }): ExpenseActions {
   const draft = e.status === "draft";
   return {
-    edit: draft ? "full" : "notes",
+    edit: draft && !e.correction_id ? "full" : "notes",
     approve: draft,
     reject: draft,
     remove: draft || e.status === "rejected",

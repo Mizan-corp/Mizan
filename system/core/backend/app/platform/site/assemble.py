@@ -487,6 +487,8 @@ class PageRender:
         if kind == "record":
             found = self.record_href(to.get("source"), to.get("id")) if self.record_href else None
             return (found, False) if found else None
+        if kind == "path":  # only in a page nobody saved (tryout.py): the validator knows no such link
+            return self.internal(to["path"]), False
         if kind == "anchor":
             return ("#" + to["section"], False) if isinstance(to.get("section"), str) else None
         if kind == "whatsapp":
@@ -1062,13 +1064,13 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
                       counts: Mapping[str, int] | None = None, details: Mapping | None = None,
                       form_base: str | None = None, cart_base: str | None = None, cart_said: str | None = None,
                       country: str | None = None,
-                      forms: Mapping[str, form_posts.State] | None = None) -> str:
+                      forms: Mapping[str, form_posts.State] | None = None, tried=None) -> str:
     """A published schema-2 page for an anonymous visitor: the site document, the groups and the
     page map as published, the page drawn in the requested language when the site has it.
     `served`: the page paths a visitor can open on this host; links to other pages are not drawn.
     `counts`: the visitor's own numbers for the header's badges ({"cart": 2}). `details`: what the
     shop shows of its business profile, where the site has none of its own. `form_base`, `cart_base`, `cart_said`, `country` and
-    `forms`: see PageRender."""
+    `forms`: see PageRender. `tried`: the site document and groups of a try-out (tryout.Tried), which nobody saved."""
     from sqlalchemy import text
 
     from app.framework.activation import get_active_modules
@@ -1080,8 +1082,8 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
         " WHERE tenant_id = :t AND kind <> 'template' AND status = 'published' AND published_tree IS NOT NULL"
     ), {"t": tenant_id})).all()
     details = details or {}
-    site = shop_details.with_identity(next((r.published_tree for r in rows if r.kind == "site"), None), details)
-    groups = {r.template: r.published_tree for r in rows if r.kind == "group"}
+    site = shop_details.with_identity(tried.site if tried else next((r.published_tree for r in rows if r.kind == "site"), None), details)
+    groups = tried.groups if tried else {r.template: r.published_tree for r in rows if r.kind == "group"}
     served = served if served is not None else {r.slug for r in rows if r.kind == "page"}
     pages = {str(r.id): ("" if r.is_home else r.slug) for r in rows if r.kind == "page" and r.slug in served}
     home_slug = next((r.slug for r in rows if r.kind == "page" and r.is_home), None)

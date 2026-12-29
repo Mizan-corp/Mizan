@@ -573,17 +573,20 @@ async def _cash_flow_from_ledger(db: AsyncSession, tenant_id: uuid.UUID, date_fr
     out (an expense) an outflow, and one that only moved it between the company's own accounts (a
     revenue delivery, a wallet emptied into a safe) nets to zero and isn't cash flow. A document and
     its reversal in the same period cancel out. The opening entry is the opening balance, not a
-    flow. A branch report covers the lines of the branch (a safe without a branch is left out)."""
+    flow. Goods paid for on receipt without a supplier are apart from those of a supplier. A branch report covers the
+    lines of the branch (a safe without a branch is left out)."""
     params: dict = {"t": tenant_id, "df": date_from, "dt": date_to}
     branch = scope.sql("l.warehouse_id", params)
     rows = (await db.execute(text(f"""
         WITH moves AS (
-            SELECT e.source_type, e.source_id, SUM(l.debit - l.credit) AS net
+            SELECT CASE WHEN e.source_type = 'purchase' AND NOT EXISTS (
+                       SELECT 1 FROM acc_lines p WHERE p.tenant_id = :t AND p.entry_id = e.id AND p.party_type = 'supplier')
+                   THEN 'purchase_no_supplier' ELSE e.source_type END AS source_type, e.source_id, SUM(l.debit - l.credit) AS net
             FROM acc_lines l
             JOIN acc_entries e ON e.id = l.entry_id
             JOIN acc_money_accounts m ON m.account_id = l.account_id AND m.tenant_id = e.tenant_id
             WHERE e.tenant_id = :t AND e.date >= :df AND e.date <= :dt AND e.source_type <> 'opening'{branch}
-            GROUP BY e.source_type, e.source_id
+            GROUP BY 1, e.source_id
         )
         SELECT source_type, COALESCE(SUM(net) FILTER (WHERE net > 0), 0) AS incoming,
                COALESCE(-SUM(net) FILTER (WHERE net < 0), 0) AS outgoing
@@ -618,17 +621,49 @@ async def _cash_flow_from_ledger(db: AsyncSession, tenant_id: uuid.UUID, date_fr
     }
 
 
+# What moved a safe or a wallet with no document of its own, each move once and by its ledger source. A sale confirmed into
+# a safe, a shift's cash, a cancelled sale's refund and an expense approved before movements carried their document (v81)
+# have no document on the movement either: they are known by the moment they share with it (one transaction, one now()).
+# A journal entry that moves money between two of them nets to zero.
+_BY_HAND = """
+    SELECT kind, SUM(GREATEST(net, 0)) AS incoming, -SUM(LEAST(net, 0)) AS outgoing FROM (
+        SELECT 'safe_movement' AS kind, d.id, d.amount AS net FROM safe_deposits d
+        WHERE d.tenant_id = :tid AND d.shift_id IS NULL AND d.created_at >= :start AND d.created_at < :end
+          AND NOT EXISTS (SELECT 1 FROM sale_payments p WHERE p.tenant_id = :tid AND p.safe_id = d.safe_id AND p.created_at = d.created_at)
+        UNION ALL
+        SELECT 'safe_movement', t.id, -t.amount FROM safe_transactions t
+        WHERE t.tenant_id = :tid AND t.tx_type = 'withdraw' AND t.ref_type IS NULL AND t.created_at >= :start AND t.created_at < :end
+          AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.tenant_id = :tid AND a.entity_type = 'sale' AND a.action_type = 'cancel'
+                          AND a.created_at = t.created_at AND a.created_at >= :start AND a.created_at < :end)
+          AND NOT EXISTS (SELECT 1 FROM expenses e WHERE e.tenant_id = :tid AND e.safe_id = t.safe_id AND e.approved_at = t.created_at)
+        UNION ALL
+        SELECT 'wallet_movement', w.id, w.amount FROM wallet_transactions w
+        WHERE w.tenant_id = :tid AND w.tx_type = 'adjustment' AND w.created_at >= :start AND w.created_at < :end
+        UNION ALL
+        SELECT 'manual', m.ref_id, SUM(m.net) FROM (
+            SELECT ref_id, CASE WHEN tx_type = 'withdraw' THEN -amount ELSE amount END AS net FROM safe_transactions
+            WHERE tenant_id = :tid AND ref_type = 'acc_entry' AND created_at >= :start AND created_at < :end
+            UNION ALL
+            SELECT ref_id, amount FROM wallet_transactions
+            WHERE tenant_id = :tid AND tx_type = 'acc_entry' AND created_at >= :start AND created_at < :end) m
+        GROUP BY m.ref_id
+    ) moves GROUP BY kind"""
+
+
 async def _cash_flow_from_operations(db: AsyncSession, date_from: date, date_to: date, scope: Scope) -> dict[str, Any]:
     """From the documents, each counted once:
     in: sales paid other than on credit or still to collect (cash on delivery), per payment method, customers' payments, purchase returns
     refunded by suppliers, deposits entered by hand in the drawers;
-    out: refunds of sales returns, payments to suppliers (on receipt and later), approved expenses
-    other than salaries, salaries paid, advances paid to employees (less those cancelled), drawer
-    expenses and withdrawals entered by hand.
+    out: refunds of sales returns, payments to suppliers (on receipt and later), goods bought without a
+    supplier (paid on receipt), approved expenses other than salaries, salaries paid, advances paid to
+    employees (less those cancelled), drawer expenses and withdrawals entered by hand;
+    in or out: safe deposits and withdrawals, wallet resets and manual journal entries on a safe or a wallet, and
+    what a drawer's count was over or short at its closing.
+    So the net is what the safes, drawers and wallets changed by, plus what was paid by card or bank transfer
+    with no safe named (test_cash_flow_matches_the_money.py goes through all of it).
     Moves between the company's own drawers, safes and wallets are not cash flow. Customers' and
-    suppliers' payments, purchase refunds, salaries and advances have no branch: they appear only in
-    the report of every branch. Not here (the ledger has them): safe deposits and withdrawals and
-    wallet resets entered by hand."""
+    suppliers' payments, purchase refunds, salaries, advances, and what moves a safe or a wallet by hand have no
+    branch: they appear only in the report of every branch."""
     start, end = day_range(date_from, date_to)
     v = await _vat_sql(db)
     whole = scope.everything
@@ -663,13 +698,27 @@ async def _cash_flow_from_operations(db: AsyncSession, date_from: date, date_to:
 
     p = {"tid": bound_tenant_id(), "start": start, "end": end}
     customer_payments = await scalar(
+        # Cancelling one whose money nobody took names no safe, wallet or drawer: none moves (pos/never_taken.py).
         "SELECT COALESCE(SUM(amount), 0) FROM customer_payments "
-        "WHERE tenant_id = :tid AND created_at >= :start AND created_at < :end", p) if whole else ZERO
+        "WHERE tenant_id = :tid AND (reverses_id IS NULL OR num_nonnulls(safe_id, wallet_id, shift_id) > 0) AND created_at >= :start AND created_at < :end", p) if whole else ZERO
     supplier_payments = await scalar(
-        # A return is a credit too: it takes goods off his account, not money out.
+        # A return is a credit too: it takes goods off his account, not money out. So is a journal entry's (below, by hand).
         "SELECT COALESCE(SUM(st.amount), 0) FROM supplier_transactions st WHERE st.tenant_id = :tid AND st.type = 'credit' "
         "AND st.created_at >= :start AND st.created_at < :end AND NOT EXISTS (SELECT 1 FROM purchase_returns r "
-        "WHERE r.tenant_id = :tid AND r.po_id = st.purchase_id AND r.return_number = st.reference_doc)", p) if whole else ZERO
+        "WHERE r.tenant_id = :tid AND r.po_id = st.purchase_id AND r.return_number = st.reference_doc) AND NOT EXISTS "
+        "(SELECT 1 FROM acc_entries e WHERE e.tenant_id = :tid AND e.number = st.reference_doc AND e.created_at = st.created_at)",
+        p) if whole else ZERO
+    params = {"tid": bound_tenant_id(), "start": start, "end": end}
+    no_supplier = await scalar(f"""
+        SELECT COALESCE(SUM(r.amount_paid), 0) FROM purchase_receipts r WHERE r.tenant_id = :tid AND r.supplier_id IS NULL
+          AND r.created_at >= :start AND r.created_at < :end{scope.sql('r.warehouse_id', params)}""", params)
+    params = {"tid": bound_tenant_id(), "start": start, "end": end}
+    counted = (await db.execute(text(f"""
+        SELECT COALESCE(SUM(GREATEST(sh.difference, 0)), 0) AS incoming, COALESCE(-SUM(LEAST(sh.difference, 0)), 0) AS outgoing
+        FROM shifts sh WHERE sh.tenant_id = :tid AND sh.status = 'closed'
+          AND COALESCE(sh.counted_at, sh.closed_at) >= :start AND COALESCE(sh.counted_at, sh.closed_at) < :end
+          {scope.sql('sh.warehouse_id', params)}"""), params)).one()
+    by_hand = {r.kind: (D(r.incoming), D(r.outgoing)) for r in (await db.execute(text(_BY_HAND), p)).all()} if whole else {}
     purchase_refunds = await scalar(
         "SELECT COALESCE(SUM(refund_amount), 0) FROM purchase_returns "
         "WHERE tenant_id = :tid AND created_at >= :start AND created_at < :end", p) if whole else ZERO
@@ -693,8 +742,10 @@ async def _cash_flow_from_operations(db: AsyncSession, date_from: date, date_to:
     flows = {
         "sale": (sales_paid, ZERO), "sale_return": (ZERO, refunds_out), "customer_payment": (customer_payments, ZERO),
         "purchase_return": (purchase_refunds, ZERO), "drawer_tx": (drawer.get("deposit", ZERO), drawer_out),
-        "supplier_tx": (ZERO, supplier_payments), "expense": (ZERO, expenses_out), "payroll": (ZERO, payroll_paid),
+        "supplier_tx": (ZERO, supplier_payments), "purchase_no_supplier": (ZERO, no_supplier),
+        "expense": (ZERO, expenses_out), "payroll": (ZERO, payroll_paid),
         "hr_advance": (max(ZERO, -advances_paid), max(ZERO, advances_paid)),
+        "shift": (D(counted.incoming), D(counted.outgoing)), **by_hand,
     }
     lines, total_in, total_out = _flow_lines(flows)
 

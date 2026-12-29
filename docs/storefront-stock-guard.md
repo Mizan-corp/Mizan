@@ -12,7 +12,9 @@ negative in silence.
 - `stock_state(db, tenant_id, product_id)` returns `(available, allow_backorder)`. `available`
   is `None` for a service and for a product no branch has counted yet
   (`Product.stock_status` other than `tracked`), otherwise the balances of the
-  branches that counted it, added up. It mirrors the availability rule the card reader already applies
+  branches that counted it, added up, less what they can't sell: a pharmacy's expired
+  and quarantined packs, by the function the till uses (`services/stock.py`,
+  `not_for_sale`). It mirrors the availability rule the card reader already applies
   (`cards._availability`), which answers in-stock/out-of-stock; this one answers
   with the number a quantity has to fit into.
 - `exceeds_available(available, requested, allow_backorder)` is the decision, kept

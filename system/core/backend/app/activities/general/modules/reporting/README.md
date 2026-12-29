@@ -79,9 +79,14 @@ ledger dates its entries in; there is no workspace time zone setting yet). `to` 
     closing. The opening entry is the opening balance, not a flow. A branch covers its own lines.
   - from the documents (`source: "operations"`): sales paid other than on credit (per method),
     customers' payments, purchase refunds and drawer deposits in; refunds of returns, supplier
-    payments (once each), approved expenses other than salaries, salaries when paid
+    payments (once each), goods paid for on receipt with no supplier (`purchase_no_supplier`, a line of
+    its own from the ledger too), approved expenses other than salaries, salaries when paid
     (`hr_payroll_periods.paid_at`), advances paid (less the cancelled) and drawer expenses and
-    withdrawals out. The former `incoming` / `outgoing` figures are kept in this mode.
+    withdrawals out; and either way what moved a safe or a wallet by hand (`safe_movement`,
+    `wallet_movement`, `manual` for a journal entry) and what a drawer's count was over or short (`shift`).
+    So the net is what the safes, the drawers and the wallets changed by, and money paid by bank or
+    cheque, for which no safe is named: `test_cash_flow_matches_the_money.py` goes through every way
+    money moves, and fails when the code has one it doesn't know. The former `incoming` / `outgoing` figures are kept in this mode.
 - **Aging** (REP-10): open credit invoices issued by `as_of` with what was open on them that day:
   what payments settled and returns took off after `as_of` is added back, so a past date shows
   the past. Supplier invoices and payments up to `as_of`, payments settling the oldest invoices
@@ -131,6 +136,5 @@ staying as they are; a change to one of them must update `service.py`, `routes/`
 | platform | `users`, `user_warehouses`, `store_settings` |
 
 ## Known limits
-- Cash flow from the documents doesn't see safe deposits and withdrawals or wallet resets entered by
-  hand (the ledger has them).
+- What a drawer opens with is taken as money that was there already, not as cash flow.
 - The periodic ledger covers the last 52 periods; the inventory sheet still sums the movements.

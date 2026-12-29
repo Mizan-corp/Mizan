@@ -297,6 +297,11 @@ describe("a month something changed in after it was calculated", () => {
     expect((await box()).textContent).toContain("خصم نسيان البصمة بقى بيتحسب مرة واحدة");
     expect((await box()).textContent).not.toContain("إعدادات الرواتب");
     cleanup();
+    period = { changed_rules: ["days_away_counted"] };
+    show();
+    expect((await box()).textContent).toContain("كانوا بيتحسبوا غياب");
+    expect((await box()).textContent).not.toContain("إعدادات الرواتب");
+    cleanup();
     period = { changed_rules: ["weekend_day"] };
     show();
     expect((await box()).textContent).toContain("يوم العطلة الأسبوعية");

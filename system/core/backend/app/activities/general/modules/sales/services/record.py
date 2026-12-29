@@ -315,7 +315,7 @@ async def record_sale(
     from app.platform.archive.models import ArchivedDocument, DocType
 
     db.add(ArchivedDocument(doc_number=sale.invoice_number, doc_type=DocType.sale_invoice, amount=sale.net_total, ref_id=sale.id,
-                            created_by=seller, metadata_={"items_count": len(lines), "mode": str(sale_mode)}))
+                            created_by=seller, created_at=sale.created_at, metadata_={"items_count": len(lines), "mode": str(sale_mode)}))
     changes = {"invoice_number": sale.invoice_number, "total": float(sale.total), "net_total": float(sale.net_total),
                **S._price_changes(other_prices, sum((S._d(i.discount) for i in lines), S._d(discount)))}
     if till_time is not None:

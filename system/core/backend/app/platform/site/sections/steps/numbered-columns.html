@@ -4,7 +4,7 @@
 {% set all = namespace(names=[], now="") %}
 {%- for it in c.steps or [] %}{% if it.group is shown %}{% set all.now = it.group | tx | string %}{% endif %}{% if all.now not in all.names %}{% set all.names = all.names + [all.now] %}{% endif %}{% endfor %}
 <div class="mz-wrap">
-{{ section_heading(c, h.title, ids.title, "h3") }}
+{{ section_heading(c, h.title, ids.title) }}
 <div class="mz-st-cols{% if all.names | length == 1 %} mz-st-cols--1{% endif %}" data-mz-items>
 {%- for name in all.names %}
 {%- set mine = namespace(now="", n=0, icon=None, title=None, steps=[]) %}

@@ -27,6 +27,7 @@ export const FLOW_LABEL: Record<string, string> = {
   ...SOURCE_LABEL,
   sale: "مبيعات محصلة", sale_return: "مرتجعات مبيعات مدفوعة", customer_payment: "تحصيلات من العملاء",
   purchase: "مشتريات مدفوعة", purchase_return: "مرتجعات مشتريات مستردة", supplier_tx: "مدفوعات الموردين",
+  purchase_no_supplier: "مشتريات نقدي من غير مورد",
   expense: "المصروفات", payroll: "الرواتب", hr_advance: "سلف الموظفين", drawer_tx: "حركات الأدراج اليدوية",
   safe_movement: "إيداعات وسحوبات يدوية بالخزائن", wallet_movement: "تسويات المحافظ", shift: "فروق إغلاق الورديات",
   manual: "قيود يدوية",
