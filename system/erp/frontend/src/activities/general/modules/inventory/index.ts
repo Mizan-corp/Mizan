@@ -1,4 +1,5 @@
 import { lazy } from "react";
+import { movedTo } from "@app/framework/moved";
 import type { ModuleDefinition } from "@app/framework/types";
 import { samples } from "./samples";
 
@@ -27,9 +28,12 @@ const definition: ModuleDefinition = {
     { path: "inventory/stocktakes/:id/count", perm: COUNT, component: lazy(() => import("./stocktake/CountPage")) },
     { path: "inventory/stocktakes/:id", perm: APPROVE, component: lazy(() => import("./stocktake/ReviewPage")) },
     { path: "inventory/collections", perm: "inventory", component: lazy(() => import("./screens/CollectionsPage")) },
-    { path: "inventory/warehouses", perm: "settings", component: lazy(() => import("./screens/WarehousesPage")) },
+    { path: "inventory/warehouses", perm: "settings", component: movedTo("/settings/branches") },
   ],
   samples,
+  settings: {
+    "inventory.branches": lazy(() => import("./settings/Branches")),
+  },
 };
 
 export default definition;

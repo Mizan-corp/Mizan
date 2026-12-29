@@ -6,11 +6,11 @@
       "order": 20,
       "icon": "Building2",
       "permission": "settings",
-      "to": "/inventory/warehouses",
+      "view": "inventory.branches",
       "title": "الفروع والمخازن",
       "title_en": "Branches and stores",
-      "intro": "الأماكن اللي بتبيع منها أو بتخزّن فيها.",
-      "intro_en": "The places you sell from or keep stock in.",
+      "intro": "كل فرع له رصيده وورديته. الموظف بيبيع في الفروع اللي هو فيها بس.",
+      "intro_en": "Each branch has its own stock and shifts. People sell only in the branches they work in.",
       "words": "فرع فروع مخزن مخازن مكان محل تاني branch branches store stores warehouse location"
     },
     {

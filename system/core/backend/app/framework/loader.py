@@ -137,7 +137,7 @@ def manifest_problems(data: dict[str, Any]) -> list[str]:
 
 # A setting's type in settings.json, as the module's own store checks it (SettingField.type). The types
 # not here hold no value.
-STORED_TYPES = {"boolean": "boolean", "number": "number", "choice": "select", "text": "string", "long_text": "string"}
+STORED_TYPES = {"boolean": "boolean", "number": "number", "choice": "select", "text": "string", "long_text": "string", "image": "string"}
 
 
 def declared_settings(folder: Path) -> dict[str, Any]:

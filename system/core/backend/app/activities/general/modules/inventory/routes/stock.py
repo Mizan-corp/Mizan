@@ -11,12 +11,14 @@ from app.platform.permissions.branches import changes_every_branch, readable, re
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.activities.general.modules.inventory.schemas.stock import CountIn, CountOut, StockMovementCreate, StockMovementOut, TransferRequest, UncountedPage
 from app.activities.general.modules.inventory.schemas.transfer import SendIn, SendLine
-from app.activities.general.modules.inventory.schemas.warehouse import WarehouseCreate, WarehouseUpdate
+from app.activities.general.modules.inventory.schemas.warehouse import WarehouseCreate, WarehouseOut, WarehouseUpdate
 from app.activities.general.modules.inventory.services import counting
 from app.activities.general.modules.inventory.services import stock as stock_service
 from app.activities.general.modules.inventory.services import warehouses as warehouses_service
 from app.activities.general.modules.inventory.services.products import READ_PERMISSIONS
 from app.activities.general.modules.inventory.transfers import service as transfers
+from app.framework.settings import Refused
+from app.platform.settings.pages_router import refused
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/stock", tags=["stock"])
@@ -48,22 +50,27 @@ async def list_warehouses(include_inactive: bool = False, db: AsyncSession = Dep
             for w in result.scalars().all()]
 
 
-@router.post("/warehouses")
+@router.post("/warehouses", response_model=WarehouseOut)
 async def create_warehouse(data: WarehouseCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("settings"))):
-    w = await warehouses_service.create(db, code=data.code, name=data.name,
-                                        warehouse_type=data.warehouse_type, user=current_user)
+    try:
+        w = await warehouses_service.create(db, **data.model_dump(), user=current_user)
+    except Refused as e:
+        return refused(e)
     await db.commit()
     await db.refresh(w)
-    return {"id": str(w.id), "code": w.code, "name": w.name, "warehouse_type": w.warehouse_type, "is_active": w.is_active}
+    return WarehouseOut.model_validate(w, from_attributes=True)
 
 
-@router.put("/warehouses/{wh_id}")
+@router.put("/warehouses/{wh_id}", response_model=WarehouseOut)
 async def update_warehouse(wh_id: uuid.UUID, data: WarehouseUpdate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("settings"))):
     """Edit a warehouse. One that still holds stock (or an open shift) can't be deactivated."""
-    w = await warehouses_service.update(db, wh_id, data, current_user)
+    try:
+        w = await warehouses_service.update(db, wh_id, data, current_user)
+    except Refused as e:
+        return refused(e)
     await db.commit()
     await db.refresh(w)
-    return {"id": str(w.id), "code": w.code, "name": w.name, "warehouse_type": w.warehouse_type, "is_active": w.is_active}
+    return WarehouseOut.model_validate(w, from_attributes=True)
 
 
 @router.delete("/warehouses/{wh_id}", status_code=204)
