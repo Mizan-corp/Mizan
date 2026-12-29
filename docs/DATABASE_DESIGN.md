@@ -146,7 +146,7 @@ reports (D8) only read these tables.
 | `acc_drafts` | `date`, `memo`, `warehouse_id`, `status` (`draft`/`posted`, CHECK), `entry_id` (the entry it became), `created_by`, `updated_by`, `posted_by`, `posted_at` | A manual journal entry being written (D9, migration `v93_accounting_journal_drafts`). Kept apart from `acc_entries` (immutable, balanced at commit): a draft is edited and may be unbalanced. Posting writes an entry with source `manual` / the draft's id / event `post` and keeps the draft read-only; only drafts are deleted |
 | `acc_draft_lines` | `draft_id` (cascade), `position`, `account_id`, `debit`, `credit` (≥ 0, CHECK), `party_type` (`customer`/`supplier`/`employee`, CHECK), `party_id`, `warehouse_id` | A draft's lines, replaced as a whole on each save |
 | `financial_categories` | `account_id` | The account a category posts to; none → other income / other expenses |
-| `accounting_periods` | `reopened_by`, `reopened_at`, `reopen_reason` | Months close in order (every earlier month since the first entry or first closed month); reopening needs a reason (also in the audit log) and later months reopened first. Posting into a closed month is refused by the posting service |
+| `accounting_periods` | `reopened_by`, `reopened_at`, `reopen_reason` | The latest closed month closes every month before it, with a row or without; reopening needs a reason (also in the audit log) and later months reopened first. Posting into a closed month is refused by the posting service |
 
 ### VAT on documents (ADR-014 D6, step 6; migration `v94_vat`)
 

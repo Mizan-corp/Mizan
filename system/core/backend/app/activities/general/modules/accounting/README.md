@@ -201,7 +201,7 @@ their reversal). The year-end closing never touches the VAT accounts, and the re
 | `POST /accounting/opening` `{date}` | `accounting:settings` | Post the opening entry |
 | `POST /accounting/year-end?year=YYYY` | `accounting:close` | Post the year-end closing entry |
 | `POST /accounting/year-end/reverse?year=YYYY` | `accounting:close` | Reverse a year's closing entry (the only way to reopen its months) |
-| `GET /accounting/periods` | `accounting:view`, `:close` or `:settings` | Every month from the books' first one to the current month (newest first) with its status, who closed or reopened it and why, and `can_close` / `can_reopen` (in order, D7); each fiscal year with its closing entry in force and its open months. Closing and reopening stay on `/periods` (finance) |
+| `GET /accounting/periods` | `accounting:view`, `:close` or `:settings` | Every month from the books' first one to the current month (newest first) with its status, who closed or reopened it and why, and `can_close` (with `closes_with`, the open months that close with it) / `can_reopen` (the latest closed one; D7); each fiscal year with its closing entry in force and its open months. Closing and reopening stay on `/periods` (finance) |
 | `GET /accounting/drafts?status=draft\|posted&page&page_size` | `accounting:journal` | Manual entries: drafts, or those posted from here |
 | `GET /accounting/drafts/{id}` | `accounting:journal` | A draft, its lines with account and party names, totals and `problems` (what stops it from being posted) |
 | `POST /accounting/drafts`, `PUT /accounting/drafts/{id}` | `accounting:journal` | Save a draft `{date, memo, warehouse_id, lines: [{account_id, debit, credit, party_type, party_id, warehouse_id}]}`; empty lines are dropped; a posted one is refused |
@@ -281,7 +281,7 @@ module too (App.tsx), so a workspace without accounting sees nothing of it.
 | `screens/JournalPage.tsx` | `/accounting/journal` | view or journal | Posted entries with filters (date, source, account) and the entry detail (lines, source document link, reverses / reversed by, reverse); drafts and the manual entry form (balance shown as typed, party picker on receivables / payables / employee accounts, save, post) |
 | `screens/AccountsPage.tsx` | `/accounting/accounts` | view (settings to edit) | The chart as a tree with today's balances; add a sub-account, rename, stop; the financial categories' accounts |
 | `screens/ReportsPage.tsx` | `/accounting/reports?tab=` | view | Trial balance, income statement, balance sheet, general ledger (paged, running balance), party statement, reconciliation, VAT (`tab=vat`: per month or range); date range and branch; CSV and print |
-| `screens/PeriodsPage.tsx` | `/accounting/periods` | close or settings | Months (close in order; reopen with a reason), fiscal years (close, reverse the closing), the fiscal year's first month, the opening entry |
+| `screens/PeriodsPage.tsx` | `/accounting/periods` | close or settings | Months (closing one closes those before it, and says which; reopen with a reason), fiscal years (close, reverse the closing), the fiscal year's first month, the opening entry |
 | `screens/OpeningPage.tsx` | `/accounting/opening` | settings | The opening wizard: start date, preview (lines, products skipped for having no cost), post. Every accounting screen shows a reminder while no opening entry is in force |
 
 Export is in the browser (`lib.ts`): CSV with a byte-order mark so Excel reads the Arabic, and a

@@ -71,7 +71,7 @@ describe("the finance page in English", () => {
     ["Expenses", "Bill 1", "Reject", 0, "Reason for rejecting"], ["Expenses", "Bill 1", "Cancel", 0, "Reason for cancelling"], ["Expenses", "Bill 1", "Edit Bill 2", 0, /^Approved and paid: the amount/],
     ["Expenses", "Bill 1", "Delete Bill 1", 0, /deleted for good/], ["Categories and payees", "Rent", "Category", 0, "Colour in the reports"],
     ["Categories and payees", "Rent", "Payee", 0, "New payee"], ["Categories and payees", "Rent", "Stop The landlord", 0, /isn't offered on a new expense/],
-    ["Closing the months", "2026-10", "Close the month", 0, /no money movement can be recorded/], ["Closing the months", "2026-10", "Reopen", 0, "Reason for reopening *"],
+    ["Closing the months", "2026-10", "Close the month", 0, /nothing can be recorded in November 2026 or before it/], ["Closing the months", "2026-10", "Reopen", 0, "Reason for reopening *"],
   ])("%s, %s: %s", async (tab, row, action, nth, text) => {
     await open(tab, row);
     fireEvent.click(screen.getAllByRole("button", { name: action })[nth]);

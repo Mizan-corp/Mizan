@@ -20,7 +20,7 @@ import { moneyIn, useCurrency } from "@app/lib/currency";
 import { useErpText } from "@app/lib/erpStrings";
 import { useVat } from "@app/lib/vat";
 import {
-  EXPENSE_STATUS, expenseActions, type ExpenseForm, type ExpenseStatus, INTERVAL_LABEL, pageCount,
+  EXPENSE_STATUS, expenseActions, expenseStatus, type ExpenseForm, type ExpenseStatus, INTERVAL_LABEL, pageCount,
   recurrenceBody, type RecurringInterval,
 } from "../lib";
 
@@ -214,7 +214,7 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
           <label htmlFor="exp-status" className="mb-1 block text-xs font-medium text-muted">{t("الحالة")}</label>
           <Select id="exp-status" className="w-44" value={filters.status} onChange={(e) => setFilter("status", e.target.value)}>
             <option value="">{t("كل الحالات")}</option>
-            {(Object.keys(EXPENSE_STATUS) as ExpenseStatus[]).map((s) => <option key={s} value={s}>{t(EXPENSE_STATUS[s].label)}</option>)}
+            {(Object.keys(EXPENSE_STATUS) as ExpenseStatus[]).map((s) => <option key={s} value={s}>{t(s === "approved" ? "معتمد" : EXPENSE_STATUS[s].label)}</option>)}
           </Select>
         </div>
         <div>
@@ -281,7 +281,7 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
                         {D(e.tax_amount ?? 0).gt(0) && <div className="text-[10px] font-normal text-muted"><bdi>{tf("منها ضريبة {amount}", { amount: moneyIn(e.tax_amount!, cur) })}</bdi></div>}
                       </td>
                       <td className="p-3 text-xs text-muted" lang={lang(`${e.category_name ?? ""}${e.vendor_name ?? ""}`)}>{[e.category_name, e.vendor_name].filter(Boolean).join(" · ") || "—"}</td>
-                      <td className="p-3"><Badge tone={EXPENSE_STATUS[e.status]?.tone ?? "muted"}>{t(EXPENSE_STATUS[e.status]?.label ?? e.status)}</Badge></td>
+                      <td className="p-3"><Badge tone={expenseStatus(e).tone}>{t(expenseStatus(e).label)}</Badge></td>
                       <td className="p-3">
                         {manage && (
                           <div className="flex items-center justify-end gap-1">
@@ -439,7 +439,7 @@ function ExpenseFormModal({ editing, onChange, onClose, onSubmit, pending, error
         <AwayNote what="المصروف ده" branches={[row?.warehouse_id]} />
         {notesOnly && (
           <p className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs">
-            {tf("{status}: لا يتغير المبلغ ولا المصدر بعد القرار. يمكن تعديل الملاحظات وإيقاف التكرار أو تحديد نهايته.", { status: t(EXPENSE_STATUS[row!.status].label) })}
+            {tf("{status}: لا يتغير المبلغ ولا المصدر بعد القرار. يمكن تعديل الملاحظات وإيقاف التكرار أو تحديد نهايته.", { status: t(expenseStatus(row!).label) })}
           </p>
         )}
         {!notesOnly && (

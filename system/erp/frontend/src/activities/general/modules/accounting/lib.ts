@@ -186,13 +186,7 @@ export function natural(type: AccountType, debitMinusCredit: number): number {
 
 // ── months and fiscal years ──────────────────────────────────────────────────────────────────
 
-export const MONTHS_AR = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
-
-/** "2026-03" → "مارس 2026", or "March 2026" in English */
-export function monthLabel(month: string, locale: Locale = "ar"): string {
-  const m = Number(month.slice(5, 7));
-  return `${erpText(locale, MONTHS_AR[m - 1] ?? month)} ${month.slice(0, 4)}`;
-}
+export { MONTHS_AR, monthLabel } from "@app/lib/months";
 
 /** "2026-02" → the month's first and last day (a VAT return is filed per month). */
 export function monthRange(month: string): { from: string; to: string } {

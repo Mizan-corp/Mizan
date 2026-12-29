@@ -125,6 +125,9 @@ export default function ProductsPage() {
   const noPrice = !!price(form.retail_price)?.isZero();
   const wholesaleOnly = noPrice && !!price(form.wholesale_price)?.gt(0);
   const noCost = asksQty && !!opening?.gt(0) && !price(form.cost_price)?.gt(0);
+  // Once goods came in at a cost, theirs is the average the shop counts with, and a cost typed here leaves it alone.
+  const average = Number(editing?.id && editing.avg_cost) || 0, typedCost = price(form.cost_price);
+  const keepsAverage = average > 0 && !!typedCost?.gt(0) && !typedCost.eq(average);
   const noQuantity = (p: Product) => t(NO_QUANTITY[p.kind === "service" ? "service" : p.never_count ? "never_count" : "uncounted"]);
   /** Sold past zero: how much is missing. */
   const cats = useCategories();
@@ -542,7 +545,8 @@ export default function ProductsPage() {
               ),
               wholesale_price: <AmountInput id="f-product-wholesale_price" value={form.wholesale_price} onChange={(v) => setForm({ ...form, wholesale_price: v })} />,
               cost_price: (
-                <AmountInput id="f-product-cost_price" value={form.cost_price} onChange={(v) => setForm({ ...form, cost_price: v })} note={noCost ? t("من غيرها، كل بيعة هتتحسب في الأرباح مكسب كامل، لحد ما تكتبها.") : null} />
+                <AmountInput id="f-product-cost_price" value={form.cost_price} onChange={(v) => setForm({ ...form, cost_price: v })} note={noCost ? t("من غيرها، كل بيعة هتتحسب في الأرباح مكسب كامل، لحد ما تكتبها.")
+                  : keepsAverage ? tf("دي لأمر الشراء الجديد. الأرباح محسوبة على متوسط التكلفة {average}، وبيتغيّر مع البضاعة اللي بتدخل بس.", { average: money(average) }) : null} />
               ),
               tax_code: (
                 <Select id="f-product-tax_code" value={form.tax_code} onChange={(e) => setForm({ ...form, tax_code: e.target.value as TaxCode })}>

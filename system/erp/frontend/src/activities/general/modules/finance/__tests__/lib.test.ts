@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expenseActions, pageCount, recurrenceBody } from "../lib";
+import { expenseActions, expenseStatus, pageCount, recurrenceBody } from "../lib";
 
 describe("expenseActions", () => {
   it("lets only a draft be decided or edited in full", () => {
@@ -12,6 +12,17 @@ describe("expenseActions", () => {
   });
   it("leaves the payroll's expense to the payroll screen", () => {
     expect(expenseActions({ status: "approved", payment_method: "payroll" }).cancel).toBe(false);
+  });
+});
+
+describe("expenseStatus", () => {
+  it("says salaries are paid only once they left a safe or a wallet", () => {
+    const salaries = { status: "approved", payment_method: "payroll", safe_id: null, wallet_id: null } as const;
+    expect(expenseStatus(salaries).label).toBe("معتمد، لسه ما اتصرفش");
+    expect(expenseStatus({ ...salaries, safe_id: "s1" }).label).toBe("معتمد ومصروف");
+    expect(expenseStatus({ ...salaries, status: "cancelled" }).label).toBe("ملغى"); // reopened: no money came back
+    expect(expenseStatus({ status: "approved", payment_method: "cash" }).label).toBe("معتمد ومصروف");
+    expect(expenseStatus({ status: "cancelled", payment_method: "cash" }).label).toBe("ملغى (أُعيد المبلغ)");
   });
 });
 
