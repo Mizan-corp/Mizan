@@ -4,7 +4,7 @@
   "name_en": "Violet",
   "version": "1.0.0",
   "kind": "theme",
-  "description": "بنفسجي واثق مع تباين واضح. تركيبة أصلية من ألوان Open Color (MIT).",
+  "description": "بنفسجي واثق مع تباين واضح.",
   "palette": "violet",
   "fonts": {
     "body": "Cairo",

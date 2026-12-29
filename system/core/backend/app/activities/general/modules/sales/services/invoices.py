@@ -62,7 +62,7 @@ async def document(db: AsyncSession, sale_id: uuid.UUID, lang: str = "ar", *, di
                       tax_number=p.tax is not None, void=w[p.void] if p.void else ""),
         sheet.party(w["for"] if p.kind == "quotation" else w["from"] if p.kind == "return" else w["to"], p.customer or w["walk_in"],
                     (Html(" · ".join(x for x in (code(p.phone) if p.phone else "", h(p.address)) if x)), p.details), _state(p, shop)),
-        sheet.lines(p.lines, p.lang), sheet.sums(shop, above, label, p.total, after, p.notes), end,
+        sheet.lines(p.lines, p.lang, end=(sheet.sums(shop, above, label, p.total, after, p.notes), end)),
         many=len(p.lines) > MANY, dialog=dialog), p
 
 

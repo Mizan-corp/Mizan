@@ -94,7 +94,8 @@ async def test_an_advance_the_pay_cant_cover_is_carried_to_the_next_month():
 
         await payroll.reopen_payroll_period(db, MONTH, str(user.id))
         assert await _scalar(db, "SELECT status FROM hr_advances WHERE id = :i", i=carried.id) == "cancelled"
-        assert (await payroll.load_hr_records_for_month(db, emp, NEXT))["advance"] == 0
+        # No month holds the advance now: whichever is approved first collects all of it.
+        assert (await payroll.load_hr_records_for_month(db, emp, NEXT))["advance"] == D("1000.00")
         assert await _advances_balance(db, emp) == D("1000.00")  # the approval was reversed
 
         # Approved again: carried again, once.

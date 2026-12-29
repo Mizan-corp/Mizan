@@ -35,10 +35,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings as deployment
 from app.framework.loader import (
-    APP_DIR,
     PLATFORM_DIR,
     SETTING_TEXT_MAX,
     STORED_TYPES,
+    code_in,
     declared_settings,
     manifest_index,
     registry,
@@ -96,9 +96,8 @@ class Owner:
 
     def code(self) -> ModuleType | None:
         """Its settings.py, when it keeps values of its own."""
-        if not (self.folder / "settings.py").is_file():
-            return None
-        return importlib.import_module(".".join(("app", *self.folder.relative_to(APP_DIR).parts, "settings")))
+        dotted = code_in(self.folder, "settings")
+        return importlib.import_module(dotted) if dotted else None
 
 
 @lru_cache(maxsize=1)

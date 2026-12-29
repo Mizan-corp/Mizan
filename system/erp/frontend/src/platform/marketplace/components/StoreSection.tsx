@@ -132,8 +132,10 @@ export function StoreSection() {
     queryFn: () => api.get<{ items: Listing[] }>("/modules/store", { kind: kind || undefined, q: q.trim() || undefined }),
     enabled: allowed,
   });
-  if (!allowed) return null;
   const items = list.data?.items ?? [];
+  // A store with nothing in it yet isn't shown at all.
+  const nothingYet = !kind && !q.trim() && !list.isError && !items.length;
+  if (!allowed || nothingYet) return null;
 
   return (
     <section className="flex flex-col gap-3" aria-label="المتجر">
@@ -163,8 +165,7 @@ export function StoreSection() {
       ) : list.isError ? (
         <ErrorBox message="تعذر تحميل المتجر" onRetry={() => list.refetch()} />
       ) : !items.length ? (
-        <Empty text={q.trim() ? "لم يتم العثور على نتائج تطابق بحثك" : "لا توجد إضافات في المتجر بعد"}
-               hint={q.trim() ? undefined : "تظهر هنا وحدات ومظاهر المطورين بعد مراجعتها."} icon={<Store className="size-6" />} />
+        <Empty text={q.trim() ? "لم يتم العثور على نتائج تطابق بحثك" : "لا توجد إضافات من هذا النوع بعد"} icon={<Store className="size-6" />} />
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((it) => {

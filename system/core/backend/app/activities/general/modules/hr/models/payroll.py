@@ -54,6 +54,8 @@ class HrPayrollPeriod(TenantScoped, Base):
     # The total approved (the salaries expense); paying pays exactly this.
     approved_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     expense_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("expenses.id"), nullable=True)
+    # Advances from earlier months this one doesn't collect: advance id → why.
+    left_out: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     __table_args__ = (UniqueConstraint("tenant_id", "month", name="uq_hr_payroll_periods_month"),)
@@ -94,6 +96,9 @@ class HrPayrollEntry(TenantScoped, Base):
     net_salary: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     hourly_rate: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     daily_breakdown: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # The salary, records and attendance it was calculated from: what the month is compared with before it is
+    # submitted, approved or paid (services/recalculation.py), and what the slip lists.
+    calculated_from: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft", server_default="draft")
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -13,7 +13,8 @@
   ],
   "version": "3.0.0",
   "icon": "ShoppingCart",
-  "description": "إصدار الفواتير الفوري، دعم قارئ الباركود، الشاشات اللمسية، إدارة أدراج الكاشير والورديات.",
+  "description": "البيع السريع بالباركود أو باللمس، وفتح الوردية وتسليم الدرج.",
+  "description_en": "Fast selling by barcode or touch, with shifts and drawer handover.",
   "dependencies": [
     "core",
     "inventory",

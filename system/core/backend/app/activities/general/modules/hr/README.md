@@ -70,11 +70,11 @@ variance and notes.
 The advances are deducted from what the month pays (`services/payroll.settle`). When they exceed
 it, the net is 0 and the rest is `advances_carried` on the entry. Approving the month makes it an
 open advance of the next month (`hr_advances`, record type سلفة, dated the next month's first day,
-`carried_from_period_id` = the period; no cash moves, nothing is posted), which that month deducts
-like any other. The ledger's approval entry recovers only what was deducted
+`carried_from_period_id` = the period; no cash moves, nothing is posted), which the next month approved
+collects like any other. The ledger's approval entry recovers only what was deducted
 (`advances − advances_carried`), so the employee's balance in employee advances is exactly what is
 carried. A carried advance is cancelled only by reopening the month it came from (its cancel route
-is a 409), and that month can't be reopened once the next one is approved or paid. Approving a month
+is a 409), and that month can't be reopened once the month that collected it is approved or paid. Approving a month
 whose carry would land in an approved or paid month is a 409.
 
 ## Attendance
@@ -82,6 +82,23 @@ whose carry would land in an approved or paid month is a 409.
 One row per employee and day. A day saved by hand is `edited`, with `edited_by` (the user's id) and
 `edit_reason`; a CSV import never overwrites an edited day. Times are wall-clock times stored with a
 UTC marker (the engine drops the zone). CSV: UTF-8, up to 5 MB; an unreadable file is a 400.
+
+## A month is approved on what is there, and paid as approved
+
+Each entry keeps what it was calculated from (`hr_payroll_entries.calculated_from`: the salary, the records and
+a digest of the attendance). Submitting and approving compare it with what is there now and answer 409
+with who and what if anything changed (`services/recalculation.py`); `GET /hr/payroll/period` gives the same in
+`changed`, and the page offers one button: calculate again. That keeps what was typed on a salary (bonus,
+deductions, drawer difference, notes). An approved month's figures are frozen and paying never compares: a month of
+closed books can't be reopened, so its salaries would be stuck. The page says what changed since, for the next month.
+
+An advance is collected once: by the first month approved that ends after its date, whatever month that is
+(`hr_advances.collected_in_period_id`, emptied when the month is reopened). So one can be given in a month already
+approved or paid, and it can't be cancelled once collected. Those from earlier months are listed before the approval
+(`earlier_advances` of the period), and each can be left out of this month or marked as settled outside the payroll,
+with a reason (`services/earlier_advances.py`). Settling moves no cash and posts nothing: in the ledger the employee
+still owes it until an accountant's entry. Deductions and bonuses belong to the month of their date. The slip lists
+the records its pay was calculated from, each with its date.
 
 ## Advances, deductions, bonuses (`hr_advances`)
 
@@ -170,7 +187,7 @@ server's.
 
 ## Tests
 
-`system/erp/backend/tests/test_hr_ready.py`, `test_c_hr.py`, `test_payroll_only_the_shops_rules.py`,
+`system/erp/backend/tests/test_hr_ready.py`, `test_c_hr.py`, `test_payroll_only_the_shops_rules.py`, `test_payroll_recalculation.py`,
 `test_salary_without_attendance.py`, `test_d_fixes.py`, `test_money_flows_finance.py`, `test_accounting_postings_2.py`;
 `e2e/api/test_hr.py`, `test_periods.py`, `test_security.py`, `test_sessions.py`.
 

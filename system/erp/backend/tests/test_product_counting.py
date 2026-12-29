@@ -1,6 +1,7 @@
 """What a branch knows of a product's stock (v177): services have none; a product not counted yet sells freely
 and claims no quantity; counting makes the balance known, first as opening stock, later as an adjustment.
 Everything is sold as a cashier: a manager may sell below stock, which hid every fault here."""
+import asyncio
 import os
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -376,7 +377,6 @@ async def test_a_sale_made_before_a_count_and_sent_after_it_keeps_the_counted_nu
                           p=uuid.UUID(pid))
 
 
-@pytest.mark.xfail(not hasattr(Sale, "received_at"), reason="the till doesn't send when it sold yet", strict=True)
 async def test_the_till_says_when_it_sold():
     env = await _shop()
     async with _client() as c:
@@ -388,6 +388,38 @@ async def test_the_till_says_when_it_sold():
             "items": [{"product_id": pid, "qty": "2", "unit_price": "100"}], "payments": [{"method": "cash", "amount": "200"}]})
         assert r.status_code == 200, r.text
         assert await _known(env, pid) == D(20)
+
+
+async def test_a_sale_sent_late_and_one_at_the_till_take_the_shelf_and_the_number_in_one_order(monkeypatch):
+    """Each took the product's balance and the invoice's number the other way round, and the database stopped one of
+    them: the cashier was told of a server error. The same between two sales with a first count ending in between."""
+    env = await _shop()
+    numbered, number = asyncio.Event(), sales_service._invoice_number
+
+    async def slow(db):
+        got = await number(db)
+        if not numbered.is_set():
+            numbered.set()
+            await asyncio.sleep(1)  # the other sale goes as far as it can
+        return got
+
+    async with _client() as c:
+        async def sell(**when):
+            r = await c.post("/sales", headers=env["h"]["cashier"], json={
+                "warehouse_id": str(env["a"]), "local_id": str(uuid.uuid4()), "items": [{"product_id": pid, "qty": "1", "unit_price": "100"}],
+                "payments": [{"method": "cash", "amount": "100"}], **when})
+            assert r.status_code == 200, r.text
+
+        async def meanwhile():
+            await numbered.wait()
+            await sell()
+
+        pid = await _add(env, c, "بيعتين في نفس اللحظة")
+        before = datetime.now(UTC) - timedelta(minutes=5)
+        await _count(env, c, {pid: 20})
+        monkeypatch.setattr(sales_service, "_invoice_number", slow)
+        await asyncio.gather(sell(created_at=before.isoformat()), meanwhile())
+        assert await _known(env, pid) == D(19)
 
 
 async def test_v177_reads_what_the_movements_say():
