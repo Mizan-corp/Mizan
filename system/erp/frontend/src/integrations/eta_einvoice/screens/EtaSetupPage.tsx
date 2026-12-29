@@ -1,10 +1,10 @@
 /**
- * The tax authority's e-receipt, the set-up (ETA slice R1): five steps a shop finishes before its first
+ * The tax authority's e-receipt, the set-up (ETA slice R1): six steps a shop finishes before its first
  * receipt, each saying what it still needs. Nothing is sent yet, and the page says so.
  * /eta, in no menu; the server answers 404 to every workspace it isn't on for (ETA_WORKSPACES).
  */
-import { useId, useState, type ReactNode } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Check, Trash2 } from "lucide-react";
 import { Button, Card, ConfirmDialog, Empty, ErrorBox, Input, Select } from "@/components/ui";
 import { Skeleton } from "@/components/kit/skeleton";
@@ -14,8 +14,9 @@ import { api, ApiError, isUnreachable } from "@/lib/api";
 import { date } from "@/lib/format";
 import { dataLang } from "@app/lib/erpStrings";
 import { TenantLink } from "@app/lib/tenant";
+import { Field, SETUP_KEY, useEtaChange } from "../components/etaForm";
 
-type StepId = "tax_number" | "profile" | "branches" | "tills" | "connection";
+type StepId = "tax_number" | "profile" | "branches" | "codes" | "tills" | "connection";
 const PROFILE = ["trade_name", "activity_code", "start_date"] as const;
 const ADDRESS = ["code", "governate", "region_city", "street", "building_number"] as const;
 type ProfileField = (typeof PROFILE)[number];
@@ -26,6 +27,7 @@ interface Connection { state: "none" | "saved" | "ended" | "unreadable"; client_
 interface Setup {
   environment: "preprod" | "production"; sending: boolean; ready: boolean; steps: { id: StepId; done: boolean; missing: string[] }[];
   tax_number: string | null; profile: Record<ProfileField, string | null>; branches: Branch[]; tills: Till[]; connection: Connection;
+  codes: { products: number; without: number; units: number; delivery: boolean };
 }
 
 const S = {
@@ -33,9 +35,9 @@ const S = {
     title: "الإيصال الإلكتروني", intro: "الخطوات اللي محلك محتاجها عشان يصدر إيصالات إلكترونية لمصلحة الضرائب.",
     notYet: "ميزان لسه مش بيبعت أي حاجة لمصلحة الضرائب. الصفحة دي بتجهّز بيانات محلك بس، ولو عليك التزام بالإيصال الإلكتروني كمّل بطريقتك الحالية.",
     progress: (done: number, all: number) => `خلص ${done} من ${all} خطوات`, done: "تمت", todo: "ناقصة",
-    save: "حفظ", saving: "بيتحفظ…", cancel: "إلغاء", offline: "مفيش اتصال بالسيرفر. اللي كتبته لسه موجود، جرّب تاني.",
+    save: "حفظ", saving: "بيتحفظ…", cancel: "إلغاء",
     error: "تعذر تحميل بيانات الإيصال الإلكتروني.", missing: "الصفحة دي مش موجودة",
-    step: { tax_number: "الرقم الضريبي", profile: "بيانات المحل", branches: "الفروع", tills: "نقط البيع", connection: "بيانات الربط" },
+    step: { tax_number: "الرقم الضريبي", profile: "بيانات المحل", branches: "الفروع", codes: "أكواد الأصناف", tills: "نقط البيع", connection: "بيانات الربط" },
     noTax: "لسه مش مكتوب", taxWhere: "بيتكتب مرة واحدة في الإعدادات، في صفحة", settings: "الضريبة والعملة",
     f: { trade_name: "الاسم التجاري", activity_code: "كود النشاط", start_date: "تاريخ بداية الإصدار", code: "كود الفرع", governate: "المحافظة",
       region_city: "المدينة أو الحي", street: "الشارع", building_number: "رقم المبنى" },
@@ -44,6 +46,8 @@ const S = {
     noBranches: "مفيش فروع شغالة عندك.", storeOnly: "مفيش بيع من المخزن ده لحد دلوقتي، فمش محتاج تسجيل.", codeIs: "كود", notRegistered: "البيانات لسه ناقصة",
     add: "إضافة", edit: "تعديل", addFor: (b: string) => `إضافة بيانات ${b}`, editFor: (b: string) => `تعديل بيانات ${b}`,
     address: (a: Address) => `${a.building_number} ${a.street}، ${a.region_city}، ${a.governate}`,
+    codesLeft: (c: Setup["codes"]) => [c.products === 0 ? "لسه مفيش أصناف عندك." : c.without ? `${c.without} من ${c.products} صنف لسه من غير كود.` : "كل الأصناف ليها كود.",
+      c.units ? "فيه وحدات لسه محتاجة تختار اسمها عند المصلحة." : "", c.delivery ? "التوصيل لسه من غير كود." : ""].filter(Boolean).join(" "), openCodes: "افتح أكواد الأصناف",
     tillsHint: "سجّل نقطة البيع على موقع الضرائب الأول، وبعدها اكتبها هنا بنفس الرقم المسلسل. كل فرع بيبيع محتاج واحدة مفعّلة على الأقل.",
     till: { branch: "الفرع", name: "الاسم", serial: "الرقم المسلسل" }, noTills: "مفيش نقط بيع مكتوبة لسه.", active: "مفعّلة على موقع الضرائب", inactive: "لسه مش مفعّلة على موقع الضرائب",
     activeFor: (t: string) => `${t} مفعّلة على موقع الضرائب`, remove: "شيل", removeFor: (t: string) => `شيل ${t}`,
@@ -60,9 +64,9 @@ const S = {
     title: "E-receipts", intro: "What your shop needs before it can issue e-receipts to the tax authority.",
     notYet: "Mizan doesn't send anything to the tax authority yet. This page only prepares your shop's details. If you're already required to issue e-receipts, keep using your current way.",
     progress: (done: number, all: number) => `${done} of ${all} steps done`, done: "Done", todo: "To do",
-    save: "Save", saving: "Saving…", cancel: "Cancel", offline: "Can't reach the server. What you wrote is still here, try again.",
+    save: "Save", saving: "Saving…", cancel: "Cancel",
     error: "Couldn't load the e-receipt details.", missing: "This page doesn't exist",
-    step: { tax_number: "Tax number", profile: "Shop details", branches: "Branches", tills: "Points of sale", connection: "Connection details" },
+    step: { tax_number: "Tax number", profile: "Shop details", branches: "Branches", codes: "Item codes", tills: "Points of sale", connection: "Connection details" },
     noTax: "Not written yet", taxWhere: "It's written once in Settings, under", settings: "Tax and currency",
     f: { trade_name: "Trade name", activity_code: "Activity code", start_date: "First day of issuing", code: "Branch code", governate: "Governorate",
       region_city: "City or district", street: "Street", building_number: "Building number" },
@@ -71,6 +75,8 @@ const S = {
     noBranches: "You have no branches in use.", storeOnly: "No sales from this store so far, so it doesn't need registering.", codeIs: "Code", notRegistered: "Details still missing",
     add: "Add", edit: "Edit", addFor: (b: string) => `Add details for ${b}`, editFor: (b: string) => `Edit details for ${b}`,
     address: (a: Address) => `${a.building_number} ${a.street}, ${a.region_city}, ${a.governate}`,
+    codesLeft: (c: Setup["codes"]) => [c.products === 0 ? "You have no products yet." : c.without ? `${c.without} of ${c.products} products have no code yet.` : "Every product has a code.",
+      c.units ? "Some units still need matching with the tax authority's." : "", c.delivery ? "Delivery has no code yet." : ""].filter(Boolean).join(" "), openCodes: "Open the item codes",
     tillsHint: "Register the point of sale on the tax authority's site first, then write it here with the same serial number. Each branch that sells needs at least one active.",
     till: { branch: "Branch", name: "Name", serial: "Serial number" }, noTills: "No points of sale written yet.", active: "Active on the tax authority's site", inactive: "Not active on the tax authority's site yet",
     activeFor: (t: string) => `${t} is active on the tax authority's site`, remove: "Remove", removeFor: (t: string) => `Remove ${t}`,
@@ -85,33 +91,6 @@ const S = {
 };
 type Words = typeof S.en;
 const WARN_DAYS = 30;
-const KEY = ["eta-setup"];
-
-/** One change: the server answers with the whole set-up as it is after it. */
-function useChange(s: Words, lang: "ar" | "en") {
-  const qc = useQueryClient();
-  const m = useMutation({
-    mutationFn: ({ method, path, body }: { method: "put" | "post" | "delete"; path: string; body?: object }) => {
-      const url = `/eta/${path}?lang=${lang}`;
-      return method === "delete" ? api.del<Setup>(url) : api[method]<Setup>(url, body);
-    },
-    onSuccess: (data) => qc.setQueryData(KEY, data),
-  });
-  const problem = m.isError ? (isUnreachable(m.error) ? s.offline : (m.error as Error).message) : null;
-  return { run: m.mutate, busy: m.isPending, reset: m.reset, problem: problem && <p role="alert" className="m-0 text-sm text-destructive-ink">{problem}</p> };
-}
-
-function Field({ label, hint, children }: { label: string; hint?: string; children: (p: { id: string; "aria-describedby"?: string }) => ReactNode }) {
-  const id = useId();
-  return (
-    <div className="min-w-0">
-      <label htmlFor={id} className="mb-1 block text-xs font-semibold text-foreground">{label}</label>
-      {children({ id, "aria-describedby": hint ? `${id}-hint` : undefined })}
-      {hint && <p id={`${id}-hint`} className="m-0 mt-1 text-xs text-muted-foreground">{hint}</p>}
-    </div>
-  );
-}
-
 function Step({ n, title, done, s, hint, children }: { n: number; title: string; done: boolean; s: Words; hint?: string; children: ReactNode }) {
   return (
     <Card className="p-5 sm:p-6">
@@ -132,7 +111,7 @@ function Step({ n, title, done, s, hint, children }: { n: number; title: string;
 
 function ProfileStep({ data, s, lang }: { data: Setup; s: Words; lang: "ar" | "en" }) {
   const [changed, setChanged] = useState<Partial<Record<ProfileField, string>>>({});
-  const { run, busy, problem } = useChange(s, lang);
+  const { run, busy, problem } = useEtaChange<Setup>(SETUP_KEY, lang);
   const write = (f: ProfileField, v: string) => {
     const next = { ...changed, [f]: v };
     if (v === (data.profile[f] ?? "")) delete next[f];
@@ -160,7 +139,7 @@ function ProfileStep({ data, s, lang }: { data: Setup; s: Words; lang: "ar" | "e
 
 function BranchRow({ branch, s, lang }: { branch: Branch; s: Words; lang: "ar" | "en" }) {
   const [writing, setWriting] = useState<Address | null>(null);
-  const { run, busy, problem, reset } = useChange(s, lang);
+  const { run, busy, problem, reset } = useEtaChange<Setup>(SETUP_KEY, lang);
   const at = branch.registered;
   const close = () => { setWriting(null); reset(); };
   return (
@@ -201,8 +180,8 @@ function TillsStep({ data, s, lang }: { data: Setup; s: Words; lang: "ar" | "en"
   const branches = data.branches.filter((b) => b.sells);
   const [writing, setWriting] = useState({ warehouse_id: "", name: "", serial: "" });
   const [removing, setRemoving] = useState<Till | null>(null);
-  const add = useChange(s, lang);
-  const change = useChange(s, lang);
+  const add = useEtaChange<Setup>(SETUP_KEY, lang);
+  const change = useEtaChange<Setup>(SETUP_KEY, lang);
   const at = writing.warehouse_id || branches[0]?.id || "";
   const branchOf = (t: Till) => data.branches.find((b) => b.id === t.warehouse_id)?.name;
   return (
@@ -255,7 +234,7 @@ function ConnectionStep({ data, s, lang }: { data: Setup; s: Words; lang: "ar" |
   const [replacing, setReplacing] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [writing, setWriting] = useState(NO_CONNECTION);
-  const { run, busy, problem, reset } = useChange(s, lang);
+  const { run, busy, problem, reset } = useEtaChange<Setup>(SETUP_KEY, lang);
   const close = () => { setReplacing(false); setWriting(NO_CONNECTION); reset(); };
   const warning = c.state === "unreadable" ? s.unreadable : c.state === "ended" ? s.ended
     : c.state === "saved" && c.days_left !== null && c.days_left <= WARN_DAYS ? s.ending(c.days_left) : null;
@@ -303,7 +282,7 @@ export default function EtaSetupPage() {
   const { locale } = useTranslation();
   const lang = locale === "en" ? "en" : "ar";
   const s = S[lang];
-  const q = useQuery({ queryKey: KEY, queryFn: () => api.get<Setup>("/eta/setup"), retry: (n, e) => n < 2 && isUnreachable(e) });
+  const q = useQuery({ queryKey: SETUP_KEY, queryFn: () => api.get<Setup>("/eta/setup"), retry: (n, e) => n < 2 && isUnreachable(e) });
 
   if (q.isPending) return <div className="mx-auto max-w-4xl space-y-4 p-4" aria-busy="true"><Skeleton className="h-10 w-48" /><Skeleton className="h-64 w-full" /></div>;
   if (q.isError) return <div className="mx-auto max-w-4xl p-4">{q.error instanceof ApiError && q.error.status === 404 ? <Empty text={s.missing} /> : <ErrorBox message={s.error} onRetry={() => q.refetch()} />}</div>;
@@ -327,6 +306,10 @@ export default function EtaSetupPage() {
       <Step {...of("branches")} hint={s.branchesHint}>
         {data.branches.length === 0 ? <p className="m-0 text-sm text-muted-foreground">{s.noBranches}</p>
           : <ul className="m-0 list-none divide-y divide-border p-0">{data.branches.map((b) => <BranchRow key={b.id} branch={b} s={s} lang={lang} />)}</ul>}
+      </Step>
+      <Step {...of("codes")}>
+        <p className="m-0 text-sm text-foreground">{s.codesLeft(data.codes)}</p>
+        <p className="m-0 mt-1 text-sm"><TenantLink to="/eta/codes" className="font-semibold text-primary underline underline-offset-4">{s.openCodes}</TenantLink></p>
       </Step>
       <Step {...of("tills")} hint={s.tillsHint}><TillsStep data={data} s={s} lang={lang} /></Step>
       <Step {...of("connection")} hint={s.connectionHint}><ConnectionStep data={data} s={s} lang={lang} /></Step>

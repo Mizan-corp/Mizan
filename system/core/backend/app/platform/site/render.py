@@ -28,6 +28,11 @@ from app.framework.manifest import PAGE_BLOCKS, PAGE_BORDER, PAGE_LANGUAGE, PAGE
 from app.platform.site import shop_details
 from app.platform.site.addresses import LANGUAGES
 from app.platform.site.outside_links import trusted_web_link
+from app.platform.site.simple.kit import node_id as _kit_node_id
+
+# «كل المنتجات» under a category's list. The kit used to write it in the heaviest style, over the page's own buttons;
+# the pages shops already have are drawn in the style it writes now.
+_ALL_PRODUCTS_BUTTON = _kit_node_id("category", "more/button")
 
 # Order codes the checkout block echoes on its confirmation state: what numbering.code_series gives
 # (ORD-2612-0001, an activity's WO-2612-0001), older random codes (ORD-202612-4919) and those v156
@@ -1006,9 +1011,11 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base,
                                         checkout, track, account, services, link_lang)
                            for k in reversed(node.get("children") or []) if isinstance(k, dict))
-        return f'<div class="mz-columns mz-columns-{int(count)}{stack}{track_cls}"{track_style}>{kids}</div>'
+        from app.platform.site.storefront.shop import category_row
+        cats = " mz-cat-row" if category_row(node) else ""
+        return f'<div class="mz-columns mz-columns-{int(count)}{stack}{track_cls}{cats}"{track_style}>{kids}</div>'
     if ntype == "column":
-        return f'<div class="mz-column">{_category_photo_html(node, lang, link_base, link_lang)}{kids}</div>'
+        return f'<div class="mz-column">{_category_photo_html(node)}{kids}</div>'
     if ntype == "card":
         # A card draws its own surface: border, background, corner radius and padding sit on
         # the element inside the wrapper, so a card that is one link (content href) has its
@@ -1123,6 +1130,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             return ""
         href = _site_link(href, link_base, link_lang)
         style = s.get("style") if s.get("style") in ("primary", "secondary", "ghost", "soft") else "primary"
+        if style == "secondary" and node.get("id") == _ALL_PRODUCTS_BUTTON:
+            style = "ghost"
         return f'<a class="mz-button mz-button-{style}" href="{_esc(href)}"{_new_tab(href)}>{_esc(c.get("label", ""))}</a>'
     if ntype == "icon_list":
         items = []
@@ -1996,8 +2005,16 @@ def _page_band_html(s: dict, c: dict, lang: str, link_lang: str | None) -> str:
         crumbs = (f'<nav aria-label="{_esc(_ui(lang, _CRUMBS_LABEL))}"><ol class="mz-crumbs">'
                   f'<li><a href="{_esc(home)}">{_esc(_ui(lang, _HOME_LABEL))}</a></li>'
                   f'<li><span aria-current="page" dir="auto">{_esc(title)}</span></li></ol></nav>')
-    photo = ""
+    photo = plate = ""
     image = _safe_src(c.get("image"))
+    if title == ctx.get("route_title"):
+        # A category's page: its name is said here, with its photo, and not again over its products (listing_html).
+        ctx["route_said"] = True
+        if isinstance(ctx.get("route_image"), dict):
+            from app.platform.site.shop_render import category_plate
+            image = None
+            plate = f'<span class="mz-band-cat mz-cat-plate">{category_plate(ctx["route_image"], "(max-width:768px) 104px, 176px", eager=True)}</span>'
+            classes.append("mz-band-has-cat")
     if image:
         alt = c.get("image_alt") if isinstance(c.get("image_alt"), str) else ""
         photo = (f'<figure class="mz-band-photo"><img src="{_esc(image)}" alt="{_esc(alt.strip()[:120])}" '
@@ -2005,8 +2022,9 @@ def _page_band_html(s: dict, c: dict, lang: str, link_lang: str | None) -> str:
         classes.append("mz-band-has-photo")
     lead = c.get("lead") if isinstance(c.get("lead"), str) else ""
     lead_html = f'<p class="mz-band-lead" dir="auto">{_esc(lead.strip())}</p>' if lead.strip() else ""
-    return (f'<section class="{" ".join(classes)}">{photo}<div class="mz-band-inner">{crumbs}'
-            f'<h1 dir="auto">{_esc(title)}</h1>{lead_html}</div></section>')
+    words = f'{crumbs}<h1 dir="auto">{_esc(title)}</h1>{lead_html}'
+    return (f'<section class="{" ".join(classes)}">{photo}<div class="mz-band-inner">'
+            + (f'<div class="mz-band-words">{words}</div>{plate}' if plate else words) + '</div></section>')
 
 
 _EMPTY_SEARCH_LABEL = {"ar": "ابحث في الموقع", "en": "Search the site"}
@@ -2395,27 +2413,31 @@ def _with_lang(href: str, link_lang: str | None) -> str:
     return path + hash_mark + fragment
 
 
+# «تسوّق بالفئة»: the button's link covers its whole card. On a phone the cards are two in a row and the button is
+# only that link, drawn over the card, so its focus ring goes around it.
+CATEGORY_ROW_CSS = (".mz-cat-row .mz-column{position:relative;height:100%;display:flex;flex-direction:column}"
+                    ".mz-cat-row .mz-node:has(>.mz-button){display:block;margin-top:auto}.mz-cat-row .mz-button::after{content:\"\";position:absolute;inset:0}"
+                    "@media (max-width:768px){.mz-node>.mz-columns.mz-cat-row{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}"
+                    ".mz-cat-row>.mz-node{min-width:0;padding:0!important}"
+                    ".mz-cat-row .mz-column{gap:0;overflow:hidden;border:1px solid var(--sf-line,var(--border,#E4E4E7));border-radius:var(--sf-radius,var(--radius,8px))}"
+                    ".mz-cat-row .mz-cat-photo{margin:0;border-radius:0}"
+                    ".mz-cat-row .mz-heading{margin:0;padding:12px;font-size:16px;line-height:1.45}"
+                    ".mz-cat-row .mz-button{position:absolute;inset:0;width:auto;min-height:0;margin:0;padding:0;border:0;background:none;color:transparent}"
+                    ".mz-cat-row .mz-button:focus-visible{outline:3px solid var(--primary,#651E2C);outline-offset:-3px}}")
 # The plate is the product card's (assets/shop.css): a photo is never cropped, and a card without one keeps its place.
-# On a phone the cards are stacked, so an empty plate would only push the next one down.
 CATEGORY_PHOTO_CSS = (".mz-cat-photo{position:relative;display:grid;place-items:center;aspect-ratio:4/3;width:100%;max-height:260px;"
                       "margin-bottom:16px;border-radius:var(--radius,8px);background:#F4F4F3;color:#7A7A76;overflow:hidden}"
                       ".mz-cat-photo img{position:absolute;inset:5%;width:90%;height:90%;object-fit:contain;"
-                      "mix-blend-mode:multiply}.mz-cat-photo .mz-icon{width:40px;height:40px;opacity:.55}"
-                      "@media (max-width:768px){.mz-cat-photo:not(:has(img)){display:none}}")
+                      "mix-blend-mode:multiply}.mz-cat-photo .mz-icon{width:40px;height:40px;opacity:.55}")
 
 
-def _category_photo_html(node: dict, lang: str, link_base: str | None, link_lang: str | None) -> str:
-    """The photo over the name on a card of «تسوّق بالفئة», leading where the card's button leads."""
+def _category_photo_html(node: dict) -> str:
+    """The photo over the name on a card of «تسوّق بالفئة»; the card's button is the link."""
     found = (_PAGE_CTX.get() or {}).get("category_photos") or {}
     if node.get("id") not in found:
         return ""
     from app.platform.site import shop_render
-    href = _safe_href(_content_ref(node["children"][1], lang, "href"))
-    plate = shop_render.category_plate(found[node["id"]], shop_render.CARD_PHOTO_SIZES)
-    if href is None:
-        return f'<div class="mz-cat-photo">{plate}</div>'
-    return (f'<a class="mz-cat-photo" href="{_esc(_site_link(href, link_base, link_lang))}" tabindex="-1"'
-            f' aria-hidden="true">{plate}</a>')
+    return f'<div class="mz-cat-photo">{shop_render.category_plate(found[node["id"]], shop_render.CARD_PHOTO_SIZES)}</div>'
 
 
 def _site_link(href: str, link_base: str | None, link_lang: str | None = None) -> str:
@@ -3346,6 +3368,7 @@ def _shop_page_ctx(shop: dict, theme, canonical: str, link_base, link_lang, lang
         # A category's page is titled for the category its address names.
         out["title"] = shop["route_title"].strip()
         out["doc_title"] = out["title"]
+        out["route_title"], out["route_image"] = out["title"], shop.get("route_image")
     if category_path:
         out["category_href_for"] = lambda cid: _site_link(f"{category_path}/c/{cid}", link_base, link_lang)
     return out
@@ -3575,6 +3598,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
         _PAGE_CTX.reset(ctx_token)
     if isinstance(shop, dict):
         head = _shop_head(head, page_ctx)
+    from app.platform.site.storefront.shop import category_rows
     if sf is not None:
         tabs = _tab_bar(theme, sf, lang, link_base, link_lang, page_path, is_home, cart_count)
         wrapper = "mz-sf mz-has-tabbar" if tabs else "mz-sf"
@@ -3598,6 +3622,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                  + (f"<style>{SHOP_CSS}</style>" if uses_shop_css(tree, sf is not None) else "")
                                  + (f"<style>{PICTURE_CSS}</style>" if photos else "")
                                  + (f"<style>{CATEGORY_PHOTO_CSS}</style>" if category_photos else "")
+                                 + (f"<style>{CATEGORY_ROW_CSS}</style>" if category_rows(tree) else "")
                                  + (_PAGER_CSS if pager_html(pagination, lang) else "")
                                  + (f"<style>{_TRACK_PRICE_CSS}</style>" if isinstance(track, dict) and (track.get("result") or {}).get("price") else "")
                                  + (f"<style>{_DELIVERY_CSS}</style>" if isinstance(checkout, dict) and checkout.get("delivery") else "")

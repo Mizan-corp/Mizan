@@ -110,6 +110,7 @@ def test_every_module_a_shop_can_see_says_what_it_does_in_both_languages():
         ar, en = m.get("description") or "", m.get("description_en") or ""
         assert re.search("[\u0600-\u06ff]", ar), f"{m['id']}: description in Arabic"
         assert en and not re.search("[\u0600-\u06ff]", en), f"{m['id']}: description_en in English"
+        assert not m.get("badge"), f"{m['id']}: the card shows «{m['badge']}» as it is in both languages; say it in the description"
         for text in (ar, en, m["name"], m["name_en"]):
             assert not re.search(r"ADR|SRS|API|platform/|site\.|_|محرك|[Ee]ngine", text), f"{m['id']}: {text}"
 

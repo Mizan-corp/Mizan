@@ -55,7 +55,7 @@ BUSINESS_PRESETS: dict[str, BusinessPreset] = {
         name_en="Pharmacy & Pharmaceuticals",
         icon="Pill",
         badge="مخصص للصيدليات",
-        description="إدارة صرف الروشتات، حساب نسب التأمين، تتبع تواريخ الصلاحية والتشغيلات (FEFO)، وبدائل الأدوية العلمية، ودفتر السموم والمخدرات.",
+        description="إدارة صرف الروشتات، تتبع تواريخ الصلاحية والتشغيلات (FEFO)، وبدائل الأدوية العلمية، ودفتر السموم والمخدرات.",
         modules=["core", "inventory", "pos", "finance", "pharmacy"],
     ),
     "healthcare": BusinessPreset(

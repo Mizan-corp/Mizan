@@ -628,6 +628,15 @@ html.dark[data-theme="monokai"] {
   }
 }
 
+/* A row that scrolls sideways fades on the side where more follows (lib/useScrollRow). */
+[data-more] {
+  --fade-left: 0px;
+  --fade-right: 0px;
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
+}
+[data-more~="left"] { --fade-left: 2.5rem; }
+[data-more~="right"] { --fade-right: 2.5rem; }
+
 html {
   background: var(--background);
   -webkit-tap-highlight-color: transparent;

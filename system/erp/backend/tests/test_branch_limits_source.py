@@ -82,6 +82,12 @@ OPEN = {
     "eta_einvoice/router.py:delete_till": ETA,
     "eta_einvoice/router.py:put_connection": ETA,
     "eta_einvoice/router.py:delete_connection": ETA,
+    "eta_einvoice/router.py:get_codes": "a product's code is the company's: of the sales, only whether any was delivered",
+    "eta_einvoice/router.py:put_product_code": ETA,
+    "eta_einvoice/router.py:put_category_code": ETA,
+    "eta_einvoice/router.py:put_delivery_code": ETA,
+    "eta_einvoice/router.py:post_barcodes": ETA,
+    "eta_einvoice/router.py:put_unit": ETA,
 }
 
 

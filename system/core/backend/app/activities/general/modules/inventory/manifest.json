@@ -44,8 +44,8 @@
     {
       "id": "inventory.inventory",
       "path": "/inventory",
-      "label_en": "Stock and valuation",
-      "label": "المخزون والتقييم",
+      "label_en": "Stock",
+      "label": "المخزون",
       "icon": "Boxes",
       "permission": "inventory"
     },
@@ -77,7 +77,7 @@
       "label_en": "Stocktake",
       "label": "الجرد",
       "icon": "ListChecks",
-      "permission": "inventory:count|inventory:approve_count"
+      "permission": "inventory:count|inventory:approve_count|reports:finance"
     }
   ],
   "widgets": [

@@ -85,11 +85,10 @@ async def read_category_photos(db, context, limit: int, only=None) -> list[dict]
     rows = await _newest_first(db, context, c)
     of = _by_category(rows)
     images = await catalog._images(db, context, c, rows)
-    own = await catalog.category_photos(db, context, [x["id"] for x in categories])
+    photos = catalog.with_product_photos(await catalog.category_photos(db, context, [x["id"] for x in categories]), rows, images)
     out = []
     for x in categories:
-        found, name = of.get(x["id"], []), _name(x, context)
-        photo = own.get(x["id"]) or next((images[r.id] for r in found if r.id in images), None)
+        found, name, photo = of.get(x["id"], []), _name(x, context), photos.get(x["id"])
         out.append({"item_key": x["id"], "name": name, "count": str(len(found)),
                     "image": catalog.media_value(photo, name, context.tenant_id) if photo else None})
     return out

@@ -3,7 +3,7 @@ import { movedTo } from "@app/framework/moved";
 import type { ModuleDefinition } from "@app/framework/types";
 import { samples } from "./samples";
 
-const APPROVE = "inventory:approve_count", COUNT = `inventory:count|${APPROVE}`; // stocktaking
+const APPROVE = "inventory:approve_count", COUNT = `inventory:count|${APPROVE}`, BOOKS = "reports:finance"; // stocktaking; an accountant reads its records
 const SEND = "operations", RECEIVE = `operations:receive|${SEND}`, SEE = `${RECEIVE}|operations:approve`; // transfers
 
 // Inventory & Supply: what this module provides to the app (docs/MODULE_STANDARD.md). Routes are
@@ -23,11 +23,11 @@ const definition: ModuleDefinition = {
     { path: "inventory", perm: "inventory", module: "inventory", component: lazy(() => import("./InventoryPage")) },
     { path: "inventory/categories", perm: "inventory", module: "inventory", component: lazy(() => import("./screens/CategoriesPage")) },
     { path: "inventory/adjustments", perm: "inventory", module: "inventory", component: lazy(() => import("./screens/AdjustmentsPage")) },
-    { path: "inventory/stocktakes", perm: COUNT, module: "inventory", component: lazy(() => import("./stocktake/StocktakesPage")) },
+    { path: "inventory/stocktakes", perm: `${COUNT}|${BOOKS}`, module: "inventory", component: lazy(() => import("./stocktake/StocktakesPage")) },
     { path: "inventory/stocktakes/start", perm: APPROVE, module: "inventory", component: lazy(() => import("./stocktake/StartPage")) },
     { path: "inventory/stocktakes/unfinished", perm: APPROVE, module: "inventory", component: lazy(() => import("./stocktake/UnfinishedPage")) },
     { path: "inventory/stocktakes/:id/count", perm: COUNT, module: "inventory", component: lazy(() => import("./stocktake/CountPage")) },
-    { path: "inventory/stocktakes/:id", perm: APPROVE, module: "inventory", component: lazy(() => import("./stocktake/ReviewPage")) },
+    { path: "inventory/stocktakes/:id", perm: `${APPROVE}|${BOOKS}`, module: "inventory", component: lazy(() => import("./stocktake/ReviewPage")) },
     { path: "inventory/transfers", perm: SEE, module: "inventory", component: lazy(() => import("./transfers/TransfersPage")) },
     { path: "inventory/transfers/new", perm: SEND, module: "inventory", component: lazy(() => import("./transfers/SendPage")) },
     { path: "inventory/transfers/:id/receive", perm: RECEIVE, module: "inventory", component: lazy(() => import("./transfers/ReceivePage")) },
