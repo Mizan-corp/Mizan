@@ -196,13 +196,13 @@ async def pay_expense(db: AsyncSession, safe_id: uuid.UUID, amount: Decimal, not
 
 
 async def pay_out(db: AsyncSession, safe_id: uuid.UUID, amount: Decimal, note: str, user_id, *,
-                  ref_type: str, ref_id: uuid.UUID | None) -> Decimal:
+                  ref_type: str, ref_id: uuid.UUID | None, allow_overdraft: bool = False) -> Decimal:
     """Money out of a safe for a document (supplier payment, salaries, advance…). Refuses an
-    overdraft: cash that isn't in the safe can't be paid out of it."""
+    overdraft: cash that isn't in the safe can't be paid out of it (`allow_overdraft`, as in pay_expense)."""
     safe = await _lock_safe(db, safe_id)
     if not safe["is_active"]:
         raise HTTPException(400, "الخزنة موقوفة")
-    if Decimal(safe["balance"]) < amount:
+    if not allow_overdraft and Decimal(safe["balance"]) < amount:
         raise HTTPException(400, f"رصيد الخزنة غير كافٍ ({safe['balance']} ج.م)")
     return await _post(db, safe_id, "withdraw", -amount, note, user_id, ref_type, ref_id)
 
