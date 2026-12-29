@@ -133,7 +133,7 @@ a.mz-cat:hover{border-color:var(--sf-primary)}
 .mz-filters{display:grid;gap:0;margin:0}
 .mz-filters fieldset{border:0;border-bottom:1px solid var(--sf-line);margin:0;padding:14px 0;display:grid;gap:4px;min-width:0}
 .mz-filters legend{float:left;width:100%;padding:0;margin-bottom:6px;font-weight:600;font-size:14px;color:var(--sf-foreground)}
-.mz-filters legend small{color:var(--sf-muted);font-weight:400}
+.mz-filters legend small{color:var(--sf-muted);font-weight:400;margin-inline-start:4px}
 .mz-fld{display:grid;gap:4px;padding:10px 0}
 .mz-lbl{font-weight:600;font-size:14px}
 .mz-hint{font-size:12px;color:var(--sf-muted)}
