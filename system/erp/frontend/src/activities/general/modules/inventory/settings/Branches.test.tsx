@@ -14,10 +14,9 @@ import Branches from "./Branches";
 const branch = (id: string, name: string, more = {}) => ({ id, code: id, name, warehouse_type: "showroom", is_active: true, address: "", phone: "", people: ["أحمد", "منى"], stock: 0, open_shift: false, ...more });
 const show = (branches: object[], limit: number | null = 3) => {
   state.get.mockResolvedValue({ branches, limit });
-  const nothing = () => undefined;
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ToastProvider><Branches values={{}} set={nothing} problems={{}} path="" onDirty={nothing} /></ToastProvider>
+      <ToastProvider><Branches /></ToastProvider>
     </QueryClientProvider>,
   );
 };

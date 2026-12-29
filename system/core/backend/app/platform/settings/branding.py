@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import logging
 
+from fastapi import HTTPException, UploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,6 +18,9 @@ from app.framework.settings import Refused
 from app.framework.storage import ensure_room
 
 logger = logging.getLogger(__name__)
+
+ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
+MAX_UPLOAD_SIZE = 5 * 1024 * 1024  # 5 MB
 
 
 async def upsert_setting(db: AsyncSession, key: str, value) -> None:
@@ -63,3 +67,31 @@ async def store_logo(db: AsyncSession, contents: bytes, content_type: str) -> st
     except Exception:
         logger.warning("could not make PWA icons from the logo", exc_info=True)
     return url
+
+
+async def store_workspace_logo(db: AsyncSession, file: UploadFile) -> dict:
+    """The logo uploaded on its own, right after signup (the website's wizard): checked, stored and saved.
+    When storage is out it is a 503 and nothing is saved, so the wizard can send the same file again."""
+    if (file.content_type or "").lower() not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(400, "Unsupported file type. Allowed types: JPEG, PNG, GIF, WebP.")
+    contents = await file.read()
+    if not contents:
+        raise HTTPException(400, "The file is empty.")
+    if len(contents) > MAX_UPLOAD_SIZE:
+        raise HTTPException(400, "The file is larger than 5 MB.")
+    try:
+        url = await store_logo(db, contents, file.content_type.lower())
+    except Refused:
+        raise HTTPException(400, "The file is not a valid image.") from None
+    except HTTPException as exc:
+        if exc.status_code == 503:
+            raise HTTPException(503, "File storage is not configured on this server. Contact support.") from exc
+        raise
+    await upsert_setting(db, "logo_url", url)
+    await db.commit()
+    try:
+        from app.platform.site.service import refresh_activation_themes
+        await refresh_activation_themes(db)  # the sites that follow the workspace
+    except Exception:
+        logger.warning("could not refresh site activation themes after logo change", exc_info=True)
+    return {"logo_url": url}

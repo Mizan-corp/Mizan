@@ -72,7 +72,7 @@ def is_phone(value: str) -> bool:
     return bool(_PHONE.match(value)) and len(re.findall(r"\d", value)) >= 5
 
 
-def _clean(field: str, value: str, country: str) -> str | None:
+def clean(field: str, value: str, country: str) -> str | None:
     """One detail, written the way it is kept; '' when empty, None when it is wrong (PROBLEMS says how)."""
     from app.platform.site import outside_links as links
 
@@ -143,7 +143,7 @@ async def save(db: AsyncSession, values: dict[str, str]) -> None:
 
     country = await workspace_country(db, bound_tenant_id())
     now, shown = await load(db)
-    new = {field: _clean(field, value, country) for field, value in values.items() if field != "logo_url"}
+    new = {field: clean(field, value, country) for field, value in values.items() if field != "logo_url"}
     if wrong := {field: PROBLEMS["phone" if field == "phone2" else field] for field, value in new.items() if value is None}:
         raise Refused(wrong)
     if "name" in new or "name_en" in new:
