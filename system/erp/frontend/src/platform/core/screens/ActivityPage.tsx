@@ -22,7 +22,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select } from "@/components/ui";
 import { ExcelActions } from "@app/components/ExcelActions";
 import { useErpText } from "@app/lib/erpStrings";
-import { ScopedLink } from "@app/lib/tenant";
+import { TenantLink } from "@app/lib/tenant";
 import type { Activity, ActivityFilters, ActivityPage as Paged, ActivityValue } from "../api";
 
 const LOOK = "look"; // «محتاج مراجعة»
@@ -234,7 +234,7 @@ function Opened({ row, person }: { row: Activity; person: string }) {
         {row.old && <p className="text-pretty text-sm leading-6 text-muted-foreground">{say("القيمة القديمة مش موجودة: التغيير ده اتعمل قبل ما ميزان يبدأ يحفظها.", "The old value isn’t here: this was changed before Mizan started keeping it.")}</p>}
         {row.reason && <p className="text-sm"><span className="text-muted-foreground">{say("السبب: ", "Reason: ")}</span><bdi lang={lang(row.reason)}>{row.reason}</bdi></p>}
         {row.open && (
-          <Button nativeButton={false} render={<ScopedLink to={row.open.to} />} variant="outline" className="h-11 self-start"><ExternalLink className="size-4" /> {row.open.name}</Button>
+          <Button nativeButton={false} render={<TenantLink to={row.open.to} />} variant="outline" className="h-11 self-start"><ExternalLink className="size-4" /> {row.open.name}</Button>
         )}
       </div>
     </>
