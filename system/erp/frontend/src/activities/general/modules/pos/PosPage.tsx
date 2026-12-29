@@ -31,6 +31,7 @@ import { MissedCodes } from "./components/MissedCodes";
 import { NoBranch } from "./components/NoBranch";
 import { SellingEnded } from "./components/SellingEnded";
 import { AccountBalance } from "./components/AccountBalance";
+import { AlreadyRecorded } from "./components/AlreadyRecorded";
 import { NoProducts } from "./components/NoProducts";
 import { PriceField } from "./components/PriceField";
 import { PriceNow } from "./components/PriceNow";
@@ -56,7 +57,7 @@ export default function PosPage() {
     branchError, reloadBranches, warehouseId, customers, wallets, kept, shift, products, customer, shiftMissing, gate, ended, canOpenShift, setQty,
     addToCart, scanBarcode, queueOpen, setQueueOpen, unfinished, hardwareModalOpen, setHardwareModalOpen, shortcutsModalOpen, setShortcutsModalOpen,
     scannable, rxNeeds, inFractions, unitPrice, vat, sums, vatTotals, total, subtotalBeforeDiscount, totalDiscount, payment, isCredit, cashInput,
-    setCashInput, split, setSplit, onCredit, settled, cashIssue, persistHeld, restOnCredit, scans, start, editDiscount, checkout, putBack, payBlocked,
+    setCashInput, split, setSplit, onCredit, settled, cashIssue, persistHeld, resume, restOnCredit, scans, start, editDiscount, checkout, putBack, payBlocked,
     pay, printTemporary, saveQuotation, openShift, creditWarning, handleNumpadPress, handleQuickTender,
   } = useTill();
 
@@ -972,16 +973,7 @@ export default function PosPage() {
                   <Button
                     variant="outline"
                     className="tactile-btn text-xs py-1 px-2.5"
-                    onClick={() => {
-                      sound.click();
-                      setCart(b.cart);
-                      setSaleDiscount(b.discount ?? null);
-                      setMode(b.mode);
-                      setRx(b.rx ?? {});
-                      persistHeld(held.filter((x) => x.id !== b.id));
-                      setResumeOpen(false);
-                      toast("success", "تم استئناف الفاتورة المعلقة");
-                    }}
+                    onClick={() => { sound.click(); resume(b); }}
                   >
                     <Play size={12} />
                     استئناف
@@ -1070,8 +1062,11 @@ export default function PosPage() {
       </Modal>
 
       {/* Success Receipt Modal with Auto Print Button */}
-      <Modal open={!!saleDone} onClose={() => setSaleDone(null)} title="تم تسجيل البيع بنجاح ✓">
+      <Modal open={!!saleDone} onClose={() => setSaleDone(null)} title={saleDone?.before ? t("البيعة دي اتسجّلت قبل كده") : "تم تسجيل البيع بنجاح ✓"}>
         <div className="space-y-4 text-center py-2">
+          {saleDone?.before ? (
+            <AlreadyRecorded number={saleDone.invoice_number} {...saleDone.before} wallet={(id) => wallets.data?.find((w) => w.id === id)?.name} />
+          ) : (<>
           <div className="size-12 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 grid place-items-center mx-auto">
             <Check size={24} />
           </div>
@@ -1086,15 +1081,16 @@ export default function PosPage() {
               </p>
             )}
           </div>
+          </>)}
           <div className="flex gap-2 justify-center pt-2">
             <Button
               className="tactile-btn font-bold px-6 shadow"
               onClick={() => saleDone && (saleDone.status === "quotation" ? printDocument(`/print/sale/${saleDone.id}`) : printReceipt(saleDone.id))}
             >
-              <Printer size={16} /> {saleDone?.status === "quotation" ? "طباعة عرض السعر" : "طباعة الإيصال"}
+              <Printer size={16} /> {t(saleDone?.status === "quotation" ? "طباعة عرض السعر" : "طباعة الإيصال")}
             </Button>
             <Button variant="outline" className="tactile-btn" onClick={() => setSaleDone(null)}>
-              فاتورة جديدة
+              {t("فاتورة جديدة")}
             </Button>
           </div>
         </div>
