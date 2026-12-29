@@ -91,7 +91,7 @@ addErpStrings({
   "الاختيارات، كل واحد في سطر": "The choices, one a line",
   "اكتب اختيار واحد على الأقل.": "Write at least one choice.",
   "البحث يلاقي بيها": "Search finds by it",
-  "بتظهر •••• للي مالوش صلاحية البيانات السرية.": "Shows •••• to anyone without that permission.",
+  "بتظهر •••• للي مالوش صلاحية البيانات السرية، ومابتتطبعش ولا بتنزل في Excel.": "Shows •••• to anyone without that permission, and is never printed or put in an Excel file.",
   "تظهر للعميل في الموقع": "Shown to customers on the website",
   "الخانة السرّية مابتظهرش في الموقع.": "A private field never shows on the website.",
   "«{name}» اتمسحت.": "“{name}” deleted.",

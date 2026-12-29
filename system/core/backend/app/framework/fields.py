@@ -13,7 +13,8 @@ A field: {"key", "label", "label_en", "type", "required", "hidden", "searchable"
 - Types (TYPES): text, long_text, number (exact decimal, stored as a string), money (2 places,
   stored as a string), date, bool, choice, multi_choice, reference (a record's id), structured.
   `boolean` and `select`, the names used before, still read as `bool` and `choice`.
-- `sensitive`: shown as MASK in lists and exports to a role without the `privacy` permission;
+- `sensitive`: shown as MASK in lists to a role without the `privacy` permission, and to everyone in a
+  downloaded file. Never printed: a paper that prints a record's fields leaves it out;
   a form that sends MASK back keeps the stored value. A sensitive field is never `public`.
 - `public`: may be shown on the site (a ticket's device model), never a sensitive one.
 - `searchable` (a variant's): the record's table has an expression index on the value, named

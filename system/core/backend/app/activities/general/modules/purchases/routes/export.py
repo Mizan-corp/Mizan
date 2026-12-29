@@ -48,10 +48,10 @@ async def export_purchases(from_date: date | None = None, to_date: date | None =
 @router.get("/purchases/suppliers/export", response_class=StreamingResponse)
 @router.get("/export/suppliers", include_in_schema=False)
 async def export_suppliers(search: Search = None, include_inactive: bool = True, inactive_with_balance: bool = False,
-                           db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("purchases"))):
+                           db: AsyncSession = Depends(get_db), _: User = Depends(require_perm("purchases"))):
     where, params = supplier_filters(None, include_inactive, search, inactive_with_balance)
     data = await sheet(db, f"""
         SELECT name, phone, balance, is_active, extra FROM suppliers
         WHERE tenant_id = :tid AND {where} ORDER BY name LIMIT :lim
-    """, {**params, "lim": EXPORT_LIMIT}, "الموردون", "supplier", user)
+    """, {**params, "lim": EXPORT_LIMIT}, "الموردون", "supplier")
     return download(data, "suppliers.xlsx")

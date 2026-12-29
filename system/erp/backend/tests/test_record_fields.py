@@ -1,7 +1,7 @@
 """One typed field system (ERP-GAPS G4, PLAN E1-04): the type list, the `sensitive` and `public`
 flags, the records the site and service modules keep, expression indexes for searchable fields,
-the owner's field editor in Settings, and sensitive values masked in lists and exports for a role
-without the `privacy` permission (SYSTEM-REVIEW R19)."""
+the owner's field editor in Settings, and sensitive values masked in lists for a role without the
+`privacy` permission (SYSTEM-REVIEW R19), and in every file."""
 import io
 import os
 import re
@@ -303,7 +303,8 @@ async def test_a_sensitive_field_is_masked_without_the_privacy_permission(ws):
             col = [c.value for c in ws_[1]].index("الرقم القومي")
             return [row[col].value for row in ws_.iter_rows(min_row=2)]
 
-        assert cells((await c.get("/export/customers", headers=ws["manager"])).content) == [F.MASK]
-        assert cells((await c.get("/export/customers", headers=ws["admin"])).content) == ["29801011234512"]
+        # A file leaves the shop: nobody's holds it, not even one who may read it on the screen.
+        for who in ("manager", "admin"):
+            assert cells((await c.get("/export/customers", headers=ws[who])).content) == [F.MASK]
         assert (await c.get(f"/reports/fields/customer/{key}", headers=ws["manager"])).status_code == 403
         assert (await c.get(f"/reports/fields/customer/{key}", headers=ws["admin"])).status_code == 200

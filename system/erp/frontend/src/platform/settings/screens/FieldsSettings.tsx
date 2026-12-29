@@ -142,7 +142,7 @@ function FieldForm({ record, field, types, onDone }: { record: string; field?: E
       <div>
         <Tick label={t("لازم تتكتب")} checked={d.required} onChange={(required) => set({ required })} />
         <Tick label={t("البحث يلاقي بيها")} checked={d.searchable} onChange={(searchable) => set({ searchable })} />
-        <Tick label={t("سرّية")} help={t("بتظهر •••• للي مالوش صلاحية البيانات السرية.")} checked={d.sensitive} disabled={!!field?.sensitive && !field.own}
+        <Tick label={t("سرّية")} help={t("بتظهر •••• للي مالوش صلاحية البيانات السرية، ومابتتطبعش ولا بتنزل في Excel.")} checked={d.sensitive} disabled={!!field?.sensitive && !field.own}
           onChange={(sensitive) => set(sensitive ? { sensitive, public: false } : { sensitive })} />
         <Tick label={t("تظهر للعميل في الموقع")} help={d.sensitive ? t("الخانة السرّية مابتظهرش في الموقع.") : undefined} checked={d.public} disabled={d.sensitive} onChange={(shown) => set({ public: shown })} />
       </div>

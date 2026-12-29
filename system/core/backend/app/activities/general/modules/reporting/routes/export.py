@@ -46,7 +46,7 @@ async def export_sales(from_date: date | None = None, to_date: date | None = Non
         LEFT JOIN storefront_orders o ON o.id = s.order_id
         WHERE s.tenant_id = :tid AND {where}
         ORDER BY s.created_at DESC LIMIT :lim
-    """, params, "المبيعات", "sale", user)
+    """, params, "المبيعات", "sale")
     return download(data, "sales.xlsx")
 
 
@@ -73,5 +73,5 @@ async def export_stock(warehouse_id: uuid.UUID | None = None, db: AsyncSession =
         LEFT JOIN stock_balances b ON b.product_id = p.id AND b.warehouse_id = w.id
         WHERE p.tenant_id = :tid AND w.tenant_id = :tid{scope.sql('w.id', params)}
         ORDER BY p.name, w.name LIMIT :lim
-    """, params, "المخزون", "product", user)
+    """, params, "المخزون", "product")
     return download(data, "stock.xlsx")

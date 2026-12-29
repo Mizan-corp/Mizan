@@ -138,14 +138,15 @@ async def _read(db: AsyncSession, sale_id: uuid.UUID) -> tuple[dict, list[dict],
 
 
 async def _fields(db: AsyncSession, lang: str) -> tuple[list[dict], list[dict]]:
-    """The workspace's fields of a sale's line and of a sale (ADR-006 phase 4), named in `lang`."""
+    """The workspace's fields of a sale's line and of a sale (ADR-006 phase 4), named in `lang`, less the
+    sensitive ones (a patient's national ID): those are never printed."""
     from app.framework.fields import fields_for
     from app.framework.hooks import workspace_activity
 
     activity = await workspace_activity(db)
 
     def named(fields) -> list[dict]:
-        return [{**f, "label": (lang == "en" and f.get("label_en")) or f.get("label") or f["key"]} for f in fields]
+        return [{**f, "label": (lang == "en" and f.get("label_en")) or f.get("label") or f["key"]} for f in fields if not f["sensitive"]]
 
     return named(await fields_for(db, "sale_line", activity)), named(await fields_for(db, "sale", activity))
 

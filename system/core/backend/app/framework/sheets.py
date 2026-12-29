@@ -16,7 +16,6 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.excel import write_text
-from app.platform.auth.models.user import User
 from app.platform.tenancy.clock import TZ
 
 COSTS = "reports:finance"
@@ -110,28 +109,26 @@ def download(data: bytes, filename: str) -> StreamingResponse:
     return StreamingResponse(io.BytesIO(data), media_type=XLSX, headers={"Content-Disposition": f"attachment; filename={filename}"})
 
 
-async def sheet(db: AsyncSession, sql: str, params: dict, sheet_name: str, record: str | None = None,
-                 user: User | None = None) -> bytes:
+async def sheet(db: AsyncSession, sql: str, params: dict, sheet_name: str, record: str | None = None) -> bytes:
     """The query's rows as a sheet; with `record`, plus one column per custom field of the record."""
     result = await db.execute(text(sql), params)
     keys = list(result.keys())
     rows = [dict(r) for r in result.mappings().fetchall()]
     if record:
-        rows, keys = await with_fields(db, record, rows, keys, user)
+        rows, keys = await with_fields(db, record, rows, keys)
     return await to_excel(rows, sheet_name, keys)
 
 
-async def with_fields(db: AsyncSession, record: str, rows: list[dict], keys: list[str],
-                       user: User | None = None) -> tuple[list[dict], list[str]]:
+async def with_fields(db: AsyncSession, record: str, rows: list[dict], keys: list[str]) -> tuple[list[dict], list[str]]:
     """The rows with one column per custom field of the record (titled by its label), taken from
     the row's `extra` (ADR-006 phase 5: custom fields are usable in reports), and the columns.
-    Sensitive fields read «••••» for a user without `privacy` (ERP-GAPS G4, R19)."""
+    A sensitive field reads «••••» whoever downloads: a file leaves the shop (ERP-GAPS G4, R19)."""
     from app.framework.fields import fields_for, masker
     from app.framework.hooks import workspace_activity
 
     activity_id = await workspace_activity(db)
     fields = await fields_for(db, record, activity_id)
-    mask = await masker(db, record, user, activity_id)
+    mask = await masker(db, record, None, activity_id)
     keys = [k for k in keys if k != "extra"]
     titles, kinds = [], {f["key"]: f["type"] for f in fields}
     for f in fields:
