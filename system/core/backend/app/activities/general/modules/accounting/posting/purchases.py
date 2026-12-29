@@ -12,14 +12,16 @@ Supplier charge, a debit entered by hand (source 'supplier_tx', event 'charge'):
 Purchase return (source 'purchase_return', event 'confirm'), at the cost the goods came in at:
     Dr payables (party) for what lowers the supplier's balance, and Dr the safe or wallet for what
     the supplier paid back / Cr inventory (without VAT), Cr VAT input (the return's tax_amount)
-A purchase order with no supplier posts its payables with no party.
+A purchase order with no supplier posts its payables with no party. A supplier put on it later (source 'purchase',
+    event 'supplier') takes over what was left unpaid: Dr payables (no party) / Cr payables (party); an order received
+    before the ledger started isn't in its payables: Dr opening balance equity / Cr payables (party)
 """
 from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.accounting.posting.common import role, source_account, tenant_of
-from app.activities.general.modules.accounting.services.posting import cr, dr, post, today
+from app.activities.general.modules.accounting.services.posting import cr, dr, find, post, today
 
 
 def _party(supplier_id) -> dict:
@@ -48,6 +50,16 @@ async def on_purchase_received(db: AsyncSession, *, purchase: dict, user_id=None
         memo += f" — استلام {purchase['receipt_number']}"
     await post(db, tid, "purchase", purchase["id"], receipt_event(seq), today(), lines,
                memo=memo, warehouse_id=wh, user_id=user_id)
+
+
+async def on_supplier_chosen(db: AsyncSession, *, purchase: dict, user_id=None, **_) -> None:
+    tid, wh = tenant_of(purchase), purchase.get("warehouse_id")
+    left, payables = Decimal(str(purchase["left"])), await role(db, tid, "payables")
+    posted = await find(db, tid, "purchase", purchase["id"], receipt_event(1))
+    await post(db, tid, "purchase", purchase["id"], "supplier", today(),
+               [dr(payables if posted else await role(db, tid, "opening_equity"), left, warehouse_id=wh),
+                cr(payables, left, warehouse_id=wh, **_party(purchase["supplier_id"]))],
+               memo=f"الباقي من أمر الشراء {purchase['po_number']} على حساب المورد", warehouse_id=wh, user_id=user_id)
 
 
 def receipt_event(seq: int) -> str:

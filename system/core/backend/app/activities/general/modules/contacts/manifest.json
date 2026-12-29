@@ -20,7 +20,17 @@
       "area": "customers"
     }
   ],
-  "screens": [],
+  "screens": [
+    {
+      "id": "finance.customers",
+      "path": "/customers",
+      "label_en": "Customers (AR)",
+      "label": "العملاء (AR)",
+      "icon": "Contact",
+      "permission": "customers",
+      "place": "customers"
+    }
+  ],
   "widgets": [],
   "variants": [
     "standard"

@@ -15,6 +15,8 @@ from app.activities.general.modules.purchases.schemas.purchase import (
     PurchaseCreate,
     PurchaseReceive,
     PurchaseReturnCreate,
+    PurchaseSupplier,
+    PurchaseSupplierOut,
     PurchaseUpdate,
     QuickProductCreate,
 )
@@ -106,13 +108,21 @@ async def receive_purchase(po_id: uuid.UUID, data: PurchaseReceive = None, db: A
                            current_user: User = Depends(require_perm("purchases")), _=Depends(require_open_period)):
     """Receive what arrived of a draft or partly received order (a goods receipt): its stock comes in
     and the supplier is owed its value. Paying part of it now (`amount_paid` > 0, from a safe or
-    wallet) also needs `finance`. Refused in a closed month."""
+    wallet) also needs `finance`. An order without a supplier is paid in full, or given one with `supplier_id`.
+    Refused in a closed month."""
     data = data or PurchaseReceive()
     warehouse_id, planned = await purchase_service.order_warehouse(db, po_id)
     await must_change(db, current_user, warehouse_id, missing=purchase_service.ORDER_NOT_FOUND, what=purchase_service.THIS_ORDER)
-    if (data.amount_paid if data.amount_paid is not None else planned) > 0:
+    if data.pay_all or (data.amount_paid if data.amount_paid is not None else planned) > 0:
         _require_finance(current_user)
     return await purchase_service.receive_purchase(db, po_id, data, current_user)
+
+
+@router.post("/{po_id}/supplier", response_model=PurchaseSupplierOut)
+async def choose_supplier(po_id: uuid.UUID, data: PurchaseSupplier, db: AsyncSession = Depends(get_db),
+                          current_user: User = Depends(require_perm("purchases")), _=Depends(require_open_period)):
+    """The supplier of an order received without one: what is left unpaid of it goes on their account."""
+    return await purchase_service.choose_supplier(db, po_id, data.supplier_id, current_user)
 
 
 @router.get("/{po_id}/returns")

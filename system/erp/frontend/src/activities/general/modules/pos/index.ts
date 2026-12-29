@@ -6,6 +6,8 @@ import { tillHoldsBills } from "./heldHere";
 // Point of Sale (POS): what this module provides to the app (docs/MODULE_STANDARD.md). Routes are
 // registered in App.tsx; menus come from the manifest's "screens" and widgets render by id
 // on the role's dashboard (ADR-006 phase 5).
+const off = (part: "TillOff" | "ShiftsOff" | "SavedHere") => lazy(() => import("./components/TillOff").then((m) => ({ default: m[part] })));
+
 const definition: ModuleDefinition = {
   id: "pos",
   activity: "general",
@@ -17,9 +19,10 @@ const definition: ModuleDefinition = {
     "pos.recent_sales": lazy(() => import("./widgets").then((m) => ({ default: m.RecentSales }))),
   },
   routes: [
-    { path: "pos", perm: "pos", component: lazy(() => import("./PosPage")) },
-    { path: "shifts", perm: "shifts", component: lazy(() => import("./screens/ShiftsPage")) },
+    { path: "pos", perm: "pos", module: "pos", component: lazy(() => import("./PosPage")), off: off("TillOff") },
+    { path: "shifts", perm: "shifts", module: "pos", component: lazy(() => import("./screens/ShiftsPage")), off: off("ShiftsOff") },
   ],
+  openWork: off("SavedHere"),
 };
 
 keepsOnDevice(tillHoldsBills);

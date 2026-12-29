@@ -8,6 +8,7 @@
  */
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import { Landmark, Lock, LockOpen, Wallet, ReceiptText, BookOpen, CalendarCheck, Building2, Coins, Tags } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
@@ -58,7 +59,10 @@ const WALLETS: CountForms = ["محفظة واحدة", "محفظتين", "{n} م�
 
 export default function FinancePage() {
   const { t, tf } = useErpText();
-  const [activeTab, setActiveTab] = useState<string>("cash");
+  const [params] = useSearchParams();
+  // ?expense=: a link to one expense opens on it.
+  const [linked, setLinked] = useState(params.get("expense"));
+  const [activeTab, setActiveTab] = useState<string>(linked ? "expenses" : "cash");
   // What was typed in a withdrawal that turned out to be an expense: the expense form opens with it.
   const [spent, setSpent] = useState<Partial<ExpenseForm> | null>(null);
   const cur = useCurrency();
@@ -165,6 +169,7 @@ export default function FinancePage() {
                   sound.click();
                   setActiveTab(tab.key);
                   setSpent(null);
+                  setLinked(null);
                 }}
                 className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
                   isSelected
@@ -183,7 +188,7 @@ export default function FinancePage() {
       {/* ── Active Workspaces ── */}
       {activeTab === "cash" && <CashMovementsWorkspace />}
       {activeTab === "treasury" && <TreasuryWorkspace onExpense={(start) => { setSpent(start); setActiveTab("expenses"); }} />}
-      {activeTab === "expenses" && <ExpensesWorkspace start={spent} />}
+      {activeTab === "expenses" && <ExpensesWorkspace start={spent} linked={linked} />}
       {activeTab === "categories" && <CategoriesVendorsWorkspace />}
       {activeTab === "periods" && <PeriodsWorkspace />}
     </div>

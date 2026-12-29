@@ -18,6 +18,7 @@ import { useTenantNav } from "@app/lib/tenant";
 import { imageSrc } from "@activities/general/modules/inventory/lib";
 import { LabelsDialog } from "@activities/general/modules/inventory/components/LabelsDialog";
 import type { PurchaseDetail } from "../api";
+import { ChooseSupplierModal } from "../components/ChooseSupplierModal";
 import { OrderForm } from "../components/OrderForm";
 import { PurchasesHeader } from "../components/PurchasesHeader";
 import { ReceiveModal } from "../components/ReceiveModal";
@@ -32,11 +33,12 @@ export default function PurchaseOrderPage() {
   const navigate = useNavigate();
   const { tenantTo } = useTenantNav();
   const { toast } = useToast();
-  const { t } = useErpText();
+  const { t, tf } = useErpText();
   const canBuy = useAuth((s) => s.can)("purchases");
   const [editing, setEditing] = useState(false);
   const [receiving, setReceiving] = useState(false);
   const [returning, setReturning] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [labels, setLabels] = useState<{ id: string; copies: number }[] | null>(null);
   const invoiceInput = useRef<HTMLInputElement>(null);
@@ -103,7 +105,7 @@ export default function PurchaseOrderPage() {
             </Button>
             {canBuy && can.edit && <Button variant="outline" size="sm" onClick={() => setEditing(true)}><Pencil className="size-4" /> تعديل</Button>}
             {canBuy && can.receive && <Button size="sm" onClick={() => setReceiving(true)}><PackageCheck className="size-4" /> {po.status === "partial" ? "استلام الباقي" : "استلام"}</Button>}
-            {canBuy && can.returnGoods && <Button variant="outline" size="sm" onClick={() => setReturning(true)}><Undo2 className="size-4" /> مرتجع للمورد</Button>}
+            {canBuy && can.returnGoods && <Button variant="outline" size="sm" onClick={() => setReturning(true)}><Undo2 className="size-4" /> {po.supplier_id ? "مرتجع للمورد" : "مرتجع"}</Button>}
             {canBuy && can.close && <Button variant="ghost" size="sm" onClick={() => setConfirm("close")}><CheckCheck className="size-4" /> إغلاق دون الباقي</Button>}
             {canBuy && can.cancel && <Button variant="ghost" size="sm" onClick={() => setConfirm("cancel")}><Ban className="size-4" /> إلغاء</Button>}
             {canBuy && can.remove && <Button variant="ghost" size="sm" onClick={() => setConfirm("delete")}><Trash2 className="size-4 text-destructive" /> حذف</Button>}
@@ -114,10 +116,16 @@ export default function PurchaseOrderPage() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="إجمالي الأمر" value={moneyEGP(po.ordered_total)} hint="الكميات المطلوبة بتكلفة الأمر" />
         <Stat label="قيمة المستلم" value={po.status === "draft" || po.status === "cancelled" ? "—" : moneyEGP(po.total)}
-              hint={D(po.tax_amount ?? 0).gt(0) ? `منها ضريبة ${moneyEGP(po.tax_amount!)}` : "يُضاف إلى حساب المورد"} />
+              hint={D(po.tax_amount ?? 0).gt(0) ? `منها ضريبة ${moneyEGP(po.tax_amount!)}` : po.supplier_id ? "يُضاف إلى حساب المورد" : undefined} />
         <Stat label="المدفوع عند الاستلام" value={moneyEGP(po.status === "draft" ? 0 : po.amount_paid ?? 0)} hint={po.status === "draft" && D(po.amount_paid ?? 0).gt(0) ? `مخطط: ${moneyEGP(po.amount_paid)}` : ""} />
         <Stat label="المتبقي للاستلام" value={po.status === "cancelled" ? "—" : `${fq(left)}`} hint={po.status === "received" && left.gt(0) ? "أُغلق دون استلامه" : "وحدة من كل الأصناف"} />
       </div>
+      {D(po.owed_to_nobody).gt(0) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">
+          <p>{tf("باقي {amount} من الأمر ده مش على حساب حد، عشان اتستلم من غير مورد.", { amount: moneyEGP(po.owed_to_nobody) })}</p>
+          {canBuy && <Button size="sm" className="h-11 sm:h-9" onClick={() => setChoosing(true)}>{t("اختار المورد")}</Button>}
+        </div>
+      )}
       {po.notes && <p className="rounded-xl border border-line bg-card p-3 text-sm text-muted">{po.notes}</p>}
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-card p-3 text-sm">
         <span className="font-semibold">فاتورة المورد:</span>
@@ -200,7 +208,7 @@ export default function PurchaseOrderPage() {
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="flex flex-col gap-3">
+        {po.supplier_id && <section className="flex flex-col gap-3">
           <h2 className="text-base font-bold">حساب المورد من هذا الأمر</h2>
           {!po.payments.length ? <Empty text="لا حركات بعد" hint="تُسجَّل قيمة كل استلام وما دُفع معه، ومرتجعاته." /> : (
             <ul className="divide-y divide-line/60 rounded-xl border border-line bg-card text-sm">
@@ -217,9 +225,9 @@ export default function PurchaseOrderPage() {
               ))}
             </ul>
           )}
-        </section>
+        </section>}
         <section className="flex flex-col gap-3">
-          <h2 className="text-base font-bold">المرتجعات للمورد</h2>
+          <h2 className="text-base font-bold">{po.supplier_id ? "المرتجعات للمورد" : "المرتجعات"}</h2>
           {!po.returns.length ? <Empty text="لا مرتجعات" /> : (
             <ul className="divide-y divide-line/60 rounded-xl border border-line bg-card text-sm">
               {po.returns.map((r) => (
@@ -239,6 +247,7 @@ export default function PurchaseOrderPage() {
       <OrderForm open={editing} order={po} onClose={() => setEditing(false)} />
       <ReceiveModal order={receiving ? po : null} onClose={() => setReceiving(false)} />
       <ReturnModal order={returning ? po : null} onClose={() => setReturning(false)} />
+      {choosing && <ChooseSupplierModal order={po} onClose={() => setChoosing(false)} />}
       <ConfirmDialog
         open={!!confirm}
         onClose={() => setConfirm(null)}

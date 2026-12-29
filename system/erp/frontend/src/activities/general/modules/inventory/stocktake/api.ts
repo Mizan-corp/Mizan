@@ -7,7 +7,7 @@ import { phoneId, type PhoneKind, phoneKind } from "./phone";
 
 const URL = "/inventory/stocktakes";
 export const COUNT = "inventory:count|inventory:approve_count";
-export const APPROVE = "inventory:approve_count";
+export const APPROVE = "inventory:approve_count", BOOKS = "reports:finance";
 
 export type Scope = "all" | "category" | "shelf" | "uncounted";
 export interface Stocktake {
@@ -48,6 +48,8 @@ export interface Line {
   status: "first" | "difference" | "same" | "none_left" | "look" | "skipped"; ask: Ask | null; first: boolean;
   counted: string; expected: string | null; difference: string | null; on_hand: string; unit_cost: string; value: string;
   needs_price: boolean; needs_cost: boolean; sold_soon_after: boolean; by_person: Record<string, string>; last_at: string | null;
+  /** Where it was counted apart, for «two_people»: a person and their phone, or all of a person's phones (`kind` null). */
+  parts: { user_id: string; kind: PhoneKind | null; qty: string }[];
 }
 export interface Left { product_id: string; name: string; name_en: string | null; unit: string; shelf_number: string | null; recorded: string | null; none_left: boolean }
 interface Sum { products: number; value: string }
@@ -59,11 +61,19 @@ export interface Review {
   /** Open: those not finished, but for this one. Approved: those it was approved without. */
   phones: Phone[];
   late_lines: LateLine[];
+  /** Who approved or cancelled it, and when. */
+  closed_by_name: string | null; closed_at: string | null;
 }
-/** A product counts of which arrived after the stocktake was closed, and changed nothing. */
+/** A product counts of which arrived after the stocktake was closed: they change nothing until he says so. */
 export interface LateLine {
   product_id: string; name: string; name_en: string | null; unit: string; shelf_number: string | null;
   approved: string | null; counted: string; by_person: Record<string, string>; last_at: string;
+  /** How many counts came after: what he decides about. */
+  entries: number;
+  /** In the branch now (null: never counted there), and what it would be if they are added. */
+  balance: string | null; would_be: string; blocked: "counted_since" | "sold_more" | null;
+  /** Null: still to decide. */
+  decision: "added" | "left" | null; decided_by: string | null; decided_at: string | null; difference: string | null;
 }
 export type Decision = "keep" | "skip" | "none" | "gone" | null;
 export interface Unfinished { product_id: string; name: string; name_en: string | null; unit: string; qty: string | null; retail_price: string; cost: string }
@@ -130,6 +140,8 @@ export const sayHere = (id: string, opened: boolean, waiting: number, others: { 
 export const sayDone = (id: string) => api.post<void>(`${URL}/${id}/done`, { device_id: phoneId() });
 export const recount = (id: string, product: string) => api.post<{ round: number }>(`${URL}/${id}/recount/${product}`);
 export const cancel = (id: string) => api.post<unknown>(`${URL}/${id}/cancel`);
-export const decide = (id: string, items: { product_id: string; decision: Decision }[]) => api.put<Review>(`${URL}/${id}/decisions?device_id=${phoneId()}`, { items });
+export const decide = (id: string, items: { product_id: string; decision: Decision; counted?: string }[]) => api.put<Review>(`${URL}/${id}/decisions?device_id=${phoneId()}`, { items });
+/** What becomes of a product's counts that came after the approval, about the `entries` he saw. */
+export const settleLate = (id: string, l: LateLine, decision: "added" | "left") => api.post<Review>(`${URL}/${id}/late/${l.product_id}`, { decision, entries: l.entries });
 export const approve = (id: string, version: string, withoutPhones: boolean) =>
   api.post<Review>(`${URL}/${id}/approve`, { version, device_id: phoneId(), without_phones: withoutPhones });
