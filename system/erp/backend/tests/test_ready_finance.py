@@ -275,7 +275,7 @@ async def test_expense_reads_are_typed_permissioned_and_branch_scoped():
     t = env["tenant_id"]
     for wh, label in ((env["warehouse_id"], "فرع ١"), (env["warehouse2_id"], "فرع ٢"), (None, "عام")):
         await _sql(env, "INSERT INTO expenses (id, tenant_id, amount, description, status, warehouse_id, date) "
-                        "VALUES (gen_random_uuid(), :t, 10, :d, 'approved', :w, CURRENT_DATE)", t=t, d=label, w=wh)
+                        "VALUES (gen_random_uuid(), :t, 10, :d, 'approved', :w, :on)", t=t, d=label, w=wh, on=clock.today())
     today = clock.today().isoformat()
     async with _client() as c:
         r = await c.get("/expenses", params={"date_from": today, "date_to": today}, headers=h["admin"])
