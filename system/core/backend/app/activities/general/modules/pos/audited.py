@@ -1,18 +1,36 @@
-"""What the point of sale records in the audit trail (app/platform/audit/actions.py)."""
-from app.platform.audit.actions import Action
+"""What shifts and their drawers record in the audit trail (app/platform/audit/actions.py)."""
+from app.platform.audit.actions import CANCELLED, MONEY, SHORT, Action, Detail, Record
 
+KIND = MONEY
+_SHORT = "CAST(d ->> 'difference' AS numeric) < 0"
+_EXACT = "CAST(d ->> 'difference' AS numeric) = 0"
+RECORDS = {"shift": Record("shifts", "id", page="/shifts", open_ar="افتح الورديات", open_en="Open shifts", needs=("shifts",))}
+DETAILS = {
+    "initial_amount": Detail("في الدرج أول الوردية", "In the drawer at the start", money=True),
+    "expected_balance": Detail("المفروض في الدرج", "Should be in the drawer", money=True),
+    "closing_balance": Detail("اللي اتعد", "Counted", money=True),
+    "difference": Detail("الفرق", "Difference", gap=True),
+    "not_on_pay": Detail("مش على مرتبه لسه", "Not on his pay yet", gap=True),
+    "was": Detail("الفرق قبلها", "Difference before", gap=True),
+    "next_day_drawer": Detail("اتساب في الدرج", "Left in the drawer", money=True),
+    "deposit_amount": Detail("اتسلّم من الدرج", "Taken from the drawer", money=True),
+    "approved_by": Detail("بحضور", "With"),
+    "amount": Detail("المبلغ", "Amount", money=True),
+    "safe": Detail("الخزنة", "Safe"),
+    "invoice": Detail("الفاتورة", "Invoice"),
+}
 AUDITED = {
-    "shift.open": Action("فتح وردية", "Opened a shift"),
-    "shift.open_for": Action("فتح وردية باسم كاشير موقوف", "Opened a shift for a stopped cashier"),
-    "shift.open_sent": Action("بعت وردية كاشير موقوف فتحها من غير نت", "Sent the shift a stopped cashier opened offline"),
-    "shift.close": Action("قفل وردية", "Closed a shift"),
-    "shift.close_with_manager": Action("قفل وردية بحضور مدير", "Closed a shift with a manager"),
-    "shift.count": Action("عدّ درج وردية اتقفلت من غير عدّ", "Counted a shift closed without a count"),
-    "shift.recount": Action("وصلت فاتورة بعد قفل ورديتها، واتعدّل الفرق", "A sale arrived after its shift closed, and the difference changed"),
-    "shift.transfer": Action("سلّم الدرج لزميل", "Handed the drawer to a colleague"),
-    "shift.revenue_delivery": Action("سلّم إيراد للخزنة", "Moved drawer cash to a safe"),
-    "shift.drawer_deposit": Action("حط فلوس في الدرج", "Put money in the drawer"),
-    "shift.drawer_expense": Action("صرف مصروف من الدرج", "Paid an expense from the drawer"),
-    "shift.drawer_withdrawal": Action("سحب من الدرج", "Took money out of the drawer"),
-    "shift.cancel_drawer_tx": Action("لغى حركة درج", "Cancelled a drawer movement"),
+    "shift.open": Action("فتح وردية", "Opened a shift", shows="initial_amount", routine=True),
+    "shift.open_for": Action("فتح وردية باسم [{cashier}|كاشير]، ودخوله موقوف", "Opened a shift for [{cashier}|a cashier], whose access is stopped", shows="initial_amount"),
+    "shift.open_sent": Action("إرسال وردية [{cashier}|كاشير موقوف] اللي اتفتحت من غير نت", "Sent the shift [{cashier}|a stopped cashier] opened offline", shows="initial_amount"),
+    "shift.close": Action("قفل الوردية", "Closed the shift", shows="difference", reason="note", look=SHORT, when=_SHORT, routine=_EXACT),
+    "shift.close_with_manager": Action("قفل الوردية بحضور[ {approved_by}| مدير]", "Closed the shift with [{approved_by}|a manager]", shows="difference", look=SHORT, when=_SHORT, routine=_EXACT),
+    "shift.count": Action("عدّ درج وردية اتقفلت من غير عدّ", "Counted a shift closed without a count", shows="difference", look=SHORT, when=_SHORT),
+    "shift.recount": Action("[الفاتورة {invoice}|فاتورة] وصلت بعد قفل ورديتها", "[Invoice {invoice}|A sale] arrived after its shift closed", shows=("was", "difference"), look=SHORT, when=_SHORT),
+    "shift.transfer": Action("تسليم الدرج[ لـ {to}| لزميل]", "Handed the drawer to [{to}|a colleague]", shows="amount", look=SHORT, when=_SHORT, routine=_EXACT),
+    "shift.revenue_delivery": Action("تسليم إيراد للخزنة[ «{safe}»]", "Moved drawer cash to the safe[ “{safe}”]", shows="amount"),
+    "shift.drawer_deposit": Action("إيداع في الدرج", "Put money in the drawer", shows="amount", reason="note"),
+    "shift.drawer_expense": Action("مصروف من الدرج", "An expense from the drawer", shows="amount", reason="note"),
+    "shift.drawer_withdrawal": Action("سحب من الدرج", "Took money out of the drawer", shows="amount", reason="note"),
+    "shift.cancel_drawer_tx": Action("إلغاء حركة درج", "Cancelled a drawer movement", shows="amount", look=CANCELLED),
 }

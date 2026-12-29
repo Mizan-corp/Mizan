@@ -70,6 +70,20 @@ describe("the new product form", { timeout: 15_000 }, () => {
     expect(Object.keys(body).filter((k) => k.startsWith("opening"))).toEqual([]);
   });
 
+  it("asks about «1,500» of a weight, and saves the answer tapped", async () => {
+    open(); await newProduct();
+    await waitFor(() => expect(el("opening_qty")).toBeTruthy());
+    if (!el("unit")) fireEvent.click(screen.getByRole("button", { name: "تفاصيل أكتر" }));
+    type("unit", "كجم");
+    type("cost_price", "8");
+    type("opening_qty", "1,500");
+    const save = () => screen.getByRole("button", { name: "حفظ الصنف" }) as HTMLButtonElement;
+    expect(save().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "1.5 كجم" }));
+    expect(save().disabled).toBe(false);
+    expect(await saved()).toMatchObject({ unit: "كجم", opening_qty: "1.5" });
+  });
+
   it("says a price of 0 can't be sold, and still saves it", async () => {
     open(); await newProduct();
     const says = () => screen.queryByText(/مش هيتباع لحد ما/);
@@ -87,6 +101,17 @@ describe("the new product form", { timeout: 15_000 }, () => {
     type("wholesale_price", "");
     type("retail_price", "0");
     expect(await saved()).toMatchObject({ retail_price: "0" });
+  });
+
+  it("asks about «1,500» of a weight in the reorder point too", async () => {
+    open(); await newProduct();
+    fireEvent.click(screen.getByRole("button", { name: "تفاصيل أكتر" }));
+    type("unit", "كجم");
+    type("reorder_point", "1,500");
+    const save = () => screen.getByRole("button", { name: "حفظ الصنف" }) as HTMLButtonElement;
+    expect(save().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "1500 كجم" }));
+    expect(await saved()).toMatchObject({ reorder_point: "1500" });
   });
 
   it("saves the reorder point from the details, and none when it is left empty", async () => {
@@ -139,4 +164,21 @@ it("never shows 0 for a product that has no quantity", async () => {
   expect(cell("قلم")).toContain("لسه ما اتجردش");
   expect(cell("تصوير")).toContain("خدمة");
   expect(cell("أكياس")).toContain("ما بيتعدّش");
+});
+
+describe("the cost of a product already bought", { timeout: 15_000 }, () => {
+  it("says beside the field that the average cost isn't changed by it", async () => {
+    open();
+    const list = get.getMockImplementation()!;
+    get.mockImplementation((url: string, ...rest: unknown[]) =>
+      url === "/products/p1" ? Promise.resolve(row("p1", "كراسة", { cost_price: "12.00", avg_cost: "12.0000" })) : list(url, ...rest));
+    fireEvent.click(await screen.findByText("كراسة"));
+    fireEvent.click(await screen.findByRole("button", { name: "تعديل" }));
+    await waitFor(() => expect(el("cost_price")?.value).toBe("12.00"));
+    expect(screen.queryByText(/محسوبة على متوسط التكلفة/)).toBeNull();
+    type("cost_price", "20");
+    expect(screen.getByText(/محسوبة على متوسط التكلفة 12\.00،/)).toBeTruthy();
+    type("cost_price", "");
+    expect(screen.queryByText(/محسوبة على متوسط التكلفة/)).toBeNull();
+  });
 });

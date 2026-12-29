@@ -12,6 +12,7 @@ from app.framework.activation import require_activity
 from app.framework.loader import manifest_index, registry
 from app.integrations.eta_einvoice.router import router as eta_router
 from app.platform.archive.router import router as archive_router
+from app.platform.audit.router import router as audit_router
 from app.platform.auth.router import router as auth_router
 from app.platform.billing.router import router as billing_router
 from app.platform.messaging.router import router as messaging_router
@@ -29,6 +30,7 @@ from system_api.routers import tenants as tenants_router
 PLATFORM_ROUTERS = (
     auth_router,
     archive_router,
+    audit_router,
     settings_router,
     printing_router,
     platform_router.router,

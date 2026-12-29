@@ -12,6 +12,7 @@ const definition: ModuleDefinition = {
   screens: {},
   widgets: {},
   routes: [
+    { path: "restaurant/setup/:part?", perm: "restaurant:setup", module: "restaurant", component: lazy(() => import("./screens/SetupPage")) },
     { path: "restaurant/tables", perm: "restaurant:serve|restaurant:recipes|restaurant:waste", module: "restaurant", component: lazy(() => import("./RestaurantTablesPage")) },
   ],
 };

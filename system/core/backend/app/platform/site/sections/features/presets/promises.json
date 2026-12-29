@@ -4,6 +4,7 @@
     "en": "Promises with a big word"
   },
   "variant": "big-word-rows",
+  "example": ["items.*.title", "items.*.text", "items.*.word"],
   "content": {
     "title": {
       "ar": "اللي بنلتزم بيه.",

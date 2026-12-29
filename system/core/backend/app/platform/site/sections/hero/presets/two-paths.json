@@ -4,6 +4,7 @@
     "en": "Repairs and shop side by side"
   },
   "variant": "split-paths",
+  "example": ["title"],
   "content": {
     "title": {
       "ar": "صيانة أجهزتك،",

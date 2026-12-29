@@ -4,6 +4,7 @@
     "en": "Our story by date"
   },
   "variant": "timeline",
+  "example": ["steps.*.date", "steps.*.text"],
   "content": {
     "title": {
       "ar": "بدأنا إزاي",

@@ -10,7 +10,7 @@
  * Required states: loading (skeleton), error (retry), filtered-empty (reset), first-use-empty, populated
  */
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCheck, Download, FilePenLine, MessageCircle, Printer, Receipt, ShoppingCart, Trash2, Undo2, Wallet, XCircle,
@@ -34,6 +34,7 @@ import { BranchNote } from "@app/components/BranchNote";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { useCurrentShift } from "../../pos/api";
+import { temporaryNumber } from "../../pos/temporaryReceipt";
 import type { SaleDetail, SaleRow, SalesPage as Paged, SalesSummary, SaleSource } from "../api";
 import { printReceipt, printSale, receiptParams } from "@app/lib/documents";
 import { fullyReturned, hasReceipt, owedOn, PERM, pagesOf, paymentLabel, returnItems, saleActions, statusLabel } from "../lib";
@@ -104,7 +105,9 @@ export default function SalesPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [source, setSource] = useState<SaleSource | "">("");
-  const [detailId, setDetailId] = useState<string | null>(null);
+  // `?sale=`: another screen opened this invoice (a repair ticket's).
+  const [params] = useSearchParams();
+  const [detailId, setDetailId] = useState<string | null>(() => params.get("sale"));
   const [returnQty, setReturnQty] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState<SaleRow | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -439,7 +442,7 @@ export default function SalesPage() {
             </SheetTitle>
             <SheetDescription>
               {d ? `${t(d.sale_mode === "wholesale" ? "جملة" : "تجزئة")} · ${dateTime(d.created_at)}` : ""}
-              {d?.received_at && Date.parse(d.received_at) > Date.parse(d.created_at) && <span className="block">{tf("وصلت {when}", { when: dateTime(d.received_at) })}</span>}
+              {d?.received_at && Date.parse(d.received_at) > Date.parse(d.created_at) && <span className="block">{tf("وصلت {when}", { when: dateTime(d.received_at) })}{d.local_id && <> · {t("الرقم المؤقت")} <bdi className="num">{temporaryNumber(d.local_id)}</bdi></>}</span>}
               {d?.drafted_at && <span className="block">{tf("اتكتبت {when}", { when: dateTime(d.drafted_at) })}</span>}
             </SheetDescription>
           </SheetHeader>
