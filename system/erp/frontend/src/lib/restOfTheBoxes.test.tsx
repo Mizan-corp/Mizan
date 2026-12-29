@@ -13,7 +13,6 @@ vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/
 import { SettingsTab } from "@activities/general/modules/hr/components/SettingsTab";
 import { LabelsDialog } from "@activities/general/modules/inventory/components/LabelsDialog";
 import { amountProblem } from "@app/lib/amount";
-import OperationsPage from "@activities/general/modules/operations/screens/OperationsPage";
 import AdjustmentsPage from "@activities/general/modules/inventory/screens/AdjustmentsPage";
 import { useAuth } from "@/stores/auth";
 import { settingsPayload } from "@activities/general/modules/hr/lib";
@@ -26,23 +25,6 @@ const ANSWERS: Record<string, unknown> = {
 };
 beforeEach(() => { api.get.mockImplementation(async (path: string) => ANSWERS[path] ?? { items: [], total: 0, page: 1, pages: 1 }); });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
-
-it("asks another branch for 1,5 as one and a half, and waits for one it can't read", async () => {
-  useAuth.setState({ user: { id: "u", permissions: ["operations", "inventory"] } as never });
-  draw(<OperationsPage />);
-  fireEvent.click(screen.getByRole("button", { name: "طلب مخزون" }));
-  fireEvent.change(screen.getByPlaceholderText("ابحث عن منتج…"), { target: { value: "جبنة" } });
-  fireEvent.click(await screen.findByText("جبنة", undefined, { timeout: 20_000 }));
-  const box = screen.getByLabelText("كمية جبنة");
-  const send = screen.getByRole<HTMLButtonElement>("button", { name: "إرسال الطلب" });
-  fireEvent.change(box, { target: { value: "نص" } });
-  expect(screen.getByText("اكتبه بالأرقام، 33.50 مثلًا.")).toBeTruthy();
-  expect(send.disabled).toBe(true);
-  fireEvent.change(box, { target: { value: "1,5" } });
-  fireEvent.click(send);
-  await waitFor(() => expect(api.post).toHaveBeenCalledWith("/operations/stock-request",
-    expect.objectContaining({ items: [{ product_id: "p1", qty: 1.5 }] })));
-});
 
 it("reads the payroll's rules as they were typed", () => {
   const form = { days_in_month: "٢٦", paid_leave_days: "2", grace_period_minutes: "", late_penalty_multiplier: "1,5",

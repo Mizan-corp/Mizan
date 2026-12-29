@@ -109,6 +109,10 @@ def _cleanup(db: DB, reg: Registry, admin_api: Api):
     the session fails if test data is still left (#111)."""
     started = db.one("SELECT now()")[0]
     tenant = admin_api.ok(admin_api.get("/auth/me"))["tenant_id"]
+    # A shop that signs up has its own list of modules; the seeded workspace has none, and adding one would drop the rest.
+    if not db.one("SELECT active_modules FROM tenants WHERE id = %s", (tenant,))[0]:
+        active = admin_api.ok(admin_api.get("/modules"))["active_modules"]
+        db.q("UPDATE tenants SET active_modules = %s::jsonb WHERE id = %s", (json.dumps(active), tenant))
     yield
     db.cleanup(reg)
     left = db.sweep(tenant, started)

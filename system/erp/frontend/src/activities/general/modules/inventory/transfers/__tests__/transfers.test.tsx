@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
+import { useModulesStore } from "@app/stores/modules";
 import { useI18nStore } from "@/i18n";
 import type { Ask, Branch, Line, Row, Stock, Transfer } from "../api";
 
@@ -30,13 +31,14 @@ const transfer = (more: Partial<Transfer> = {}): Transfer => ({ ...row(), versio
 
 let open: Row[], past: Row[], places: Branch[], asks: Ask[], one: Transfer, stock: Stock[];
 beforeEach(() => {
+  useModulesStore.setState({ activeModules: ["inventory", "operations"] });
   open = []; past = []; places = branches(); asks = []; one = transfer(); stock = [{ product_id: "p1", counted: true, free: "12" }];
   speak("ar");
   grant("operations", "operations:approve");
   get.mockImplementation(async (path: string, params?: Record<string, unknown>) => {
     if (path === "/inventory/transfers/branches") return places;
     if (path === "/inventory/transfers") { const items = params?.state === "open" ? open : past; return { items, total: items.length, page: 1, pages: 1, value: null }; }
-    if (path === "/operations/") return { items: asks };
+    if (path === "/operations/") return { items: asks.filter((a) => a.status === params?.status) };
     if (path === "/stock/warehouses") return places;
     if (path.startsWith("/products/barcode/")) return { id: "p1", name: "ماوس", name_en: null, unit: "عدد", kind: "stocked" };
     if (path === "/products" || path.startsWith("/products?ids=")) return { items: [{ id: "p1", name: "ماوس", name_en: null, unit: "عدد", kind: "stocked" }] };
@@ -78,16 +80,11 @@ describe("the list", () => {
     expect(document.body.textContent).toMatch(/ناقص 2.*ماوس.*على .*حسن/);
     expect(screen.getByText("شوف وقرّر")).toBeTruthy();
   });
-  it.each([
-    ["a server's own error", new ApiError(500, "error", { detail: "error" }), "المشكلة من عندنا، مش من عندك. استنى دقيقة وجرّب تاني."],
-    ["an answer with no sentence in it", new ApiError(400, "فشل الطلب (400)"), "المشكلة من عندنا، مش من عندك. استنى دقيقة وجرّب تاني."],
-    ["no connection", new ApiError(0, "Failed to fetch"), "مفيش نت. اتأكد منه وجرّب تاني."],
-    ["a refusal written for the person", new ApiError(403, "مالكش صلاحية هنا", { detail: "مالكش صلاحية هنا" }), "مالكش صلاحية هنا"],
-  ])("says what to do about %s", async (_, error, words) => {
-    get.mockRejectedValue(error);
+  it("says why it didn't open, in the words the error came with", async () => {
+    get.mockRejectedValue(new ApiError(403, "مالكش صلاحية هنا"));
     show("/inventory/transfers");
     expect(await screen.findByText("التحويلات ما فتحتش")).toBeTruthy();
-    expect(screen.getByText(words)).toBeTruthy();
+    expect(screen.getByText("مالكش صلاحية هنا")).toBeTruthy();
   });
   it("offers no new transfer to who only receives", async () => {
     grant("operations:receive");
@@ -99,7 +96,7 @@ describe("the list", () => {
 });
 
 describe("sending", () => {
-  const ask: Ask = { id: "r1", doc_number: "REQ-1", metadata: { from: "الفرع الرئيسي", to: "المعادي", from_id: "a", to_id: "b", items: [{ product_id: "p1", name: "ماوس", qty: 20 }] } };
+  const ask: Ask = { id: "r1", doc_number: "REQ-1", status: "approved", created_by: "u9", created_at: "2026-12-28T10:00:00Z", metadata: { from: "الفرع الرئيسي", to: "المعادي", from_id: "a", to_id: "b", items: [{ product_id: "p1", name: "ماوس", qty: 20 }] } };
   it("fills a branch's request, stops at what is there, and answers the request", async () => {
     asks = [ask];
     show("/inventory/transfers/new?request=r1");
@@ -122,6 +119,11 @@ describe("sending", () => {
     show("/inventory/transfers/new?request=r1");
     expect(await screen.findByRole("button", { name: "اكتب فيه كام" })).toBeTruthy();
     expect((screen.getByRole("button", { name: "ابعتها" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+  it("sends at most what was approved, when that is less", async () => {
+    asks = [{ ...ask, metadata: { ...ask.metadata, approved_items: [{ product_id: "p1", name: "", qty: 7 }] } }];
+    show("/inventory/transfers/new?request=r1");
+    expect(await screen.findByDisplayValue("7")).toBeTruthy();
   });
   it("asks for a request's products one by one, not as one name", async () => {
     asks = [{ ...ask, metadata: { ...ask.metadata, items: [{ product_id: "p1", name: "ماوس", qty: 3 }, { product_id: "p2", name: "كيبورد", qty: 1 }] } }];

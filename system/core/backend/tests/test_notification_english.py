@@ -33,6 +33,7 @@ WRITERS = {
     APP + "activities/general/modules/inventory/services/stock.py": 1,      # low stock after a sale
     APP + "activities/general/modules/inventory/stocktake/late.py": 1,      # counts came after the approval
     APP + "activities/general/modules/inventory/transfers/messages.py": 2,  # goods on their way, a difference to decide
+    APP + "activities/general/modules/operations/messages.py": 1,           # a request for goods, and its answer
     APP + "activities/general/modules/pos/migrate.py": 1,                   # changed roles still can't open their own shift
     APP + "activities/general/modules/pos/recount.py": 1,                   # a closed shift's difference changed
     APP + "activities/general/modules/repairs/service.py": 1,               # a customer answered a repair's price
@@ -104,7 +105,7 @@ def test_a_notification_is_only_made_by_the_helper():
 def test_the_scan_finds_the_26_places_that_notify():
     found = Counter(where.rsplit(":", 1)[0] for where, *_ in _calls())
     assert dict(found) == WRITERS
-    assert sum(WRITERS.values()) == 26
+    assert sum(WRITERS.values()) == 27
 
 
 def test_each_notification_gives_its_arabic_and_its_english():
