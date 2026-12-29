@@ -40,6 +40,8 @@ export type CheckItem = {
  catalog?:boolean;
  /** The services' module is on. */
  module?:boolean;
+ /** Services the site doesn't show, beside others that it does. */
+ left?:number;
  /** The owner was never asked whether his services show: the tap says so, and what shows. */
  agree?:boolean;
  /** services: how many active services the workspace has, on the site or not. */
@@ -193,6 +195,8 @@ export function itemView(i:CheckItem):ItemView{
   case 'services':
    if(i.ok)return {tone,title:tf('الخدمات ظاهرة: {n}',{n}),detail:t('الطلبات بتوصلك في الدعم الفني'),action:t('راجعها')};
    if(i.module===false)return {tone,title:t('«مكتب الخدمات والدعم» مقفول'),detail:t('قسم الخدمات هيظهر فاضي لحد ما تشغّله، أو شيل القسم من الصفحة.'),action:t('افتح الوحدات')};
+   if(i.left)return {tone,title:tf('خدمات مش ظاهرة في الموقع: {n}',{n:i.left}),action:i.fix?t('اعرضها في الموقع'):'',
+    detail:t(i.agree?'الظاهر منها دلوقتي أساميها بس. لو ضغطت، كل خدماتك هتظهر بوصفها وأسعارها.':'خدماتك التانية ظاهرة. لو ضغطت، كلها هتظهر.')};
    if(!i.fix)return {tone,title:t('مفيش خدمات ظاهرة في الموقع'),detail:t('تقدر تنشر من غيرها. اللي ليه صلاحية الخدمات يقدر يظهرها.'),action:''};
    if(i.catalog===false)return {tone,title:t('الخدمات مقفولة في الإعدادات'),detail:t('شغّل «اعرض خدماتك وأسعار البداية» من الإعدادات › الخدمات.'),action:t('افتح الإعدادات')};
    if(i.existing===0)return {tone,title:t('ضيف خدمة واحدة على الأقل'),detail:t('صفحة الخدمات فاضية. ضيف خدمة وسعرها، وارجع هنا.'),action:t('ضيف خدمة')};

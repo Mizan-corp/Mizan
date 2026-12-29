@@ -436,7 +436,7 @@ def _services_item(snap: Snapshot, user) -> dict:
     active = {str(x) for x in snap.offerings} if snap.has_helpdesk else set()
     try:
         policy = provider.service_policy(snap.h_row.value if snap.h_row else None)
-        offered = len([x for x in (policy or {}).get("offerings", ()) if str(x) in active])
+        offered = len(active & {str(x) for x in (policy or {}).get("offerings", ())})
     except SourceUnavailable:
         policy, offered = None, 0
     on = snap.has_helpdesk and snap.helpdesk_catalog_on
@@ -449,6 +449,11 @@ def _services_item(snap: Snapshot, user) -> dict:
     else:
         fix, able = ERP_HELPDESK, may("helpdesk:manage")
     ok = on and offered > 0
+    # Added after the site was made, or taken off it: never put there by themselves, only by the same tap.
+    left = len(active) - offered if ok else 0
+    if left:
+        return _item("services", "can_wait", False, count=offered, module=True, catalog=True, existing=len(active), left=left,
+                     fix=ACTION_SERVICES if able else None, agree=policy["schema"] != provider.SCHEMA_V1)
     # `agree`: the owner never said services may show, so the tap is that word and says what will show.
     return _item("services", "must" if ok or able else "can_wait", ok, count=offered, module=snap.has_helpdesk,
                  catalog=snap.helpdesk_catalog_on, existing=len(active), fix=fix if ok or able or fix is ERP_MODULES else None,

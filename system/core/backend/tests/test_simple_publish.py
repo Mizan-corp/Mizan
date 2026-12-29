@@ -302,6 +302,13 @@ class Checklist(Base):
         self.assertEqual(line(owner), ('must', 'services', True))
         self.assertEqual(line(owner, row=agreed), ('must', 'services', False))
         self.assertEqual(line(owner, row=SimpleNamespace(value='{')), ('must', 'services', True))
+        # Some show and some were added later: one line that stops nothing, and nothing goes there by itself.
+        snap = snapshot([page('home')], modules=('helpdesk',))
+        snap.helpdesk_catalog_on, snap.offerings = True, [uuid.uuid4() for _ in range(3)]
+        snap.h_row = SimpleNamespace(value=json.dumps({**json.loads(agreed.value), 'offerings': [str(snap.offerings[0])]}))
+        some = pub._services_item(snap, owner)
+        self.assertEqual([some[k] for k in ('level', 'ok', 'count', 'left', 'agree')] + [some['fix']['action']], ['can_wait', False, 1, 2, False, 'services'])
+        self.assertIsNone(pub._services_item(snap, designer)['fix'])
         self.assertEqual(line(owner, services=0)[:2], ('must', '/helpdesk'))
         self.assertEqual(line(owner, catalogue=False)[:2], ('must', '/settings/services'))
         # Someone who may not touch them, and a shop whose module is off, are told and not stopped.

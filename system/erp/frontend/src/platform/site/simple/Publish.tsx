@@ -124,8 +124,10 @@ export default function Publish({client,name,onBack,onFix,onPublished,onToday,in
     setState(await client.contactPhone(s.state_token));
     setNote(t('ضفنا خانة الموبايل لفورم التواصل في المسودة. بتظهر للعملاء لما تنشر.'));
    }else if(fix.action==='services'){
-    setState(await client.showServices(s.state_token,s.checklist.find(i=>i.id==='services')?.agree));
-    setNote(t('خدماتك هتظهر للناس لما تنشر.'));
+    const line=s.checklist.find(i=>i.id==='services');
+    setState(await client.showServices(s.state_token,line?.agree));
+    // A site that already shows some reads its list for every visitor: nothing is left to publish.
+    setNote(t(line?.left&&s.published?'كل خدماتك بقت على الموقع.':'خدماتك هتظهر للناس لما تنشر.'));
    }else if(fix.action==='google'){
     setState(await client.google(s.state_token,!s.checklist.find(i=>i.id==='google')?.on));
    }else if(fix.action==='title_bands'){

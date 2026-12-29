@@ -63,6 +63,7 @@ describe('each checklist item',()=>{
   expect(itemView(item({id:'services',level:'must',ok:false,catalog:false,fix:{kind:'erp',path:'/settings/services'}}))).toMatchObject({title:'الخدمات مقفولة في الإعدادات',action:'افتح الإعدادات'});
   expect(itemView(item({id:'services',ok:false,module:false,catalog:false,fix:{kind:'erp',path:'/modules'}}))).toMatchObject({title:'«مكتب الخدمات والدعم» مقفول',tone:'warn',action:'افتح الوحدات'});
   expect(itemView(item({id:'services',ok:false,catalog:true,existing:2,fix:null}))).toMatchObject({title:'مفيش خدمات ظاهرة في الموقع',tone:'warn',action:''});
+  expect(itemView(item({id:'services',ok:false,catalog:true,count:1,existing:3,left:2,fix:{kind:'action',action:'services'}}))).toMatchObject({title:'خدمات مش ظاهرة في الموقع: 2',tone:'warn',action:'اعرضها في الموقع'});
   // A site built without services: the tap says what will show.
   expect(itemView(item({id:'services',level:'must',ok:false,catalog:true,existing:2,agree:true,fix:{kind:'action',action:'services'}})).detail).toBe('خدماتك في الدعم الفني: 2. هتظهر للناس بأساميها ووصفها وأسعارها.');
   // No service at all: add one. Some, added after the site was built: one tap shows them.
