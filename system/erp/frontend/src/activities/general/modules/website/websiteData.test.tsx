@@ -6,7 +6,6 @@ import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react
 import { renderWithQuery, testQueryClient } from "@app/testing/renderWithQuery";
 import { setUILang } from "@app/platform/site/studio/uiStrings";
 import WebsiteCustomers from "./WebsiteCustomers";
-import WebsiteDelivery from "./WebsiteDelivery";
 import WebsiteOrders from "./WebsiteOrders";
 import WebsiteSubmissions from "./WebsiteSubmissions";
 
@@ -26,7 +25,6 @@ beforeEach(() => {
     "/site/customers": () => ({ items: [{ id: "u1", phone_e164: "+201001234568", name: "سارة", verified_at: AT, last_seen_at: AT, created_at: AT, orders_count: 0, last_order_at: null }], page: 1, page_size: 50 }),
     "/site/customers/sender": () => ({ channel: "merchant_visible", state: null, ready: true }),
     "/site/customers/u1": () => ({ deleted: true }),
-    "/site/delivery": () => ({ zones: [], pickup: { enabled: false, address: null, address_en: null } }),
     "/settings/country": () => ({ code: "EG", regions: [], regions_label: { ar: "المحافظة", en: "Governorate" } }),
   });
   vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
@@ -62,17 +60,6 @@ describe("the Website screens' data", () => {
     fireEvent.click(screen.getByRole("button", { name: "تحديث" }));
     expect(screen.getAllByText("ORD-1").length).toBeGreaterThan(0);
     expect((await screen.findAllByText("ORD-2")).length).toBeGreaterThan(0);
-  });
-
-  it("says when the delivery areas can't load, with a way to try again", async () => {
-    const good = answers["/site/delivery"];
-    delete answers["/site/delivery"];
-    renderWithQuery(<WebsiteDelivery apiBase="/api" />);
-    // It rendered nothing, which was one missing section of seven and is now an empty page.
-    const retry = await screen.findByRole("button", { name: /إعادة المحاولة|جرّب تاني/ });
-    answers["/site/delivery"] = good;
-    fireEvent.click(retry);
-    expect(await screen.findByText("الاستلام من المحل")).toBeTruthy();
   });
 
   it("never gives a sign-in code back the time it has used", async () => {

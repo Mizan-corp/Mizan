@@ -41,7 +41,7 @@ async def export_products(search: Search = None, category_id: uuid.UUID | None =
         LEFT JOIN categories c ON c.id = COALESCE(p.category_id, s.category_id)
         WHERE p.tenant_id = :tid AND p.id = ANY(:ids)
         ORDER BY NULLIF(p.code, '') NULLS LAST, p.name
-    """, {"tid": bound_tenant_id(), "ids": found}, "المنتجات", Said("ابحث أو صفّي بالتصنيف", "Search, or filter by category"), cut, "product", user)
+    """, {"tid": bound_tenant_id(), "ids": found}, "المنتجات", Said("ابحث أو صفّي بالتصنيف", "Search, or filter by category"), cut, "product")
     return download(data, "products.xlsx")
 
 
@@ -74,7 +74,7 @@ async def _branch_stock(db: AsyncSession, user: User, warehouse_id: uuid.UUID, s
         else:
             row["status"] = "out_here" if found.state == "out_here" else "out_of_stock" if found.qty <= 0 else "low_stock"
         rows.append(row)
-    rows, keys = await with_fields(db, "product", rows, keys, user)
+    rows, keys = await with_fields(db, "product", rows, keys)
     return await to_excel(rows, "المخزون", keys, note)
 
 

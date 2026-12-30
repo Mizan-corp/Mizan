@@ -83,9 +83,9 @@ and `manager` hold it. The clinical roles hold their own permissions only.
 ## 1b. Sensitive fields (`privacy`)
 
 A field an activity's variant or the workspace marks `sensitive` (a patient's national ID on a
-pharmacy sale, a device password on a repair ticket) reads `••••` in lists, record answers and Excel
-exports for a role without `privacy` (ERP-GAPS G4, SYSTEM-REVIEW R19); the custom-field report refuses
-such a field (403). Saving a form that sends `••••` back keeps the stored value, so these users can
+pharmacy sale, a device password on a repair ticket) reads `••••` in lists and record answers
+for a role without `privacy` (ERP-GAPS G4, SYSTEM-REVIEW R19); the custom-field report refuses
+such a field (403). It is never printed, and reads `••••` in every Excel file, whoever has the permission. Saving a form that sends `••••` back keeps the stored value, so these users can
 still edit the record and type a new value. `admin` holds `privacy` (every permission); other standard
 roles and workspaces' own roles get it only when granted. Fields are edited in Settings › Fields
 (`settings`).

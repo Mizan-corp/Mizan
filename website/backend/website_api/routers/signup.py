@@ -164,7 +164,7 @@ async def signup(data: SignupRequest, request: Request, db: AsyncSession = Depen
         email = data.owner_email.strip().lower()
         if await db.scalar(select(OwnerAccount.id).where(func.lower(OwnerAccount.email) == email,
                                                          OwnerAccount.email_verified_at.is_not(None)).limit(1)):
-            raise HTTPException(status_code=409, detail="هذا البريد مسجّل لحساب آخر؛ سجّل الدخول أو استعد كلمة المرور")
+            raise HTTPException(status_code=409, detail="هذا البريد مسجّل لحساب آخر؛ سجّل الدخول أو استعد كلمة السر")
 
         password_hash = hash_password(data.owner_password)
         account = OwnerAccount(

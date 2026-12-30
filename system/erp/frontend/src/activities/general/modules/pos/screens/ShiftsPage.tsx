@@ -5,7 +5,7 @@
  * Outcome: فتح وردية، تسجيل حركات الدرج، توريد الإيرادات، تسليم العهدة، إغلاق الوردية بعد مراجعة الملخص
  * Primary information: حالة الوردية، النقدية المتوقعة في الدرج، حركات الدرج، سجل الورديات
  * Permissions: الشاشة لـ shifts، ولـ shifts:own فتح ورديته وإغلاقها فقط؛ إلغاء حركة الدرج لمن يعتمد في الكاشير (supervise، أو مدير يملك shifts)؛
- *   اعتماد الإغلاق والتوريد بكلمة مرور مدير؛ ملخص وردية زميل وإغلاقها للمشرف وحده.
+ *   اعتماد الإغلاق والتوريد بكلمة سر مدير؛ ملخص وردية زميل وإغلاقها للمشرف وحده.
  * Required states: loading, error (retry), no open shift (open form), open shift, empty history
  */
 import { useEffect, useState } from "react";

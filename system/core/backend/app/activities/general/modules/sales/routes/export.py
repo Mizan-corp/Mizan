@@ -52,5 +52,5 @@ async def export_sales_page(from_date: date | None = None, to_date: date | None 
         LEFT JOIN storefront_orders o ON o.id = s.order_id
         WHERE s.tenant_id = :tid AND s.id = ANY(:ids)
         ORDER BY s.created_at DESC
-    """, params, "المبيعات", PERIOD, cut, "sale", user)
+    """, params, "المبيعات", PERIOD, cut, "sale")
     return download(data, "sales.xlsx")

@@ -46,7 +46,7 @@ async def export_sales(from_date: date | None = None, to_date: date | None = Non
         LEFT JOIN storefront_orders o ON o.id = s.order_id
         WHERE s.tenant_id = :tid AND {where}
         ORDER BY s.created_at DESC
-    """, params, "المبيعات", PERIOD, cut, "sale", user)
+    """, params, "المبيعات", PERIOD, cut, "sale")
     return download(data, "sales.xlsx")
 
 
@@ -74,5 +74,5 @@ async def export_stock(warehouse_id: uuid.UUID | None = None, cut: Cut = False, 
         LEFT JOIN stock_balances b ON b.product_id = p.id AND b.warehouse_id = w.id
         WHERE p.tenant_id = :tid AND w.tenant_id = :tid AND (st.product_id IS NOT NULL OR b.qty > 0){scope.sql('w.id', params)}
         ORDER BY p.name, w.name
-    """, params, "المخزون", Said("اختار فرع واحد", "Choose one branch"), cut, "product", user)
+    """, params, "المخزون", Said("اختار فرع واحد", "Choose one branch"), cut, "product")
     return download(data, "stock.xlsx")
