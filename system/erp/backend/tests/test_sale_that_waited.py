@@ -152,5 +152,8 @@ async def test_a_shop_that_sells_below_zero_does_as_before(allowed):
     env = await _shop("0")
     await _setting(env, "inventory", prevent_negative_stock=not allowed)
     await _sell(env, "cashier", _body(env), 200 if allowed else 400)
+    before = await _worth_a_look(env)
     await _sell(env, "cashier", _waited(env))
-    assert len(await _notices(env)) == (0 if allowed else 1)
+    new = 0 if allowed else 1
+    assert (len(await _notices(env)), len(await _worth_a_look(env)) - len(before)) == (new, new)
+    assert len(await _sql(env, "SELECT 1 FROM audit_log WHERE tenant_id = :t AND action_type = 'inventory_discrepancy'", t=env["tid"])) == (2 if allowed else 0)
