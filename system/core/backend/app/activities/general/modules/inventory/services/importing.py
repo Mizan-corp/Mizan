@@ -692,6 +692,9 @@ class ProductImporter:
             "SELECT id, product_id, warehouse_id, qty FROM stock_movements WHERE id = ANY(:ids)"),
             {"ids": [uuid.UUID(m["id"]) for m in recorded]})).all() if recorded else []
         if existing:
+            for w in sorted({r.warehouse_id for r in existing}, key=str):
+                await stock_service.lock_many(db, w, {r.product_id for r in existing if r.warehouse_id == w}, values=False)
+            await stock_service.lock_values(db, {r.product_id for r in existing})
             await notify("import.undoing", db, entries=[("stock_movement", r.id, event) for r in existing for event in ("adjust", "cost")], user_id=user.id)
         for r in existing:
             await db.execute(text("DELETE FROM stock_movements WHERE id = :id"), {"id": r.id})

@@ -16,7 +16,7 @@ from decimal import Decimal
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.inventory.services.stock import IN_TYPES, ON_THE_WAY, forget_unfounded, recompute_avg_cost, settle_own_stock
+from app.activities.general.modules.inventory.services.stock import IN_TYPES, ON_THE_WAY, forget_unfounded, lock_many, lock_values, recompute_avg_cost, settle_own_stock
 from app.framework.samples import Plan, Samples, Table
 from app.platform.auth.services.branches import assign_only_branch
 
@@ -135,6 +135,9 @@ async def plan(db: AsyncSession, tid: uuid.UUID, p: Plan) -> dict:
 
 
 async def remove(db: AsyncSession, tid: uuid.UUID, p: Plan, stock: dict, user) -> None:
+    for branch in sorted({b for _, b in stock if b not in p.remove["warehouses"]}, key=str):
+        await lock_many(db, branch, [i for i, b in stock if b == branch], values=False)
+    await lock_values(db, p.keep["products"])
     await forget_unfounded(db, p.keep["products"])  # the samples were made as counted; he hadn't
     for (product, branch), qty in stock.items():
         if branch not in p.remove["warehouses"]:
