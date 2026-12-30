@@ -1,7 +1,7 @@
 """A completed website order is a sale (M2-20, ADR-022 D4).
 
-Completing an order makes its invoice here, so the reports, the books and the plan's count read it like any
-other sale. What it doesn't do again:
+Completing an order makes its invoice through `record_sale`, like the till's and any module's, so the reports, the
+books and the plan's count read it the same. What it doesn't do again:
 - stock: the goods left when the order was taken on (storefront/service.py), at the cost each line kept;
 - money: the customer pays the courier or the shop, so it is one payment line `cod`, "to collect", and no
   drawer.
@@ -12,21 +12,21 @@ These listen to the order's events (listeners.py) and run in its transaction: re
 where it was. While this module is off, the events are refused too (`needed`). Orders completed before M2-20 have no
 invoice and none is made for them.
 """
+import uuid
 from decimal import Decimal
 
-from sqlalchemy import event, select, text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleSource, SaleStatus
+from app.activities.general.modules.sales.models.sale import Sale, SaleStatus
 from app.activities.general.modules.sales.services import checks
 from app.activities.general.modules.sales.services import sales as sales_service
+from app.activities.general.modules.sales.services.record import COD, WEBSITE, Agreed, Line, Payment, Source, record_sale
 from app.core.exceptions import BusinessError, ConflictError
 from app.framework import stages
 from app.framework.events import needed
-from app.framework.hooks import emit
 from app.platform.tenancy.context import bound_tenant_id
 
-COD = "cod"  # a payment still to collect: from the courier, or at pickup
 _CENT = Decimal("0.01")
 RECORD = "website_order"  # its stages (app/framework/stages.py)
 ENTITY, BY_HAND, BY_HAND_UNDONE = "site_order", "sale_by_hand", "sale_by_hand_undone"  # in the activity trail
@@ -57,9 +57,6 @@ async def _left_from(db: AsyncSession, order_id):
 async def on_site_order_completed(db: AsyncSession, *, order, user_id=None, warehouse_id=None, **_) -> None:
     """The order's invoice: its lines and prices as the visitor bought them, its discount and delivery.
     `warehouse_id` is used when no stock moved."""
-    from app.platform.archive.models import ArchivedDocument, DocType
-    from app.platform.settings import vat
-
     if await _live_invoice(db, order.id) is not None:
         return
     gone = [i.product_name for i in order.items if i.product_id is None]
@@ -69,44 +66,18 @@ async def on_site_order_completed(db: AsyncSession, *, order, user_id=None, ware
     if warehouse_id is None:
         raise ConflictError("حدد المخزن اللي بضاعة طلبات الموقع بتطلع منه الأول")
 
-    settings = await vat.vat_settings(db)
-    fee = vat.line_tax(order.delivery_fee, "standard", settings.registered, True)
-    sale = Sale(invoice_number=await sales_service._invoice_number(db), tenant_id=order.tenant_id,
-                source=SaleSource.website, order_id=order.id, warehouse_id=warehouse_id, cashier_id=user_id,
-                created_by=user_id, status=SaleStatus.confirmed, discount_amount=order.discount_amount or 0,
-                payment_method=COD, delivery_fee=fee.gross, delivery_tax=fee.tax)
-    db.add(sale)
-    await db.flush()
-    amounts, lines = [], []
+    lines = []
     for i in order.items:
         full = Decimal(str(i.quantity)) * Decimal(str(i.unit_price))
-        amounts.append(Decimal(str(i.total_price)))
-        lines.append(SaleItem(sale_id=sale.id, product_id=i.product_id, qty=i.quantity, unit_price=i.unit_price,
-                              unit_cost=i.unit_cost or 0, discount=(full - amounts[-1]).quantize(_CENT)))
-    db.add_all(lines)
-    await db.flush()
-    # The till's own rules (a pharmacy's prescription) hold for an order's invoice as for any other.
-    await emit("pos.before_confirm", db, sale=sale, lines=lines, order=order)
-    await emit("pos.after_confirm", db, sale=sale, lines=lines)
-    sale.total = sum((Decimal(str(i.qty)) * Decimal(str(i.unit_price)) for i in lines), Decimal("0")).quantize(_CENT)
-    sale.net_total = Decimal("0")
-    # A website order's prices are what the visitor pays: its VAT is inside them, whatever the shop's own setting.
-    await sales_service._apply_vat(db, sale, lines, amounts=amounts, inclusive=True)
-    sale.net_total += fee.gross
-    sale.tax_amount += fee.tax
-    await sales_service._add_payment(db, sale.id, COD, sale.net_total)
-    sale.paid_amount = sale.net_total
-
-    db.add(ArchivedDocument(doc_number=sale.invoice_number, doc_type=DocType.sale_invoice, amount=sale.net_total,
-                            ref_id=sale.id, created_by=user_id,
-                            metadata_={"items_count": len(lines), "mode": "retail", "order": order.order_number}))
-    await sales_service._audit(db, await checks.load_actor(db, user_id), "sale", "create", sale.id,
-                               {"invoice_number": sale.invoice_number, "order": order.order_number,
-                                "net_total": str(sale.net_total)},
-                               f"فاتورة {sale.invoice_number} من طلب الموقع {order.order_number}", sale.warehouse_id)
-    hooks = await sales_service._sale_event(db, "sale.confirmed", sale, lines, user_id=user_id)
-    if hooks:  # the order's own request commits; the webhooks go out after that
-        event.listen(db.sync_session, "after_commit", lambda _s: sales_service._send(hooks), once=True)
+        lines.append(Line(i.product_id, Decimal(str(i.quantity)), Decimal(str(i.unit_price)),
+                          discount=(full - Decimal(str(i.total_price))).quantize(_CENT), cost=Decimal(str(i.unit_cost or 0))))
+    await record_sale(
+        db, user=await checks.load_actor(db, user_id), branch=warehouse_id, lines=lines, payments=[Payment(COD)],
+        source=Source(WEBSITE, order.id, number=order.order_number), request=uuid.uuid4(),
+        discount=Decimal(str(order.discount_amount or 0)), delivery=Decimal(str(order.delivery_fee or 0)),
+        agreed=Agreed(order.customer_name, order.created_at),
+        # A website order's prices are what the visitor pays: its VAT is inside them, whatever the shop's own setting.
+        prices_include_vat=True, work_done=True, rules={"order": order})
 
 
 @needed("فاتورة الطلب بتتلغي منها", "it cancels the order's invoice")

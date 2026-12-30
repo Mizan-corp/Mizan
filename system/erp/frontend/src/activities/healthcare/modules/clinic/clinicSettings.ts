@@ -8,8 +8,8 @@ export function defaultSlot(settings: Settings): string {
   return typeof minutes === "number" && minutes >= 5 && minutes <= 240 ? String(minutes) : "15";
 }
 
-/** Whether the clinic has inpatient wards: the beds tab and figure, and the hospital suite's
- *  screens. A dental clinic has none (its variant sets `wards: false`). */
+/** Whether the clinic has inpatient wards: the beds tab and figure. A dental clinic has none
+ *  (its variant sets `wards: false`). */
 export function hasWards(settings: Settings): boolean {
   return settings?.clinic?.wards !== false;
 }

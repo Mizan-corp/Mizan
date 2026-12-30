@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.hr.services import full_salary, papers, slip
+from app.activities.general.modules.hr.services import full_salary, papers, recalculation, slip
 from app.activities.general.modules.hr.services import payroll as payroll_service
 from app.activities.general.modules.hr.services.payroll_engine import default_shift_of, effective_settings, employee_shift, parse_shift, shift_minutes
 from app.platform.printing.roll import roll_width
@@ -137,7 +137,7 @@ async def employee_report(db: AsyncSession, emp_id, month: str, report_type: str
 
     # The records the pay was calculated from: one added since isn't in it, and isn't on its slip.
     kept = stored[0]["entry"]["calculated_from"] if stored else None
-    records = kept["records"] if kept else (await payroll_service.load_records(db, month, emp["id"])).get(emp["id"], [])
+    records = recalculation.counted(kept) if kept else (await payroll_service.load_records(db, month, emp["id"])).get(emp["id"], [])
     if stored and not kept and status in payroll_service.LOCKED_STATUSES:  # approved before entries kept them
         records = [r for r in records if r["collected"]]
     said = {"kept": bool(kept) or not stored, "note": pay["notes"] if pay.get("notes_on_slip") else "", **await _locked_at(db, month, status)}

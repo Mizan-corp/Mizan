@@ -277,7 +277,7 @@ async def test_the_tracking_address_appears_only_while_a_visitor_can_open_the_pa
 def test_a_message_reads_well_with_little_to_go_on():
     ticket = RepairTicket(customer_name="منى ", customer_phone="", device_label=" راوتر", tracking_code="MNT-1", public_note="إمتى يناسبك؟")
     stage = {"name": "جارٍ الإصلاح", "name_en": None}
-    said = {"ar": messages.values(ticket, "", stage, None, None, "ar")}
+    said = {"ar": messages.values(ticket, "", stage, None, None, "ar", {})}
     assert messages.MESSAGES.get("repair.update").text("ar", said) == "أهلاً منى. جهازك راوتر (كود MNT-1) دلوقتي: جارٍ الإصلاح. إمتى يناسبك؟"
 
 

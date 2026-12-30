@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Microscope } from "lucide-react";
+import { useBranch } from "@app/components/AppShell";
 import { api } from "@/lib/api";
 import { parseNumber } from "@/lib/format";
 import { useCurrency } from "@app/lib/currency";
@@ -23,6 +24,7 @@ const LAB_CATEGORIES = [
 // Sends a lab or imaging order to the lab queue (POST /clinic/lab-orders, clinic:doctor).
 export default function LabOrderDialog({ patient, onClose }: { patient?: PatientRef; onClose: () => void }) {
   const { run, busy } = useDialogMutation();
+  const { branchId } = useBranch();
   const me = useSignedInDoctor();
   const currency = useCurrency();
   const [form, setForm] = useState({
@@ -40,6 +42,7 @@ export default function LabOrderDialog({ patient, onClose }: { patient?: Patient
     if (!picked) return;
     const ok = await run(
       () => api.post("/clinic/lab-orders", {
+        warehouse_id: branchId,
         patient_id: picked.id,
         patient_name: picked.full_name,
         doctor_user_id: form.doctor_user_id,

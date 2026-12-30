@@ -123,6 +123,26 @@ async def test_a_coupon_and_the_shops_own_vat_setting():
     assert [(r["invoice_count"], r["discounts_total"]) for r in by] == [(1, "0.00")]
 
 
+async def test_an_order_that_costs_nothing_is_still_the_websites_not_cash():
+    env = await _shop()
+    oid = await _order(env, fee="0")
+    await _sql(env, "UPDATE storefront_orders SET discount_amount = 278, total_amount = 0 WHERE id = :o", o=oid)
+    await _move(env, oid, "completed")
+    (sale,) = await _sales(env)
+    assert (sale.net_total, sale.paid_amount, sale.payment_method, sale.is_credit, sale.shift_id) == (0, 0, "cod", False, None)
+    assert await _sql(env, "SELECT 1 FROM drawer_transactions") == []
+
+
+async def test_the_invoice_says_which_order_it_is_of_and_who_completed_it():
+    env = await _shop()
+    oid, sale = await _completed(env)
+    assert (sale.from_module, sale.from_record, sale.from_part) == ("website", oid, "sale")
+    (order,) = await _sql(env, "SELECT order_number FROM storefront_orders WHERE id = :o", o=oid)
+    (row,) = await _sql(env, "SELECT user_id, branch_id, reason, details FROM audit_log WHERE entity_id = :s AND action_type = 'create'", s=sale.id)
+    assert (row["user_id"], row["branch_id"]) == (sale.created_by, env["warehouse_id"])
+    assert order["order_number"] in row["reason"] and json.loads(row["details"])["from_number"] == order["order_number"]
+
+
 async def test_without_vat_or_accounting_it_is_a_sale_all_the_same():
     env = await _shop(registered=False, accounting=False)
     await _completed(env)

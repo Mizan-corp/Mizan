@@ -3,8 +3,10 @@
 Stock adjusted (source 'stock_movement', event 'adjust'), dated today, valued at the movement's
 unit cost (the product's average cost when none was given, see inventory stock._movement_cost):
     written off (adjustment out, damage): Dr inventory shortage and damage / Cr inventory
+    lost on a transfer:                   Dr goods lost in transfer / Cr inventory
     written up (adjustment in):           Dr inventory / Cr other income
     opening stock entered after the ledger's opening entry: Dr inventory / Cr opening balance equity
+    a first count that found less than was recorded: Dr opening balance equity / Cr inventory
     (before it, the opening entry itself takes the stock in at average cost, so nothing is posted)
 The first cost of a product that had none (`product.cost_found`): one entry, see on_cost_found.
 Movements made together (a count of many products) share one entry.
@@ -26,8 +28,13 @@ from app.core.exceptions import ConflictError
 KINDS = {"adjustment_in": "زيادة جرد", "adjustment_out": "نقص جرد", "damage": "بضاعة تالفة",
          "opening_stock": "رصيد افتتاحي للمخزون"}
 # Goods received after a count that already had them go out again (inventory/transfers): off what it was posted to.
-COUNTED = {"transfer_first_count": "opening_equity", "transfer_counted": "other_income"}
+COUNTED = {"transfer_first_count": "opening_equity", "transfer_counted": "other_income", "transfer_lost": "transfer_loss"}
 CREDIT_ROLE = {"adjustment_in": "other_income", "opening_stock": "opening_equity"}
+
+
+def _written_off(mv) -> str:
+    """What a write-off is posted to. A first count that found less than was recorded puts the opening stock right."""
+    return "opening_equity" if mv.first_count else COUNTED.get(mv.ref_type, "inventory_loss")
 
 
 async def _opening_in_force(db: AsyncSession, tid) -> bool:
@@ -47,19 +54,21 @@ async def on_stock_adjusted(db: AsyncSession, *, movements, user_id=None, **_) -
     if not posted:
         return
     tid = tenant_of(posted[0][0])
-    at_opening = [p for p in posted if p[1] == "opening_stock" or p[0].ref_type == "transfer_first_count"]
+    against = {mv.id: CREDIT_ROLE.get(kind) or _written_off(mv) for mv, kind, _ in posted}
+    at_opening = [p for p in posted if against[p[0].id] == "opening_equity"]
     if at_opening and not await _opening_in_force(db, tid):
         posted = [p for p in posted if p not in at_opening]
         if not posted:
             return
-    for _, kind, value in posted:
-        values[kind] = values.get(kind, Decimal("0")) + value
+    for mv, kind, value in posted:
+        key = kind, against[mv.id]
+        values[key] = values.get(key, Decimal("0")) + value
     inventory, lines = await role(db, tid, "inventory"), []
-    for kind, value in values.items():
-        other = await role(db, tid, COUNTED.get(posted[0][0].ref_type) or CREDIT_ROLE.get(kind, "inventory_loss"))
+    for (kind, name), value in values.items():
+        other = await role(db, tid, name)
         lines += [dr(inventory, value), cr(other, value)] if kind in CREDIT_ROLE else [dr(other, value), cr(inventory, value)]
     first, notes = posted[0][0], {mv.note for mv, _, _ in posted}
-    memo = [" + ".join(KINDS[k] for k in values), *(n for n in notes if n and len(notes) == 1)]
+    memo = [" + ".join(dict.fromkeys(KINDS["opening_stock" if name == "opening_equity" else kind] for kind, name in values)), *(n for n in notes if n and len(notes) == 1)]
     if len(posted) > 1:
         memo.append(f"عدد الأصناف: {len(posted)}")
     await post(db, tid, "stock_movement", first.id, "adjust", today(), lines, memo=" — ".join(memo),
@@ -71,7 +80,7 @@ async def on_cost_found(db: AsyncSession, *, costs, movements, on_hand, user_id=
     be had the cost been known. Per branch, at that cost:
         Dr  inventory: what is on hand, and what left for a record that has no invoice yet (reports.goods_out)
         Dr  cost of goods sold: what was sold, less what came back, on invoices the ledger has
-        Dr  inventory shortage and damage / Cr other income: what was written off or up since the books began
+        Dr  inventory shortage and damage, goods lost in transfer / Cr other income: what was written off or up since the books began
         Cr  opening balance equity: all of that, which is what was there without a cost
     Before the ledger's opening entry the sales and write-offs come out of inventory instead: that entry
     takes the stock in at its new cost. Its source is one of the movements (event 'cost')."""
@@ -105,7 +114,7 @@ async def on_cost_found(db: AsyncSession, *, costs, movements, on_hand, user_id=
         elif kept_since is None or m.created_at < kept_since:
             continue
         elif m.kind in ("adjustment_out", "damage"):
-            if (name := COUNTED.get(m.ref_type, "inventory_loss")) != "opening_equity":
+            if (name := _written_off(m)) != "opening_equity":
                 add(name, m.warehouse_id, value)
         elif m.kind == "adjustment_in":
             add("other_income", m.warehouse_id, -value)
@@ -115,7 +124,7 @@ async def on_cost_found(db: AsyncSession, *, costs, movements, on_hand, user_id=
     lines, against = [], "opening_equity" if opened is not None else "inventory"
     for branch in sorted({b for b, _ in sums}, key=str):
         left = Decimal("0")
-        for name in ("inventory", "cogs", "inventory_loss", "other_income"):
+        for name in ("inventory", "cogs", "inventory_loss", "transfer_loss", "other_income"):
             amount = sums.get((branch, name), Decimal("0")).quantize(Decimal("0.01"))
             left -= amount
             lines.append(_line(await role(db, tid, name), amount, branch))

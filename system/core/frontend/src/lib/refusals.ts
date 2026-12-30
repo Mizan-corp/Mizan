@@ -25,6 +25,17 @@ export const REFUSALS: Record<string, string> = {
   "وحدة «{}» غير مفعلة في اشتراك المنشأة الحالي. يمكنك تفعيلها من متجر الإضافات.": "“{}” isn't turned on in this workspace. You can turn it on from the modules page.",
   "مساحة التخزين ممتلئة: لا يمكن رفع ملفات جديدة. حرّر مساحة أو رقِّ الباقة من لوحة المالك؛ البيع والعمل اليومي مستمران.": "Storage is full, so new files can't be uploaded. Free some space, or upgrade from the owner panel. Selling and daily work go on.",
 
+  // A pharmacy's batches
+  "رقم التشغيلة وتاريخ الصلاحية مطلوبان عند استلام هذا الصنف": "This product needs its batch number and expiry date before it goes into stock.",
+  "تاريخ صلاحية التشغيلة {} مطلوب": "Batch {} needs its expiry date.",
+  "التشغيلة {} مسجلة بتاريخ صلاحية {}": "Batch {} is already recorded with the expiry date {}. Check which one is right.",
+  "التشغيلة {} كلها ليها تاريخ واحد. اكتبه للكمية كلها.": "Batch {} has one expiry date. Write it for the whole quantity.",
+  "اكتب رقم التشغيلة اللي على العلبة": "Write the batch number that is on the box.",
+  "الكمية دي اتغيّرت من ساعة ما فتحت الصفحة. بصّ عليها تاني وبعدها احفظ.": "This quantity has changed since you opened the page. Look at it again, then save.",
+  "المكتوب أكتر من اللي من غير تاريخ ({})": "That is more than what has no date ({}).",
+  "المخزون غير كافي لـ {} ({}). الناقص {}. اكتبهم من صفحة الصيدلية، «التشغيلات والصلاحية».":
+    "{} can’t be dispensed yet: some of it has no batch number or expiry date. Write them on the Pharmacy page, under “Batches and expiry”.",
+
   // Permissions
   "ليس لديك صلاحية لهذه العملية": "Your account isn't allowed to do this.",
   "ليس لديك صلاحية": "Your account isn't allowed to do this.",
@@ -62,6 +73,9 @@ export const REFUSALS: Record<string, string> = {
   "الخزنة غير موجودة": "This safe isn't here any more.",
   "الخزنة موقوفة": "This safe is stopped.",
   "لا يوجد صنف بهذا الباركود": "No product has this barcode.",
+
+  // Transfers between branches
+  "«{}» بيتعد بالواحدة. اكتب رقم من غير كسور.": "{} is counted by the piece. Enter a whole number.",
 
   // Invoices, quotes, drafts and returns
   "الفاتورة غير موجودة": "This invoice isn't here any more.",
@@ -153,6 +167,26 @@ export const REFUSALS: Record<string, string> = {
   "الصيانة المجانية بيقررها اللي بيحدد السعر": "Only someone who sets prices can make a repair free.",
   "فيه قطع على التذكرة لسه من غير فاتورة. اعمل الفاتورة، أو شيل القطع اللي ما اتركبتش عشان ترجع المخزون.": "There are parts on this ticket with no invoice yet. Make the invoice, or take off the parts that weren't fitted so they go back to stock.",
   "التذكرة دي ليها فاتورة ({}). لو فيها غلط اعملها مرتجع من المبيعات الأول.": "This ticket has an invoice ({}). If it's wrong, return it in Sales first.",
+
+  // Money taken before an invoice (sales/services/held.py)
+  "المبلغ غير صحيح": "This amount isn't valid.",
+  "المبلغ لازم يكون أكبر من صفر": "The amount must be more than zero.",
+  "طريقة الدفع كاش أو محفظة أو بنك أو كارت": "Pay by cash, wallet, bank or card.",
+  "الدفعة غير موجودة": "This payment wasn't found.",
+  "الدفعة دي اتصحّحت قبل كده": "This payment was already corrected.",
+  "اللي استلم الدفعة هو اللي يصحّحها": "Only the person who took this payment can correct it.",
+  "الدفعة دي اتستخدم أو اترد جزء منها، فمش هينفع تتصحّح": "Part of this payment was used or given back, so it can't be corrected.",
+  "الوردية اللي استلمت الدفعة اتقفلت. ردّها وسجّلها من جديد": "The shift that took this payment is closed. Give it back and record it again.",
+  "مفيش فلوس مدفوعة قبل الفاتورة هنا": "There is no money paid before the invoice here.",
+  "المدفوع قبل الفاتورة {} ج.م بس": "Only EGP {} was paid before the invoice.",
+  "الباقي من الدفعة دي {} ج.م بس": "Only EGP {} is left of this payment.",
+  "اختار العميل اللي هيتحط المبلغ على حسابه": "Choose the customer whose account it goes on.",
+  "افتح ورديتك في الفرع ده الأول، عشان الفلوس تتحسب عليها": "Open your shift in this branch first, so the money is counted in it.",
+  "العملية دي اتسجلت قبل كده بأرقام مختلفة. حدّث الصفحة وراجعها": "This was already recorded with other figures. Refresh the page and check it.",
+  "اكتب السبب": "Write the reason.",
+  "الفلوس دي بتاعة عميل تاني": "This money belongs to another customer.",
+  "رد الفلوس دي محتاج حد معاه صلاحية المرتجعات": "Giving this money back needs someone who can make returns.",
+  "الدفعة دي اتاخدت من غير وردية، فتصحيحها محتاج حد معاه صلاحية المرتجعات": "This payment was taken without a shift, so correcting it needs someone who can make returns.",
 
   // A copy installed on the shop's own devices
   "انتهى ترخيص ميزان على هذا الجهاز. البيانات متاحة للعرض فقط. جدّد الاشتراك من لوحة المالك أو أدخل مفتاح ترخيص جديد.": "Mizan's licence on this device has ended, so it is read-only. Renew from the owner panel, or enter a new licence key.",

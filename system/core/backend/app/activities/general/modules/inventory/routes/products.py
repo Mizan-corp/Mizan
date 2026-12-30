@@ -104,7 +104,8 @@ async def list_products(
     """A page of the products with their stock and the total ({items, total, page, pages}): the
     active ones; stopped ones (`status` inactive or all) only for `inventory`. `ids` keeps to those named, and
     `stock_state` to those in one state in the branch (`warehouse_id`). With `for_sale`, a branch's `current_qty` is
-    what the till can sell: `expired_qty` and `held_qty` are left out of it."""
+    what the till can sell: `expired_qty`, `held_qty` and `needs_date_qty` are left out of it. `undated_qty`: how much of it
+    has no expiry date."""
     if status != "active" and not can(current_user, "inventory"):
         raise HTTPException(403, "عرض الأصناف الموقوفة يتطلب صلاحية المخزون")
     if stock_state and not warehouse_id:

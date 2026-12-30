@@ -1,0 +1,15 @@
+{
+  "sale_invoice": {"ar": "فاتورة بيع", "en": "Sales invoice"},
+  "sale_return": {"ar": "مرتجع بيع", "en": "Sales return"},
+  "quotation": {"ar": "عرض سعر", "en": "Quotation"},
+  "purchase_order": {"ar": "أمر شراء", "en": "Purchase order"},
+  "purchase_invoice": {"ar": "فاتورة شراء", "en": "Purchase invoice"},
+  "goods_receipt": {"ar": "استلام بضاعة", "en": "Goods received"},
+  "dispatch_order": {"ar": "إذن صرف", "en": "Transfer note"},
+  "stock_request": {"ar": "طلب مخزون", "en": "Stock request"},
+  "inventory_report": {"ar": "جرد مخزون", "en": "Stock count"},
+  "shift_report": {"ar": "تقرير وردية", "en": "Shift report"},
+  "shift_handover": {"ar": "تسليم عهدة", "en": "Shift handover"},
+  "safe_deposit": {"ar": "إيداع في الخزنة", "en": "Safe deposit"},
+  "other": {"ar": "مستند تاني", "en": "Other document"}
+}

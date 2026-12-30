@@ -130,7 +130,7 @@ describe('one-button publish',()=>{
  it('lets the owner leave his services off the site, and publish',async()=>{
   setUILang('ar');
   const asked:CheckItem={id:'services',level:'must',ok:false,count:0,module:true,catalog:true,existing:2,agree:true,may_hide:true,fix:{kind:'action',action:'services'}};
-  const off:CheckItem={...asked,level:'can_wait',ok:true,may_hide:false,off:true};
+  const off:CheckItem={...asked,level:'can_wait',ok:true,may_hide:false,off:true,in_menu:true};
   routes['GET /site/simple/publish']=()=>({json:{...before,checklist:[...checklist,asked],blocking:['services']}});
   routes['POST /site/simple/services/off']=()=>{
    routes['GET /site/simple/publish']=()=>({json:{...before,checklist:[...checklist,off]}});
@@ -142,6 +142,18 @@ describe('one-button publish',()=>{
   expect(calls.at(-2)).toMatchObject({method:'POST',path:'/site/simple/services/off',body:{state_token:'c'.repeat(64)}});
   expect(screen.getByText('خدماتك مش هتظهر في الموقع')).toBeTruthy();
   expect(screen.queryByRole('button',{name:'مش عايز أعرضها'})).toBeNull();
+  // The page made for them is still in the menu: out of it, and back, from the same line.
+  const inMenu=(shown:boolean)=>()=>{
+   routes['GET /site/simple/publish']=()=>({json:{...before,checklist:[...checklist,{...off,in_menu:shown,taken_out:!shown}]}});
+   return {json:{shown}};
+  };
+  routes['POST /site/simple/services/menu']=inMenu(false);
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'شيلها من القائمة'}))});
+  expect(calls.at(-2)).toMatchObject({path:'/site/simple/services/menu',body:{state_token:'c'.repeat(64),shown:false}});
+  routes['POST /site/simple/services/menu']=inMenu(true);
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'رجّعها للقائمة'}))});
+  expect(calls.at(-2)).toMatchObject({body:{shown:true}});
+  expect(screen.getByRole('button',{name:'شيلها من القائمة'})).toBeTruthy();
   expect(screen.getByRole('button',{name:'اعرضها في الموقع'})).toBeTruthy();
   expect((screen.getByRole('button',{name:'انشر الموقع'}) as HTMLButtonElement).disabled).toBe(false);
  });

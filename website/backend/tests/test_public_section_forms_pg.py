@@ -217,6 +217,31 @@ class SectionFormTests(unittest.IsolatedAsyncioTestCase):
         await self.page('template', None, {'schema': 2, 'kind': 'template', 'template': 'not-found', 'sections': [own]}, template='not-found')
         self.assertIn('تهت؟</h1>', (await self.client.get('/nothing-here')).text)
 
+    async def test_every_page_wears_the_same_header(self):
+        """The shop's categories in the header, on a page that reads none of its records itself; the page's own
+        records stay unread there, and a site where no page reads any reads none for the header either."""
+        from app.platform.site import assemble
+        nav = {"source": "inventory.shop_categories", "mode": "query", "limit": 12}
+        await self.page('group', None, {'schema': 2, 'kind': 'group', 'template': 'header', 'sections': [
+            {**fixture('category-bar'), 'id': 's_categories', 'data': {'nav': nav}}]}, template='header')
+        await self.page('page', 'about', {'schema': 2, 'kind': 'page', 'template': None, 'sections': [
+            {**fixture('faq'), 'id': 's_ownrecords', 'data': {'items': nav}}]})
+        asked = []
+
+        async def rows(runtime, context, sections, link_base=''):
+            asked.append([s['id'] for s in sections if s.get('data')])
+            return {'s_categories': {'nav': [{'key': 'c1', 'name': 'قهوة محمصة', 'href': '/category/c/c1'}]}}
+
+        async def seen(path):
+            asked.clear()
+            return 'قهوة محمصة' in (await self.client.get(path)).text, [i for ids in asked for i in ids]
+        with patch.object(assemble, 'resolve_data', rows):
+            self.assertEqual(await seen('/about'), (True, ['s_ownrecords', 's_categories']))
+            await self.sql("UPDATE site_activation SET allow_connected_data = false WHERE tenant_id = :t AND page_path = 'about'", t=self.tid)
+            self.assertEqual(await seen('/about'), (True, ['s_categories']))
+            await self.sql('UPDATE site_activation SET allow_connected_data = false WHERE tenant_id = :t', t=self.tid)
+            self.assertEqual(await seen('/about'), (False, []))
+
     async def test_the_owner_hears_of_it_with_every_answer(self):
         from app.platform.site import arrivals
         users = [r.id for r in await self.sql(

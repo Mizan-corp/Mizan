@@ -64,6 +64,8 @@ export interface SaleDetail extends SaleRow {
   sent_by_name?: string | null;
   sold_by_name?: string | null;
   remaining?: number;
+  /** How it was paid, or given back, and the wallet, safe or bank account that has it. */
+  paid_by?: { method: string; wallet_name: string | null; safe_name: string | null; amount: string }[];
 }
 
 /** GET /sales/page: one page of a filter, with the number of documents it matches. */

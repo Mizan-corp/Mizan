@@ -66,6 +66,18 @@ describe('cart', () => {
     expect([badge().hidden, button().hasAttribute('data-added')]).toEqual([true, false]);
   });
 
+  it('says why a site that is closed took nothing, in the page’s language', async () => {
+    const closed = { detail: 'closed', said: { ar: 'الموقع مقفول', en: 'The site is closed' } };
+    document.documentElement.lang = 'en';
+    await press(503, closed);
+    expect(said.at(-1)).toEqual(['toast', { kind: 'error', text: 'The site is closed' }]);
+    document.documentElement.lang = 'ar';
+    await press(503, closed);
+    expect(said.at(-1)).toEqual(['toast', { kind: 'error', text: 'الموقع مقفول' }]);
+    await press(503, '<html>');
+    expect(said.at(-1)).toEqual(['toast', { kind: 'error', text: undefined }]);
+  });
+
   it('has the page’s own words when the answer is not the cart’s', async () => {
     await press(429, '<html>');
     expect(said).toEqual([['toast', { kind: 'error', text: undefined }]]);

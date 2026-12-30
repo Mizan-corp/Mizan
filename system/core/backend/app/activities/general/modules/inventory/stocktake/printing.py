@@ -2,7 +2,8 @@
 counted, what changed, and two signatures."""
 from decimal import Decimal
 
-from app.activities.general.modules.inventory.stocktake.approval import DIFFERENCE, FIRST, GONE, PIECES
+from app.activities.general.modules.inventory.services.stock import PIECES
+from app.activities.general.modules.inventory.stocktake.approval import DIFFERENCE, FIRST, GONE
 from app.platform.printing import sheet
 from app.platform.printing.sheet import Html, Shop, h
 
