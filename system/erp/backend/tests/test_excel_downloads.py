@@ -6,6 +6,7 @@ import uuid
 
 import openpyxl
 from app.framework import sheets
+from app.platform.tenancy import clock
 from tests.test_b_platform import _user
 from tests.test_reporting import _auth, _client, _scenario, _sql, cleanup_db_connections, pytestmark  # noqa: F401
 
@@ -148,7 +149,7 @@ async def test_sales_expenses_and_purchases_are_the_ones_listed():
                         "VALUES (:id, :t, :n, :s, :w, CAST(:st AS po_status_enum), :u)",
                    id=uuid.uuid4(), t=t, n=number, s=supplier, w=branch, st=status, u=env["users"]["manager"])
     await _sql(env, "INSERT INTO expenses (id, tenant_id, amount, description, date, status, payment_method) "
-                    "VALUES (:id, :t, 9, '=كهرباء', CURRENT_DATE, 'draft', 'cash')", id=uuid.uuid4(), t=t)
+                    "VALUES (:id, :t, 9, '=كهرباء', :on, 'draft', 'cash')", id=uuid.uuid4(), t=t, on=clock.today())
     await _sql(env, "UPDATE sales SET status = 'cancelled' WHERE id = (SELECT id FROM sales WHERE warehouse_id = :w AND status = 'confirmed' LIMIT 1)", w=wh2)
     manager, clerk = _auth(env["users"]["manager"], t), _auth(env["users"]["clerk"], t)
     async with _client() as c:
