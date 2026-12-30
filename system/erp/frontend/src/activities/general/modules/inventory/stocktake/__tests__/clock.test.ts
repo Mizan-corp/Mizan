@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // What a phone says of each count so the server can place it, whatever its clock does (#798).
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
