@@ -370,7 +370,8 @@ async def test_hr_advance_then_payroll_approve_and_pay():
     async with AsyncSessionLocal() as s:
         await payroll.approve_payroll_period(s, month, str(env["cashier_id"]))
     expense = await _scalar("SELECT expense_id FROM hr_payroll_periods WHERE month = :m", m=month)
-    # Expense = net 7750 + withheld 750; advances recovered 500; the deduction and lateness 250 are income.
+    # Expense = net 7750 + withheld 750; advances recovered 500; the deduction 150 is income, and so is the lateness 100 of an entry
+    # that doesn't say what its days worked came to (no base_pay): test_profit_whole_salaries.py has those that do.
     assert await _set("payroll", expense, "approve") == {
         ("salaries_expense", D("8500.00"), D("0.00"), None),
         ("salaries_payable", D("0.00"), D("4750.00"), ids["a"]), ("salaries_payable", D("0.00"), D("3000.00"), ids["b"]),

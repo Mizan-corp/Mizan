@@ -73,6 +73,9 @@ export function profitRows(p: ProfitReport, t: Say = arabic, en = false): Profit
   ];
 }
 
+/** An amount behind a line, with the line's sign: what lowers the profit is below zero. Only stock found over the record is income. */
+export const behindAmount = (line: OwnLine, value: string): string => (line === "surplus" ? D(value) : D(value).neg()).toFixed(2);
+
 /** What the card of the costs says beside its total, so gross less it is the net: whether losses are in it, and what came in
  * besides the sales, each with its words. */
 export function costCard(p: ProfitReport): { losses: boolean; besides: { text: string; amount: string }[] } {

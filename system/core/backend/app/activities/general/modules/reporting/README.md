@@ -62,16 +62,22 @@ ledger dates its entries in; there is no workspace time zone setting yet). `to` 
   user's branches) when the workspace has accounting and the period starts on or after the ledger's
   start (the opening entry's date, else the first entry's); `source: "ledger"`. Otherwise from the
   documents (`source: "operations"`), by the ledger's rules: sales less returns without VAT, the
-  lines' cost, approved expenses dated in the period (the payroll's approved salaries expense
-  included) without their VAT, and the drawer's expense rows. Deposits and withdrawals entered by hand
+  lines' cost, approved expenses dated in the period without their VAT, and the drawer's expense rows. Deposits and withdrawals entered by hand
   are the shop's own money moving: only one with a category counts, as other income or an expense.
   Expenses (paid from a safe or wallet) and drawer rows are separate records, so nothing is counted
   twice. Not in the operational figure: other income put in a safe and wallet resets entered by hand.
 - **What drawers were short of** («عجز الورديات», an expense) **and over by** (other income) is in the profit either
   way (`_shift_differences`): what a shift closed or was counted with, and on its own day, in the shift's branch, what
   changed it later: a sale that arrived after closing, a payment found never taken, what a cashier who left is owed
-  back. The line is below zero where only corrections are in the dates. What a salary was charged for a shortage is
-  already in the salaries line, which is what was paid. `/reports/profit/shifts` lists what is behind the line.
+  back. The line is below zero where only corrections are in the dates. What a month's salaries were deducted for a
+  shortage is less of it, in the shift's branch. `/reports/profit/shifts` lists what is behind the line; a month's
+  salaries are there by branch, with nobody's name: whose pay it was is for whoever sees the payroll.
+- **Salaries** are all that was earned, not only what was paid, split as the ledger's entry splits them
+  (`whole_salaries`, accounting/posting/payroll.py): an advance is a cost through the salary it comes off, never when it is
+  given; the other deductions are other income. A day not worked, and lateness, were not earned: they are in neither. A month
+  nobody earned anything in isn't there. They have no branch. Without a ledger they are
+  dated the first of their month (the day of the approval, once that month is closed), and in the ledger the day they
+  are approved.
 - **What the stock lost** (`stock_results`) is in the profit either way: shortages and damage («عجز وتلف المخزون»)
   and goods lost on a transfer («بضاعة ضاعت في النقل») are expenses; what a count or a hand adjustment adds
   is other income (`stock_surplus`), less what a transfer brought after a count that already had it. Each is
@@ -81,6 +87,8 @@ ledger dates its entries in; there is no workspace time zone setting yet). `to` 
   (`accounting/posting/inventory.py`). `without_cost` counts the products in a line with no known cost: the line
   is there for them even at 0.00. A cost found later is on the movement's day from the documents and on the
   day it was found in the ledger. `/reports/profit/stock` lists the movements behind a line.
+- **The two lists behind the lines** give `value` as what it adds to the line, as `expenses_detail` gives its amounts.
+  The screen shows a cost below zero in both, so a list ends with its line's own number.
 - **Cash flow** (REP-8), as `lines` keyed like the ledger's sources (`sale`, `sale_return`,
   `customer_payment`, `expense`, `supplier_tx`, `payroll`, `hr_advance`, `drawer_tx`,
   `safe_movement`…), each with what came in, went out and the net, and the totals:
