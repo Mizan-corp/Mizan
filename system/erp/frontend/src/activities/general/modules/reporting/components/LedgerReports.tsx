@@ -12,7 +12,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import { ExportButtons, useBranches } from "@activities/general/modules/accounting/components/shared";
 import type { Cell } from "@activities/general/modules/accounting/lib";
 import type { DailyItems, PeriodRow } from "../api";
-import { n, periodName } from "../lib";
+import { n, periodCell, periodName } from "../lib";
 import { Loading } from "./FinanceReports";
 
 function BranchSelect({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
@@ -131,7 +131,7 @@ export function PeriodicLedgerView() {
     queryKey: ["rep-periodic", period, branch],
     queryFn: () => api.get<PeriodRow[]>("/reports/ledger/periodic", { period, warehouse_id: branch || undefined }),
   });
-  const rows: Cell[][] = (q.data ?? []).map((r) => [r.period, n(r.income), n(r.returns), n(r.expenses), n(r.net)]);
+  const rows: Cell[][] = (q.data ?? []).map((r) => [periodCell(r.period), n(r.income), n(r.returns), n(r.expenses), n(r.net)]);
   return (
     <section className="flex flex-col gap-4">
       <div className="no-print flex flex-wrap items-end gap-3 rounded-xl border border-line bg-card p-3">
@@ -152,7 +152,7 @@ export function PeriodicLedgerView() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-muted">{t("آخر 52 فترة، الأحدث أولاً. المبيعات والمرتجعات بعد الخصومات وبدون الضريبة؛ المصروفات: المعتمدة ومصروفات الأدراج.")}</p>
               <ExportButtons filename={`periodic-${period}`} title={`${t("الدفتر الدوري")} — ${t(PERIOD_LABEL[period])}`} subtitle=""
-                             columns={[t("الفترة"), t("المبيعات"), t("المرتجعات"), t("المصروفات"), t("الصافي")]} rows={rows} printRows={rows.map(([period, ...cells]) => [periodName(String(period), en), ...cells])} />
+                             columns={[t("الفترة"), t("المبيعات"), t("المرتجعات"), t("المصروفات"), t("الصافي")]} rows={rows} printRows={rows.map(([, ...cells], i) => [periodName(d[i].period, en), ...cells])} />
             </div>
             <ResponsiveList tableFrom={620} table={<div className="overflow-x-auto rounded-xl border border-line bg-card">
               <table className="w-full text-sm">

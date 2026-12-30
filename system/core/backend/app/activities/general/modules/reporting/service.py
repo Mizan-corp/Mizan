@@ -25,7 +25,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.reporting.scope import TZ_NAME, Scope, day_range, day_start, today
+from app.activities.general.modules.reporting.scope import TZ_NAME, Scope, day_range, day_start, today, week_start
 from app.platform.settings.shop_name import shop_name
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -699,14 +699,16 @@ async def daily_items(db: AsyncSession, target_date: date, scope: Scope) -> dict
 
 # ── periodic ledger ───────────────────────────────────────────────────────────────────────────
 
-PERIODS = {"weekly": ("week", 'IYYY-"W"IW'), "monthly": ("month", "YYYY-MM"), "yearly": ("year", "YYYY")}
+# How each period is written, of a local time. A week is its first day, a Saturday (`week_start`); Postgres's begin on Monday.
+PERIODS = {"weekly": "TO_CHAR(DATE_TRUNC('week', {at} + INTERVAL '2 days') - INTERVAL '2 days', 'YYYY-MM-DD')",
+           "monthly": "TO_CHAR({at}, 'YYYY-MM')", "yearly": "TO_CHAR({at}, 'YYYY')"}
 PERIOD_COUNT = 52
 
 
 def _periods_since(period: str) -> date:
     t = today()
     if period == "weekly":
-        return t - timedelta(days=t.weekday()) - timedelta(weeks=PERIOD_COUNT - 1)
+        return week_start(t) - timedelta(weeks=PERIOD_COUNT - 1)
     if period == "monthly":
         months = t.year * 12 + t.month - 1 - (PERIOD_COUNT - 1)
         return date(months // 12, months % 12 + 1, 1)
@@ -716,13 +718,13 @@ def _periods_since(period: str) -> date:
 async def periodic_ledger(db: AsyncSession, period: str, scope: Scope) -> list[dict[str, Any]]:
     """The last 52 weeks / months / years, newest first: sales, returns (both without VAT, after
     every discount), expenses (approved expenses and drawer expenses) and the net."""
-    trunc, label = PERIODS[period]
+    label = PERIODS[period]
     since = _periods_since(period)
     v = await _vat_sql(db)
     params: dict = {"tid": bound_tenant_id(), "since": day_start(since)}
     local = f"(s.created_at AT TIME ZONE '{TZ_NAME}')"
     sales = (await db.execute(text(f"""
-        SELECT TO_CHAR(DATE_TRUNC('{trunc}', {local}), '{label}') AS period, MIN({local}) AS first,
+        SELECT {label.format(at=local)} AS period, MIN({local}) AS first,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'confirmed'), 0) AS income,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'returned'), 0) AS returns
         FROM sales s
@@ -732,7 +734,7 @@ async def periodic_ledger(db: AsyncSession, period: str, scope: Scope) -> list[d
     params = {"tid": bound_tenant_id(), "since": day_start(since)}
     dlocal = f"(dt.created_at AT TIME ZONE '{TZ_NAME}')"
     drawer = (await db.execute(text(f"""
-        SELECT TO_CHAR(DATE_TRUNC('{trunc}', {dlocal}), '{label}') AS period, MIN({dlocal}) AS first, SUM(dt.amount) AS total
+        SELECT {label.format(at=dlocal)} AS period, MIN({dlocal}) AS first, SUM(dt.amount) AS total
         FROM drawer_transactions dt JOIN shifts sh ON sh.id = dt.shift_id
         WHERE dt.tenant_id = :tid AND CAST(dt.type AS text) = 'expense' AND dt.cancelled_at IS NULL
           AND dt.created_at >= :since{scope.sql('sh.warehouse_id', params)}
@@ -740,7 +742,7 @@ async def periodic_ledger(db: AsyncSession, period: str, scope: Scope) -> list[d
     """), params)).all()
     params = {"tid": bound_tenant_id(), "since_d": since}
     approved = (await db.execute(text(f"""
-        SELECT TO_CHAR(DATE_TRUNC('{trunc}', CAST(e.date AS timestamp)), '{label}') AS period,
+        SELECT {label.format(at='CAST(e.date AS timestamp)')} AS period,
                MIN(CAST(e.date AS timestamp)) AS first, SUM({v['expense']}) AS total
         FROM expenses e
         WHERE e.tenant_id = :tid AND e.status = 'approved' AND e.date >= :since_d{scope.sql('e.warehouse_id', params)}
