@@ -12,6 +12,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import { Amount } from "@activities/general/modules/pos/components/Amount";
 import { AlreadyRecorded } from "@activities/general/modules/pos/components/AlreadyRecorded";
 import { type PayBill, type Payment, PaymentPanel } from "@activities/general/modules/pos/components/PaymentPanel";
+import { PAY_WORDS } from "@activities/general/modules/pos/payStrings";
 import { asNotes, changeOf } from "@activities/general/modules/pos/paying";
 import "@activities/general/modules/pos/tillStrings";
 import type { Discount } from "@activities/general/modules/pos/lib";
@@ -102,7 +103,7 @@ export function Pay({ owing: asked, title, inSheet, branch, onBack, onPaid, onCl
 
 /** The change is what the cashier needs now, so it is the biggest thing here, as on the till. */
 function Done({ paid, payment, sent, total, title, onClose }: { paid: Paid; payment: Payment; sent: { method: string; amount: string; wallet_id?: string }[]; total: string; title?: string; onClose: () => void }) {
-  const { t, tf } = useErpText();
+  const { t, tf } = useErpText(PAY_WORDS);
   const change = changeOf(payment.parts), account = D(payment.onAccount);
   const got = payment.parts.reduce((s, p) => s.plus(p.received ?? p.amount), D(0));
   const before = paid.already_recorded && !same(paid.payments, sent);

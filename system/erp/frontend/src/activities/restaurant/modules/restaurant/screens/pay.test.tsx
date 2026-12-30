@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import { ApiError } from "@/lib/api";
+import { useI18nStore } from "@/i18n";
 import { useAuth, type User } from "@/stores/auth";
 import { useConnection } from "@app/lib/connection";
 import type { Order, OrderLine, PayBody } from "../ordersApi";
@@ -293,4 +294,16 @@ it("says in the payment step why it waits, when dishes are cancelled meanwhile",
   await give("20%");
   expect(await screen.findByText(/بقى أكبر من المسموح: 4\.00\. غيّره قبل الدفع\./)).toBeTruthy();
   expect((screen.getByRole("button", { name: /^تم الدفع/ }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("says it in English too, to the button that closes it", async () => {
+  useI18nStore.setState({ locale: "en" });
+  try {
+    open("/restaurant/tables");
+    await press(/^Table 1/);
+    await press(/^Pay\s*40$/);
+    await press(/^Paid/);
+    await screen.findByText(/INV-/);
+    await press("OK");
+  } finally { useI18nStore.setState({ locale: "ar" }); }
 });
