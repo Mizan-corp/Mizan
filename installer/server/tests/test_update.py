@@ -17,11 +17,12 @@ from pathlib import Path
 
 import pytest
 
-from mizan_server import closed, postgres, service, update
+from mizan_server import backup, closed, postgres, service, update
 from mizan_server.layout import EXE, IS_WINDOWS, Config
 
 
 REAL_CONTROL = service.control
+REAL_BACKUP_NOW = update.backup_now
 
 
 def make_cfg(tmp_path: Path, program: str = "1.0.0") -> Config:
@@ -60,7 +61,7 @@ def fakes(monkeypatch, tmp_path):
             return True
         return running["on"]
 
-    def backup_now(cfg):
+    def backup_now(cfg, **_):
         calls["backup"].append((running["on"], cfg.install_dir))
         return tmp_path / "b.dump"
 
@@ -261,7 +262,7 @@ class WindowsService:
         self.sleep(1)
         self.database = on
 
-    def back_up(self, cfg: Config) -> Path:
+    def back_up(self, cfg: Config, **_) -> Path:
         self.backed_up = self.now
         self.sleep(3)
         return self.cfg.data / "b.dump"
@@ -410,6 +411,85 @@ def test_a_start_from_outside_during_the_restore_is_made_good(windows, fakes, mo
     assert w.runs and w.database and fakes["records"][-1]["stopped"] is False
 
 
+@pytest.fixture()
+def copies(tmp_path, fakes, monkeypatch):
+    """Real backup files of a database that is one line of text, on an update that is told how far it gets."""
+    cfg = make_cfg(tmp_path)
+    shop = types.SimpleNamespace(cfg=cfg, data="what the shop had", restores=False, answers=False)
+    monkeypatch.setattr(update, "backup_now", REAL_BACKUP_NOW)
+    monkeypatch.setattr(postgres, "running", lambda cfg: True)
+    monkeypatch.setattr(postgres, "dump", lambda cfg, target: target.parent.mkdir(parents=True, exist_ok=True) or target.write_text(shop.data))
+    monkeypatch.setattr(update, "_migrate", lambda cfg: setattr(shop, "data", "half updated"))
+    monkeypatch.setattr("mizan_server.engine._wait_healthy", lambda url, timeout=90: shop.answers or update.version_of(cfg.install) == "1.0.0")
+
+    def restore(cfg, source):
+        if not shop.restores:
+            raise postgres.PostgresError('database "mizan" is being accessed by other users')
+        shop.data = source.read_text()
+
+    archive = tmp_path / "p.zip"
+    archive.write_bytes(payload_zip("1.1.0"))
+
+    monkeypatch.setattr(postgres, "restore", restore)
+    shop.update = lambda: update.apply(cfg, update.stage(cfg, archive, {"version": "1.1.0"}))
+    return shop
+
+
+def test_the_data_from_before_a_failed_update_outlives_everything_done_next(copies, fakes):
+    assert copies.update() is False and copies.data == "half updated"
+    first, = backup.kept_apart(copies.cfg)
+    assert first.read_text() == "what the shop had" and str(first) in fakes["records"][-1]["error"]
+
+    assert copies.update() is False  # a second try, whose own copy is of the half updated data
+    assert len(backup.kept_apart(copies.cfg)) == 2 and str(first) in fakes["records"][-1]["error"]
+    copies.answers = True
+    assert copies.update() is True  # a third one that goes through
+    for _ in range(3 * backup.KEEP):  # the daily ones
+        backup.run_backup(copies.cfg)
+    copies.restores = True
+    ordinary = backup.list_backups(copies.cfg)
+    assert len(ordinary) == backup.KEEP and first not in ordinary
+    backup.restore_backup(copies.cfg, ordinary[0])  # someone puts back a wrong one
+    assert first.read_text() == "what the shop had"
+    backup.restore_backup(copies.cfg, first)  # and then the right one
+    assert copies.data == "what the shop had" and first.exists()
+
+
+def test_every_version_s_cleaning_passes_it_by(copies):
+    """After a failed update the old version runs, with its own backup.py: the newest 14 of mizan-*.dump stay."""
+    copies.update()
+    first, = backup.kept_apart(copies.cfg)
+    assert first not in (copies.cfg.data / "backups").glob("mizan-*.dump")
+
+
+@pytest.mark.parametrize("ends", ["updated", "put back"])
+def test_an_update_that_ends_well_keeps_no_copy_apart(copies, ends):
+    copies.answers, copies.restores = ends == "updated", True
+    assert copies.update() is (ends == "updated")
+    assert backup.kept_apart(copies.cfg) == [] and [c.read_text() for c in backup.list_backups(copies.cfg)] == ["what the shop had"]
+
+
+def test_an_update_that_is_cut_off_leaves_its_copy_apart(copies, monkeypatch):
+    def power_cut(cfg):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(update, "_migrate", power_cut)
+    with pytest.raises(KeyboardInterrupt):
+        copies.update()
+    assert [c.read_text() for c in backup.kept_apart(copies.cfg)] == ["what the shop had"]
+
+
+def test_half_a_copy_isn_t_kept(copies, monkeypatch):
+    def full(cfg, target):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("what the")
+        raise postgres.PostgresError("No space left on device")
+
+    monkeypatch.setattr(postgres, "dump", full)
+    assert copies.update() is False
+    assert list((copies.cfg.data / "backups").iterdir()) == []
+
+
 def test_a_copy_that_keeps_crashing_is_held_before_it_is_replaced(tmp_path, windows, monkeypatch):
     w = windows(1)
     (w.cfg.install / "server" / f"mizan-server{EXE}").write_text("new")  # crashes, as the new one does
@@ -417,7 +497,7 @@ def test_a_copy_that_keeps_crashing_is_held_before_it_is_replaced(tmp_path, wind
     monkeypatch.setattr("mizan_server.engine._wait_healthy", lambda url, timeout=90: timeout > 1)
     during = []
 
-    def backup_now(cfg):
+    def backup_now(cfg, **_):
         before = len(w.starts)
         w.sleep(15)
         during.extend(w.starts[before:])
@@ -599,7 +679,7 @@ def test_programs_left_half_replaced_are_backed_up_with_the_new_version_s(tmp_pa
     cfg, staged = staged_update(tmp_path)
     taken = update.backup_now
 
-    def with_its_own(of):
+    def with_its_own(of, **_):
         if of.install == cfg.install:
             raise postgres.PostgresError("pg_ctl: not found")
         return taken(of)
@@ -618,7 +698,7 @@ def test_a_database_its_half_replaced_program_cant_stop_is_stopped_all_the_same(
             raise postgres.PostgresError("pg_ctl can't run")
         runs["on"] = False
 
-    def backup_now(of):
+    def backup_now(of, **_):
         assert not runs["on"]
         return tmp_path / "b.dump"
 
@@ -630,7 +710,7 @@ def test_a_database_its_half_replaced_program_cant_stop_is_stopped_all_the_same(
 def test_without_a_backup_nothing_is_replaced(tmp_path, fakes, monkeypatch):
     cfg, staged = staged_update(tmp_path)
 
-    def full(cfg):
+    def full(cfg, **_):
         raise postgres.PostgresError("No space left on device")
 
     monkeypatch.setattr(update, "backup_now", full)

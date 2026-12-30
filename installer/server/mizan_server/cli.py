@@ -209,11 +209,11 @@ def cmd_licence(a) -> int:
 
 
 def cmd_backup(a) -> int:
-    from mizan_server.backup import list_backups, restore_backup, run_backup
+    from mizan_server.backup import kept_apart, list_backups, restore_backup, run_backup
 
     cfg = Config.load(Path(a.data_dir) if a.data_dir else None)
     if a.command == "backups":
-        for p in list_backups(cfg):
+        for p in [*kept_apart(cfg), *list_backups(cfg)]:
             print(f"{p.name}  {p.stat().st_size // 1024} KB")
         return 0
     if a.command == "restore":

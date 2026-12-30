@@ -467,6 +467,7 @@ const UPDATE_STAGES: typeof STAGES = [
 function InstallStep({
   updating,
   kept,
+  forSupport,
   mode,
   states,
   extract,
@@ -476,6 +477,8 @@ function InstallStep({
 }: {
   updating: boolean;
   kept: string | null;
+  /** The data wasn't put back: support comes before another try. */
+  forSupport: boolean;
   mode: "desktop" | "lan";
   states: Record<string, string>;
   extract: number;
@@ -487,6 +490,16 @@ function InstallStep({
   const finished = stages.filter((s) => ["done", "skipped"].includes(states[s.id])).length;
   const pct = Math.round(((finished + (states.extract === "progress" ? extract : 0)) / stages.length) * 100);
   const [showLog, setShowLog] = useState(false);
+  const retry = (
+    <Button key="retry" variant={forSupport ? "secondary" : "primary"} onClick={onRetry}>
+      <RefreshCcw /> حاول مرة أخرى
+    </Button>
+  );
+  const copy = (
+    <Button key="copy" variant={forSupport ? "primary" : "secondary"} onClick={() => navigator.clipboard.writeText(log.join("\n"))}>
+      <Copy /> انسخ التفاصيل للدعم
+    </Button>
+  );
   return (
     <div className="slide-in">
       {updating ? (
@@ -529,12 +542,7 @@ function InstallStep({
         <>
           <ErrorBox>{error}</ErrorBox>
           <div className="mt-4 flex gap-2">
-            <Button onClick={onRetry}>
-              <RefreshCcw /> حاول مرة أخرى
-            </Button>
-            <Button variant="secondary" onClick={() => navigator.clipboard.writeText(log.join("\n"))}>
-              <Copy /> انسخ التفاصيل للدعم
-            </Button>
+            {forSupport ? [copy, retry] : [retry, copy]}
             <Button variant="ghost" onClick={() => setShowLog(!showLog)}>
               التفاصيل
             </Button>
@@ -643,6 +651,7 @@ export default function App() {
   const [updating, setUpdating] = useState(false);
   const [unfinished, setUnfinished] = useState(false);
   const [kept, setKept] = useState<string | null>(null);
+  const [forSupport, setForSupport] = useState(false);
 
   useEffect(() => {
     setupInfo().then((i) => {
@@ -677,6 +686,7 @@ export default function App() {
     setExtract(0);
     setError(null);
     setKept(null);
+    setForSupport(false);
     setLog([]);
     const options: InstallOptions = updating
       ? { licence: key ?? "", admin_password: "", install_dir: dir.trim(), demo: false }
@@ -696,6 +706,7 @@ export default function App() {
         if (p.status !== "error") setStates((st) => ({ ...st, [p.step]: p.status }));
         else {
           setStates((st) => failedAt(st, p.step));
+          if (p.why === "not_restored") setForSupport(true);
           if (p.message !== "unfinished") setError((said) => (said && said !== UNKNOWN ? said : reason(p)));
         }
       });
@@ -776,6 +787,7 @@ export default function App() {
             <InstallStep
               updating={updating}
               kept={kept}
+              forSupport={forSupport}
               mode={(updating ? info.installed?.mode : licence?.mode) ?? "desktop"}
               states={states}
               extract={extract}

@@ -151,8 +151,9 @@ def stage(cfg: Config, archive: Path, release: dict) -> Path:
     return target
 
 
-def backup_now(cfg: Config) -> Path:
-    """A database backup before updating (starting PostgreSQL for it if the service is stopped)."""
+def backup_now(cfg: Config, *, to_go_back: bool = False) -> Path:
+    """A database backup before updating (starting PostgreSQL for it if the service is stopped).
+    to_go_back: the one a failed update puts back; it isn't cleaned away before the update is over."""
     from mizan_server.backup import run_backup
 
     started = False
@@ -160,7 +161,7 @@ def backup_now(cfg: Config) -> Path:
         postgres.start(cfg)
         started = True
     try:
-        return run_backup(cfg, None)
+        return run_backup(cfg, None, before_update=to_go_back)
     finally:
         if started:
             postgres.stop(cfg)
@@ -376,11 +377,11 @@ def _works(cfg: Config) -> bool:
 def _backup_stopped(cfg: Config, staged: Path) -> Path:
     """The backup a failed update goes back to: taken once the shop is stopped, so it holds the last sale."""
     try:
-        return backup_now(cfg)
+        return backup_now(cfg, to_go_back=True)
     except (postgres.PostgresError, OSError) as e:
         # Its own programs can't, e.g. a Setup before 1.0.5 stopped half way through replacing them.
         _log(cfg, f"{version_of(cfg.install)}'s own programs didn't back up ({e}); the new version's try")
-        return backup_now(dataclasses.replace(cfg, install_dir=str(staged)))
+        return backup_now(dataclasses.replace(cfg, install_dir=str(staged)), to_go_back=True)
 
 
 def apply(cfg: Config, staged: Path, tell: Callable[[str], None] = lambda step: None, *, start: bool = False) -> bool:
@@ -391,6 +392,7 @@ def apply(cfg: Config, staged: Path, tell: Callable[[str], None] = lambda step: 
 
 
 def _apply(cfg: Config, staged: Path, tell: Callable[[str], None], start: bool, open_again: Callable[[], None]) -> bool:
+    from mizan_server.backup import among_the_others, kept_apart
     from mizan_server.engine import _wait_healthy
 
     mend(cfg)
@@ -433,6 +435,7 @@ def _apply(cfg: Config, staged: Path, tell: Callable[[str], None], start: bool, 
         _when_let_go(cfg, set_aside)
     except OSError as e:
         _log(cfg, f"The program's files stayed in use ({e})")
+        among_the_others(backup)
         return unchanged(f"Nothing was changed: another program kept using Mizan's files. Mizan {old_version} is still installed, "
                          "with all its data. Close Mizan's windows on this computer, or restart it, then update again.", "in_use")
 
@@ -490,15 +493,20 @@ def _apply(cfg: Config, staged: Path, tell: Callable[[str], None], start: bool, 
                 # (migrations stay backward compatible): start it, and say where the backup is.
                 _log(cfg, f"The database wasn't restored ({failed}); its backup is {backup}")
                 error += f" · the database wasn't restored; its backup is {backup}"
+                if earlier := [str(copy) for copy in kept_apart(cfg) if copy != backup]:  # a second try's own backup is of what the first left
+                    error += f" (from before earlier tries: {', '.join(earlier)})"
                 restored = False
         open_again()  # the data is what it was: from here on nothing takes it back
         stopped = managed and not (_start(cfg) and _works(cfg))
+        if restored and not stopped:
+            among_the_others(backup)
         _log(cfg, f"Mizan {old_version} is installed again, but it doesn't answer" if stopped else f"Mizan {old_version} is back")
         _record({"from": old_version, "to": new_version, "at": started_at, "ok": False, "error": error,
                  "why": postgres.why(e), "stopped": stopped, "restored": restored})
         return False
 
     shutil.rmtree(previous, ignore_errors=True)
+    among_the_others(backup)
     _log(cfg, f"Updated to {new_version}")
     _record({"from": old_version, "to": new_version, "at": started_at, "ok": True, "error": None})
     return True
