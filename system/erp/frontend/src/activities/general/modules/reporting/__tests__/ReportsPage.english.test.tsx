@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The reports page in English writes nothing of its own in Arabic: every tab, with the names the server keeps
 // in both languages shown in English. The other names here are English, so any Arabic left is the screen's.
-import { cleanup, configure, fireEvent, screen } from "@testing-library/react";
+import { cleanup, configure, fireEvent, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useI18nStore } from "@/i18n";
@@ -23,7 +23,7 @@ const API: Record<string, unknown> = {
   "/reports/fields/product/size": { field: { key: "size", label: "Size", type: "text" }, rows: [{ value: null, count: 2 }, { value: "L", count: 1 }] },
   "/reports/ledger/daily-items": { date: "2026-12-28", items: [{ product_id: "p1", name: "Cable", unit: null, price: "100.00", qty: 3, total: "300.00", returns: "0" }],
     expenses: [{ note: "مصروف من الدرج", total: "20.00" }] },
-  "/reports/ledger/periodic": [{ period: "2026-12-28", income: "300.00", returns: "0", expenses: "20.00", net: "280.00" }],
+  "/reports/ledger/periodic": [{ period: "2026-12", income: "300.00", returns: "0", expenses: "20.00", net: "280.00" }],
   "/reports/profit": { from_date: "2026-12-01", to_date: "2026-12-28", source: "ledger", ledger_start: "2026-12-10", total_revenue: "1000.00", total_returns: "100.00", net_revenue: "900.00",
     total_cogs: "500.00", gross_profit: "400.00", total_expenses: "50.00", other_income: "10.00", net_profit: "360.00", gross_margin: 44.4, net_margin: 40,
     expenses_detail: [{ note: "إيجارات", note_en: "Rent", amount: "50.00" }], uncosted: { products: 2, sales: "30.00" } },
@@ -49,13 +49,49 @@ const show = (tab: string) => renderWithQuery(<MemoryRouter initialEntries={[`/r
 /** Nor any it marks as the shop's own data: there is none here. */
 const noArabic = () => { expect(arabicShown()).toEqual([]); expect(document.body.textContent).not.toMatch(/[\u0600-\u06FF]/); };
 
+describe("on a phone", () => {
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get");
+  beforeEach(() => { width.mockReturnValue(358); useI18nStore.getState().setLocale("en"); });
+  afterEach(() => { cleanup(); width.mockReset(); useI18nStore.getState().setLocale("ar"); });
+  const rows = async (list: string) => within(await screen.findByRole("list", { name: list })).getAllByRole("listitem").map((li) => li.textContent!.replace(/[\u2066\u2069]/g, ""));
+
+  it.each([
+    ["cashier", "Cashier", /Ahmed.*900\.00.*11.*1,000\.00.*100\.00.*20\.00/],
+    ["periodic", "Periodic book", /^December 2026.*280\.00.*300\.00.*20\.00/],
+    ["cashflow", "By money account", /Safe — Main.*14\.00.*10\.00.*5\.00.*1\.00/],
+    ["aging", "Customer", /Nasr.*100\.00/],
+    ["overview", "Branches", /Main branch.*900\.00.*11.*360\.00.*30\.00.*900\.00/],
+  ])("%s: each row says its main number, and the rest under it", async (tab, list, says) => {
+    show(tab);
+    expect((await rows(list))[0]).toMatch(says);
+    // What the number is, by the table's own column; and a name is never cut.
+    const label = { cashier: "Net", periodic: "Net", cashflow: "End", aging: "Total", overview: "Net sales" }[tab]!;
+    const ul = screen.getByRole("list", { name: list });
+    expect(ul.previousElementSibling!.textContent).toBe(label);
+    if (tab !== "periodic") expect(ul.querySelector("li [dir=auto]")!.className).toContain("line-clamp-3");
+    noArabic();
+  });
+
+  it("keeps the overview's tables on a computer, in half the page's width too", async () => {
+    width.mockReturnValue(520);
+    show("overview");
+    await screen.findByRole("columnheader", { name: "Products not counted yet" });
+  });
+
+  it("opens what makes up a customer's debt", async () => {
+    show("aging");
+    fireEvent.click(await screen.findByRole("button", { name: "Nasr" }));
+    expect((await rows("Invoices"))[0]).toMatch(/INV-1.*100\.00.*150\.00/);
+  });
+});
+
 describe("the reports page in English", () => {
   beforeEach(() => useI18nStore.getState().setLocale("en"));
   afterEach(() => { cleanup(); useI18nStore.getState().setLocale("ar"); });
 
   it.each([
     ["daily", "2 invoices"], ["monthly", "Net sales of the month"], ["top", "Best sellers — revenue"], ["cashier", "Ahmed"], ["fields", "No value"],
-    ["items", "Expense from the drawer"], ["periodic", "2026-12-28"], ["profit", "Rent"], ["cashflow", "Safe — Main"], ["aging", "Nasr"], ["overview", "Net working capital"],
+    ["items", "Expense from the drawer"], ["periodic", "2026-12"], ["profit", "Rent"], ["cashflow", "Safe — Main"], ["aging", "Nasr"], ["overview", "Net working capital"],
   ])("%s", async (tab, text) => {
     show(tab);
     await screen.findAllByText(text);

@@ -1,9 +1,12 @@
 // Reporting: the screens' logic that isn't drawing (tested in __tests__/lib.test.ts): labels, and
 // the rows each report exports or prints. Money arrives as decimal strings and is added up with
 // Decimal; the export cells are numbers (two decimals in CSV and print).
-import { D } from "@/lib/format";
+import { D, monthYear } from "@/lib/format";
 import { type Cell, SOURCE_LABEL } from "@activities/general/modules/accounting/lib";
 import type { AgingSide, Bucket, CashFlowReport, ProfitReport } from "./api";
+
+/** A period of the periodic ledger in words: a month by its name; a week ("2026-W52") and a year as they come. */
+export const periodName = (period: string): string => (/^\d{4}-\d{2}$/.test(period) ? monthYear(`${period}-01`) : period);
 
 /** Today's change against yesterday in percent, with its sign; null with nothing to compare against
  * (yesterday was nothing, or below zero after returns), where a percent would mislead (sf10). */

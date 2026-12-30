@@ -2,9 +2,11 @@
 // Each has its filters (a date range and a branch where the report takes them), CSV export and print.
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
+import { Money } from "@/components/app/shared";
 import { api } from "@/lib/api";
 import { date as fmtDate, D } from "@/lib/format";
-import { Badge, Empty, ErrorBox, Select } from "@/components/ui";
+import { Badge, Empty, ErrorBox, Modal, Select } from "@/components/ui";
 import { UncostedNotice } from "@app/components/UncostedNotice";
 import { countForm, type CountForms } from "@app/lib/countForm";
 import { moneyIn, useCurrency } from "@app/lib/currency";
@@ -142,7 +144,7 @@ export function CashFlowView({ range, onRange }: { range: Range; onRange: (r: Ra
               <Stat label={t("صافي التدفق")} value={moneyIn(cf.net_cash_flow, cur)} tone={D(cf.net_cash_flow).lt(0) ? "neg" : undefined} />
               {cf.closing_balance != null && <Stat label={t("النقدية آخر المدة")} value={moneyIn(cf.closing_balance, cur)} />}
             </div>
-            <div className="overflow-x-auto rounded-xl border border-line bg-card">
+            <ResponsiveList tableFrom={560} table={<div className="overflow-x-auto rounded-xl border border-line bg-card">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-line text-xs text-muted">
@@ -171,7 +173,16 @@ export function CashFlowView({ range, onRange }: { range: Range; onRange: (r: Ra
                   </tr>
                 </tfoot>
               </table>
-            </div>
+            </div>}>
+              <ListRows label={t("صافي التدفق")} amountLabel={t("الصافي")}>
+                {cf.lines.map((l) => (
+                  <ListRow key={l.key} title={t(flowLabel(l.key))} wholeName wholeDetails
+                           amount={<Money value={l.net} currency={cur} className={D(l.net).lt(0) ? "text-destructive" : ""} />}
+                           details={D(l.in).isZero() || D(l.out).isZero() ? [] : [
+                             <>{t("وارد")} <Money value={l.in} currency={cur} /></>, <>{t("منصرف")} <Money value={l.out} currency={cur} /></>]} />
+                ))}
+              </ListRows>
+            </ResponsiveList>
             {cf.sales_by_method && Object.keys(cf.sales_by_method).length > 0 && (
               <p className="text-xs text-muted">
                 {t("المبيعات المحصلة حسب طريقة الدفع:")}{" "}
@@ -181,7 +192,7 @@ export function CashFlowView({ range, onRange }: { range: Range; onRange: (r: Ra
             {cf.accounts.length > 0 && (
               <>
                 <h3 className="text-sm font-bold">{t("حسب حساب النقدية")}</h3>
-                <div className="overflow-x-auto rounded-xl border border-line bg-card">
+                <ResponsiveList tableFrom={720} table={<div className="overflow-x-auto rounded-xl border border-line bg-card">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-line text-xs text-muted">
@@ -206,7 +217,16 @@ export function CashFlowView({ range, onRange }: { range: Range; onRange: (r: Ra
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </div>}>
+                  <ListRows label={t("حسب حساب النقدية")} amountLabel={t("آخر المدة")}>
+                    {cf.accounts.map((a) => (
+                      <ListRow key={a.code} title={named(a.name, a.name_en)} wholeName wholeDetails amount={<Money value={a.closing} currency={cur} />}
+                               details={[<>{t("أول المدة")} <Money value={a.opening} currency={cur} /></>,
+                                         !D(a.in).isZero() && <>{t("وارد")} <Money value={a.in} currency={cur} /></>,
+                                         !D(a.out).isZero() && <>{t("منصرف")} <Money value={a.out} currency={cur} /></>]} />
+                    ))}
+                  </ListRows>
+                </ResponsiveList>
               </>
             )}
           </>
@@ -227,6 +247,8 @@ export function AgingView({ range, onRange }: { range: Range; onRange: (r: Range
   const subtitle = useSubtitle(range, true);
   const [side, setSide] = useState<"customers" | "suppliers">("customers");
   const [open, setOpen] = useState<string | null>(null);
+  // On a phone, whose invoices are shown over the list.
+  const [shown, setShown] = useState<AgingSide["items"][number] | null>(null);
   const q = useQuery({
     queryKey: ["rep-aging", range.to, range.warehouse_id],
     queryFn: () => api.get<AgingReport>("/reports/aging", { as_of: range.to, warehouse_id: range.warehouse_id || undefined }),
@@ -271,7 +293,7 @@ export function AgingView({ range, onRange }: { range: Range; onRange: (r: Range
                     ))}
                     <Stat label={t("الإجمالي")} value={moneyIn(s.totals.total, cur)} hint={tf((side === "customers" ? DEBTORS : CREDITORS)[countForm(s.count)], { n: s.count })} />
                   </div>
-                  <div className="overflow-x-auto rounded-xl border border-line bg-card">
+                  <ResponsiveList tableFrom={760} table={<div className="overflow-x-auto rounded-xl border border-line bg-card">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-line text-xs text-muted">
@@ -284,13 +306,29 @@ export function AgingView({ range, onRange }: { range: Range; onRange: (r: Range
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </div>}>
+                    <ListRows label={side === "customers" ? t("العميل") : t("المورد")} amountLabel={t("الإجمالي")}>
+                      {s.items.map((p) => (
+                        <ListRow key={p.id} title={p.name} wholeName wholeDetails amount={<Money value={p.total_debt} currency={cur} />}
+                                 onOpen={p.invoices?.length ? () => setShown(p) : undefined}
+                                 details={BUCKETS.filter((b) => !D(p.buckets[b]).isZero()).map((b) => <>{t(BUCKET_LABEL[b])}: <Money value={p.buckets[b]} currency={cur} /></>)} />
+                      ))}
+                    </ListRows>
+                  </ResponsiveList>
                 </>
               )}
             </>
           );
         }}
       </Loading>
+      <Modal open={!!shown} onClose={() => setShown(null)} title={shown?.name ?? ""}>
+        <ListRows label={t("الفواتير")}>
+          {(shown?.invoices ?? []).map((i) => (
+            <ListRow key={i.invoice} title={i.invoice} wholeDetails amount={<Money value={i.remaining} currency={cur} />}
+                     details={[fmtDate(i.date), t(BUCKET_LABEL[i.bucket]), D(i.total).eq(D(i.remaining)) ? null : <bdi>{tf("من {amount}", { amount: moneyIn(i.total, cur) })}</bdi>]} />
+          ))}
+        </ListRows>
+      </Modal>
     </section>
   );
 }
@@ -354,10 +392,10 @@ export function OverviewView({ range, onRange }: { range: Range; onRange: (r: Ra
                       hint={tf("لنا {owed} · علينا {owing}", { owed: moneyIn(s.total_customer_debt, cur), owing: moneyIn(s.total_supplier_debt, cur) })} />
               </div>
               <UncostedNotice uncosted={o.uncosted} />
-              <Table title={t("الفروع")} head={[t("الفرع"), t("الفواتير"), t("صافي المبيعات"), t("مجمل الربح"), t("منه من غير تكلفة"), t("نقدي"), t("آجل")]}
+              <Table title={t("الفروع")} main={2} head={[t("الفرع"), t("الفواتير"), t("صافي المبيعات"), t("مجمل الربح"), t("منه من غير تكلفة"), t("نقدي"), t("آجل")]}
                      rows={o.branches.map((b) => [b.name, b.invoice_count, moneyIn(b.revenue, cur), moneyIn(b.gross_profit, cur), moneyIn(b.uncosted_sales ?? 0, cur), moneyIn(b.cash_sales, cur), moneyIn(b.credit_sales, cur)])} />
               <div className="grid gap-4 xl:grid-cols-2">
-                <Table title={t("المخزون حسب الفرع")} head={[t("الفرع"), t("بالتكلفة"), t("بسعر البيع"), t("أصناف لسه ما اتجردتش")]}
+                <Table title={t("المخزون حسب الفرع")} main={1} head={[t("الفرع"), t("بالتكلفة"), t("بسعر البيع"), t("أصناف لسه ما اتجردتش")]}
                        rows={o.stock_per_warehouse.map((w) => [w.name, moneyIn(w.stock_cost_value, cur), moneyIn(w.stock_retail_value, cur), w.uncounted])} />
                 <Table title={t("الأدراج المفتوحة")} head={[t("الفرع"), en ? "Cashier" : "الكاشير", t("النقدية المتوقعة")]}
                        rows={o.cash_drawers.map((d) => [d.name, d.cashier ?? "—", moneyIn(d.expected, cur)])} />
@@ -376,7 +414,8 @@ export function OverviewView({ range, onRange }: { range: Range; onRange: (r: Ra
   );
 }
 
-function Table({ title, head, rows }: { title: string; head: string[]; rows: (string | number)[][] }) {
+/** `main`: on a phone, the column each row is read for; the rest go under it by name, a zero left out. */
+function Table({ title, head, rows, main }: { title: string; head: string[]; rows: (string | number)[][]; main?: number }) {
   const { t, lang } = useErpText();
   return (
     <div className="flex min-w-0 flex-col gap-2">
@@ -384,7 +423,7 @@ function Table({ title, head, rows }: { title: string; head: string[]; rows: (st
       {!rows.length ? (
         <p className="rounded-xl border border-dashed border-line p-4 text-center text-xs text-muted">{t("لا شيء")}</p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-line bg-card">
+        <ResponsiveList tableFrom={main ? 100 * head.length : 0} table={<div className="overflow-x-auto rounded-xl border border-line bg-card">
           <table className="w-full text-sm lg:max-xl:text-xs">
             <thead><tr className="border-b border-line text-xs text-muted">{head.map((h, i) => <th key={h} className={`px-2 py-2.5 lg:max-xl:px-1.5 ${i ? "text-end" : "text-start"}`}>{h}</th>)}</tr></thead>
             <tbody>
@@ -395,7 +434,14 @@ function Table({ title, head, rows }: { title: string; head: string[]; rows: (st
               ))}
             </tbody>
           </table>
-        </div>
+        </div>}>
+          <ListRows label={title} amountLabel={head[main ?? 1]}>
+            {rows.map((r, i) => (
+              <ListRow key={i} title={String(r[0])} wholeName wholeDetails amount={<bdi className="num">{r[main ?? 1]}</bdi>}
+                       details={r.map((c, j) => j > 0 && j !== main && !/^-?0(\.0+)?( |$)/.test(String(c)) && <span className="whitespace-nowrap">{head[j]} <bdi className="num">{c}</bdi></span>)} />
+            ))}
+          </ListRows>
+        </ResponsiveList>
       )}
     </div>
   );

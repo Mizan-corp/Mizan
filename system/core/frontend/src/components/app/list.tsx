@@ -36,11 +36,13 @@ export function ResponsiveList({
   return <div ref={box} className="min-w-0">{narrow ? <div className="flex flex-col gap-6">{children}</div> : table}</div>
 }
 
-/** Rows that belong together; `heading` when a list has more than one such group (a day's sales). */
-export function ListRows({ label, heading, children }: { label: string; heading?: string; children: React.ReactNode }) {
+/** Rows that belong together; `heading` when a list has more than one such group (a day's sales). `amountLabel`: what
+ *  the number on each row is, where the page doesn't say it: a report's column. */
+export function ListRows({ label, heading, amountLabel, children }: { label: string; heading?: string; amountLabel?: string; children: React.ReactNode }) {
   return (
     <section>
       {heading && <h2 className="mb-2 px-1 text-sm font-medium text-muted-foreground">{heading}</h2>}
+      {amountLabel && <p className="mb-1.5 px-4 text-end text-[13px] text-muted-foreground">{amountLabel}</p>}
       {/* The role is spoken: Safari drops it from a list without bullets. */}
       <ul role="list" aria-label={heading ? `${label} · ${heading}` : label} className="rounded-xl border border-border/60 bg-card">
         {children}
@@ -50,7 +52,7 @@ export function ListRows({ label, heading, children }: { label: string; heading?
 }
 
 export function ListRow({
-  title, openLabel, onOpen, pressed, lead, wholeName, wraps, amount, details, aside,
+  title, openLabel, onOpen, pressed, lead, wholeName, wraps, amount, details, wholeDetails, aside,
 }: {
   /** Text, not in a `<bdi>` (see `words`). */
   title: React.ReactNode
@@ -61,8 +63,8 @@ export function ListRow({
   pressed?: boolean
   /** A small picture, or the tick while choosing. */
   lead?: React.ReactNode
-  /** The title on up to three lines, for names that differ at their end (products). */
-  wholeName?: boolean
+  /** The title on up to three lines, for names, which are never cut; `2`: on two, for a description that opening the row shows whole. */
+  wholeName?: boolean | 2
   /** Neither the title nor the amount is ever cut: the title takes the lines it needs, and the amount goes under it
       when the two don't fit side by side. For a title that is a sentence (what someone did). */
   wraps?: boolean
@@ -70,13 +72,17 @@ export function ListRow({
   amount?: React.ReactNode
   /** Written on one line with a dot between them; empty ones are left out. */
   details: React.ReactNode[]
+  /** The details on as many lines as they need, each word kept with its number: for a report's amounts, where
+   *  one cut short would be a wrong number. */
+  wholeDetails?: boolean
   /** The record's status, or a `RowAction`. */
   aside?: React.ReactNode
 }) {
   const name = cn('flex min-w-0 font-medium text-foreground ltr:text-left rtl:text-right', wraps ? 'max-w-full flex-auto' : 'flex-1')
+  const clamp = wholeName === 2 ? 'line-clamp-2 break-words' : 'line-clamp-3 break-words'
   // Its own direction, so an English name in an Arabic list is cut at its end and not at its start. The
   // browser reads that from the words here, but not from ones inside a <bdi>.
-  const words = <span dir="auto" className={cn('min-w-0', wraps ? 'break-words' : wholeName ? 'line-clamp-3 break-words' : 'truncate')}>{title}</span>
+  const words = <span dir="auto" className={cn('min-w-0', wraps ? 'break-words' : wholeName ? clamp : 'truncate')}>{title}</span>
   const lines = (
     <>
       <div className={cn('flex items-baseline gap-x-4 gap-y-1', wraps && 'flex-wrap')}>
@@ -90,8 +96,8 @@ export function ListRow({
         {amount && <span className={cn('font-semibold', wraps ? 'min-w-0 max-w-full break-words' : 'shrink-0')}>{amount}</span>}
       </div>
       <div className="flex items-center justify-between gap-4 text-[13px] text-muted-foreground">
-        <div className="min-w-0 truncate">
-          {details.filter(Boolean).map((d, i) => <Fragment key={i}>{i > 0 && ' · '}{d}</Fragment>)}
+        <div className={wholeDetails ? 'min-w-0' : 'min-w-0 truncate'}>
+          {details.filter(Boolean).map((d, i) => <Fragment key={i}>{i > 0 && ' · '}{wholeDetails ? <span className="inline-block">{d}</span> : d}</Fragment>)}
         </div>
         {aside && <div className="shrink-0">{aside}</div>}
       </div>
