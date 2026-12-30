@@ -74,6 +74,17 @@ describe('each checklist item',()=>{
   expect(itemView(item({id:'services',level:'must',ok:false,catalog:true,existing:2,fix:{kind:'action',action:'services'}}))).toMatchObject({title:'خدماتك لسه مش ظاهرة في الموقع',action:'اعرضها في الموقع'});
   expect(itemView(item({id:'offsite',level:'must',ok:false,count:1,page:'من إحنا'}))).toMatchObject({title:'صفحة «من إحنا» فيها لينك لبرّه موقعك',tone:'must',action:'صلّح'});
  });
+ it('names the sections that still have our example text, in the language the owner reads',()=>{
+  const reviews={ar:'قالوا عننا',en:'What customers say'},faq={ar:'أسئلة بتتسأل كتير',en:'Common questions'};
+  const row=(count:number,titles:CheckItem['titles'])=>itemView(item({id:'sample_text',ok:false,count,titles}));
+  setUILang('ar');
+  expect(row(1,[reviews])).toMatchObject({title:'قسم «قالوا عننا» لسه فيه كلام المثال',detail:'اكتب كلامك مكانه، أو امسح القسم',action:'اكتب كلامك',tone:'warn'});
+  expect(row(2,[reviews,faq])).toMatchObject({title:'قسمين لسه فيهم كلام المثال',detail:'«قالوا عننا»، «أسئلة بتتسأل كتير»'});
+  expect(row(1,[{}])).toMatchObject({title:'قسم واحد لسه فيه كلام المثال',detail:'اكتب كلامك مكانه، أو امسح القسم'});
+  setUILang('en');
+  expect(row(1,[reviews])).toMatchObject({title:'The section “What customers say” still has our example text',action:'Write your own'});
+  expect(row(3,[reviews,{ar:'مواعيدنا'},{}])).toMatchObject({title:'3 sections still have our example text',detail:'“What customers say”, “مواعيدنا”'});
+ });
  it('and in English',()=>{
   setUILang('en');
   expect(itemView(item({id:'translation',ok:false,count:6}))).toMatchObject({title:'6 texts are not translated yet',detail:'Shown in Arabic on the English page',action:'Translate'});
