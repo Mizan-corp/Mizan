@@ -37,6 +37,7 @@ def _minutes(value: str | None) -> int | None:
 
 
 async def run(db: AsyncSession) -> None:
+    await db.execute(text("SET LOCAL lock_timeout = '3s'"))
     await db.execute(text("""
         UPDATE tenants SET active_modules = active_modules || '["scheduling"]'::jsonb
          WHERE (active_modules @> '["clinic"]' OR active_modules @> '["healthcare_clinic"]') AND NOT active_modules @> '["scheduling"]'"""))
