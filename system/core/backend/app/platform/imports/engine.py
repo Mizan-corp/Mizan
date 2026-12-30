@@ -92,7 +92,8 @@ class Evaluation:
 
 def parse_settings(raw: str | None) -> dict:
     """The form field `settings`: {"mapping": {column: header index}, "options": {...}, "mode",
-    "numbers": {column: "dot" | "comma"}, the answers to `_question`}."""
+    "numbers": {column: "dot" | "comma"}, the answers to `_question`, "as_new": {line: seen}, the rows of
+    `same_names` the person said are new}."""
     if not raw:
         return {}
     try:
@@ -104,6 +105,13 @@ def parse_settings(raw: str | None) -> dict:
 
 def file_problem(exc: FileProblem) -> HTTPException:
     return HTTPException(400, exc.message)
+
+
+def _as_new(answers: Any) -> dict[int, int]:
+    """{line: how many records had its name when the person said it is a new one}."""
+    if not isinstance(answers, dict):
+        return {}
+    return {int(line): seen for line, seen in answers.items() if str(line).isdecimal() and type(seen) is int}
 
 
 def _question(col: Column, column: list[tuple[int, Any]], marks: Marks, answer: Any) -> dict | None:
@@ -175,6 +183,7 @@ async def evaluate(db: AsyncSession, user, importer: Importer, content: bytes, f
                 row.errors.append(Msg(f"«{col.label}» فاضي — لازم يتملى", f"«{col.label_en}» is empty and is required"))
         rows.append(row)
     importer.file_name = filename  # what notes and documents written by the import name
+    importer.as_new = _as_new(settings.get("as_new"))
     ctx = await importer.prepare(db, user, options, rows)
     if not problems:
         for row in rows:
@@ -219,6 +228,7 @@ def _notes(importer: Importer, ev: Evaluation, done: bool) -> list[dict]:
 
 
 def _base(importer: Importer, ev: Evaluation, filename: str) -> dict:
+    same_names = getattr(importer, "same_names", None)
     return {
         "entity": importer.entity,
         "file_name": filename,
@@ -231,6 +241,7 @@ def _base(importer: Importer, ev: Evaluation, filename: str) -> dict:
         "limits": {"rows": MAX_ROWS, "bytes": MAX_BYTES},
         "problems": [m.as_dict() for m in ev.problems],
         "numbers": ev.numbers,
+        "same_names": same_names(ev.rows) if same_names else [],
         "preview_columns": _preview_columns(importer, ev),
     }
 

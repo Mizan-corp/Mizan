@@ -212,6 +212,47 @@ describe("ImportDialog", () => {
     expect(settingsOf(3).settings.numbers).toEqual({});
   });
 
+  it("asks once what the rows found by their name are, and sends the answer with the import", async () => {
+    const mine = [2, 3, 4, 5].map((line) => ({ line, name: `صنف ${line}`, seen: 1, unclear: false, as_new: false }));
+    const same_names = [...mine, { line: 8, name: "تيشيرت", seen: 0, unclear: true, as_new: false }, { line: 9, name: "تيشيرت", seen: 0, unclear: true, as_new: false }];
+    state.postForm.mockResolvedValue({ ...PREVIEW, same_names });
+    setup();
+    await upload();
+    const found = screen.getByRole("group", { name: "أصناف من غير باركود، واسمها موجود عندك (4 سطر)" });
+    const unclear = screen.getByRole("group", { name: "أسماء متكررة من غير باركود (2 سطر)" });
+    expect(found.textContent).toContain("السطر 2: صنف 2");
+    expect(found.textContent).toContain("و1 كمان");
+    const [same, other] = within(found).getAllByRole<HTMLInputElement>("radio");
+    const [leave, add] = within(unclear).getAllByRole<HTMLInputElement>("radio");
+    expect([same, other, leave, add].map((r) => r.checked)).toEqual([true, false, true, false]);
+
+    fireEvent.click(add);
+    await waitFor(() => expect(state.postForm).toHaveBeenCalledTimes(2));
+    expect(settingsOf(1).settings.as_new).toEqual({ 8: 0, 9: 0 });
+    await waitFor(() => expect(other.matches(":disabled")).toBe(false));
+    expect([same, other, leave, add].map((r) => r.checked)).toEqual([true, false, false, true]);
+    fireEvent.click(other);
+    await waitFor(() => expect(state.postForm).toHaveBeenCalledTimes(3));
+    expect(settingsOf(2).settings.as_new).toEqual({ 2: 1, 3: 1, 4: 1, 5: 1, 8: 0, 9: 0 });
+    await waitFor(() => expect(same.matches(":disabled")).toBe(false));
+    fireEvent.click(same);
+    await waitFor(() => expect(state.postForm).toHaveBeenCalledTimes(4));
+
+    // The import sends what was said. Refused, it shows what is there by now, and an answer about before isn't one.
+    await waitFor(() => expect(same.matches(":disabled")).toBe(false));
+    fireEvent.click(screen.getByRole("radio", { name: /استورد السطور السليمة بس/ }));
+    const now = same_names.map((r) => (r.unclear ? { ...r, seen: 2 } : r));
+    state.postForm.mockResolvedValueOnce({ ...PREVIEW, same_names: now, committed: false, mode: "valid" });
+    fireEvent.click(screen.getByRole("button", { name: /^استورد \d/ }));
+    await waitFor(() => expect(state.postForm).toHaveBeenCalledTimes(5));
+    expect(settingsOf(4).settings.as_new).toEqual({ 8: 0, 9: 0 });
+    await waitFor(() => expect(leave.checked).toBe(true));
+    // Another column of the sheet: the answers go.
+    fireEvent.change(screen.getByRole("combobox", { name: "سعر التجزئة" }), { target: { value: "2" } });
+    await waitFor(() => expect(state.postForm).toHaveBeenCalledTimes(6));
+    expect(settingsOf(5).settings.as_new).toBeUndefined();
+  });
+
   it("speaks English", async () => {
     state.locale = "en";
     state.postForm.mockResolvedValue(PREVIEW);

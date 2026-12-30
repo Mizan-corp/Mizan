@@ -45,7 +45,7 @@ from app.activities.general.modules.inventory.services.products import (
 from app.platform.audit.service import changed, log as audit_log, with_names
 from app.platform.imports.engine import Row, summary_of
 from app.platform.imports.spec import Column, Msg, Option
-from app.platform.imports.values import normalize_name, to_ascii_digits
+from app.platform.imports.values import clean_text, normalize_name, to_ascii_digits
 from app.platform.permissions.access import can
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -78,7 +78,8 @@ def base_columns() -> list[Column]:
                help="اختياري: اسم الصنف للموقع والفواتير بالإنجليزي.", help_en="Optional: the name for the English site and invoices."),
         Column("barcode", "الباركود", "Barcode", max_length=64, example="6221000012345",
                aliases=("باركود", "sku", "ean", "upc", "gtin", "barcode number"),
-               help="اختياري. لو الصنف موجود بنفس الباركود بيتحدّث بدل ما يتكرر.", help_en="Optional. A product that already has this barcode is updated instead of duplicated."),
+               help="اختياري. لو الصنف موجود بنفس الباركود بيتحدّث بدل ما يتكرر. من غير باركود بنعرفه باسمه ووحدته.",
+               help_en="Optional. A product that already has this barcode is updated instead of duplicated. Without one it is found by its name and unit."),
         Column("unit", "الوحدة", "Unit", max_length=32, example=DEFAULT_UNIT,
                aliases=("وحده", "وحدة القياس", "uom", "unit of measure"),
                help=f"مثل قطعة، كيلو، علبة. فاضي: «{DEFAULT_UNIT}».", help_en=f"e.g. piece, kg, box. Empty: «{DEFAULT_UNIT}»."),
@@ -145,6 +146,15 @@ def parse_lead_days(value: str) -> tuple[int, int]:
     return lo, hi
 
 
+LINES_NAMED = 5  # of the lines a name is repeated on
+
+
+def _same(value) -> str:
+    """How two products' names, or units, are compared where no barcode says they are one: spaces and letter case are
+    evened out and nothing else (`normalize_name` also takes «أ» for «ا»)."""
+    return (clean_text(value) or "").lower()
+
+
 @dataclass
 class _Ctx:
     user: object
@@ -160,6 +170,9 @@ class _Ctx:
     counted: set[tuple[uuid.UUID, uuid.UUID]]        # (product, warehouse) whose balance is known
     recorded: dict[tuple[uuid.UUID, uuid.UUID], Decimal]  # what came in where it isn't
     can_opening: bool
+    no_barcode: dict[str, list[tuple[uuid.UUID, str]]]  # name → (id, unit) of the products without a barcode
+    named: dict[str, list[tuple[int, str]]]  # name → (line, unit) of the file's rows without one
+    as_new: dict[int, int]  # line → how many products had its name when the person said it is a new one
     seen_barcodes: dict[str, int] = field(default_factory=dict)
     seen_names: dict[str, int] = field(default_factory=dict)
     seen_slugs: dict[str, int] = field(default_factory=dict)
@@ -191,11 +204,12 @@ class ProductImporter:
     def __init__(self) -> None:
         self._warehouses: dict[str, Warehouse] = {}
         self._fields: dict[str, dict] = {}
+        self.as_new: dict[int, int] = {}
 
     def options(self) -> list[Option]:
         return [
             Option("match_by", "نتعرف على الصنف الموجود بـ", "Find existing products by", "barcode",
-                   [{"value": "barcode", "label": "الباركود", "label_en": "Barcode"},
+                   [{"value": "barcode", "label": "الباركود، أو الاسم لو مفيش", "label_en": "Barcode, or name if none"},
                     {"value": "name", "label": "الاسم", "label_en": "Name"}]),
             Option("existing", "لو الصنف موجود", "When the product exists", "update",
                    [{"value": "update", "label": "حدّث بياناته", "label_en": "Update it"},
@@ -253,7 +267,7 @@ class ProductImporter:
 
     async def prepare(self, db: AsyncSession, user, options: dict, rows: list[Row]) -> _Ctx:
         products = (await db.execute(text(
-            "SELECT id, name, barcode, slug, cost_price, avg_cost, stock_status "
+            "SELECT id, name, barcode, unit, slug, cost_price, avg_cost, stock_status "
             "FROM products WHERE tenant_id = :tid AND is_active"), {"tid": bound_tenant_id()})).mappings().all()
         by_barcode: dict[str, tuple] = {}
         by_name: dict[str, list] = {}
@@ -268,6 +282,15 @@ class ProductImporter:
         for code, pid in extra:
             if code not in by_barcode and pid in info:
                 by_barcode[code] = (pid, info[pid]["name"], info[pid]["barcode"])
+        coded = {pid for _, pid in extra}
+        no_barcode: dict[str, list] = {}
+        for p in products:
+            if not p["barcode"] and p["id"] not in coded:
+                no_barcode.setdefault(_same(p["name"]), []).append((p["id"], _same(p["unit"])))
+        named: dict[str, list] = {}
+        for r in rows:
+            if r.values.get("name") and not r.values.get("barcode"):
+                named.setdefault(_same(r.values["name"]), []).append((r.line, _same(r.values.get("unit"))))
         cats = (await db.execute(select(Category.id, Category.name))).all()
         subs = (await db.execute(select(Subcategory.id, Subcategory.category_id, Subcategory.name))).all()
         sub_by_name: dict[str, list] = {}
@@ -285,7 +308,8 @@ class ProductImporter:
                     by_barcode=by_barcode, by_name=by_name, products=info,
                     categories={normalize_name(n): i for i, n in cats},
                     subcategories={(cid, normalize_name(n)): sid for sid, cid, n in subs},
-                    sub_by_name=sub_by_name, counted=counted, recorded=recorded, can_opening=can(user, "inventory:opening"))
+                    sub_by_name=sub_by_name, counted=counted, recorded=recorded, can_opening=can(user, "inventory:opening"),
+                    no_barcode=no_barcode, named=named, as_new=self.as_new)
 
     async def check(self, db: AsyncSession, ctx: _Ctx, row: Row) -> None:
         v = row.values
@@ -297,6 +321,8 @@ class ProductImporter:
         if ctx.options["match_by"] == "barcode":
             if barcode and barcode in ctx.by_barcode:
                 row.target = ctx.by_barcode[barcode][0]
+            elif not barcode and not self._find_by_name(ctx, row):
+                return
         else:
             ids = ctx.by_name.get(normalize_name(name), [])
             if len(ids) > 1:
@@ -343,6 +369,35 @@ class ProductImporter:
                 row.errors.append(LEAD_DAYS_BAD)
         self._check_fields(ctx, row)
         self._check_opening(ctx, row)
+
+    def _find_by_name(self, ctx: _Ctx, row: Row) -> bool:
+        """A row without a barcode is the product without one that has its name, and its unit if the file gives it.
+        False: it can't be told which product the row is, and the person hasn't said that it is a new one."""
+        name, unit = _same(row.values["name"]), _same(row.values.get("unit"))
+        found = [pid for pid, u in ctx.no_barcode.get(name, []) if not unit or u == unit]
+        lines = [line for line, u in ctx.named[name] if not unit or not u or u == unit]
+        if not found and len(lines) == 1:
+            return True
+        unclear, as_new = len(found) > 1 or len(lines) > 1, ctx.as_new.get(row.line) == len(found)
+        shown = row.values["name"]
+        row.data["same_name"] = {"line": row.line, "name": shown, "seen": len(found), "unclear": unclear, "as_new": as_new}
+        if as_new:
+            return True
+        if not unclear:
+            row.target = found[0]
+            return True
+        if len(lines) > 1:
+            some = [str(n) for n in lines[:LINES_NAMED]] + ["…"] * (len(lines) > LINES_NAMED)
+            row.errors.append(Msg(f"الاسم «{shown}» متكرر في الملف من غير باركود (السطور {'، '.join(some)})",
+                                  f"The name «{shown}» is repeated in the file without a barcode (lines {', '.join(some)})"))
+        else:
+            row.errors.append(Msg(f"فيه أكتر من صنف من غير باركود اسمه «{shown}»، فمش واضح السطر ده أنهي واحد",
+                                  f"More than one product without a barcode is named «{shown}», so it isn't clear which one this row is"))
+        return False
+
+    def same_names(self, rows: list[Row]) -> list[dict]:
+        """What the preview asks about: the rows whose product was found, or couldn't be told, by its name."""
+        return [r.data["same_name"] for r in rows if "same_name" in r.data]
 
     async def _check_slug(self, db: AsyncSession, ctx: _Ctx, row: Row) -> None:
         try:
@@ -794,7 +849,8 @@ class ProductImporter:
         await audit_log(db, "import", "products", user.id, user.full_name, None,
                         {**summary_of(rows), "file": file_name[:200], "opening_movements": ctx.movements,
                          "categories_created": ctx.options.get("categories_created", 0),
-                         "match_by": ctx.options["match_by"], "existing": ctx.options["existing"]},
+                         "match_by": ctx.options["match_by"], "existing": ctx.options["existing"],
+                         "same_name_added": sum(bool(r.data.get("same_name", {}).get("as_new")) for r in rows if not r.errors)},
                         "استيراد أصناف من ملف")
 
     def after_commit(self, ctx: _Ctx) -> None:

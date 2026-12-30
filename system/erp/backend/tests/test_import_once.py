@@ -31,9 +31,9 @@ KINDS = {
         who="accountant", role="payables", worth=D("1500"),
         file=xlsx(["الاسم", "الهاتف", "الرصيد الافتتاحي"], [["مورد أ", "0111", "1000"], ["مورد ب", None, "500"]]),
         there="SELECT count(*) AS n, COALESCE(SUM(balance), 0) AS worth FROM suppliers WHERE name IN ('مورد أ', 'مورد ب')"),
-    "products": SimpleNamespace(
+    "products": SimpleNamespace(  # one without a barcode: found by its name
         who="admin", role="inventory", worth=D("15"),
-        file=xlsx(["الاسم", "الباركود", "السعر", "التكلفة", "الرصيد الافتتاحي"], [["شاي", "N1", "45", "30", "10"], ["قهوة", "N2", "60", "40", "5"]]),
+        file=xlsx(["الاسم", "الباركود", "السعر", "التكلفة", "الرصيد الافتتاحي"], [["شاي", "N1", "45", "30", "10"], ["قهوة", None, "60", "40", "5"]]),
         there="""SELECT count(DISTINCT p.id) AS n, COALESCE(SUM(b.qty), 0) AS worth FROM products p
                  LEFT JOIN stock_balances b ON b.product_id = p.id WHERE p.name IN ('شاي', 'قهوة')"""),
 }
