@@ -64,7 +64,7 @@ async def test_deleting_one_is_written_on_its_shift_and_changes_no_figure():
 
     row, = await _rows(env, "look")
     said = str(row)
-    assert all(x in said for x in ("250", "200", "شاحن سريع", "تجاوز حد الائتمان", "العميل رجّع الحاجة")), said
+    assert all(x in said for x in ("250", "200", "شاحن سريع × 2", "تجاوز حد الائتمان", "العميل رجّع الحاجة")), said
     assert row["branch"] == "الفرع الأول" and row["open"]["to"] == "/shifts"
     kept, = await _sql(env, "SELECT entity_id FROM audit_log WHERE tenant_id = :t AND action_type = 'kept_sale_deleted'", t=env["tid"])
     assert str(kept.entity_id) == str(env["shift"])
