@@ -20,7 +20,7 @@ from app.platform.tenancy.context import bind_tenant
 from tests.test_c_stock_pur import cleanup_db_connections, pytestmark  # noqa: F401
 from tests.test_count_at_once import _open_books
 from tests.test_product_counting import _account, _add, _arrive, _client, _count, _known, _sell, _shop, _sql
-from tests.test_stocktake_approval import _approve, _enter, _open
+from tests.test_stocktake_approval import _approve, _enter, _line, _open
 
 URL = "/inventory/transfers"
 
@@ -492,6 +492,34 @@ async def test_received_while_a_stocktake_is_open(env, counted, in_count):
     after = await _ledger(env)
     assert await _have(env) == (6, 24)
     assert (after["inventory_loss"], after["other_income"]) == (books["inventory_loss"], books["other_income"])
+    await _books_agree(env)
+
+
+async def test_the_review_says_which_of_a_surplus_is_a_transfers_goods(env):
+    """B has 20 recorded. What is on the way, more than was sent, or received since and said to be in the count."""
+    async with _client() as c:
+        pid, first = str(env["product"]), await _add(env, c, "أول مرة", opening_qty="9", opening_warehouse_id=str(env["a"]))
+        t = await _send(c, env, {pid: 4, first: 2})
+        st = await _open(c, env, warehouse_id=str(env["b"]))
+
+        async def said(counted, of=pid) -> list:
+            await _enter(c, env, st, {of: counted}, who="manager")
+            return [(x["number"], D(x["qty"]), x["received"]) for x in (await _line(c, env, st, of))["coming"]]
+
+        assert await said(24) == [(t["number"], 4, False)] and await said(2, first) == [(t["number"], 2, False)]
+        assert await said(20) == [] and await said(19) == []  # as recorded, or short: nothing to explain
+        await said(24)
+        late = await _send(c, env, {pid: 1})  # sent after the count: it can't be in it
+        assert [x["number"] for x in (await _line(c, env, st, pid))["coming"]] == [t["number"]]
+        t = await _receive(c, env, t, in_count=True)
+        assert [(x["number"], D(x["qty"]), x["received"]) for x in (await _line(c, env, st, pid))["coming"]] == [(t["number"], 4, True)]
+        assert (await _approve(c, env, st))["status"] == "approved"
+        assert await _have(env, pid) == (5, 24)
+
+        # 3 came of 1: 2 wait for a decision, and a count of the shelf has them.
+        late = await _receive(c, env, late, 3, in_count=False)
+        st = await _open(c, env, warehouse_id=str(env["b"]))
+        assert late["status"] == "short" and await said(27) == [(late["number"], 2, False)]
     await _books_agree(env)
 
 

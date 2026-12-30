@@ -62,6 +62,10 @@ addErpStrings({
   "شطبه: ضاع أو اتكسر": "wrote it off as lost or broken", "زوّده على اللي اتبعت": "added it to what was sent", "قال إن الزيادة غلط في العد": "said the extra was miscounted",
   "المسؤول: {who}": "Responsible: {who}",
 
+  // Before a count
+  "فيه بضاعة جاية للفرع ده": "Goods are on their way to this branch", "{items} من {place}": "{items} from {place}",
+  "لو وصلت، استلمها الأول. لو لسه، ما تعدّهاش.": "If they have arrived, receive them first. If not, don’t count them.", "استلمها": "Receive them",
+
   // Asking another branch
   "اطلب بضاعة": "Ask for goods", "أوامر تانية": "More actions", "هتطلب من": "Ask", "توصل لـ": "Deliver to", "محتاج إيه؟": "What do you need?", "ابعت الطلب": "Send the request",
   "فيه كفاية هناك": "Enough there", "الموجود هناك أقل من كده": "Fewer than that there", "الطلب اتبعت. هيوصلك الرد هنا.": "Request sent. The answer will show here.",
