@@ -46,10 +46,11 @@ async def print_shift_summary(shift_id: uuid.UUID,
 
     shift_row = (await db.execute(text("""
         SELECT sh.*, u.full_name as cashier_name, w.name as wh_name,
-               m.full_name as receiver_name
+               m.full_name as receiver_name, a.full_name as approved_by
         FROM shifts sh
         LEFT JOIN users u ON u.id = sh.cashier_id
         LEFT JOIN users m ON m.id = sh.closed_by
+        LEFT JOIN users a ON a.id = sh.deposit_received_by
         LEFT JOIN warehouses w ON w.id = sh.warehouse_id
         WHERE sh.id = :id
     """), {"id": shift_id})).fetchone()
@@ -69,6 +70,8 @@ async def print_shift_summary(shift_id: uuid.UUID,
         ORDER BY created_at DESC LIMIT 1
     """), {"tid": bound_tenant_id(), "sid": shift_id})
     handover = handover_row.fetchone()
+    if summary["rest"]:  # who took the cash, not who pressed the button; nobody, and the line is left to sign
+        shift["receiver_name"] = summary["rest"]["name"] if summary["rest"]["to"] == "person" else shift["approved_by"]
     if handover and handover[0]:
         import json as _j
         meta = handover[0] if isinstance(handover[0], dict) else _j.loads(handover[0])
@@ -223,6 +226,15 @@ async def print_shift_summary(shift_id: uuid.UUID,
                                      ("توريد إلى خزنة", "revenue_delivery", False)) if always or drawer.get(kind)),
         *((("اترجع من المدفوع قبل الفاتورة", f"({ar_egp(held_cash['back'])})", "#991b1b"),) if held_cash["back"] else ())))
 
+    # How the drawer was left, for a shift whose closing asked (pos/rest.py).
+    rest, rest_html = summary["rest"], ""
+    if rest:
+        said = f"الباقي، {'مع' if rest['to'] == 'person' else 'في'} {h(rest['name'])}" if rest["to"] else "الباقي، ما اتقالش راح فين"
+        rest_html = "".join(f"""
+        <tr><td style="padding:3px 8px;border-top:1px solid #eee;font-size:10px">{name}</td>
+        <td style="padding:3px 8px;text-align:left;font-weight:700;border-top:1px solid #eee;font-size:10px;white-space:nowrap">{ar_egp(value)}</td></tr>
+        """ for name, value in (("المعدود", summary["closing_balance"]), ("اتساب في الدرج", rest["left"]), *(((said, rest["amount"]),) if rest["amount"] else ())))
+
     B = "border-left:1px solid #ccc"
     flat_rows_html = "".join(f"""
         <tr style="{row_style(r['row_type'])};border-bottom:1px solid #e8e8e8">
@@ -303,6 +315,7 @@ async def print_shift_summary(shift_id: uuid.UUID,
       <tbody>
         {drawer_html}
         <tr><td style="padding:5px 8px;font-weight:800;font-size:11px">صافي النقدي</td><td style="padding:5px 8px;text-align:left;font-weight:900;font-size:14px;white-space:nowrap">{ar_egp(cash_in)}</td></tr>
+        {rest_html}
       </tbody>
     </table>
     <div style="display:flex;flex-direction:column;gap:6px">

@@ -16,6 +16,7 @@ import { useIssues } from "../hooks/useIssues";
 import { RED_WHEN_WRONG, Under, wrong } from "./Under";
 import "../shiftStrings";
 import { UnsentNotice, useUnsentSales } from "./SavedSales";
+import { type Places, type Rest, RestLine, RestQuestion, restTo } from "./RestOfDrawer";
 import { ShiftBadge, ShiftCount } from "./ShiftCount";
 import { TillAway, useTillAway } from "./TillAway";
 
@@ -62,6 +63,8 @@ export interface ShiftSummary {
   /** Sales made before it closed that arrived after, and their cash: already in the expected and the variance. */
   late_count?: number;
   late_cash?: string;
+  /** How the drawer was left; none for a shift closed before that was asked. */
+  rest?: Rest | null;
   /** Refused sales deleted from the device, and the cash it said was in them: in none of the figures. */
   deleted_count?: number;
   deleted_cash?: string;
@@ -89,7 +92,7 @@ export interface ShiftSummary {
 }
 
 interface Person { id: string; full_name: string }
-interface People { approvers: Person[]; receivers: Person[] }
+interface People extends Places { approvers: Person[]; receivers: Person[] }
 interface SafeRow { id: string; name: string; safe_type: string; is_active?: boolean }
 
 const METHOD_LABEL: Record<string, string> = { cash: "نقدي", wallet: "محفظة", credit: "آجل", bank: "تحويل بنكي", cheque: "شيك", held: "مدفوع قبل كده" };
@@ -301,10 +304,15 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
   const [withManager, setWithManager] = useState(false);
   const [managerId, setManagerId] = useState("");
   const [password, setPassword] = useState("");
-  const people = usePeople(shift && withManager ? shift.id : null);
+  const [said, setSaid] = useState("");
+  const inDrawer = readAs(counted), toLeave = readAs(keep) || inDrawer;
+  const rest = inDrawer && !moneyIssue(counted, "") && !nextDayIssue(counted, keep) ? D(inDrawer).minus(D(toLeave)) : D(0);
+  const people = usePeople(shift && (withManager || rest.gt(0)) ? shift.id : null);
+  // With a manager and one safe it is that one, as it always was.
+  const safes = people.data?.safes ?? [], where = said || (withManager && safes.length === 1 ? `safe:${safes[0].id}` : "");
 
   useEffect(() => {
-    setCounted(""); setKeep(""); setNotes(""); setWithManager(!!closer); setManagerId(closer ?? ""); setPassword("");
+    setSaid(""); setCounted(""); setKeep(""); setNotes(""); setWithManager(!!closer); setManagerId(closer ?? ""); setPassword("");
   }, [shift?.id, closer]);
 
   const diff = summary ? closeDifference(counted, summary.expected_balance) : null;
@@ -319,7 +327,7 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
   const waiting = unsent.length + later.length + refused.length > 0 || !!away;
   const close = useMutation({
     mutationFn: () => {
-      const body = { closing_balance: readAs(counted), next_day_drawer: readAs(keep) || null, notes: notes.trim() || null };
+      const body = { closing_balance: readAs(counted), next_day_drawer: readAs(keep) || null, notes: notes.trim() || null, ...(rest.gt(0) && { rest: restTo(where) }) };
       return withManager
         ? api.post<{ variance: number }>(`/shifts/${shift!.id}/close-with-manager`, { ...body, manager_id: managerId, manager_password: password, sales_waiting: waiting || !summary })
         : api.post<{ variance: number }>(`/shifts/${shift!.id}/close`, body);
@@ -356,6 +364,7 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
             <Under of="close-keep" text={form.said("keep")} />
           </div>
         </div>
+        {rest.gt(0) && <RestQuestion counted={money(inDrawer)} left={money(toLeave)} amount={money(rest)} places={people.data} value={where} onChange={setSaid} />}
         <div>
           <label htmlFor="close-notes" className="mb-1 block text-xs font-semibold text-muted-foreground">{t("ملاحظات")}</label>
           <Input id="close-notes" maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -371,8 +380,8 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
             <ManagerFields people={people} managerId={managerId} setManagerId={setManagerId} password={password} setPassword={setPassword} idPrefix="close" said={form.said} />
             <p className="text-[11px] text-muted-foreground">
               {t(waiting
-                ? "يُودَع المستلَم في خزنة المنشأة إن كانت لها خزنة نقدية واحدة نشطة. ويُسجَّل العجز على الموظف خصمًا. أما الزيادة فلا تُسجَّل مكافأة، فقد تكون نقدية فواتير لم تصل بعد."
-                : "يُودَع المستلَم في خزنة المنشأة إن كانت لها خزنة نقدية واحدة نشطة، ويُسجَّل الفرق على الموظف (خصم أو مكافأة).")}
+                ? "يُسجَّل العجز على الموظف خصمًا. أما الزيادة فلا تُسجَّل مكافأة، فقد تكون نقدية فواتير لم تصل بعد."
+                : "يُسجَّل الفرق على الموظف (خصم أو مكافأة).")}
             </p>
           </>
         )}
@@ -574,6 +583,7 @@ export function ShiftSummaryModal({ shift, onCloseShift, onClose }: { shift: Shi
                   )}
                 </p>
               )}
+              <RestLine rest={summary.data.rest} />
               {shift.status === "closed" && <ShiftCount key={shift.id} shift={shift} s={summary.data} onCounted={onClose} />}
               <LateSales s={summary.data} counted={summary.data.closing_balance != null} />
               <Corrections s={summary.data} />

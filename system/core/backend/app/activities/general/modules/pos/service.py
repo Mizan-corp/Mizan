@@ -14,6 +14,10 @@ from app.framework.events import notify
 from app.platform.audit.service import log as audit_log
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
 from app.activities.general.modules.pos.offline import away_since, within
+from app.activities.general.modules.pos.rest import RestTo, takers
+from app.activities.general.modules.pos.rest import put as put_rest
+from app.activities.general.modules.pos.rest import safes as rest_safes
+from app.activities.general.modules.pos.rest import went as rest_went
 from app.platform.tenancy.clock import local_date, stamp, today
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -150,8 +154,9 @@ async def own_drawer(db: AsyncSession, user_id: uuid.UUID, warehouse_id: uuid.UU
     return shift
 
 
-async def close_shift(db: AsyncSession, shift_id: uuid.UUID, closing_balance: Decimal, next_day_drawer: Decimal | None, notes: str | None, closed_by: uuid.UUID) -> dict:
-    """Close a shift: compute summary, store expected_balance + difference."""
+async def close_shift(db: AsyncSession, shift_id: uuid.UUID, closing_balance: Decimal, next_day_drawer: Decimal | None, notes: str | None, closed_by: uuid.UUID,
+                      rest: RestTo | None = None) -> dict:
+    """Close a shift: compute summary, store expected_balance + difference. `rest`: where what isn't left in the drawer went (rest.py)."""
     result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
     shift = result.scalar_one_or_none()
     if not shift:
@@ -161,7 +166,7 @@ async def close_shift(db: AsyncSession, shift_id: uuid.UUID, closing_balance: De
     if shift.cashier_id and shift.cashier_id != closed_by:
         raise ForbiddenError("الدرج مسجل باسم موظف آخر — لا يمكنك إغلاقه")
 
-    keep = _next_day_drawer(closing_balance, next_day_drawer)
+    keep = closing_balance if rest and rest.to == "drawer" else _next_day_drawer(closing_balance, next_day_drawer)
     summary = await compute_summary(db, shift_id)
     expected = summary["expected_balance"]
     difference = closing_balance - expected
@@ -173,12 +178,16 @@ async def close_shift(db: AsyncSession, shift_id: uuid.UUID, closing_balance: De
     shift.next_day_drawer = keep
     shift.notes = notes
     shift.closed_by = closed_by
+    shift.deposit_amount = closing_balance - keep
     shift.closed_at = datetime.now(UTC)
 
+    from app.platform.auth.models.user import User
+
+    where = await put_rest(db, shift, shift.deposit_amount, rest, await db.get(User, closed_by))
     await notify("shift.closed", db, shift=shift, user_id=closed_by)
     await audit_log(db, "shift", "close", closed_by, None, shift.id,
                     {"closing_balance": str(closing_balance), "expected_balance": str(expected), "difference": str(difference),
-                     "next_day_drawer": str(keep)}, notes, branch_id=shift.warehouse_id)
+                     "next_day_drawer": str(keep), **where}, notes, branch_id=shift.warehouse_id)
     await db.commit()
     await db.refresh(shift)
 
@@ -187,30 +196,6 @@ async def close_shift(db: AsyncSession, shift_id: uuid.UUID, closing_balance: De
         "variance": float(difference),
         "expected_balance": float(expected),
     }
-
-
-async def _deposit_to_safe(db: AsyncSession, shift: Shift, amount: Decimal, manager_id, user_id) -> None:
-    """The cash a manager takes out of the drawer when closing a shift (ADR-014 D4) goes into the
-    workspace's safe, as a deposit for that shift (the ledger moves it from the branch drawer to the
-    safe). The close request names no safe, so this happens only when the workspace has exactly one
-    active cash safe; with none or several the amount stays recorded on the shift and nothing moves."""
-    from app.activities.general.modules.finance.services import safes
-    from app.platform.auth.models.user import User
-
-    if not amount or amount <= 0:
-        return
-    safe_ids = (await db.execute(sqlt(
-        "SELECT id FROM safes WHERE tenant_id = :tid AND is_active AND COALESCE(safe_type, 'cash') <> 'bank' "
-        "ORDER BY created_at, id"
-    ), {"tid": shift.tenant_id})).scalars().all()
-    if len(safe_ids) != 1:
-        return
-    user = await db.get(User, user_id)
-    note = "إيداع نقدية وردية عند الإغلاق بحضور المدير"
-    await safes.deposit(db, safe_ids[0], amount, user, shift_id=shift.id, warehouse_id=shift.warehouse_id,
-                        received_by_id=manager_id, notes=note)
-    await notify("safe.deposited", db, movement_id=uuid.uuid4(), safe_id=safe_ids[0], amount=amount,
-                 shift_id=shift.id, note=note, user_id=user_id)
 
 
 # ─── Manager approvals (POS-4) ─────────────────────────────────────────────────────────────────
@@ -297,7 +282,7 @@ async def close_shift_with_manager(db: AsyncSession, shift_id: uuid.UUID, data, 
     (verify_approver) and receives the cash taken out of the drawer."""
     actor = await _actor(db, actor)
     current_user_id = actor.id
-    keep = _next_day_drawer(data.closing_balance, data.next_day_drawer)
+    keep = data.closing_balance if data.rest and data.rest.to == "drawer" else _next_day_drawer(data.closing_balance, data.next_day_drawer)
     mgr = await verify_approver(db, data.manager_id, data.manager_password, actor)
 
     result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
@@ -326,11 +311,11 @@ async def close_shift_with_manager(db: AsyncSession, shift_id: uuid.UUID, data, 
     shift.closed_at = datetime.now(UTC)
 
     await _put_on_pay(db, shift, current_user_id, data.sales_waiting)
-    await _deposit_to_safe(db, shift, deposit_amount, mgr.id, current_user_id)
+    where = await put_rest(db, shift, deposit_amount, data.rest, actor, mgr)
 
     await audit_log(db, "shift", "close_with_manager", current_user_id, actor.full_name, shift.id,
                     {"closing_balance": str(closing), "expected_balance": str(expected), "difference": str(difference),
-                     "next_day_drawer": str(keep), "deposit_amount": str(deposit_amount), "approved_by": mgr.full_name,
+                     "next_day_drawer": str(keep), "deposit_amount": str(deposit_amount), "approved_by": mgr.full_name, **where,
                      **({"not_on_pay": str(difference)} if shift.pay_to_settle else {})},
                     f"إغلاق وردية باعتماد {mgr.full_name}", branch_id=shift.warehouse_id)
     await notify("shift.closed", db, shift=shift, user_id=current_user_id)
@@ -489,6 +474,7 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
 
     deleted, deleted_cash = await deleted_of(db, shift)
     return {
+        "rest": await rest_went(db, shift),
         "shift_id": shift_id,
         "deleted_count": deleted,
         "deleted_cash": deleted_cash,
@@ -658,7 +644,8 @@ async def shift_people(db: AsyncSession, shift: Shift) -> dict:
         if user.id != shift.cashier_id and user.id not in busy and can(user, "shifts") \
                 and (user.is_manager or can(user, "supervise") or user.id in assigned):
             receivers.append(person)
-    return {"approvers": approvers, "receivers": receivers}
+    return {"approvers": approvers, "receivers": receivers, "safes": await rest_safes(db),
+            "takers": [{"id": str(u.id), "full_name": u.full_name} for u in await takers(db, shift)]}
 
 
 MANUAL_TYPES = (DrawerTxType.deposit, DrawerTxType.expense, DrawerTxType.withdrawal)

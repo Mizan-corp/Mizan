@@ -2,6 +2,15 @@
 import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
+  "عدّيت {counted} وهتسيب {left}. الـ {amount} راحت فين؟": "You counted {counted} and leave {left}. Where did the {amount} go?",
+  "الباقي راح فين؟": "Where did the rest go?",
+  "لسه في الدرج": "Still in the drawer",
+  "في {name}": "In {name}",
+  "مع {name}": "With {name}",
+  "ممكن تقفل من غير ما تختار، وهيتكتب في الوردية إن ما اتقالش راحت فين.": "You can close without choosing. The shift will say that nobody said where it went.",
+  "اتساب في الدرج": "Left in the drawer",
+  "والباقي": "and the rest,",
+  "ما اتقالش راح فين": "nobody said where it went",
   "فواتير ما اتسجّلتش واتحذفت من الجهاز: {n}، والجهاز قال إن فيها كاش {cash}. مش محسوبة في الأرقام دي، وتفاصيلها في «مين عمل إيه».":
     "Sales that weren’t recorded and were deleted from the device: {n}. The device says {cash} of it was cash. They aren’t in these figures; the details are in “Who did what”.",
   "عِدّ اللي في الدرج واكتبه. لو فاضي اكتب 0.": "Count the drawer and write it here. If it’s empty, write 0.",
@@ -128,8 +137,8 @@ addErpStrings({
     "This shift’s till last connected {when} and may hold sales not sent yet. Sign in on that same device and send them first if you can: otherwise their cash shows as a surplus until they arrive.",
   "أُغلقت الوردية وقد تكون لها فواتير لم تصل، فلم تُسجَّل الزيادة على مرتب الكاشير: {amount}.":
     "The shift was closed when some of its sales may not have arrived, so what was over isn’t on the cashier’s pay: {amount}.",
-  "يُودَع المستلَم في خزنة المنشأة إن كانت لها خزنة نقدية واحدة نشطة. ويُسجَّل العجز على الموظف خصمًا. أما الزيادة فلا تُسجَّل مكافأة، فقد تكون نقدية فواتير لم تصل بعد.":
-    "What they take goes into the business’s safe if it has one active cash safe. A shortage is deducted from the employee’s pay. A surplus isn’t added to it: it may be cash from sales that haven’t arrived.",
+  "يُسجَّل العجز على الموظف خصمًا. أما الزيادة فلا تُسجَّل مكافأة، فقد تكون نقدية فواتير لم تصل بعد.":
+    "A shortage is deducted from the employee’s pay. A surplus isn’t added to it: it may be cash from sales that haven’t arrived.",
   "تُغلق ورديتك بالمبلغ المسلَّم وتُفتح للزميل وردية بنفس المبلغ في هذا الفرع، ويُسجَّل مستند تسليم. ويُسجَّل العجز على صاحب الوردية. أما الزيادة فلا تُسجَّل له، فقد تكون نقدية فواتير لم تصل بعد.":
     "Your shift closes with the amount handed over, and your colleague’s opens with it in this branch. A handover document is recorded. A shortage is deducted from the cashier’s pay. A surplus isn’t added to it: it may be cash from sales that haven’t arrived.",
   "اتصحّح {amount} من العجز ده يوم {on}: دفعة {customer} ما اتاخدتش.":
@@ -164,8 +173,8 @@ addErpStrings({
   "ملاحظات": "Notes",
   "الإغلاق بحضور مدير يستلم الباقي (المعدود ناقص المتروك) ويعتمد بكلمة سره":
     "Close with a manager, who takes the rest (counted less what stays) and approves with their password",
-  "يُودَع المستلَم في خزنة المنشأة إن كانت لها خزنة نقدية واحدة نشطة، ويُسجَّل الفرق على الموظف (خصم أو مكافأة).":
-    "What they take goes into the business’s safe if it has one active cash safe, and any difference is recorded on the employee (a deduction or a bonus).",
+  "يُسجَّل الفرق على الموظف (خصم أو مكافأة).":
+    "Any difference is recorded on the employee (a deduction or a bonus).",
   "إلغاء": "Cancel",
   "وصل المبلغ إلى {safe}. مستند {doc}، استلمه {who}": "Moved to {safe}. Document {doc}, received by {who}",
   "توريد إيرادات من الدرج إلى خزنة": "Move cash from the drawer to a safe",

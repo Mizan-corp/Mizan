@@ -1,0 +1,132 @@
+"""Closing a shift that leaves less than was counted: where the rest went (pos/rest.py)."""
+import re
+from decimal import Decimal as D
+
+from tests.test_ready_sales_pos import PASSWORD, _client, _env, _sql, cleanup_db_connections, pytestmark  # noqa: F401
+from tests.test_reporting import _token
+
+
+async def _close(env, rest=None, expect=200, counted="90", left="0", manager=False, who="cashier") -> dict:
+    body = {"closing_balance": counted, "next_day_drawer": left, **({"rest": rest} if rest else {})}
+    path = "close"
+    if manager:
+        path, body = "close-with-manager", {**body, "manager_id": str(env["manager"]), "manager_password": PASSWORD}
+    async with _client() as c:
+        r = await c.post(f"/shifts/{env['shift']}/{path}", json=body, headers=env["h"][who])
+    assert r.status_code == expect, r.text
+    return r.json()
+
+
+async def _get(env, path, who="manager", **params):
+    async with _client() as c:
+        r = await c.get(path, params=params, headers=env["h"][who])
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+async def _rest(env) -> tuple:
+    r = (await _get(env, f"/shifts/{env['shift']}/summary"))["rest"]
+    return D(r["left"]), D(r["amount"]), r["to"], r["name"]
+
+
+async def _paper(env) -> str:
+    async with _client() as c:
+        r = await c.get(f"/print/shift/{env['shift']}", params={"token": _token(env["manager"], env["tid"], scope="print")})
+    assert r.status_code == 200, r.text
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", r.text))
+
+
+async def _safe(env, holder=None) -> D | None:
+    where = "holder_id = :i" if holder else "id = :i"
+    row = await _sql(env, f"SELECT balance FROM safes WHERE tenant_id = :t AND {where}", t=env["tid"], i=holder or env["safe"])
+    return row[0].balance if row else None
+
+
+async def _told(env) -> list:
+    return await _sql(env, "SELECT user_id, body FROM notifications WHERE tenant_id = :t AND type = 'shift_rest'", t=env["tid"])
+
+
+async def _names(env) -> dict:
+    return {r.id: r.full_name for r in await _sql(env, "SELECT id, full_name FROM users WHERE tenant_id = :t", t=env["tid"])}
+
+
+async def test_the_window_offers_names_and_no_balance():
+    env = await _env()
+    p = await _get(env, f"/shifts/{env['shift']}/people", "cashier")
+    assert [set(s) for s in p["safes"]] == [{"id", "name"}] and p["safes"][0]["id"] == str(env["safe"])
+    assert [x["id"] for x in p["takers"]] == [str(env["manager"])]  # not a colleague of the counter
+
+
+async def test_a_cashier_alone_puts_the_rest_in_a_safe():
+    env = await _env()
+    before = await _safe(env)
+    await _close(env, {"to": "safe", "id": str(env["safe"])}, left="20")
+    name = (await _sql(env, "SELECT name FROM safes WHERE id = :i", i=env["safe"]))[0].name
+    assert await _safe(env) == before + 70 and await _rest(env) == (20, 70, "safe", name)
+    row, = await _sql(env, "SELECT deposited_by, received_by, amount FROM safe_deposits WHERE shift_id = :s", s=env["shift"])
+    assert (row.deposited_by, row.received_by, row.amount) == (env["cashier"], None, 70)
+    told, = await _told(env)
+    assert told.user_id == env["manager"] and "70.00" in told.body and name in told.body
+    shift, = await _sql(env, "SELECT deposit_received_by, deposit_amount FROM shifts WHERE id = :s", s=env["shift"])
+    assert (shift.deposit_received_by, shift.deposit_amount) == (None, 70)  # nobody approved it: the pay goes by that
+    paper = await _paper(env)
+    assert "المعدود 90.00" in paper and "اتساب في الدرج 20.00" in paper and f"الباقي، في {name} 70.00" in paper
+
+
+async def test_or_with_the_manager_by_name_who_is_told():
+    env = await _env()
+    name = (await _names(env))[env["manager"]]
+    await _close(env, {"to": "person", "id": str(env["manager"])})
+    assert await _safe(env, holder=env["manager"]) == 90 and await _rest(env) == (0, 90, "person", name)
+    told, = await _told(env)
+    assert told.user_id == env["manager"] and "90.00" in told.body
+    paper = await _paper(env)
+    assert f"الباقي، مع {name} 90.00" in paper and paper.count(name) == 2  # and he is the one who received
+
+
+async def test_with_no_answer_it_closes_and_says_so():
+    env = await _env()
+    before = await _safe(env)
+    await _close(env)
+    assert (await _safe(env), await _rest(env), await _told(env)) == (before, (0, 90, None, None), [])
+    assert "ما اتقالش راح فين 90.00" in await _paper(env)
+    looks = (await _get(env, "/audit/activity", kind="look", when="today"))["items"]
+    assert [x["what"] for x in looks if "باقي الدرج" in x["what"]] == ["قفل الوردية، وما اتقالش باقي الدرج راح فين"]
+
+
+async def test_still_in_the_drawer_is_what_is_left():
+    env = await _env()
+    await _close(env, {"to": "drawer"})
+    assert await _rest(env) == (90, 0, None, None)
+    assert not await _sql(env, "SELECT 1 FROM safe_deposits WHERE shift_id = :s", s=env["shift"])
+    left = await _get(env, "/shifts/last-drawer", "cashier", warehouse_id=str(env["wh"]))
+    assert D(left["amount"]) == 90
+
+
+async def test_only_a_cash_safe_or_a_manager_can_be_named():
+    env = await _env()
+    await _sql(env, "UPDATE safes SET safe_type = 'bank' WHERE id = :i", i=env["safe"])
+    for rest in ({"to": "person", "id": str(env["cashier2"])}, {"to": "safe", "id": str(env["safe"])}, {"to": "safe", "id": str(env["tid"])}):
+        assert "من غير ما تختار" in (await _close(env, rest, 400))["detail"]
+    await _close(env, {"to": "safe"}, 422)
+    assert (await _sql(env, "SELECT status::text AS s FROM shifts WHERE id = :i", i=env["shift"]))[0].s == "open"
+    await _close(env)
+
+
+async def test_a_revenue_delivery_of_the_same_shift_isnt_the_rest():
+    env = await _env()
+    await _sql(env, "UPDATE shifts SET initial_amount = 100 WHERE id = :s", s=env["shift"])
+    async with _client() as c:
+        r = await c.post(f"/shifts/{env['shift']}/revenue-delivery", headers=env["h"]["cashier"],
+                         json={"amount": "10", "safe_id": str(env["safe"]), "manager_id": str(env["manager"]), "manager_password": PASSWORD})
+    assert r.status_code == 200, r.text
+    await _close(env)
+    assert await _rest(env) == (0, 90, None, None)
+
+
+async def test_a_shift_closed_before_it_was_asked_stays_as_it_was():
+    env = await _env()
+    await _close(env)
+    await _sql(env, "UPDATE shifts SET deposit_amount = NULL WHERE id = :s", s=env["shift"])
+    assert (await _get(env, f"/shifts/{env['shift']}/summary"))["rest"] is None
+    assert "المعدود" not in await _paper(env)

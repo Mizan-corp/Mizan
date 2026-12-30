@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, Field
 
 from app.activities.general.modules.pos.models import DrawerTxType, ManualDrawerTxType, ShiftStatus
+from app.activities.general.modules.pos.rest import RestTo
 
 MAX_MONEY = Decimal("9999999999")
 
@@ -39,12 +40,14 @@ class ShiftClose(BaseModel):
     # What stays in the drawer for the next shift: 0 to the closing balance (POS-5, checked again
     # against closing_balance in the service).
     next_day_drawer: Decimal | None = Field(None, ge=0, le=MAX_MONEY)
+    rest: RestTo | None = Field(None, description="Where the counted cash that isn't left in the drawer went. None: nobody said.")
     notes: str | None = Field(None, max_length=1000)
 
 
 class CloseWithManagerRequest(BaseModel):
     closing_balance: Decimal = Field(..., ge=0, le=MAX_MONEY)
     next_day_drawer: Decimal | None = Field(None, ge=0, le=MAX_MONEY)
+    rest: RestTo | None = Field(None, description="Where the counted cash that isn't left in the drawer went. None: nobody said.")
     notes: str | None = Field(None, max_length=1000)
     manager_id: uuid.UUID
     manager_password: str = Field(..., min_length=1, max_length=256)
@@ -146,6 +149,7 @@ class ShiftSummary(BaseModel):
     late_count: int = 0
     late_cash: Decimal = Decimal("0")
     # Refused sales deleted from the device, as it told of them (let_go.py): in none of the figures.
+    rest: dict | None = None  # rest.went
     deleted_count: int = 0
     deleted_cash: Decimal = Decimal("0")
     till_away_since: datetime | None = None  # its till was last heard from then, and may hold sales not sent yet

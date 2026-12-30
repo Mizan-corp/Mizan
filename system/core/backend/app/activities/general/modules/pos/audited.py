@@ -1,5 +1,5 @@
 """What shifts and their drawers record in the audit trail (app/platform/audit/actions.py)."""
-from app.platform.audit.actions import CANCELLED, MONEY, SHORT, Action, Detail, Record
+from app.platform.audit.actions import CANCELLED, MONEY, SHORT, UNSAID, Action, Detail, Record
 
 KIND = MONEY
 _SHORT = "CAST(d ->> 'difference' AS numeric) < 0"
@@ -14,6 +14,9 @@ DETAILS = {
     "was": Detail("الفرق قبلها", "Difference before", gap=True),
     "next_day_drawer": Detail("اتساب في الدرج", "Left in the drawer", money=True),
     "deposit_amount": Detail("اتسلّم من الدرج", "Taken from the drawer", money=True),
+    "rest": Detail("الباقي", "The rest", money=True),
+    "rest_to": Detail("الباقي راح فين", "Where the rest went"),
+    "rest_unsaid": Detail("الباقي، وما اتقالش راح فين", "The rest, and nobody said where it went", money=True),
     "approved_by": Detail("بحضور", "With"),
     "amount": Detail("المبلغ", "Amount", money=True),
     "safe": Detail("الخزنة", "Safe"),
@@ -29,6 +32,7 @@ AUDITED = {
     "shift.open": Action("فتح وردية", "Opened a shift", shows="initial_amount", routine=True),
     "shift.open_for": Action("فتح وردية باسم [{cashier}|كاشير]، ودخوله موقوف", "Opened a shift for [{cashier}|a cashier], whose access is stopped", shows="initial_amount"),
     "shift.open_sent": Action("إرسال وردية [{cashier}|كاشير موقوف] اللي اتفتحت من غير نت", "Sent the shift [{cashier}|a stopped cashier] opened offline", shows="initial_amount"),
+    "shift.close:rest_unsaid": Action("قفل الوردية، وما اتقالش باقي الدرج راح فين", "Closed the shift without saying where the rest went", shows="rest_unsaid", reason="note", look=UNSAID),
     "shift.close": Action("قفل الوردية", "Closed the shift", shows="difference", reason="note", look=SHORT, when=_SHORT, routine=_EXACT),
     "shift.close_with_manager": Action("قفل الوردية بحضور[ {approved_by}| مدير]", "Closed the shift with [{approved_by}|a manager]", shows="difference", look=SHORT, when=_SHORT, routine=_EXACT),
     "shift.count": Action("عدّ درج وردية اتقفلت من غير عدّ", "Counted a shift closed without a count", shows="difference", look=SHORT, when=_SHORT),

@@ -149,6 +149,8 @@ and password (`verify_approver` in `service.py`):
 ## Closing and handing over (POS-5)
 - `next_day_drawer` (what stays for the next shift) is between 0 and the counted closing balance;
   closing with a manager deposits the rest.
+- What was counted and isn't left (`rest.py`): the closing asks where it went, and never waits for an answer. A safe or a
+  person's name puts it there; `deposit_received_by` stays the manager who approved with a password, as the pay goes by it.
 - `/shifts/{id}/transfer` hands the drawer only to an active user of the workspace, not the shift's
   own cashier, whose role holds `shifts` and who works in the shift's branch (assigned, or a manager /
   `supervise` holder), with no open shift there. The closed shift, the new one and the `HND-` handover
