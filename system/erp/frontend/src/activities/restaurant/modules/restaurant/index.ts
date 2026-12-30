@@ -13,7 +13,10 @@ const definition: ModuleDefinition = {
   widgets: {},
   routes: [
     { path: "restaurant/setup/:part?", perm: "restaurant:setup", module: "restaurant", component: lazy(() => import("./screens/SetupPage")) },
-    { path: "restaurant/tables", perm: "restaurant:serve|restaurant:recipes|restaurant:waste", module: "restaurant", component: lazy(() => import("./RestaurantTablesPage")) },
+    { path: "restaurant/tables", perm: "restaurant:serve", module: "restaurant", component: lazy(() => import("./screens/HallPage")) },
+    { path: "restaurant/orders/:kind/:id?", perm: "restaurant:serve", module: "restaurant", component: lazy(() => import("./screens/OrderPage")) },
+    { path: "restaurant/kitchen/:station?", perm: "restaurant:kitchen", module: "restaurant", component: lazy(() => import("./screens/KitchenPage")) },
+    { path: "restaurant/recipes", perm: "restaurant:recipes|restaurant:waste", module: "restaurant", component: lazy(() => import("./RecipesAndWastePage")) },
   ],
 };
 

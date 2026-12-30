@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useHref } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { Badge, Button, ErrorBox, Spinner, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -51,6 +52,23 @@ export function StationsTab({ stations, menu, more, picked, onPick }: {
         </div>
       )}
     </>
+  );
+}
+
+const onScreen = (how: How | null) => how === "screen" || how === "both";
+
+/** The page to open on the screen that is there, once its station is saved. */
+function OpenThere({ station }: { station: string | null }) {
+  const { t } = useErpText();
+  const { toast } = useToast();
+  const url = window.location.origin + useHref(`/restaurant/kitchen${station ? `/${station}` : ""}`);
+  return (
+    <div className="flex flex-col gap-2 rounded-lg bg-muted p-3">
+      <p><strong className="block font-semibold">{t("افتح الصفحة دي على الجهاز اللي هناك")}</strong>
+        <span className="block text-sm text-muted-foreground">{t("وسجّل دخول بحد شغال في المطبخ.")}</span></p>
+      <bdi dir="ltr" className="text-sm font-medium break-all">{url}</bdi>
+      {navigator.clipboard && <Button type="button" variant="outline" className="h-11 bg-card" onClick={() => void navigator.clipboard.writeText(url).then(() => toast("success", t("اللينك اتنسخ")), () => toast("error", t("ما اتنسخش. انسخه بإيدك.")))}>{t("انسخ اللينك")}</Button>}
+    </div>
   );
 }
 
@@ -106,6 +124,7 @@ export function StationPanel({ station, stations, menu, branch, onDirty, onClose
           </label>
         ))}
       </fieldset>
+      {station && onScreen(station.how) && onScreen(how) && <OpenThere station={stations.length > 1 ? station.id : null} />}
       {!station?.main && menu.sections.length > 0 && (
         <section>
           <h3 className="mb-1 font-semibold">{t("بيجهز إيه من المنيو؟")}</h3>

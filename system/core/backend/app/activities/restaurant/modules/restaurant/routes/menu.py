@@ -16,7 +16,7 @@ router = APIRouter(prefix="/menu")
 
 
 @router.get("", response_model=schemas.MenuOut)
-async def read_menu(branch_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(SETUP, "restaurant:serve"))):
+async def read_menu(branch_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(SETUP, "restaurant:serve", "restaurant:kitchen"))):
     return await menu.menu(db, user, branch_id)
 
 
@@ -37,7 +37,7 @@ async def remove_dish(product_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 
 
 @router.put("/dishes/{product_id}/sold-out", status_code=204)
-async def set_sold_out(product_id: uuid.UUID, data: schemas.SoldOutIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(SETUP))):
+async def set_sold_out(product_id: uuid.UUID, data: schemas.SoldOutIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(SETUP, "restaurant:kitchen"))):
     await menu.set_sold_out(db, user, product_id, data)
 
 

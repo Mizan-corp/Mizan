@@ -99,12 +99,6 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     staleTime: 10_000,
   });
 
-  const { data: searchTables } = useQuery({
-    queryKey: ["cmd-tables"],
-    queryFn: () => api.get<any[]>("/modules/restaurant/tables"),
-    enabled: open && shouldSearchLive && hasModule("restaurant") && can("restaurant:serve"),
-    staleTime: 30_000,
-  });
 
   const roleScreens = useRoleScreens().data?.screens;
   // Static actions and navigation
@@ -191,7 +185,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         run: () => nav("/restaurant/tables"),
       });
     }
-    if (hasModule("restaurant") && can("kitchen_display:orders")) {
+    if (hasModule("restaurant") && can("restaurant:kitchen")) {
       list.push({
         id: "act-kds-kitchen",
         label: t("شاشة تحضير المطبخ (KDS)"),
@@ -256,27 +250,6 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       }
     }
 
-    // Add matching dining tables
-    if (Array.isArray(searchTables) && searchTables.length > 0) {
-      const qLower = trimmed.toLowerCase();
-      const matched = searchTables.filter(
-        (tbl) =>
-          `طاولة ${tbl.number}`.includes(qLower) ||
-          tbl.number.includes(qLower) ||
-          tbl.section?.toLowerCase().includes(qLower)
-      );
-      for (const tbl of matched.slice(0, 3)) {
-        dynamicItems.push({
-          id: `tbl-${tbl.id}`,
-          label: tf("طاولة رقم {number} ({section})", { number: tbl.number, section: tbl.section }),
-          hint: tf("سعة {capacity} أفراد · {state}", { capacity: tbl.capacity, state: t(tbl.status === "occupied" ? "مشغولة حالياً" : "متاحة") }),
-          group: "table",
-          icon: <UtensilsCrossed className="size-4 text-amber-500" />,
-          run: () => nav("/restaurant/tables"),
-        });
-      }
-    }
-
     // The settings, by the words people use for them; a page that is one of the screens above isn't said twice.
     const screens = new Set((roleScreens ?? []).filter((n) => items.some((i) => i.id === `nav-${n.id}`)).map((n) => n.path));
     const found = trimmed && settings ? find(entriesOf(settings), trimmed).filter((e) => !screens.has(openAt(e))).slice(0, 5) : [];
@@ -290,7 +263,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     }));
     return [...[...dynamicItems, ...items].slice(0, 14 - settingItems.length), ...settingItems];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [staticItems, trimmed, searchProducts, searchCustomers, searchTables, settings, nav, locale]);
+  }, [staticItems, trimmed, searchProducts, searchCustomers, settings, nav, locale]);
 
   useEffect(() => {
     if (open) {

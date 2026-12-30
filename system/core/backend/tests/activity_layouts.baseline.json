@@ -1776,6 +1776,9 @@
       "screen": "restaurant.setup"
      },
      {
+      "screen": "restaurant.recipes"
+     },
+     {
       "label": "نقطة بيع المطعم والطلبات",
       "screen": "pos.pos"
      },
@@ -1789,11 +1792,6 @@
    {
     "id": "kitchen_stock",
     "items": [
-     {
-      "icon": "Utensils",
-      "label": "قائمة المأكولات والمشروبات (Menu)",
-      "screen": "inventory.products"
-     },
      {
       "label": "المكونات والمخزون الغذائي",
       "screen": "inventory.inventory"
@@ -1858,7 +1856,11 @@
     "label": "الكادر والإدارة"
    }
   ],
-  "roles": {}
+  "roles": {
+   "kitchen": {
+    "home": "restaurant.restaurant_kitchen"
+   }
+  }
  },
  "retail": {
   "dashboard": [

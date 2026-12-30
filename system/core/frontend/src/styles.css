@@ -56,6 +56,8 @@
   --color-success-ink: color-mix(in srgb, var(--success) var(--status-ink), black);
   --color-warning-ink: color-mix(in srgb, var(--warning) var(--status-ink), black);
   --color-destructive-ink: color-mix(in srgb, var(--destructive) var(--status-ink), black);
+  /* Behind text-warning-ink, where it has to be seen from across a room. */
+  --color-warning-loud: var(--warning-loud);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -962,9 +964,11 @@ html.lenis, html.lenis body {
 /* See --color-*-ink above (#26). */
 :root {
   --status-ink: 55%;
+  --warning-loud: #FBE6BC;
 }
 .dark {
   --status-ink: 100%;
+  --warning-loud: color-mix(in srgb, var(--warning) 22%, var(--card));
 }
 
 /* ── Theme motion presets (ADR-010 D3: a workspace's theme pack sets data-motion) ── */
