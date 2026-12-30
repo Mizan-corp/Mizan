@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import type {PageNode} from '../../studio/pagetree';
 import kit from './kitPages.fixture.json';
-import {blocked,defaults,optionsBody,optionsProblem,productRoom,type Gallery} from './gallery';
+import {blocked,defaults,offered,optionsBody,optionsProblem,productRoom,type Gallery} from './gallery';
 import {groupLocked,groupRows,groups,insertRows,moveGroup,removeGroup,rowAfter,sections,titleBand,walk} from './editModel';
 
 const pages=kit as unknown as Record<'home'|'shop'|'product'|'checkout'|'policies',PageNode>;
@@ -13,6 +13,23 @@ const gallery=(over:Partial<Gallery['data']>={},reasons:Record<string,string>={}
  limits:{card_sections:4,fixed_cards:12,counts:[2,4,6]},starter:[]});
 const card=(limit:number):PageNode=>({id:'n_cardrow'+limit+'0000001',type:'columns',settings:{},content:{},children:[{id:'n_cardcol'+limit+'0000001',type:'column',settings:{},content:{},children:[],
  card:{schema:'mizan.page-card.experimental.v0',content:{ar:{module:'inventory',source:'website_cards',limit,targets:{name:'n_a',price:'n_b',image:'n_c'}}}} as never}]});
+
+describe('a strip a module brings',()=>{
+ const brought=(reason:string|null):Gallery=>{const g=gallery();return {...g,kinds:[...g.kinds,{kind:'module:notes',group:'yours',reason,
+  name:{ar:'آخر الملاحظات',en:'Latest notes'},line:{ar:'سطر',en:'A line'},empty:{ar:'اكتب واحدة الأول.',en:'Write one first.'}}]}};
+ it('is offered after the ten, in its own words',()=>{
+  const ar=offered(brought(null),'ar',s=>s,home),en=offered(brought(null),'en',s=>s,home);
+  expect(ar).toHaveLength(11);
+  expect(ar[10]).toEqual({kind:'module:notes',group:'yours',name:'آخر الملاحظات',line:'سطر',why:null});
+  expect(en[10]).toMatchObject({name:'Latest notes',line:'A line'});
+  expect(offered(gallery(),'ar',s=>s,home)).toHaveLength(10);
+ });
+ it('says why it cannot be added yet, and takes no choices',()=>{
+  expect(offered(brought('اكتب واحدة الأول.'),'en',s=>s,home)[10].why).toBe('Write one first.');
+  expect(optionsBody('module:notes',defaults('module:notes',brought(null),home))).toEqual({});
+  expect(optionsProblem('module:notes',{})).toBeNull();
+ });
+});
 
 describe('sections as the owner sees them',()=>{
  it('keeps a title band with the cards or tiles it names',()=>{

@@ -497,7 +497,7 @@ async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey, user=None) -> 
     items.append(_item("phone", "can_wait", bool(kit.whatsapp_digits(phone)), value=phone or None,
                        wa=kit.whatsapp_digits(phone), fix=SIMPLE_ANSWERS))
 
-    slugs = {page.slug for page in live}
+    slugs = {page.slug for page in live} | {address for address, _ in snap.module_pages}
     has_home = sv.has_home or sv.home is not None
     product_page = "product" in slugs or not reads_inventory or not snap.has_inventory
     linked = [h for page in live for h in internal_targets(_tree(page), None)]

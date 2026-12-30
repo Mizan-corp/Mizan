@@ -1989,6 +1989,9 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                     + f'<button class="mz-button mz-button-primary mz-form-submit" type="submit">{submit}</button></form>')
         return ('<div class="mz-form mz-form-inert mz-track">' + "".join(parts)
                 + f'<button class="mz-button mz-button-primary mz-form-submit" type="button" disabled>{submit}</button></div>')
+    if ntype == "module_strip":
+        from app.platform.site.module_pages import strip_html
+        return strip_html(node, c, lang)
     if ntype == "page_band":
         return _page_band_html(s, c, lang, link_lang)
     if ntype in _SHOP_TYPES:
@@ -2028,11 +2031,13 @@ def _page_band_html(s: dict, c: dict, lang: str, link_lang: str | None) -> str:
     if s.get("size") == "compact":
         classes.append("mz-band-compact")
     crumbs = ""
-    home = ctx.get("home_href")
+    # Under another page (a guide), the way ends at that one: the heading right below says this page's title.
+    home, crumb = ctx.get("home_href"), ctx.get("crumb")
     if s.get("crumbs") is not False and isinstance(home, str) and home and not ctx.get("is_home"):
         crumbs = (f'<nav aria-label="{_esc(_ui(lang, _CRUMBS_LABEL))}"><ol class="mz-crumbs">'
                   f'<li><a href="{_esc(home)}">{_esc(_ui(lang, _HOME_LABEL))}</a></li>'
-                  f'<li><span aria-current="page" dir="auto">{_esc(title)}</span></li></ol></nav>')
+                  + (f'<li><a href="{_esc(_site_link(crumb[1], ctx.get("link_base"), ctx.get("link_lang")))}">{_esc(crumb[0])}</a></li>'
+                     if crumb else f'<li><span aria-current="page" dir="auto">{_esc(title)}</span></li>') + '</ol></nav>')
     photo = plate = ""
     image = _safe_src(c.get("image"))
     if title == ctx.get("route_title"):
@@ -3478,14 +3483,17 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                     categories: list | None = None, route_kind: str | None = None,
                     shop: dict | None = None, country: str | None = None,
                     photos: dict | None = None, category_photos: dict | None = None,
-                    form_field: str | None = None, form_typed: dict | None = None) -> str:
+                    form_field: str | None = None, form_typed: dict | None = None,
+                    module_page: str | None = None, module_strips: dict | None = None) -> str:
     """A full HTML document: SEO head (title and description per language, canonical, hreflang,
     Open Graph) plus the rendered page. `meta`: {"canonical": url, "titles": {lang: …},
     "descriptions": {lang: …}, "languages": [codes]}. `link_base`: when the page is served
     under a mounted site path (e.g. \"/site/studio\"), root-relative theme links are prefixed
     with it so site navigation resolves for visitors. `pagination`: {"page": n, "pages": m,
     "prev": url, "next": url} for a paged listing; it adds rel=prev/next and marks the page
-    in the document title, never in the canonical.
+    in the document title, never in the canonical. `module_page`: drawn after the tree, a page a
+    module brings (module_pages.py), and `meta["image"]` its photo for a shared link; `module_strips`: what the
+    strips of such pages show (module_pages.strips).
     Storefront (ADR-020): `page_path` is the page's own path (marks the current tab and bar
     link), `is_home` says it is the home page, `cart_count` is the visitor's cart quantity for
     the badges, and `notice` makes an empty_state the page's main heading (404 pages).
@@ -3561,6 +3569,10 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
         head.append(f'<meta property="og:title" content="{_esc(title)}">')
     if description:
         head.append(f'<meta property="og:description" content="{_esc(description)}">')
+    image = _safe_src(meta.get("image"))
+    if image:
+        origin = "/".join(canonical.split("/", 3)[:3]) if canonical else ""
+        head.append(f'<meta property="og:image" content="{_esc(origin + image if image.startswith("/") else image)}">')
 
     locale = None
     if canonical and len(languages) > 1 and lang in languages:
@@ -3599,6 +3611,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                 "storefront": sf is not None, "lang": lang, "link_base": link_base, "link_lang": link_lang,
                 "photos": photos or {}, "category_photos": category_photos or {},
                 "form_field": form_field, "form_typed": form_typed or {},
+                "crumb": meta.get("crumb"), "module_strips": module_strips or {},
                 "whatsapp": _whatsapp_href(theme) if sf is not None and isinstance(theme, dict) else None,
                 "phone": _phone_href(theme) if sf is not None and isinstance(theme, dict) else None,
                 # A preview (no link base) still draws the crumbs, pointing at the site root.
@@ -3626,7 +3639,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                 cart=cart, cart_add_base=cart_add_base,
                                 checkout=checkout, track=track, account=account,
                                 services=services, link_lang=link_lang,
-                                form_error=form_error) + pager_html(pagination, lang)
+                                form_error=form_error) + pager_html(pagination, lang) + (module_page or "")
     finally:
         _PAGE_CTX.reset(ctx_token)
     if isinstance(shop, dict):
@@ -3649,11 +3662,13 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
     # base stylesheet and the theme, and over the desktop token the body carries as a class.
     device_css = _device_override_css(tree)
     from app.platform.site.photos import PICTURE_CSS
+    from app.platform.site import module_pages
     return _DOCUMENT.render(language=lang, direction=direction,
                             head="\n".join(head) + "<style>" + _BASE_CSS + "</style>" + _theme_style(theme)
                                  + (_storefront_style(theme) if sf is not None or uses_storefront_blocks(tree) else "")
                                  + (f"<style>{SHOP_CSS}</style>" if uses_shop_css(tree, sf is not None) else "")
                                  + (f"<style>{PICTURE_CSS}</style>" if photos else "")
+                                 + (f"<style>{module_pages.CSS}</style>" if module_page or module_strips else "")
                                  + (f"<style>{CATEGORY_PHOTO_CSS}</style>" if category_photos else "")
                                  + (f"<style>{CATEGORY_ROW_CSS}</style>" if category_rows(tree) else "")
                                  + (_PAGER_CSS if pager_html(pagination, lang) else "")
