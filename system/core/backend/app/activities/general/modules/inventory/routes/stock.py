@@ -1,11 +1,12 @@
 import uuid
 
-from fastapi import APIRouter, Body, Depends, Query
+from fastapi import APIRouter, Body, Depends, Header, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_open_period, require_perm, verify_warehouse_access
+from app.framework import idempotency
 from app.platform.auth.models.user import User, user_warehouses
 from app.platform.permissions.branches import every_branch, readable
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
@@ -197,14 +198,21 @@ async def _check_hand_movement(db: AsyncSession, user: User, item: StockMovement
 
 
 @router.post("/movements", response_model=StockMovementOut)
-async def add_movement(data: StockMovementCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory")), _=Depends(require_open_period)):
+async def add_movement(data: StockMovementCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory")), _=Depends(require_open_period),
+                       idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
     """A stock adjustment, damage or (with `inventory:opening`) opening stock, entered by hand."""
     await _check_hand_movement(db, current_user, data)
+    key = idempotency.key_of(idempotency_key, data.client_id)
+    if (first := await idempotency.claim(db, "stock.movement", key, data.model_dump(exclude={"client_id"}), current_user.id)) is not None:
+        return first
     mv = await stock_service.record_movement(db, data, current_user.id)
     await stock_service.record_adjustment(db, current_user, mv, "حركة مخزون يدوية")
-    await db.commit()
+    await db.flush()
     await db.refresh(mv)
-    return mv
+    result = StockMovementOut.model_validate(mv)
+    await idempotency.remember(db, "stock.movement", key, result)
+    await db.commit()
+    return result
 
 
 @router.delete("/movements", status_code=204)
@@ -279,17 +287,23 @@ async def bulk_adjustment(data: list[StockMovementCreate], db: AsyncSession = De
 
 
 @router.post("/transfer")
-async def transfer(data: TransferRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory"))):
+async def transfer(data: TransferRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory")),
+                   idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
     """Move stock between two different warehouses, both of which the user works in."""
     from fastapi import HTTPException
     if data.from_warehouse_id == data.to_warehouse_id:
         raise HTTPException(400, "لا يمكن التحويل من المخزن إلى نفسه — اختر مخزناً آخر للوجهة")
     await verify_warehouse_access(db, current_user, data.from_warehouse_id)
     await verify_warehouse_access(db, current_user, data.to_warehouse_id)
+    key = idempotency.key_of(idempotency_key, data.client_id)
+    if (first := await idempotency.claim(db, "stock.transfer", key, data.model_dump(exclude={"client_id"}), current_user.id)) is not None:
+        return first
     moved = await transfers.send(db, SendIn(from_warehouse_id=data.from_warehouse_id, to_warehouse_id=data.to_warehouse_id, note=data.note,
                                             items=[SendLine(product_id=data.product_id, qty=data.qty)], arrived=True), current_user)
+    result = {"detail": "تم التحويل", "ref_id": str(moved.id)}
+    await idempotency.remember(db, "stock.transfer", key, result)
     await db.commit()
-    return {"detail": "تم التحويل", "ref_id": str(moved.id)}
+    return result
 
 
 @router.get("/low-stock")

@@ -1,11 +1,12 @@
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
+from app.framework import idempotency
 from app.framework.events import notify
 from app.platform.permissions.access import can
 from app.platform.permissions.branches import must_change, must_read, readable
@@ -140,8 +141,9 @@ async def close_with_manager(shift_id: uuid.UUID, data: CloseWithManagerRequest,
 # ── Revenue delivery ───────────────────────────────────────────────────────────
 
 @router.post("/{shift_id}/revenue-delivery")
-async def revenue_delivery(shift_id: uuid.UUID, data: RevenueDeliveryRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts"))):
-    return await shift_service.revenue_delivery(db, shift_id, data, current_user)
+async def revenue_delivery(shift_id: uuid.UUID, data: RevenueDeliveryRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts")),
+                           idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
+    return await shift_service.revenue_delivery(db, shift_id, data, current_user, idempotency.key_of(idempotency_key, data.client_id))
 
 
 # ── Transfer ───────────────────────────────────────────────────────────────────
@@ -188,14 +190,15 @@ async def shift_people(shift_id: uuid.UUID, db: AsyncSession = Depends(get_db), 
 # ── Transactions ───────────────────────────────────────────────────────────────
 
 @router.post("/{shift_id}/transactions", response_model=DrawerTxOut)
-async def add_transaction(shift_id: uuid.UUID, data: DrawerTxCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts"))):
+async def add_transaction(shift_id: uuid.UUID, data: DrawerTxCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts")),
+                          idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
     await _shift(db, shift_id, current_user)
     await accounts.must_reach(db, current_user, data.wallet_id)
     return await shift_service.add_transaction(
         db, shift_id, data.type, data.amount, current_user.id,
         note=data.note, category_id=data.category_id,
         payment_method=data.payment_method, wallet_id=data.wallet_id,
-        customer_id=data.customer_id, income=data.income,
+        customer_id=data.customer_id, income=data.income, key=idempotency.key_of(idempotency_key, data.client_id),
     )
 
 

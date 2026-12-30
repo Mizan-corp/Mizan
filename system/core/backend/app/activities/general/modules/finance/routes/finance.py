@@ -72,6 +72,7 @@ async def delete_category(cat_id: uuid.UUID, db: AsyncSession = Depends(get_db),
     used = await db.scalar(text("""
         SELECT EXISTS (SELECT 1 FROM expenses WHERE tenant_id = :tid AND category_id = :id)
             OR EXISTS (SELECT 1 FROM drawer_transactions WHERE tenant_id = :tid AND category_id = :id)
+            OR EXISTS (SELECT 1 FROM supplier_transactions WHERE tenant_id = :tid AND category_id = :id)
     """), {"tid": bound_tenant_id(), "id": cat_id})
     stop = text("UPDATE financial_categories SET is_active = false, updated_at = now() WHERE id = :id")
     if used:

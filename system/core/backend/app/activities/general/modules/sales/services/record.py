@@ -243,7 +243,8 @@ async def record_sale(
     - What was paid for the record before (services/held.py) comes off first, then what is held for the records in
       `held_also`, of the same `customer`. Only what the bill needs is used; the rest stays held.
     - `payments` cover what is left. Money goes into the user's open shift in the branch; a sale that takes none (all
-      on the customer's account, or a total of zero) needs no shift, and one to collect later (`cod`) has none.
+      on the customer's account, or a total of zero) needs no shift, and one to collect later (`cod`) has none. Money paid beside
+      `cod` is money like any other.
     - `shift_needed` False, which the module says on purpose: what goes into a safe, a bank account or a wallet it names is
       taken with no shift open. With one open, the sale is on it all the same. Cash it names no safe for needs one always.
     - `delivery` is charged beside the goods, its VAT inside it.
@@ -299,7 +300,7 @@ async def record_sale(
                                     wallet_id=money.wallet_id, payment_method=money.method)
     checks.totals(lines, discount)
     to_collect = any(p.method == COD for p in payments or [])
-    shift_id = None if to_collect else await checks.sale_shift(
+    shift_id = None if to_collect and not takes_money else await checks.sale_shift(
         db, seller, branch, shift, cash=cash, require_setting=takes_money, sold_at=till_time)
     if money.is_credit or any(p.method == "credit" for p in payments or []):
         await S._lock_account(db, customer)
@@ -421,10 +422,12 @@ def _send_after_commit(db: AsyncSession, document: Sale, hooks: list) -> None:
     event.listen(session, "after_rollback", when_over(False))
 
 
-async def undo_sale(db: AsyncSession, source: Source, *, user, reason: str, work_started: bool) -> Sale:
+async def undo_sale(db: AsyncSession, source: Source, *, user, reason: str, work_started: bool,
+                    instead: dict[uuid.UUID, accounts.Place] | None = None) -> Sale:
     """Take a module's whole sale back: a return like any other, with its reason, in the caller's transaction. Who
     made it needs nobody's permission while the shift it went into is still open and his, and the work hasn't
-    started (a coffee not begun). Anything else takes the permission returns take. Returns the return document."""
+    started (a coffee not begun). Anything else takes the permission returns take. `instead`: another place for the money that went
+    into an account that can't give it back now, by the account's id. Returns the return document."""
     await lock_record(db, source)
     sale_id = await db.scalar(select(Sale.id).where(*_live(source)))
     if sale_id:
@@ -438,7 +441,7 @@ async def undo_sale(db: AsyncSession, source: Source, *, user, reason: str, work
         shift = await db.get(Shift, sale.shift_id) if sale.shift_id else None
         if work_started or sale.created_by != actor.id or shift is None or shift.cashier_id != actor.id or shift.status != ShiftStatus.open:
             raise ForbiddenError("إرجاع الفاتورة دي محتاج حد معاه صلاحية المرتجعات")
-    ret, hooks = await S.return_all(db, sale, actor, reason=reason)
+    ret, hooks = await S.return_all(db, sale, actor, reason=reason, instead=instead)
     _send_after_commit(db, ret, hooks)
     return ret
 

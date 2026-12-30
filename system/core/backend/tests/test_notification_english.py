@@ -142,7 +142,10 @@ def test_the_helper_writes_both_languages():
     import uuid
 
     from app.framework.settings import counted
+    from app.models.registry import load_all_models
     from app.platform.notifications.write import add_notification, count
+
+    load_all_models()  # another test may have loaded some of the classes only
 
     class Session:
         added = []

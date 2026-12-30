@@ -3,17 +3,19 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy import text as sqlt
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BusinessError, ForbiddenError, NotFoundError
 from app.core.ratelimit import RateLimiter
+from app.framework import idempotency
 from app.framework.events import notify
 from app.platform.audit.service import log as audit_log
 from app.activities.general.modules.pos.by_hand import undone_elsewhere
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
+from app.activities.general.modules.pos.schemas import DrawerTxOut
 from app.activities.general.modules.pos.offline import away_since, within
 from app.platform.tenancy.clock import local_date, stamp
 from app.platform.tenancy.context import bound_tenant_id
@@ -297,6 +299,12 @@ async def close_shift_with_manager(db: AsyncSession, shift_id: uuid.UUID, data, 
     }
 
 
+def _out_of_drawer(p: dict) -> bool:
+    """Came in, and isn't in the drawer: a wallet, the bank, a card, a cheque, cash into a safe somebody named. What is on
+    account or to collect (`cod`) hasn't come in, and what was paid before the bill (`held`) came in then."""
+    return bool(p["safe_name"]) if p["method"] == "cash" else p["method"] not in ("credit", "held", "cod")
+
+
 async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
     """Compute full financial summary for a shift.
 
@@ -310,11 +318,11 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
     live = (DrawerTransaction.shift_id == shift_id, DrawerTransaction.cancelled_at.is_(None))
     tx_count = await db.execute(select(func.count()).where(*live))
 
-    # Aggregate the shift's drawer transactions by type (for display totals); cancelled rows don't count. What was
-    # taken before a bill has lines of its own below.
+    # The drawer's cash by type, for the boxes: with the opening cash and the box of what was taken before a bill they add up
+    # to `expected` below. A wallet's row isn't in the drawer; cancelled ones don't count.
     rows = await db.execute(
         select(DrawerTransaction.type, func.sum(DrawerTransaction.amount).label("total"))
-        .where(*live, DrawerTransaction.held_payment_id.is_(None))
+        .where(*live, DrawerTransaction.held_payment_id.is_(None), func.coalesce(DrawerTransaction.payment_method, "cash") != "wallet")
         .group_by(DrawerTransaction.type)
     )
     totals: dict[str, Decimal] = {}
@@ -328,6 +336,10 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
     deposits         = totals.get("deposit", Decimal("0"))
     withdrawals      = totals.get("withdrawal", Decimal("0"))
     revenue_delivery = totals.get("revenue_delivery", Decimal("0"))
+    # Taken before a bill, less what was given back: None when the shift's drawer had neither.
+    held_cash = await db.scalar(
+        select(func.sum(case((DrawerTransaction.type == DrawerTxType.withdrawal, -DrawerTransaction.amount), else_=DrawerTransaction.amount)))
+        .where(*live, DrawerTransaction.held_payment_id.is_not(None)))
 
     # How the shift's sales were paid, from their payment lines (POS-6): a split payment counts
     # each part under its own method (it used to count the whole sale under the first one). Sales
@@ -362,10 +374,7 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
           FROM sales s WHERE s.tenant_id = :tid AND s.shift_id = :sid AND s.status = 'confirmed'
     """), {"tid": shift.tenant_id, "sid": shift_id})).one()
 
-    # What came in outside the drawer, not on credit (wallets, bank, cards, cheques, cash into a safe somebody named). What was
-    # paid before the bill came in then.
-    wallet_sales = sum((Decimal(str(p["total"])) for p in payment_breakdown
-                        if p["method"] not in ("cash", "credit", "held") or p["method"] == "cash" and p["safe_name"]), Decimal("0"))
+    wallet_sales = sum((Decimal(str(p["total"])) for p in payment_breakdown if _out_of_drawer(p)), Decimal("0"))
 
     # Wallet deposits/expenses from drawer transactions
     wallet_tx_rows = await db.execute(sqlt("""
@@ -403,12 +412,25 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
                 "taken": Decimal("0"), "back": Decimal("0")})
             way[line["kind"]] += line["amount"]
 
-    # Into a safe or a bank account somebody named: not in this drawer, nor in what its cashier hands over. The paper and the
-    # screen both read it here.
+    # What the shift's returns gave back, by where it left. One made after the closing by somebody with no shift is written on
+    # this one, and its figures stay as they were closed.
+    given_back = [dict(r._mapping) for r in (await db.execute(sqlt("""
+        SELECT sp.method, w.name AS wallet_name, sf.name AS safe_name, -SUM(sp.amount) AS total
+          FROM sales r JOIN sale_payments sp ON sp.sale_id = r.id
+          LEFT JOIN payment_wallets w ON w.id = sp.wallet_id LEFT JOIN safes sf ON sf.id = sp.safe_id
+         WHERE r.tenant_id = :tid AND r.shift_id = :sid AND r.status = 'returned' AND r.return_of IS NOT NULL
+           AND r.created_at <= COALESCE(CAST(:closed AS timestamptz), 'infinity')
+         GROUP BY 1, 2, 3 ORDER BY 1, 2, 3
+    """), {"tid": shift.tenant_id, "sid": shift_id, "closed": shift.closed_at})).fetchall()]
+
+    # Not in this drawer, nor in what its cashier hands over, less what went back out: by its wallet, or by how it was paid and the
+    # safe or bank account somebody named, if any. A wallet's movements written by hand count. The paper and the screen both read it here.
     elsewhere: dict[tuple, Decimal] = {}
-    for p in [*payment_breakdown, *({**w, "total": w["taken"] - w["back"]} for w in held_by.values())]:
-        if p["safe_name"]:
-            place = (p["method"], p["safe_name"])
+    for p in [*payment_breakdown, *given_back,
+              *({**w, "safe_name": None, "method": "wallet", "total": w["total"] if w["tx_type"] == "deposit" else -w["total"]} for w in wallet_tx_breakdown),
+              *({**w, "total": w["taken"] - w["back"]} for w in held_by.values())]:
+        if _out_of_drawer(p):
+            place = ("wallet", p["wallet_name"], None) if p["wallet_name"] else (p["method"], None, p["safe_name"])
             elsewhere[place] = elsewhere.get(place, Decimal("0")) + Decimal(str(p["total"]))
 
     # ── Cash-only expected balance ─────────────────────────────────────────
@@ -468,6 +490,7 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
         "deposits_total": deposits,
         "withdrawals_total": withdrawals,
         "revenue_delivery_total": revenue_delivery,
+        "held_cash": held_cash,
         "discounts_total": Decimal(str(discounts)),
         "rounding_total": Decimal(str(rounding)),
         "expected_balance": expected,
@@ -484,7 +507,8 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
         "held_back_total": sum((w["back"] for w in held_by.values()), Decimal("0")),
         "held_breakdown": list(held_by.values()),
         "held_lines": held_lines,
-        "elsewhere": [{"method": method, "safe_name": name, "amount": amount} for (method, name), amount in elsewhere.items()],
+        "elsewhere": [{"method": method, "wallet_name": wallet, "safe_name": safe, "amount": amount}
+                      for (method, wallet, safe), amount in elsewhere.items()],
         "elsewhere_total": sum(elsewhere.values(), Decimal("0")),
     }
 
@@ -625,12 +649,17 @@ async def shift_people(db: AsyncSession, shift: Shift) -> dict:
 MANUAL_TYPES = (DrawerTxType.deposit, DrawerTxType.expense, DrawerTxType.withdrawal)
 
 
-async def add_transaction(db: AsyncSession, shift_id: uuid.UUID, tx_type: DrawerTxType, amount: Decimal, created_by: uuid.UUID, note: str | None = None, category_id: uuid.UUID | None = None, payment_method: str = "cash", wallet_id: uuid.UUID | None = None, customer_id: uuid.UUID | None = None, income: bool = False) -> DrawerTransaction:
+async def add_transaction(db: AsyncSession, shift_id: uuid.UUID, tx_type: DrawerTxType, amount: Decimal, created_by: uuid.UUID, note: str | None = None, category_id: uuid.UUID | None = None, payment_method: str = "cash", wallet_id: uuid.UUID | None = None, customer_id: uuid.UUID | None = None, income: bool = False, key: str | None = None) -> DrawerTransaction | dict:
     """Add a drawer row by hand to the user's open shift: money in, an expense or money out
     (POS-1). Sale and return rows come only from their documents (a hand-made one lowered the
     expected cash and posted nothing), revenue delivery only from revenue_delivery(). The wallet,
     category and customer named are checked in this workspace. Money in is the shop's own, unless
-    `income` or an income category says it was earned outside the sales."""
+    `income` or an income category says it was earned outside the sales. `key` is the attempt's
+    (app/framework/idempotency.py): sent again, it gets the first answer."""
+    sent = {"shift_id": shift_id, "type": getattr(tx_type, "value", tx_type), "amount": amount, "note": note, "category_id": category_id,
+            "payment_method": payment_method, "wallet_id": wallet_id, "customer_id": customer_id, "income": income}
+    if (first := await idempotency.claim(db, "shift.transaction", key, sent, created_by)) is not None:
+        return first
     tx_type = DrawerTxType(str(getattr(tx_type, "value", tx_type)))
     if tx_type not in MANUAL_TYPES:
         raise BusinessError("لا يُسجَّل يدوياً في الدرج إلا إيداع أو مصروف أو سحب")
@@ -719,12 +748,16 @@ async def add_transaction(db: AsyncSession, shift_id: uuid.UUID, tx_type: Drawer
     await audit_log(db, "shift", f"drawer_{tx_type.value}", created_by, None, shift_id,
                     {"tx_id": str(dt.id), "amount": str(amount), "payment_method": payment_method,
                      **({"customer_payment": True} if customer_id else {})}, note, branch_id=shift.warehouse_id)
+    if key:
+        await db.flush()
+        await db.refresh(dt)
+        await idempotency.remember(db, "shift.transaction", key, DrawerTxOut.model_validate(dt))
     await db.commit()
     await db.refresh(dt)
     return dt
 
 
-async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_user: "User") -> dict:
+async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_user: "User", key: str | None = None) -> dict:
     """Mid-shift revenue delivery from the drawer to a safe — authorised by a manager's password.
     The money goes in through the finance safes service (row lock, numbered DEP document), never
     more than the cash the drawer should hold, from the user's own shift (or, for a supervisor, a
@@ -735,6 +768,10 @@ async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_
 
     current_user = await _actor(db, current_user)
     mgr = await verify_approver(db, data.manager_id, data.manager_password, current_user, shift_id)
+    # Not the password: what is kept of the request is a hash of the rest.
+    sent = {"shift_id": shift_id, **data.model_dump(exclude={"client_id", "manager_password"})} if key else {}
+    if (first := await idempotency.claim(db, "shift.revenue_delivery", key, sent, current_user.id)) is not None:
+        return first
 
     result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
     shift = result.scalar_one_or_none()
@@ -778,13 +815,15 @@ async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_
                     {"amount": str(amount), "safe_id": str(data.safe_id), "doc_number": out["doc_number"],
                      "safe": safe.name, "received_by": str(mgr.id), "approved_by": mgr.full_name},
                     f"تسليم إيرادات {out['doc_number']}", branch_id=shift.warehouse_id)
-    await db.commit()
-    return {
+    answer = {
         "doc_number": out["doc_number"],
         "amount": float(amount),
         "safe": safe.name,
         "received_by": mgr.full_name,
     }
+    await idempotency.remember(db, "shift.revenue_delivery", key, answer)
+    await db.commit()
+    return answer
 
 
 def _opposite(tx: dict, amount: Decimal) -> str:

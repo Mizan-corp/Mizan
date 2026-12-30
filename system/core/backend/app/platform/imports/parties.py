@@ -118,6 +118,7 @@ class PartyImporter:
     """The shared half; a module's importer sets the table, the nouns and the three record steps."""
     entity = ""
     table = ""
+    only = ""  # " AND …": the rows of the table that a file may be about
     record = ""  # the custom fields' record ("customer", "supplier")
     noun = ""
     noun_en = ""
@@ -147,7 +148,7 @@ class PartyImporter:
 
     async def prepare(self, db: AsyncSession, user, options: dict, rows: list[Row]) -> PartyCtx:
         found = (await db.execute(text(
-            f"SELECT id, name, phone, balance, extra FROM {self.table} WHERE tenant_id = :tid AND is_active"),
+            f"SELECT id, name, phone, balance, extra FROM {self.table} WHERE tenant_id = :tid AND is_active{self.only}"),
             {"tid": bound_tenant_id()})).mappings().all()
         records = {r["id"]: {**dict(r), "has_history": False} for r in found}
         if records:

@@ -7,13 +7,14 @@ reads and changes, those of the branches alone. `offered` is the one list, for e
 `theirs` on each account; what came back from the form is checked by `must_reach` (money in) or `must_run` (everything else)."""
 import uuid
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from decimal import Decimal
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.finance.services.access import can, sees_balances
 from app.core.exceptions import NotFoundError, Refusal
-from app.platform.permissions.access import can
 from app.platform.permissions.branches import called, must_work_in, readable, runs_company
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -23,6 +24,19 @@ _THEIRS = """(a.warehouse_id = ANY(:mine) OR a.holder_id IN (SELECT uw.user_id F
 _ACCOUNTS = """(SELECT id, name, warehouse_id, holder_id FROM safes WHERE tenant_id = :t
           UNION ALL SELECT id, name, warehouse_id, NULL::uuid FROM payment_wallets WHERE tenant_id = :t)"""
 _IN_ORDER = "a.is_active DESC, CASE WHEN a.warehouse_id = :branch THEN 0 WHEN a.warehouse_id IS NULL THEN 1 ELSE 2 END, w.name"
+NOT_YOURS = ("رد الفلوس من مكان غير اللي دخلته محتاج حد معاه صلاحية المالية.",
+             "Giving money back from another place than it went into takes someone with the finance permission.")
+
+
+@dataclass(frozen=True)
+class Place:
+    """Where money goes or comes from: cash in the drawer or a safe, a wallet, or a bank account."""
+    method: str
+    safe_id: uuid.UUID | None = None
+    wallet_id: uuid.UUID | None = None
+
+
+DRAWER = Place("cash")
 
 
 async def offered(db: AsyncSession, user, branch: uuid.UUID | None = None, *, wallets: bool = False, stopped: bool = False,
@@ -30,8 +44,6 @@ async def offered(db: AsyncSession, user, branch: uuid.UUID | None = None, *, wa
     """The safes and bank accounts (or, with `wallets`, the wallets) this person may choose: those of `branch`,
     then the company's, then the other branches'. `branch` in each row is its branch's name. `theirs`: money may come out
     of it too. `balance` is None where they may not see it, which is never one of theirs."""
-    from app.activities.general.modules.finance.services.access import sees_balances
-
     mine, whole = list((await readable(db, user)).warehouses or ()), await _whole(db, user)
     table, last = ("payment_wallets", "a.type, a.name") if wallets else ("safes", "a.name")
     theirs = "a.warehouse_id = ANY(:mine)" if wallets else _THEIRS
@@ -72,24 +84,27 @@ async def must_reach(db: AsyncSession, user, *accounts: uuid.UUID | None) -> Non
 
 async def must_run(db: AsyncSession, user, *accounts: uuid.UUID | None) -> None:
     """The safes and wallets whose money somebody takes out, or that they open, change or stop, are theirs."""
-    named = {a for a in accounts if a}
-    if not named or await runs_company(db, user):
-        return
-    whole = await _whole(db, user)
-    for one in await _elsewhere(db, user, named):
+    for one in await _not_theirs(db, user, {a for a in accounts if a}):
         if one.warehouse_id:
             raise _not_added(one)
-        if not whole:
-            raise Refusal(403, f"«{one.name}» بتاعة الشركة كلها، والصرف منها وحسابها للمدير العام. اختار من بتوع فرعك.",
-                          f"“{one.name}” belongs to the whole company, and only a general manager pays from it or opens it. Choose one of your branch's.",
-                          code="account_company")
+        raise Refusal(403, f"«{one.name}» بتاعة الشركة كلها، والصرف منها وحسابها للمدير العام. اختار من بتوع فرعك.",
+                      f"“{one.name}” belongs to the whole company, and only a general manager pays from it or opens it. Choose one of your branch's.",
+                      code="account_company")
+
+
+async def _not_theirs(db: AsyncSession, user, named: set[uuid.UUID]) -> list:
+    """Of these accounts, the ones whose money isn't this person's to take out or to read."""
+    if not named or await runs_company(db, user):
+        return []
+    whole = await _whole(db, user)
+    return [one for one in await _elsewhere(db, user, named) if one.warehouse_id or not whole]
 
 
 async def _elsewhere(db: AsyncSession, user, named: set[uuid.UUID]) -> list:
     """Of these accounts, the ones that aren't of the branches this person works in, nor held by somebody there."""
     mine = list((await readable(db, user)).warehouses or ())
     return list((await db.execute(text(f"""
-        SELECT a.name, a.warehouse_id, w.name AS branch FROM {_ACCOUNTS} a LEFT JOIN warehouses w ON w.id = a.warehouse_id
+        SELECT a.id, a.name, a.warehouse_id, w.name AS branch FROM {_ACCOUNTS} a LEFT JOIN warehouses w ON w.id = a.warehouse_id
          WHERE a.id = ANY(:ids) AND {_THEIRS} IS NOT TRUE ORDER BY a.name"""),
                                   {"t": bound_tenant_id(), "ids": list(named), "mine": mine})).all())
 
@@ -164,22 +179,45 @@ async def check(db: AsyncSession, method: str, safe_id: uuid.UUID | None = None,
                           "safe_id", code="account_kind")
 
 
-async def can_give_back(db: AsyncSession, going: Iterable[tuple[uuid.UUID | None, uuid.UUID | None, Decimal]]) -> None:
-    """Money goes back out of the accounts it came into, each (wallet, safe, amount), which the caller has locked: they have it,
-    and no safe or bank account of them is stopped. A stopped wallet still gives back what came into it, as it always has."""
+THEN = "اختار مكان تاني", "Choose another place"
+
+
+async def stuck(db: AsyncSession, going: Iterable[tuple[uuid.UUID | None, uuid.UUID | None, Decimal]], user,
+                then: tuple[str, str] = THEN) -> dict[uuid.UUID, Refusal]:
+    """Of the accounts that money goes back out of, each (wallet, safe, amount), which the caller has locked: those that can't
+    pay their share, by id, and why. One is stopped, or has less than what goes out of it: how much is in it is only for who
+    sees balances (access.py) and only of an account of theirs, as is putting it right. `then`: what `user` can do."""
     total: dict[tuple, Decimal] = {}
     for wallet_id, safe_id, amount in going:
         if (wallet_id or safe_id) and amount > 0:
             total[wallet_id, safe_id] = total.get((wallet_id, safe_id), Decimal("0")) + amount
+    away = {one.id for one in await _not_theirs(db, user, {wallet or safe for wallet, safe in total})}
+    out: dict[uuid.UUID, Refusal] = {}
     for (wallet_id, safe_id), amount in total.items():
-        row = (await db.execute(text("SELECT name, balance, true AS is_active, false AS bank FROM payment_wallets WHERE id = :id AND tenant_id = :t"
+        account = wallet_id or safe_id
+        sees, moves = (account not in away and may for may in (sees_balances(user), can(user, "finance")))
+        row = (await db.execute(text("SELECT name, balance, is_active, false AS bank FROM payment_wallets WHERE id = :id AND tenant_id = :t"
                                      if wallet_id else
                                      "SELECT name, balance, is_active, safe_type = 'bank' AS bank FROM safes WHERE id = :id AND tenant_id = :t"),
-                                {"id": wallet_id or safe_id, "t": bound_tenant_id()})).one()
+                                {"id": account, "t": bound_tenant_id()})).one()
         if not row.is_active:
-            raise Refusal(400, f"الفلوس دخلت «{row.name}»، وهي موقوفة. شغّلها الأول، وبعدين رجّع.",
-                          f"The money went into “{row.name}”, which is stopped. Turn it on first, then try again.", code="account_stopped")
-        if row.balance < amount:
-            raise Refusal(400, f"«{row.name}» {'فيه' if row.bank else 'فيها'} {row.balance:,.2f} ج.م والمرتجع {amount:,.2f} ج.م. حوّل الفرق الأول، وبعدين رجّع.",
-                          f"“{row.name}” has EGP {row.balance:,.2f} and the return is EGP {amount:,.2f}. Move the difference into it first, then try again.",
-                          code="account_short")
+            turn_on = ("شغّلها الأول", "turn it on first") if moves else ("اطلب من المدير يشغّلها", "ask a manager to turn it on")
+            out[account] = Refusal(400, f"الفلوس دخلت «{row.name}»، وهي موقوفة. {then[0]}، أو {turn_on[0]}.",
+                                   f"The money went into “{row.name}”, which is stopped. {then[1]}, or {turn_on[1]}.",
+                                   code="account_stopped", about={"account": str(account), "amount": str(amount)})
+        elif row.balance < amount:
+            why = ((f"{'فيه' if row.bank else 'فيها'} {row.balance:,.2f} ج.م والمرتجع {amount:,.2f} ج.م",
+                    f"has EGP {row.balance:,.2f} and the return is EGP {amount:,.2f}") if sees else
+                   (f"{'مفيهوش' if row.bank else 'مفيهاش'} كفاية للمرتجع ده", "doesn’t have enough for this return"))
+            top_up = (("حوّل الفرق الأول", "move the difference into it first") if moves else
+                      ("اطلب من المدير يحوّل الفرق", "ask a manager to move the difference into it"))
+            out[account] = Refusal(400, f"«{row.name}» {why[0]}. {then[0]}، أو {top_up[0]}.", f"“{row.name}” {why[1]}. {then[1]}, or {top_up[1]}.",
+                                   code="account_short", about={"account": str(account), "amount": str(amount)})
+    return out
+
+
+async def can_give_back(db: AsyncSession, going: Iterable[tuple[uuid.UUID | None, uuid.UUID | None, Decimal]], user,
+                        then: tuple[str, str] = THEN) -> None:
+    """Refused, for the first of them, when an account that money goes back out of can't pay it."""
+    for refusal in (await stuck(db, going, user, then)).values():
+        raise refusal

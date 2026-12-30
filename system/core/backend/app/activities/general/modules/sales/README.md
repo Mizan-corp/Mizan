@@ -69,7 +69,8 @@ A repair, a visit or a table ends in an invoice through `record_sale`, the funct
   leave twice, and the line costs what the movement did. A module that keeps its own stock movements gives the line's
   `cost` instead (a website order).
 - **Money** taken goes into the user's open shift; a sale that takes none needs no shift. With `work_done` the credit
-  limit only warns, and the sale keeps by how much (`over_credit_limit`). `cod` is still to collect: no shift, no drawer.
+  limit only warns, and the sale keeps by how much (`over_credit_limit`). `cod` is still to collect: no shift, no drawer. Cash
+  paid beside it needs an open shift or a named safe, as always.
 - **Undoing**: `undo_sale` is a return like any other. Who made the sale may do it without `sales:return` while the
   shift is open and his, and the work hasn't started. Such a sale can't be cancelled from this screen.
 - **A buyer who isn't a customer** is kept as text (`buyer_name`, `buyer_phone`, `buyer_national_id`).
@@ -160,6 +161,15 @@ cash from the user's own open shift in the sale's branch — never another cashi
 A partial return names the line (`line_id`), so two lines of one product are each refunded at their own price; a
 `product_id` alone is taken from whichever of its lines have some left. The return's line keeps the line it takes back
 (`sale_items.return_of_item_id`; empty on older returns, which count on the product's lines in order).
+
+Each share goes back out of the safe, bank account or wallet it went into. When that one is stopped or holds less, the
+refusal names it (`account_stopped`, `account_short`; `about`: the account and the amount) and the person picks
+another place from `GET /sales/{id}/return-from`: `instead` on both returns and on `undo_sale`, by the account's id.
+The drawer it can name is that of his own open shift, never below what is in it. Who makes returns may pick when the
+account can't pay; while it can, another place takes `finance`. The return's payment keeps both (`sale_payments.of_*`:
+the payment it is a refund of), so the next return of the sale counts right, and the return’s page and the activity
+page say both; its paper, the customer’s, says only the way the invoice was paid when it differs. A sale that can't be
+cancelled for this is returned instead: cancelling takes the money back out of where it is.
 
 A return is dated today, whatever month the sale is of. A sale of a closed month is returned, never cancelled
 (nor its website order taken back a step): cancelling would change that month's reports. While this month is

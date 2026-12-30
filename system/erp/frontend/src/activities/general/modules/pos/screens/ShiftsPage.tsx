@@ -28,6 +28,7 @@ import { sendWaiting, useSaleQueue } from "@app/lib/saleSync";
 import { unbroken } from "@app/lib/unbroken";
 import { useModulesStore } from "@app/stores/modules";
 import { TenantLink } from "@app/lib/tenant";
+import { useWriteOnce } from "@app/lib/writeOnce";
 import { NoBranch } from "../components/NoBranch";
 import { OpeningCashSource } from "../components/OpeningCashSource";
 import { RED_WHEN_WRONG, Under, wrong } from "../components/Under";
@@ -137,9 +138,9 @@ export default function ShiftsPage() {
       void sendWaiting(); // sales that were waiting for an open shift
     },
   });
-  const addTx = useMutation({
-    mutationFn: () =>
-      api.post(`/shifts/${shift!.id}/transactions`, {
+  const addTx = useWriteOnce({
+    mutationFn: (_: void, once) =>
+      once.post(`/shifts/${shift!.id}/transactions`, {
         type: tx.type,
         amount: readAs(tx.amount),
         note: tx.note.trim() || null,

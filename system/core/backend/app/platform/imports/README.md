@@ -14,6 +14,8 @@ has no routes of its own; each module mounts `routes.import_router(...)` for its
 - `engine.py`: preview (what would happen, row by row) and run (one transaction: all or nothing,
   or the valid rows only, each in its own savepoint). A column with unclear numbers is asked about
   once (`numbers`), and nothing is imported before the answer.
+- A file is imported once: `run` takes a key (`client_id` in the form, or `Idempotency-Key`; the contract is
+  `app/framework/idempotency.py`'s), and imports and undos of one kind take turns in a workspace.
 - `routes.py`: `GET <prefix>/template`, `POST <prefix>/preview`, `POST <prefix>/run`, and the
   history: `GET <prefix>/history`, `GET <prefix>/history/{id}`, `POST <prefix>/history/{id}/undo`.
 - `models.py`: `import_batches`, each finished import and what undoing it needs.

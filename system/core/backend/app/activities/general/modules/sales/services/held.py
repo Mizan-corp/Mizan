@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.finance.services import accounts
 from app.activities.general.modules.finance.services import payments as money
+from app.activities.general.modules.finance.services.accounts import DRAWER, Place
 from app.activities.general.modules.finance.services.wallets import record_wallet_tx
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
 from app.activities.general.modules.pos.service import own_drawer
@@ -32,8 +33,8 @@ from app.activities.general.modules.sales.models.held_payment import HeldPayment
 from app.activities.general.modules.sales.services import checks
 from app.activities.general.modules.sales.services.record import Payment as Paid
 from app.activities.general.modules.sales.services.record import Source, lock_record
-from app.activities.general.modules.sales.services.sales import _lock_money
-from app.core.exceptions import BusinessError, ConflictError, ForbiddenError, NotFoundError, Refusal
+from app.activities.general.modules.sales.services.sales import _lock_money, may_pay_from_elsewhere
+from app.core.exceptions import BusinessError, ConflictError, ForbiddenError, NotFoundError
 from app.framework.activation import get_active_modules
 from app.framework.events import ModuleOff, notify
 from app.platform.audit.service import log as audit_log
@@ -71,17 +72,6 @@ class Payment:
     # The safe or bank account it went into, when one was named.
     safe_id: uuid.UUID | None = None
     safe_name: str | None = None
-
-
-@dataclass(frozen=True)
-class Place:
-    """Where money goes or comes from: cash in the drawer or a safe, a wallet, or a bank account."""
-    method: str
-    safe_id: uuid.UUID | None = None
-    wallet_id: uuid.UUID | None = None
-
-
-DRAWER = Place("cash")
 
 
 def _place(payment) -> Place:
@@ -153,10 +143,10 @@ def _known(method: str) -> None:
         raise BusinessError("طريقة الدفع كاش أو محفظة أو بنك أو كارت")
 
 
-async def _check_way(db: AsyncSession, place: Place, user) -> None:
+async def _check_way(db: AsyncSession, place: Place, user, *, out: bool = False) -> None:
     _known(place.method)
     await accounts.check(db, place.method, place.safe_id, place.wallet_id)
-    await accounts.must_reach(db, user, place.safe_id, place.wallet_id)
+    await (accounts.must_run if out else accounts.must_reach)(db, user, place.safe_id, place.wallet_id)
 
 
 async def _move(db: AsyncSession, place: Place, amount: Decimal, kind: str, ref: uuid.UUID, note: str, user) -> None:
@@ -342,10 +332,7 @@ async def give_back(db: AsyncSession, source: Source, amount: Decimal | None, us
         return done
     elsewhere = to is not None and any(_place(p) != to for p, _ in shares)
     if elsewhere:
-        if not checks.can(user, "finance"):
-            raise Refusal(403, "رد الفلوس من مكان غير اللي دخلته محتاج حد معاه صلاحية المالية.",
-                          "Giving money back from another place than it went into takes someone with the finance permission.", code="account_not_yours")
-        await _check_way(db, to, user)
+        await _check_way(db, to, user, out=True)
     shift = await _own_shift(db, user, branch)
     if not checks.can(user, "sales:return"):
         open_now = set((await db.execute(select(Shift.id).where(
@@ -355,8 +342,11 @@ async def give_back(db: AsyncSession, source: Source, amount: Decimal | None, us
     places = [to or _place(p) for p, _ in shares]
     if shift is None and DRAWER in places:
         raise await _no_shift(db)
-    await _lock_money(db, [x.wallet_id for x in places], [x.safe_id for x in places])
-    await accounts.can_give_back(db, [(x.wallet_id, x.safe_id, step) for x, (_, step) in zip(places, shares, strict=True)])
+    took = [_place(p) for p, _ in shares]
+    await _lock_money(db, [x.wallet_id for x in places + took], [x.safe_id for x in places + took])
+    if elsewhere:
+        await may_pay_from_elsewhere(db, user, [(x.wallet_id, x.safe_id, step) for x, (_, step) in zip(took, shares, strict=True) if x != to])
+    await accounts.can_give_back(db, [(x.wallet_id, x.safe_id, step) for x, (_, step) in zip(places, shares, strict=True)], user)
     out = []
     for (p, step), place in zip(shares, places, strict=True):
         other = {} if place == _place(p) else {"method": place.method, "wallet_id": place.wallet_id, "safe_id": place.safe_id}
@@ -370,7 +360,7 @@ async def give_back(db: AsyncSession, source: Source, amount: Decimal | None, us
                                      held_payment_id=p.id))
         else:
             await _move(db, place, -step, "held_back", use.id, note, user)
-        await _audit(db, "give_back", user, p, step, reason)
+        await _audit(db, "give_back", user, p, step, reason, **await _in_and_out(db, _place(p), place, step))
         await notify("held.given_back", db, use=use, payment=p, user_id=user.id)
         out.append(use)
     await db.flush()
@@ -458,6 +448,17 @@ async def waiting(db: AsyncSession, page: int, page_size: int, warehouses: Seque
     return {"items": [dict(r) for r in rows], "count": count, "total": total, "page": page, "page_size": page_size}
 
 
-async def _audit(db: AsyncSession, action: str, user, payment, amount: Decimal, note: str) -> None:
+async def _in_and_out(db: AsyncSession, took: Place, gave: Place, amount: Decimal) -> dict:
+    """For the audit trail: where money given back from another place than it went into came in and where it left."""
+    if gave == took:
+        return {}
+    first, second = [(await db.execute(text(
+        f"SELECT name, is_active AND balance >= :a AS has FROM {'payment_wallets' if x.wallet_id else 'safes'} WHERE id = :i AND tenant_id = :t"),
+        {"i": x.wallet_id or x.safe_id, "a": amount, "t": bound_tenant_id()})).one_or_none() for x in (took, gave)]
+    return {"paid_into": first.name if first else "drawer", "paid_from": second.name if second else "drawer",
+            **({"first_place": "had_it"} if first and first.has else {})}
+
+
+async def _audit(db: AsyncSession, action: str, user, payment, amount: Decimal, note: str, **more) -> None:
     await audit_log(db, "held_payment", action, user.id, user.full_name, payment.id,
-                    {"module": payment.module, "record": str(payment.record), "amount": str(amount), "method": payment.method}, note)
+                    {"module": payment.module, "record": str(payment.record), "amount": str(amount), "method": payment.method, **more}, note)
