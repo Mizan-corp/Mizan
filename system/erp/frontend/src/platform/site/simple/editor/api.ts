@@ -10,7 +10,9 @@ export type PageDetail = EditorPage & { draft_tree: unknown; published_tree: unk
 export type Preview = { base: string; minutes: number };
 /** What «انشر» would do now: nothing is written. */
 /** `first_shown`: the pages visitors could open for the first time after this publish. */
-export type PublishCheck = { documents: { id: string }[]; first_shown: { id: string; slug: string; empty?: boolean }[]; problems: Problem[]; search_engines: boolean };
+export type PublishCheck = { documents: { id: string }[]; first_shown: { id: string; slug: string; empty?: boolean }[]; problems: Problem[]; search_engines: boolean; left_out?: LeftOut[] };
+/** Records a section could show and the owner hasn’t put on the site, in their module’s own words. `live`: a published section draws them. */
+export type LeftOut = { source: string; line: Words; detail: Words; agree: string | null; can: boolean; live: boolean };
 export type SiteRecord = { id: string; name: string; image: string | null };
 /** Records by name, or the named ones. `offered`: false while their module is off or keeps them off the site. */
 export type FindRecords = (source: string, what: { q?: string; ids?: string[] }) => Promise<{ offered: boolean; items: SiteRecord[] }>;
@@ -57,6 +59,7 @@ export function createEditorClient(baseUrl: string, fetchImpl: FetchLike = (inpu
       call('GET', `/site/records?${new URLSearchParams({ source, lang, ...(q ? { q } : {}), ...(ids.length ? { ids: ids.join(',') } : {}) })}`),
     check: () => call<PublishCheck>('GET', '/site/publish'),
     publish: (firstShown: string[]) => call<Published>('POST', '/site/publish', { first_shown: firstShown }),
+    showLeftOut: ({ source, agree }: LeftOut) => call<{ shown: number }>('POST', '/site/records/show', { source, ...(agree ? { agree } : {}) }),
     preview: () => call<Preview>('POST', '/site/preview'),
   };
 }

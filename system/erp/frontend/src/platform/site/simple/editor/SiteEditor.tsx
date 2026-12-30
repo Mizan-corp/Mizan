@@ -328,7 +328,7 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
           {TABS.map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id} disabled={id === 'form' && !selected} onClick={() => setTab(id)}>{t(label)}</button>)}
         </div>
       )}
-      {publishing && <PublishBox client={client} address={siteAddress(address.base)} settle={draft.settle} onClose={() => setPublishing(false)}
+      {publishing && <PublishBox client={client} ui={ui} address={siteAddress(address.base)} settle={draft.settle} onClose={() => setPublishing(false)}
         page={nameOf} homeId={pages.find((p) => p.is_home)?.id ?? null}
         onHide={async (id) => { await client.hide(id, true); await loadPages(); }}
         say={(problem) => say(problem, !problem.document || problem.document.id === docId ? doc : null, types, ui)}

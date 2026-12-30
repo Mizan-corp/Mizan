@@ -20,6 +20,7 @@
 .se-dialog::backdrop{background:rgba(31,42,38,.45)}
 .se-dialog p{margin:0;color:var(--ink-2)}
 .se-dialog .mz-btn{min-height:44px;justify-content:center}
+.se-firsts li:has(>.mz-btn){padding-block:10px}
 .se-missing{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .se-missing button{width:100%;min-height:52px;padding:8px 12px;display:grid;text-align:start;border:1px solid var(--hairline);border-radius:10px;background:none;color:var(--ink)}
 .se-missing button:hover{border-color:var(--teal)}

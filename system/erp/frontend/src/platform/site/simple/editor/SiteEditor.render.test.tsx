@@ -89,6 +89,7 @@ beforeEach(() => {
       return { ...page(id), draft_tree: tree, published_tree: null, edit_token: `t${token}` };
     }),
     records: () => vi.fn(async (_source: string, { q = '', ids = [] as string[] }) => ({ offered: true, items: SHOP.filter((one) => (ids.length ? ids.includes(one.id) : one.name.includes(q))) })),
+    showLeftOut: vi.fn(async () => ({ shown: 3 })),
     check: vi.fn(async () => ({ documents: [{ id: 'home' }], first_shown: [], problems: [], search_engines: false })),
     publish: vi.fn(async () => ({ result: 'published' as const, documents: [] })),
     preview: async () => ({ base: 'https://shop-c.example/_preview/pass', minutes: 60 }),
@@ -439,6 +440,22 @@ describe('the section editor', () => {
     expect(within(document.querySelector('dialog')!).getByText('افتح موقعك').getAttribute('href')).toBe('https://shop-c.example/');
     fireEvent.click(within(document.querySelector('dialog')!).getByText('غيّرها'));
     expect(await screen.findByRole('checkbox', { name: 'يظهر في جوجل' })).toBeTruthy();
+  });
+
+  it('says which services the site doesn’t show, and puts them there only when the owner presses', async () => {
+    await open();
+    const nothing = { documents: [], first_shown: [], problems: [], search_engines: true };
+    const left = { source: 'helpdesk.service_prices', line: { ar: 'خدمات مش ظاهرة في الموقع: 2', en: 'Services not shown on the site: 2' }, detail: { ar: 'خدماتك التانية ظاهرة.', en: 'Your other services show.' }, agree: null, can: true, live: true };
+    vi.mocked(client.check).mockResolvedValueOnce({ ...nothing, left_out: [left, { ...left, source: 'x.y', line: { ar: 'مش من حقه', en: '' }, can: false }] }).mockResolvedValue({ ...nothing, left_out: [] });
+    fireEvent.click(screen.getByRole('button', { name: 'انشر' }));
+    const dialog = document.querySelector('dialog')!;
+    expect(await within(dialog).findByText('خدمات مش ظاهرة في الموقع: 2')).toBeTruthy();
+    expect(within(dialog).getByText('مش من حقه')).toBeTruthy();
+    expect(client.showLeftOut).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByText('اعرضها في الموقع')); // one only: he may press for the first, not for the second
+    await waitFor(() => expect(client.showLeftOut).toHaveBeenCalledWith(left));
+    expect(await within(dialog).findByText('بقت ظاهرة على موقعك.')).toBeTruthy();
+    expect(within(dialog).queryByText('خدمات مش ظاهرة في الموقع: 2')).toBeNull();
   });
 
   it('names the pages that go public for the first time, and keeps the one the owner hides there', async () => {

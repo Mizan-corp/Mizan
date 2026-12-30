@@ -19,6 +19,7 @@ from app.framework.manifest import page_card_language_gaps
 from app.platform.auth.models.user import User
 from app.platform.site import page_access, service
 from app.platform.site.documents import is_schema2
+from app.platform.site.records import LeftOutRecords
 from app.platform.site.shell import place_of
 
 pages_router = APIRouter(prefix="/site/pages", tags=["Site pages"])
@@ -148,12 +149,13 @@ class PublishCheck(BaseModel):
     first_shown: list[NewPage]
     problems: list[PublishProblem]
     search_engines: bool
+    left_out: list[LeftOutRecords]
 
 
 @site_router.get("/publish", response_model=PublishCheck)
 async def check_publish(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.design"))):
     """The checklist before «انشر» (ADR-021 D11). Writes nothing."""
-    return await service.publish_check(db)
+    return await service.publish_check(db, user)
 
 
 class PublishIn(BaseModel):

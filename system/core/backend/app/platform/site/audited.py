@@ -12,6 +12,7 @@ AUDITED = {
     "site_simple_shop.*": Action("تعديل صفحة المتجر", "Changed the shop page"),
     "site_simple_menu.*": Action("تعديل قايمة الموقع", "Changed the website's menu"),
     "site_simple_google.*": Action("تعديل ظهور الموقع في جوجل", "Changed how Google shows the website"),
+    "site_records.*": Action("عرض اللي ناقص على الموقع", "Put the rest on the website"),
     "site_simple_services.*": Action("تعديل خدمات الموقع", "Changed the website's services"),
     "site_simple_home_title.*": Action("تعديل عنوان الصفحة الرئيسية", "Changed the home page's title"),
     "site_simple_title_bands.*": Action("تعديل عناوين الصفحات", "Changed the pages' titles"),

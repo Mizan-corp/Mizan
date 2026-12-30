@@ -661,8 +661,7 @@ async def show_services(db: AsyncSession, body: ShowServicesIn, user) -> dict:
     were: a clinic that adds its first treatment afterwards had an empty one, and no screen to change
     it. What a service shows (description, starting price) stays as the owner chose at the build; a site
     built without services never asked him, so the press carries his word that they show with both."""
-    from app.activities.general.modules.helpdesk.storefront import provider
-    from app.framework.storefront_runtime import SourceUnavailable
+    from app.activities.general.modules.helpdesk.storefront import left_out, provider
     from app.platform.audit import service as audit
 
     from . import publish
@@ -673,24 +672,15 @@ async def show_services(db: AsyncSession, body: ShowServicesIn, user) -> dict:
     if not _perms(user)[1]:
         await db.rollback()
         raise HTTPException(403, MSG_SERVICES_PERM)
-    try:
-        current = provider.service_policy(snap.h_row.value if snap.h_row else None)
-    except SourceUnavailable:
-        current = {}  # a list nobody can read is no list: he is asked again
-    agreed = current.get("schema") == provider.SCHEMA_V1
-    if not agreed and body.consent_version != provider.SCHEMA_V1:
-        await db.rollback()
-        raise HTTPException(409, MSG_CONSENT)
-    if not snap.offerings:
-        await db.rollback()
-        raise HTTPException(409, MSG_NO_SERVICES)
-    if len(snap.offerings) > SITE_LIMIT:
-        await db.rollback()
-        raise HTTPException(422, MSG_TOO_MANY_SERVICES)
+    raw = snap.h_row.value if snap.h_row else None
+    agreed = left_out.chosen(raw)["schema"] == provider.SCHEMA_V1
     offerings = sorted(str(x) for x in snap.offerings)
-    value = json.dumps({"schema": provider.SCHEMA_V1, "offerings": offerings,
-                        "show_description": current["show_description"] if agreed else True,
-                        "show_starting_price": current["show_starting_price"] if agreed else True}, sort_keys=True)
+    value = left_out.everything(raw, offerings, body.consent_version)
+    for wrong, status, message in ((value is None, 409, MSG_CONSENT), (not offerings, 409, MSG_NO_SERVICES),
+                                   (len(offerings) > SITE_LIMIT, 422, MSG_TOO_MANY_SERVICES)):
+        if wrong:
+            await db.rollback()
+            raise HTTPException(status, message)
     if snap.h_row is None:
         db.add(StoreSetting(tenant_id=current_tenant_id.get(), key=provider.SETTING_KEY, value=value))
     else:
