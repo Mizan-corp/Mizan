@@ -9,7 +9,7 @@ import uuid
 
 import httpx
 import pytest
-from conftest import API, erp_login, erp_sign_in, workspace_url
+from conftest import API, answered, erp_login, erp_sign_in, workspace_url
 from playwright.sync_api import Page, Route, expect
 
 SAVED = "الفاتورة اتحفظت على الجهاز ده"
@@ -48,9 +48,8 @@ def _sell(page: Page, barcode: str) -> None:
 def _open_till(page: Page, shop: dict) -> None:
     assert erp_sign_in(page, shop).ok
     # The till keeps the branch's products on the device as soon as it opens.
-    with page.expect_response(lambda r: "/api/pos/offline" in r.url and r.ok) as kept:
+    with answered(page, "/api/pos/offline"):
         page.goto(workspace_url(shop["slug"], "/pos"))
-    kept.value.finished()
     expect(page.get_by_text("وردية نشطة").locator("visible=true").first).to_be_visible()  # a phone hides the header's
 
 
@@ -85,9 +84,8 @@ def test_a_sale_made_offline_is_kept_and_sent_once(page: Page, shop):
 def test_a_sale_made_offline_prints_a_temporary_receipt_whose_number_finds_it(page: Page, shop):
     """Drawn on the device: nothing is asked of the server, and it doesn't pass for an invoice."""
     page.context.add_init_script("window.printed = 0; window.print = () => { window.printed++ }")
-    with page.expect_response(lambda r: "/sales/receipt/blank" in r.url and r.ok) as kept:
+    with answered(page, "/sales/receipt/blank"):
         _open_till(page, shop)
-    kept.value.finished()
     page.context.set_offline(True)
     _sell(page, shop["barcode"])
     done = page.get_by_role("dialog", name=SAVED)

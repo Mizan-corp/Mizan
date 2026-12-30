@@ -11,7 +11,7 @@ from app.framework.events import notify
 from app.dependencies import get_current_user, require_perm
 from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
-from app.activities.general.modules.finance.schemas.safe import SafeCreate, SafeDepositCreate, SafeTransferCreate, SafeUpdate, SafeWithdrawCreate
+from app.activities.general.modules.finance.schemas.safe import SafeCreate, SafeDepositCreate, SafeMoveCreate, SafeMoved, SafeTransferCreate, SafeUpdate, SafeWithdrawCreate
 from app.activities.general.modules.finance.services import safes as safes_service
 from app.activities.general.modules.finance.services.access import require_finance_manager, sees_balances
 from app.platform.tenancy.context import bound_tenant_id
@@ -22,14 +22,14 @@ PUBLIC_FIELDS = ("id", "name", "safe_type", "is_active", "is_demo")
 
 
 @router.get("")
-async def list_safes(include_inactive: bool = False, db: AsyncSession = Depends(get_db),
+async def list_safes(include_inactive: bool = False, people: bool = False, db: AsyncSession = Depends(get_db),
                      user: User = Depends(get_current_user)):
     """Every signed-in user picks a safe to pay into or out of (a receipt, a supplier payment); only
-    `finance` and `reports` see the balances and the stopped safes."""
+    `finance` and `reports` see the balances and the stopped safes, and with `people` who holds the shop's cash."""
     full = sees_balances(user)
     rows = (await db.execute(text(
-        "SELECT * FROM safes WHERE tenant_id = :tid AND (:all OR is_active) ORDER BY is_active DESC, name"
-    ), {"tid": user.tenant_id, "all": include_inactive and full})).mappings().all()
+        "SELECT * FROM safes WHERE tenant_id = :tid AND (:all OR is_active) AND (:people OR safe_type <> 'person') ORDER BY is_active DESC, name"
+    ), {"tid": user.tenant_id, "all": include_inactive and full, "people": people and full})).mappings().all()
     return [dict(r) if full else {k: r[k] for k in PUBLIC_FIELDS} for r in rows]
 
 
@@ -77,6 +77,22 @@ async def transfer_to_safe(data: SafeTransferCreate, db: AsyncSession = Depends(
                  safe_id=data.to_safe_id, amount=data.amount, note=data.note, user_id=current_user.id)
     result = {"ok": True}
     await idempotency.remember(db, "safe.transfer", key, result)
+    await db.commit()
+    return result
+
+
+@router.post("/{safe_id}/move", response_model=SafeMoved)
+async def move_to_safe(safe_id: uuid.UUID, data: SafeMoveCreate, db: AsyncSession = Depends(get_db),
+                       current_user: User = Depends(require_perm("finance")),
+                       idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
+    """Cash carried from this safe to another, or from somebody who holds the shop's cash."""
+    key = idempotency.key_of(idempotency_key, data.client_id)
+    payload = {"safe_id": safe_id, **data.model_dump(exclude={"client_id"})}
+    if (replay := await idempotency.claim(db, "safe.move", key, payload, current_user.id)) is not None:
+        return replay
+    await safes_service.move(db, safe_id, data.to_safe_id, data.amount, data.note, current_user)
+    result = {"ok": True}
+    await idempotency.remember(db, "safe.move", key, result)
     await db.commit()
     return result
 

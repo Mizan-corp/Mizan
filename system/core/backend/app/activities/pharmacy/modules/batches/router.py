@@ -9,9 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import require_perm
+from app.platform.audit.service import log as audit_log
 from app.framework.activation import require_module
+from app.activities.general.modules.inventory.services.stock import lock_balances
 from app.activities.pharmacy.modules.batches import service
 from app.activities.pharmacy.modules.batches.models import Lot
+from app.activities.pharmacy.modules.batches.schemas import DatedLot, LotDate, UndatedPage
 from app.platform.permissions.branches import must_change, must_read, readable
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
@@ -19,7 +22,7 @@ from app.platform.tenancy.context import bound_tenant_id
 router = APIRouter(
     prefix="/modules/batches",
     tags=["Batches and expiry (FEFO)"],
-    dependencies=[Depends(require_module("batches"))],
+    dependencies=[Depends(require_module("batches", "pharmacy"))],  # the pharmacy page shows them with this module off too
 )
 
 LOT_NOT_FOUND = "التشغيلة غير موجودة"
@@ -52,6 +55,33 @@ async def expiring(days: int = Query(90, ge=0, le=730), warehouse_id: uuid.UUID 
                    db: AsyncSession = Depends(get_db), user=Depends(require_perm("inventory", "pos"))):
     """Expired batches, then those expiring within `days`, in the branches the user reads."""
     return await service.expiring(db, days, await readable(db, user, warehouse_id))
+
+
+@router.get("/undated", response_model=UndatedPage)
+async def undated(search: str = Query("", max_length=100), page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200),
+                  warehouse_id: uuid.UUID | None = None, db: AsyncSession = Depends(get_db), user=Depends(require_perm("inventory", "pos"))):
+    """The medicines in stock with no expiry date (a count finds them so), in the branches the user reads."""
+    return await service.undated(db, await readable(db, user, warehouse_id), search, page, page_size)
+
+
+@router.post("/{lot_id}/date", response_model=DatedLot)
+async def write_date(lot_id: uuid.UUID, data: LotDate, db: AsyncSession = Depends(get_db), user=Depends(require_perm("inventory"))):
+    """Writes the batch number and the expiry date of goods that have none, all of them or some."""
+    found = (await db.execute(text("SELECT l.warehouse_id, l.product_id, p.name FROM batches_lots l JOIN products p ON p.id = l.product_id "
+                                   "WHERE l.id = :l AND l.tenant_id = :t"), {"l": lot_id, "t": bound_tenant_id()})).one_or_none()
+    if found is None:
+        raise HTTPException(404, LOT_NOT_FOUND)
+    await must_change(db, user, found.warehouse_id, missing=LOT_NOT_FOUND, what="التشغيلة دي")
+    await lock_balances(db, found.warehouse_id, [found.product_id])  # as a sale does before it takes from the batches
+    lot = await service.locked(db, lot_id)
+    if lot is None:
+        raise HTTPException(404, LOT_NOT_FOUND)
+    into, left = await service.write_date(db, lot, data.batch_number, data.expiry_date, data.qty, data.seen)
+    await audit_log(db, "batch", "date", user.id, user.full_name, found.product_id,
+                    {"product": found.name, "batch_number": into.batch_number, "expiry_date": data.expiry_date.isoformat(), "qty": str(data.seen - left)},
+                    branch_id=found.warehouse_id)
+    await db.commit()
+    return {"id": into.id, "batch_number": into.batch_number, "expiry_date": data.expiry_date, "left": left}
 
 
 @router.post("/{lot_id}/status")

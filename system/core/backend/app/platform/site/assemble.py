@@ -1110,8 +1110,8 @@ def _mark(rows) -> str:
 
 async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: str, path: str,
                       canonical: str | None, contacts: Mapping[str, str] | None = None,
-                      served: set[str] | None = None, allow_data: bool = False, indexable: bool = False,
-                      here: str | None = None, prefixed: bool = False,
+                      served: set[str] | None = None, allow_data: bool = False, allow_frame_data: bool | None = None,
+                      indexable: bool = False, here: str | None = None, prefixed: bool = False,
                       counts: Mapping[str, int] | None = None, details: Mapping | None = None,
                       form_base: str | None = None, cart_base: str | None = None, cart_said: str | None = None,
                       country: str | None = None,
@@ -1120,6 +1120,8 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
     """A published schema-2 page for an anonymous visitor: the site document, the groups and the
     page map as published, the page drawn in the requested language when the site has it.
     `served`: the page paths a visitor can open on this host; links to other pages are not drawn.
+    `allow_data`: whether this page may read the shop's records. `allow_frame_data`: whether what every page
+    wears (the groups: the categories in the header) may, on a page that reads none itself; as the page when not said.
     `counts`: the visitor's own numbers for the header's badges ({"cart": 2}). `details`: what the
     shop shows of its business profile, where the site has none of its own. `form_base`, `cart_base`, `cart_said`, `country` and
     `forms`: see PageRender. `tried`: the site document and groups of a try-out (tryout.Tried), which nobody saved.
@@ -1153,9 +1155,10 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
                       forms=dict(forms or {}),
                       place=place_of(page_row.slug, page_row.slug == home_slug))
     doc = page_row.published_tree
-    bound = [d for d in (doc, *groups.values()) if has_data_bindings(d)]
-    linked = record_links(doc, site, *groups.values())
-    if allow_data and chosen in ("ar", "en") and (bound or linked):
+    readers = [*((doc,) if allow_data else ()), *((site, *groups.values()) if (allow_data if allow_frame_data is None else allow_frame_data) else ())]
+    bound = [d for d in readers if has_data_bindings(d)]
+    linked = record_links(*readers)
+    if chosen in ("ar", "en") and (bound or linked):
         from app.framework.storefront_runtime import SourceContext
 
         from .storefront.registry import collection_registry

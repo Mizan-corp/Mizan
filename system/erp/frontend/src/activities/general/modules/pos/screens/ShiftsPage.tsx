@@ -23,7 +23,8 @@ import { useBranch } from "@app/components/AppShell";
 import { useAccess } from "@app/lib/access";
 import { useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
-import { useSaleQueue } from "@app/lib/saleSync";
+import { sendWaiting, useSaleQueue } from "@app/lib/saleSync";
+import { unbroken } from "@app/lib/unbroken";
 import { useModulesStore } from "@app/stores/modules";
 import { TenantLink } from "@app/lib/tenant";
 import { NoBranch } from "../components/NoBranch";
@@ -131,7 +132,10 @@ export default function ShiftsPage() {
     mutationFn: () => api.post("/shifts/open", {
       warehouse_id: wid, initial_amount: readAs(openAmount) || "0", ...(tillOff && saved && { for_saved_sales: true }),
     }),
-    onSuccess: () => { toast("success", t("فُتحت الوردية")); refresh(); },
+    onSuccess: () => {
+      toast("success", t("فُتحت الوردية")); refresh();
+      void sendWaiting(); // sales that were waiting for an open shift
+    },
   });
   const addTx = useMutation({
     mutationFn: () =>
@@ -364,12 +368,12 @@ export default function ShiftsPage() {
                               {cancelled && <Badge tone="muted">{t("ملغاة")}</Badge>}
                             </span>
                             <span className="mt-1 block text-xs text-muted-foreground sm:hidden">
-                              <bdi>{[catName(row.category_id), row.note].filter(Boolean).join(" · ")}</bdi>
+                              <bdi>{unbroken([catName(row.category_id), row.note].filter(Boolean).join(" · "))}</bdi>
                               <span className="block"><span className="num">{dateTime(row.created_at)}</span></span>
                             </span>
                           </td>
                           <td className="hidden p-2 text-xs text-muted-foreground sm:table-cell">
-                            <bdi>{[catName(row.category_id), row.note].filter(Boolean).join(" · ") || "—"}</bdi>
+                            <bdi>{unbroken([catName(row.category_id), row.note].filter(Boolean).join(" · ") || "—")}</bdi>
                           </td>
                           <td className={`num whitespace-nowrap p-2 text-end font-bold ${cancelled ? "line-through" : ""}`}>
                             {signedMoney(txIn(row.type) ? "+" : "−", row.amount)}

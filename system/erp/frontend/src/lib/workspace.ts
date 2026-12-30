@@ -52,6 +52,9 @@ export function useWorkspaceProfile() {
   });
 }
 
+/** Whether goods come into stock only with a batch number and an expiry date (a pharmacy): the server refuses them without. */
+export const needsBatches = (profile: WorkspaceProfile | undefined): boolean => profile?.settings?.inventory?.batches_required === true;
+
 /** The variant of a module this workspace runs ("standard" when the activity has none). */
 export function variantOf(profile: WorkspaceProfile | undefined, module: string): string {
   return profile?.variants?.[module] ?? "standard";

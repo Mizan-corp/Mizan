@@ -75,7 +75,7 @@ function isSameOrigin(): boolean {
 async function request<T>(
   method: string,
   path: string,
-  opts: { json?: unknown; form?: FormData; query?: Record<string, string | number | undefined>; raw?: boolean; timeoutMs?: number } = {},
+  opts: { json?: unknown; form?: FormData; query?: Record<string, string | number | undefined>; raw?: boolean; timeoutMs?: number; keepalive?: boolean } = {},
 ): Promise<T> {
   const token = useAuth.getState().token;
   const headers: Record<string, string> = {};
@@ -117,6 +117,7 @@ async function request<T>(
       body,
       credentials: isSameOrigin() ? "same-origin" : "include",
       signal,
+      keepalive: opts.keepalive,
     });
   } catch (err) {
     throw unanswered(err);
@@ -143,6 +144,8 @@ async function request<T>(
 export interface RequestOptions {
   /** Give up after this long, as if there were no connection (ApiError status 0). */
   timeoutMs?: number;
+  /** Sent even when the page closes right after. */
+  keepalive?: boolean;
 }
 
 export const api = {

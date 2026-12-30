@@ -59,6 +59,18 @@ async def drafts(db: AsyncSession, page_id: uuid.UUID) -> tuple[SimpleNamespace,
     return (page, rows) if page is not None and is_schema2(page.published_tree) else None
 
 
+async def older(db: AsyncSession, rows: list[SimpleNamespace], version: uuid.UUID) -> list[SimpleNamespace] | None:
+    """The site's documents with one of them as an older version has it (history.py); None when it is no version of theirs."""
+    from .history import version_tree
+
+    found = await version_tree(db, version)
+    row = next((r for r in rows if r.id == found[0]), None) if found else None
+    if row is None:
+        return None
+    row.published_tree = found[1]
+    return rows
+
+
 async def sample(db: AsyncSession, page: SimpleNamespace, rows: list[SimpleNamespace], *, section: str | None = None,
                  variant: str | None = None, kind: str | None = None, preset: str | None = None, theme: str | None = None) -> list[SimpleNamespace] | None:
     """The site's documents with one section alone on the page, for the editor's pictures: a section of the draft in another

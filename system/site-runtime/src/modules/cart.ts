@@ -5,6 +5,7 @@
  *
  * Without this module the form posts and the page comes back with its count.
  */
+import { closedWords } from '../closed';
 import type { Runtime } from '../runtime';
 
 const FORM = 'form[data-mz-add]';
@@ -42,7 +43,7 @@ export function init(runtime: Runtime): void {
       const { count: items, error } = answer.ok || answer.status === 409
         ? (await answer.json()) as { count?: number; error?: string } : { error: '' };
       if (!answer.ok || typeof items !== 'number') {
-        runtime.emit('toast', { kind: 'error', text: say[error ?? ''] });
+        runtime.emit('toast', { kind: 'error', text: (await closedWords(answer, doc)) ?? say[error ?? ''] });
         return;
       }
       count(items);

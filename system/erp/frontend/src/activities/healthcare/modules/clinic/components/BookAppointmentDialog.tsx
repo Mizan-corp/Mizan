@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Calendar } from "lucide-react";
+import { useBranch } from "@app/components/AppShell";
 import { api } from "@/lib/api";
 import { parseNumber } from "@/lib/format";
 import { useCurrency } from "@app/lib/currency";
@@ -19,6 +20,7 @@ import { localToday } from "../dates";
 // Department from the master, doctors from its roster, times from the doctor's roster (#36).
 export default function BookAppointmentDialog({ patient, onClose }: { patient?: PatientRef; onClose: () => void }) {
   const { run, busy } = useDialogMutation();
+  const { branchId } = useBranch();
   const currency = useCurrency();
   const [picked, setPicked] = useState<PatientRef | null>(patient ?? null);
   const [form, setForm] = useState({
@@ -66,6 +68,7 @@ export default function BookAppointmentDialog({ patient, onClose }: { patient?: 
     if (!picked) return;
     const ok = await run(
       () => api.post("/clinic/appointments", {
+        warehouse_id: branchId,
         patient_id: picked.id,
         patient_name: picked.full_name,
         doctor_user_id: form.doctor_user_id,

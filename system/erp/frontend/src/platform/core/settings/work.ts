@@ -18,7 +18,8 @@ export interface Role extends Named {
   made_from: string | null;
 }
 export interface Permission extends Named { id: string; installed: boolean; area: { id: string; name: string; name_en: string } }
-export interface JobTitle extends Named { id: string; activity: string | null; standard: boolean; suggested_role_ids: string[] }
+/** `here`: false for one of another activity, listed only because someone has it from before the shop changed. */
+export interface JobTitle extends Named { id: string; activity: string | null; standard: boolean; here: boolean; suggested_role_ids: string[] }
 
 export interface Work {
   /** Goes back with a change: refused when something else changed them meanwhile. */
@@ -31,6 +32,12 @@ export interface Work {
   is_manager: boolean;
   position_id: string | null;
   warehouse_ids: string[];
+  file?: PersonFile | null;
+}
+/** What a module keeps under their name, in its own words; its link opens for whoever has `permission`. */
+export interface PersonFile {
+  title: string; title_en: string; name: string | null; about: string | null; none: string; none_en: string;
+  action: string; action_en: string; to: string; permission: string;
 }
 /** What was touched. `flips`: permissions given or taken, over the role's or over what they have. */
 export interface Draft { role?: string; flips: Record<string, boolean>; others?: string[]; manager?: boolean; position?: string | null; branches?: string[] }

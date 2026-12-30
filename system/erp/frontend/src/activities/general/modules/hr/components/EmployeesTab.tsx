@@ -14,7 +14,7 @@ import { Badge, Button, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast
 import { printDocument, receiptParams } from "@app/lib/documents";
 import { moneyIn, useCurrency } from "@app/lib/currency";
 import { pageCount } from "../../finance/lib";
-import { currentMonth, type HrSettings, lastDayOf, today } from "../lib";
+import { currentMonth, type HrSettings, lastDayOf, today, monthName } from "../lib";
 import { useText } from "../strings";
 import { EMPLOYEES_PAGE, type Employee, Pager, Rows, useEmployees, useShifts } from "./common";
 
@@ -29,22 +29,62 @@ interface Form {
   left_on: string | null;
   shift_id: string;
   shift_schedule: string;
+  user_id: string;
   ignore_lateness: boolean;
   max_lateness: string;
 }
 
 /** Minutes late, as the server takes them. */
 const LATENESS = { places: 0, min: 0, max: 1440 };
-const empty: Form = { name: "", emp_code: "", position: "", monthly_salary: "", hire_date: "", left_on: null, shift_id: "", shift_schedule: "",
+const empty: Form = { name: "", emp_code: "", position: "", monthly_salary: "", hire_date: "", left_on: null, shift_id: "", shift_schedule: "", user_id: "",
   ignore_lateness: false, max_lateness: "" };
 
 const formOf = (e: Employee): Form => ({
   id: e.id, name: e.name, emp_code: e.emp_code ?? "", position: e.position ?? "", monthly_salary: String(e.monthly_salary ?? ""),
-  hire_date: e.hire_date ?? "", left_on: e.is_active ? null : e.left_on ?? "", shift_id: e.shift_id ?? "", shift_schedule: e.shift_schedule ?? "",
+  hire_date: e.hire_date ?? "", left_on: e.is_active ? null : e.left_on ?? "", shift_id: e.shift_id ?? "", shift_schedule: e.shift_schedule ?? "", user_id: e.user_id ?? "",
   ignore_lateness: !!e.ignore_lateness, max_lateness: String(e.max_lateness_before_overtime_cancellation ?? ""),
 });
 
 const LABEL = "mb-1 block text-xs font-semibold text-muted";
+
+interface Accounts {
+  items: { id: string; name: string; username: string; active: boolean; employee_id: string | null }[];
+  /** An account linked now: the shortages of its shifts from this day on. */
+  counts_from: string;
+}
+
+/** Their sign-in account. One of the same name is only suggested. */
+function Account({ form, was, accounts, error, onChange }: { form: Form; was?: Employee; accounts?: Accounts; error: Error | null; onChange: (id: string) => void }) {
+  const { en, L } = useText();
+  const taken = (a: Accounts["items"][number]) => !!a.employee_id && a.employee_id !== form.id;
+  const same = form.user_id || !form.name.trim() ? undefined : accounts?.items.find((a) => a.active && !taken(a) && a.name.trim() === form.name.trim());
+  const from = (form.user_id && form.user_id === was?.user_id ? was.drawer_from : null) ?? accounts?.counts_from;
+  const month = from && monthName(Number(from.slice(5, 7)), en);
+  return (
+    <div>
+      <label htmlFor="emp-account" className={LABEL}>{L("حساب دخوله على البرنامج", "Their sign-in account")}</label>
+      <Select id="emp-account" aria-describedby="emp-account-says" value={form.user_id} disabled={!accounts} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{L("من غير حساب", "No account")}</option>
+        {accounts?.items.filter((a) => a.active || a.id === form.user_id).map((a) => (
+          <option key={a.id} value={a.id} disabled={taken(a)}>{`${a.name} (${a.username})`}{taken(a) ? L(" · متسجّل لموظف تاني", " · linked to another employee") : ""}</option>
+        ))}
+      </Select>
+      {error && <p role="alert" className="mt-1 text-xs text-destructive-ink">{error.message}</p>}
+      {same && (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-line px-3 py-2">
+          <p className="text-xs">{L(`فيه حساب بنفس الاسم: ${same.name} (${same.username}). ده حسابه؟`, `An account has the same name: \u2068${same.name}\u2069 (${same.username}). Is it theirs?`)}</p>
+          <Button type="button" variant="outline" size="sm" className="max-md:h-11" onClick={() => onChange(same.id)}>{L("أيوه، ده حسابه", "Yes, it's theirs")}</Button>
+        </div>
+      )}
+      {month && (
+        <p id="emp-account-says" className="mt-1 text-[11px] text-muted">
+          {L(`لو درج ورديته طلع ناقص، من شهر ${month}، هتشوفه وإنت بتعمل المرتبات وتقرر. مفيش حاجة بتتخصم لوحدها.`,
+            `If their shift's drawer comes up short, from ${month} on, you see it when you prepare the payroll and decide. Nothing is deducted by itself.`)}
+        </p>
+      )}
+    </div>
+  );
+}
 
 export function EmployeesTab() {
   const { L } = useText();
@@ -61,6 +101,7 @@ export function EmployeesTab() {
   const [q, setQ] = useState(params.get("q") ?? "");
   const list = useEmployees(all, page, q);
   const shifts = useShifts();
+  const accounts = useQuery({ queryKey: ["hr-employees", "accounts"], queryFn: () => api.get<Accounts>("/hr/employees/accounts"), enabled: !!form });
   const settings = useQuery({ queryKey: ["hr-settings"], queryFn: () => api.get<HrSettings>("/hr/settings") });
   const noShift = !settings.data ? "—" : settings.data.default_shift_start_hour == null ? L("مش محددة", "Not set") : L("الافتراضية", "Default");
   // Whether stopping someone pays them by days is the month's to say (attendance pays by what is recorded).
@@ -71,7 +112,7 @@ export function EmployeesTab() {
   useEffect(() => {
     if (!linked) return;
     setForm(formOf(linked));
-    setAt(params.get("at") === "last-day" && !linked.is_active ? "emp-left" : "emp-shift");
+    setAt(params.get("at") === "last-day" && !linked.is_active ? "emp-left" : params.get("at") === "account" ? "emp-account" : "emp-shift");
     setParams((p) => { ["employee", "q", "at"].forEach((k) => p.delete(k)); return p; }, { replace: true });
   }, [linked, params, setParams]);
   useEffect(() => {
@@ -91,7 +132,7 @@ export function EmployeesTab() {
       const body = {
         name: f.name.trim(), position: f.position.trim() || null,
         monthly_salary: readAmount(f.monthly_salary, 2)?.toFixed(2) ?? "0",
-        hire_date: f.hire_date || null, ...(f.left_on ? { left_on: f.left_on } : {}), shift_id: f.shift_id || null,
+        hire_date: f.hire_date || null, ...(f.left_on ? { left_on: f.left_on } : {}), shift_id: f.shift_id || null, user_id: f.user_id || null,
         shift_schedule: f.shift_id ? null : f.shift_schedule.trim() || null,
         ignore_lateness: f.ignore_lateness,
         max_lateness_before_overtime_cancellation: readAmount(f.max_lateness, 0)?.toNumber() ?? null,
@@ -296,6 +337,7 @@ export function EmployeesTab() {
                 <p className="mt-1 text-[11px] text-muted">{L("فارغ: التأخير لا يلغي الإضافي.", "Empty: lateness doesn't cancel overtime.")}</p>
               </div>
             </div>
+            <Account form={form} was={editing} accounts={accounts.data} error={accounts.error as Error | null} onChange={(user_id) => setForm({ ...form, user_id })} />
             <p className="text-[11px] text-muted">{L("يُطبَّق الراتب والوردية الجديدان من الحساب التالي؛ الشهر المعتمد يبقى كما اعتُمد. كل تعديل يُسجَّل في سجل التدقيق.", "A new salary or shift applies from the next calculation. An approved month stays as it was approved. Every change is kept in the audit log.")}</p>
             {save.isError && <ErrorBox message={(save.error as Error).message} />}
             <StillNeeded items={[!form.name.trim() && L("الاسم", "the name"), !salaryOk(form) && L("الراتب", "the salary"), !latenessOk(form) && L("تأخير يلغي الإضافي (دقائق)", "Lateness that cancels overtime (minutes)")]} />

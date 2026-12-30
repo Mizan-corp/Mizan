@@ -28,7 +28,7 @@ from functools import partial
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import BusinessError, ConflictError, NotFoundError
+from app.core.exceptions import BusinessError, ConflictError, NotFoundError, Refusal
 from app.framework.events import notify
 from app.activities.general.modules.finance.services.periods import is_closed
 from app.activities.general.modules.hr.services import full_salary, recalculation
@@ -252,8 +252,10 @@ async def load_records(db: AsyncSession, month: str, employee_id=None) -> dict:
     start, end = month_range(month)
     rows = (await db.execute(
         text("""
-            SELECT a.id, a.employee_id, a.record_type, a.amount, a.date, a.note, a.collected_in_period_id
+            SELECT a.id, a.employee_id, a.record_type, a.amount, a.date, a.note, a.collected_in_period_id,
+                   sh.shift_on, sh.shift_at, sh.branch, abs(sh.shortage) + sh.uncovered AS shortage
             FROM hr_advances a LEFT JOIN hr_payroll_periods p ON p.tenant_id = :tid AND p.month = :month
+            LEFT JOIN hr_shift_shortages sh ON sh.tenant_id = :tid AND sh.advance_id = a.id
             WHERE a.tenant_id = :tid AND a.date < :end AND a.status <> 'cancelled'
               AND (CAST(:eid AS uuid) IS NULL OR a.employee_id = :eid)
               AND (a.collected_in_period_id IS NULL OR a.collected_in_period_id = p.id) AND a.settled_in_period_id IS NULL
@@ -271,7 +273,9 @@ async def load_records(db: AsyncSession, month: str, employee_id=None) -> dict:
     for r in rows:
         out.setdefault(r.employee_id, []).append({
             "id": r.id, "kind": record_kind(r.record_type), "amount": Decimal(str(r.amount or 0)), "date": r.date,
-            "note": r.note or "", "collected": r.collected_in_period_id is not None})
+            "note": r.note or "", "collected": r.collected_in_period_id is not None,
+            # Of a shift's shortage (shortages.py): which, and the whole of it.
+            "shift": {"on": r.shift_on.isoformat(), "at": r.shift_at, "branch": r.branch, "of": str(r.shortage)} if r.shift_on else None})
     return out
 
 
@@ -280,6 +284,20 @@ def _sums(records: list[dict]) -> dict[str, Decimal]:
     out = _no_records()
     for r in records:
         out[r["kind"]] += r["amount"]
+    return out
+
+
+async def due_months(db: AsyncSession, days) -> dict[date, str]:
+    """The month whose pay takes in a deduction or a bonus of each of these days, none having counted it yet: its own, or
+    the first after it that isn't approved (load_records)."""
+    done = set((await db.execute(text("SELECT month FROM hr_payroll_periods WHERE tenant_id = :t AND status IN ('approved', 'paid')"),
+                                 {"t": bound_tenant_id()})).scalars()) if days else set()
+    out = {}
+    for day in days:
+        month = month_of(day)
+        while month in done:
+            month = next_month(month)
+        out[day] = month
     return out
 
 
@@ -297,14 +315,20 @@ def _d(value) -> Decimal:
     return Decimal(str(value or 0))
 
 
+def before_advances(*, base_pay, lateness_deduction, deductions, overtime_pay, bonus_payment, bonus, drawer_variance=0) -> Decimal:
+    """The month's pay before any advance is taken off it. Below zero: by how much the deductions are more than it."""
+    return (_d(base_pay) - _d(lateness_deduction) - _d(deductions) + _d(overtime_pay) + _d(bonus_payment)
+            + _d(bonus) + _d(drawer_variance))
+
+
 def settle(*, base_pay, lateness_deduction, deductions, advances, overtime_pay, bonus_payment, bonus,
            drawer_variance=0) -> tuple[Decimal, Decimal]:
     """(net, carried): the month's pay is the prorated base, less lateness and deductions, plus
     overtime, extra days and bonuses (and a drawer variance); the advances are deducted from it as
     far as it goes. The net never goes below zero, and the part of the advances it couldn't cover is
     carried to the next month (HR-9) instead of being dropped."""
-    pay = (_d(base_pay) - _d(lateness_deduction) - _d(deductions) + _d(overtime_pay) + _d(bonus_payment)
-           + _d(bonus) + _d(drawer_variance))
+    pay = before_advances(base_pay=base_pay, lateness_deduction=lateness_deduction, deductions=deductions, overtime_pay=overtime_pay,
+                          bonus_payment=bonus_payment, bonus=bonus, drawer_variance=drawer_variance)
     advances = _d(advances)
     recovered = min(advances, max(Decimal("0"), pay))
     return max(Decimal("0"), (pay - advances).quantize(CENT)), (advances - recovered).quantize(CENT)
@@ -348,16 +372,22 @@ def _typed(entry: dict | None, column: str, kind: str) -> Decimal:
     return _d(entry[column]) - recalculation.total(source, kind) if source else Decimal("0")
 
 
+def _covered(source: dict | None, deductions: Decimal, **pay) -> Decimal:
+    """The deductions as far as the pay goes: what it doesn't cover of its shifts' shortages is left out of them, and kept on
+    their records (recalculation.leave_out). Lateness and the other deductions come first, and advances after."""
+    return deductions - recalculation.leave_out(source, max(-before_advances(deductions=deductions, **pay), Decimal("0")).quantize(CENT))
+
+
 def _entry_params(period_id, employee_id, result: dict, current_user_id, before: dict | None, source: dict | None) -> tuple[dict, Decimal]:
     """The upsert's values of one employee's entry from the engine's result, and its net. A
     recalculation keeps what was typed on the entry (`before`): the drawer variance, the bonus and the
-    deductions over the month's records, and the notes."""
-    bonus = max(Decimal("0"), _d(result["bonus"]) + _typed(before, "bonus", "bonus"))
-    deductions = max(Decimal("0"), _d(result["deductions"]) + _typed(before, "deductions", "deduction"))
-    net, carried = settle(base_pay=result["base_pay"], lateness_deduction=result["lateness_deduction"],
-                          deductions=deductions, advances=result["advances"],
-                          overtime_pay=result["overtime_pay"], bonus_payment=result["bonus_payment"],
-                          bonus=bonus, drawer_variance=(before or {}).get("drawer_variance"))
+    deductions over the month's records, and the notes. Neither goes below what is about shifts' shortages."""
+    bonus = max(recalculation.of_shifts(source, "bonus"), _d(result["bonus"]) + _typed(before, "bonus", "bonus"))
+    deductions = max(recalculation.of_shifts(source, "deduction"), _d(result["deductions"]) + _typed(before, "deductions", "deduction"))
+    pay = {**{k: result[k] for k in ("base_pay", "lateness_deduction", "overtime_pay", "bonus_payment")},
+           "bonus": bonus, "drawer_variance": (before or {}).get("drawer_variance")}
+    deductions = _covered(source, deductions, **pay)
+    net, carried = settle(deductions=deductions, advances=result["advances"], **pay)
     return {
             "pid": period_id, "eid": employee_id, "base": result["base_salary"], "bpay": result["base_pay"],
             "wd": result["working_days"], "awd": result["actual_working_days"],
@@ -543,10 +573,10 @@ async def approve_payroll_period(db: AsyncSession, month: str, current_user_id: 
         {"tid": bound_tenant_id(), "n": marker},
     )).scalar_one_or_none()
     # A month whose nets are all zero still has something for the ledger when salaries were earned
-    # (an advance recovered from them, an absence withheld): its expense (of 0) keys that entry.
+    # (an advance recovered from them, a deduction): its expense (of 0) keys that entry.
     earned = total > 0 or bool(await db.scalar(text("""
         SELECT EXISTS (SELECT 1 FROM hr_payroll_entries
-                       WHERE tenant_id = :tid AND period_id = :p AND COALESCE(base_salary, 0) + COALESCE(overtime_pay, 0)
+                       WHERE tenant_id = :tid AND period_id = :p AND COALESCE(base_pay, base_salary, 0) + COALESCE(overtime_pay, 0)
                              + COALESCE(bonus_payment, 0) + COALESCE(bonus, 0) > 0)
     """), {"tid": bound_tenant_id(), "p": period["id"]}))
     if expense_id is None and earned:
@@ -571,6 +601,9 @@ async def approve_payroll_period(db: AsyncSession, month: str, current_user_id: 
                      {"e": expense_id, "t": total, "p": period["id"]})
     await _collect(db, period["id"], records)
     await _carry_advances(db, period["id"], month, current_user_id)
+    from app.activities.general.modules.hr.services import shortages
+
+    await shortages.approved(db, period["id"], month, current_user_id)
 
     # The ledger posts the month's salaries in this transaction, keyed by the expense of this approval
     # (a reopened month makes a new one, so each approval has its own entry; ADR-014 D3).
@@ -727,6 +760,10 @@ async def reopen_payroll_period(db: AsyncSession, month: str, current_user_id: s
     """), {"p": period["id"]})
     await db.execute(text("UPDATE hr_payroll_entries SET status='draft' WHERE tenant_id = :tid AND period_id=:p"),
                      {"tid": bound_tenant_id(), "p": period["id"]})
+    if status == "approved":
+        from app.activities.general.modules.hr.services import shortages
+
+        await shortages.reopened(db, period["id"], current_user_id)
     await audit(db, "reopen", "payroll_period", month, current_user_id, "إعادة فتح شهر الرواتب",
                 {"month": month, "from": status, "to": "draft",
                  "approved_amount": str(period["approved_amount"]) if period.get("approved_amount") is not None else None})
@@ -756,6 +793,12 @@ async def update_payroll_entry(
         raise ConflictError(f"رواتب شهر {period['month']} معتمدة أو مصروفة — لا يمكن تعديلها إلا بعد إعادة فتح الشهر")
     row = (await db.execute(text("SELECT * FROM hr_payroll_entries WHERE id=:id FOR UPDATE"),
                             {"id": payroll_id})).mappings().one()
+    if _d(deductions) < (theirs := recalculation.of_shifts(row["calculated_from"], "deduction")):
+        raise Refusal(422, f"من الخصومات {theirs:,.2f} عجز ورديات، وده بيتغيّر من «عجز الورديات» في صفحة المرتبات.",
+                      f"{theirs:,.2f} of the deductions is for shift shortages. Change that under “Shift shortages” on the payroll page.", "deductions")
+    if _d(bonus) < (theirs := recalculation.of_shifts(row["calculated_from"], "bonus")):
+        raise Refusal(422, f"من المكافآت {theirs:,.2f} راجعة له من عجز ورديات، ومابتتشالش من هنا.",
+                      f"{theirs:,.2f} of the bonuses goes back to them for shift shortages, and can't be taken off here.", "bonus")
 
     base_pay = row["base_pay"]
     if base_pay is None:
@@ -764,19 +807,20 @@ async def update_payroll_entry(
                     + _d(row["deductions"]) + _d(row["advances"]) - _d(row["overtime_pay"])
                     - _d(row["bonus_payment"]) - _d(row["bonus"]))
         base_pay = min(max(Decimal("0"), base_pay), _d(row["base_salary"]))
-    net_salary, carried = settle(base_pay=base_pay, lateness_deduction=row["lateness_deduction"], deductions=deductions,
-                                 advances=row["advances"], overtime_pay=row["overtime_pay"],
-                                 bonus_payment=row["bonus_payment"], bonus=bonus, drawer_variance=drawer_variance)
+    pay = {"base_pay": base_pay, **{k: row[k] for k in ("lateness_deduction", "overtime_pay", "bonus_payment")}, "bonus": bonus, "drawer_variance": drawer_variance}
+    source = row["calculated_from"]  # a bigger bonus may cover more of a shift's shortage, another deduction less
+    deductions = _covered(source, _d(deductions) + recalculation.left_out(source), **pay)
+    net_salary, carried = settle(deductions=deductions, advances=row["advances"], **pay)
 
     await db.execute(
         text("""
             UPDATE hr_payroll_entries
             SET bonus=:bonus, bonuses=:bonus, deductions=:ded, drawer_variance=:var, net_salary=:net,
-                advances_carried=:carried, notes=:notes, notes_on_slip=:on_slip
+                advances_carried=:carried, notes=:notes, notes_on_slip=:on_slip, calculated_from=CAST(:src AS jsonb)
             WHERE id=:id
         """),
         {"id": payroll_id, "bonus": bonus, "ded": deductions, "var": drawer_variance, "net": net_salary,
-         "carried": carried, "notes": notes or "",
+         "carried": carried, "notes": notes or "", "src": json.dumps(source, ensure_ascii=False) if source else None,
          "on_slip": bool(notes) and (notes_on_slip or (row["notes_on_slip"] and notes == row["notes"]))},
     )
     await audit(db, "update", "payroll_entry", payroll_id, current_user_id, "تعديل راتب", {
