@@ -274,7 +274,7 @@ async def verify_approver(db: AsyncSession, manager_id: uuid.UUID, password: str
     if not verify_password(password or "", mgr.password_hash):
         for key in keys:
             await APPROVAL_FAILURES.add(key)
-        raise ForbiddenError("كلمة مرور المدير غير صحيحة")
+        raise ForbiddenError("كلمة سر المدير غير صحيحة")
     for key in keys:
         await APPROVAL_FAILURES.reset(key)
     return mgr
