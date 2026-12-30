@@ -36,7 +36,7 @@ async def get_purchase_suggestions(db: AsyncSession) -> list[dict[str, Any]]:
     """The products that are low (inventory/services/stock.LOW_STOCK, the one rule): the lowest stock
     across all branches first, at most 500."""
     rows = await db.execute(text(f"""
-        SELECT p.id, p.name, p.barcode AS sku, p.cost_price, p.reorder_point, p.reorder_qty,
+        SELECT p.id, p.name, p.name_en, p.barcode AS sku, p.cost_price, p.reorder_point, p.reorder_qty,
                COALESCE(b.qty, 0) AS total_stock, p.unit
         FROM products p {IN_ALL_BRANCHES}
         WHERE p.tenant_id = :tid AND {LOW_STOCK}
@@ -170,7 +170,7 @@ async def get_purchase(db: AsyncSession, po_id: uuid.UUID) -> dict[str, Any]:
     if not po:
         raise NotFoundError(ORDER_NOT_FOUND)
     items_row = await db.execute(text("""
-        SELECT poi.*, p.name as product_name, p.barcode as sku, p.unit, p.cost_price as current_cost,
+        SELECT poi.*, p.name as product_name, p.name_en AS product_name_en, p.barcode as sku, p.unit, p.cost_price as current_cost,
                GREATEST(poi.qty_ordered - COALESCE(poi.qty_received, 0), 0) AS qty_remaining
         FROM purchase_order_items poi
         JOIN products p ON p.id = poi.product_id
@@ -186,7 +186,7 @@ async def get_purchase(db: AsyncSession, po_id: uuid.UUID) -> dict[str, Any]:
         WHERE r.tenant_id = :tid AND r.po_id = :po ORDER BY r.seq
     """), {"tid": bound_tenant_id(), "po": po_id})).mappings().all()
     lines = (await db.execute(text("""
-        SELECT ri.*, p.name AS product_name FROM purchase_receipt_items ri JOIN products p ON p.id = ri.product_id
+        SELECT ri.*, p.name AS product_name, p.name_en AS product_name_en FROM purchase_receipt_items ri JOIN products p ON p.id = ri.product_id
         WHERE ri.tenant_id = :tid AND ri.receipt_id = ANY(:ids) ORDER BY p.name
     """), {"tid": bound_tenant_id(), "ids": [r["id"] for r in receipts]})).mappings().all()
     payments = (await db.execute(text("""
@@ -947,13 +947,14 @@ async def list_purchase_returns(db: AsyncSession, po_id: uuid.UUID) -> dict[str,
         SELECT i.*, p.name AS product_name FROM purchase_return_items i JOIN products p ON p.id = i.product_id
         WHERE i.tenant_id = :tid AND i.return_id = ANY(:ids)
     """), {"tid": bound_tenant_id(), "ids": [r["id"] for r in rets]})).mappings().all()
-    names = {r["id"]: r["product_name"] for r in (await db.execute(text(
-        "SELECT p.id, p.name AS product_name FROM products p WHERE p.id IN "
+    names = {r["id"]: r for r in (await db.execute(text(
+        "SELECT p.id, p.name, p.name_en FROM products p WHERE p.id IN "
         "(SELECT product_id FROM purchase_order_items WHERE tenant_id = :tid AND po_id = :po)"), {"tid": bound_tenant_id(), "po": po_id})).mappings().all()}
     quantities = await _po_quantities(db, po_id)
     return {
         "returns": [{**dict(r), "items": [dict(i) for i in items if i["return_id"] == r["id"]]} for r in rets],
-        "returnable": [{"product_id": pid, "product_name": names.get(pid), "unit_cost": q["unit_cost"],
+        "returnable": [{"product_id": pid, "product_name": names[pid]["name"] if pid in names else None,
+                        "product_name_en": names[pid]["name_en"] if pid in names else None, "unit_cost": q["unit_cost"],
                         "unit_tax": (q["tax"] / q["received"]).quantize(Decimal("0.01")) if q["received"] > 0 else Decimal("0"),
                         "received": q["received"], "returned": q["returned"],
                         "returnable": max(Decimal("0"), q["received"] - q["returned"])}

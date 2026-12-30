@@ -19,11 +19,12 @@ import { useVat } from "@app/lib/vat";
 import { readAmount } from "@activities/general/modules/inventory/lib";
 import type { PurchaseDetail } from "../api";
 import { type ReceiveRow, receiveIssues, receivePayload, receiveRows, receiveTotal } from "../lib";
+import { ORDER_WORDS } from "../orderStrings";
 import { SupplierField, useSupplierChoice } from "./SupplierField";
 import "../receiveStrings";
 
 export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null; onClose: () => void }) {
-  const { t, tf, lang, en } = useErpText();
+  const { t, tf, lang, en, named } = useErpText(ORDER_WORDS);
   const qc = useQueryClient();
   const { toast } = useToast();
   const canPay = useAuth((s) => s.can)("finance");
@@ -42,7 +43,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
 
   useEffect(() => {
     if (!order) return;
-    setRows(receiveRows(order.items));
+    setRows(receiveRows(order.items.map((i) => ({ ...i, product_name: named(i.product_name, i.product_name_en) }))));
     // A draft's planned payment is made with its first receipt.
     setPaid(order.status === "draft" && Number(order.amount_paid) > 0 ? String(Number(order.amount_paid)) : "");
     setSource("");
