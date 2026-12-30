@@ -24,8 +24,8 @@ export function BookingBranch({ value, onChange }: { value: string; onChange: (b
 }
 
 /** Send the device to another branch, or say where one with no branch is. Open while `ticket` is set. */
-export function BranchDialog({ ticket, branches, api, onSaved, onClose }: {
-  ticket: Ticket | null; branches: Branch[]; api: RepairsClient; onSaved: (ticket: Ticket) => void; onClose: () => void;
+export function BranchDialog({ ticket, branches, sees, api, onSaved, onClose }: {
+  ticket: Ticket | null; branches: Branch[]; /** The branches whose tickets this person sees, when not all. */ sees?: string[] | null; api: RepairsClient; onSaved: (ticket: Ticket) => void; onClose: () => void;
 }) {
   const dir = useUILang() === "en" ? "ltr" : "rtl";
   const [to, setTo] = useState("");
@@ -61,11 +61,12 @@ export function BranchDialog({ ticket, branches, api, onSaved, onClose }: {
               <option value="">{t("اختار الفرع")}</option>
               {branches.filter((b) => b.id !== ticket?.branch?.id).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </Select>
+            {to && sees && !sees.includes(to) && <p role="status" className="m-0 text-warning-ink">{t("بعد النقل التذكرة مش هتفتح عندك: كل فرع بيشوف تذاكره بس.")}</p>}
           </div>
           {error && <p role="alert" className="m-0 text-sm text-destructive-ink">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" className={TOUCH} onClick={onClose}>{t("إلغاء")}</Button>
-            <Button type="submit" className={TOUCH} disabled={!to || busy}>{t("حفظ")}</Button>
+            <Button type="submit" className={TOUCH} disabled={!to || busy}>{t(ticket?.branch ? "انقل الجهاز" : "حدد الفرع")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

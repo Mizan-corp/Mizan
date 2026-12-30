@@ -8,7 +8,7 @@ import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
 import { Card } from "@/components/kit/card";
 import { useAuth } from "@/stores/auth";
-import { t } from "@app/platform/site/simple/simpleStrings";
+import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
 import { useTenantNav } from "@app/lib/tenant";
@@ -52,6 +52,8 @@ export default function TicketPage() {
   const api = useMemo(() => createRepairsClient({ baseUrl: API_BASE }), []);
   const [detail, setDetail] = useState<TicketDetail | null>(null);
   const [status, setStatus] = useState<"loading" | "error" | "missing" | "ready">("loading");
+  /** The branch it was just sent to, when this person doesn't see that branch's tickets. */
+  const [sentTo, setSentTo] = useState<string | null>(null);
   // The server says whether there are parts and an invoice to show; without them the ticket is whole all the same.
   const billable = !!detail?.has_bill;
   const [bill, setBill] = useState<TicketBill | "failed" | null>(null);
@@ -93,10 +95,10 @@ export default function TicketPage() {
       </Link>
       <ListState
         status={status === "missing" ? "ready" : status}
-        isEmpty={status === "missing"}
+        isEmpty={status === "missing" || !!sentTo}
         onRetry={() => void load()}
-        emptyTitle={t("التذكرة مش موجودة")}
-        emptyDescription=""
+        emptyTitle={sentTo ? tf("الجهاز اتنقل، وتذكرته بقت عند فرع تاني: {branch}", { branch: sentTo }) : t("التذكرة مش موجودة")}
+        emptyDescription={sentTo && ticket ? `${t("كود التتبع")}: ${ticket.tracking_code}` : ""}
       >
         {ticket && (
           <>
@@ -180,7 +182,8 @@ export default function TicketPage() {
               onInvoice={(canBill && can("repairs:bill")) || canBillInspection ? () => { setDialog(null); setAddress({ invoice: "1" }, { replace: true }); } : undefined} />
             <WarrantyDialog ticket={dialog === "warranty" ? ticket : null} handedOver={detail?.handed_over_on} api={api} onSaved={saved} onClose={() => setDialog(null)} />
             <CustomerDialog ticket={dialog === "customer" ? ticket : null} rule={detail?.phone ?? null} api={api} onSaved={saved} onClose={() => setDialog(null)} />
-            <BranchDialog ticket={dialog === "branch" ? ticket : null} branches={detail?.branches ?? []} api={api} onSaved={saved} onClose={() => setDialog(null)} />
+            <BranchDialog ticket={dialog === "branch" ? ticket : null} branches={detail?.branches ?? []} sees={detail?.sees} api={api}
+              onSaved={(now) => (now.branch && detail?.sees && !detail.sees.includes(now.branch.id) ? setSentTo(now.branch.name) : saved(now))} onClose={() => setDialog(null)} />
             <CancelDialog ticket={dialog === "cancel" ? ticket : null} stages={stages} api={api} onSaved={saved} onClose={() => setDialog(null)}
               onInspection={(_, done) => {
                 setDialog(null);

@@ -147,7 +147,8 @@ async def _page(db: AsyncSession, stages: list[dict], fields: list[dict], branch
 async def own_ticket(db: AsyncSession, ticket_id: uuid.UUID, user, *, lock: bool = False) -> RepairTicket:
     stmt = select(RepairTicket).where(RepairTicket.id == ticket_id, RepairTicket.tenant_id == _tenant(user))
     ticket = (await db.execute(stmt.with_for_update() if lock else stmt)).scalar_one_or_none()
-    if ticket is None:
+    # Of a branch this person doesn't see: as if there were none (platform/permissions/branches.py).
+    if ticket is None or (ticket.warehouse_id and (seen := await B.seen_by(db, user)) is not None and ticket.warehouse_id not in seen):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     return ticket
 
@@ -172,17 +173,18 @@ async def _open(db: AsyncSession, stages: list[dict]) -> dict[str, ColumnElement
 async def open_tickets(db: AsyncSession, user) -> dict[str, int]:
     where = await _open(db, await stages_of(db))
     counts = (await db.execute(select(*[func.count().filter(where[k]).label(k) for k in OPEN]).select_from(RepairTicket)
-                               .where(RepairTicket.tenant_id == _tenant(user)))).one()
+                               .where(RepairTicket.tenant_id == _tenant(user), B.among(RepairTicket.warehouse_id, await B.seen_by(db, user))))).one()
     return dict(counts._mapping)
 
 
 async def list_tickets(db: AsyncSession, user, *, stage: str | None, now: str | None, search: str | None, unbilled: bool = False, returned: bool = False,
                        branch: uuid.UUID | None = None, page: int, page_size: int) -> dict:
     stages, fields = await stages_of(db), await fields_of(db)
-    stmt = select(RepairTicket).where(RepairTicket.tenant_id == _tenant(user))
+    if stage and stage != "all" and S.by_id(stages, stage) is None:
+        raise HTTPException(status_code=422, detail=S.UNKNOWN)
+    seen = await B.seen_by(db, user)
+    stmt = select(RepairTicket).where(RepairTicket.tenant_id == _tenant(user), B.among(RepairTicket.warehouse_id, seen))
     if stage and stage != "all":
-        if S.by_id(stages, stage) is None:
-            raise HTTPException(status_code=422, detail=S.UNKNOWN)
         stmt = stmt.where(RepairTicket.stage == stage)
     if now:
         stmt = stmt.where((await _open(db, stages))[now])
@@ -205,24 +207,38 @@ async def list_tickets(db: AsyncSession, user, *, stage: str | None, now: str | 
     prices = await P.current(db, _tenant(user), [t.id for t in rows])
     branches = await B.of_shop(db)
     names, usual, before = B.names(branches), await W.usual(db), await R.codes(db, rows)
-    return {"items": [out(t, stages, mask, prices.get(t.id), names, usual, before) for t in rows], **await _page(db, stages, fields, branches, await _in_use(db, stages, user)),
-            "any_returned": await R.any_covered(db)}
+    page_of = await _page(db, stages, fields, branches, await _in_use(db, stages, user))
+    if seen is not None:  # one who sees one branch isn't told its name on every row
+        theirs = [b for b in page_of["branches"] if b["id"] in seen]
+        page_of["branches"] = theirs if len(theirs) > 1 else []
+    return {"items": [out(t, stages, mask, prices.get(t.id), names if page_of["branches"] else {}, usual, before) for t in rows], **page_of,
+            "elsewhere": await _elsewhere(db, user, search, names, seen), "any_returned": await R.any_covered(db, seen)}
 
 
 async def earlier_repairs(db: AsyncSession, user, *, number: str | None, serial: str | None) -> list[dict]:
     """What the desk sees of this customer or device while it takes one in."""
-    return await R.earlier(db, await stages_of(db), await fields_of(db), number=number, serial=serial)
+    return await R.earlier(db, await stages_of(db), await fields_of(db), await B.seen_by(db, user), number=number, serial=serial)
+
+
+async def _elsewhere(db: AsyncSession, user, search: str | None, names: dict[uuid.UUID, str], seen) -> dict | None:
+    """The ticket of a branch this person doesn't see, by its whole number and nothing less: the device, how far it is and who has
+    it, so that no customer is sent away. Not whose it is, nor its price, and it doesn't open."""
+    if seen is None or not (search or "").strip():
+        return None
+    t = (await db.execute(select(RepairTicket).where(RepairTicket.tenant_id == _tenant(user), RepairTicket.tracking_code == search.strip().upper(),
+                                                     not_(B.among(RepairTicket.warehouse_id, seen))))).scalar_one_or_none()
+    return t and {"tracking_code": t.tracking_code, "device_label": t.device_label, "stage": t.stage, "branch": names.get(t.warehouse_id, "")}
 
 
 async def ticket_detail(db: AsyncSession, ticket_id: uuid.UUID, user) -> dict:
     ticket = await own_ticket(db, ticket_id, user)
     stages, fields = await stages_of(db), await fields_of(db)
     prices, branches = await P.of_ticket(db, ticket.tenant_id, ticket.id), await B.of_shop(db)
-    last = prices[0] if prices else None
+    last, seen = prices[0] if prices else None, await B.seen_by(db, user)
     return {"item": out(ticket, stages, await F.masker(db, RECORD, user), last, B.names(branches), await W.usual(db), await R.codes(db, [ticket])),
             "handed_over_on": await W.handed_over_on(db, ticket) if W.out(ticket, stages, last) else None,
-            "prices": [P.out(p) for p in prices], "has_bill": await parts.shown(db, ticket), "came_back": await R.since(db, ticket),
-            **await _page(db, stages, fields, branches)}
+            "prices": [P.out(p) for p in prices], "has_bill": await parts.shown(db, ticket), "sees": seen,
+            "came_back": await R.since(db, ticket, seen), **await _page(db, stages, fields, branches)}
 
 
 async def create_ticket(db: AsyncSession, data: TicketIn, user) -> dict:
@@ -510,7 +526,7 @@ async def answer_from_site(db: AsyncSession, price_id: uuid.UUID, answer: str) -
     said = answer == "approved"
     of = ("الكشف", "inspection") if price.purpose == P.INSPECTION else ("الصيانة", "repair")
     await notify_people(
-        db, "repairs:view", "repairs:manage", tenant_id=ticket.tenant_id, type="repair_price", severity="info" if said else "warning",
+        db, "repairs:view", "repairs:manage", tenant_id=ticket.tenant_id, branch=ticket.warehouse_id if await B.each_its_own(db) else None, type="repair_price", severity="info" if said else "warning",
         title=(f"العميل {'وافق على' if said else 'رفض'} سعر {of[0]} ({code})",
                f"The customer {'approved' if said else 'declined'} the {of[1]} price ({code})"),
         body=(f"{customer}: {ar} لـ {device}، من صفحة التتبع.",

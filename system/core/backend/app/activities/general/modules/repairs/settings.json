@@ -205,6 +205,31 @@
           ]
         }
       ]
+    },
+    {
+      "page": "repairs",
+      "id": "branches",
+      "order": 50,
+      "permission": "settings",
+      "needs": "branches",
+      "title": "الفروع",
+      "title_en": "Branches",
+      "settings": [
+        {
+          "key": "own_branch_only",
+          "type": "boolean",
+          "order": 10,
+          "default": false,
+          "label": "كل فرع يشوف تذاكره بس",
+          "label_en": "Each branch sees only its own tickets",
+          "help": "اللي شغال في فرع بيشوف أجهزة فروعه بس، واللي معاه «كل الفروع» بيشوف الكل. كود التتبع الكامل لسه بيقول الجهاز في أنهي فرع.",
+          "help_en": "People see the devices in the branches they work in, and whoever has “All branches” sees them all. A full tracking code still tells which branch has the device.",
+          "words": "فرع فروع تذاكر تانية يشوف خصوصية إخفاء branch branches tickets own only hide see privacy",
+          "read_by": [
+            "core/backend/app/activities/general/modules/repairs/branch.py"
+          ]
+        }
+      ]
     }
   ]
 }
