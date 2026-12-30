@@ -828,7 +828,7 @@ class ReportGenerator:
 
                     <tr class="total-row">
                         <td colspan="2">صــــافي الراتـــــب النهائي</td>
-                        <td style="text-align: right;"><span style="direction: ltr; unicode-bidi: embed">{fmt(payroll['final_salary'])}</span> {h(payroll.get('currency') or 'ج.م')}</td>
+                        <td style="direction: ltr; text-align: right;">{fmt(payroll['final_salary'])} {h(payroll.get('currency') or 'ج.م')}</td>
                     </tr>
                 </tbody>
             </table>
