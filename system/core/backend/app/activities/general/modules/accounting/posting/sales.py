@@ -131,7 +131,8 @@ async def on_sale_returned(db: AsyncSession, *, sale, returned=None, user_id=Non
 
 async def on_sale_cancelled(db: AsyncSession, *, sale, user_id=None, **_) -> None:
     tid = tenant_of(sale)
-    await undo(db, tid, "sale", sale.id, "confirm", made_at=sale.created_at, lines=lambda bank: _sale_lines(db, tid, sale, bank),
+    # One made without a connection wasn't in the opening entry until it arrived.
+    await undo(db, tid, "sale", sale.id, "confirm", made_at=sale.received_at or sale.created_at, lines=lambda bank: _sale_lines(db, tid, sale, bank),
                memo=f"إلغاء فاتورة {sale.invoice_number}", warehouse_id=sale.warehouse_id, user_id=user_id)
     await _cost_found_since(db, tid, sale, user_id)
 

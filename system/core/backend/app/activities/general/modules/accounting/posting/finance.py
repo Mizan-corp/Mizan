@@ -64,7 +64,7 @@ async def on_expense_approved(db: AsyncSession, *, expense: dict, user_id=None, 
 
 async def on_expense_cancelled(db: AsyncSession, *, expense: dict, user_id=None, **_) -> None:
     tid = tenant_of(expense)
-    await undo(db, tid, "expense", expense["id"], "approve", made_at=expense.get("created_at"), lines=lambda _bank: _expense_lines(db, tid, expense),
+    await undo(db, tid, "expense", expense["id"], "approve", made_at=expense.get("approved_at") or expense.get("created_at"), lines=lambda _bank: _expense_lines(db, tid, expense),
                memo=f"إلغاء مصروف: {expense.get('description') or ''}".strip(), warehouse_id=expense.get("warehouse_id"), user_id=user_id)
 
 
