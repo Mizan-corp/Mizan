@@ -36,12 +36,15 @@ import { NoProducts } from "./components/NoProducts";
 import { PriceField } from "./components/PriceField";
 import { PriceNow } from "./components/PriceNow";
 import { QuantityField } from "./components/QuantityField";
+import { CustomerPick } from "./components/CustomerPick";
+import { Name } from "./components/Name";
 import { ConnectionNotice, SavedSalesChips, SavedSalesDialog } from "./components/SavedSales";
 import { OpeningCashSource } from "./components/OpeningCashSource";
 import { Under, wrong } from "./components/Under";
 import { UnfinishedSale } from "./components/UnfinishedSale";
 import { PosKeyboardShortcutsModal } from "./components/PosKeyboardShortcutsModal";
 import { DrugInfo, PrescriptionPanel, UndatedNote } from "@activities/pharmacy/variants/pos";
+import { PAGE } from "./customers";
 import { temporaryNumber } from "./temporaryReceipt";
 import "./posStrings";
 import { hasPrice, itemCount, listedPrice, priceChanged, stepQty } from "./lib";
@@ -714,12 +717,22 @@ export default function PosPage() {
             <div className="space-y-3 rounded-xl border border-line bg-card p-3.5">
               <div>
                 <label htmlFor="pos-credit-customer" className="mb-1 block text-xs font-bold">العميل المستحق عليه الفاتورة</label>
-                <Select id="pos-credit-customer" value={customerId} onChange={(e) => { sound.click(); setCustomerId(e.target.value); }}>
-                  <option value="">— اختر العميل —</option>
-                  {customers.data?.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name} ({inCredit(c.balance, tf) ?? tf("المديونية: {amount}", { amount: moneyEGP(c.balance) })})</option>
-                  ))}
-                </Select>
+                {/* More than a list to run down holds: they are looked for by name or number. */}
+                {(customers.data?.length ?? 0) < PAGE ? (
+                  <Select id="pos-credit-customer" value={customerId} onChange={(e) => { sound.click(); setCustomerId(e.target.value); }}>
+                    <option value="">— اختر العميل —</option>
+                    {customers.data?.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name} ({inCredit(c.balance, tf) ?? tf("المديونية: {amount}", { amount: moneyEGP(c.balance) })})</option>
+                    ))}
+                  </Select>
+                ) : customer ? (
+                  <button type="button" onClick={() => { sound.click(); setCustomerId(""); }}
+                    className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg border border-input bg-card px-3 py-2 text-start text-sm font-semibold hover:bg-muted/60">
+                    <Name>{customer.name}</Name><span className="shrink-0 text-primary">{t("غيّر")}</span>
+                  </button>
+                ) : (
+                  <div className="flex max-h-72 flex-col overflow-y-auto"><CustomerPick customers={customers.data} onRetry={() => customers.refetch()} picked={null} onPick={(c) => { sound.click(); setCustomerId(c?.id ?? ""); }} /></div>
+                )}
               </div>
 
               {customer && (
