@@ -5,6 +5,7 @@ import { useParams } from "react-router-dom";
 import { CircleAlert, Printer } from "lucide-react";
 import { Button } from "@/components/kit/button";
 import { useToast } from "@/components/ui";
+import { D } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { printDocument } from "@app/lib/documents";
@@ -54,8 +55,8 @@ function One({ x, everywhere, others, here }: { x: Transfer; everywhere: boolean
   const done = (e: Event): string => {
     const [line, n] = DECISIONS.has(e.kind) ? Object.entries(e.quantities)[0] ?? [] : [];
     const l = x.lines.find((o) => o.id === line);
-    const more = extra(e), said = t(e.kind === "received" && more.length ? "استلم" : SAID[e.kind]);
-    return [(more.length ? tf("{said}، ووصل زيادة {items}", { said, items: joined(more) }) : said) + (l && n ? `: ${much(n, l)} × ${apart(named(l.name, l.name_en))}` : ""), e.responsible && tf("المسؤول: {who}", { who: apart(e.responsible) }), e.note && apart(e.note)].filter(Boolean).join(en ? ". " : ". ");
+    const more = extra(e), said = t(SAID[e.kind]);
+    return [(more.length ? tf(e.kind === "received" ? "استلم، ووصل زيادة {items}" : "{said}، ووصل زيادة {items}", { said, items: joined(more) }) : said) + (l && n ? `: ${much(n, l)} × ${apart(named(l.name, l.name_en))}` : ""), e.responsible && tf("المسؤول: {who}", { who: apart(e.responsible) }), e.note && apart(e.note)].filter(Boolean).join(en ? ". " : ". ");
   };
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:mx-auto md:max-w-6xl">

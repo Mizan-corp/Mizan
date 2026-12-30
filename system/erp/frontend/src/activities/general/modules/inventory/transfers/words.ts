@@ -57,7 +57,7 @@ addErpStrings({
   "الصنف": "Product", "اتبعت": "Sent", "رجع {n}": "{n} back", "اتشطب {n}": "{n} written off", "في الطريق {n}": "{n} on the way", "تشغيلة {n}": "Batch {n}",
   "مين عمل إيه": "Who did what", "مع": "Carried by", "قيمة اللي ما وصلش": "Value not arrived", "اطبع الإذن": "Print the note",
   "الغي التحويل": "Cancel the transfer", "رجّع الباقي": "Take back the rest", "رجّعها": "Send them back", "طلب": "Request",
-  "بعت البضاعة": "sent the goods", "نقل البضاعة واستلمها": "moved the goods and received them", "استلم الكل": "received everything", "استلم": "received", "{said}، ووصل زيادة {items}": "{said}, and {items} came extra",
+  "بعت البضاعة": "sent the goods", "نقل البضاعة واستلمها": "moved the goods and received them", "استلم الكل": "received everything", "استلم، ووصل زيادة {items}": "received, and {items} came extra", "{said}، ووصل زيادة {items}": "{said}, and {items} came extra",
   "استلم جزء، والباقي جاي": "received part; the rest is coming", "استلم، وقال إن ده كل اللي وصل": "received, and said this is all that came",
   "رجّع البضاعة": "took the goods back", "قال إنه وصل": "said it had arrived", "رجّعه للمكان اللي طلع منه": "put it back where it came from",
   "شطبه: ضاع أو اتكسر": "wrote it off as lost or broken", "زوّده على اللي اتبعت": "added it to what was sent", "قال إن الزيادة غلط في العد": "said the extra was miscounted",
