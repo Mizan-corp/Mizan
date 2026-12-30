@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.billing.plans import PLANS_CONFIG, get_plan, get_plan_limits
 from app.platform.billing.models import BillingInvoice
+from app.platform.tenancy import clock
 from app.platform.tenancy.models import Subscription, Tenant
 
 PAID_PLANS = tuple(p for p in PLANS_CONFIG if p != "trial")
@@ -174,7 +175,7 @@ def credit_note(tenant: Tenant, quote: dict) -> str | None:
 
 def new_ref(now: datetime) -> str:
     """Unguessable: it's the gateway's merchant order id and appears in URLs."""
-    return f"INV-{now:%Y%m}-{uuid.uuid4().hex[:10].upper()}"
+    return f"INV-{clock.local_date(now):%Y%m}-{uuid.uuid4().hex[:10].upper()}"
 
 
 async def new_invoice(
