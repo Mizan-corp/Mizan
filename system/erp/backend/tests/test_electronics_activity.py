@@ -15,7 +15,7 @@ from app.platform.tenancy.context import install_tenancy_events
 load_all_models()
 install_tenancy_events()  # as the app does at start: new rows take the bound workspace
 
-REPAIR_STAGES = ["received", "diagnosing", "quote_sent", "approved", "declined", "waiting_parts", "repairing",
+REPAIR_STAGES = ["received", "diagnosis", "quote_sent", "approved", "declined", "waiting_parts", "repairing",
                  "ready", "delivered", "returned_unrepaired", "cancelled"]
 REPAIR_FIELDS = ["device_type", "brand", "model", "serial", "device_condition", "accessories", "important_data",
                  "handover", "device_password"]
@@ -61,11 +61,14 @@ def test_the_package_declares_its_variants_stages_fields_and_settings():
     assert variants.terms_for("electronics")["ticket"] == "تذكرة صيانة"
 
 
-def test_other_activities_keep_the_standard_repair_ladder():
+def test_other_activities_show_the_standard_ladder():
     from app.framework import stages as S
 
-    assert [s["id"] for s in S.declared("repair_ticket", "retail")] == [
+    stages = S.declared("repair_ticket", "retail")
+    assert [s["id"] for s in stages if s["shown"]] == [
         "received", "diagnosis", "waiting_parts", "repairing", "ready", "delivered", "cancelled"]
+    # The rest are there for a ticket that stands at one: a shop may have changed activity.
+    assert [s["id"] for s in stages] == REPAIR_STAGES
 
 
 def test_the_site_kit_tracks_repairs_and_sells_products_and_services():
@@ -143,7 +146,7 @@ async def test_a_new_electronics_workspace_gets_the_package():
             stored = await db.scalar(text("SELECT extra ->> 'device_password' FROM repair_tickets WHERE id = :i"),
                                      {"i": uuid.UUID(item["id"])})
             assert stored == "2468"
-            for stage in ("diagnosing", "quote_sent"):
+            for stage in ("diagnosis", "quote_sent"):
                 item = (await move_ticket(uuid.UUID(item["id"]), StageMoveIn(stage=stage), db=db, user=desk))["item"]
             assert (item["stage"], item["step"]) == ("quote_sent", 2)
             found = await list_tickets(search="PF3ABC", page=1, page_size=50, db=db, user=desk)

@@ -1043,6 +1043,9 @@
     "id": "clinical",
     "items": [
      {
+      "screen": "clinic.clinic_day"
+     },
+     {
       "label": "لوحة التحكم الطبية",
       "screen": "clinic.clinic"
      },
@@ -1778,10 +1781,6 @@
      },
      {
       "screen": "restaurant.recipes"
-     },
-     {
-      "label": "نقطة بيع المطعم والطلبات",
-      "screen": "pos.pos"
      },
      {
       "label": "فواتير الطلبات والضيافة",

@@ -3,7 +3,7 @@ const ACCOUNT = "mizan.owner", SETUP = "mizan.signup", OLD = "vendora.owner";
 
 export interface AccountDraft { full_name: string; username: string; password: string; email: string; phone: string }
 export interface SetupDraft {
-  step: number; sector: string; company: string; samples: boolean;
+  step: number; sector: string; company: string; size: string; samples: boolean;
   palette: string; colors: string | null; body: string; display: string;
 }
 

@@ -134,8 +134,8 @@
 .mz-band-primary .mz-crumbs{color:inherit;opacity:.85}
 .mz-band-card .mz-crumbs{color:var(--sf-muted)}
 .mz-crumbs li{display:inline-flex;align-items:center;gap:6px}
-.mz-crumbs li+li::before{content:"/";opacity:.6}
-.mz-crumbs a{color:inherit;text-decoration:none;min-height:32px;display:inline-flex;align-items:center}
+.mz-crumbs li:not(:last-child)::after{content:"/";opacity:.6}
+.mz-crumbs a{color:inherit;text-decoration:none;min-height:44px;margin-block:-6px;display:inline-flex;align-items:center}
 .mz-crumbs a:hover{text-decoration:underline}
 .mz-crumbs [aria-current]{color:inherit;opacity:1}
 .mz-band-photo{position:absolute;inset-block:0;inset-inline-end:0;width:46%;margin:0}

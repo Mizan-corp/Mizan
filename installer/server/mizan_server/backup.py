@@ -3,6 +3,7 @@ format), the newest 14 kept, optionally copied to another folder (USB, network
 share). The time of the last backup is reported to Mizan Cloud on check-in."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -13,6 +14,9 @@ from mizan_server import postgres
 from mizan_server.layout import Config
 
 KEEP = 14
+# The copy an update goes back to, until the update is over. The cleaning never takes it, an older version's neither
+# (that is what runs after a failed update): every one so far looks for mizan-*.dump.
+BEFORE_UPDATE = "before-update-"
 
 
 def backup_dir(cfg: Config) -> Path:
@@ -21,6 +25,21 @@ def backup_dir(cfg: Config) -> Path:
 
 def list_backups(cfg: Config) -> list[Path]:
     return sorted(backup_dir(cfg).glob("mizan-*.dump"), reverse=True)
+
+
+def kept_apart(cfg: Config) -> list[Path]:
+    """Copies from before an update whose data wasn't put back, oldest first. Only a person deletes them."""
+    return sorted(backup_dir(cfg).glob(f"{BEFORE_UPDATE}*.dump"))
+
+
+def _ordinary(name: str) -> str:
+    return name.replace(BEFORE_UPDATE, "mizan-", 1)
+
+
+def among_the_others(copy: Path) -> None:
+    """The update is over and the shop works: this copy is cleaned with the rest from now on."""
+    with contextlib.suppress(OSError):  # it just stays longer
+        os.replace(copy, copy.with_name(_ordinary(copy.name)))
 
 
 def _record(cfg: Config, when: datetime) -> None:
@@ -36,14 +55,20 @@ def _record(cfg: Config, when: datetime) -> None:
     os.replace(tmp, state)
 
 
-def run_backup(cfg: Config, copy_to: Path | None = None, *, keep: Path | None = None) -> Path:
+def run_backup(cfg: Config, copy_to: Path | None = None, *, keep: Path | None = None, before_update: bool = False) -> Path:
     """Back up now; also copy it to `copy_to`, else to the configured destination (#90).
-    keep: a backup that stays even when it is the oldest (the one being restored)."""
+    keep: a backup that stays even when it is the oldest (the one being restored).
+    before_update: under a name the cleaning doesn't take, until `among_the_others`."""
     postgres.start(cfg)
     now = datetime.now(UTC)
-    while (target := backup_dir(cfg) / f"mizan-{now:%Y%m%d-%H%M%S}.dump").exists():
+    while any((backup_dir(cfg) / f"{start}{now:%Y%m%d-%H%M%S}.dump").exists() for start in ("mizan-", BEFORE_UPDATE)):
         now += timedelta(seconds=1)  # another one of this second: never write over a backup
-    postgres.dump(cfg, target)
+    target = backup_dir(cfg) / f"{BEFORE_UPDATE if before_update else 'mizan-'}{now:%Y%m%d-%H%M%S}.dump"
+    try:
+        postgres.dump(cfg, target)
+    except postgres.PostgresError:
+        target.unlink(missing_ok=True)  # half a copy
+        raise
     _drop_old(list_backups(cfg), keep)
     _record(cfg, now)
     destination = copy_to or (Path(cfg.backup_copy_to) if cfg.backup_copy_to else None)
@@ -67,8 +92,8 @@ def _drop_old(newest_first: list[Path], keep: Path | None) -> None:
 
 def copy_backup(source: Path, destination: Path, keep: Path | None = None) -> Path:
     destination.mkdir(parents=True, exist_ok=True)
-    copied = destination / source.name
-    partial = destination / (source.name + ".part")
+    copied = destination / _ordinary(source.name)
+    partial = destination / (copied.name + ".part")
     shutil.copyfile(source, partial)
     os.replace(partial, copied)
     _drop_old(sorted(destination.glob("mizan-*.dump"), reverse=True), keep)

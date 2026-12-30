@@ -9,6 +9,17 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str
     SECRET_KEY: str
+    # The connection pool and what one statement may do (app/db/base.py explains the numbers and the
+    # 2026-12-30 outage they answer). Sized for one API process: production runs one uvicorn worker
+    # per slot, two slots are up only during a release, and Postgres on the box allows 40.
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 5
+    # Above DB_STATEMENT_TIMEOUT_MS, so a request waiting for a connection outlives one stuck query.
+    DB_POOL_TIMEOUT: int = 20
+    DB_POOL_RECYCLE: int = 300
+    # 0 turns each limit off (a database that does not accept the setting, or an on-site install).
+    DB_STATEMENT_TIMEOUT_MS: int = 15000
+    DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: int = 300000
     APP_ENV: str = "development"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 480

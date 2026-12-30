@@ -94,7 +94,10 @@ take the light under the mouse, and `data-mz-photo` on the box that clips a phot
 `hidden` would tie it to the box itself). A new preset needs its rule there; `tests/test_site_motion.py` checks.
 
 Copy goes through `| tx` (text), `| rich` (written copy, cleaned again) and `| plain` (an
-attribute); `x is shown` says whether a field has copy in the page's language. Links go through
+attribute); `x is shown` says whether a field has copy in the page's language. Somebody's own words, such as a
+customer's, aren't translated: the field takes `one_language=True`, and `tx(own=true)`, `rich(own=true)` and `is shown(true)`
+draw it in whichever of the site's languages it is. It comes bare: `| said_in` is the language it is really in, for the
+`lang` and `dir` of what holds it. Links go through
 `partials/link.html`, which draws nothing when the target does not resolve. The shared partials in
 `_partials/` (heading, link, media, price, rating, status rail, product card) are imported
 `with context`. `media(m, sizes=…)` draws a photo with its widths (AVIF and WebP `srcset`),

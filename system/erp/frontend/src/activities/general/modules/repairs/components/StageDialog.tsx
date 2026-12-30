@@ -1,13 +1,16 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Button } from "@/components/kit/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/kit/dialog";
 import { Textarea } from "@/components/kit/textarea";
 import type { Stage } from "@app/framework/stages";
-import { t } from "@app/platform/site/simple/simpleStrings";
+import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
 import { RepairsError, type RepairsClient, type Ticket } from "../api";
-import { currentKey, ticketStageName, TOUCH } from "../ticketView";
+import { currentKey, ladderOf, ticketStageName, TOUCH } from "../ticketView";
 import TicketHistory from "./TicketHistory";
+
+/** Pressed near the window's edge, a stage's reason opens past it: brought into view. */
+const inView = (line: HTMLElement | null) => line?.scrollIntoView?.({ block: "nearest" });
 
 /** Move a ticket to another stage and/or change its two notes, with its history below. Open while
  * `ticket` is set. Handing it over with no invoice of the price its customer agreed to is asked about first, and
@@ -18,6 +21,7 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
   const lang = useUILang();
   const dir = lang === "en" ? "ltr" : "rtl";
   const [stepValue, setStepValue] = useState("");
+  const [refused, setRefused] = useState({ id: "", press: 0 });
   const [publicNote, setPublicNote] = useState("");
   const [internalNote, setInternalNote] = useState("");
   const [stepBusy, setStepBusy] = useState(false);
@@ -29,6 +33,7 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
   useEffect(() => {
     if (!ticket) return;
     setStepValue(currentKey(ticket));
+    setRefused({ id: "", press: 0 });
     setPublicNote(ticket.public_note ?? "");
     setInternalNote(ticket.internal_note ?? "");
     setStepError("");
@@ -61,12 +66,16 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
   };
 
   const name = (id: string) => ticketStageName(stages, id, lang);
-  // The ladder: the visible stages a ticket moves through (a cancel is its own action).
-  const ladder = stages.filter((s) => !s.hidden && s.kind !== "cancelled");
+  const ladder = ladderOf(stages, ticket ? currentKey(ticket) : undefined);
   const at = ticket ? ladder.findIndex((s) => s.id === currentKey(ticket)) : -1;
   const movable = (id: string) =>
     !!ticket && (id === currentKey(ticket) || !ticket.moves || ticket.moves.some((m) => m.id === id && m.how !== "cancel"));
   const goesBack = !!ticket?.moves?.some((m) => m.id === stepValue && m.how === "back");
+  // Why a stage out of reach is: where the ticket may go from here.
+  const back = ticket?.moves?.find((m) => m.how === "back");
+  const onlyTo = !back ? t("المرحلة دي مش متاحة من هنا.")
+    : tf(ticket?.moves?.some((m) => m.how === "forward") ? "من هنا تقدر ترجع لمرحلة «{stage}» بس، أو تكمّل لقدام." : "من هنا تقدر ترجع لمرحلة «{stage}» بس.",
+      { stage: name(back.id) });
   return (
     <Dialog open={!!ticket} onOpenChange={(open) => !open && onClose()}>
       <DialogContent dir={dir} className="max-h-[90vh] overflow-y-auto text-start sm:max-w-md">
@@ -116,17 +125,21 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 text-sm font-medium">{t("المرحلة الجديدة")}</legend>
               {ladder.map((s) => (
-                <label key={s.id} className="repairs-choice" data-selected={stepValue === s.id ? "true" : "false"}>
-                  <input
-                    type="radio"
-                    name="maint-step"
-                    value={s.id}
-                    checked={stepValue === s.id}
-                    disabled={!movable(s.id)}
-                    onChange={() => setStepValue(s.id)}
-                  />
-                  <span>{name(s.id)}</span>
-                </label>
+                <Fragment key={s.id}>
+                  <label className="repairs-choice" data-selected={stepValue === s.id ? "true" : "false"} data-off={movable(s.id) ? undefined : "true"}
+                    onClick={movable(s.id) ? undefined : () => setRefused((was) => ({ id: s.id, press: was.press + 1 }))}>
+                    <input
+                      type="radio"
+                      name="maint-step"
+                      value={s.id}
+                      checked={stepValue === s.id}
+                      disabled={!movable(s.id)}
+                      onChange={() => { setStepValue(s.id); setRefused({ id: "", press: 0 }); }}
+                    />
+                    <span>{name(s.id)}</span>
+                  </label>
+                  {refused.id === s.id && <p key={refused.press} ref={inView} role="alert" className="m-0 scroll-mb-3 text-sm text-warning-ink">{onlyTo}</p>}
+                </Fragment>
               ))}
             </fieldset>
             {goesBack && (

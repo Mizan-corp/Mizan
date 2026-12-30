@@ -8,7 +8,8 @@ It lists, once per language with the others as alternates:
 - every page the site serves on this host, except a visitor's own (cart, checkout, account, repair
   tracking) and the product and category pages, which show nothing without a record;
 - every product a visitor can open, and every category holding one, at its own address, when the
-  product or the category page is served.
+  product or the category page is served;
+- every page a module brings (public_module_pages.py), unless a page of the shop's own has its address.
 A page's `lastmod` is when it was last published, a product's when it last changed, a category's when
 one of its products did.
 """
@@ -24,9 +25,11 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
+from app.framework import public_pages
 from app.framework.activation import get_active_modules
 from app.framework.storefront_runtime import SourceContext, SourceUnavailable
 from app.platform.site.addresses import Addresses, encoded
+from app.platform.site.module_pages import offered
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
 from . import public_pages as pp
@@ -80,6 +83,22 @@ async def _entries(db: AsyncSession, host: str, slug: str) -> list[tuple[str, tu
             log.warning("sitemap of %s: no %s pages: %s", slug, path, err)
             continue
         out += [(f"/{path}/{segment}", languages, changed) for segment, changed in records]
+    front = pages[0] if pages else None
+    if front is not None:
+        out += await _module_entries(db, tid, modules, await pp._page_languages(db, front), {path for path, *_ in out})
+    return out
+
+
+async def _module_entries(db: AsyncSession, tid, modules, site_languages, taken) -> list[tuple[str, tuple[str, ...], object]]:
+    out = []
+    for pages in public_pages.pages(modules):
+        try:
+            entries = await pages.entries(db, SourceContext(tid, site_languages[0], modules, audience="public"))
+        except SourceUnavailable as err:
+            log.warning("sitemap: no %s pages: %s", pages.prefix, err)
+            continue
+        at = {f"/{pages.prefix}" + (f"/{e.rest}" if e.rest else ""): e for e in entries}
+        out += [(path, offered(e.languages, site_languages), e.changed) for path, e in at.items() if path not in taken]
     return out
 
 

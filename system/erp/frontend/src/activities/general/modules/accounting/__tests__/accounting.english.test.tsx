@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The accounting screens in English write nothing of their own in Arabic: every page and report, an opened
 // entry and the entry form. Accounts show their English name; the other names here are English.
-import { cleanup, configure, fireEvent, screen } from "@testing-library/react";
+import { cleanup, configure, fireEvent, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -103,6 +103,22 @@ describe("the accounting screens in English", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Reverse the entry/ }));
     await screen.findByRole("button", { name: "Reverse it" });
     noArabic();
+  });
+
+  it("the journal's rows on a phone: the amount, what was reversed, and a draft that doesn't balance", async () => {
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(358);
+    try {
+      show(<JournalPage />);
+      const rows = async (list: string) => within(await screen.findByRole("list", { name: list })).getAllByRole("listitem");
+      const [first, reversed] = await rows("Posted entries");
+      expect(first.textContent).toMatch(/Rent.*100\.00.*JV-1.*20 Dec 2026.*Manual journal entry$/);
+      expect(reversed.textContent).toMatch(/JV-2.*Reversed$/);
+      fireEvent.click(screen.getByRole("tab", { name: "Drafts" }));
+      const [draft] = await rows("Drafts");
+      expect(draft.textContent).toContain("Not balanced");
+      within(draft).getByRole("button", { name: "Actions" });
+      noArabic();
+    } finally { width.mockRestore(); }
   });
 
   it("the entry form, and what is wrong with a line", async () => {

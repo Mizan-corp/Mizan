@@ -361,6 +361,10 @@ router.include_router(sections_router)
 from .media import media_router
 router.include_router(media_router)
 
+# A module's pages in the shop's menu, offered on the module's own screen.
+from .module_menu import module_menu_router
+router.include_router(module_menu_router)
+
 # Website orders: the Website tab's admin surface for site-origin orders (the
 # suspended storefront module's records; public commerce routes stay suspended).
 from .orders import orders_router

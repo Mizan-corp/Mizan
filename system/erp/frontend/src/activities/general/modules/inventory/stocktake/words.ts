@@ -151,7 +151,7 @@ addErpStrings({
   "الرصيد مش هيتغيّر، واللي اتعدّ مش هيتحسب. الأصناف الجديدة هتفضل موجودة.": "Stock doesn’t change and what was counted isn’t used. New products stay.",
   "عندك دلوقتي": "You have now", "العد": "Counted", "المفروض وقتها": "Expected then",
   "{who}: كتب {n}": "{who} typed {n}", "{who}: مسح {n}": "{who} scanned {n}", "اتباع {n}": "{n} sold", "{what} {n}": "{what} {n}", "فاتورة {ref}": "invoice {ref}",
-  "البيعة حصلت بين عدّتين، فمش معروف هي قبل ولا بعد. عِدّه تاني أضمن.": "The sale fell between two counts, so we can’t tell which came first. Recounting is safer.",
+  "البيعة حصلت قريب من وقت العد، فمش معروف هي قبله ولا بعده. عِدّه تاني أضمن.": "The sale was around the time of the count, so we can’t tell which came first. Recounting is safer.",
   "اللي اتحرك بعد العد محسوب: عندك منه {n}.": "What moved after the count is allowed for: you have {n}.",
   "لما تعتمد، رصيده هيبقى {n}.": "Once approved, its stock will be {n}.", "العد صح": "The count is right", "سيبه زي ما هو": "Leave it as it is",
 

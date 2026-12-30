@@ -19,8 +19,8 @@ from app.framework import features
 RECORD = "repair_ticket"
 FEATURE = "repairs.parts_invoice"
 STILL_ON = "فيه قطع على التذكرة لسه من غير فاتورة. اعمل الفاتورة، أو شيل القطع اللي ما اتركبتش عشان ترجع المخزون."
-NOT_BILLED = "العميل وافق على السعر ولسه مفيش فاتورة للإصلاح ده. من غيرها فلوسه مش هتبان في الدرج ولا في المبيعات."
-NOT_BILLED_EN = "The customer agreed to the price and this repair has no invoice yet. Without one, its money shows neither in the drawer nor in the sales."
+NOT_BILLED = "العميل وافق على السعر ولسه مفيش فاتورة للجهاز ده. من غيرها فلوسه مش هتبان في الدرج ولا في المبيعات."
+NOT_BILLED_EN = "The customer agreed to the price and this device has no invoice yet. Without one, its money shows neither in the drawer nor in the sales."
 BILLED = "التذكرة دي ليها فاتورة ({number}). لو فيها غلط اعملها مرتجع من المبيعات الأول."
 
 

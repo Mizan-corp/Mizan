@@ -15,13 +15,13 @@ COMING, DIFFERENCE = "transfer_coming", "transfer_difference"
 
 
 async def who_holds(db: AsyncSession, warehouse_id: uuid.UUID, user, *permissions: str) -> tuple[list, list]:
-    """Who holds one of `permissions`, other than `user`: those put on the branch, and those who reach
+    """Who holds one of `permissions`, other than `user` if given: those put on the branch, and those who reach
     every branch."""
     held = await people(db, bound_tenant_id(), *permissions)
     there = set((await db.execute(select(user_warehouses.c.user_id).where(user_warehouses.c.warehouse_id == warehouse_id))).scalars())
     bosses = set((await db.execute(select(User.id).where(User.id.in_(held), User.is_manager.is_(True)))).scalars())
     bosses |= set(await people(db, bound_tenant_id(), "supervise"))
-    others = [p for p in held if p != user.id]
+    others = [p for p in held if user is None or p != user.id]
     return [p for p in others if p in there], [p for p in others if p in bosses]
 
 

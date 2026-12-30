@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useBranch } from "@app/components/AppShell";
 import { api } from "@/lib/api";
-import { D, parseNumber } from "@/lib/format";
 import { useToast } from "@/components/ui";
 import { sound } from "@/lib/sound";
 import { CLINIC_KEYS } from "./useClinicData";
@@ -81,17 +80,9 @@ export function useClinicActions() {
     cleanBed: (bedId: string) =>
       run(() => api.post(`/clinic/beds/${bedId}/clean`, {}),
         "تم اعتماد تعقيم السرير وجاهزيته للاستقبال", "تعذر اعتماد تعقيم السرير على الخادم", ["beds", "summary"]),
-    payInvoice: (inv: Invoice) => {
-      const remaining = D(inv.patient_amount).minus(inv.paid_amount).toDecimalPlaces(2).toString();
-      let typed = window.prompt(`المبلغ للدفع (المتبقي: ${remaining}):`, remaining);
-      while (typed?.trim() && !parseNumber(typed, 2)) {
-        typed = window.prompt(`اكتب المبلغ بالأرقام، زي 33.50 (المتبقي: ${remaining}):`, typed);
-      }
-      const amount = parseNumber(typed, 2)?.toNumber();
-      if (amount === undefined) return Promise.resolve(false);
-      return run(() => api.post(`/clinic/invoices/${inv.id}/pay`, { amount, payment_method: "cash", warehouse_id }),
-        "تم تسجيل الدفع بنجاح", "تعذر تسجيل الدفع", ["invoices"]);
-    },
+    payInvoice: (inv: Invoice, amount: number, to: { safe_id?: string | null; wallet_id?: string | null }) =>
+      run(() => api.post(`/clinic/invoices/${inv.id}/pay`, { amount, payment_method: "cash", warehouse_id, ...to }),
+        "تم تسجيل الدفع بنجاح", "تعذر تسجيل الدفع", ["invoices"]),
   };
 }
 

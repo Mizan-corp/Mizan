@@ -20,6 +20,7 @@
   },
   "modules": [
     "clinic",
+    "scheduling",
     "pharmacy",
     "finance",
     "inventory",
@@ -38,6 +39,9 @@
       "label_en": "Clinics and medical operations",
       "label": "العيادات والتشغيل الطبي",
       "items": [
+        {
+          "screen": "clinic.clinic_day"
+        },
         {
           "screen": "clinic.clinic",
           "label_en": "Medical dashboard",

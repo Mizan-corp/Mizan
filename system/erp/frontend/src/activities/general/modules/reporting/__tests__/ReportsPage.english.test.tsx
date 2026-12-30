@@ -23,7 +23,7 @@ const API: Record<string, unknown> = {
   "/reports/fields/product/size": { field: { key: "size", label: "Size", type: "text" }, rows: [{ value: null, count: 2 }, { value: "L", count: 1 }] },
   "/reports/ledger/daily-items": { date: "2026-12-28", items: [{ product_id: "p1", name: "Cable", unit: null, price: "100.00", qty: 3, total: "300.00", returns: "0" }],
     expenses: [{ note: "مصروف من الدرج", total: "20.00" }] },
-  "/reports/ledger/periodic": [{ period: "2026-12-28", income: "300.00", returns: "0", expenses: "20.00", net: "280.00" }],
+  "/reports/ledger/periodic": [{ period: "2026-12", income: "300.00", returns: "0", expenses: "20.00", net: "280.00" }],
   "/reports/profit": { from_date: "2026-12-01", to_date: "2026-12-28", source: "ledger", ledger_start: "2026-12-10", total_revenue: "1000.00", total_returns: "100.00", net_revenue: "900.00",
     total_cogs: "500.00", gross_profit: "400.00", total_expenses: "50.00", other_income: "10.00", net_profit: "360.00", gross_margin: 44.4, net_margin: 40,
     stock_surplus: { amount: "4.00", without_cost: 0 },
@@ -62,18 +62,79 @@ const show = (tab: string) => renderWithQuery(<MemoryRouter initialEntries={[`/r
 /** Nor any it marks as the shop's own data: there is none here. */
 const noArabic = () => { expect(arabicShown()).toEqual([]); expect(document.body.textContent).not.toMatch(/[\u0600-\u06FF]/); };
 
+describe("on a phone", () => {
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get");
+  beforeEach(() => { width.mockReturnValue(358); useI18nStore.getState().setLocale("en"); });
+  afterEach(() => { cleanup(); width.mockReset(); useI18nStore.getState().setLocale("ar"); });
+  const rows = async (list: string) => within(await screen.findByRole("list", { name: list })).getAllByRole("listitem").map((li) => li.textContent!.replace(/[\u2066\u2069]/g, ""));
+
+  it.each([
+    ["cashier", "Cashier", /Ahmed.*900\.00.*11.*1,000\.00.*100\.00.*20\.00/],
+    ["periodic", "Periodic book", /^December 2026.*280\.00.*300\.00.*20\.00/],
+    ["cashflow", "By money account", /Safe — Main.*14\.00.*10\.00.*5\.00.*1\.00/],
+    ["aging", "Customer", /Nasr.*100\.00/],
+    ["overview", "Branches", /Main branch.*900\.00.*11.*360\.00.*30\.00.*900\.00/],
+  ])("%s: each row says its main number, and the rest under it", async (tab, list, says) => {
+    show(tab);
+    expect((await rows(list))[0]).toMatch(says);
+    // What the number is, by the table's own column; and a name is never cut.
+    const label = { cashier: "Net", periodic: "Net", cashflow: "End", aging: "Total", overview: "Net sales" }[tab]!;
+    const ul = screen.getByRole("list", { name: list });
+    expect(ul.previousElementSibling!.textContent).toBe(label);
+    if (tab !== "periodic") expect(ul.querySelector("li [dir=auto]")!.className).toContain("line-clamp-3");
+    noArabic();
+  });
+
+  it("keeps the overview's tables on a computer, in half the page's width too", async () => {
+    width.mockReturnValue(520);
+    show("overview");
+    await screen.findByRole("columnheader", { name: "Products not counted yet" });
+  });
+
+  it.each([
+    ["cashflow", /^Net flow4\.00EGP.*14\.00EGP.*10\.00EGP.*5\.00EGP.*1\.00EGP$/], ["aging", /^Total100\.00EGP.*100\.00EGP$/], ["overview", /^Net sales900\.00EGP.*360\.00EGPCustomers owe 100\.00EGP · Owed to suppliers 50\.00EGP · .*700\.00EGP.*50\.00EGP$/],
+  ])("%s: one summary instead of the tall cards", async (tab, says) => {
+    show(tab);
+    await screen.findAllByRole("list");
+    const summary = document.querySelector("dl")!.parentElement!;
+    expect(summary.textContent!.replace(/[\u2066\u2069]/g, "")).toMatch(says);
+    expect(summary.nextElementSibling!.className).toContain("max-md:hidden");
+    // Each note is one piece in the page's direction: an age ("30 to 60 days") keeps its amount.
+    for (const note of summary.querySelectorAll("p > span")) expect([note.getAttribute("dir"), note.className]).toEqual(["ltr", "inline-block"]);
+  });
+
+  it("opens what makes up a customer's debt", async () => {
+    show("aging");
+    fireEvent.click(await screen.findByRole("button", { name: "Nasr" }));
+    expect((await rows("Invoices"))[0]).toMatch(/INV-1.*100\.00.*150\.00/);
+  });
+});
+
 describe("the reports page in English", () => {
   beforeEach(() => useI18nStore.getState().setLocale("en"));
   afterEach(() => { cleanup(); useI18nStore.getState().setLocale("ar"); });
 
   it.each([
     ["daily", "2 invoices"], ["monthly", "Net sales of the month"], ["top", "Best sellers — revenue"], ["cashier", "Ahmed"], ["fields", "No value"],
-    ["items", "Expense from the drawer"], ["periodic", "2026-12-28"], ["profit", "Rent"], ["cashflow", "Safe — Main"], ["aging", "Nasr"], ["overview", "Net working capital"],
+    ["items", "Expense from the drawer"], ["periodic", "2026-12"], ["profit", "Rent"], ["cashflow", "Safe — Main"], ["aging", "Nasr"], ["overview", "Net working capital"],
   ])("%s", async (tab, text) => {
     show(tab);
     await screen.findAllByText(text);
     noArabic();
     expect(screen.getByRole("tab", { name: "Day book" })).toBeTruthy(); // "دفتر اليوم" is the home's "Today"
+  });
+
+  it("writes the ages in words on the page and on paper, and leaves the CSV's headings", async () => {
+    show("aging");
+    for (const age of ["Up to 30 days", "30 to 60 days", "60 to 90 days", "Over 90 days"]) await screen.findByRole("columnheader", { name: age });
+    const written: string[] = [], files: Blob[] = [];
+    vi.spyOn(window, "open").mockReturnValue({ document: { write: (html: string) => written.push(html), close() {} }, focus() {}, print() {} } as unknown as Window);
+    fireEvent.click(screen.getByRole("button", { name: "Print" }));
+    expect(written.join()).toContain("60 to 90 days");
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: (file: Blob) => { files.push(file); return "blob:x"; }, revokeObjectURL() {} }));
+    fireEvent.click(screen.getByRole("button", { name: "CSV" }));
+    const csv = await new Promise((done) => { const read = new FileReader(); read.onload = () => done(read.result); read.readAsText(files[0]); });
+    expect(csv).toContain("Up to 30 days,30–60,60–90,Over 90,");
   });
 
   it("opens the movements behind what the stock lost, and says what has no cost", async () => {
@@ -131,7 +192,7 @@ describe("the reports page in English", () => {
 
   it("opens a debtor's invoices, and counts the debtors", async () => {
     show("aging");
-    expect(await screen.findByText("1 customer")).toBeTruthy();
+    expect(await screen.findAllByText("1 customer")).toHaveLength(2); // the computer's card and the phone's summary
     fireEvent.click(screen.getByRole("button", { name: "Nasr" }));
     await screen.findByText("INV-1");
     expect(screen.getByText("of 150.00 EGP")).toBeTruthy();

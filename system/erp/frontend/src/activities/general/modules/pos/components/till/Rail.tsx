@@ -8,7 +8,7 @@ import { useAuth } from "@/stores/auth";
 import { TILL_WORDS } from "../../tillStrings";
 
 const PLACES: [to: string, perm: string, name: string, Icon: typeof Wallet][] = [
-  ["/sales", "sales", "الفواتير", ReceiptText], ["/shifts", "shifts", "الدرج", Wallet], ["/customers", "customers", "العملاء", Users],
+  ["/sales", "sales", "الفواتير", ReceiptText], ["/shifts", "shifts|shifts:own", "الدرج", Wallet], ["/customers", "customers", "العملاء", Users],
 ];
 
 /** The same places, as a list. */

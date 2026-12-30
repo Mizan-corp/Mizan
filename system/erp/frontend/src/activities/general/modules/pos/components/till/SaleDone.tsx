@@ -12,6 +12,7 @@ import { asNotes, changeOf } from "../../paying";
 import { temporaryNumber } from "../../temporaryReceipt";
 import { Amount } from "../Amount";
 import type { Payment } from "../PaymentPanel";
+import "../../payStrings";
 import "../../posStrings";
 import { TILL_WORDS } from "../../tillStrings";
 

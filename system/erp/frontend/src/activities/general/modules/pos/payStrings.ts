@@ -3,7 +3,7 @@ import { addErpStrings } from "@app/lib/erpStrings";
 
 /** Taking the money's own words for what other screens say differently: pass them to useErpText. */
 export const PAY_WORDS = {
-  "طريقة الدفع": "Payment method", "آجل": "Credit", "المبلغ كامل": "Fully covered", "سجّل الباقي آجل": "Put the rest on account",
+  "طريقة الدفع": "Payment method", "آجل": "Credit", "سجّل الباقي آجل": "Put the rest on account",
   "اعمل الفرق خصم": "Make it a discount", "عميل نقدي": "Walk-in customer", "تمام": "OK",
 };
 
@@ -17,6 +17,8 @@ addErpStrings({
   "بالظبط": "Exact",
   "الباقي للعميل": "Change",
   "لسه ناقص": "Still to pay",
+  "المبلغ كامل": "Paid in full",
+  "كده المبلغ كامل": "That’s the full amount",
   "زيادة عن المطلوب": "More than is due",
   "الفرق {gap} خصم تقريب": "{gap} rounded off",
   "الخصم ده أكبر من المسموح لك ({max}%)": "That is more than your role may take off ({max}%)",
@@ -50,5 +52,10 @@ addErpStrings({
   "مقدرناش نتأكد إن الوردية مفتوحة، فالكاش مستني.": "We couldn’t check that the shift is open, so cash waits.",
   "المطلوب كان {was} وبقى {now}.": "It was {was}, and is now {now}.",
   "تم الدفع": "Paid", "التحويل وصل": "Transfer arrived", "سجّل على الحساب": "Put on account",
+  "بيانات المشتري": "The buyer’s details", "سجّل البيعة": "Record the sale", "هكمّلها بعدين": "I’ll complete it later",
+  "المصلحة بتطلب اسم المشتري ورقمه القومي من {limit} ج.م وطالع.": "The tax authority asks for the buyer’s name and national ID from {limit} EGP.",
+  "الاسم زي البطاقة": "Name on the ID", "الرقم القومي": "National ID", "الرقم القومي أوله 2 أو 3.": "A national ID starts with 2 or 3.",
+  "الرقم القومي 14 رقم، والمكتوب {n}.": "A national ID has 14 digits; this has {n}.", "{n} من 14": "{n} of 14", "تمام، 14 رقم.": "14 digits, good.",
+  "اكتب الاسم أو الرقم، أو اختار «هكمّلها بعدين».": "Write the name or the number, or choose “I’ll complete it later”.",
   "كمّل البيانات الأول": "Fill in the details first", "امسح آخر رقم": "Delete the last digit",
 });

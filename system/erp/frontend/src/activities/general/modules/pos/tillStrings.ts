@@ -6,7 +6,7 @@ export const TILL_WORDS = {
   "الكاشير": "Till", "الفاتورة": "The sale", "الصنف": "Item", "الكمية": "Qty", "زوّد": "One more", "المتاح {n}": "{n} in stock",
   "صنف واحد": "1 item", "صنفين": "2 items", "{n} أصناف": "{n} items", "{n} صنف": "{n} items",
   "خصم على الفاتورة": "Discount on the sale", "منها ضريبة القيمة المضافة": "VAT included", "سعر الجملة": "wholesale prices",
-  "المبلغ كامل": "Paid in full", "امسحها": "Clear it",
+  "امسحها": "Clear it", "عميل نقدي": "Walk-in customer", "تمام": "OK",
 };
 
 addErpStrings({
@@ -61,7 +61,7 @@ addErpStrings({
   "علّق الفاتورة أو رجّع المتعلّقة": "Hold, or bring one back", "المفاتيح دي": "This list", "ارجع خطوة": "One step back",
   "كمية قبل المسح: اكتب «2.5*» وبعدين امسح الصنف.": "A quantity before a scan: type “2.5*”, then scan the product.",
   "علّق الفاتورة": "Hold this sale", "ضيف صنف": "Add an item", "ارجع للأصناف": "Back to the items", "شيل الصنف المختار": "Remove this item", "ارجع للفاتورة": "Back to the sale", "القايمة": "Menu", "الوردية": "Shift", "اقفل": "Close",
-  "امسح اللي اتكتب": "Clear what was typed", "{price} لكل {unit}": "{price} per {unit}",
+  "امسح اللي اتكتب": "Clear what was typed", "{price} لكل {unit}": "{price} per {unit}", "{price} للواحد": "{price} each",
   "اللي اتمسح ما اتضافش. اقفل النافذة المفتوحة، وامسحه تاني.": "That scan wasn’t added. Close what is open, and scan it again.",
   "تعذر فتح الطباعة التلقائية — اسمح للمتصفح بفتح النوافذ ثم اطبع من زر الطباعة": "The receipt couldn’t open by itself. Let the browser open windows, then print it from its button.",
   "شيله": "Remove", "شيل الخصم": "Remove discount", "كان {was}، والخصم {off}": "Was {was}, less {off}",

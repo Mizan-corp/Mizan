@@ -74,7 +74,8 @@ def test_activity_layouts_resolve_exactly_as_before_the_move():
     Transfers between branches joined under the stock, and the page it left lost its old name.
     E1-06b added each label's English, label_en, beside it; test_module_registry checks those.
     «المخزون والجرد» became «المخزون»: stocktaking has a line of its own.
-    HR's «الموظفون» is named in the general menu too: it stood beside «الموظفين والصلاحيات», the sign-in accounts.)"""
+    HR's «الموظفون» is named in the general menu too: it stood beside «الموظفين والصلاحيات», the sign-in accounts.
+    The clinic's menu starts with reception's day.)"""
     from app.catalog import activities
     from app.framework import variants
 
