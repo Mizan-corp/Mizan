@@ -17,6 +17,8 @@ from app.platform.audit.service import log as audit_log
 from app.platform.tenancy.context import bound_tenant_id
 
 CUSTOMER_NOT_FOUND = "العميل غير موجود"
+# Written either way: «أحمد» and «احمد», «مكتبة» and «مكتبه», and the digits of an Arabic keyboard.
+EITHER = ("أإآىة٠١٢٣٤٥٦٧٨٩", "ااايه0123456789")
 
 
 async def default_credit_limit(db: AsyncSession) -> Decimal | None:
@@ -195,9 +197,7 @@ async def never_taken(db: AsyncSession, payment_id: uuid.UUID, user) -> dict:
 async def cancel_never_taken(db: AsyncSession, payment_id: uuid.UUID, reason: str, user) -> tuple[CustomerPayment, uuid.UUID | None]:
     """Undo a receipt whose money nobody took, once the shift that recorded it is closed (for `finance`): no money moves, and
     the shift's shortage and what its cashier was charged for it are corrected today (pos/never_taken.py). With the draft
-    expense of what he is owed, when he left."""
-    from app.activities.general.modules.pos.never_taken import pay_back
-
+    expense of what he is owed, when he left (hr writes it)."""
     paid, shift, found = await _never_taken(db, payment_id, user, lock=True)
     if found.refusal:
         raise HTTPException(found.status, found.refusal)
@@ -207,14 +207,13 @@ async def cancel_never_taken(db: AsyncSession, payment_id: uuid.UUID, reason: st
     db.add(reversal)
     await db.flush()
     customer.balance = (customer.balance or 0) + found.amount
-    expense_id = await pay_back(db, shift, found, customer.name, user, reversal.id)
     did = found.out
     await audit_log(db, "customer_payment", "never_taken", user.id, user.full_name, paid.id,
                     {"customer_id": str(paid.customer_id), "amount": float(found.amount), "reversal_id": str(reversal.id), "reason": reason,
                      "shift_id": str(shift.id), "shortage_corrected": str(found.corrected), "paid_back": str(did["pays_back"]),
                      "over": str(did["over"])}, f"دفعة ما اتاخدتش من {customer.name}", branch_id=shift.warehouse_id)
     await notify("customer_payment.reversed", db, payment=paid, reversal=reversal, user_id=user.id, shortage=found.corrected)
-    return reversal, expense_id
+    return reversal, await db.scalar(text("SELECT id FROM expenses WHERE tenant_id = :t AND correction_id = :r"), {"t": bound_tenant_id(), "r": reversal.id})
 
 
 async def reverse_payment(db: AsyncSession, payment_id: uuid.UUID, reason: str, user, *, safe_id: uuid.UUID | None = None,
@@ -295,7 +294,7 @@ async def give_back_from(db: AsyncSession, user) -> dict:
     from app.activities.general.modules.finance.services import safes
     from app.activities.general.modules.pos import service as pos
 
-    rows = (await db.execute(text("SELECT id, name, balance FROM safes WHERE tenant_id = :tid AND is_active ORDER BY name"),
+    rows = (await db.execute(text("SELECT id, name, balance FROM safes WHERE tenant_id = :tid AND is_active AND safe_type <> 'person' ORDER BY name"),
                              {"tid": bound_tenant_id()})).mappings().all()
     return {"strict": await safes.strict_balance(db), "safes": rows, "drawers": await pos.open_drawers(db, user)}
 

@@ -10,7 +10,8 @@ from pathlib import Path
 UNITS = json.loads((Path(__file__).resolve().parents[1] / "catalog" / "units.json").read_text(encoding="utf-8"))
 # One (feminine, masculine), two, more.
 _CANNOT = {"expired": ("صلاحيتها منتهية", "صلاحيته منتهية", "صلاحيتهم منتهية", "صلاحيتها منتهية"),
-           "held": ("محجوزة", "محجوز", "محجوزين", "محجوزة")}
+           "held": ("محجوزة", "محجوز", "محجوزين", "محجوزة"),
+           "needs_date": tuple(f"{w} رقم تشغيلة وتاريخ صلاحية" for w in ("محتاجة", "محتاج", "محتاجين", "محتاجة"))}
 
 
 def _form(n: Decimal, unit: str) -> int:

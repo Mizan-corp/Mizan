@@ -34,6 +34,7 @@ from app.activities.general.modules.sales.services import record as sales
 from app.dependencies import verify_warehouse_access
 from app.framework.features import FeatureOff
 from app.framework.stages import CLOSED, by_id
+from app.platform.audit.service import log as audit_log
 from app.platform.permissions.access import can
 from app.platform.permissions.branches import must_work_in
 from app.platform.printing.routes import not_found
@@ -195,7 +196,7 @@ async def _labour(db: AsyncSession, user) -> uuid.UUID:
     kept = await db.scalar(select(StoreSetting.value).where(StoreSetting.tenant_id == bound_tenant_id(), StoreSetting.key == LABOUR_KEY))
     if kept and await db.scalar(select(Product.id).where(Product.tenant_id == bound_tenant_id(), Product.id == uuid.UUID(kept))):
         return uuid.UUID(kept)
-    item = await catalogue.add_product(db, ProductCreate(name="مصنعية صيانة", name_en="Repair labour", unit="خدمة", kind=SERVICE), user)
+    item = await catalogue.add_product(db, ProductCreate(name="مصنعية صيانة", name_en="Repair labour", unit="خدمة", kind=SERVICE), user, by_itself=True)
     item.is_active = False
     await upsert_setting(db, LABOUR_KEY, str(item.id))
     return item.id
@@ -248,6 +249,10 @@ async def make_invoice(db: AsyncSession, ticket_id: uuid.UUID, data: InvoiceIn, 
         agreed=sales.Agreed(user.full_name, datetime.now(UTC)) if free else sales.Agreed(ticket.customer_name, price.decided_at),
         work_done=True, prices_include_vat=True, notes=" — ".join(said))
     P.gone_unbilled(ticket)
+    if free:
+        agreed = {"agreed_price": money.exact(price.amount)} if price is not None and prices.state(price) == "approved" else {}
+        await audit_log(db, P.RECORD, "free_repair", user.id, user.full_name, ticket.id, {"free_reason": data.free_reason, **agreed},
+                        ticket.tracking_code, branch_id=ticket.warehouse_id)
     if data.stage and data.stage != ticket.stage:
         await service.to_stage(db, ticket, await service.stages_of(db), data.stage, user)
     answer = await service.written(db, ticket, user)

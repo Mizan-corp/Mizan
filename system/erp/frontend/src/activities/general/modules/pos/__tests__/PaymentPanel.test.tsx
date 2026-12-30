@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const world = vi.hoisted(() => ({ shift: { data: { id: "s" }, isPending: false, isError: false } as Record<string, unknown>, must: false }));
 vi.mock("@app/lib/connection", () => ({
-  REMEMBERED: {},
+  REMEMBERED: {}, useConnection: (pick: (s: { reachable: boolean }) => unknown) => pick({ reachable: true }), isReachable: () => true, deviceKey: (k: string) => k,
   remembered: async (path: string) => (path === "/wallets" ? [{ id: "v", name: "فودافون" }, { id: "i", name: "إنستاباي" }]
     : [{ id: "m", name: "مكتبة أحمد", phone: "0100 555 0177", balance: "50.00", credit_limit: "500.00" }, { id: "n", name: "نهى", phone: null, balance: "-20.00", credit_limit: null }]),
 }));

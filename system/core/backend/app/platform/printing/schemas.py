@@ -56,6 +56,7 @@ class TurnOut(BaseModel):
     paper: PaperOut | None
     waiting: int  # with this one
     old: int  # waited too long to print without asking
+    old_since: datetime | None  # the first of them
     elsewhere: list[str]  # places another device prints
 
 
@@ -94,6 +95,7 @@ class LatePaper(BaseModel):
 class LateOut(BaseModel):
     papers: list[LatePaper]
     coming: bool  # others may still be late: ask again
+    watch: bool  # somebody else's may be told to this user later, so ask now and then
 
 
 class KnownIn(BaseModel):

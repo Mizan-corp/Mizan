@@ -51,24 +51,22 @@ The till goes on selling when the server can't be reached (`lib/connection.ts`, 
   stock went elsewhere meanwhile, the sale is refused when sent, and says so.
 - **Shifts:** a sale goes into the shift it was made in, even if that closed before the sale was sent: its
   cash was in the drawer when it was counted. The closed shift's expected cash and difference are worked out
-  again (`recount.py`), the change goes to the ledger, and to the cashier's pay where the closing put the
-  difference, unless that month's payroll is approved or paid: then it is left to settle (`pay_to_settle`).
+  again (`recount.py`), the change goes to the ledger, and hr corrects what was decided about the cashier's pay.
   Whoever closed the shift and the supervisors are told, and its details say what arrived and what the
   difference was. A sale made after its shift was closed from another device goes into the cashier's open shift,
   or waits for one. A shift can be opened without a connection; closing or handing over one waits until this
   device's sales are sent.
 - **A payment nobody took** (`never_taken.py`): undoing a customer's payment that was recorded in the drawer but never taken corrects the
   shortage of its closed shift today; the shift's own difference stays, and its details list each correction (`corrections`).
-  What a closing put on the cashier's pay carries its shift (`hr_advances.shift_id`), so he gets back that and no more.
+  What was deducted from the cashier for it is hr's to put right, and it says what that comes to before it is done.
+- **The cashier's pay:** closing a shift, with a manager or not, or handing it over, touches nobody's pay. The difference stays on the shift;
+  hr asks for the short ones ("shifts.short", `answers.py`), and whoever prepares the payroll decides (hr's README).
 - **Nobody counted it:** the nightly job closes a shift open for over 24 hours with its expected cash only: no
   counted figure, no difference, nothing in the ledger. The shift says so until a manager enters the count
   (`uncounted.py`).
 - **Closing from another device:** each sync marks the user's open shift (`till_seen_at`). When its till hasn't
   been heard from for 10 minutes, or its cashier's access is stopped, the closing and hand-over dialogs say since
-  when, on any other device: it may hold sales not sent yet. It doesn't stop the closing. While sales of the shift
-  are, or may be, still on a device (`sales_waiting`), a surplus isn't put on the cashier's pay: it may be their cash.
-  It stays on the shift (`pay_to_settle`), what arrives later is taken off it, and what that leaves short goes on the
-  pay. They never explain a shortage, which goes on the pay at the closing as ever.
+  when, on any other device: it may hold sales not sent yet. It doesn't stop the closing.
 - **Time:** an invoice gets its number when it is sent and keeps the time it was sold: the till's clock,
   corrected by the server's at the last sync. The server takes it when it can be true, up to 7 days back
   (`sales/services/sold_at.py`); otherwise the invoice is dated when it arrived. Its notes say the till's

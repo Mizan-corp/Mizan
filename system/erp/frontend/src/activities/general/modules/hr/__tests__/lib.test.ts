@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clockOf, currentMonth, type HrSettings, settingsForm, settingsPayload, shiftHours } from "../lib";
+import { clockOf, currentMonth, type HrSettings, monthName, nextMonth, settingsForm, settingsPayload, shiftHours } from "../lib";
 
 const form = {
   days_in_month: "26", paid_leave_days: "4", grace_period_minutes: "10", late_penalty_multiplier: "2", missing_checkout_penalty_hours: "2",
@@ -87,6 +87,11 @@ describe("shiftHours", () => {
 });
 
 describe("dates", () => {
+  it("names a month, and knows the one after it", () => {
+    expect([monthName(1, false), monthName(11, false), monthName(12, true)]).toEqual(["يناير", "نوفمبر", "December"]);
+    expect(["2026-08", "2026-09", "2026-12"].map(nextMonth)).toEqual(["2026-09", "2026-10", "2027-01"]);
+  });
+
   it("reads the stored wall-clock time", () => {
     expect(clockOf("2025-02-03T08:30:00+00:00")).toBe("08:30");
     expect(clockOf(null)).toBe("—");

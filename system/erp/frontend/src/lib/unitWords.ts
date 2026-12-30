@@ -5,13 +5,14 @@ import { D, qty as fq } from "@/lib/format";
 import { UNITS } from "@/lib/units";
 import { countForm } from "./countForm";
 
-/** What a branch has of a product and can't sell. */
-export interface NotForSale { expired_qty?: string | number | null; held_qty?: string | number | null }
+/** What a branch has of a product and can't sell. `needs_date_qty`: of a controlled medicine, with no batch number and date written yet. */
+export interface NotForSale { expired_qty?: string | number | null; held_qty?: string | number | null; needs_date_qty?: string | number | null }
 
 // One (feminine, masculine), two, more.
 const CANNOT = {
   expired_qty: ["صلاحيتها منتهية", "صلاحيته منتهية", "صلاحيتهم منتهية", "صلاحيتها منتهية"],
   held_qty: ["محجوزة", "محجوز", "محجوزين", "محجوزة"],
+  needs_date_qty: ["محتاجة رقم تشغيلة وتاريخ صلاحية", "محتاج رقم تشغيلة وتاريخ صلاحية", "محتاجين رقم تشغيلة وتاريخ صلاحية", "محتاجة رقم تشغيلة وتاريخ صلاحية"],
 } as const;
 
 const formOf = (n: Decimal, unit: string) => (UNITS[unit] && n.isInteger() ? countForm(n.toNumber()) : 3);
@@ -25,14 +26,20 @@ export function inUnits(n: Decimal, typed: string, the = false): string {
   return `${the ? "الـ" : ""}${fq(n)}${unit === "عدد" ? "" : ` ${form === 2 ? UNITS[unit]!.few : unit}`}`;
 }
 
+const EN = { expired_qty: "expired", held_qty: "on hold", needs_date_qty: "with no batch number or expiry date yet" } as const;
+
+/** All that the branch has of it can't be sold: it can't go on a bill. Out of stock is another matter. */
+export const nothingToSell = (left: string | number | null | undefined, p: NotForSale): boolean =>
+  left != null && D(left).lte(0) && (D(p.expired_qty).gt(0) || D(p.held_qty).gt(0) || D(p.needs_date_qty).gt(0));
+
 /** The same on a screen in either language: «8 علب»، "8 علبة" (a unit has no English). */
 export const quantity = (n: Decimal, unit: string, en: boolean): string =>
   (en ? `${fq(n)}${unit.trim() === "عدد" ? "" : ` ${unit}`}` : inUnits(n, unit));
 
 /** What a branch has of a product and can't sell: «3 علب صلاحيتها منتهية، وعلبتين محجوزين»; "" when nothing. `the`: it's all there is. */
 export function cannotSell(unit: string, p: NotForSale, en: boolean, the = false): string {
-  const cut = (["expired_qty", "held_qty"] as const).map((why) => ({ why, n: D(p[why]) })).filter((x) => x.n.gt(0));
-  if (en) return cut.map((x) => `${fq(x.n)} ${x.why === "expired_qty" ? "expired" : "on hold"}`).join(", and ");
+  const cut = (["expired_qty", "held_qty", "needs_date_qty"] as const).map((why) => ({ why, n: D(p[why]) })).filter((x) => x.n.gt(0));
+  if (en) return cut.map((x) => `${fq(x.n)} ${EN[x.why]}`).join(", and ");
   return cut.map(({ why, n }) => {
     const form = formOf(n, unit.trim());
     return `${inUnits(n, unit, the)} ${CANNOT[why][form === 0 ? (unit.trim().endsWith("ة") ? 0 : 1) : form === 1 ? 2 : 3]}`;

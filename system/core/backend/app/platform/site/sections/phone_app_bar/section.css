@@ -1,13 +1,19 @@
 .mz-s--phone-app-bar{padding-block:0;border-block-end:1px solid var(--mz-border)}
 .mz-ab{display:flex;align-items:center;gap:.25rem;min-block-size:3.5rem;padding-inline:.25rem}
 .mz-ab--home{gap:.5rem;padding-inline:.75rem .5rem}
-.mz-ab .mz-brand{flex:none;max-inline-size:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* a long shop name gives way, so the search field keeps room for its first words */
+.mz-ab .mz-brand:not(:has(img)){display:block}
+.mz-ab .mz-brand{flex:0 1 auto;max-inline-size:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mz-ab .mz-brand img{block-size:1.375rem;max-inline-size:100%;object-fit:contain}
 .mz-ab .mz-tool{min-inline-size:48px;block-size:48px;flex:none;padding:0;border:0;background:none;font:inherit;cursor:pointer}
 .mz-ab .mz-tool .mz-i{inline-size:1.375rem;block-size:1.375rem;stroke-width:2}
-.mz-ab-title{flex:1;min-inline-size:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mz-heading);font-size:1.0625rem;font-weight:700}
-.mz-ab .mz-search{margin:0;max-inline-size:none;min-inline-size:0}
-.mz-ab .mz-search-field{block-size:2.75rem;padding-inline:2.75rem 1rem;border-radius:999px;font-size:1rem}
+.mz-ab .mz-tool-long{display:none}
+.mz-ab .mz-tool-short{display:inline}
+.mz-ab .mz-tool--language{color:inherit;font-size:.9375rem;font-weight:700;text-decoration:none}
+/* an Arabic name on an English page is cut at its own end, on the page's side */
+.mz-ab-title{text-align:match-parent;flex:1;min-inline-size:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mz-heading);font-size:1.0625rem;font-weight:700}
+.mz-ab .mz-search{flex:1 0 7.5rem;margin:0;max-inline-size:none;min-inline-size:0}
+.mz-ab .mz-search-field{block-size:2.75rem;padding-inline:2.75rem 1rem;border-radius:999px;font-size:1rem;text-overflow:ellipsis}
 .mz-ab .mz-search-go{inline-size:2.5rem}
 .mz-ab-wa>span:first-child{display:inline-flex;align-items:center;justify-content:center;inline-size:2.5rem;block-size:2.5rem;border-radius:50%;background:var(--mz-whatsapp);color:#fff}
 .mz-ab-wa .mz-i{inline-size:1.25rem!important;block-size:1.25rem!important}

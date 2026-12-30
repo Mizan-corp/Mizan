@@ -39,9 +39,10 @@ export default function TenantScopeLayout() {
   const tenant = useAuth((s) => s.tenant);
   const setTenant = useAuth((s) => s.setTenant);
 
-  // If path matched /:tenantSlug but it's actually a reserved platform slug, let outer routes handle it
-  if (!HOST_WORKSPACE && tenantSlug && RESERVED_ROOT_PATHS.has(tenantSlug.toLowerCase())) {
-    return <Navigate to={`/${tenantSlug}`} replace />;
+  // After /c/ the name is always a shop's, even one named like a page ("gym", "sales"). Without it, a page's own
+  // word is nobody's shop, and what has no page of its own goes home.
+  if (!HOST_WORKSPACE && tenantSlug && !location.pathname.startsWith("/c/") && RESERVED_ROOT_PATHS.has(tenantSlug.toLowerCase())) {
+    return <Navigate to="/" replace />;
   }
 
   // If slug is missing or literal 'undefined'/'null', redirect to home

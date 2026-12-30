@@ -55,12 +55,13 @@ describe("how the apps start", () => {
 });
 
 describe("the start script", () => {
-  /** The ERP's page as it is built: its script, a stylesheet and the app's file, none of which has arrived. */
-  async function opened(retried = false) {
+  /** The ERP's page as it is built: its script, a stylesheet and the app's file, none of which has arrived. `first` and `last`: what
+   *  somebody else put in it, in the head before Mizan's files and at the end of the page. */
+  async function opened(retried = false, { first = "", last = "", type = "module" } = {}) {
     const script = /<script>([\s\S]*?)<\/script>/.exec(read(PAGES[0]))![1];
     const timers: { run: () => void; ms: number }[] = [];
-    const { window } = new JSDOM(`<!doctype html><html><head><script>${script}</script><script type="module" src="/assets/index-a.js"></script>
-      <link rel="stylesheet" href="/assets/index-a.css"></head><body><div id="root"></div></body></html>`, {
+    const { window } = new JSDOM(`<!doctype html><html><head><script>${script}</script>${first}<script type="${type}" src="/assets/index-a.js"></script>
+      <link rel="stylesheet" href="/assets/index-a.css"></head><body><div id="root"></div>${last}</body></html>`, {
       url: "https://app.example/c/shop/login", runScripts: "dangerously",
       beforeParse(w: Window & typeof globalThis) {
         w.fetch = () => new Promise(() => {});
@@ -69,15 +70,17 @@ describe("the start script", () => {
       },
     });
     if (window.document.readyState !== "complete") await new Promise((done) => window.addEventListener("load", done));
-    const [style, entry] = [window.document.querySelector("link")!, window.document.querySelector('script[type="module"]')!];
+    const [style, entry] = [window.document.querySelector('link[href^="/assets/"]')!, window.document.querySelector('script[src^="/assets/"]')!];
     // Chrome gives the link a stylesheet either way, an empty one when it failed.
     const end = (e: Element, how: "load" | "error") => { if (e === style) Object.defineProperty(style, "sheet", { value: {}, configurable: true }); e.dispatchEvent(new window.Event(how)); };
     return { style, entry, arrive: (e: Element) => end(e, "load"), drop: (e: Element) => end(e, "error"), timers,
+      other: window.document.querySelector("[data-other]")!,
+      draw: async () => { window.document.getElementById("root")!.append(window.document.createElement("main")); await Promise.resolve(); },
       wait: () => timers.filter((t) => t.ms === 20000).forEach((t) => t.run()),
       words: () => window.document.querySelector("[role=alert]")?.textContent ?? "" };
   }
 
-  it("covers the app while its stylesheet is missing, so it never shows unstyled, and leaves when the stylesheet arrives", async () => {
+  it("says so while a stylesheet holds the page blank, and leaves when it arrives", async () => {
     const page = await opened();
     page.arrive(page.entry);
     page.wait();
@@ -86,11 +89,17 @@ describe("the start script", () => {
     expect(page.words()).toBe("");
   });
 
-  it("says so when the stylesheet is dropped again after the quiet retry", async () => {
-    const page = await opened(true);
-    page.drop(page.style);
-    page.arrive(page.entry);
-    expect(page.words()).toContain("Mizan didn’t open");
+  it("a stylesheet dropped is tried once again, and never covers the app after that", async () => {
+    const first = await opened();
+    first.drop(first.style);
+    expect(first.timers.some((t) => t.ms === 1000)).toBe(true);
+    const second = await opened(true);
+    second.drop(second.style);
+    second.arrive(second.entry);
+    expect(second.words()).toBe("");
+    await second.draw();
+    second.wait();
+    expect(second.words()).toBe("");
   });
 
   it("tries once by itself before it says anything, and says it the second time", async () => {
@@ -108,6 +117,54 @@ describe("the start script", () => {
     page.arrive(page.entry);
     page.drop(page.entry);
     page.drop(page.style);
+    page.wait();
+    expect(page.words()).toBe("");
+  });
+
+  // r705: Cloudflare put its counter after Mizan's file, the content policy blocked it, and every page was covered.
+  const BEACON = '<script data-other type="module" src="https://static.cloudflareinsights.com/beacon.min.js/v1"></script>';
+  const OTHERS = {
+    "Cloudflare's counter": BEACON,
+    "a script Cloudflare serves from the shop's own address": '<script data-other type="module" src="/cdn-cgi/scripts/a/assets/index-b.js"></script>',
+    "a stylesheet from outside": '<link data-other rel="stylesheet" href="https://elsewhere.example/assets/a.css">',
+  };
+  for (const [what, tag] of Object.entries(OTHERS)) for (const where of ["first", "last"] as const) for (const how of ["dropped", "arrived"] as const)
+    it(`${what}, ${where} in the page and ${how}, changes nothing`, async () => {
+      for (const retried of [false, true]) {
+        const page = await opened(retried, { [where]: tag });
+        (how === "dropped" ? page.drop : page.arrive)(page.other);
+        expect([page.words(), page.timers.some((t) => t.ms === 1000)]).toEqual(["", false]);
+        page.arrive(page.style);
+        page.arrive(page.entry);
+        page.wait();
+        expect(page.words()).toBe("");
+      }
+      const lost = await opened(true, { [where]: tag });
+      (how === "dropped" ? lost.drop : lost.arrive)(lost.other);
+      lost.drop(lost.entry);
+      expect(lost.words()).toContain("ميزان ما فتحش");
+    });
+
+  it("once the app has drawn itself it is never covered, whatever became of its files", async () => {
+    const page = await opened(true);
+    await page.draw();
+    page.drop(page.entry);
+    page.drop(page.style);
+    page.wait();
+    expect(page.words()).toBe("");
+  });
+
+  it("leaves by itself when the app draws after all", async () => {
+    const page = await opened(true);
+    page.drop(page.entry);
+    expect(page.words()).toContain("ميزان ما فتحش");
+    await page.draw();
+    expect(page.words()).toBe("");
+  });
+
+  it("isn't covered when somebody on the way changed its script's type, as Cloudflare's Rocket Loader does", async () => {
+    const page = await opened(false, { type: "a1b2-module" });
+    await page.draw();
     page.wait();
     expect(page.words()).toBe("");
   });

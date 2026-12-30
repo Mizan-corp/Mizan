@@ -12,7 +12,7 @@ import { ACCESS_KEY, useAccess } from "@app/lib/access";
 import { useBarcodeReader } from "@app/lib/barcodeReader";
 import { checkConnection, isReachable, noteConnection, REMEMBERED, remembered, useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
-import { stockWords } from "@app/lib/unitWords";
+import { nothingToSell, stockWords } from "@app/lib/unitWords";
 import { type NewSale, newLocalId, NotKept } from "@app/lib/offline";
 import { checkDeviceKeeps, checkout as recordAtTill, LOCAL_SHIFT, savePendingShift, sendWaiting, told, useSaleQueue } from "@app/lib/saleSync";
 import { useHasKeys } from "@/lib/keyboard";
@@ -36,6 +36,7 @@ import { useCurrentShift, useDiscountLimit, usePosSettings } from "../api";
 import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, syncCatalogue, tillTime } from "../offlineTill";
 import { type Sold, soldFrom } from "../temporaryReceipt";
 import { useNoPrice } from "../noPrice";
+import { firstCustomers, useCustomers } from "../customers";
 import type { Payment, Saved } from "../components/PaymentPanel";
 import {
   canOverridePrice, type Discount, discountOf, hasPrice, lineAmount, linePrice, overLimit, paymentGate, readQty, soldInFractions, splitScan, stepQty,
@@ -52,11 +53,12 @@ export interface Product {
   /** What the branch can sell (from /products with warehouse_id); undefined when not known. */
   current_qty?: string | number | null;
   /** What the branch has beside that and can't sell. */
-  expired_qty?: string | number | null; held_qty?: string | number | null;
+  expired_qty?: string | number | null; held_qty?: string | number | null; needs_date_qty?: string | number | null;
+  /** How much of what it can sell has no expiry date written: it goes out last. */
+  undated_qty?: string | number | null;
   /** Values of the activity's product fields (a drug's scientific name, prescription flags…). */
   extra?: Record<string, unknown>;
 }
-interface Customer { id: string; name: string; balance: string; credit_limit: string | null }
 interface Wallet { id: string; name: string; type: string }
 /** `price`: another price than the product's, typed by a user allowed to (POS setting
  * allow_price_override and sales:override_price); the server checks the same. */
@@ -188,7 +190,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   const { branchId, branchName, noBranch, warehouses, branchError, reloadBranches } = useBranch();
   const warehouseId = branchId ?? "";
 
-  const customers = useQuery({ queryKey: ["pos-customers"], queryFn: () => remembered<Customer[]>("/customers"), enabled: panel || payOpen, ...REMEMBERED });
+  const customers = useCustomers(panel || payOpen, [customerId, ...held.map((b) => b.customerId)]);
   const wallets = useQuery({ queryKey: ["pos-wallets"], queryFn: () => remembered<Wallet[]>("/wallets"), enabled: payOpen, ...REMEMBERED });
 
   // What the till needs to go on without a connection, kept fresh while there is one.
@@ -197,7 +199,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     queryFn: async () => {
       const catalogue = isReachable() ? await syncCatalogue(warehouseId) : await keptCatalogue(warehouseId);
       // The shifts screen's code too: it is a tap away, and can't be fetched later.
-      if (isReachable()) void Promise.allSettled([remembered("/customers"), remembered("/wallets"), import("../screens/ShiftsPage")]);
+      if (isReachable()) void Promise.allSettled([firstCustomers(), remembered("/wallets"), import("../screens/ShiftsPage")]);
       return { at: catalogue?.at };
     },
     enabled: !!warehouseId,
@@ -227,7 +229,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   const products = useQuery({
     queryKey: ["pos-products", lookFor, warehouseId, reachable ? "server" : saved.waiting.length],
     queryFn: () => orFromDevice(
-      () => api.get<{ items: Product[] }>("/products", {
+      () => api.get<{ items: Product[]; total: number }>("/products", {
         search: lookFor || undefined,
         warehouse_id: warehouseId || undefined,
         for_sale: "true",
@@ -235,7 +237,10 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
         page_size: 40,
         is_active: "true",
       }, { timeoutMs: 8000 }),
-      (c) => ({ items: searchKept(c, lookFor).map((p) => ({ ...p, current_qty: availableQty(p, warehouseId, saved.mine)?.toString() ?? null })) }),
+      (c) => {
+        const { items, total } = searchKept(c, lookFor);
+        return { items: items.map((p) => ({ ...p, current_qty: availableQty(p, warehouseId, saved.mine)?.toString() ?? null })), total };
+      },
     ),
     enabled: !!warehouseId,
     ...REMEMBERED,
@@ -273,6 +278,13 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     if (panel && saleDone?.before) { // it is read before the next sale takes its place
       sound.error();
       toast("warning", t("اقرا الأول اللي مكتوب عن البيعة اللي فاتت، ودوس «بيعة جديدة»."));
+      return false;
+    }
+    const left = available ?? p.current_qty;
+    if (nothingToSell(left, p)) {
+      const why = stockWords(D(left), p.unit, p, en, p.name);
+      const error = tf(D(p.needs_date_qty).gt(0) ? "{why}. ما اتضافش للفاتورة. اكتبهم من صفحة الصيدلية، «التشغيلات والصلاحية»." : "{why}. ما اتضافش للفاتورة.", { why });
+      miss({ code: p.name, why: "unsold", error, product: p });
       return false;
     }
     const line = cart.find((x) => x.product.id === p.id);

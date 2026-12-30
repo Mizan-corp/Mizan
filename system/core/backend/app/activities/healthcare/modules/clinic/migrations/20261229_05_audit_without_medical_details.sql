@@ -1,0 +1,1 @@
+python:app.activities.healthcare.modules.clinic.audit_without_medical_details:run

@@ -60,7 +60,7 @@ describe("WebsitePublishedProducts", () => {
     expect(await screen.findByText("عصير ليمون")).toBeTruthy();
     expect(screen.getByText("تشيز كيك")).toBeTruthy();
     expect(screen.getByText("2 منتج · السعر ظاهر · الصورة مخفية")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "اختار المنتجات" }).getAttribute("href")).toBe("/c/shop/inventory");
+    expect(screen.getByRole("link", { name: "اختار المنتجات" }).getAttribute("href")).toBe("/c/shop/products");
     expect(screen.queryByRole("button", { name: /شوف الكل/ })).toBeNull();
   });
 

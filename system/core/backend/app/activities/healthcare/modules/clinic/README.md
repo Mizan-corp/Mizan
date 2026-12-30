@@ -162,3 +162,8 @@ Route guards are in `guards.py` (shared by `router.py` and `routes/`); the route
 Migrations: `v79_clinic_patient_access` (tables and columns), `v79b_clinic_care_team_backfill`
 (`migrate.py`: links existing records to users by exact doctor name). Tests:
 `system/erp/backend/tests/test_clinic_patient_access.py`.
+
+## Branches
+Appointments, visits, prescriptions, lab orders and invoices hold the branch they were made in (`warehouse_id`, `branches.py`). A booking
+or a bill with no known branch is refused; a visit, a prescription or a test never is. The bill, the medicine and the cash follow the visit's
+branch. A patient's file is every branch's, a doctor sees their own visits in any of them, and the lab's queue is whole.

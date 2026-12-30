@@ -125,9 +125,10 @@ async def turn(db: AsyncSession, user: User, data: schemas.TurnIn) -> schemas.Tu
         paper.page, paper.times = data.page, paper.times + 1
     await db.flush()
     fresh = case((PrintPaper.asked_at > moment - OLD, 1))
-    waiting, everything = (await db.execute(select(func.count(fresh), func.count()).where(*ours))).one()
+    waiting, everything, first = (await db.execute(select(func.count(fresh), func.count(), func.min(PrintPaper.asked_at)).where(*ours))).one()
     out = schemas.TurnOut(
         paper=await _printable(db, paper, data.width) if paper is not None else None, waiting=waiting, old=everything - waiting,
+        old_since=first if everything > waiting else None,
         elsewhere=[p.id for p in chosen if p.id not in mine])
     await db.commit()
     return out
@@ -236,7 +237,8 @@ async def late(db: AsyncSession, user: User) -> schemas.LateOut:
     waits = PrintPaper.sent_by == user.id if not changes_every_branch(user) else true()
     coming = await db.scalar(select(func.count()).select_from(PrintPaper).where(
         PrintPaper.tenant_id == bound_tenant_id(), waits, PrintPaper.known_at.is_(None), ~PrintPaper.test, *_WAITING))
-    out = schemas.LateOut(coming=coming > len(rows), papers=[schemas.LatePaper(
+    watch = changes_every_branch(user) and await db.scalar(select(PrintPaper.id).where(PrintPaper.tenant_id == bound_tenant_id(), ~PrintPaper.test).limit(1))
+    out = schemas.LateOut(coming=coming > len(rows), watch=bool(watch), papers=[schemas.LatePaper(
         id=p.id, title=p.title, place=p.place_name, sent_at=p.sent_at, station=_state(stations.get((p.branch_id, p.place)))) for p in rows])
     if fresh := [p.id for p in rows if p.sent_by == user.id and p.told_at is None]:
         await db.execute(update(PrintPaper).where(PrintPaper.id.in_(fresh)).values(told_at=clock.now()))

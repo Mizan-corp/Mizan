@@ -151,3 +151,34 @@ async def test_the_users_list_names_roles_and_job_titles_in_english():
     owner = next(u for u in users.values() if u["id"] != mona_id)
     assert owner["acting_role_name_en"] == "General manager"
     assert [x["name_en"] for x in owner["roles"]] == ["General manager"]
+
+
+async def test_a_job_title_of_another_activity_stays_with_whoever_has_it():
+    """A pharmacy that became a shop (#538): its pharmacist keeps the title, marked, until he is given another."""
+    tid = await _shop(["pos"])
+    _, admin = await _member(tid, "admin", "صاحب المحل")
+    mona_id, _ = await _member(tid, "cashier", "منى")
+
+    async def titles(c):
+        return {p["code"]: p for p in (await c.get("/authz/access/positions", headers=admin)).json()}
+
+    async def becomes(sector):
+        current_tenant_id.set(None)
+        async with AsyncSessionLocal() as s:
+            (await s.get(Tenant, tid)).sector = sector
+            await s.commit()
+
+    async with _client() as c:
+        shop = await titles(c)
+        assert all(p["here"] and p["activity"] in ("general", "retail") for p in shop.values())
+        await becomes("pharmacy")
+        own = {code for code, p in (await titles(c)).items() if p["activity"] == "pharmacy"}
+        held = sorted(own)[0]
+        give = f"/authz/access/users/{mona_id}/position"
+        assert (await c.put(give, headers=admin, json={"position_id": (await titles(c))[held]["id"]})).status_code == 200
+        await becomes("retail")
+        now = await titles(c)
+        assert own & set(now) == {held} and not now[held]["here"]
+        assert {code for code, p in now.items() if p["here"]} == set(shop)
+        assert (await c.put(give, headers=admin, json={"position_id": None})).status_code == 200
+        assert set(await titles(c)) == set(shop)
