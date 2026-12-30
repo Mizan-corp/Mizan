@@ -211,6 +211,33 @@ describe("a repair ticket's page", () => {
     await screen.findByRole("button", { name: "اطبع إيصال الاستلام" });
   });
 
+  it("handed back unrepaired and never priced: says it cost nothing, and waits for no invoice", async () => {
+    const stages = [...DETAIL.stages, stage("delivered", "تم التسليم", "Delivered", "done"), stage("returned_unrepaired", "تم التسليم دون إصلاح", "Returned unrepaired", "done")];
+    const at = (key: string, more = {}) => ({ ...DETAIL, stages, has_bill: true, item: { ...ITEM, stage: key, step_key: key, moves: [], ...more } });
+    const bill = { parts: [], parts_total: "0.00", labour: null, inspection: null, over_by: null, branch_id: null, adds: true, bills: true, can_change: false, can_bill: false, invoice: null };
+    const free = "اتسلّم للعميل من غير تكلفة إصلاح.", unpriced = "لسه مفيش سعر للإصلاح.", later = "الفاتورة بتتعمل بعد ما تحدد السعر والعميل يوافق عليه.";
+    state.get.mockResolvedValue(at("returned_unrepaired"));
+    state.bill.mockResolvedValue(bill);
+    open();
+    await screen.findByText(free);
+    await screen.findByText("مفيش قطع على التذكرة.");
+    expect(screen.queryByText(unpriced) ?? screen.queryByText(later)).toBeNull();
+    // Money was taken for it: nobody says it cost nothing.
+    cleanup();
+    const paid = { id: "h1", amount: "100.00", left: "100.00", method: "cash", place: null, safe_id: null, at: ITEM.updated_at, by: "Omar" };
+    state.bill.mockResolvedValue({ ...bill, held: { total: "100.00", left: null, payments: [paid] } });
+    open();
+    await screen.findByText("مفيش قطع على التذكرة.");
+    expect(screen.queryByText(free)).toBeNull();
+    // Still in the shop: the price and the invoice are to come.
+    cleanup();
+    state.get.mockResolvedValue(at("repairing"));
+    state.bill.mockResolvedValue(bill);
+    open();
+    await screen.findByText(later);
+    expect(screen.getByText(unpriced)).toBeTruthy();
+  });
+
   const ASKED = {
     id: "p1", amount: "1850.00", currency: "EGP", purpose: "repair", inspection: null, note: "Screen", state: "asked", set_by: "Omar", set_at: "2026-12-21T09:00:00+00:00",
     answered_via: null, answered_by: null, answered_at: null,

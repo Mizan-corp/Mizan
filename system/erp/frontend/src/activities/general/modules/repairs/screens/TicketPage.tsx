@@ -23,7 +23,7 @@ import { ReturnLines } from "../components/Returns";
 import { WarrantyDialog, WarrantyLine } from "../components/Warranty";
 import TicketHistory from "../components/TicketHistory";
 import TicketPriceCard from "../components/TicketPriceCard";
-import { badgeVariant, canCancel, canChange, currentKey, extraSummary, heldOf, isClosed, nextStep, ticketStageName, TOUCH, TOUCH_LINK, updatedLabel } from "../ticketView";
+import { badgeVariant, canCancel, canChange, currentKey, extraSummary, heldOf, isClosed, nextStep, ticketStageName, TOUCH, TOUCH_LINK, updatedLabel, wentBackUnrepaired } from "../ticketView";
 import { callableNumber } from "@app/lib/phone";
 import { useStudioWords } from "@app/lib/studioWords";
 import "../repairs.css";
@@ -87,6 +87,9 @@ export default function TicketPage() {
   const canBill = !!bill && bill !== "failed" && bill.can_bill;
   // The inspection they agreed to can be billed alone, when the repair isn't done.
   const canBillInspection = !!bill && bill !== "failed" && !!bill.agreed_inspection && can("repairs:bill");
+  // It cost the customer nothing: no price, no invoice and no money taken, once that is known.
+  const uncharged = !!ticket && !ticket.price && wentBackUnrepaired(ticket, stages)
+    && (!billable || (!!bill && bill !== "failed" && !bill.invoice && heldOf(bill).payments.length === 0));
   const next = ticket ? nextStep(ticket, stages, !!detail?.message_waiting, can, canBill, detail?.prices) : null;
   return (
     <section dir={lang === "en" ? "ltr" : "rtl"} aria-label={t("بيانات التذكرة")} className="flex flex-col gap-4 sm:p-6">
@@ -125,7 +128,7 @@ export default function TicketPage() {
             <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto_auto_1fr]">
               <Card className="gap-3 p-4">
                 <h2 className="m-0 text-xs font-semibold text-muted-foreground">{t("السعر")}</h2>
-                <TicketPriceCard ticket={ticket} prices={detail?.prices ?? []} bill={bill === "failed" ? null : bill} stages={stages} next={next} api={api} onChanged={() => void load(true)} />
+                <TicketPriceCard ticket={ticket} prices={detail?.prices ?? []} bill={bill === "failed" ? null : bill} uncharged={uncharged} stages={stages} next={next} api={api} onChanged={() => void load(true)} />
               </Card>
               {billable && bill && (bill === "failed" || bill.adds || bill.parts.length > 0 || bill.invoice || ticket.unbilled || heldOf(bill).payments.length > 0) && (
                 <Card className="gap-3 p-4">

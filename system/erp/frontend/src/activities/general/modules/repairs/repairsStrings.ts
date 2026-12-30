@@ -245,6 +245,7 @@ addStrings({
   "اتحدد {when}": "Set {when}",
   "سجّلها {name}": "written down by {name}",
   "لسه مفيش سعر للإصلاح.": "No price for this repair yet.",
+  "اتسلّم للعميل من غير تكلفة إصلاح.": "Handed back without a repair charge.",
   "حدد السعر": "Set the price",
   "غيّر السعر": "Change the price",
   "الأسعار اللي قبله ({n})": "Earlier prices ({n})",

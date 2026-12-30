@@ -86,8 +86,7 @@
         "name_en": "Returned unrepaired",
         "kind": "done",
         "public": 6,
-        "notify": true,
-        "shown": false
+        "notify": true
       },
       {
         "id": "cancelled",

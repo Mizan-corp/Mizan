@@ -113,7 +113,7 @@ export const STANDARD: Stage[] = [...Object.keys(STEP_LABELS)].map((id) => ({
   name: STEP_LABELS[id],
   name_en: null,
   kind: id === "received" ? "open" : id === "waiting_parts" ? "waiting" : ["delivered", "returned_unrepaired"].includes(id) ? "done" : id === "cancelled" ? "cancelled" : "active",
-  hidden: id === "returned_unrepaired",
+  hidden: false,
 }));
 
 /** A stage as this workspace names it. One without its own English (the standard ladder before the
@@ -132,6 +132,12 @@ export const canChange = (ticket: Ticket): boolean =>
 /** It is over: delivered, returned or cancelled. Its price and the answer to it stay as they are. */
 export const isClosed = (ticket: Ticket, stages: Stage[]): boolean =>
   ticket.cancelled || ["done", "cancelled"].includes(stages.find((s) => s.id === currentKey(ticket))?.kind ?? "");
+
+/** The device went back as it came: the stage is one that closes a ticket, and not the first, which hands a repair over. */
+export const wentBackUnrepaired = (ticket: Ticket, stages: Stage[]): boolean => {
+  const done = stages.filter((s) => s.kind === "done").findIndex((s) => s.id === currentKey(ticket));
+  return !ticket.cancelled && done > 0;
+};
 
 /** Charged for the inspection alone: nothing is repaired. */
 export const forInspection = (price: Pick<TicketPrice, "purpose"> | null | undefined): boolean => price?.purpose === "inspection";
