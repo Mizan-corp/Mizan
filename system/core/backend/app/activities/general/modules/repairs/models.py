@@ -24,6 +24,7 @@ class RepairTicket(TenantScoped, Base):
         Index("ux_repair_tickets_tenant_code", "tenant_id", "tracking_code", unique=True),
         Index("ix_repair_tickets_tracking_code", "tracking_code"),
         Index("ix_repair_tickets_tenant_updated", "tenant_id", "updated_at"),
+        Index("ix_repair_tickets_tenant_branch", "tenant_id", "warehouse_id"),
         Index("ix_repair_tickets_extra_serial", "tenant_id", text("(extra ->> 'serial')")),
     )
     # updated_at is set by the database on every UPDATE (onupdate=now()). Without this the flush
@@ -45,6 +46,8 @@ class RepairTicket(TenantScoped, Base):
     public_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     internal_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The branch the device is in (branch.py). None: a ticket from before this, or one nobody was sure of.
+    warehouse_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("warehouses.id"), nullable=True)
     # Handed over without the invoice of its agreed price: why, who said so and when (parts.gone_unbilled). Empty again
     # once it is billed, or moves from there.
     unbilled_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)

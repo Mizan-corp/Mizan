@@ -53,7 +53,10 @@ function Receive({ x }: { x: Transfer }) {
     mutationFn: (more_coming: boolean) => receive(x.id, { version: x.version, more_coming, client_id: client, lines: waiting.map((l) => ({ line_id: l.id, qty: n(l)!.toString(), in_count: counted[l.product_id] ?? null })) }),
     onSuccess: (r) => {
       for (const k of TOUCHED) void qc.invalidateQueries({ queryKey: [k] });
-      toast("success", t(r.status === "short" ? "اتسجل. الإدارة هتشوف الفرق." : "استلمتها. بقت في رصيد الفرع."));
+      const unknown = new Set(r.lines.filter((l) => !l.known_there).map((l) => l.product_id));
+      const uncounted = new Set(waiting.filter((l) => n(l)?.gt(0) && unknown.has(l.product_id)).map((l) => l.product_id)).size;
+      toast("success", r.status === "short" ? t("اتسجل. الإدارة هتشوف الفرق.")
+        : uncounted ? tf("استلمتها. لسه ما اتجردش في الفرع: {items}. الكمية هتبان بعد الجرد.", { items: items(uncounted) }) : t("استلمتها. بقت في رصيد الفرع."));
       navigate(tenantTo(HOME));
     },
     onError: (e: Error) => {

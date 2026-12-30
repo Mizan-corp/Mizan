@@ -14,9 +14,13 @@ export const asCode = (text: string): string => text.trim().replace(/[٠-٩]/g, 
  * Never a part of a longer number. */
 export function barcodeAtEnd(text: string): string | null {
   const digits = /(?:^|\D)(\d{12,14})$/.exec(asCode(text))?.[1];
-  const sum = [...(digits ?? "")].reverse().reduce((s, d, i) => s + Number(d) * (i % 2 ? 3 : 1), 0);
-  return digits && sum % 10 === 0 ? digits : null;
+  return digits && checked(digits) ? digits : null;
 }
+/** Whether the last digit is the one the others make. */
+const checked = (digits: string) => [...digits].reverse().reduce((s, d, i) => s + Number(d) * (i % 2 ? 3 : 1), 0) % 10 === 0;
+
+/** The printed barcode after the digits of an amount: EAN-13 or UPC, or null when all of it may be one code. */
+const overAmount = (text: string) => (barcodeAtEnd(text) === text ? null : [text.slice(-13), text.slice(-12)].find((x) => x.length < text.length && barcodeAtEnd(x) === x) ?? null);
 
 const NOT_TEXT = ["button", "checkbox", "file", "radio", "submit"];
 const fieldAt = (el: HTMLElement | null) => {
@@ -32,8 +36,9 @@ function write(field: HTMLInputElement, text: string) {
 
 /** What was scanned. `sure` is false when a long pause fell inside it, or it began before the page was ready:
  * it may be two things typed, or a part, so it counts only if a product has it. `behind`: when nothing has
- * `code`, what was scanned after something that was left in the box. */
-export type Scan = (code: string, sure: boolean, behind?: string) => void;
+ * `code`, what was scanned after something that was left in the box; `putBack` writes that there again, once a
+ * product has `behind`. */
+export type Scan = (code: string, sure: boolean, behind?: string, putBack?: () => void) => void;
 
 /**
  * A barcode reader types a code and ends with Enter. How fast its keys come says nothing: a busy computer
@@ -44,11 +49,16 @@ export type Scan = (code: string, sure: boolean, behind?: string) => void;
  * itself. With a scan box (`box`):
  * - the box holds the code, and a key pressed with no field focused goes into it;
  * - in a cart field (`data-cart-number`: a quantity, a discount, a price), what is as long as a barcode is a
- *   scan, and the field goes back to what it was;
+ *   scan, and the field goes back to what it was ("typed": to what was typed in it before the scan);
  * - in any other field, a printed barcode at the end of its text is a scan, and is taken out of it.
  */
-export function useBarcodeReader(onScan: Scan, { box, enabled = true }: { box?: RefObject<HTMLInputElement | null>; enabled?: boolean } = {}) {
-  const hear = useRef(onScan), on = useRef(enabled);
+export function useBarcodeReader(onScan: Scan, { box, enabled = true, onLost }: {
+  box?: RefObject<HTMLInputElement | null>; enabled?: boolean;
+  /** A printed barcode came while it isn't enabled, and no field took it. */
+  onLost?: () => void;
+} = {}) {
+  const hear = useRef(onScan), on = useRef(enabled), lost = useRef(onLost);
+  lost.current = onLost;
   hear.current = onScan;
   on.current = enabled;
 
@@ -76,12 +86,12 @@ export function useBarcodeReader(onScan: Scan, { box, enabled = true }: { box?: 
       if (e.key === "Enter") {
         const code = asCode(typed), certain = sure && !(typed && paused);
         typed = "";
-        if (!on.current) return;
+        if (!on.current) { if (!field && /^\d{8,14}$/.test(code) && checked(code)) { e.preventDefault(); e.stopPropagation(); lost.current?.(); } return; }
         if (field) inField(e, field, code, certain);
         else if (code.length >= 3 && (!box || elsewhere)) take(e, code, certain);
         return;
       }
-      if (["Backspace", "Delete", "Escape"].includes(e.key)) typed = "";
+      if (/^(Backspace|Delete|Escape|F\d+)$/.test(e.key)) typed = "";
       if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
       if (!field && box && on.current) {
         // A button's key, the cart's own, or a list's.
@@ -107,12 +117,23 @@ export function useBarcodeReader(onScan: Scan, { box, enabled = true }: { box?: 
       if (field === box!.current) {
         if (!text) return;
         const whole = elsewhere && code.endsWith(text) ? code : text;
-        take(e, whole, certain, behind(3));
+        // Begun elsewhere, it may be an amount someone typed and then a whole code here.
+        take(e, whole, certain, whole !== text ? barcodeAtEnd(text) ?? undefined : behind(3));
       } else if (field.dataset.cartNumber) {
-        if (text.length < BARCODE) return;
-        const after = behind(BARCODE);
+        const amount = field.dataset.cartNumber === "typed", letter = amount ? code.search(/[A-Za-z]/) : -1;
+        // A code of the shop's own, from its first letter. The box may have left the letters out.
+        const own = letter >= 0 && code.length - letter >= 3 ? code.slice(letter) : null;
+        if (!own && (text.length < BARCODE || /^\d+[.,٫]\d{1,2}$/.test(text))) return;
+        // Over an amount that was being typed, neither is lost. One in ten numbers ends like an EAN-8, so after that one
+        // the amount waits until a product has it.
+        const eight = text.slice(-8), printed = own ?? (amount ? overAmount(text) : behind(BARCODE));
+        const short = amount && !printed && text.length > 8 && barcodeAtEnd(text) !== text && /^\d{8}$/.test(eight) && checked(eight);
+        const end = own && !text.endsWith(own) ? own.replace(/\D/g, "") : printed ?? eight;
+        const rest = amount && (printed || short) && text.endsWith(end) ? text.slice(0, text.length - end.length) : "";
         field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-        take(e, text, certain, after);
+        if (rest && printed) write(field, rest);
+        const whole = own ? code : text, after = short ? eight : printed ?? undefined;
+        take(e, whole, certain, after === whole ? undefined : after, ...(short ? [() => { if (field.isConnected && !field.value) write(field, rest); }] : []));
       } else {
         const printed = barcodeAtEnd(text);
         if (!printed) return;

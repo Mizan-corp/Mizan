@@ -11,7 +11,7 @@ export interface Counted extends CountedProduct {
   waiting: boolean;
 }
 
-const blank = (n: NewProduct): Counted => ({
+export const blank = (n: NewProduct): Counted => ({
   id: n.id, name: n.name, name_en: null, code: null, barcode: n.barcode, barcodes: [], unit: null, shelf_number: null, round: 0, planned: false,
   counted: {}, elsewhere: {}, last_at: null, recorded: null, waiting: false,
 });
@@ -49,6 +49,17 @@ export function withSent(data: Products, sent: Pending[], answer: Sent): Product
     out.set(id, rest);
   }
   return { ...data, products: [...out.values()] };
+}
+
+/** What was sent of each product after the count was closed: `more` on top of what was counted, or the number written. */
+export function lateSums(late: Pending[]): { product_id: string; qty: string; more: boolean }[] {
+  const out = new Map<string, { product_id: string; qty: string; more: boolean }>();
+  for (const e of late) {
+    const had = out.get(e.product_id);
+    out.set(e.product_id, e.op === "set" ? { product_id: e.product_id, qty: e.qty, more: false }
+      : { product_id: e.product_id, qty: D(had?.qty ?? 0).plus(e.qty).toString(), more: had?.more ?? true });
+  }
+  return [...out.values()];
 }
 
 export const total = (p: CountedProduct): string => Object.values(p.counted).reduce((sum, q) => sum.plus(q), D(0)).toString();

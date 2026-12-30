@@ -45,7 +45,7 @@ async def test_a_stopped_cashier_is_out_everywhere_and_his_work_stays(shop):  # 
     assert (said.status_code, said.json()["detail"]) == (403, "دخولك متوقّف. كلّم صاحب المحل.")
     # A wrong password says what it says to anyone: guessing doesn't find out who was stopped.
     wrong = [await _sign_in(shop, who, "not-it-123") for who in ("cashier", "boss", "nobody")]
-    assert {(w.status_code, w.json()["detail"]) for w in wrong} == {(401, "اسم المستخدم أو كلمة المرور غير صحيحة")}
+    assert {(w.status_code, w.json()["detail"]) for w in wrong} == {(401, "اسم المستخدم أو كلمة السر غير صحيحة")}
 
     # Out of every list to pick from, still on the users screen, and his shift waits for its count.
     assert shop.ids["cashier"] not in {u["id"] for u in await shop.ok("boss", "GET", "/users")}

@@ -100,6 +100,19 @@ class PlacementTests(unittest.TestCase):
         out = screens.resolve({}, "pharmacy", "nurse", frozenset(standard_permissions("nurse")), _modules())
         self.assertNotIn("/pharmacy", _paths(out))
 
+    def test_the_stocktake_is_added_only_for_a_role_without_the_stock_page_it_is_a_tab_of(self):
+        from app.platform.permissions.roles import standard_permissions
+
+        for role in ("owner", "accountant"):
+            granted = ALL if role == "owner" else frozenset(standard_permissions(role))
+            out = screens.resolve({}, "retail", role, granted, _modules())
+            self.assertIn("/inventory", _paths(out), role)
+            self.assertNotIn("/inventory/stocktakes", _paths(out), role)
+            self.assertIn("/inventory/stocktakes", [x["path"] for x in out["screens"]], role)  # still his to open
+        out = screens.resolve({}, "retail", "storekeeper", frozenset({"inventory:count"}), _modules())
+        self.assertNotIn("/inventory", _paths(out))
+        self.assertEqual(_paths(out).count("/inventory/stocktakes"), 1)
+
     def test_the_output_still_fits_the_response_schema(self):
         from app.framework.layout_schema import resolved_screens
 

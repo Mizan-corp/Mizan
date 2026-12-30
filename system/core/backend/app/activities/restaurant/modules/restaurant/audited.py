@@ -4,4 +4,5 @@ from app.platform.audit.actions import Action
 AUDITED = {
     "restaurant_dish.create": Action("أضاف صنف للمنيو", "Added a dish to the menu"),
     "restaurant_dish.delete": Action("شال صنف من المنيو", "Took a dish off the menu"),
+    "restaurant_order.cancel_line": Action("لغى صنف من طلب", "Cancelled a dish on an order"),
 }

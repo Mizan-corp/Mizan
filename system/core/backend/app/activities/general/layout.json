@@ -39,7 +39,7 @@
           "screen": "restaurant.restaurant_kitchen"
         },
         {
-          "screen": "healthcare_clinic.clinic"
+          "screen": "clinic.clinic"
         }
       ]
     },

@@ -19,7 +19,7 @@
     "note": "نظافة وهدوء يطمّنوا المريض."
   },
   "modules": [
-    "healthcare_clinic",
+    "clinic",
     "helpdesk",
     "finance",
     "hr",
@@ -27,7 +27,7 @@
     "site"
   ],
   "variants": {
-    "healthcare_clinic": "dental",
+    "clinic": "dental",
     "helpdesk": "dental"
   },
   "optional": [],

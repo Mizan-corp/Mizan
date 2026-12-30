@@ -89,7 +89,7 @@ describe("choose your name", () => {
     open();
     press(/سارة/);
     fireEvent.change(box("كلمة السر"), { target: { value: "p" } });
-    state.post.mockRejectedValueOnce(new ApiError(401, "اسم المستخدم أو كلمة المرور غير صحيحة"));
+    state.post.mockRejectedValueOnce(new ApiError(401, "اسم المستخدم أو كلمة السر غير صحيحة"));
     enter();
     expect((await screen.findByRole("alert")).textContent).toBe("كلمة السر غلط. جرّب تاني.");
     expect(peopleHere("t1").length).toBe(1);

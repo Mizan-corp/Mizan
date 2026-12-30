@@ -1,9 +1,6 @@
-import { lazy } from "react";
 import type { ModuleDefinition } from "@app/framework/types";
 
-// Kitchen Display System: what this module provides to the app (docs/MODULE_STANDARD.md). Routes are
-// registered in App.tsx; menus come from the manifest's "screens" and widgets render by id
-// on the role's dashboard (ADR-006 phase 5).
+// The kitchen's screen is the restaurant module's (screens/KitchenPage). This one goes with its table, one release later.
 const definition: ModuleDefinition = {
   id: "kitchen_display",
   activity: "restaurant",
@@ -11,9 +8,7 @@ const definition: ModuleDefinition = {
   status: "active",
   screens: {},
   widgets: {},
-  routes: [
-    { path: "restaurant/kitchen", perm: "kitchen_display:orders", module: "restaurant", component: lazy(() => import("./KitchenDisplayPage")) },
-  ],
+  routes: [],
 };
 
 export default definition;

@@ -19,7 +19,7 @@ export interface Row {
 export interface Line {
   id: string; product_id: string; name: string; name_en: string | null; unit: string; batch_number: string | null; expiry_date: string | null;
   sent: string; arrived: string; back: string; lost: string; extra: string; on_the_way: string;
-  counted_there_at: string | null; counted_at_source_at: string | null; value: string | null;
+  counted_there_at: string | null; known_there: boolean; counted_at_source_at: string | null; value: string | null;
 }
 export type EventKind = "sent" | "moved" | "received" | "part" | "short" | "took_back" | "found" | "stayed" | "lost" | "sent_more" | "miscounted";
 export interface Event { kind: EventKind; at: string; by: string | null; quantities: Record<string, string>; responsible: string | null; note: string | null }
@@ -46,8 +46,8 @@ export const KEYS = { all: ["transfers"] as const, one: (id: string) => ["transf
 export const TOUCHED = [...KEYS.all, "operations", ...STOCK_KEYS];
 
 export const useBranches = () => useQuery({ queryKey: [...KEYS.all, "branches"], queryFn: () => api.get<Branch[]>(`${HOME}/branches`) });
-export const useOpen = () => useQuery({
-  queryKey: [...KEYS.all, "open"], queryFn: () => api.get<Page>(HOME, { state: "open", page_size: 200 }), refetchInterval: 60_000,
+export const useOpen = (enabled = true) => useQuery({
+  queryKey: [...KEYS.all, "open"], enabled, queryFn: () => api.get<Page>(HOME, { state: "open", page_size: 200 }), refetchInterval: 60_000,
 });
 export const usePast = () => useInfiniteQuery({
   queryKey: [...KEYS.all, "past"], initialPageParam: 1, queryFn: ({ pageParam }) => api.get<Page>(HOME, { state: "past", page: pageParam, page_size: 20 }),

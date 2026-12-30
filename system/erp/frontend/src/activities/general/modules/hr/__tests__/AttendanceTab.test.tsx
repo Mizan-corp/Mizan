@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The attendance file: chosen from the dialog, sent with the reader's language, what was left out said beside it, a sample to download.
+// The attendance file: chosen from the dialog, read before anything is saved, sent with the reader's language, a sample to download.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { renderWithQuery } from "@app/testing/renderWithQuery";
@@ -20,17 +20,28 @@ afterEach(() => { cleanup(); [get, postForm, download].forEach((f) => f.mockRese
 const open = (name: string) => { renderWithQuery(<AttendanceTab />); fireEvent.click(screen.getByRole("button", { name })); return within(screen.getByRole("dialog")); };
 const pick = (label: string) => fireEvent.change(screen.getByLabelText(label), { target: { files: [new File(["x"], "log.xlsx")] } });
 
-it("imports the file and says what was left out", async () => {
-  postForm.mockResolvedValue({ added: 20, updated: 1, skipped: 2, total: 23, errors: ["السطر 4: الوقت «1700» مش مقروء."] });
+const answers = (said: object) => postForm.mockImplementation(async (to: string) => ({ ...said, saved: !to.includes("check=true") }));
+
+it("reads the file first, and saves one with a row it can't read only once that was seen", async () => {
+  answers({ added: 20, updated: 1, skipped: 2, total: 23, errors: ["السطر 4: الوقت «تسعة» مش مقروء."] });
   const dialog = open("استيراد ملف البصمة");
   pick("ملف الحضور");
+  expect(await dialog.findByText("في سطور مش هتدخل. لسه ما اتحفظش حاجة.")).toBeTruthy();
+  expect(dialog.getByText("السطر 4: الوقت «تسعة» مش مقروء.")).toBeTruthy();
+  expect(dialog.getByText("أيام هتتضاف: 20، وهتتحدّث: 1، وهتتساب: 2.")).toBeTruthy();
+  expect(postForm.mock.calls.map(([to]) => to)).toEqual(["/hr/attendance/import-csv?lang=ar&check=true"]);
+  fireEvent.click(dialog.getByRole("button", { name: "استورد الباقي" }));
   expect(await dialog.findByText("أيام اتضافت: 20، واتحدّثت: 1، واتسابت: 2.")).toBeTruthy();
-  expect(dialog.getByText("السطر 4: الوقت «1700» مش مقروء.")).toBeTruthy();
-  expect(postForm.mock.calls[0][0]).toBe("/hr/attendance/import-csv?lang=ar");
-  postForm.mockResolvedValue({ added: 13, updated: 0, skipped: 2, total: 15, errors: [] });
+  expect(postForm.mock.calls[1][0]).toBe("/hr/attendance/import-csv?lang=ar");
+  expect((postForm.mock.calls[1][1] as FormData).get("file")).toBeTruthy(); // the same file again
+  answers({ added: 13, updated: 0, skipped: 2, total: 15, errors: [] }); // nothing to say: it is saved at once
   pick("ملف الحضور");
   expect(await dialog.findByText("أيام اتضافت: 13، واتسابت: 2.")).toBeTruthy();
-  postForm.mockResolvedValue({ added: 0, updated: 0, skipped: 0, total: 0, errors: [] });
+  answers({ added: 0, updated: 0, skipped: 3, total: 3, errors: ["السطر 2: الوقت «تسعة» مش مقروء."] });
+  pick("ملف الحضور");
+  expect(await dialog.findByText("أيام هتتساب: 3.")).toBeTruthy();
+  expect(dialog.queryByRole("button", { name: "استورد الباقي" })).toBeNull(); // there is no rest
+  answers({ added: 0, updated: 0, skipped: 0, total: 0, errors: [] });
   pick("ملف الحضور");
   expect(await dialog.findByText("الملف مفيهوش أيام.")).toBeTruthy();
   fireEvent.click(dialog.getByRole("button", { name: "نزّل ملف مثال" }));
@@ -43,7 +54,7 @@ it("is all in English for an English reader, the refusal too", async () => {
   const dialog = open("Import the attendance file");
   pick("Attendance file");
   expect(await dialog.findByText("The file has no column for: date.")).toBeTruthy();
-  expect(postForm.mock.calls[0][0]).toBe("/hr/attendance/import-csv?lang=en");
+  expect(postForm.mock.calls[0][0]).toBe("/hr/attendance/import-csv?lang=en&check=true");
   await screen.findByText("No attendance recorded this month");
   expect(document.body.textContent).not.toMatch(/[ء-ي]/);
 });

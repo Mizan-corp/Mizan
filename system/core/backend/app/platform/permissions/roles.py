@@ -11,6 +11,8 @@ ROLE_LABELS = {
     "receptionist":  "موظف استقبال",
     "lab_tech":      "فني مختبر",
     "pharmacist":    "صيدلي",
+    "waiter":        "ويتر",
+    "kitchen":       "المطبخ",
 }
 
 # The same roles in English (E1-06b): the top bar and Users › Roles in English mode.
@@ -25,6 +27,8 @@ ROLE_LABELS_EN = {
     "receptionist":  "Receptionist",
     "lab_tech":      "Lab technician",
     "pharmacist":    "Pharmacist",
+    "waiter":        "Waiter",
+    "kitchen":       "Kitchen",
 }
 
 # What each does, in a sentence for whoever gives it.
@@ -42,6 +46,9 @@ ROLE_ABOUT = {
                       "Welcomes people, takes in what they came for and follows it with them. No pricing."),
     "lab_tech":      ("التحاليل ونتايجها.", "Tests and their results."),
     "pharmacist":    ("يصرف الأدوية ويبيع، ويشوف المخزون.", "Dispenses medicine, sells and sees the stock."),
+    "waiter":        ("ياخد الطلبات من الترابيزات والتيك أواي ويبعتها للمطبخ. إلغاء اللي اتبعت لأ.",
+                      "Takes orders at the tables and for takeaway, and sends them. No cancelling once sent."),
+    "kitchen":       ("شاشة المطبخ: اللي مطلوب، واللي جهز، واللي خلص.", "The kitchen's screen: what is wanted, what is ready, what ran out."),
 }
 
 

@@ -70,8 +70,8 @@ export function VerifyEmailBanner() {
       <span className="flex items-start gap-2 sm:items-center">
         <MailCheck className="size-4 shrink-0 text-warn max-sm:mt-0.5" aria-hidden />
         <span className="min-w-0">{target
-          ? <>أكّد بريدك <span className="code break-all" dir="ltr">{target}</span> لتصلك الإيصالات والتذكيرات، ولتستعيد كلمة المرور إن نسيتها.</>
-          : "أضف بريدك الإلكتروني لتصلك الإيصالات والتذكيرات، ولتستعيد كلمة المرور إن نسيتها."}</span>
+          ? <>أكّد بريدك <span className="code break-all" dir="ltr">{target}</span> لتصلك الإيصالات والتذكيرات، ولتستعيد كلمة السر إن نسيتها.</>
+          : "أضف بريدك الإلكتروني لتصلك الإيصالات والتذكيرات، ولتستعيد كلمة السر إن نسيتها."}</span>
       </span>
       {target ? (
         <Button size="sm" onClick={() => setOpen(true)}>أكّد الآن</Button>

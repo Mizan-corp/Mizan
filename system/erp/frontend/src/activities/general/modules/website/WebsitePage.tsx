@@ -61,7 +61,7 @@ function DeliveryUnset() {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3">
       <p className="m-0 text-sm">{t("لسه ما حددتش مناطق التوصيل وأسعارها، فموقعك بيقول للعميل إنكم هتتفقوا عليه.")}</p>
-      <Link to={tenantTo("/website/delivery")} className={cn(buttonVariants({ variant: "outline" }), TOUCH)}>{t("حدّد التوصيل")}</Link>
+      <Link to={tenantTo("/settings/delivery")} className={cn(buttonVariants({ variant: "outline" }), TOUCH)}>{t("حدّد التوصيل")}</Link>
     </div>
   );
 }

@@ -7,7 +7,7 @@ const koshary: Dish = {
   sizes: [{ id: "z1", name: "صغير", price: "45.00" }, { id: "z2", name: "كبير", price: "75.50" }], groups: ["g1"],
 };
 const menu: Menu = {
-  sections: [{ id: "s1", name: "أطباق", name_en: null }], dishes: [koshary],
+  sections: [{ id: "s1", name: "أطباق", name_en: null }], dishes: [koshary], top: [],
   groups: [{ id: "g1", name: "إضافات", pick: "any", dishes: ["d1"], choices: [{ id: "c1", name: "تقلية", price: "10.00" }, { id: "c2", name: "من غير بصل", price: "0.00" }] }],
 };
 

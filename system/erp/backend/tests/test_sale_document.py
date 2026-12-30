@@ -228,6 +228,21 @@ async def test_vat_a_cancelled_invoice_and_a_quotation_say_so():
 
 
 @database
+async def test_a_secret_field_is_never_printed():
+    """A pharmacy sale's patient has a national ID on it: kept, and on neither paper, whoever prints."""
+    env = await _till()
+    await _sql(env, "UPDATE tenants SET sector = 'pharmacy' WHERE id = :t", t=env["tenant_id"])
+    await _sql(env, "UPDATE sales SET extra = CAST(:extra AS jsonb) WHERE id = :id", id=env["sale"],
+               extra='{"patient_name": "هالة", "patient_national_id": "29801011234512"}')
+    async with _client() as c:
+        roll = words((await c.get(f"/sales/{env['sale']}/receipt", params={"token": env["print"]})).text)
+    sheet = await _read(env, env["sale"])
+    for paper in (roll, sheet):
+        assert "29801011234512" not in paper and "القومي" not in paper
+    assert "هالة" in sheet
+
+
+@database
 async def test_our_words_on_returns_print_only_once_the_shop_saved_them():
     from app.platform.printing.roll import FOOTER_NOTE, set_roll_width
 

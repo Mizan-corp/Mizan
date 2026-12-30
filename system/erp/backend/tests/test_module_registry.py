@@ -289,7 +289,7 @@ def test_legacy_ids_point_to_current_modules():
     for old, new in legacy_ids().items():
         assert old not in current, old
         assert new in current, f"{old} -> {new}"
-    assert canonical_modules(["clinic", "healthcare_clinic", "retail-pos", "pos"]) == ["healthcare_clinic", "pos"]
+    assert canonical_modules(["clinic", "healthcare_clinic", "retail-pos", "pos"]) == ["clinic", "pos"]
     assert canonical_modules(["hlt_pharmacy", "hlt_emr"]) == ["hospital_pharmacy", "emr"]
 
 

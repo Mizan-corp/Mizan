@@ -17,7 +17,7 @@ more = [Depends(require_feature(stations.FEATURE))]
 
 
 @router.get("", response_model=schemas.StationsOut)
-async def read_stations(branch_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("restaurant:setup", "restaurant:serve"))):
+async def read_stations(branch_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("restaurant:setup", "restaurant:serve", "restaurant:kitchen"))):
     return await stations.stations(db, user, branch_id)
 
 

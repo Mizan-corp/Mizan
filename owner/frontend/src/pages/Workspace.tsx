@@ -627,7 +627,7 @@ function ActivityChangeDialog({ w, onClose }: { w: WorkspaceT; onClose: () => vo
             <fieldset>
               <legend className="mb-2 font-semibold text-ink">بيانات الوحدات التي ستُزال ({removable.map((d) => `${d.name}: ${records(d.rows)}`).join("، ")})</legend>
               <div className="grid gap-2" role="radiogroup">
-                {([["keep", `احتفظ بها مخفية ${num(p.keep_days)} يومًا (تعود إن رجعت للنشاط)`], ["delete", "احذفها نهائيًا بعد أخذ نسخة"]] as const).map(([v, label]) => (
+                {([["keep", "خلّيها محفوظة ومخفية، وترجع لو رجّعت النشاط"], ["delete", "امسحها دلوقتي بعد ما ناخد نسخة"]] as const).map(([v, label]) => (
                   <label key={v} className={cn("flex cursor-pointer items-center gap-2.5 rounded-lg border p-3", mode === v ? "border-wine bg-wine-soft" : "border-line")}>
                     <input type="radio" name="data_mode" checked={mode === v} onChange={() => setMode(v)} className="accent-wine" />
                     <span className="text-ink-2">{label}</span>

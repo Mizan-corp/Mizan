@@ -97,7 +97,7 @@ export default function ModulesPage() {
   const { t, tf, named } = useErpText();
   const retention = useQuery({
     queryKey: ["module-retention"],
-    queryFn: () => api.get<{ id: string; module_id: string; mode: "kept" | "deleted"; purge_after: string | null; removed_at: string; has_export: boolean }[]>("/modules/retention"),
+    queryFn: () => api.get<{ id: string; module_id: string; mode: "kept" | "deleted"; removed_at: string; has_export: boolean }[]>("/modules/retention"),
   });
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -381,10 +381,8 @@ export default function ModulesPage() {
               return (
                 <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
                   <span className="font-bold">{mod ? named(mod.name, mod.name_en) : r.module_id}</span>
-                  {r.mode === "kept" && !r.purge_after ? (
+                  {r.mode === "kept" ? (
                     <span className="text-muted-foreground">{t("بياناتها محفوظة. شغّلها وهتلاقيها زي ما هي.")}</span>
-                  ) : r.mode === "kept" ? (
-                    <span className="text-muted-foreground">{tf("بياناتها محفوظة لحد {date}. شغّلها قبلها وهتلاقيها زي ما هي.", { date: r.purge_after?.slice(0, 10) ?? "" })}</span>
                   ) : (
                     <span className="flex items-center gap-2 text-muted-foreground">
                       {t("بياناتها اتمسحت")}

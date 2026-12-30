@@ -1,6 +1,6 @@
 // The two lists a count ends in: what he has (counted for the first time, with nothing to compare), and
 // what changed. The review shows them live and opens a product; the record shows them as approved.
-import { type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { Button } from "@/components/kit/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
 import { formatTime } from "@/lib/format";
@@ -33,7 +33,7 @@ export function Haves({ lines, onOpen }: { lines: Line[]; onOpen?: (l: Line) => 
     <>
       <ul className="md:hidden">{shown.map((l) => (
         <li key={l.product_id} className={ROW}><Open line={l} onOpen={onOpen} className={ITEM}>
-          <span className="min-w-0 flex-1"><b className="block font-semibold [overflow-wrap:anywhere]" lang={lang(name(l))}>{name(l)}</b><small className="block text-[13px] text-muted-foreground">{cost(l) ? tf("التكلفة {cost}", { cost: cost(l)! }) : t("من غير تكلفة لسه")}</small></span>
+          <span className="min-w-0 flex-1"><b className="block font-semibold [overflow-wrap:anywhere]" lang={lang(name(l))}>{name(l)}</b><small className="block text-[13px] text-muted-foreground">{cost(l) ? tf("التكلفة {cost}", { cost: cost(l)! }) : t("من غير تكلفة لسه")}</small><Coming line={l} /></span>
           <span className="shrink-0 text-end"><b className="block font-semibold"><Num>{l.on_hand}</Num> <bdi className="text-[13px] font-normal text-muted-foreground">{unit(l)}</bdi></b>{cost(l) && <small className="block text-[13px] text-muted-foreground">{money(l.value)}</small>}</span>
         </Open></li>
       ))}</ul>
@@ -41,7 +41,7 @@ export function Haves({ lines, onOpen }: { lines: Line[]; onOpen?: (l: Line) => 
         <TableHeader><TableRow><TableHead className={CELL}>{t("الصنف")}</TableHead><TableHead className={cn(CELL, "text-end")}>{t("العدد")}</TableHead><TableHead className={cn(CELL, "text-end")}>{t("التكلفة")}</TableHead><TableHead className={cn(CELL, "text-end")}>{t("الإجمالي")}</TableHead></TableRow></TableHeader>
         <TableBody>{shown.map((l) => (
           <TableRow key={l.product_id}>
-            <TableCell className={cn(CELL, "whitespace-normal")}><Name line={l} onOpen={onOpen} /></TableCell>
+            <TableCell className={cn(CELL, "whitespace-normal")}><Name line={l} onOpen={onOpen} /><Coming line={l} /></TableCell>
             <TableCell className={cn(CELL, END)}><b className="font-semibold"><Num>{l.on_hand}</Num></b> <bdi className="text-muted-foreground">{unit(l)}</bdi></TableCell>
             <TableCell className={cn(CELL, END)}>{cost(l) ?? <span className="text-muted-foreground">{t("من غير تكلفة لسه")}</span>}</TableCell>
             <TableCell className={cn(CELL, END)}>{cost(l) && money(l.value)}</TableCell>
@@ -51,6 +51,16 @@ export function Haves({ lines, onOpen }: { lines: Line[]; onOpen?: (l: Line) => 
       {more}
     </>
   );
+}
+
+/** Goods of a transfer that were counted, or may have been: they are no surplus. */
+export function Coming({ line: l, className }: { line: Line; className?: string }) {
+  const { tf } = useWords();
+  return <>{l.coming.map((c) => (
+    <small key={`${c.transfer_id}${c.received}`} className={cn("block text-[13px] leading-relaxed text-warning-ink", className)}>{tf(
+      c.received ? (l.first ? "{n} من تحويل {number} كانوا في العد." : "{n} من تحويل {number} كانوا في العد، فمش زيادة.")
+        : l.first ? "{n} في تحويل {number} لسه ما دخلوش الرصيد." : "{n} في تحويل {number} لسه ما دخلوش الرصيد. لو اتعدّوا، يبقوا مش زيادة.", { n: num(c.qty), number: c.number })}</small>
+  ))}</>;
 }
 
 function Name({ line, onOpen }: { line: Line; onOpen?: (l: Line) => void }) {
@@ -69,22 +79,23 @@ export function Changes({ lines, who, onOpen, onRecount }: { lines: Line[]; who?
       <ul className="md:hidden">{shown.map((l) => (
         <li key={l.product_id} className={ROW}><Open line={l} onOpen={onOpen} className={ITEM}>
           <span className="min-w-0 flex-1"><b className="block font-semibold [overflow-wrap:anywhere]" lang={lang(name(l))}>{name(l)}</b>
-            <small className="block text-[13px] text-muted-foreground">{tf("عدّيتوا {n}، والمفروض {expected}", { n: num(l.counted), expected: num(l.expected ?? 0) })}</small>{why(l) && <small className="block text-[13px]">{why(l)}</small>}</span>
+            <small className="block text-[13px] text-muted-foreground">{tf("عدّيتوا {n}، والمفروض {expected}", { n: num(l.counted), expected: num(l.expected ?? 0) })}</small>{why(l) && <small className="block text-[13px]">{why(l)}</small>}<Coming line={l} /></span>
           <span className="shrink-0 text-end"><b className={cn("block font-semibold", tone(l))}><Signed value={l.difference ?? 0} /> <bdi className="text-[13px] font-normal">{unit(l)}</bdi></b><small className="block text-[13px] text-muted-foreground"><SignedMoney value={l.value} /></small></span>
         </Open></li>
       ))}</ul>
       <div className="hidden overflow-x-auto md:block"><Table>
         <TableHeader><TableRow><TableHead className={CELL}>{t("الصنف")}</TableHead><TableHead className={cn(CELL, "text-end")}>{t("العدد")}</TableHead><TableHead className={cn(CELL, "text-end")}>{t("المفروض وقت العد")}</TableHead>
           <TableHead className={cn(CELL, "text-end")}>{t("الفرق")}</TableHead><TableHead className={cn(CELL, "text-end")}>{t("القيمة")}</TableHead>{who && <TableHead className={CELL}>{t("عدّه")}</TableHead>}{onRecount && <TableHead className={CELL}><span className="sr-only">{t("عِدّه تاني")}</span></TableHead>}</TableRow></TableHeader>
-        <TableBody>{shown.map((l) => (
-          <TableRow key={l.product_id}>
+        <TableBody>{shown.map((l) => (<Fragment key={l.product_id}>
+          <TableRow className={cn(l.coming.length > 0 && "border-0")}>
             <TableCell className={cn(CELL, "whitespace-normal")}><Name line={l} onOpen={onOpen} />{why(l) && <small className="block text-[13px] text-muted-foreground">{why(l)}</small>}</TableCell>
             <TableCell className={cn(CELL, END)}><Num>{l.counted}</Num></TableCell><TableCell className={cn(CELL, END)}><Num>{l.expected ?? 0}</Num></TableCell>
             <TableCell className={cn(CELL, END, tone(l))}><b className="font-semibold"><Signed value={l.difference ?? 0} /></b> <bdi>{unit(l)}</bdi></TableCell><TableCell className={cn(CELL, END)}><SignedMoney value={l.value} /></TableCell>
             {who && <TableCell className={cn(CELL, "whitespace-normal")}>{names(Object.keys(l.by_person).map(who))}{l.last_at && <small className="block text-[13px] text-muted-foreground">{formatTime(l.last_at)}</small>}</TableCell>}
             {onRecount && <TableCell className={cn(CELL, "text-end")}>{l.status !== "none_left" && <Button variant="outline" size="sm" className="h-9" onClick={() => onRecount(l)}>{t("عِدّه تاني")}</Button>}</TableCell>}
           </TableRow>
-        ))}</TableBody>
+          {l.coming.length > 0 && <TableRow><TableCell colSpan={5 + Number(!!who) + Number(!!onRecount)} className="whitespace-normal px-5 pb-2.5 pt-0"><Coming line={l} /></TableCell></TableRow>}
+        </Fragment>))}</TableBody>
       </Table></div>
       {more}
     </>
