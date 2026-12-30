@@ -134,15 +134,12 @@ async def test_a_clinic_listed_under_the_old_id_can_be_removed_and_brought_back(
 
 
 @needs_db
-async def test_data_kept_under_the_old_id_comes_back_or_goes_when_its_time_is_over():
-    from app.framework.composition import purge_due, stopped
+async def test_data_kept_under_the_old_id_comes_back_however_long_it_was():
+    from app.framework.composition import stopped
 
     back, headers = await _clinic()
-    over, _ = await _clinic()
-    reinstalled, _ = await _clinic(OLD)
-    for tid, days in ((back, 10), (over, -1), (reinstalled, -1)):
-        await _patient(tid)
-        await _kept(tid, days=days)
+    await _patient(back)
+    await _kept(back, days=-1)  # a date a release from before wrote, that passed
     current_tenant_id.set(back)
     async with AsyncSessionLocal() as s:
         assert await stopped(s) == {"clinic": {"clinic"}}
@@ -150,11 +147,7 @@ async def test_data_kept_under_the_old_id_comes_back_or_goes_when_its_time_is_ov
         assert [r["module_id"] for r in (await c.get("/modules/retention", headers=headers)).json()] == ["clinic"]
         r = await c.post("/modules/clinic/toggle", headers=headers, json={"enabled": True})
         assert "clinic" in r.json()["restored"], r.text
-    current_tenant_id.set(None)
-    async with AsyncSessionLocal() as s:
-        await s.execute(text("SELECT set_config('app.bypass', 'on', false)"))
-        await purge_due(s)
-    assert [await _patients(t) for t in (back, over, reinstalled)] == [1, 0, 1]
+    assert await _patients(back) == 1
 
 
 @needs_db

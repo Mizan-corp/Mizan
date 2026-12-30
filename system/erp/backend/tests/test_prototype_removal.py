@@ -195,23 +195,6 @@ async def test_roles_lose_the_removed_permissions_and_can_be_edited_again():
 
 
 @needs_db
-async def test_kept_data_of_a_removed_module_is_never_recorded_as_purged():
-    from app.framework.composition import purge_due
-
-    tid, _ = await _workspace("travel", BASE)
-    async with AsyncSessionLocal() as s:
-        await s.execute(text("SELECT set_config('app.bypass', 'on', true)"))
-        await s.execute(text("INSERT INTO module_retention (id, tenant_id, module_id, mode, purge_after) "
-                             "VALUES (gen_random_uuid(), :t, 'travel', 'kept', now() - interval '1 day')"), {"t": tid})
-        await s.commit()
-    current_tenant_id.set(None)
-    async with AsyncSessionLocal() as s:
-        await s.execute(text("SELECT set_config('app.bypass', 'on', false)"))
-        await purge_due(s)
-    assert (await _one("SELECT mode FROM module_retention WHERE tenant_id = :t", t=tid))["mode"] == "kept"
-
-
-@needs_db
 @pytest.mark.parametrize("sector, own, sector_after", [("travel", "travel", "general"), ("wholesale", "wholesale", "general"),
                                                        ("maintenance", "field_service", "electronics")])
 async def test_an_on_site_update_with_an_older_licence_opens(sector, own, sector_after):

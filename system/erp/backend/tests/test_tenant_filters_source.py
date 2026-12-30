@@ -43,9 +43,6 @@ ALLOWED = {
     "system/core/backend/app/framework/storage.py:SELECT:workspace_files":
         "generated_everywhere, the nightly storage job: one total of the disk the photos' resized copies "
         "take, under app.bypass with no workspace bound, over every workspace; it returns no rows",
-    "system/core/backend/app/framework/composition.py:SELECT:module_retention":
-        "purge_due, the nightly purge (purge_removed_module_data job): finds the due removals of every "
-        "workspace with none bound, then binds each row's own tenant_id to delete its data",
     "system/core/backend/app/platform/auth/services/auth.py:SELECT:users":
         "note_refused_sign_in: a sign-in that names no workspace is looked up by its username in all of "
         "them, as the sign-in itself is, and written down only when one alone has it",

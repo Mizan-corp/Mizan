@@ -15,6 +15,7 @@ vi.mock("@app/platform/marketplace/components/StoreSection", () => ({ StoreSecti
 import { ToastProvider } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
 import { useModulesStore } from "@app/stores/modules";
+import "@app/components/shellStrings"; // loaded first, as in the app: its «مسح» is "Clear"
 import ModulesPage from "./ModulesPage";
 
 const module = (id: string, name: string, name_en: string, more = {}) => ({
@@ -45,7 +46,7 @@ beforeEach(() => {
   on = [];
   h.get.mockImplementation((path: string) => Promise.resolve(path === "/modules/retention" ? [] : path.endsWith("/uninstall-preview") ? preview
     : { active_preset: "general", active_modules: on, catalog: catalog(), presets: [], categories: [] }));
-  h.post.mockImplementation(() => Promise.resolve({ active_modules: ["repairs", "inventory", "sales"], removed: [], purge_after: null }));
+  h.post.mockImplementation(() => Promise.resolve({ active_modules: ["repairs", "inventory", "sales"], removed: ["inventory", "healthcare_clinic"], mode: "keep" }));
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); useI18nStore.setState({ locale: "ar" }); });
 const start = () => useModulesStore.setState({ catalog: catalog(), activeModules: on, presets: [], families: [] });
@@ -143,14 +144,14 @@ describe("turning a module off", () => {
     const { name, name_en } = named(id);
     fireEvent.click(toggle(useI18nStore.getState().locale === "en" ? name_en : name));
     const dialog = await screen.findByRole("dialog");
-    await within(dialog).findByText(/محفوظ|kept/);
+    await within(dialog).findAllByText(/محفوظ|kept/);
     return dialog;
   };
 
   it("names what goes with it, says nothing is deleted, and asks for a plain yes", async () => {
     useI18nStore.setState({ locale: "en" });
     preview = { module: "inventory", removed: [named("inventory"), named("repairs"), named("sales")], roles: [{ name: "كاشير", name_en: "Cashier" }],
-      data_kept_always: ["inventory", "repairs", "sales"], keep_days: 30, blocked_by: [] };
+      data_kept_always: ["inventory", "repairs", "sales"], blocked_by: [] };
     const dialog = await open("inventory");
     expect(within(dialog).getAllByRole("listitem").map((x) => x.textContent)).toEqual(["Repairs", "Sales"]);
     expect(dialog.textContent).toContain("No data is deleted.");
@@ -164,7 +165,7 @@ describe("turning a module off", () => {
   });
 
   it("says first what isn't finished in them, by name, and lets the owner go on or back", async () => {
-    preview = { module: "sales", removed: [named("sales")], roles: [], data_kept_always: ["sales"], keep_days: 30, blocked_by: [],
+    preview = { module: "sales", removed: [named("sales")], roles: [], data_kept_always: ["sales"], blocked_by: [],
       open_work: [{ module: "pos", text: "وردية كريم لسه مفتوحة (الفرع، من {at})", text_en: "x", at: "2026-12-29T09:05:00Z" }] };
     const dialog = await open("sales");
     const said = within(dialog).getByRole("alert").textContent;
@@ -176,12 +177,14 @@ describe("turning a module off", () => {
   });
 
   it("asks only about the data that can be deleted, and for the word in the user's language", async () => {
-    preview = { module: "inventory", removed: [named("inventory"), CLINIC], roles: [], data_kept_always: ["inventory"], keep_days: 30, blocked_by: [] };
+    preview = { module: "inventory", removed: [named("inventory"), CLINIC], roles: [], data_kept_always: ["inventory"], blocked_by: [] };
     const dialog = await open("inventory");
     expect(within(dialog).getAllByRole("radio")).toHaveLength(2);
     expect(dialog.textContent).toContain("نعمل إيه في بيانات العيادة؟");
     expect(dialog.textContent).toContain("بيانات المخزون بتفضل محفوظة");
-    expect(dialog.textContent).toContain("لو شغّلت الوحدة تاني قبل كده");
+    expect(within(dialog).getByRole<HTMLInputElement>("radio", { name: /^خلّيها محفوظة ومخفية/ }).checked).toBe(true);
+    expect(dialog.textContent).toContain("وترجع زي ما كانت لو شغّلت الوحدة تاني.");
+    expect(dialog.textContent).not.toMatch(/يوم|[0-9]/); // no date: nothing is deleted by itself
     expect(dialog.textContent).not.toMatch(/ثبّت/); // the button on the page says «شغّل»
     expect(dialog.textContent).not.toContain("مفيش بيانات هتتمسح");
     const go = within(dialog).getByRole<HTMLButtonElement>("button", { name: "إزالة الوحدات" });
@@ -191,5 +194,11 @@ describe("turning a module off", () => {
     expect(go.disabled).toBe(false);
     fireEvent.click(go);
     await waitFor(() => expect(h.post).toHaveBeenCalledWith("/modules/inventory/uninstall", { confirm: " مسح ", data: "keep" }));
+    expect(await screen.findByText("الوحدات وقفت، وبياناتها محفوظة.")).toBeTruthy();
+    cleanup();
+    useI18nStore.setState({ locale: "en" });
+    const box = within(await open("inventory")).getByRole("textbox"), word = box.closest("label")!.querySelector("strong")!.textContent;
+    fireEvent.change(box, { target: { value: word } });
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Remove the modules" }).disabled, `it asks for “${word}”`).toBe(false);
   });
 });
