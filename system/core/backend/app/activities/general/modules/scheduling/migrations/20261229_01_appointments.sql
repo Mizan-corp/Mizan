@@ -1,5 +1,6 @@
 -- Appointments: who or what can be booked, their hours and time off, and the bookings.
 -- btree_gist: the rule against double booking compares a resource's id and a stretch of time in one index.
+SET LOCAL lock_timeout = '3s';
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
 CREATE TABLE IF NOT EXISTS scheduling_resources (
