@@ -92,6 +92,9 @@ wallet movements) post on today's date in Africa/Cairo; an approved expense post
 | `safe.deposited` from a shift flow (closing with a manager) | `safe_movement` / `deposit` | the safe | that shift's branch drawer |
 | …by hand (`POST /safes/{id}/deposit`, which names no shift) | | the safe | the owner's current account; other income when sent with `income` |
 | `safe.withdrawn` (`POST /safes/{id}/withdraw`) | `safe_movement` / `withdraw` | the owner's current account | the safe |
+| `safe.deposited` for a shift, into the safe of somebody who took its cash by name (`safes.hold`) | `safe_movement` / `deposit` | their own account, beside the safes | that shift's branch drawer |
+| `safe.moved` (`POST /safes/{id}/move`) | `safe_movement` / `move` | the safe it went to | the safe, or the person, it came from |
+| `safe.held_settled` (`safes.settle_held`) | `safe_movement` / `held_drawer`, `held_shortage` | the shift's branch drawer, or cash shortage | the person's account |
 | `wallet.transferred_to_safe` (`POST /safes/transfer`) | `wallet_movement` / `transfer` | the safe | the wallet |
 | `wallet.balance_reset` (`POST /wallets/{id}/reset-balance`) | `wallet_movement` / `reset` | other expenses (positive balance) or the wallet | the wallet or other income |
 
