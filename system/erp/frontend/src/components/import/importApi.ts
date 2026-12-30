@@ -52,6 +52,19 @@ export interface NumberQuestion {
   answer: DecimalMark | null;
 }
 
+/** A row known only by its name (a product without a barcode), which is there already or is in the file again. */
+export interface SameName {
+  line: number;
+  name: string;
+  /** How many records have the name now: the answer holds only while they are as many. */
+  seen: number;
+  /** Which one the row is can't be told: it is left out until the person says. */
+  unclear: boolean;
+  as_new: boolean;
+}
+/** The rows the person said are new records: line → `seen`. */
+export type ImportAsNew = Record<string, number>;
+
 export type ImportMapping = Record<string, number | null>;
 export type ImportOptions = Record<string, string | boolean>;
 
@@ -73,6 +86,7 @@ interface ImportBase {
   limits: { rows: number; bytes: number };
   problems: ImportMessage[];
   numbers?: NumberQuestion[];
+  same_names?: SameName[];
   issues: ImportIssue[];
   error_file: string | null;
   /** What the import does besides the rows (opening stock turns stock tracking on). */
@@ -99,6 +113,7 @@ export interface ImportSettings {
   mapping?: ImportMapping;
   options?: ImportOptions;
   numbers?: ImportNumbers;
+  as_new?: ImportAsNew;
   mode?: ImportMode;
 }
 
