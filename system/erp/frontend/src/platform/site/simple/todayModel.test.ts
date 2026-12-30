@@ -43,7 +43,7 @@ describe('the WhatsApp chat with the customer',()=>{
  it('says each reply in Arabic and English',()=>{
   expect(replyText(request,'received','ar',shop)).toBe('أهلاً كريم، معاك وريا. وصلنا طلبك ENQ-0A1B2C3D4E (صيانة لابتوب) من موقعنا، وهنراجعه ونرد عليك.');
   expect(replyText(request,'call','en',shop)).toBe('Hello كريم, this is Wirya. About your request ENQ-0A1B2C3D4E (صيانة لابتوب): we will call you soon. When suits you?');
-  expect(replyText(tracking,'ready','ar',shop)).toBe('أهلاً حسن، معاك وريا. جهازك لابتوب Dell (كود المتابعة MNT-ABCD2345) جاهز، تقدر تيجي تستلمه.');
+  expect(replyText(tracking,'ready','ar',shop)).toBe('أهلاً حسن، معاك وريا. جهازك لابتوب Dell (كود التتبع MNT-ABCD2345) جاهز، تقدر تيجي تستلمه.');
   expect(replyText(message,'about','ar','')).toBe('أهلاً سارة. وصلتنا رسالتك من موقعنا.');
  });
 });

@@ -1,7 +1,8 @@
 """Stages (ERP-GAPS G3): the steps a record moves through, shipped by activity variants.
 
 A record type declares its stage set in its module's standard variant (`variant.json`
-"stages": {"website_order": [...]}); an activity's variant of that module replaces the whole set.
+"stages": {"website_order": [...]}); an activity's variant of that module replaces the whole set. Of a record in
+ONE_LIST it chooses the words, the order and which stages it shows, and adds none of its own.
 Each stage: `id`, `name` / `name_en`, `customer_name` / `customer_name_en` (what customers read for it when that isn't
 the team's name: «مستني موافقة العميل» is «بانتظار موافقتك» to them), `kind` (open, active, waiting, done, cancelled), `public`
 (the step of the visitor's status rail it shows as, or null to keep it from visitors), `notify`
@@ -17,7 +18,7 @@ reports and the public rail stay stable.
 A record's history starts when its moves began to be recorded on this database (HISTORY_FROM): a
 record older than that has no moves from before it, and the screens say so instead of guessing.
 
-Moves: forward to any later visible stage; back one visible stage, with a note; cancel from any
+Moves: forward to any later visible stage; back one visible open stage, with a note; cancel from any
 stage that isn't closed (done or cancelled). Anything else is refused. Every move writes an event
 (record_stage_events): who, when, from and to, a note for the customer and one for the team.
 """
@@ -48,6 +49,11 @@ RECORD_LABELS = {
     "appointment": ("المواعيد", "Appointments"),
     "return_request": ("طلبات الإرجاع", "Return requests"),
 }
+
+# Records whose stages are one list in every activity, its module's standard set: a shop that changes activity finds its
+# records at stages the new one knows. One the activity doesn't show takes no more of them, but those already at it are still
+# named, found and counted: open or closed, as the list says.
+ONE_LIST = ("repair_ticket",)
 
 # Records the platform keeps for a module: they are there only while it is on.
 KEPT_FOR = {"website_order": "website"}
@@ -135,16 +141,30 @@ def declared(record: str, activity_id: str | None) -> list[dict]:
     chosen = (variants.variant(module_id, activity_id).get("stages") or {}).get(record)
     standard = ((variants.all_variants()[module_id].get("standard") or {}).get("stages") or {}).get(record)
     out = [_normal(s, i) for i, s in enumerate(chosen or standard or [])]
+    if chosen and record in ONE_LIST:
+        _add_unshown(out, [_normal(s, i) for i, s in enumerate(standard or [])])
     for i, s in enumerate(out):
+        if not s["shown"]:
+            s["public"] = out[i - 1]["public"]
         if s["kind"] in CLOSED and s["public"] is None:
             s["public"] = next((p["public"] for p in reversed(out[:i]) if p["public"] is not None), 1)
     return out
 
 
+def _add_unshown(stages: list[dict], everyone: list[dict]) -> None:
+    """The stages of the one list an activity leaves out, each after the one it follows there."""
+    for i, s in enumerate(everyone):
+        ids = [m["id"] for m in stages]
+        if s["id"] not in ids:
+            before = next((p["id"] for p in reversed(everyone[:i]) if p["id"] in ids), ids[0])
+            stages.insert(ids.index(before) + 1, {**s, "shown": False})
+
+
 def _normal(s: dict, i: int) -> dict:
     return {"id": s["id"], "name": s["name"], "name_en": s.get("name_en") or None, "customer_name": s.get("customer_name") or None,
             "customer_name_en": s.get("customer_name_en") or None, "kind": s.get("kind", "active"),
-            "public": s.get("public"), "notify": bool(s.get("notify")), "required": bool(s.get("required")) or i == 0}
+            "public": s.get("public"), "notify": bool(s.get("notify")), "required": bool(s.get("required")) or i == 0,
+            "shown": s.get("shown", True)}
 
 
 def _effective_step(stages: list[dict], i: int, sees: bool | None) -> int | None:
@@ -186,7 +206,7 @@ async def stages_for(db: AsyncSession, record: str, activity_id: str | None = No
                     # The workspace's own name is for everyone.
                     "customer_name": None if row and row.name else s["customer_name"],
                     "customer_name_en": None if row and row.name_en else s["customer_name_en"],
-                    "hidden": bool(row and row.hidden and not s["required"]),
+                    "hidden": not s["shown"] or bool(row and row.hidden and not s["required"]),
                     "public": _effective_step(base, i, row.customer_sees if row else None),
                     "declared": {"name": s["name"], "name_en": s["name_en"], "public": s["public"]},
                     "changed": row is not None})
@@ -219,7 +239,7 @@ def check_move(stages: list[dict], current: str | None, target: str, *, note: st
             raise HTTPException(409, CLOSED_MOVE)
         return "forward"
     previous = next((k for k in range(i - 1, -1, -1)
-                     if not stages[k]["hidden"] and stages[k]["kind"] != "cancelled"), None)
+                     if not stages[k]["hidden"] and stages[k]["kind"] not in CLOSED), None)
     if j != previous:
         raise HTTPException(409, ONE_BACK)
     if not (note or "").strip():

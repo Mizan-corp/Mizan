@@ -163,6 +163,15 @@ async def status(conn: AsyncConnection, migrations=None) -> dict:
             "unknown": sorted(applied - known), "applied": len(applied & known)}
 
 
+async def _allow_long_statements(conn) -> None:
+    """A migration is not a request: the statement limit every connection carries (app/db/base.py)
+    would kill a CREATE INDEX or a backfill over a real table. Lifted for the transaction that runs
+    it, and for nothing else."""
+    from app.db import base as db_base
+
+    await db_base.allow_long_statements(conn)
+
+
 async def grant_app_role(engine: AsyncEngine) -> None:
     """mizan_app's rights on every table (#112), granted again on every migrate: default privileges
     only cover tables made by the role that set them."""
@@ -179,6 +188,7 @@ async def bootstrap(engine: AsyncEngine) -> bool:
     from app.models.registry import load_all_models
 
     async with engine.begin() as conn:
+        await _allow_long_statements(conn)
         if await conn.scalar(text("SELECT to_regclass('public.tenants') IS NOT NULL")):
             return False
         if await baseline_missing(conn):
@@ -199,6 +209,7 @@ async def bootstrap(engine: AsyncEngine) -> bool:
 async def run_foundation(engine: AsyncEngine) -> None:
     """The foundation SQL (app.db.migrations.FOUNDATION_SQL) in one transaction."""
     async with engine.begin() as conn:
+        await _allow_long_statements(conn)
         await _execute_script(conn, FOUNDATION_SQL)
 
 
@@ -222,6 +233,7 @@ async def apply_migrations(engine: AsyncEngine, *, migrations=None, say: Callabl
         starting(f"{mid} ({len(done) + 1} of {len(pending)})")
         try:
             async with engine.begin() as conn:
+                await _allow_long_statements(conn)
                 if sql.startswith("python:"):
                     await _run_python(conn, sql.removeprefix("python:"))
                 else:

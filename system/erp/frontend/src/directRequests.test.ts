@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const SRC = __dirname;
-/** No session belongs in these: the public shop page, and the app's own files. */
-const NO_SESSION = ["activities/general/modules/storefront/public/PublicStorefrontPage.tsx", "main.tsx"];
+/** No session belongs in these: the app's own files. */
+const NO_SESSION = ["main.tsx"];
 
 describe("requests to the API", () => {
   it("carry the session's token", () => {

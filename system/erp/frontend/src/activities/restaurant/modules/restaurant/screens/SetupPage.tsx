@@ -46,7 +46,7 @@ function Setup({ part, parts, branch, branchName, more }: { part: Part; parts: P
   const names: Record<Part, string> = { menu: t("المنيو"), tables: t("الترابيزات"), stations: t("أماكن التجهيز") };
   const done: Record<Part, boolean> = { menu: menu.data.dishes.some((d) => d.price != null), tables: halls.some((h) => h.tables.length > 0), stations: stations.every((s) => s.how) };
   const need: Record<Part, string> = { menu: "اكتب صنف واحد بسعره عشان تكمّل", tables: "اعمل ترابيزاتك عشان تكمّل", stations: "اختار الطلبات توصل المطبخ إزاي" };
-  const about: Record<Part, string> = { menu: "«خلص» وأماكن التجهيز هنا لـ {branch}.", tables: "ترابيزات {branch}.", stations: "أماكن التجهيز في {branch}." };
+  const about: Record<Part, string> = { menu: "«خلص» وأماكن التجهيز هنا بتخص {branch} بس.", tables: "ترابيزات {branch}.", stations: "أماكن التجهيز في {branch}." };
   const next = parts[parts.indexOf(part) + 1];
   const setting = parts.some((p) => !done[p]);
   const go = (to: Part) => leave(() => { setPick(null); navigate(tenantTo(`/restaurant/setup/${to}`)); });

@@ -3,6 +3,7 @@
 import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
+  "لسه ما اتدفعش": "Not paid yet",
   "«{name}» لسه من غير سعر، فما ينفعش يتباع. اطلب من المدير يحط له سعر، وهيتباع أول ما الاتصال يرجع.":
     "“{name}” has no price yet, so it can’t be sold. Ask your manager to set one; it sells once the connection is back.",
   // Nothing in the list
@@ -78,9 +79,11 @@ addErpStrings({
   "الفواتير بتتحفظ على الجهاز ده، وهتتبعت لوحدها لما النت يرجع.": "Invoices are saved on this device and sent by themselves when the connection is back.",
   "الأسعار والمخزون زي ما كانوا الساعة {time}.": "Prices and stock are as of {time}.",
   "محفوظة على الجهاز، هتتبعت لوحدها: {n}": "Saved, will be sent: {n}",
-  "لم تُقبل وتحتاج مراجعة: {n}": "Refused, need a look: {n}",
+  "ما اتسجّلتش، شوف السبب: {n}": "Not recorded, see why: {n}",
   "تُرسل عندما يدخل {name} بحسابه على هذا الجهاز": "Sent when {name} signs in on this device",
-  "لم يقبلها الخادم": "The server refused it",
+  "ما اتسجّلتش": "Not recorded",
+  "صلّح السبب ده وبعدها دوس «إعادة الإرسال». لو محتاج صلاحية مش عندك، نادي المدير قبل ما تحذفها.":
+    "Put that right, then press “Send again”. If it needs a permission you don’t have, call the manager before you delete it.",
   "تنتظر وردية مفتوحة: افتح وردية لتُرسل فيها": "Waiting for an open shift: open one and it is sent into it",
   "محفوظة على الجهاز ده، وهتتبعت لما النت يرجع": "Saved on this device, sent when the connection is back",
   "محفوظة على الجهاز، ولم تُرسل بعد": "Saved on this device, not sent yet",
@@ -206,6 +209,6 @@ addErpStrings({
     "Invoices on this device aren’t sent yet ({n}), {cash} in cash. Send them first, or it shows as a surplus in the drawer.",
   "على هذا الجهاز فواتير لم تُرسل بعد ({n})، ونقديتها {cash} غير محسوبة في المتوقع.":
     "Invoices on this device aren’t sent yet ({n}), and their cash, {cash}, isn’t in the expected amount.",
-  "على هذا الجهاز فواتير لم يقبلها الخادم ({n})، ونقديتها {cash} غير محسوبة في المتوقع. راجعها من نقطة البيع قبل الإغلاق.":
+  "على الجهاز ده فواتير ما اتسجّلتش ({n})، ونقديتها {cash} غير محسوبة في المتوقع. راجعها من نقطة البيع قبل الإغلاق.":
     "Invoices on this device were refused ({n}), and their cash, {cash}, isn’t in the expected amount. Look at them in the point of sale before closing.",
 });

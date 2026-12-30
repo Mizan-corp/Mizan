@@ -16,6 +16,11 @@ serve = require_perm("restaurant:serve")
 cook = require_perm("restaurant:kitchen")
 
 
+def not_sent(e: orders.NotSent) -> JSONResponse:
+    said = schemas.Refused(detail="في أصناف محتاجة تتراجع قبل ما الطلب يتبعت.", lines=e.lines)
+    return JSONResponse(said.model_dump(mode="json"), status_code=409)
+
+
 @router.get("/orders", response_model=schemas.OrdersOut)
 async def read_orders(branch_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(serve)):
     return await orders.open_orders(db, user, branch_id)
@@ -27,8 +32,7 @@ async def send(data: schemas.SendIn, db: AsyncSession = Depends(get_db), user: U
     try:
         return await orders.send(db, user, data)
     except orders.NotSent as e:
-        said = schemas.Refused(detail="في أصناف محتاجة تتراجع قبل ما الطلب يتبعت.", lines=e.lines)
-        return JSONResponse(said.model_dump(mode="json"), status_code=409)
+        return not_sent(e)
 
 
 @router.post("/orders/{order_id}/handed-over", response_model=schemas.OrderOut)

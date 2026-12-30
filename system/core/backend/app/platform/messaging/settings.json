@@ -1,0 +1,43 @@
+{
+  "pages": [
+    {
+      "id": "whatsapp",
+      "group": "messages",
+      "order": 20,
+      "icon": "MessageCircle",
+      "title": "رسايل واتساب",
+      "title_en": "WhatsApp messages",
+      "intro": "ميزان بيكتب الرسالة، وانت تفتحها في واتساب وتبعتها.",
+      "intro_en": "Mizan writes the message. You open it in WhatsApp and send it."
+    }
+  ],
+  "sections": [
+    {
+      "page": "whatsapp",
+      "id": "list",
+      "order": 10,
+      "permission": "settings",
+      "view": "messaging.messages",
+      "words": "رسالة رسائل واتساب واتس اب جاهزة تلقائي العميل الطلب جاهز شحن صيانة whatsapp message messages ready customer order template"
+    },
+    {
+      "page": "whatsapp",
+      "id": "where",
+      "order": 20,
+      "permission": "settings",
+      "settings": [
+        {
+          "key": "waiting",
+          "type": "link",
+          "to": "/customer-messages",
+          "order": 10,
+          "label": "الرسايل المستنية",
+          "label_en": "Messages waiting to be sent",
+          "help": "كل رسالة جاهزة، تبعتها بضغطة.",
+          "help_en": "Every ready message, sent with one tap.",
+          "words": "رسايل مستنية ابعت waiting send queue"
+        }
+      ]
+    }
+  ]
+}

@@ -269,8 +269,8 @@ async def test_no_file_leaves_rows_out_in_silence(monkeypatch):
 
 async def test_a_file_is_written_beside_the_other_requests(monkeypatch):
     """A big one takes seconds, and the server's other users don't wait for them."""
-    write, threads = sheets._written, []
-    monkeypatch.setattr(sheets, "_written", lambda *a: (threads.append(threading.current_thread()), write(*a))[1])
+    save, threads = sheets.Book.save, []
+    monkeypatch.setattr(sheets.Book, "save", lambda *a: (threads.append(threading.current_thread()), save(*a))[1])
     book = await sheets.to_excel([{"name": "كراسة"}])
     assert len(threads) == 1 and threads[0] is not threading.main_thread()
     assert openpyxl.load_workbook(io.BytesIO(book)).active["A2"].value == "كراسة"

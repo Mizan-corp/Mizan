@@ -248,6 +248,25 @@ async def test_a_leave_or_an_errand_with_no_time_on_it_is_paid():
         assert await as_it_was() == {"changed": [], "changed_rules": []}  # an approved month stays as it was approved
 
 
+async def test_a_leave_written_after_the_calculation_is_a_change_of_the_attendance_only():
+    """The month took none of its leaves for an absence, so that isn't said."""
+    from app.activities.general.modules.hr.services import payroll, recalculation
+
+    ws = await _workspace()
+    a = ws["emps"][0]
+    db, user = await _session(ws)
+    async with db:
+        await _attend(db, a, 3)
+        await db.commit()
+        await _run(db, user, MONTH, "calculate")
+        async with _client() as c:
+            sent = {"employee_id": str(a), "work_date": f"{MONTH}-04", "check_in": None, "check_out": None, "status": "leave"}
+            assert (await c.post("/hr/attendance", headers=_headers(ws, "admin"), json=sent)).status_code == 200
+        got = await recalculation.changed(db, await payroll.get_period(db, MONTH), MONTH)
+        assert ([x["changes"] for x in got["changed"]], got["changed_rules"]) == ([[{"what": "attendance"}]], [])
+        await db.rollback()
+
+
 async def test_whole_salaries_go_by_no_rule_but_by_the_start_date():
     from app.activities.general.modules.hr.services import payroll, recalculation
 

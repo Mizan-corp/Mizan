@@ -119,6 +119,20 @@ class PreviewRouteTests(unittest.TestCase):
         self.assertIn('Live', out['html'])
         self.assertIn('dir="ltr"', out['html'])
 
+    def test_a_video_and_a_map_are_a_still_box_in_the_frame_that_runs_no_scripts(self):
+        def embed(n, url, aspect):
+            return {'id': n, 'type': 'video_embed', 'settings': {'desktop': {'aspect': aspect}}, 'content': {'ar': {'url': url}, 'en': {'url': url}}}
+        tree = heading_tree('مسودة', 'Draft')
+        tree['children'][0]['children'][0]['children'] += [embed('n_vid1', 'https://www.youtube.com/embed/aqz-KE-bpKQ', '16:9'),
+                                                           embed('n_map1', 'https://www.google.com/maps/embed?pb=1&z=2', '4:3')]
+        self.page.draft_tree = tree
+        for lang, words in (('ar', ('الفيديو بيظهر هنا', 'الخريطة بتظهر هنا')), ('en', ('see the video here', 'see the map here'))):
+            html = self.post(language=lang).json()['html']
+            self.assertNotIn('<iframe', html)
+            for w in words:
+                self.assertEqual(html.count(w), 1)
+            self.assertIn('aspect-ratio:4/3;padding', html)
+
     def test_off_missing_archived_and_permissions(self):
         self.flag = False
         self.assertEqual(self.post().status_code, 404)
