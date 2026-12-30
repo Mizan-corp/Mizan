@@ -330,6 +330,39 @@ def _photo(src: str, alt: str, sizes: str, box: str, after: str, narrowest: floa
     return photo_html(R._esc(src), facts, sizes=sizes, alt=alt, box=box, after=after)
 
 
+# What a category is, from its name: the page icon, the words that name it, and those that may stand beside them.
+_CATEGORY_ICONS = (
+    ("Laptop", "لابتوب لابتوبات laptop laptops", ""),
+    ("Smartphone", "موبايل موبايلات هاتف هواتف smartphone smartphones", "محمول محموله ذكي ذكيه"),
+    ("Headphones", "سماعه سماعات headphone headphones headset headsets earphones earbuds", "بلوتوث لاسلكيه bluetooth wireless"),
+    ("Camera", "كاميرا كاميرات camera cameras", "مراقبه security surveillance"),
+    ("Monitor", "شاشه شاشات monitor monitors", "كمبيوتر computer pc"),
+    ("Keyboard", "كيبورد كيبوردات keyboard keyboards", "كمبيوتر computer pc"),
+    ("Cpu", "بروسيسور بروسيسورات processor processors cpu cpus", "كمبيوتر computer pc"),
+    ("MemoryStick", "رام رامات ram rams", "كمبيوتر computer pc"),
+    ("Network", "راوتر راوترات router routers", "لاسلكيه wireless"),
+    ("BatteryCharging", "بطاريه بطاريات battery batteries", ""),
+    ("PlugZap", "شاحن شواحن charger chargers", ""),
+    ("Fan", "مروحه مراوح fan fans", "تبريد cooling"),
+    ("BookOpen", "كتاب كتب book books", ""),
+)
+_ANY_CATEGORY = frozenset("جديد جديده مستعمل مستعمله اصلي اصليه اجهزه new used original and".split())
+_SAME_LETTERS = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ة": "ه", "ـ": None})
+
+
+def category_icon(name: str) -> str:
+    """The icon a category without a photo is drawn with. One word that says something else («شنط لابتوب», "phone screens"),
+    or none that says enough, and it is the plain box: an icon never guesses."""
+    words = re.findall(r"[^\W\d_]+", re.sub(r"[\u064B-\u0652]", "", str(name)).lower().translate(_SAME_LETTERS))
+    for icon, named, beside in _CATEGORY_ICONS:
+        known, may = set(named.split()), set(beside.split()) | _ANY_CATEGORY
+        bare = [next((w for w in (word, word.removeprefix("ال"), word.removeprefix("و"), word.removeprefix("وال")) if w in known | may), None)
+                for word in words]
+        if None not in bare and known & set(bare):
+            return icon
+    return "Package"
+
+
 def category_plate(image, sizes: str, eager: bool = False) -> str:
     """A category's photo, or a quiet icon in its place. The name is beside it, so the photo says nothing twice."""
     if not isinstance(image, dict):
@@ -1092,14 +1125,13 @@ def tiles_html(node: dict, s: dict, c: dict, lang: str) -> str:
     href_for = ctx.get("category_href_for")
     shop_href = ctx.get("shop_href") or _link("/shop")
     tiles = []
-    icons = ("Laptop", "Smartphone", "Headphones", "Cpu", "Camera", "Package", "MemoryStick", "Network")
     pictured = any(isinstance(x.get("image"), dict) for x in items)
-    for i, x in enumerate(items):
+    for x in items:
         href = None
         if live and x.get("id"):
             href = (href_for(x["id"]) if callable(href_for) else None) or shop_href + _qs([("cat", x.get("slug") or x["id"])])
         picture = (f'<span class="mz-cat-plate">{category_plate(x.get("image"), TILE_PHOTO_SIZES)}</span>' if pictured
-                   else f'<span class="mz-cat-ic">{R._icon_svg(icons[i % len(icons)])}</span>')
+                   else f'<span class="mz-cat-ic">{R._icon_svg(category_icon(x["name"]))}</span>')
         inner = (f'{picture}'
                  f'<span><b dir="auto">{R._esc(x["name"])}</b><small><bdi>{R._esc(_count_text(int(x["count"]), lang))}</bdi></small></span>')
         tiles.append(f'<a class="mz-cat" href="{R._esc(href)}">{inner}</a>' if href else f'<span class="mz-cat">{inner}</span>')
