@@ -565,10 +565,10 @@ function ExpenseFormModal({ editing, onChange, onClose, onSubmit, pending, error
               <div>
                 <label htmlFor="ex-method" className="mb-1 block text-xs font-semibold text-muted">{t("طريقة الدفع")}</label>
                 <Select id="ex-method" value={form.payment_method} onChange={(e) => set({ payment_method: e.target.value })}>
-                  <option value="cash">{t("نقداً")}</option>
+                  <option value="cash">{t("كاش")}</option>
                   <option value="bank">{t("تحويل بنكي")}</option>
                   <option value="cheque">{t("شيك")}</option>
-                  <option value="card">{t("بطاقة")}</option>
+                  <option value="card">{t("كارت")}</option>
                   <option value="wallet">{t("محفظة إلكترونية")}</option>
                 </Select>
               </div>

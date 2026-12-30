@@ -402,7 +402,7 @@ export function OverviewView({ range, onRange }: { range: Range; onRange: (r: Ra
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs text-muted">{t("المبيعات بعد الخصومات والمرتجعات وبدون الضريبة؛ المخزون بمتوسط التكلفة؛ النقدية كما تتوقعها الأدراج المفتوحة.")}</p>
                 <ExportButtons filename="overview-branches" title={t("نظرة عامة — الفروع")} subtitle={subtitle}
-                               columns={[t("الفرع"), t("الفواتير"), t("صافي المبيعات"), t("مجمل الربح"), t("منه من غير تكلفة"), t("نقدي"), t("آجل")]} rows={branchRows} />
+                               columns={[t("الفرع"), t("الفواتير"), t("صافي المبيعات"), t("مجمل الربح"), t("منه من غير تكلفة"), t("كاش"), t("آجل")]} rows={branchRows} />
               </div>
               <ListSummary figures={[{ label: t("صافي المبيعات"), value: <Money value={s.total_revenue} currency={cur} /> }, { label: t("مجمل الربح"), value: <Money value={s.total_profit} currency={cur} /> }]}
                            notes={[
@@ -421,7 +421,7 @@ export function OverviewView({ range, onRange }: { range: Range; onRange: (r: Ra
                       hint={tf("لنا {owed} · علينا {owing}", { owed: moneyIn(s.total_customer_debt, cur), owing: moneyIn(s.total_supplier_debt, cur) })} />
               </div>
               <UncostedNotice uncosted={o.uncosted} />
-              <Table title={t("الفروع")} main={2} head={[t("الفرع"), t("الفواتير"), t("صافي المبيعات"), t("مجمل الربح"), t("منه من غير تكلفة"), t("نقدي"), t("آجل")]}
+              <Table title={t("الفروع")} main={2} head={[t("الفرع"), t("الفواتير"), t("صافي المبيعات"), t("مجمل الربح"), t("منه من غير تكلفة"), t("كاش"), t("آجل")]}
                      rows={o.branches.map((b) => [b.name, b.invoice_count, moneyIn(b.revenue, cur), moneyIn(b.gross_profit, cur), moneyIn(b.uncosted_sales ?? 0, cur), moneyIn(b.cash_sales, cur), moneyIn(b.credit_sales, cur)])} />
               <div className="grid gap-4 xl:grid-cols-2">
                 <Table title={t("المخزون حسب الفرع")} main={1} head={[t("الفرع"), t("بالتكلفة"), t("بسعر البيع"), t("أصناف لسه ما اتجردتش")]}

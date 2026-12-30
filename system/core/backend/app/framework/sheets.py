@@ -56,8 +56,9 @@ STATUSES = {"quotation": "عرض سعر", "in_stock": "متوفر", "low_stock":
             "cancelled": "ملغى", "received": "مستلم", "partial": "مستلم جزئيًا", "pending": "قيد الانتظار",
             "tracked": "اتجرد", "untracked": "لسه ما اتجردش", "never_count": "ما بيتعدّش", "service": "خدمة",
             "over_limit": "تجاوز السقف", "owes": "عليه مستحق", "in_credit": "ليه عندك", "settled": "خالص"}
-METHODS = {"cash": "نقدي", "card": "بطاقة", "bank": "تحويل بنكي", "cheque": "شيك", "wallet": "محفظة", "credit": "آجل",
-           "safe": "نقدي من خزنة", "payroll": "رواتب", "split": "مقسم", "cod": "عند الاستلام", "held": "مدفوع قبل كده"}
+# Each way of paying has one name on every screen, paper and file: test_payment_methods.py holds them to it.
+METHODS = {"cash": "كاش", "card": "كارت", "bank": "تحويل بنكي", "cheque": "شيك", "wallet": "محفظة", "credit": "آجل",
+           "safe": "كاش من خزنة", "payroll": "رواتب", "split": "مقسم", "cod": "عند الاستلام", "held": "مدفوع قبل كده"}
 SOURCES = {"till": "المحل", "website": "الموقع", "phone": "التليفون"}
 MONEY_FORMAT = "#,##0.00"
 QTY_FORMAT = "#,##0.###"

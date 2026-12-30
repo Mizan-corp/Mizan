@@ -150,16 +150,16 @@ async def _steps(shop: Shop):
     async def hold(act, *args, **kw):
         return await do(act, *args, user=await shop.user(), request=uuid.uuid4(), **kw)
 
-    for way in ({"method": "cash"}, {"method": "wallet", "wallet_id": env["wallet_id"]}):
+    for way in ({"method": "cash"}, {"method": "wallet", "wallet_id": env["wallet_id"]}, {"method": "cash", "safe_id": env["safe_id"]}):
         ticket, at = record.Source("repairs", uuid.uuid4()), {"branch": env["warehouse_id"]}
-        paid = await hold(held.take_payment, ticket, D(60), label="عربون", **at, **way)
+        paid = await hold(held.take_payment, ticket, D(60), label="مقدم", **at, **way)
         yield "money taken before the bill"
         await hold(held.correct_payment, ticket, paid.id, reason="40, not 60", amount=D(40), **way)
         yield "a wrong one corrected"
         await hold(held.give_back, ticket, D(15), reason="too much", work_started=False, **at)
         yield "some of it given back"
         await hold(record.record_sale, source=ticket, lines=[record.Line(env["product_id"], D(1), D(100))],
-                   payments=[record.Payment("cash", D(75))], **at)
+                   payments=[record.Payment("cash", D(75), safe_id=way.get("safe_id"))], **at)
         yield "the rest used by its bill"
 
     mine = await _shift(env)
