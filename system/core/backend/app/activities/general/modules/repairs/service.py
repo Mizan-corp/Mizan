@@ -243,7 +243,7 @@ async def correct_customer(db: AsyncSession, ticket_id: uuid.UUID, data: Custome
     ticket.customer_name, ticket.customer_phone = name, number
     await consent.renumber(db, (RECORD, ticket.id), was["customer_phone"], number)
     await audit_log(db, RECORD, "correct_customer", user.id, user.full_name, ticket.id,
-                    {k: {"old": was[k], "new": now[k]} for k in now if was[k] != now[k]}, ticket.tracking_code)
+                    {k: {"old": was[k], "new": now[k]} for k in now if was[k] != now[k]}, ticket.tracking_code, branch_id=ticket.warehouse_id)
     return await _written(db, ticket, stages, user)
 
 
@@ -262,7 +262,7 @@ async def move_branch(db: AsyncSession, ticket_id: uuid.UUID, data: BranchMoveIn
         raise HTTPException(status_code=422, detail=B.NOT_A_BRANCH)
     ticket.warehouse_id = to.id
     await audit_log(db, RECORD, "change_branch", user.id, user.full_name, ticket.id,
-                    {"branch": {"from": was and was.name, "to": to.name}}, ticket.tracking_code)
+                    {"branch": {"from": was and was.name, "to": to.name}}, ticket.tracking_code, branch_id=to.id)
     return await _written(db, ticket, stages, user)
 
 
