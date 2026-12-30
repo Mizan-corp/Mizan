@@ -12,12 +12,18 @@ import { english, formatMoney, formatNumber, pound, signedMoney } from '@/lib/fo
 import { sound } from '@/lib/sound'
 import { cn } from '@/lib/utils'
 
-export function Money({ value, sign, className, currency = true }: { value: number; sign?: '+' | '−'; className?: string; currency?: boolean }) {
+export function Money({ value, sign, className, currency = true }: {
+  value: number | string
+  sign?: '+' | '−'
+  className?: string
+  /** The workspace's currency where the screen has it; `true` is the pound. */
+  currency?: boolean | string
+}) {
   return (
     // Its own direction: inside a `num` cell it would take the cell's, and «ج.م» would come before the number.
     <span dir={english() ? 'ltr' : 'rtl'} className={cn('inline-flex items-baseline gap-1 whitespace-nowrap', className)}>
       <span className="num">{sign ? signedMoney(sign, value) : formatMoney(value)}</span>
-      {currency && <span className="font-sans text-xs font-normal text-muted-foreground">{pound()}</span>}
+      {currency && <span className="font-sans text-xs font-normal text-muted-foreground">{currency === true ? pound() : currency}</span>}
     </span>
   )
 }

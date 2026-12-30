@@ -19,7 +19,7 @@ vi.mock("@app/platform/site/studio/sitePages", () => ({
   createSitePagesClient: () => ({ listPages: site.listPages, getPublicAccess: site.getPublicAccess }),
 }));
 vi.mock("@app/platform/site/simple/deliveryModel", () => ({ createDeliveryClient: () => ({ get: site.delivery }) }));
-const tryOut = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+const tryOut = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
 vi.mock("@/lib/api", () => ({ api: tryOut }));
 vi.mock("./WebsitePublishedProducts", () => ({ default: () => <div data-testid="products-panel" /> }));
 // The role's permissions (ERP-GAPS G6): each part of the tab shows for its own area.
@@ -126,6 +126,46 @@ describe("WebsitePage", () => {
     mount();
     await screen.findByRole("link", { name: "افتح موقعك" });
     expect(screen.queryByRole("button", { name: "جرّب الشكل الجديد" })).toBeNull();
+  });
+
+  it("closes the site for a while once asked, says so first, and opens it again", async () => {
+    live();
+    let closed = false;
+    tryOut.get.mockImplementation(async (path: string) => (path === "/site/closed" ? { closed } : { offered: false }));
+    tryOut.put.mockImplementation(async (_path: string, body: { closed: boolean }) => { closed = body.closed; return { closed }; });
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "اقفل الموقع" }));
+    const ask = await screen.findByRole("alertdialog", { name: "تقفل الموقع؟" });
+    expect(tryOut.put).not.toHaveBeenCalled();
+    // What stops, and what stays.
+    expect(ask.textContent).toMatch(/هيقف:.*الزوار.*يطلب.*رسالة.*هيفضل:.*صفحاتك ومنتجاتك والطلبات/);
+    fireEvent.click(within(ask).getByRole("button", { name: "سيبه مفتوح" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(tryOut.put).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "اقفل الموقع" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "اقفل الموقع" }));
+    expect(await screen.findByRole("heading", { name: "موقعك مقفول دلوقتي" })).toBeTruthy();
+    expect(tryOut.put).toHaveBeenLastCalledWith("/site/closed", { closed: true });
+    expect(screen.queryByRole("link", { name: "افتح موقعك" })).toBeNull();
+    expect(screen.queryByText(/شغّال على/)).toBeNull();
+    expect(screen.getByRole("link", { name: "شوف اللي بيظهر لهم" }).getAttribute("href")).toBe("https://shop.example/");
+
+    tryOut.put.mockRejectedValueOnce(new Error("503"));
+    fireEvent.click(screen.getByRole("button", { name: "افتح الموقع للزوار" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("الموقع لسه مقفول. حاول تاني.");
+    fireEvent.click(screen.getByRole("button", { name: "افتح الموقع للزوار" }));
+    expect(await screen.findByRole("link", { name: "افتح موقعك" })).toBeTruthy();
+    expect(tryOut.put).toHaveBeenLastCalledWith("/site/closed", { closed: false });
+  });
+
+  it("closing and opening are for whoever has the site's settings", async () => {
+    live();
+    auth.perms = new Set(["site.design"]);
+    tryOut.get.mockImplementation(async (path: string) => (path === "/site/closed" ? { closed: true } : { offered: false }));
+    mount();
+    expect(await screen.findByText("صاحب المحل هو اللي يقدر يفتحه.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "افتح الموقع للزوار" })).toBeNull();
   });
 
   it("says delivery isn't set only while it isn't", async () => {

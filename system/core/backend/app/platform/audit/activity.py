@@ -374,7 +374,7 @@ class _Row:
             if len(found) > 1:
                 return {"now": {"text": self.words.say(f"{len(found)} أصناف", f"{len(found)} products")}}
             if found:
-                return self._short(key, found[0])
+                return {**self._short(key, found[0]), **({"name": found[0]["name"]} if self.action.named else {})}
         if self.action.changes and len(self.lines) == 1:
             line = self.lines[0]
             return {**self._short(line["key"], line), "name": line["name"]}
@@ -479,13 +479,21 @@ async def sheet(db: AsyncSession, user, asked: Asked, cut: bool) -> tuple[list[d
     note = await sheets.left_out(rows, lambda: _count(db, where, params), sheets.PERIOD, cut, "created_at")
     said = await asyncio.to_thread(_in_words, rows, user, "ar", await _names(db, rows, "ar"), isolate=False)
     return [{"date": r["at"], "who": r["who"] or "مش معروف مين", "what": r["what"], "was": _cell((r["change"] or {}).get("was")),
-             "now": _cell((r["change"] or {}).get("now")), "all_details": _in_a_line(r), "warehouse": r["branch"], "reason": r["reason"]} for r in said], note and note.ar
+             "now": _now(r["change"]), "all_details": _in_a_line(r), "warehouse": r["branch"], "reason": r["reason"]} for r in said], note and note.ar
 
 
 def _cell(value: dict | None) -> Decimal | str | None:
     if not value:
         return None
     return Decimal(value["text"]) if value.get("money") else value["text"]
+
+
+def _now(change: dict | None) -> Decimal | str | None:
+    """As the list says it: one value under its name stays under it, so that a price isn't read as money taken."""
+    now = _cell((change or {}).get("now"))
+    if now is None or not change.get("name") or change.get("was"):
+        return now
+    return f"{change['name']}: {f'{now:,.2f}' if isinstance(now, Decimal) else now}"
 
 
 def _in_a_line(row: dict) -> str:

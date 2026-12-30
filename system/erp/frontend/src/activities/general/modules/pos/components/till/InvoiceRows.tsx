@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { D, money, qty as fq, signedMoney } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { useErpText } from "@app/lib/erpStrings";
-import { DrugInfo } from "@activities/pharmacy/variants/pos";
+import { DrugInfo, UndatedNote } from "@activities/pharmacy/variants/pos";
 import type { CartItem, Till } from "../../hooks/useTill";
 import { leftText } from "./left";
 import { listedPrice, priceChanged, stepQty } from "../../lib";
@@ -60,7 +60,8 @@ function Row({ till, i, at, on }: { till: Till; i: CartItem; at: number; on: boo
             {leftText(p, words, "line")}
             {left.gt(0) && <button type="button" className="text-primary hover:underline pointer-coarse:min-h-11" onClick={() => setQty(p, left.toString())}>{tf("خليها {n}", { n: fq(left) })}</button>}
           </small>
-        ) : priceChanged(i, mode, override) && <small className="block text-[13px] text-muted-foreground">{tf("سعر معدّل، الأصلي {price}", { price: money(listedPrice(p, mode)) })}</small>}
+        ) : till.pharmacy && <UndatedNote product={p} qty={i.qty} />}
+        {!over && priceChanged(i, mode, override) && <small className="block text-[13px] text-muted-foreground">{tf("سعر معدّل، الأصلي {price}", { price: money(listedPrice(p, mode)) })}</small>}
       </span>
 
       <span className="pr-2 text-right text-[15px]">

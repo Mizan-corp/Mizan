@@ -348,7 +348,7 @@ async def test_an_agreed_price_is_not_handed_over_without_its_invoice_unasked():
     done = (await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered", unbilled_reason=" دفع لصاحب المحل "))["item"]
     assert (done["stage"], done["unbilled"]["reason"]) == ("delivered", "دفع لصاحب المحل") and done["unbilled"]["by"]
     kept = await _sql(env, log, t=env["tenant_id"], i=desk.ticket[1:])
-    assert [(str(k[0]), json.loads(k[1])) for k in kept] == [(str(env["desk"]), {"unbilled_reason": "دفع لصاحب المحل"})]
+    assert [(str(k[0]), json.loads(k[1])) for k in kept] == [(str(env["desk"]), {"unbilled_reason": "دفع لصاحب المحل", "agreed_price": "342.00"})]
     assert await listed() == [desk.ticket[1:]]
     # Back at the shop it isn't handed over any more; and billed afterwards, there is nothing left to look into.
     back = await desk.ok("POST", f"{desk.ticket}/stage", stage="ready", internal_note="رجع تاني")
@@ -533,6 +533,41 @@ async def test_a_free_repair_keeps_its_cost_and_is_not_counted_as_a_sale():
         summary = (await c.get("/sales/summary", headers=owner)).json()
     assert summary["invoice_count"] == 0, summary
     await _books_agree(env)
+
+
+async def test_the_owner_sees_which_repairs_brought_no_money_and_why():
+    """One handed over with no invoice said its reason and not the price nobody billed. One made free, of labour alone, was
+    an everyday invoice of 0.00, which «المهم» leaves out, and its reason was nowhere in the log."""
+    env = await _shop()
+
+    async def said(**asked) -> list:
+        async with _client() as c:
+            r = await c.get("/audit/activity", params=asked, headers=_auth(env["cashier_id"], env["tenant_id"]))
+        assert r.status_code == 200, r.text
+        return [(re.sub("[\u2068\u2069]", "", i["what"]), i) for i in r.json()["items"]]
+
+    async def seen(kind, lang="ar") -> list:
+        return [(what.split(" MNT-")[0], i["reason"], i["change"] and (i["change"]["name"], D(i["change"]["now"]["text"])))
+                for what, i in await said(kind=kind, lang=lang) if "MNT-" in what]
+
+    gone = await Desk(env).book("342")
+    await gone.ready()
+    await gone.ok("POST", f"{gone.ticket}/stage", stage="delivered", unbilled_reason="دفع لصاحب المحل")
+    agreed, unpriced = await Desk(env).book("500"), await Desk(env).book()
+    for desk, reason in ((agreed, "نفس العطل رجع"), (unpriced, "هدية لعميل قديم")):
+        free = {**desk.bill(payments=[]), "price_id": None, "free_reason": reason}
+        for _ in range(2):  # the same press again is no second free repair
+            await desk.by("boss").ok("POST", f"{desk.ticket}/invoice", **free)
+    for kind in ("main", "look"):
+        assert await seen(kind) == [("تسجيل صيانة مجانية", "هدية لعميل قديم", None), ("تسجيل صيانة مجانية", "نفس العطل رجع", ("المتفق عليه", D(500))),
+                                    ("تسليم جهاز صيانة من غير فاتورة", "دفع لصاحب المحل", ("المتفق عليه", D(342)))], kind
+    assert [what for what, *_ in await seen("look", "en")] == ["Recorded a free repair"] * 2 + ["Handed over a repaired device with no invoice"]
+    # The item labour is sold as was added by nobody: it is there only for who asks for everything.
+    labour = "إضافة صنف «مصنعية صيانة»"
+    assert labour not in [what for what, _ in await said(kind="main")] and [what for what, _ in await said()].count(labour) == 1
+    # Each in its ticket's branch, whose manager sees it.
+    rows = await _sql(env, "SELECT action_type, branch_id FROM audit_log WHERE tenant_id = :t AND entity_type = 'repair_ticket'", t=env["tenant_id"])
+    assert sorted((a, str(b)) for a, b in rows) == sorted((a, str(env["warehouse_id"])) for a in ("free_repair", "free_repair", "hand_over_unbilled"))
 
 
 # ── The books ────────────────────────────────────────────────────────────────────────────────────

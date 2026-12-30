@@ -12,6 +12,7 @@ import { leftText } from "./left";
 import { hasPrice, listedPrice, splitScan } from "../../lib";
 import { Amount } from "../Amount";
 import { isNumberBox } from "../Keypad";
+import { MoreProducts } from "../NoProducts";
 import { TILL_WORDS } from "../../tillStrings";
 
 const SHOWN = 8;
@@ -21,11 +22,11 @@ export function useFinder(till: Till) {
   const { search, asked, products, barcodeRef, pick, offered, entered, setEntered, keys, dialogOpen, paying, cart } = till;
   const [hi, setHi] = useState(0);
   const [moved, setMoved] = useState(false);
-  const last = useRef<Product[]>([]);
-  if (products.data) last.current = products.data.items;
+  const last = useRef<{ items: Product[]; total: number }>({ items: [], total: 0 });
+  if (products.data) last.current = products.data;
 
   const onlyTimes = /^[^*]+\*\s*$/.test(search);
-  const hits = (products.data?.items ?? last.current).slice(0, SHOWN);
+  const hits = last.current.items.slice(0, SHOWN), more = last.current.total > hits.length;
   const fresh = asked === search.trim() && !!products.data && !products.isFetching;
 
   useEffect(() => { setHi(0); setMoved(false); }, [search]);
@@ -41,7 +42,7 @@ export function useFinder(till: Till) {
   useEffect(() => { if (keys && !dialogOpen && !paying && !(cart.length && isNumberBox(document.activeElement))) barcodeRef.current?.focus(); }, [keys, dialogOpen, paying, cart.length, barcodeRef]);
 
   const move = (by: 1 | -1) => { setMoved(true); setHi((h) => Math.max(0, Math.min(hits.length - 1, h + by))); };
-  return { hits, hi, fresh, onlyTimes, move };
+  return { hits, more, hi, fresh, onlyTimes, move };
 }
 type Finder = ReturnType<typeof useFinder>;
 
@@ -67,7 +68,7 @@ export function ScanInput({ finder, till, up = false, className }: { finder: Fin
 export function Hits({ finder, till, up = false, className }: { finder: Finder; till: Till; up?: boolean; className: string }) {
   const { t, tf } = useErpText();
   const { search, products, pick } = till;
-  const { hits, hi, fresh, onlyTimes } = finder;
+  const { hits, more, hi, fresh, onlyTimes } = finder;
   const box = useRef<HTMLDivElement>(null), first = hits[0]?.id;
   useEffect(() => { box.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" }); }, [hi, first, hits.length]);
   const list = hits.map((p, i) => <Found key={p.id} p={p} till={till} on={i === hi} onPick={() => pick(p)} />);
@@ -77,7 +78,7 @@ export function Hits({ finder, till, up = false, className }: { finder: Finder; 
         : onlyTimes ? <p className="p-5 text-muted-foreground">{tf("الكمية {n}. امسح الصنف أو اكتب اسمه.", { n: search.trim().slice(0, -1) })}</p>
           : products.isError ? <div className="p-3"><ErrorBox message={(products.error as Error).message} onRetry={() => products.refetch()} /></div>
             : !hits.length ? <p className="grid min-h-16 place-items-center p-5 text-muted-foreground">{fresh ? tf("مفيش صنف فيه «{text}».", { text: splitScan(search).code }) : <Spinner />}</p>
-              : up ? list.reverse() : list}
+              : <>{more && up && <MoreProducts className="p-3" />}{up ? list.reverse() : list}{more && !up && <MoreProducts className="p-3" />}</>}
     </div>
   );
 }

@@ -85,6 +85,7 @@ addErpStrings({
   "وظايف نشاطك": "For your kind of shop",
   "وظايف عامة": "General",
   "وظايف ضافها المحل": "Added by your shop",
+  "مش من نشاطك": "Not for your kind of shop",
   "دوره غالبًا «{role}». اضغط هنا لو عايز تدّيهوله.": "The usual role is “{role}”. Tap here to give it.",
   "أدوار تانية": "Other roles",
   "أكتر من دور": "more than one role",

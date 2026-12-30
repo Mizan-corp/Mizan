@@ -736,7 +736,7 @@ async def test_a_workspace_can_not_take_a_shop_sites_host_as_its_url_name(monkey
         assert r.status_code == 200 and r.json()["workspace"]["slug"] == f"shop{tag}-c2"
         # The earlier messages stay as they were.
         assert (await c.patch(f"/account/workspaces/{tenant.id}", headers=h, json={"slug": "admin"})).json()["detail"] \
-            == "هذا الاسم محجوز لميزان؛ اختر غيره."
+            == "الاسم ده محجوز. اختار اسم تاني."
 
 
 async def _bare_workspace(slug: str) -> uuid.UUID:
@@ -749,6 +749,20 @@ async def _bare_workspace(slug: str) -> uuid.UUID:
         db.add(t)
         await db.commit()
         return t.id
+
+
+async def test_a_workspace_keeps_a_name_that_was_reserved_after_it_took_it(monkeypatch):
+    """A reserved name is refused to whoever asks for it now. The workspace that has it isn't asked to move."""
+    from app.platform.tenancy import service
+
+    owner, tenant, _ = await make_owner()
+    monkeypatch.setattr(service, "RESERVED_SLUGS", service.RESERVED_SLUGS | {tenant.slug})
+    async with client() as c:
+        h = await login(c, owner)
+        r = await c.patch(f"/account/workspaces/{tenant.id}", headers=h, json={"name": "Renamed shop", "slug": tenant.slug})
+        assert r.status_code == 200 and r.json()["workspace"]["slug"] == tenant.slug, r.text
+        r = await c.patch(f"/account/workspaces/{tenant.id}", headers=h, json={"slug": "webmail"})
+        assert (r.status_code, r.json()["detail"]) == (422, "الاسم ده محجوز. اختار اسم تاني.")
 
 
 async def test_a_workspace_can_not_take_a_name_whose_shop_site_is_another_workspace(monkeypatch):

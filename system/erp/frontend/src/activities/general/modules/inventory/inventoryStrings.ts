@@ -101,12 +101,12 @@ addErpStrings({
   "المسجل {before} والموجود {counted}. الفرق ده محتاج اعتماد المدير، ولسه ما اتحفظش.":
     "{before} recorded, {counted} found. A manager has to approve this difference; it is not saved yet.",
   "اتحفظ الجرد": "The count is saved",
-  "جرد أو تسوية أو تالف": "Count, adjust or write off",
-  "جرد": "Count",
+  "عدّ أو تسوية أو تالف": "Count, adjust or write off",
+  "جرد": "Count", "أول جرد": "First count", "عدّ صنف واحد": "Count one product", "هتعدّ أكتر من صنف؟": "Counting more than one?", "ابدأ جرد": "Start a count",
   "اكتب الموجود على الرف دلوقتي. أول جرد بيبقى رصيد افتتاحي بالتكلفة، واللي بعده بيعدّل الرصيد المسجل.":
     "Write what is on the shelf now. The first count is opening stock at its cost; later ones correct the recorded stock.",
-  "الصنف ده لسه ما اتجردش في المخزن ده، فمفيش رصيد يتعدّل. اختار «جرد» واكتب الموجود.":
-    "This product isn't counted here yet, so there is no stock to adjust. Choose “Count” and write what is there.",
+  "الصنف ده لسه ما اتجردش في المخزن ده، فمفيش رصيد يتعدّل. اختار «عدّ صنف واحد» واكتب الموجود.":
+    "This product isn't counted here yet, so there is no stock to adjust. Choose “Count one product” and write what is there.",
   "الصنف ده لسه ما اتجردش في الفرع اللي هتحوّل منه. اجرده الأول.": "This product isn't counted yet in the branch you are sending from. Count it first.",
   "مفيش حد": "None",
 
@@ -379,7 +379,7 @@ addErpStrings({
   "تحديث البيانات": "Refresh",
   "رأس المال المستثمر": "What you paid for it",
   "العائد البيعي المتوقع": "What it brings in if all of it sells",
-  "هامش التجزئة الإجمالي": "On top of cost",
+  "نسبة الربح على التكلفة": "On top of cost",
   "تنبيهات نقص المخزون": "Low stock",
   "تحت الحد": "Below the point",
   "تحتاج لإعادة طلب سريع": "To reorder soon",
@@ -409,4 +409,27 @@ addErpStrings({
   "تطبيق حد إعادة الطلب للمحدد": "Set it for the selected",
   "اكتب العدد الموجود قدام صنف واحد على الأقل": "Write how many there are beside at least one product",
   "ننبّهك لما اللي في كل الفروع يوصل للعدد ده. فاضية: ننبّهك لما يخلص بس.": "We tell you when all branches together are down to this many. Empty: only when it runs out.",
+
+  // Adjustments
+  "عدّ صنف واحد، وتسوية الرصيد والتالف والرصيد الافتتاحي يدوياً بسبب مكتوب": "Count one product, or enter an adjustment, damage or opening stock by hand, with its reason",
+  "آخر حركات المخزن": "Latest movements",
+  "وُجدت كمية زائدة في الجرد: تدخل المخزن وتُسجَّل ربح تسوية.": "More was found than recorded: it goes into stock and is booked as an adjustment gain.",
+  "عجز في الجرد: تخرج من المخزن وتُسجَّل خسارة مخزون.": "Less was found than recorded: it leaves stock and is booked as a stock loss.",
+  "بضاعة تالفة أو منتهية: تخرج من المخزن وتُسجَّل خسارة مخزون.": "Damaged or expired goods: they leave stock and are booked as a stock loss.",
+  "ما كان في المخزن عند بدء العمل على ميزان (صلاحية الرصيد الافتتاحي).": "What was in stock when you started on Mizan (needs the opening stock permission).",
+  "المتاح": "In stock", "تغيير الصنف": "Change the product",
+  "تكلفة الوحدة (فارغة: متوسط التكلفة)": "Unit cost (empty: the average cost)",
+  "رقم التشغيلة (اختياري)": "Batch number (optional)", "تاريخ الصلاحية": "Expiry date",
+  "السبب": "Reason", "السبب (اختياري)": "Reason (optional)",
+  "مثال: كسر أثناء النقل": "e.g. broken on the way", "مثال: فرق جرد نهاية الشهر": "e.g. month-end count difference",
+  "ناقص: {what}": "Still needed: {what}",
+  "اختر الصنف": "pick the product", "اختر المخزن": "pick the warehouse", "اختار الكمية": "choose which quantity",
+  "اكتب الموجود (0 لو مفيش)": "write what is there (0 if none)", "أدخل كمية أكبر من صفر": "a quantity above zero",
+  "تكلفة الوحدة غير صحيحة": "a valid unit cost", "اكتب السبب": "write the reason",
+  "تسجيل الحركة": "Save the movement", "سُجّلت الحركة": "The movement is saved",
+  "تم التحويل": "Transferred", "تحويل بين الفروع": "Transfer between branches", "تحويل": "Transfer",
+  "يلزم فرعان على الأقل": "It takes two branches",
+  "أضف مخزناً أو فرعاً آخر من «الفروع والمخازن» لتنقل البضاعة بينهما.": "Add another branch or warehouse under “Branches and warehouses” to move goods between them.",
+  "من فرع": "From", "لفرع": "To", "اختر مخزناً آخر للوجهة.": "Choose a different branch to send to.",
+  "ملاحظة": "Note", "التحويل لا يغيّر قيمة المخزون في الدفاتر.": "A transfer doesn't change the value of stock in the books.",
 });

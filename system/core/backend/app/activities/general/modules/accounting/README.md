@@ -92,6 +92,9 @@ wallet movements) post on today's date in Africa/Cairo; an approved expense post
 | `safe.deposited` from a shift flow (closing with a manager) | `safe_movement` / `deposit` | the safe | that shift's branch drawer |
 | …by hand (`POST /safes/{id}/deposit`, which names no shift) | | the safe | the owner's current account; other income when sent with `income` |
 | `safe.withdrawn` (`POST /safes/{id}/withdraw`) | `safe_movement` / `withdraw` | the owner's current account | the safe |
+| `safe.deposited` for a shift, into the safe of somebody who took its cash by name (`safes.hold`) | `safe_movement` / `deposit` | their own account, beside the safes | that shift's branch drawer |
+| `safe.moved` (`POST /safes/{id}/move`) | `safe_movement` / `move` | the safe it went to | the safe, or the person, it came from |
+| `safe.held_settled` (`safes.settle_held`) | `safe_movement` / `held_drawer`, `held_shortage` | the shift's branch drawer, or cash shortage | the person's account |
 | `wallet.transferred_to_safe` (`POST /safes/transfer`) | `wallet_movement` / `transfer` | the safe | the wallet |
 | `wallet.balance_reset` (`POST /wallets/{id}/reset-balance`) | `wallet_movement` / `reset` | other expenses (positive balance) or the wallet | the wallet or other income |
 
@@ -111,11 +114,13 @@ document's transaction. The modules emit generic events and never import account
 | `supplier.charge` (the same route, `debit`) | `supplier_tx` / `charge` | other expenses | payables (party: supplier) |
 | `purchase.returned` (`POST /purchases/{id}/returns`) | `purchase_return` / `confirm` | payables (party: supplier) for what lowers the balance; the safe or wallet for a refund | inventory (at the cost the goods came in at, without VAT); VAT input (the return's `tax_amount`) |
 | `stock.adjusted` (`apply_movement` of type `adjustment_out` or `damage`; a count of many products is one entry) | `stock_movement` / `adjust` | inventory shortage and damage (`inventory_loss`) | inventory, at the movement's unit cost (the average cost when none was given) |
+| …of goods lost on a transfer (`ref_type` `transfer_lost`) | | goods lost in transfer (`transfer_loss`; before the account was there, `inventory_loss`) | inventory |
+| …of a branch's first count that found less than was recorded (`first_count`), only once the opening entry is in force | | opening balance equity | inventory |
 | …`adjustment_in` | | inventory | other income |
 | …`opening_stock`, only once the ledger's opening entry is in force (before it, the opening entry takes the stock in) | | inventory | opening balance equity |
-| `product.cost_found` (a product valued at 0 gets its first cost) | `stock_movement` / `cost`, dated that day | inventory (on hand, and out for a website order or a repair not invoiced yet), cost of goods sold (what was sold without a cost), inventory shortage (written off) | opening balance equity; other income (written up). Before the opening entry: inventory instead of equity |
+| `product.cost_found` (a product valued at 0 gets its first cost) | `stock_movement` / `cost`, dated that day | inventory (on hand, and out for a website order or a repair not invoiced yet), cost of goods sold (what was sold without a cost), inventory shortage and goods lost in transfer (written off) | opening balance equity; other income (written up). Before the opening entry: inventory instead of equity |
 | `stock.resetting` (a warehouse's stock reset) | refuses (409) when one of its movements is posted or the opening entry is in force | | |
-| `payroll.approved` (`approve_payroll_period`) | `payroll` (id: the approval's salaries expense) / `approve` | salaries expense = net + withheld; cash shortage (goes back for a shift's shortage, on its branch) | salaries payable per employee (net, party: employee); employee advances per employee (advances recovered, party: employee); cash shortage (deducted for a shift's shortage, on its branch); other income (other deductions, lateness and absence withheld) |
+| `payroll.approved` (`approve_payroll_period`) | `payroll` (id: the approval's salaries expense) / `approve` | salaries expense = what was earned; cash shortage (goes back for a shift's shortage, on its branch) | salaries payable per employee (net, party: employee); employee advances per employee (advances recovered, party: employee); cash shortage (deducted for a shift's shortage, on its branch); other income (the other deductions) |
 | `payroll.reopened` (reopening an approved, unpaid month) | `payroll` / `reverse` | the approval's entry, reversed | |
 | `payroll.paid` (`pay_payroll_period`) | `payroll` (id: the period) / `pay` | salaries payable per employee (party: employee) | the safe or wallet it was paid from |
 | `hr_advance.paid` (`POST /hr/advances`, kind سلفة) | `hr_advance` / `pay` | employee advances (party: employee) | the safe or wallet |
@@ -135,10 +140,13 @@ Decisions where the design was open:
   workspace average without those units; the supplier is owed less by the value, minus any refund taken
   into a safe or wallet. A return can't take more than the order received and not yet returned, nor more
   than the warehouse holds; a manual `return_out` stock movement is refused (use the return).
-- Payroll: gross = base + overtime + bonus payment + bonus; what the net leaves out of it is
-  "withheld"; advances up to that amount are recovered (the rest stays an asset), the remainder
-  (deductions خصم, lateness, absence) is other income, but what was deducted for a shift's shortage: the
-  closing posted all of it as a loss, and that much was got back. Each approval is keyed by its salaries expense,
+- Payroll: earned = the pay of the days worked, less lateness and leaving early, plus overtime, extra days and
+  bonuses. A day not worked is no salary, so it is neither an expense nor income. What the net leaves out of
+  what was earned is "withheld": advances up to that amount are recovered (the rest stays an asset), the remainder
+  (deductions خصم) is other income, but what was deducted for a shift's shortage: the closing posted all of it as a
+  loss, and that much was got back. An entry from before the pay of the days worked was kept (`base_pay`) counts
+  from the full salary. `whole_salaries` is the split, for the entry and for the profit report of a shop without
+  books. Each approval is keyed by its salaries expense,
   so a reopened and re-approved month has its own entry. A month whose net total is 0 posts nothing.
   Deductions and bonuses move no cash and post nothing by themselves.
 - Stock adjustments: opening stock before the opening entry is left to it (step 4), after it posts

@@ -18,6 +18,8 @@ from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.platform.tenancy.context import bound_tenant_id
+
 ACTIVITIES = Path(__file__).resolve().parents[2] / "activities"
 
 
@@ -86,15 +88,18 @@ async def ensure_standard_positions() -> None:
 
 async def list_positions(db: AsyncSession, sector: str | None) -> list[dict]:
     """General positions, the workspace's activity's, then the workspace's own, each with the
-    standard role codes it suggests."""
+    standard role codes it suggests. One of another activity is among them only while someone here has it
+    (the activity changed since), with `here` false: it isn't offered to anyone else."""
     await ensure_standard_positions()
     activity = activity_of(sector)
     rows = (await db.execute(text("""
-        SELECT id, code, name, name_en, activity, tenant_id IS NULL AS standard
-        FROM org_positions
-        WHERE is_active AND (tenant_id IS NOT NULL OR activity = 'general' OR activity = :a)
-        ORDER BY tenant_id NULLS FIRST, (activity = 'general'), name
-    """), {"a": activity or ""})).mappings().all()
+        SELECT * FROM (
+            SELECT id, code, name, name_en, activity, tenant_id IS NULL AS standard,
+                   tenant_id IS NOT NULL OR activity IN ('general', :a) AS here
+            FROM org_positions WHERE is_active) p
+        WHERE here OR EXISTS (SELECT 1 FROM user_positions u WHERE u.position_id = p.id AND u.tenant_id = :t)
+        ORDER BY standard DESC, (activity = 'general'), name
+    """), {"a": activity or "", "t": bound_tenant_id()})).mappings().all()
     return [{**dict(r), "suggested_roles": suggested_roles(r["activity"], r["code"]) if r["standard"] else []}
             for r in rows]
 

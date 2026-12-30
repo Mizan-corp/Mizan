@@ -17,7 +17,8 @@ import { AmountBox } from "./AmountBox";
 import { isNumberBox, Keypad } from "./Keypad";
 import { Name } from "./Name";
 import { TillSheet } from "./till/TillSheet";
-import { CustomerPick, type PayCustomer, Standing } from "./CustomerPick";
+import { CustomerPick, Standing } from "./CustomerPick";
+import { type PayCustomer, useCustomers } from "../customers";
 import { PAY_WORDS } from "../payStrings";
 
 /** What is being paid for, whoever made it: the till's cart, a table, a visit. Amounts as the server sends them. */
@@ -89,13 +90,13 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, a
   const { t, tf } = useErpText(PAY_WORDS);
   const keys = useHasKeys();
   const wallets = useQuery({ queryKey: ["pos-wallets"], queryFn: () => remembered<{ id: string; name: string }[]>("/wallets"), ...REMEMBERED });
-  const customers = useQuery({ queryKey: ["pos-customers"], queryFn: () => remembered<PayCustomer[]>("/customers"), ...REMEMBERED });
   const shift = useCurrentShift(bill.warehouseId);
   const maxDiscount = useDiscountLimit();
   const { requireActiveShift } = usePosSettings();
 
   const [choice, setChoice] = useState<Choice>(start ?? CASH);
   const [customerId, setCustomerId] = useState(bill.customer?.id ?? null);
+  const customers = useCustomers(true, [customerId]);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState<"save" | "discount" | null>(null);
   const [error, setError] = useState("");

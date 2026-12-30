@@ -22,8 +22,8 @@ const ROWS = [sale("1", "confirmed"), sale("2", "quotation", { returns: [] }), s
 const SUMMARY = { net_sales: "300.00", delivery_sales: "45.00", gross_sales: "300.00", returns_total: "503.50", tax_total: "35.00", outstanding: "230.00",
   invoice_count: 48, returns_count: 7, cancelled_count: 0, quotation_count: 1, draft_count: 2 };
 
-const state = vi.hoisted(() => ({ rows: [] as unknown[] }));
-vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: { get: async (path: string) => {
+const state = vi.hoisted(() => ({ rows: [] as unknown[], post: vi.fn() }));
+vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: { post: state.post, get: async (path: string) => {
   if (path === "/sales/page") return { items: state.rows, total: state.rows.length, page: 1, page_size: 25 };
   if (path === "/sales/summary") return SUMMARY;
   if (path.startsWith("/sales/")) return ROWS.find((r) => r.id === path.slice(7)) ?? {};
@@ -91,6 +91,20 @@ describe("the sales screen in English", () => {
     await fromMenu(id, item);
     await screen.findByText(text);
     expect(arabicShown()).toEqual([]);
+  });
+});
+
+describe("a return", () => {
+  afterEach(() => { cleanup(); useI18nStore.getState().setLocale("ar"); });
+
+  it("is confirmed, by its number", async () => {
+    state.rows = ROWS;
+    useI18nStore.getState().setLocale("en");
+    state.post.mockResolvedValueOnce({ doc_number: "RET-7", sale_id: "r7" });
+    await fromMenu("1", "Return all");
+    fireEvent.click(await screen.findByRole("button", { name: "Record the return" }));
+    expect((await screen.findAllByText("Return RET-7 recorded")).length).toBeGreaterThan(0);
+    expect(state.post).toHaveBeenCalledWith("/sales/1/return");
   });
 });
 

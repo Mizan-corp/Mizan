@@ -98,9 +98,10 @@ def offered_price(item, wholesale_mode: bool) -> Decimal | None:
 async def catalogue(db: AsyncSession, user, warehouse_id: uuid.UUID) -> dict:
     """The branch's active products as the till sells them, and the rules it needs to say no in time:
     `stock_checked` (selling below the stock would be refused) and the weighing-scale label format. The stock is what
-    can be sold of it, the expired and the held apart. Where stock is kept in batches nobody sells past them, whatever
+    can be sold of it, the expired, the held and the controlled without a batch apart (`undated_qty`: what of it has no
+    expiry date). Where stock is kept in batches nobody sells past them, whatever
     they may do elsewhere, nor what is in none: it is all checked, a product not counted yet included."""
-    from app.activities.general.modules.inventory.services.stock import not_for_sale
+    from app.activities.general.modules.inventory.services.stock import not_for_sale, sold_undated
     from app.activities.general.modules.sales.services.checks import negative_stock_allowed
     from app.framework import variants
     from app.framework.fields import masker
@@ -110,7 +111,8 @@ async def catalogue(db: AsyncSession, user, warehouse_id: uuid.UUID) -> dict:
     mask = await masker(db, "product", user)
     activity = await workspace_activity(db)
     unsold = await not_for_sale(db, warehouse_id=warehouse_id, activity_id=activity)
-    batches, none = unsold is not None, {"expired": Decimal(0), "held": Decimal(0)}
+    undated = await sold_undated(db, warehouse_id=warehouse_id, activity_id=activity)
+    batches, none = unsold is not None, dict.fromkeys(("expired", "held", "needs_date"), Decimal(0))
     rows = (await db.execute(text("""
         SELECT p.id, p.name, p.barcode, p.code, p.unit, p.image_url, p.tax_code, p.extra,
                COALESCE(p.retail_price, 0) AS retail_price, COALESCE(p.wholesale_price, 0) AS wholesale_price,
@@ -128,8 +130,8 @@ async def catalogue(db: AsyncSession, user, warehouse_id: uuid.UUID) -> dict:
         "scale": variants.setting("pos", "scale_barcode", activity, None),
         "products": [{**r, "id": str(r["id"]), "extra": mask(r["extra"]), "barcodes": r["barcodes"] or [],
                       "retail_price": str(r["retail_price"]), "wholesale_price": str(r["wholesale_price"]),
-                      "current_qty": str(r["current_qty"] - cut["expired"] - cut["held"]),
-                      "expired_qty": str(cut["expired"]), "held_qty": str(cut["held"]),
+                      "current_qty": str(r["current_qty"] - sum(cut.values())),
+                      **{f"{why}_qty": str(n) for why, n in cut.items()}, "undated_qty": str(undated.get((r["id"], warehouse_id), 0)),
                       "offer_sig": _sign(r["id"], r["retail_price"], r["wholesale_price"], at)}
                      for r in rows for cut in [(unsold or {}).get((r["id"], warehouse_id), none)]],
     }

@@ -55,9 +55,10 @@ export function paymentLabel(s: Pick<SaleRow, "payment_method" | "is_credit"> & 
   if (s.status === "quotation") return "—";
   if (s.is_credit) return "آجل";
   switch (s.payment_method) {
-    case "cash": return "نقدي";
+    case "cash": return "كاش";
     case "wallet": return "محفظة";
     case "bank": return "تحويل بنكي";
+    case "card": return "كارت";
     case "cheque": return "شيك";
     case "credit": return "آجل";
     case "cod": return "عند الاستلام";

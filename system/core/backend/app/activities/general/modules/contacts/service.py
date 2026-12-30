@@ -17,6 +17,8 @@ from app.platform.audit.service import log as audit_log
 from app.platform.tenancy.context import bound_tenant_id
 
 CUSTOMER_NOT_FOUND = "العميل غير موجود"
+# Written either way: «أحمد» and «احمد», «مكتبة» and «مكتبه», and the digits of an Arabic keyboard.
+EITHER = ("أإآىة٠١٢٣٤٥٦٧٨٩", "ااايه0123456789")
 
 
 async def default_credit_limit(db: AsyncSession) -> Decimal | None:
@@ -292,7 +294,7 @@ async def give_back_from(db: AsyncSession, user) -> dict:
     from app.activities.general.modules.finance.services import safes
     from app.activities.general.modules.pos import service as pos
 
-    rows = (await db.execute(text("SELECT id, name, balance FROM safes WHERE tenant_id = :tid AND is_active ORDER BY name"),
+    rows = (await db.execute(text("SELECT id, name, balance FROM safes WHERE tenant_id = :tid AND is_active AND safe_type <> 'person' ORDER BY name"),
                              {"tid": bound_tenant_id()})).mappings().all()
     return {"strict": await safes.strict_balance(db), "safes": rows, "drawers": await pos.open_drawers(db, user)}
 

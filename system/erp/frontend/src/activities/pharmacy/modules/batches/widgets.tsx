@@ -9,7 +9,8 @@ import { useTenantNav } from "@app/lib/tenant";
 import { SampleTag } from "@app/components/SampleTag";
 import { counted, type CountForms } from "@app/lib/countForm";
 import { useIsSample } from "@app/lib/samples";
-import { useExpiringBatches } from "./api";
+import { useExpiringBatches, useUndated } from "./api";
+import { useAmounts } from "./strings";
 
 const DAYS: CountForms = ["يوم", "يومين", "{n} أيام", "{n} يوم"];
 
@@ -20,6 +21,8 @@ export function ExpiringSoon() {
   const isSample = useIsSample("batches_lots");
   const rows = expiring.data ?? [];
   const expired = rows.filter((r) => r.days_left < 0).length;
+  const undated = useUndated({ warehouseId: branchId, size: 1 }).data;
+  const { tf, items, pieces } = useAmounts();
   return (
     <PanelCard
       label={<>تشغيلات منتهية أو تنتهي خلال ٩٠ يوماً {rows.length > 0 && <span className="num font-mono text-muted-foreground">({rows.length})</span>}</>}
@@ -58,6 +61,11 @@ export function ExpiringSoon() {
             ))}
           </ul>
         </ListState>
+        {!!undated?.total && (
+          <Link to={tenantTo("/pharmacy?tab=batches&show=undated")} className="mt-1 block border-t border-border/40 pt-2 text-xs text-muted-foreground hover:text-foreground">
+            {tf("{items} ({pieces}) من غير تاريخ صلاحية، فمش محسوبين في المنتهي ولا اللي قرّب ينتهي.", { items: items(undated.total), pieces: pieces(undated.pieces) })}
+          </Link>
+        )}
       </div>
     </PanelCard>
   );

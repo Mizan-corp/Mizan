@@ -58,7 +58,7 @@ addErpStrings({
   "ابحث أو امسح": "Search or scan", "اختار السطر": "Pick a line", "زوّد أو نقّص": "One more, one less", "اكتب الكمية": "Type the quantity",
   "خصم: مرة للصنف، ومرتين للفاتورة": "Discount: once for the line, twice for the sale", "شيل السطر": "Remove the line", "تجزئة أو جملة": "Retail or wholesale",
   "والخانة فاضية: اكتب اللي استلمته": "With an empty box: type what you received", "ادفع": "Pay", "آجل على حساب عميل": "On a customer’s account",
-  "علّق الفاتورة أو رجّع المتعلّقة": "Hold, or bring one back", "ارجع خطوة": "One step back",
+  "علّق الفاتورة أو رجّع المتعلّقة": "Hold, or bring one back", "المفاتيح دي": "This list", "ارجع خطوة": "One step back",
   "كمية قبل المسح: اكتب «2.5*» وبعدين امسح الصنف.": "A quantity before a scan: type “2.5*”, then scan the product.",
   "علّق الفاتورة": "Hold this sale", "ضيف صنف": "Add an item", "ارجع للأصناف": "Back to the items", "شيل الصنف المختار": "Remove this item", "ارجع للفاتورة": "Back to the sale", "القايمة": "Menu", "الوردية": "Shift", "اقفل": "Close",
   "امسح اللي اتكتب": "Clear what was typed", "{price} لكل {unit}": "{price} per {unit}",

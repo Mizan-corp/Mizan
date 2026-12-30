@@ -12,6 +12,7 @@
  *
  * Without this module the browser checks what it can and the page comes back from the server.
  */
+import { closedWords } from '../closed';
 import type { Control } from '../fields';
 import { problem } from '../fields';
 import type { Runtime } from '../runtime';
@@ -114,12 +115,15 @@ async function send(form: HTMLFormElement, runtime: Runtime): Promise<void> {
       if (!show(form, found)) return;
     }
     if (answer.status === 429) failure = form.dataset.mzWait ?? failure;
+    failure = (await closedWords(answer, doc)) ?? failure;
   } catch {
     // No connection, or an answer that isn't the form's: the words above say what to do.
   } finally {
     busy(form, false);
   }
   summary(form, failure);
+  // The button is under the form, and the line above it: on a phone it can be off the screen.
+  form.querySelector(SUMMARY)?.scrollIntoView({ block: 'nearest' });
 }
 
 /** A chat link beside a form (`data-mz-carry` names a field) takes along what the visitor typed there. */

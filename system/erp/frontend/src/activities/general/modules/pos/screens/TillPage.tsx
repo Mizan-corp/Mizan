@@ -15,8 +15,8 @@ import { Kbd } from "@/components/kit/kbd";
 import { formatTime } from "@/lib/format";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
-import { LOCAL_SHIFT } from "@app/lib/saleSync";
 import { useAuth } from "@/stores/auth";
+import { Ended } from "../components/till/Ended";
 import { InvoiceRows } from "../components/till/InvoiceRows";
 import { Nothing } from "../components/till/Nothing";
 import { PaySide } from "../components/till/PaySide";
@@ -26,7 +26,6 @@ import { TillDialogs, useItems } from "../components/till/TillDialogs";
 import { NoBranch } from "../components/NoBranch";
 import { MissedCodes } from "../components/MissedCodes";
 import { ConnectionNotice, SavedSalesChips } from "../components/SavedSales";
-import { SellingEnded } from "../components/SellingEnded";
 import { type Till, useTill } from "../hooks/useTill";
 import { TILL_WORDS } from "../tillStrings";
 
@@ -44,14 +43,13 @@ function useMedia(query: string): boolean {
 }
 
 function Counter({ till }: { till: Till }) {
-  const { shift, ended } = till;
   return (
     <div className="grid h-full min-h-0 grid-cols-[72px_minmax(0,1fr)_340px] xl:grid-cols-[88px_minmax(0,1fr)_372px] min-[1400px]:grid-cols-[88px_minmax(0,1fr)_408px]">
       <Rail onKeys={() => till.setShortcutsModalOpen(true)} />
       {till.noBranch ? <main className="col-span-2 overflow-y-auto p-6"><NoBranch title="نقطة البيع" /></main> : (<>
       <main className="flex min-h-0 min-w-0 flex-col gap-3 p-3 xl:p-4">
         <ConnectionNotice syncedAt={till.kept.data?.at} />
-        {ended ? <SellingEnded canClose={till.can("shifts|shifts:own") && !!shift.data && shift.data.id !== LOCAL_SHIFT} /> : <Sale till={till} />}
+        {till.ended ? <Ended till={till} chips /> : <Sale till={till} />}
       </main>
       <aside className="flex min-h-0 flex-col overflow-y-auto border-s border-line bg-card px-4 py-4 xl:px-5"><PaySide till={till} /></aside>
       </>)}
