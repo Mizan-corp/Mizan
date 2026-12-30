@@ -96,6 +96,7 @@ it("names the drawer before the money is taken, and with none open there asks wh
   expect(panel.getByText(/مفيش وردية/).textContent).toBe("مفيش وردية مفتوحة ليك في فرع المعادي. اختار الخزنة أو المحفظة اللي استلمت المبلغ.");
   const send = () => panel.getByRole<HTMLButtonElement>("button", { name: "حصّل 150.00 ج.م" });
   expect([send().disabled, panel.queryByRole("button", { name: /كاش/ })]).toEqual([true, null]);
+  expect(where.compareDocumentPosition(panel.getByRole("button", { name: "احجز معاد" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // the money first, then the next visit
   await within(where).findByRole("option", { name: "فودافون كاش" });
   fireEvent.change(where, { target: { value: "wallet:w1" } });
   fireEvent.click(send());
@@ -130,16 +131,16 @@ it("writes a time as every page does, by the clinic's own clock", () => {
   document.documentElement.lang = "ar";
 });
 
-it("takes only the patient's part when an insurer pays the rest of a price written now", async () => {
-  rows = [person("ahmed", "أحمد سمير", "completed", "", { fee: null, insured: "15" })];
+it.each([["15", "33.30", "5.00", "28.30"], ["20", "300.00", "60.00", "240.00"]])("takes only the patient's part when the insurer pays %s%% of a price written now", async (insured, price, insurer, own) => {
+  rows = [person("ahmed", "أحمد سمير", "completed", "", { fee: null, insured })];
   renderWithQuery(<ClinicDayPage />);
   fireEvent.click(await screen.findByRole("button", { name: "حصّل" }));
   const panel = within(screen.getByRole("region", { name: "أحمد سمير" }));
-  fireEvent.change(panel.getByLabelText("سعر الكشف"), { target: { value: "33.30" } });
-  expect(panel.getByText("على شركة التأمين 5.00 ج.م")).toBeTruthy();
+  fireEvent.change(panel.getByLabelText("سعر الكشف"), { target: { value: price } });
+  expect(panel.getByText(`على شركة التأمين ${insurer} ج.م`)).toBeTruthy();
   await panel.findByText(/الكاش هيدخل/);
-  fireEvent.click(panel.getByRole("button", { name: "حصّل 28.30 ج.م كاش" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/day/ahmed/collect", { fee: "33.30", amount: "28.30", next: null }));
+  fireEvent.click(panel.getByRole("button", { name: `حصّل ${own} ج.م كاش` }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/day/ahmed/collect", { fee: price, amount: own, next: null }));
 });
 
 it("asks the price when nobody wrote it, and takes a part", async () => {

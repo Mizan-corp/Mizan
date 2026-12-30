@@ -157,7 +157,7 @@ function Beside({ title, onClose, children }: { title: string; onClose: () => vo
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={onClose} aria-hidden />
-      <section aria-label={title} className="overflow-y-auto border-line bg-card max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-50 max-lg:max-h-[88dvh] max-lg:rounded-t-2xl lg:sticky lg:top-4 lg:mt-5 lg:rounded-xl lg:border">
+      <section aria-label={title} className="overflow-y-auto scroll-pb-24 border-line bg-card max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-50 max-lg:max-h-[88dvh] max-lg:rounded-t-2xl lg:sticky lg:top-4 lg:mt-5 lg:rounded-xl lg:border">
         <header className="flex items-center justify-between gap-2 py-2 pe-2 ps-4">
           <h2 className="text-lg font-semibold">{title}</h2>
           <Button variant="ghost" className="size-11 p-0" aria-label={L("اقفل", "Close")} onClick={onClose}><X size={20} aria-hidden /></Button>

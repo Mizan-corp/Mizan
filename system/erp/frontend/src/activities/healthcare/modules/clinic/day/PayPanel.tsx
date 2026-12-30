@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Button, Input } from "@/components/ui";
 import { api } from "@/lib/api";
 import { D, parseNumber } from "@/lib/format";
@@ -22,6 +22,8 @@ export default function PayPanel({ row, branch, today, onDone }: { row: DayRow; 
   const [part, setPart] = useState<string | null>(null);
   const [back, setBack] = useState(false);
   const [next, setNext] = useState<When | null>(null);
+  const visit = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (back) visit.current?.scrollIntoView?.({ block: window.innerWidth < 1024 ? "start" : "nearest" }); }, [back]); // it opens below what a phone shows
   const unpriced = row.fee === null && !row.lines.length;
   const price = unpriced ? parseNumber(fee, 2) : null;
   const insurer = price && D(row.insured).gt(0) ? price.times(D(row.insured)).div(100).toDecimalPlaces(2, Decimal.ROUND_HALF_UP) : null;
@@ -89,14 +91,14 @@ export default function PayPanel({ row, branch, today, onDone }: { row: DayRow; 
           </>
         )}
       </div>
-      <div className="border-t border-line px-4 py-3">
+      {taking?.gt(0) && <div className="border-t border-line px-4 py-3"><MoneyTo id="day-to" to={to} /></div>}
+      <div ref={visit} className={`border-t border-line px-4 py-3 ${back ? "max-lg:min-h-96" : "flex items-center justify-between gap-3"}`}>
         <h3 className="font-semibold">{L("المعاد الجاي", "Next visit")}</h3>
         {back ? <div className="mt-3"><PickTime id="day-next" doctor={row.doctor_user_id} doctorName={row.doctor_name} today={today} value={next} onPick={setNext} ahead /></div>
-          : <Button type="button" variant="outline" className="mt-2 h-11" onClick={() => setBack(true)}>{L("احجز معاد", "Book one")}</Button>}
+          : <Button type="button" variant="outline" className="h-11" onClick={() => setBack(true)}>{L("احجز معاد", "Book one")}</Button>}
       </div>
-      <div className="border-t border-line p-4">
-        {taking?.gt(0) && <div className="mb-3"><MoneyTo id="day-to" to={to} /></div>}
-        <Button type="submit" className="h-12 w-full scroll-mb-4 text-base font-semibold" disabled={!ready || collect.isPending}>
+      <div className="sticky bottom-0 z-10 border-t border-line bg-card px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <Button type="submit" className="h-12 w-full text-base font-semibold" disabled={!ready || collect.isPending}>
           {taking?.gt(0) ? (to.asks ? L(`حصّل ${moneyIn(taking, cur)}`, `Take ${moneyIn(taking, cur)}`) : L(`حصّل ${moneyIn(taking, cur)} كاش`, `Take ${moneyIn(taking, cur)} in cash`)) : next ? "" : L("تمام", "Done")}
           {next && (taking?.gt(0) ? L(` واحجز ${oclock(next.time)}`, ` and book ${oclock(next.time)}`) : L(`احجز ${oclock(next.time)}`, `Book ${oclock(next.time)}`))}
         </Button>

@@ -137,6 +137,26 @@ async def test_an_insured_patient_with_no_price_yet_pays_only_his_part():
         assert (done.status_code, float(done.json()["left"])) == (200, 0.0)
 
 
+async def test_twenty_percent_from_the_insurer_leaves_the_patient_eighty():
+    async with _client() as c:
+        env = await _env()
+        h = env["h"]["reception"]
+        # What the new patient's window sends when 20 is typed under «التأمين بيدفع %».
+        r = await c.post("/clinic/patients", headers=h, json={
+            "patient_mrn": "MRN-20", "full_name": "سلمى عادل", "national_id": "29001010101234", "phone": "01001112233", "gender": "أنثى", "date_of_birth": "1990-01-01",
+            "blood_group": "", "allergies": "", "chronic_conditions": "", "insurance_provider": "بوبا", "insurance_policy_no": "B-1", "copay_percent": 20})
+        assert r.status_code == 200, r.text
+        i = (await _walk_in(c, env, name="سلمى عادل", patient_id=r.json()["id"])).json()["id"]
+        await _status(c, env, i, "in_consultation", "completed")
+        assert float((await _day(c, h))["سلمى عادل"]["insured"]) == 20
+        pay = lambda amount, safe: c.post(f"/clinic/day/{i}/collect", headers=h, json={"fee": "300", "amount": amount, "safe_id": safe})  # noqa: E731
+        safe = await _safe(env)
+        assert (await pay("300", safe)).status_code == 400
+        assert (await pay("240", safe)).json()["left"] == "0.00"
+        [bill] = await _sql("SELECT total, insurance_amount, patient_amount, paid_amount FROM clinic_invoices WHERE tenant_id = :t", t=env["tenant_id"])
+        assert tuple(bill) == (300, 60, 240, 240)
+
+
 async def test_a_branch_without_a_waiting_list_sends_a_booking_straight_in():
     async with _client() as c:
         env = await _env()
