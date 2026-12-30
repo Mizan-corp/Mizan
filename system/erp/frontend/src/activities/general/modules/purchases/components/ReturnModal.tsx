@@ -96,7 +96,7 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
         )}
         {bad && <p className="text-xs text-destructive">{t("كمية غير صحيحة أو أكبر من المتاح للإرجاع.")}</p>}
         <div className="flex items-center justify-between text-sm">
-          <span className="font-semibold text-muted">{t("قيمة المرتجع (تقريبية؛ يحسبها الخادم بدقة)")}</span>
+          <span className="font-semibold text-muted">{t("قيمة المرتجع (تقريبية؛ الرقم النهائي بيتحسب عند الحفظ)")}</span>
           <span className="num font-black">{moneyEGP(total)}</span>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">

@@ -92,7 +92,7 @@ addErpStrings({
   "الكمية المرتجعة": "Returning now",
   "الكمية المرتجعة من {name}": "Quantity of {name} to return",
   "كمية غير صحيحة أو أكبر من المتاح للإرجاع.": "A quantity isn’t a valid number, or is more than can be returned.",
-  "قيمة المرتجع (تقريبية؛ يحسبها الخادم بدقة)": "Value of the return (about; the exact figure is worked out on saving)",
+  "قيمة المرتجع (تقريبية؛ الرقم النهائي بيتحسب عند الحفظ)": "Value of the return (about; the exact figure is worked out on saving)",
   "المسترد نقداً من المورد — اختياري": "Money back from the supplier (optional)",
   "المسترد نقداً *": "Money back *",
   "استُلم في *": "Received into *",
