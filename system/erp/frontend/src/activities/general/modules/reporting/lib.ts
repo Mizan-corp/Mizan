@@ -1,9 +1,12 @@
 // Reporting: the screens' logic that isn't drawing (tested in __tests__/lib.test.ts): labels, and
 // the rows each report exports or prints. Money arrives as decimal strings and is added up with
 // Decimal; the export cells are numbers (two decimals in CSV and print).
-import { D } from "@/lib/format";
+import { D, monthYear } from "@/lib/format";
 import { type Cell, SOURCE_LABEL } from "@activities/general/modules/accounting/lib";
 import type { AgingSide, Bucket, CashFlowReport, OwnLine, ProfitReport } from "./api";
+
+/** A period of the periodic ledger in words: a month by its name; a week ("2026-W52") and a year as they come. */
+export const periodName = (period: string): string => (/^\d{4}-\d{2}$/.test(period) ? monthYear(`${period}-01`) : period);
 
 /** Today's change against yesterday in percent, with its sign; null with nothing to compare against
  * (yesterday was nothing, or below zero after returns), where a percent would mislead (sf10). */
@@ -20,7 +23,10 @@ export function changeText(change: number): string {
 }
 
 export const BUCKETS: Bucket[] = ["0-30", "30-60", "60-90", "90+"];
-export const BUCKET_LABEL: Record<Bucket, string> = { "0-30": "حتى 30 يوماً", "30-60": "30–60", "60-90": "60–90", "90+": "أكثر من 90" };
+/** An age in words: two numbers with a dash between them turn round beside Arabic. */
+export const BUCKET_LABEL: Record<Bucket, string> = { "0-30": "حتى 30 يوم", "30-60": "30 إلى 60 يوم", "60-90": "60 إلى 90 يوم", "90+": "أكثر من 90 يوم" };
+/** The CSV's headings, which stay as they were for whoever reads them in a sheet of their own. */
+export const BUCKET_CSV: Record<Bucket, string> = { "0-30": "حتى 30 يوماً", "30-60": "30–60", "60-90": "60–90", "90+": "أكثر من 90" };
 
 /** What moved the money, by the ledger's source (and the documents' names for the same things). */
 export const FLOW_LABEL: Record<string, string> = {

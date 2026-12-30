@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {describe,it,expect,beforeEach} from 'vitest';
-import {dropIndex,iconRow,inChrome,injectStyle,linkOf,markEditable,markSection,patchIcon,patchText,tapChain} from './frameDoc';
+import {drawnInOrder,dropIndex,iconRow,inChrome,injectStyle,linkOf,markEditable,markSection,patchIcon,patchText,tapChain} from './frameDoc';
 
 // The shape render.py draws: every node is <div id=… class="mz-node …"> around its own markup.
 const PAGE=`<header class="mz-site-header"><a href="/shop">المتجر</a></header>
@@ -41,6 +41,11 @@ describe('the drawn page',()=>{
   expect(document.querySelectorAll('.mzx-tag').length).toBe(1);
   markSection(document,null,'');
   expect(document.querySelectorAll('.mzx-sel,.mzx-tag').length).toBe(0);
+ });
+ it('knows a page drawn in the new order from one still in the old, past a row with nothing to show',()=>{
+  const el=document.getElementById('n_row2')!;
+  expect(drawnInOrder(el,['n_row1','n_empty','n_row2'])).toBe(true);
+  expect(drawnInOrder(el,['n_row2','n_empty','n_row1'])).toBe(false);
  });
  it('shows the typed words at once',()=>{
   patchText(document,'n_head','heading','text','جديد');

@@ -43,6 +43,25 @@
           ]
         }
       ]
+    },
+    {
+      "page": "notifications",
+      "id": "work",
+      "permission": "settings",
+      "settings": [
+        {
+          "key": "told_requests",
+          "type": "notice",
+          "order": 25,
+          "label": "طلب خدمة من الموقع",
+          "label_en": "A service request from the website",
+          "told": "helpdesk:view",
+          "words": "طلب خدمة service request",
+          "read_by": [
+            "core/backend/app/platform/site/arrivals.py"
+          ]
+        }
+      ]
     }
   ]
 }

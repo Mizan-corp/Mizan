@@ -3,10 +3,12 @@
 // the parts of app/platform/printing/receipt.py. tests/receipt_cases.json holds both to the same page.
 import Decimal from "decimal.js";
 import { D } from "@/lib/format";
+import { unitName } from "@app/lib/unitName";
+import { standsApart } from "@app/lib/unitWords";
 import type { PaidPart } from "./lib";
 
 export interface BlankReceipt {
-  lang: string; width_mm: number; currency: string; units: Record<string, string>; page: string;
+  lang: string; width_mm: number; currency: string; page: string;
   words: Record<"temporary" | "temporary_void" | "gross" | "subtotal" | "less" | "rounding" | "vat" | "total" | "owed_by" | "owed" | "customer" | "off" | "am" | "pm", string>
     & { how: Record<string, string> };
 }
@@ -53,11 +55,12 @@ function percent(part: Decimal, of: Decimal): string {
   return of.times(whole).div(100).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).eq(part) ? `${whole.toFixed()}%` : "";
 }
 
-function unitOf(line: SoldLine, blank: BlankReceipt): string {
-  const said = line.unit.trim() === "Piece" ? "قطعة" : line.unit.trim();
-  const ours = blank.units[said];
-  if (ours) return ours === "pcs" && D(line.qty).eq(1) ? "pc" : ours;
-  return said === "عدد" ? "" : said;
+// Before the price where the unit has a «×» of its own: «30 × كرتونة 24 بسعر 96.00».
+const AT: Record<string, string> = { ar: "بسعر", en: "at" };
+/** What follows the count: its unit, if it says something, and what stands before the price. */
+function unitOf(line: SoldLine, lang: string): { of: string; at: string } {
+  const typed = line.unit.trim(), said = typed === "عدد" ? "" : unitName(typed === "Piece" ? "قطعة" : typed, lang === "en", line.qty);
+  return standsApart(said) ? { of: ` × <bdi>${h(said)}</bdi>`, at: AT[lang] } : { of: said && ` ${h(said)}`, at: "×" };
 }
 
 function moment(at: string, words: BlankReceipt["words"], lang: string): string {
@@ -69,11 +72,11 @@ function moment(at: string, words: BlankReceipt["words"], lang: string): string 
 }
 
 function itemRow(line: SoldLine, blank: BlankReceipt): string {
-  const gross = D(line.qty).times(line.price), less = D(line.less), unit = unitOf(line, blank);
+  const gross = D(line.qty).times(line.price), less = D(line.less), { of, at } = unitOf(line, blank.lang);
   const name = `<b dir="auto">${h(line.name)}</b>`, total = `<em>${amount(gross.minus(less))}</em>`;
-  if (D(line.qty).eq(1) && less.isZero() && !unit) return `<li><div class="one">${name}${total}</div></li>`;
+  if (D(line.qty).eq(1) && less.isZero() && !of) return `<li><div class="one">${name}${total}</div></li>`;
   const off = less.isZero() ? "" : `<i> · </i><span class="less">${blank.words.off} ${percent(less, gross) || amount(less)}</span>`;
-  return `<li>${name}<p><span><bdi class="m">${quantity(line.qty)}</bdi>${unit ? ` ${h(unit)}` : ""} × ${amount(line.price)}${off}</span>${total}</p></li>`;
+  return `<li>${name}<p><span><bdi class="m">${quantity(line.qty)}</bdi>${of} ${at} ${amount(line.price)}${off}</span>${total}</p></li>`;
 }
 
 /** What it is, its lines and its sums. */

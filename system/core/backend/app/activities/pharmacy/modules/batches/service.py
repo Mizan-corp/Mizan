@@ -48,7 +48,11 @@ def lot_out(lot: Lot, qty: Decimal) -> dict:
             "unit_cost": float(lot.unit_cost) if lot.unit_cost is not None else None, "qty": qty}
 
 
-async def _put_back(db: AsyncSession, movement) -> list[dict]:
+def _no_batch(qty: Decimal, missing: bool) -> dict:
+    return {"lot_id": None, "batch_number": NO_BATCH, "expiry_date": None, "unit_cost": None, "qty": qty, "missing": missing}
+
+
+async def _put_back(db: AsyncSession, movement, qty: Decimal) -> list[dict]:
     """What the last count that found too little took from the batches goes back to each of them, up to what it took: the goods
     were there. The soonest to expire first, as they were taken, so what had expired never comes back as goods with no date."""
     took = (await db.execute(text("""
@@ -60,7 +64,7 @@ async def _put_back(db: AsyncSession, movement) -> list[dict]:
          WHERE x.lot_id IN (SELECT y.lot_id FROM batches_lot_movements y WHERE y.movement_id = last.id)
          GROUP BY x.lot_id HAVING SUM(x.qty) < 0"""),
         {"t": bound_tenant_id(), "p": movement.product_id, "w": movement.warehouse_id, "counts": list(COUNTS)})).all()
-    owed, left, back = dict(took), Decimal(str(movement.qty)), []
+    owed, left, back = dict(took), qty, []
     if not owed:
         return back
     for row in (await db.execute(select(Lot).where(Lot.id.in_(owed)).order_by(Lot.expiry_date.asc().nulls_last(), Lot.received_at)
@@ -87,7 +91,13 @@ async def receive(db: AsyncSession, movement, lot: dict | None, required: bool, 
         if required and kind in ("purchase", "opening_stock", "adjustment_in") and not (counted and expiry is None):
             raise HTTPException(422, "رقم التشغيلة وتاريخ الصلاحية مطلوبان عند استلام هذا الصنف")
         if counted and expiry is None:
-            back = await _put_back(db, movement)
+            # No more than the branch has: what was sold past the batches (`waited`) never left one.
+            held = Decimal(str(await db.scalar(select(func.sum(Lot.qty)).where(
+                Lot.product_id == movement.product_id, Lot.warehouse_id == movement.warehouse_id, Lot.qty > 0)) or 0))
+            qty = min(qty, max(await _balance(db, movement) - held, Decimal(0)))
+            if not qty:
+                return []
+            back = await _put_back(db, movement, qty)
             qty -= sum(x["qty"] for x in back)
             if not qty:
                 return back
@@ -118,13 +128,15 @@ async def _balance(db: AsyncSession, movement) -> Decimal:
 
 
 async def take(db: AsyncSession, movement, lot: dict | None = None, sold_on: date | None = None, unseen=None,
-               counted: bool = False) -> list[dict]:
+               counted: bool = False, waited: bool = False) -> list[dict]:
     """Stock going out, first expiry first out. Sales and transfers skip expired and quarantined
     batches; a disposal (adjustment out) takes the named batch, or expired stock first. What has expired is judged
     today, or on `sold_on`: the day a till without a connection sold it.
 
     With `unseen`, the goods left before a count that didn't see them, so the batches lack them already: what is taken goes
     back (that movement brings it in), and what the batches no longer hold is of no known batch.
+
+    `waited`: a sale whose goods are gone (sales/services/short.py): what no batch can give is of no known batch, `missing`.
 
     `counted`: a count found less. It is never refused: where the batches hold less than the balance did, they give up only
     what the count didn't find."""
@@ -155,15 +167,17 @@ async def take(db: AsyncSession, movement, lot: dict | None = None, sold_on: dat
     cut = {}
     if need > 0 and kind in SELLABLE_OUT:
         cut = (await not_for_sale(db, [movement.product_id], movement.warehouse_id, today)).get((movement.product_id, movement.warehouse_id), {})
-    if unseen is not None and not cut:
+    if unseen is not None and (waited or not cut):
         by_id = {str(row.id): row for row in lots}
         for part in taken:
             row = by_id[part["lot_id"]]
             row.qty = Decimal(str(row.qty)) + part["qty"]
             db.add(LotMovement(lot_id=row.id, movement_id=unseen.id, qty=part["qty"]))
         if need > 0:
-            taken.append({"lot_id": None, "batch_number": NO_BATCH, "expiry_date": None, "unit_cost": None, "qty": need})
+            taken.append(_no_batch(need, missing=bool(cut)))
         return taken
+    if need > 0 and waited:
+        return [*taken, _no_batch(need, missing=True)]
     if need > 0:
         name, unit = (await db.execute(text("SELECT name, unit FROM products WHERE id = :p"), {"p": movement.product_id})).one()
         if kind in SELLABLE_OUT:

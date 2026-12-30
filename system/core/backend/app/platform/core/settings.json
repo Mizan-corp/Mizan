@@ -15,6 +15,36 @@
       "intro": "مين بيدخل النظام، وفي أنهي فرع، ويقدر يعمل إيه.",
       "intro_en": "Who signs in, in which branch, and what they can do.",
       "words": "موظف موظفين مستخدم مستخدمين كاشير دور صلاحية صلاحيات باسورد كلمة السر staff users employees roles permissions password cashier"
+    },
+    {
+      "id": "me",
+      "order": 90,
+      "icon": "Monitor",
+      "title": "شاشتي على الجهاز ده",
+      "title_en": "My screen on this device",
+      "intro": "ليك انت وعلى الجهاز ده بس. باقي الناس شاشتهم زي ما هي.",
+      "intro_en": "For you, on this device only. Everyone else's screen stays as it is.",
+      "words": "لغة انجليزي عربي اضاءة داكن غامق ليلي قائمة جانبية منيو كثافة مسافات صوت كتم مظهر language english arabic brightness dark mode night sidebar menu layout position density compact spacing sound mute beep appearance"
+    }
+  ],
+  "sections": [
+    {
+      "page": "me",
+      "id": "screen",
+      "order": 10,
+      "permission": null,
+      "view": "core.my-screen",
+      "words": "لغة انجليزي عربي اضاءة داكن غامق ليلي قائمة جانبية منيو كثافة مسافات صوت كتم مظهر language english arabic brightness dark mode night sidebar menu layout position density compact spacing sound mute beep appearance"
+    },
+    {
+      "page": "me",
+      "id": "account",
+      "order": 20,
+      "permission": null,
+      "title": "حسابي",
+      "title_en": "My account",
+      "view": "core.my-account",
+      "words": "باسورد كلمة السر المرور تغيير اسم الدخول password change my account username"
     }
   ]
 }

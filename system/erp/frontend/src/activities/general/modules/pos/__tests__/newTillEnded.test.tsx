@@ -44,7 +44,7 @@ const TO_OPEN = "افتح وردية عشان تتبعت", TO_CLOSE = "اقفل 
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); localStorage.clear(); sessionStorage.clear(); Object.assign(now, { waiting: [], may: ["pos", "shifts:own"] }); });
 
-describe.each(["counter"])("the plan ended (%s)", (at) => {
+describe.each(["counter", "tablet", "phone"])("the plan ended (%s)", (at) => {
   it("a sale here waits for a shift: he is led to open one", async () => {
     now.waiting = waiting({ needs_shift: true });
     await open(at, null);

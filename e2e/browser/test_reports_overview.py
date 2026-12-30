@@ -26,7 +26,7 @@ AMOUNTS = """() => {
   const seen = [], wrong = [], walk = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
   for (let n; (n = walk.nextNode());) {
     const e = n.parentElement;
-    if (!n.data.includes('63,308,173.66') || !e.closest('.num')) continue;
+    if (!n.data.includes('63,308,173.66') || !e.closest('.num') || !e.checkVisibility()) continue;  // the phone's summary is in the page too, hidden
     const r = document.createRange(); r.selectNodeContents(e.closest('.num'));
     const text = r.getBoundingClientRect(), box = (e.closest('table')?.parentElement ?? e.closest('.rounded-xl')).getBoundingClientRect();
     const lines = new Set([...r.getClientRects()].map((x) => Math.round(x.bottom))).size;

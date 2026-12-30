@@ -116,7 +116,7 @@ export function statusTone(i:TodayItem):'act'|'busy'|'done'|'off'{
  if(i.kind==='order')return i.status==='pending'?'act':i.status==='completed'?'done':'busy';
  if(i.kind==='request')return i.status==='new'?'act':'done';
  if(i.kind==='message')return i.status==='unread'?'act':'done';
- return i.status==='ready'||i.status==='delivered'?'done':'busy';
+ return ['ready','delivered','returned_unrepaired'].includes(i.status)?'done':'busy';
 }
 
 /** The one-tap step this item offers: its button, and the note after it (a key, so it follows the language switch). */
@@ -250,8 +250,8 @@ export function replyText(i:Answerable,reply:ReplyId,lang:Lang,shop:ShopName):st
    return `${hi} بخصوص طلبك ${ref}${svc} من موقعنا.`;
   }
   if(i.kind==='tracking'){
-   if(reply==='ready')return `${hi} جهازك ${i.device} (كود المتابعة ${ref}) جاهز، تقدر تيجي تستلمه.`;
-   return `${hi} بخصوص جهازك ${i.device} (كود المتابعة ${ref}).`;
+   if(reply==='ready')return `${hi} جهازك ${i.device} (كود التتبع ${ref}) جاهز، تقدر تيجي تستلمه.`;
+   return `${hi} بخصوص جهازك ${i.device} (كود التتبع ${ref}).`;
   }
   if(reply==='thanks')return `${hi} شكراً على رسالتك من موقعنا، وده ردنا عليك:`;
   return `${hi} وصلتنا رسالتك من موقعنا.`;

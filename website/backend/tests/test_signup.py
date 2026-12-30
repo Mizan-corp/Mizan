@@ -95,6 +95,7 @@ async def test_signup_offers_only_finished_activities(inbox):
     from app.catalog import activities
     from app.catalog.sectors import NOT_OFFERED, OFFERED, SECTORS
     from app.db.base import AsyncSessionLocal
+    from app.framework import sizes
 
     assert activities()["restaurant"]["offered"] is False and "restaurant" in SECTORS
     tag = uuid.uuid4().hex[:8]
@@ -102,7 +103,9 @@ async def test_signup_offers_only_finished_activities(inbox):
             "owner_password": "longpass1", "owner_full_name": "مالك الاختبار", "owner_email": f"r-{tag}@example.com",
             "owner_phone": "01001234567"}
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
-        offered = (await c.get("/platform/branding")).json()["offered"]
+        page = (await c.get("/platform/branding")).json()
+        offered = page["offered"]
+        assert page["sizes"] == sizes.asked(OFFERED)
         assert offered == OFFERED and "retail" in offered and "restaurant" not in offered
         r = await c.post("/platform/signup", json=body)
         assert r.status_code == 422 and r.json()["detail"] == NOT_OFFERED

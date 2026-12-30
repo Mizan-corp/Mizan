@@ -12,7 +12,7 @@ import { ErrorBox, useToast } from "@/components/ui";
 import { Button } from "@/components/kit/button";
 import { Skeleton } from "@/components/kit/skeleton";
 import { Editor } from "@app/framework/settings/Editor";
-import { FIELD } from "@app/framework/settings/SettingRow";
+import { FIELD, RowsLoading } from "@app/framework/settings/SettingRow";
 import type { SettingsViewProps } from "@app/framework/settings/types";
 import { useErpText } from "@app/lib/erpStrings";
 import { type RecordName, RecordRow, RecordTabs, Tick } from "./records";
@@ -61,7 +61,7 @@ export default function StagesSettings({ path }: Pick<SettingsViewProps, "path">
   // The last one opened stays drawn while the editor closes.
   const [shown, setShown] = useState<Stage>();
 
-  if (q.isPending) return <div className="max-w-[47.5rem] space-y-4" role="status" aria-label={t("جاري التحميل")}><Skeleton className="h-10 w-64 max-w-full" /><Skeleton className="h-72 w-full rounded-lg" /></div>;
+  if (q.isPending) return <div className="space-y-4"><Skeleton className="h-10 w-64 max-w-full" /><RowsLoading panels={[5]} /></div>;
   if (q.isError) return <div className="max-w-[47.5rem]"><ErrorBox message={t("المراحل ماتحمّلتش.")} onRetry={() => q.refetch()} /></div>;
   const { records } = q.data;
   const current = records.find((r) => r.record === path) ?? records[0];

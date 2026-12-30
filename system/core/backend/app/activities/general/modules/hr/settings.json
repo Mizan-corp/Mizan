@@ -1,0 +1,321 @@
+{
+  "pages": [
+    {
+      "id": "payroll",
+      "group": "team",
+      "order": 20,
+      "icon": "Clock",
+      "title": "حساب المرتبات",
+      "title_en": "Payroll rules",
+      "intro": "بتتطبق من الحساب الجاي. الشهر المعتمد بيفضل زي ما اعتمدته.",
+      "intro_en": "They apply from the next calculation. An approved month stays as you approved it."
+    }
+  ],
+  "sections": [
+    {
+      "page": "payroll",
+      "id": "basis",
+      "order": 10,
+      "permission": "payroll",
+      "settings": [
+        {
+          "key": "records_attendance",
+          "type": "choice",
+          "order": 10,
+          "default": null,
+          "label": "المحل بيسجّل حضور الموظفين؟",
+          "label_en": "Do you record attendance?",
+          "options": [
+            {
+              "value": "yes",
+              "label": "أيوه",
+              "label_en": "Yes",
+              "help": "كل واحد بياخد عن أيامه وساعاته المسجلة.",
+              "help_en": "Everyone is paid for the days and hours recorded."
+            },
+            {
+              "value": "no",
+              "label": "لأ",
+              "label_en": "No",
+              "help": "كل واحد بياخد مرتبه كامل، ناقص السلف والخصومات. واللي بدأ أو ساب في نص الشهر بياخد بأيامه.",
+              "help_en": "Everyone gets the full salary, less advances and deductions. Whoever joined or left during the month is paid by days."
+            }
+          ],
+          "words": "حضور انصراف بصمة مرتب راتب كامل يوميات attendance record full salary fixed",
+          "read_by": [
+            "core/backend/app/activities/general/modules/hr/services/payroll_engine.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "payroll",
+      "id": "month",
+      "order": 20,
+      "permission": "payroll",
+      "needs": "hr.records_attendance=yes",
+      "title": "الشهر",
+      "title_en": "The month",
+      "settings": [
+        {
+          "key": "weekend_day",
+          "type": "choice",
+          "order": 10,
+          "default": "fri",
+          "label": "يوم الإجازة الأسبوعية",
+          "label_en": "Weekly day off",
+          "options": [
+            {
+              "value": "sat",
+              "label": "السبت",
+              "label_en": "Saturday"
+            },
+            {
+              "value": "sun",
+              "label": "الأحد",
+              "label_en": "Sunday"
+            },
+            {
+              "value": "mon",
+              "label": "الاتنين",
+              "label_en": "Monday"
+            },
+            {
+              "value": "tue",
+              "label": "التلات",
+              "label_en": "Tuesday"
+            },
+            {
+              "value": "wed",
+              "label": "الأربع",
+              "label_en": "Wednesday"
+            },
+            {
+              "value": "thu",
+              "label": "الخميس",
+              "label_en": "Thursday"
+            },
+            {
+              "value": "fri",
+              "label": "الجمعة",
+              "label_en": "Friday"
+            }
+          ],
+          "words": "اجازة عطلة يوم راحة weekend day off",
+          "read_by": [
+            "core/backend/app/activities/general/modules/hr/services/payroll_engine.py"
+          ]
+        },
+        {
+          "key": "weekend_paid",
+          "type": "boolean",
+          "order": 20,
+          "default": true,
+          "label": "يوم الإجازة مدفوع",
+          "label_en": "The day off is paid",
+          "words": "اجازة مدفوعة غياب paid weekend absence",
+          "read_by": [
+            "core/backend/app/activities/general/modules/hr/services/payroll_engine.py"
+          ]
+        },
+        {
+          "key": "paid_leave_days",
+          "type": "number",
+          "order": 30,
+          "default": null,
+          "min": 0,
+          "max": 31,
+          "unit": "يوم",
+          "unit_en": "days",
+          "label": "إجازة مدفوعة في الشهر",
+          "label_en": "Paid leave a month",
+          "help": "اللي يزيد عنها بيتخصم.",
+          "help_en": "Anything beyond it is deducted.",
+          "words": "اجازة عارضة سنوي leave holiday vacation",
+          "read_by": [
+            "core/backend/app/activities/general/modules/hr/services/payroll_engine.py"
+          ]
+        },
+        {
+          "key": "days_in_month",
+          "type": "number",
+          "order": 40,
+          "default": null,
+          "min": 1,
+          "max": 31,
+          "unit": "يوم",
+          "unit_en": "days",
+          "label": "أيام الشغل في الشهر",
+          "label_en": "Working days in a month",
+          "help": "المرتب بيتقسم عليها عشان نحسب أجر اليوم.",
+          "help_en": "The salary is divided by them to get a day's pay.",
+          "words": "مرتب راتب ايام اجر يومية salary days month wage",
+          "read_by": [
+            "core/backend/app/activities/general/modules/hr/services/payroll_engine.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "payroll",
+      "id": "sample",
+      "order": 25,
+      "permission": "payroll",
+      "needs": "hr.records_attendance=yes",
+      "view": "hr.day-pay",
+      "words": "أجر اليوم حساب مثال day's pay example"
+    },
+    {
+      "page": "payroll",
+      "id": "late",
+      "order": 30,
+      "permission": "payroll",
+      "needs": "hr.records_attendance=yes",
+      "title": "التأخير والإضافي",
+      "title_en": "Lateness and overtime",
+      "settings": [
+        {
+          "key": "grace_period_minutes",
+          "type": "number",
+          "order": 10,
+          "default": null,
+          "min": 0,
+          "max": 240,
+          "unit": "دقيقة",
+          "unit_en": "minutes",
+          "label": "سماح التأخير",
+          "label_en": "Late arrival allowance",
+          "help": "التأخير الأقل منها مابيتحسبش.",
+          "help_en": "Shorter delays aren't counted.",
+          "words": "تأخير حضور بصمة سماح late attendance penalty grace",
+          "read_by": [
+            "core/backend/app/activities/general/modules/hr/services/payroll_engine.py"
+          ]
+        },
+        {
+          "key": "late_hour_costs",
+          "type": "number",
+          "order": 20,
+          "default": null,
+          "min": 1,
+          "max": 11,
+          "unit": "ساعة",
+          "unit_en": "hours",
+          "label": "ساعة التأخير بتتخصم بـ",
+          "label_en": "An hour late is deducted as",
+          "help": "والانصراف المبكر زيها. سيبها فاضية ومفيش خصم.",
+          "help_en": "Leaving early too. Leave it empty and nothing is deducted.",
+          "words": "خصم تأخير انصراف مبكر مضاعف جزاء late early penalty multiplier deduction",
+          "read_by": [
+            "core/backend/app/activities/general/modules/hr/services/shop_rules.py"
+          ]
+        },
+        {
+          "key": "overtime_enabled",
+          "type": "boolean",
+          "order": 30,
+          "default": true,
+          "label": "احسب الوقت الإضافي",
+          "label_en": "Count overtime",
+          "words": "اضافي اوفر تايم سهر overtime extra hours",
+          "read_by": [
+            "core/backend/app/activities/general/modules/hr/services/payroll_engine.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "payroll",
+      "id": "punch",
+      "order": 40,
+      "permission": "payroll",
+      "needs": "hr.records_attendance=yes",
+      "advanced": true,
+      "title": "البصمة",
+      "title_en": "Attendance",
+      "settings": [
+        {
+          "key": "apply_missing_checkout_penalty",
+          "type": "boolean",
+          "order": 10,
+          "default": false,
+          "label": "اخصم لو نسي يبصم",
+          "label_en": "Deduct for a missed punch",
+          "help": "لو بصم مرة واحدة في اليوم. لو مقفول، اليوم بيتحسب كامل.",
+          "help_en": "When there is one punch in a day. When off, the day counts in full.",
+          "words": "بصمة نسيان حضور انصراف خصم punch check in out attendance forgot",
+          "read_by": [
+            "core/backend/app/activities/general/modules/hr/services/payroll_engine.py"
+          ]
+        },
+        {
+          "key": "missing_checkout_penalty_hours",
+          "type": "number",
+          "order": 20,
+          "default": null,
+          "min": 0,
+          "max": 24,
+          "needs": "hr.apply_missing_checkout_penalty",
+          "unit": "ساعة",
+          "unit_en": "hours",
+          "label": "بيتخصم كام ساعة",
+          "label_en": "Hours deducted",
+          "words": "بصمة نسيان ساعات خصم missed punch hours",
+          "read_by": [
+            "core/backend/app/activities/general/modules/hr/services/payroll_engine.py"
+          ]
+        },
+        {
+          "key": "default_shift",
+          "type": "hours",
+          "order": 30,
+          "default": "",
+          "label": "وردية اللي مالوش وردية",
+          "label_en": "Hours for people with no shift",
+          "help": "سيبها فاضية ويومه بيتحسب كامل من غير تأخير ولا إضافي.",
+          "help_en": "Leave it empty and each day counts in full, with no lateness or overtime.",
+          "words": "وردية شيفت مواعيد شغل ساعات working hours default shift",
+          "read_by": [
+            "core/backend/app/activities/general/modules/hr/services/shop_rules.py"
+          ]
+        },
+        {
+          "key": "day_start_hour",
+          "type": "number",
+          "order": 40,
+          "default": 5,
+          "min": 0,
+          "max": 12,
+          "unit": "صباحًا",
+          "unit_en": "am",
+          "label": "اليوم بيبدأ الساعة",
+          "label_en": "The day starts at",
+          "help": "البصمة قبلها بتتحسب على اليوم اللي قبله، عشان ورديات الليل.",
+          "help_en": "A punch before it counts for the day before, for night shifts.",
+          "words": "بداية اليوم ليل سهر night shift day start",
+          "read_by": [
+            "core/backend/app/activities/general/modules/hr/services/payroll_engine.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "data",
+      "id": "log",
+      "permission": "payroll",
+      "settings": [
+        {
+          "key": "trail",
+          "type": "link",
+          "to": "/hr?tab=audit",
+          "order": 20,
+          "label": "تعديلات الموظفين والمرتبات",
+          "label_en": "Changes to employees and salaries",
+          "help": "سجلها لوحده، مع شاشة الموظفين.",
+          "help_en": "In a record of their own, on the employees' page.",
+          "words": "سجل مرتبات رواتب حضور سلف تعديلات log audit salaries attendance"
+        }
+      ]
+    }
+  ]
+}

@@ -174,7 +174,7 @@ a.mz-cat:hover{border-color:var(--sf-primary)}
 
 /* the product page (B10) */
 .mz-pd{display:grid;gap:24px}
-.mz-pd-crumbs{margin:0}
+.mz-crumbs.mz-pd-crumbs{margin:0;color:var(--sf-muted)}
 .mz-pd-top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:32px;align-items:start}
 .mz-pd-gal{display:grid;gap:10px;min-width:0}
 .mz-pd-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:var(--sf-radius);background:#F4F4F3;scrollbar-width:none}

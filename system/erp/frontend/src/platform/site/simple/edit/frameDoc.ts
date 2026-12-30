@@ -89,6 +89,12 @@ export function markSection(doc:Document,ids:string|string[]|null,label:string,f
  return els[0];
 }
 
+/** Whether the page on screen has its rows in the tree's order already. A row with nothing to show isn't drawn. */
+export function drawnInOrder(el:Element,ids:string[]){
+ const at=Array.from(el.parentElement?.children??[]).map(c=>ids.indexOf(c.id)).filter(i=>i>=0);
+ return at.every((n,i)=>i===0||n>at[i-1]!);
+}
+
 /** The gentle «ده كلام مثال» mark on starter content (the editor's own, never published). */
 export function markStarter(doc:Document,marks:[string,string][]){
  doc.querySelectorAll('.mzx-starter').forEach(e=>e.classList.remove('mzx-starter'));

@@ -358,7 +358,7 @@ async def test_the_page_says_how_much_is_counted():
 async def test_the_record_prints_for_who_approves_or_keeps_the_books():
     env = await _shop()
     async with _client() as c:
-        first, known = await _add(env, c, "ماوس <b>", cost_price="50"), await _add(env, c, "كيبورد")
+        first, known = await _add(env, c, "ماوس <b>", cost_price="50"), await _add(env, c, "كيبورد", unit="كرتونة 24")
         await _count(env, c, {known: 10})
         st = await _open(c, env)
         await _enter(c, env, st, {first: 4, known: 8})
@@ -372,6 +372,8 @@ async def test_the_record_prints_for_who_approves_or_keeps_the_books():
         assert ar.status_code == en.status_code == 200, ar.text
         assert "محضر جرد" in ar.text and "ماوس &lt;b&gt;" in ar.text and "رصيد أول المدة" in ar.text
         assert "Stock count record" in en.text and 'dir="ltr">−120.00' in en.text and 'dir="ltr">200.00' in en.text
+        # The number in the shop's own unit isn't read with the count.
+        assert all('−2</bdi> <small>× <bdi>كرتونة 24</bdi></small>' in p.text for p in (ar, en))
         # Two lists, and the signatures once, in the last of them: never alone on the next page.
         assert ar.text.count("<table class=\"lines\">") == 2 and ar.text.count("<footer") == 1
         assert ar.text.rindex('<table class="lines">') < ar.text.index("<footer") < ar.text.rindex("</table>")
