@@ -80,9 +80,9 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
   });
   const qc = useQueryClient();
   const run = useWriteOnce({
-    mutationFn: (_: void, idFor) => {
+    mutationFn: (_: void, once) => {
       const settings = { mapping, options, numbers, mode };
-      return runImport(path, file!, settings, idFor(settings));
+      return runImport(path, file!, settings, once.idFor(settings));
     },
     onSuccess: (r) => {
       setResult(r);
