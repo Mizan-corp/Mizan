@@ -3,7 +3,7 @@
 import {useState} from 'react';
 import type {PageNode} from '../../studio/pagetree';
 import type {MediaClient} from '../../studio/mediaLibrary';
-import {GROUP_NAMES,KINDS,LINK_NAMES,blocked,defaults,money,optionsProblem,productRoom,type Gallery,type GalleryGroup,type SectionKind,type SectionOptions} from './gallery';
+import {GROUP_NAMES,LINK_NAMES,defaults,money,offered,optionsProblem,productRoom,type Gallery,type GalleryGroup,type SectionKind,type SectionOptions} from './gallery';
 import {PicturePicker,Sheet} from './Sheets';
 import {t,tf} from './editStrings';
 import type {Lang} from './editModel';
@@ -43,6 +43,8 @@ export function Mini({kind,o,g,lang,room=12}:{kind:SectionKind;o:SectionOptions;
   case 'faq':return <div className="gl-mini"><b className="gl-h">{L('أسئلة بتتسأل كتير','Common questions')}</b>{Array.from({length:o.count??3},(_,i)=><span key={i} className="gl-row gl-q"><b>?</b><i/></span>)}</div>;
   case 'hours':return <div className="gl-mini gl-soft"><b className="gl-h">{L('مواعيدنا ومكاننا','Hours and location')}</b><small>{o.address||L('عنوان المحل','The shop’s address')}</small><small>{o.hours||L('مواعيد الشغل','Opening hours')}</small>{o.map?.trim()&&<i className="gl-btn">{L('افتح الخريطة','Open the map')}</i>}</div>;
   case 'whatsapp':return <div className="gl-mini gl-wa"><b className="gl-h">{L('عندك سؤال؟ كلمنا واتساب','A question? Message us on WhatsApp')}</b><small dir="ltr">{o.number||d.whatsapp||''}</small><i className="gl-btn">{L('كلّمنا على واتساب','Chat with us on WhatsApp')}</i></div>;
+  default:{const k=g.kinds.find(x=>x.kind===kind);
+   return <div className="gl-mini"><b className="gl-h">{k?.name?(lang==='en'&&k.name.en)||k.name.ar:''}</b><div className="gl-cards">{[1,2,3].map(i=><span key={i} className="gl-card"><i/></span>)}</div></div>;}
  }
 }
 
@@ -65,29 +67,30 @@ export default function GallerySheet({gallery,tree,lang,uiLang,media,onAdd,onClo
   setBusy(false);
   if(refused)setError(refused);
  }
+ const kinds=offered(gallery,uiLang,t,tree);
  if(!kind){
   const groups:GalleryGroup[]=['yours','about','reach'];
   return <Sheet title={t('أضف قسم')} where={t('هيتحط في المكان اللي اخترته، وتقدر تنقله بعدين.')} onClose={onClose} wide>
    {groups.map(group=><div key={group} className="ed-field"><span className="ed-field-top"><b>{t(GROUP_NAMES[group])}</b></span>
-    <div className="gl-grid">{KINDS.filter(k=>k.group===group).map(k=>{
-     const why=blocked(k.kind,gallery,tree);
+    <div className="gl-grid">{kinds.filter(k=>k.group===group).map(k=>{
+     const why=k.why;
      return <button key={k.kind} type="button" className={'gl-item'+(why?' is-off':'')} aria-disabled={!!why} data-kind={k.kind}
-      onClick={()=>{if(why){setError(t(why));return}setKind(k.kind);setO(defaults(k.kind,gallery,tree));setError('')}}>
+      onClick={()=>{if(why){setError(why);return}setKind(k.kind);setO(defaults(k.kind,gallery,tree));setError('')}}>
       <span className="gl-frame" aria-hidden><Mini kind={k.kind} o={defaults(k.kind,gallery,tree)} g={gallery} lang={lang}/></span>
-      <b>{t(k.name)}</b><small>{why?t(why):t(k.line)}</small>
+      <b>{k.name}</b><small>{why||k.line}</small>
      </button>;
     })}</div></div>)}
    {error&&<p className="sm-err" role="alert">{error}</p>}
   </Sheet>;
  }
- const meta=KINDS.find(k=>k.kind===kind)!;
+ const meta=kinds.find(k=>k.kind===kind)!;
  const count=(items:number[])=>items.map(n=>[n,String(n)] as [number,string]);
  const productName=(p:{name:string;name_en:string|null})=>(uiLang==='en'&&p.name_en)||p.name;
  const links=d.pages.filter(p=>p in LINK_NAMES&&p!=='/home').map(p=>[p,t(LINK_NAMES[p])] as [string,string]);
  // Only the counts that fit on this page: the server takes no more, so the preview shows no more.
  const room=productRoom(tree,gallery.limits).cards;
  const fitting=gallery.limits.counts.filter(n=>n<=room).length?gallery.limits.counts.filter(n=>n<=room):[Math.max(1,room)];
- return <Sheet title={t(meta.name)} where={t('اختار وبعدين «أضف القسم». الكلام والصور بتغيّرهم بعدين من على الصفحة.')} onClose={onClose}
+ return <Sheet title={meta.name} where={t('اختار وبعدين «أضف القسم». الكلام والصور بتغيّرهم بعدين من على الصفحة.')} onClose={onClose}
   foot={<div className="ed-foot-row"><button type="button" className="mz-btn ghost big" onClick={()=>{setKind(null);setError('')}}>{t('رجوع')}</button>
    <button type="button" className="mz-btn primary big ed-done" disabled={busy} aria-busy={busy} onClick={()=>void add()}>{busy&&<span className="sm-spin" aria-hidden/>}{t('أضف القسم')}</button></div>}>
   <span className="gl-frame gl-big" aria-hidden><Mini kind={kind} o={o} g={gallery} lang={lang} room={room}/></span>
@@ -138,6 +141,7 @@ export default function GallerySheet({gallery,tree,lang,uiLang,media,onAdd,onClo
    <label className="ed-field"><span className="ed-field-top"><b>{t('رقم الواتساب')}</b></span><input className="sm-inp" dir="ltr" inputMode="tel" value={o.number??''} maxLength={40} onChange={e=>set({number:e.target.value})}/></label>
    <p className="ed-hint">{t('القسم فيه زرار «كلّمنا على واتساب» بيفتح المحادثة على الرقم ده، ومعاها رسالة جاهزة إن العميل جاي من موقعك.')}</p>
   </>}
+  {kind.startsWith('module:')&&<p className="ed-hint">{t('القسم بيعرض أحدث 3، وبيتحدّث لوحده مع كل جديد.')}</p>}
   {error&&<p className="sm-err" role="alert">{error}</p>}
  </Sheet>;
 }

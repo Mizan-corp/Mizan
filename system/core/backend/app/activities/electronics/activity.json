@@ -5,7 +5,7 @@
   "offered": false,
   "name": "محل صيانة وإلكترونيات",
   "name_en": "Repair & electronics shop",
-  "description": "بيع لابتوبات وموبايلات وإكسسوارات، وصيانة أجهزة بكود متابعة للعميل",
+  "description": "بيع لابتوبات وموبايلات وإكسسوارات، وصيانة أجهزة بكود تتبع للعميل",
   "branding": {
     "themes": [
       "cobalt",

@@ -217,6 +217,11 @@ async def of_workspace(db: AsyncSession) -> Choices:
     return choices
 
 
+def forget(db: AsyncSession) -> None:
+    """What was read of the workspace's choices in this transaction: rows were just written."""
+    db.info.pop(_HELD, None)
+
+
 async def left_by(db: AsyncSession, name: str, place: uuid.UUID | None = None) -> list[dict]:
     """The work turning the feature off would leave unfinished, each {"text", "text_en"}: `open_work_of(db, feature, branch)`
     in its module's open_work.py. Only for one that declares it can."""
@@ -256,7 +261,7 @@ async def turn(db: AsyncSession, name: str, on: bool, user, place: uuid.UUID | N
             return False
         await db.execute(text("UPDATE workspace_choices SET value = :v, source = 'hand', changed_by = :by, changed_at = now() "
                               "WHERE tenant_id = :t AND name = :n AND place_id = :p"), row)
-    db.info.pop(_HELD, None)  # what follows sees the new answer
+    forget(db)  # what follows sees the new answer
     if not logged:
         await log(db, "settings", "change", user.id, user.full_name, changes={name: {"from": was, "to": on}}, branch_id=place)
     await notify("feature.turned", db, name=name, on=on, was=was, place=place, user=user)

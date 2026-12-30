@@ -8,8 +8,8 @@ payment the ledger sees (later payments find it posted):
     Dr insurance receivables (the insurer's share)         }
     Cr sales (revenue: the patient's share + the insurer's share)
 Each payment (source 'clinic_payment', id: the sale_payments row, event 'confirm'):
-    Dr the money account (cash: the drawer of the branch of the cashier's open shift, as at the POS;
-       bank, card, wallet and the like: the default bank) / Cr receivables
+    Dr the money account (the safe or wallet named; else cash: the drawer of the branch of the
+       cashier's open shift, as at the POS; bank, card and the like: the default bank) / Cr receivables
 Payments made before the ledger started are not part of the revenue entry (it takes what was unpaid).
 Insurance claim approval and payment are not posted yet.
 """
@@ -39,7 +39,8 @@ async def on_clinic_invoice_paid(db: AsyncSession, *, invoice: dict, payment: di
     if amount <= 0:
         return
     drawer_wh = await shift_warehouse(db, payment.get("shift_id")) or wh
-    money = await payment_account(db, tid, payment["method"], drawer_warehouse=drawer_wh)
+    money = await payment_account(db, tid, payment["method"], safe_id=payment.get("safe_id"), wallet_id=payment.get("wallet_id"),
+                                  drawer_warehouse=drawer_wh)
     await post(db, tid, "clinic_payment", payment["id"], "confirm", today(),
                [dr(money, amount, warehouse_id=wh), cr(receivables, amount, warehouse_id=wh)],
                memo=f"سداد فاتورة عيادة {invoice['invoice_ref']}", warehouse_id=wh, user_id=user_id)

@@ -2,7 +2,7 @@
   "id": "standard",
   "module": "repairs",
   "status": "active",
-  "description": "Bench repair tickets on the six-step ladder, for every activity. An activity's variant replaces the stages and adds the device's fields.",
+  "description": "Bench repair tickets, for every activity. Its stages are the one list of all of them (framework/stages.py ONE_LIST): an activity's variant chooses their words, their order and which it shows, and adds the device's fields.",
   "screens": {},
   "fields": {},
   "uses": [],
@@ -27,6 +27,27 @@
         "name_en": "Diagnosis",
         "kind": "active",
         "public": 2
+      },
+      {
+        "id": "quote_sent",
+        "name": "مستني موافقة العميل",
+        "name_en": "Waiting for the customer's approval",
+        "kind": "waiting",
+        "shown": false
+      },
+      {
+        "id": "approved",
+        "name": "تمت الموافقة على التكلفة",
+        "name_en": "Cost approved",
+        "kind": "active",
+        "shown": false
+      },
+      {
+        "id": "declined",
+        "name": "تم رفض التكلفة",
+        "name_en": "Cost declined",
+        "kind": "active",
+        "shown": false
       },
       {
         "id": "waiting_parts",
@@ -58,6 +79,15 @@
         "kind": "done",
         "public": 6,
         "required": true
+      },
+      {
+        "id": "returned_unrepaired",
+        "name": "تم التسليم دون إصلاح",
+        "name_en": "Returned unrepaired",
+        "kind": "done",
+        "public": 6,
+        "notify": true,
+        "shown": false
       },
       {
         "id": "cancelled",

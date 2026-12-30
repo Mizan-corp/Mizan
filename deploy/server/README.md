@@ -57,7 +57,7 @@ rollback are in [`docs/deploy-homie.md`](../../docs/deploy-homie.md).
 
 | Path | Answers | Used by |
 |---|---|---|
-| `/api/health` (each API, through `asgi.py`) | **Readiness** (`system/core/backend/app/db/readiness.py`). 200 `{"status": "ok", "database": "connected", "migrations": "current", "app_role": "usable"}` only when the database answers, it has every migration this release carries (`schema_migrations` against `MIGRATIONS`), and the workspace role `mizan_app` exists and the login role may switch to it. Otherwise 503 with `"not_ready": [...]` naming `database`, `migrations` (with `pending_count` and the first `pending` ids) or `app_role`. Two `SELECT`s in a read-only transaction, at most 3 s, no address or error text in the body. | `deploy.sh` (the release gate), `cutover-to-slots.sh`, `deploy/uptime` (checks for `"status":"ok"`) |
+| `/api/health` (each API, through `asgi.py`) | **Readiness** (`system/core/backend/app/db/readiness.py`). 200 `{"status": "ok", "database": "connected", "migrations": "current", "app_role": "usable"}` only when the database answers, it has every migration this release carries (`schema_migrations` against `MIGRATIONS`), and the workspace role `mizan_app` exists and the login role may switch to it. Otherwise 503 with `"not_ready": [...]` naming `database`, `migrations` (with `pending_count` and the first `pending` ids) or `app_role`. Two `SELECT`s in a read-only transaction, at most 3 s, no address or error text in the body. | `deploy.sh` (the release gate), `cutover-to-slots.sh`, `deploy/uptime` (checks for `"status":"ok"`), `mizan-guard` (deploy/failover: a running slot that is not ready is restarted once, then alarmed) |
 | `/healthz` | **Liveness**: answered by `asgi.py` itself, before any app or the database. | The container healthcheck in `compose.yaml` |
 
 "Behind" means the database lacks a migration the code has. A database that is ahead is ready: the
@@ -66,10 +66,17 @@ newer database and keeps answering 200 until the edge moves. A rollback (`deploy
 is the same case. `MIZAN_DB_APP_ROLE=""` turns the workspace role off on purpose and reads
 `"app_role": "off"`, not a fault.
 
-The container healthcheck stays on `/healthz` on purpose. Nothing restarts or reroutes on it (Docker
-only marks the container; the edge chooses the slot from `active.conf`), and a database outage would
+The container healthcheck stays on `/healthz` on purpose. Docker only marks the container with it, and
+the edge chooses the slot from `active.conf`, so nothing reroutes on it; a database outage would
 otherwise mark both slots unhealthy at once while a restart cannot fix it. Whether a slot may take
 traffic is the release's question, and it asks `/api/health`.
+
+The one thing that does act on readiness is `mizan-guard` (deploy/failover): a slot that has been
+running for longer than its boot window and has not answered `/api/health` with 200 for three checks
+in a row is restarted once, and if it is still not ready a boot window later the guard alarms and
+stops restarting it. That is the failure of 2026-12-30, when heavy disk I/O slowed queries past the
+pool timeout, every pooled connection stayed busy, and the API answered 503 until a person restarted
+it: the container was running the whole time, so `/healthz` said fine.
 
 ## What a start costs
 

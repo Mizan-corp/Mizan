@@ -105,6 +105,9 @@ these flows pass through.
 - **Add:** a small stage engine in `framework/stages.py`:
   - a record type declares its **stage set** in its module's standard variant; an activity variant can
     replace it (`variant.json` key `stages`, below);
+  - repair tickets have **one list** (`ONE_LIST`, the module's standard variant): an activity chooses the words, the order
+    and which stages it shows, never an id of its own, and says neither open nor closed otherwise than the list. A ticket at a
+    stage its activity doesn't show (the shop changed activity) is still named, found and counted;
   - each stage: `id`, `name` / `name_en`, `kind` (`open`, `active`, `waiting`, `done`, `cancelled`),
     `public` (the step of the visitor's status rail it maps to, or `null` to hide it from visitors;
     customers always see a closed stage, `done` or `cancelled`),
@@ -483,7 +486,7 @@ New activities must not repeat today's prototype problems: every route checks a 
 | Variant | Fields (G4) | Settings | Stages (G3) |
 |---|---|---|---|
 | `inventory` | product: `condition` choice (`new`, `used`, `refurbished`), `warranty_months` number, `box_contents` long_text AR/EN. Attribute sets seeded per category (G10): laptops (CPU, RAM GB, storage GB, screen inch, GPU), components (type, capacity, speed), phones (storage, RAM, colour), accessories (kind, compatible with) | low stock 3; lead days 0 | – |
-| `repairs` | ticket: `device_type` choice (laptop, desktop, phone, tablet, printer, other), `brand`, `model`, `serial` (IMEI), `accessories` multi_choice (charger, bag, battery, cable, box), `problem` long_text, `media_type` and `important_data` (data recovery), `handover` choice (`dropoff`, `pickup` + address), `device_password` **sensitive**, intake photos | quote validity, diagnosis fee or free | `received` (public 1) → `diagnosing` (2) → `quote_sent` (3, waiting, notify) → `approved` / `declined` (3) → `waiting_parts` (4, waiting) → `repairing` (4) → `ready` (5, notify) → `delivered` (6, done); `cancelled` (cancelled); `returned_unrepaired` (done) |
+| `repairs` | ticket: `device_type` choice (laptop, desktop, phone, tablet, printer, other), `brand`, `model`, `serial` (IMEI), `accessories` multi_choice (charger, bag, battery, cable, box), `problem` long_text, `media_type` and `important_data` (data recovery), `handover` choice (`dropoff`, `pickup` + address), `device_password` **sensitive**, intake photos | quote validity, diagnosis fee or free | `received` (public 1) → `diagnosis` (2) → `quote_sent` (3, waiting, notify) → `approved` / `declined` (3) → `waiting_parts` (4, waiting) → `repairing` (4) → `ready` (5, notify) → `delivered` (6, done); `cancelled` (cancelled); `returned_unrepaired` (done) |
 | `helpdesk` | request: `service`, `option`, `company`, `budget` money | – | `new` → `contacted` → `quoted` → `done`; `closed` |
 | `website` | order: none | order code format; free delivery threshold | `new` → `confirmed` (notify) → `ready` (notify) → `delivered`; `cancelled` |
 

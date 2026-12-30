@@ -185,7 +185,7 @@ async def save_dish(db: AsyncSession, user: User, product_id: uuid.UUID, data: s
     kind = SERVICE if data.made_here else "stocked"
     # Saves all of it: the product's own rules and its record of what changed are the last to say no.
     await products.update_product(db, product_id, ProductUpdate(
-        name=data.name, retail_price=price, category_id=section, clear_category=section is None, kind=kind if kind != product.kind else None), user)
+        name=data.name, name_en=(data.name_en or "") if "name_en" in data.model_fields_set else None, retail_price=price, category_id=section, clear_category=section is None, kind=kind if kind != product.kind else None), user)
 
 
 async def remove_dish(db: AsyncSession, user: User, product_id: uuid.UUID) -> None:

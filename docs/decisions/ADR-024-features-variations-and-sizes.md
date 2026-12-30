@@ -5,7 +5,7 @@ Proposed 2026-12-28. The owner agreed to the design the same day (`scale/DESIGN.
 flexible, and the shop can turn any part on or off by hand. This is that design, checked against the code. Where they differ, this file
 is the one to build from; the last section lists each difference.
 
-Nothing here is built. It builds on ADR-006 (activities, activation), ADR-014 (events) and ADR-022 (a module carries everything of its own).
+Built so far: features and who may switch them (`framework/features.py`), and a size picked at sign-up (`framework/sizes.py`: D8 without `extends`, `set` and `areas`). The rest isn't. It builds on ADR-006 (activities, activation), ADR-014 (events) and ADR-022 (a module carries everything of its own).
 
 ## Context
 One Mizan has to fit a kiosk and a group of twenty branches. Today the smallest thing a shop can turn on or off is a module.

@@ -17,12 +17,15 @@ import { useFeature, useRoleScreens } from "@app/lib/nav";
 import { useTenantNav } from "@app/lib/tenant";
 import { CallOutBox, SentCallOut } from "../components/CallOut";
 import { CancelLine } from "../components/CancelLine";
-import { NextStep } from "../components/NextStep";
+import { NextStep, useMayPay } from "../components/NextStep";
 import { OptionsSheet } from "../components/OptionsSheet";
 import { OrderMenu } from "../components/OrderMenu";
-import { beside, filled, mainButton, plain, QtyStep, SentLines, Stale, useLineWords, useOrderWords } from "../components/orderParts";
+import { type Owing, Pay, PayButton, useOwing } from "../components/Pay";
+import { PrintBill } from "../components/PrintBill";
+import { beside, filled, mainButton, outlined, plain, QtyStep, SentLines, Stale, useLineWords, useOrderWords, wide } from "../components/orderParts";
 import { useCounts } from "../components/setupParts";
-import { add, bodyOf, type Draft, type DraftLine, mend, step, totalOf, useDraft } from "../draft";
+import { TillSheet } from "@activities/general/modules/pos/components/till/TillSheet";
+import { add, bodyOf, type Draft, type DraftLine, mend, step, totalOf, tried, useDraft, without } from "../draft";
 import { liveKeys, type Order, type OrderLine, ordersApi, type Unsent, useHalls, useMenu, useOrders, useStations } from "../ordersApi";
 import type { Dish, HallTable, Menu } from "../setupApi";
 
@@ -74,7 +77,10 @@ function Writing({ branch, menu, order, table, at, now, reachable, kitchen }: {
   const [cancelling, setCancelling] = useState<OrderLine | null>(null);
   const [open, setOpen] = useState(false);
   const [unsent, setUnsent] = useState<Unsent[]>([]);
-  const [samples, setSamples] = useState(false);
+  const [samples, setSamples] = useState<"send" | "pay" | null>(null);
+  const pays = useMayPay();
+  const owing = useOwing();
+  const [paying, setPaying] = useState<Owing | null>(null);
 
   const title = order ? words.title(order) : table ? tf("ترابيزة {name}", { name: table.name }) : t("تيك أواي جديد");
   const people = draft.people ?? order?.people;
@@ -95,15 +101,28 @@ function Writing({ branch, menu, order, table, at, now, reachable, kitchen }: {
       setOpen(true);
       if (isUnreachable(e)) return noteConnection(false);
       change(() => lines); // a clear no: what had never been tried can be changed again
-      const why = e instanceof ApiError && (e.body as { lines?: Unsent[] } | undefined)?.lines;
-      if (!why) return toast("error", (e as Error).message);
-      setUnsent(why);
-      setSamples(why.every((u) => u.why === "sample"));
+      refused(e, "send");
     },
   });
+  const refused = (e: Error, asked: "send" | "pay") => {
+    const why = e instanceof ApiError && (e.body as { lines?: Unsent[] } | undefined)?.lines;
+    if (!why) return toast("error", e.message);
+    setUnsent(why);
+    setSamples(why.every((u) => u.why === "sample") ? asked : null);
+  };
+  /** A takeaway is paid as it is ordered: what it comes to is asked first, and the kitchen gets it with the money. */
+  const price = useMutation({
+    mutationFn: async ({ lines, yes }: { lines: Draft; yes: boolean }) => {
+      const body = bodyOf(lines, branch, null, null, yes);
+      return owing.ofNew(body, lines.lines, await ordersApi.price(body));
+    },
+    onSuccess: setPaying,
+    onError: (e) => { setOpen(true); refused(e as Error, "pay"); },
+  });
+  const payNew = (lines: Draft, yes = false) => { setUnsent([]); change(() => lines); price.mutate({ lines, yes }); };
   const go = (lines: Draft, yes = false) => {
     setUnsent([]);
-    change(() => ({ ...lines, lines: lines.lines.map((x) => ({ ...x, tried: true })) }));
+    change(() => tried(lines));
     send.mutate({ lines, yes });
   };
   const rest = mend(draft, unsent);
@@ -114,10 +133,11 @@ function Writing({ branch, menu, order, table, at, now, reachable, kitchen }: {
   const sent = order?.lines.filter((x) => x.state !== "cancelled") ?? [];
   const wrong = unsent.some((u) => u.why !== "sample");
   const put = (d: Dish) => {
+    setPaying(null);
     if (d.sizes.length || d.groups.some((id) => menu.groups.some((g) => g.id === id && g.choices.length))) return setAsking(d);
     change((x) => add(x, d, menu.groups, { size: null, options: [], note: "", qty: 1 }));
   };
-  const onStep = (id: string, by: number) => { setUnsent((u) => u.filter((x) => x.id !== id)); change((x) => step(x, id, by)); };
+  const onStep = (id: string, by: number) => { setPaying(null); setUnsent((u) => u.filter((x) => x.id !== id)); change((x) => step(x, id, by)); };
 
   const lists = (
     <>
@@ -128,11 +148,27 @@ function Writing({ branch, menu, order, table, at, now, reachable, kitchen }: {
   );
   const callOut = order ? order.kind !== "table" && <SentCallOut key={order.call_out} order={order} branch={branch} />
     : !table && <CallOutBox value={draft.call_out ?? ""} disabled={draft.lines.some((x) => x.tried)} onChange={(call_out) => change((d) => ({ ...d, call_out }))} />;
-  const button = !n && order ? <NextStep order={order} onDone={(said) => void leave(said)} /> : (
-    <button type="button" className={cn(mainButton, n > 0 && filled)} disabled={!n || send.isPending || (wrong && !rest.lines.length)} onClick={() => go(wrong ? rest : draft)}>
+  const first = pays && !order && !table && !waiting && !send.isPending; // a new takeaway, at the counter
+  const later = first && n > 0;
+  const mended = wrong ? rest : draft;
+  const sendButton = (
+    <button type="button" className={cn(mainButton, n > 0 && (first ? cn(outlined, "min-h-12 border text-base lg:min-h-12 lg:text-base") : filled))} disabled={!n || send.isPending || (wrong && !rest.lines.length)} onClick={() => go(wrong ? rest : draft)}>
       {send.isPending && <Spinner />}
-      {waiting ? t("ابعت تاني") : wrong ? (rest.lines.length === n ? t("ابعت بالسعر الجديد") : t("ابعت الباقي")) : kitchen ? t("ابعت للمطبخ") : t("سجّل الطلب")}
+      {waiting ? t("ابعت تاني") : wrong ? (rest.lines.length === n ? t("ابعت بالسعر الجديد") : t("ابعت الباقي")) : first ? t("ابعته ويدفع بعدين") : kitchen ? t("ابعت للمطبخ") : t("سجّل الطلب")}
     </button>
+  );
+  const button = (phone: boolean) => !n && order ? <>
+      {phone && open && pays && !order.paid && <PrintBill order={order} onAsked={() => void fresh()} className="h-12" />}
+      <NextStep order={order} onPay={() => setPaying(owing.ofOrder(order))} onDone={(said) => void leave(said)} />
+    </> : first ? <>
+      {later && (!phone || open) && sendButton}
+      <PayButton total={totalOf(mended.lines)} disabled={!mended.lines.length || price.isPending} onClick={() => payNew(mended)} />
+    </> : sendButton;
+  const live = paying && !paying.send && order && !order.paid ? owing.ofOrder(order) : paying;
+  const taking = live && (
+    <Pay key={live.id} owing={live} title={title} inSheet={!wide()} branch={branch} onBack={() => setPaying(null)}
+         onPaid={(paid) => { if (paying?.send) change((d) => without(d, paid.order.lines)); void fresh(); }} onChanged={(lost) => { if (lost && paying?.send) change(tried); void fresh(); }}
+         onUnsent={(why, message) => { setPaying(null); setUnsent(why); setOpen(true); toast("error", message); }} onClose={() => { setPaying(null); hall(); }} />
   );
   return (
     <div className="flex min-h-[calc(100dvh-3.5rem)] flex-col max-lg:-mx-4 max-lg:-my-6 md:max-lg:-mx-6 lg:grid lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-4">
@@ -146,11 +182,13 @@ function Writing({ branch, menu, order, table, at, now, reachable, kitchen }: {
       </div>
 
       <aside aria-label={title} className="flex h-[calc(100dvh-7.5rem)] flex-col rounded-xl border border-border bg-card p-4 max-lg:hidden">
+        {taking && wide() ? taking : <>
         <header className="border-b border-border pb-3"><h2 className="text-xl font-bold">{title}</h2>{sub && <p className="text-sm text-muted-foreground">{sub}</p>}</header>
         <div className="min-h-0 flex-1 overflow-y-auto">{lists}{!n && !order && <p className="py-10 text-center text-muted-foreground">{t("دوس على الأصناف اللي طلبوها.")}</p>}</div>
         {n > 0 && <p className="flex justify-between py-3 font-semibold"><span>{t("الجديد")}</span><span className="num">{plain(totalOf(draft.lines))}</span></p>}
         {callOut && <div className="pb-3">{callOut}</div>}
-        {button}
+        <div className="flex flex-col gap-2">{button(false)}</div>
+        </>}
       </aside>
 
       <div className="sticky bottom-0 z-20 flex max-h-[80dvh] flex-col gap-2 rounded-t-2xl bg-card px-3 pt-2 pb-3 shadow-[0_-8px_24px_rgb(0_0_0/0.12)] lg:hidden">
@@ -163,13 +201,14 @@ function Writing({ branch, menu, order, table, at, now, reachable, kitchen }: {
         </button>
         {open && <div className="min-h-0 overflow-y-auto px-1.5">{lists}</div>}
         {(order || n > 0) && callOut && <div>{callOut}</div>}
-        {button}
+        {button(true)}
       </div>
+      {taking && !wide() && <TillSheet open onClose={() => setPaying(null)} title={title}>{taking}</TillSheet>}
 
       {asking && <OptionsSheet dish={asking} groups={menu.groups} onClose={() => setAsking(null)} onAdd={(picks) => { change((x) => add(x, asking, menu.groups, picks)); setAsking(null); }} />}
       {cancelling && order && <CancelLine order={order} line={cancelling} onDone={fresh} onClose={() => setCancelling(null)} />}
-      <ConfirmDialog open={samples} onClose={() => setSamples(false)} danger={false} title={t("تبيع من المنيو المثال؟")} message={t("الأصناف دي وأسعارها مثال، مش منيو محلك. الطلب هيتسجل بيها.")}
-                     confirmLabel={t("أيوه، ابعت")} onConfirm={() => { setSamples(false); go(draft, true); }} />
+      <ConfirmDialog open={!!samples} onClose={() => setSamples(null)} danger={false} title={t("تبيع من المنيو المثال؟")} message={t("الأصناف دي وأسعارها مثال، مش منيو محلك. الطلب هيتسجل بيها.")}
+                     confirmLabel={t("أيوه، ابعت")} onConfirm={() => { setSamples(null); (samples === "pay" ? payNew : go)(draft, true); }} />
     </div>
   );
 }

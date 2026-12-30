@@ -157,9 +157,10 @@ export interface Sheet {
   above?: string;
 }
 
-/** The CSV and the print of a table: `columns` and `rows`, or `whole` when the screen shows a page of it. */
-export function ExportButtons({ filename, title, subtitle, columns = [], rows = [], whole, disabled }: {
-  filename: string; title: string; subtitle: string; columns?: string[]; rows?: Cell[][]; whole?: (cut: boolean) => Promise<Sheet>; disabled?: boolean;
+/** The CSV and the print of a table: `columns` and `rows`, or `whole` when the screen shows a page of it.
+ *  `printColumns`: the headings on paper, where they are written differently there than in the CSV. */
+export function ExportButtons({ filename, title, subtitle, columns = [], printColumns = columns, rows = [], whole, disabled }: {
+  filename: string; title: string; subtitle: string; columns?: string[]; printColumns?: string[]; rows?: Cell[][]; whole?: (cut: boolean) => Promise<Sheet>; disabled?: boolean;
 }) {
   const { t } = useErpText();
   const { making, make, asks } = useFile();
@@ -180,7 +181,7 @@ export function ExportButtons({ filename, title, subtitle, columns = [], rows = 
       <Button variant="outline" size="sm" disabled={off} onClick={() => (whole ? void make(async (cut) => save(await whole(cut))) : save({ columns, rows }))}>
         <Download className="size-4" /> {making ?? "CSV"}
       </Button>
-      <Button variant="outline" size="sm" disabled={off} onClick={() => (whole ? void printWhole(whole) : print({ columns, rows }))}>
+      <Button variant="outline" size="sm" disabled={off} onClick={() => (whole ? void printWhole(whole) : print({ columns: printColumns, rows }))}>
         <Printer className="size-4" /> {t("طباعة")}
       </Button>
       {asks}

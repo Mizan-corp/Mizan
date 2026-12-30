@@ -3,6 +3,7 @@ import { useToast } from "@/components/ui";
 import { sound } from "@/lib/sound";
 import { TwoReadings } from "@app/components/TwoReadings";
 import { useErpText } from "@app/lib/erpStrings";
+import { unitName } from "@app/lib/unitName";
 import { readQty } from "../lib";
 import "../posStrings";
 
@@ -13,7 +14,7 @@ export const quantityFieldId = (productId: string) => `qty-${productId}`;
 export function QuantityField({ id, name, unit, value, fractions, className, onSet, onDone }: {
   id: string; name: string; unit: string; value: string; fractions: boolean; className?: string; onSet: (qty: string) => void; onDone: () => void;
 }) {
-  const { t, tf } = useErpText();
+  const { t, tf, en } = useErpText(), said = unitName(unit, en, 1);
   const { toast } = useToast();
   const [draft, setDraft] = useState<string | null>(null);
   const [wrong, setWrong] = useState<"refused" | "asks" | null>(null);
@@ -38,7 +39,7 @@ export function QuantityField({ id, name, unit, value, fractions, className, onS
     sound.error();
     setWrong(read.issue === "two" ? "asks" : "refused");
     if (read.issue !== "two") toast("warning", read.issue === "whole"
-      ? tf("«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)", { name, unit })
+      ? tf("«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)", { name, unit: said })
       : t("اكتب كمية أكبر من صفر، بثلاث خانات عشرية على الأكثر"));
     return false;
   }
@@ -73,7 +74,7 @@ export function QuantityField({ id, name, unit, value, fractions, className, onS
         }}
       />
       {wrong === "asks" && (
-        <TwoReadings typed={draft ?? ""} unit={unit} className="order-last w-0 min-w-full basis-full flex-col items-stretch p-1"
+        <TwoReadings typed={draft ?? ""} unit={unitName(unit, en)} className="order-last w-0 min-w-full basis-full flex-col items-stretch p-1"
           onPick={(qty) => { undone.current = true; onSet(qty); type(null); onDone(); }} />
       )}
     </>

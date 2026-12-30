@@ -57,6 +57,7 @@ DISCOUNT = Look("الخصومات", "discounts")
 BELOW_PRICE = Look("البيع بأقل من السعر", "sales below the price")
 CANCELLED = Look("الإلغاءات", "cancellations")
 SHORT = Look("العجز في الدرج أو الجرد", "shortages in the drawer or the count")
+SOLD_SHORT = Look("البيع من غير نت بأكتر من الموجود", "offline sales of more than was in stock")
 
 
 @dataclass(frozen=True)
@@ -67,7 +68,7 @@ class Record:
     column: str = "name"
     saved: tuple[str, ...] = ()
     by: str = ""
-    # Where the record opens, for who holds one of `needs`: "/products?open={id}".
+    # Where the record opens, for who holds one of `needs`: "/products?open={id}"; {branch} is the row's.
     page: str = ""
     open_ar: str = ""
     open_en: str = ""
@@ -83,6 +84,7 @@ class Detail:
     gap: bool = False  # counted less expected, in money: «عجز 5.00» or «زيادة 5.00»
     times: bool = False
     private: bool = False  # only that it changed is ever shown, whatever the row holds
+    listed: tuple[str, str] = ("", "")  # how the list says it, where no name stands beside it: ("ناقص {n}", "{n} short")
     sign: str = ""  # before each of a list, "+" for what was added: only in an action that `shows` one or the other ("added|removed")
     # The names of stored values: {value: (Arabic, English)}, or what gives them.
     words: Mapping[str, tuple[str, str]] | Callable[[], Mapping[str, tuple[str, str]]] | None = None
