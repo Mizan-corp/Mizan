@@ -114,8 +114,8 @@ describe("the list", () => {
   it("is one tap away from the page the old form was on, for who has only the stock permission", async () => {
     grant("inventory");
     show("/inventory/adjustments");
-    expect(await screen.findByText("جرد أو تسوية أو تالف")).toBeTruthy();
-    fireEvent.click(await screen.findByRole("link", { name: "افتح التحويلات" }));
+    expect(await screen.findByText("عدّ أو تسوية أو تالف")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("link", { name: "التحويلات" }));
     expect(await screen.findByText("تحويل جديد")).toBeTruthy();
   });
   it("offers no new transfer to who only receives", async () => {
