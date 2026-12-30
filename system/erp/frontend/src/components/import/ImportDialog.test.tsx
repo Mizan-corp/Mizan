@@ -4,7 +4,7 @@
 // to import (all or nothing blocks a file with errors; the valid rows only is an explicit choice) →
 // the result, with the file of rows that were not imported.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const state = vi.hoisted(() => ({ postForm: vi.fn(), download: vi.fn(), locale: "ar" as "ar" | "en" }));
@@ -133,6 +133,42 @@ describe("ImportDialog", () => {
     expect(run.settings).toMatchObject({ mode: "valid", mapping: { name: 0, retail_price: 1 } });
     expect(onImported).toHaveBeenCalled();
     expect(screen.getByRole("button", { name: /تنزيل السطور اللي ما اتستوردتش/ })).toBeTruthy();
+  });
+
+  it("a double click imports once, and a press after a cut connection asks for the same import", async () => {
+    const good = { ...PREVIEW, counts: { rows: 2, create: 2, update: 0, skip: 0, errors: 0, warnings: 0 }, issues: [], error_file: null };
+    const done = { ...base, committed: true, mode: "all", counts: { rows: 2, created: 2, updated: 0, skipped: 0, errors: 0, warnings: 0 }, issues: [], error_file: null };
+    const sent = () => state.postForm.mock.calls.filter(([path]) => path === "/products/import/run").map(([, form]) => (form as FormData).get("client_id"));
+    let cut = (_: Error) => {};
+    state.postForm.mockResolvedValueOnce(good).mockImplementationOnce(() => new Promise((_, reject) => { cut = reject; }));
+    setup();
+    await upload();
+    const button = () => screen.getByRole<HTMLButtonElement>("button", { name: /استورد 2 سطر/ });
+    // Both clicks in one go: React hasn't drawn the button disabled between them.
+    act(() => { button().click(); button().click(); });
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await act(async () => cut(new Error("الاتصال اتقطع")));
+    await screen.findByText("الاتصال اتقطع");
+
+    // Pressed again: the same id, so the server answers what the first one did.
+    state.postForm.mockRejectedValueOnce(new Error("الاتصال اتقطع تاني"));
+    fireEvent.click(button());
+    await screen.findByText("الاتصال اتقطع تاني");
+    // Other choices are another import.
+    fireEvent.click(screen.getByRole("radio", { name: /استورد السطور السليمة بس/ }));
+    state.postForm.mockResolvedValueOnce(done);
+    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole("button", { name: "استيراد ملف تاني" }));
+    // So is the same file, wanted again once the window is done with the first.
+    state.postForm.mockResolvedValueOnce(good).mockResolvedValueOnce(done);
+    await upload();
+    fireEvent.click(button());
+    await screen.findByText("خلص الاستيراد");
+    const [first, again, chosen, wanted] = sent();
+    expect(sent()).toHaveLength(4);
+    expect(first).toMatch(/^[0-9a-f-]{36}$/);
+    expect(again).toBe(first);
+    expect(new Set([first, chosen, wanted]).size).toBe(3);
   });
 
   it("a file problem stops the import with the server's reason", async () => {

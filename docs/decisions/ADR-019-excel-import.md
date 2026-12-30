@@ -151,3 +151,17 @@ stock as 500. Now:
 - Until every such column is answered `run` writes nothing, in either mode.
 - A dot is the decimal mark, except beside a number like "1.250,50", where "1.500" is asked about too.
 - A cell Excel holds as a number has one reading, so a normal `.xlsx` is asked nothing.
+
+## Amendment, 30 Dec 2026: a file is imported once
+
+A double click on «استورد N سطر» imported the file twice: both runs read the workspace before either
+had saved, so each found the names free. Customers came out double with their opening balances.
+
+- **A key per import.** The window sends a `client_id` with the run (the contract is
+  `app/framework/idempotency.py`'s, scope `import.<entity>`). The same id again returns the first
+  answer and writes nothing. An import that wrote nothing leaves its id free. The id is optional.
+- **In turn.** Imports and undos of one kind wait for each other in a workspace (a lock held to the
+  end of the transaction, taken before the records are read). A second file, from another tab or
+  another person, then finds what the first one made, and the rules above apply to it as before.
+- **The window.** Its button is dead from the press itself, and a press after a cut connection sends
+  the same id. Another file, other choices, or the same file after a finished import get a new one.
