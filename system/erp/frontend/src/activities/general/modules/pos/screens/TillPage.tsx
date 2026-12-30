@@ -21,6 +21,7 @@ import { PaySide } from "../components/till/PaySide";
 import { Phone } from "../components/till/Phone";
 import { Rail } from "../components/till/Rail";
 import { ScanBox } from "../components/till/ScanBox";
+import { Tablet } from "../components/till/Tablet";
 import { TillDialogs, useItems } from "../components/till/TillDialogs";
 import { NoBranch } from "../components/NoBranch";
 import { MissedCodes } from "../components/MissedCodes";
@@ -28,12 +29,14 @@ import { ConnectionNotice, SavedSalesChips } from "../components/SavedSales";
 import { type Till, useTill } from "../hooks/useTill";
 import "../tillStrings";
 
-const COUNTER = "(min-width: 1024px)";
+const COUNTER = "(min-width: 1024px)", TABLET = "(min-width: 768px) and (min-height: 900px)";
 
-/** A counter or a phone: two ways to hold one till, with the same open sale. */
+/** A counter, an upright tablet or a phone: three ways to hold one till, with the same open sale. */
 export default function TillPage() {
   const till = useTill({ panel: true });
-  return useMedia(COUNTER) ? <Counter till={till} /> : <Phone till={till} />;
+  const counter = useMedia(COUNTER), tablet = useMedia(TABLET);
+  if (counter) return <Counter till={till} />;
+  return tablet ? <Tablet till={till} /> : <Phone till={till} />;
 }
 
 function useMedia(query: string): boolean {
