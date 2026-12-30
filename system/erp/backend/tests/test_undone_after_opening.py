@@ -186,6 +186,32 @@ async def test_one_partly_returned_before_is_not_cancelled_and_its_rest_returned
     assert await _missing(env) == []
 
 
+async def _late_sale(env) -> tuple:
+    """Made without a connection before the opening entry, and it arrives now."""
+    sale = await _sold(env, payment_method="cash")
+    await _sql(env, "UPDATE sales SET created_at = created_at - interval '1 day' WHERE tenant_id = :t AND id = :s", t=env["tenant_id"], s=uuid.UUID(sale))
+    return _cancel_sale, sale
+
+
+async def _late_expense(env) -> tuple:
+    """Written before the opening entry, and approved now."""
+    expense = await _spent(env, safe_id=str(env["safe_id"]))
+    await _sql(env, "UPDATE expenses SET created_at = created_at - interval '1 day' WHERE tenant_id = :t AND id = :e", t=env["tenant_id"], e=uuid.UUID(expense))
+    return _cancel_expense, expense
+
+
+@pytest.mark.parametrize("late", [_late_sale, _late_expense])
+async def test_what_reached_the_shop_after_the_opening_entry_while_the_books_were_off_was_never_in_it(late):
+    env = await _shop(False)
+    await _books_on(env)
+    await _opened(env)
+    await _sql(env, "UPDATE tenants SET active_modules = active_modules - 'accounting' WHERE id = :t", t=env["tenant_id"])
+    undo, made = await late(env)
+    await _books_on(env)
+    await undo(env, made)
+    assert await _cancels(env) == [] and await _missing(env) == [] and await _profit(env) == 0
+
+
 @pytest.mark.parametrize("case", ["invoice in cash cancelled", "customer's payment into a safe", "expense from a drawer"])
 async def test_undone_before_the_opening_entry_is_simply_not_in_it(case):
     make, undo = CASES[case]
