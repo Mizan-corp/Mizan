@@ -16,6 +16,8 @@ class SafeCreate(BaseModel):
     location: str | None = Field(None, max_length=256)
     # A bank account is a safe of type bank: bank transfers and cheques are paid into or out of it.
     safe_type: Literal["permanent", "temporary", "bank"] = "permanent"
+    # None: the whole company's.
+    warehouse_id: uuid.UUID | None = None
 
 
 class SafeUpdate(BaseModel):
@@ -23,6 +25,7 @@ class SafeUpdate(BaseModel):
     name: str | None = Field(None, min_length=1, max_length=128)
     location: str | None = Field(None, max_length=256)
     safe_type: Literal["permanent", "temporary", "bank"] | None = None
+    warehouse_id: uuid.UUID | None = None
 
 
 class SafeTransferCreate(BaseModel):

@@ -11,7 +11,13 @@ export interface Safe {
   safe_type: "permanent" | "temporary" | "bank" | "person";
   created_at?: string;
   location?: string | null;
-  balance?: string;
+  /** Its branch, and that branch's name; empty: the whole company's. */
+  warehouse_id?: string | null;
+  branch?: string | null;
+  /** They may take money out of it, open it and change it. The company's only takes money from who works in some branches. */
+  theirs?: boolean;
+  /** Null where it is hidden: what isn't `theirs`. */
+  balance?: string | null;
   is_active: boolean;
 }
 
@@ -23,7 +29,10 @@ export interface WalletRow {
   name: string;
   type: string;
   phone?: string | null;
-  balance?: string;
+  warehouse_id?: string | null;
+  branch?: string | null;
+  theirs?: boolean;
+  balance?: string | null;
   is_active: boolean;
 }
 

@@ -15,7 +15,7 @@ import { Keypad } from "../Keypad";
 import { type Part, useEdit } from "./edit";
 import { leftText } from "./left";
 import { TillSheet } from "./TillSheet";
-import "../../tillStrings";
+import { TILL_WORDS } from "../../tillStrings";
 
 const PERCENTS = ["5", "10", "15", "20"];
 const step = "grid size-14 shrink-0 place-items-center rounded-xl border border-line text-primary active:bg-secondary";
@@ -23,14 +23,14 @@ const step = "grid size-14 shrink-0 place-items-center rounded-xl border border-
 /** One line of the sale, or the discount on all of it, changed with the thumb: a phone's rows are too narrow for it.
  * `what`: the product's id, or WHOLE_SALE. */
 export function EditSheet({ till, what, onClose }: { till: Till; what: string | null; onClose: () => void }) {
-  const { t } = useErpText();
+  const { t } = useErpText(TILL_WORDS);
   const i = till.cart.find((x) => x.product.id === what) ?? null;
   if (!i && what !== WHOLE_SALE) return null;
   return <Editor key={what} till={till} i={i} onClose={onClose} title={i ? <bdi>{i.product.name}</bdi> : t("خصم على الفاتورة")} />;
 }
 
 function Editor({ till, i, title, onClose }: { till: Till; i: CartItem | null; title: ReactNode; onClose: () => void }) {
-  const words = useErpText(), { t, tf, en } = words;
+  const words = useErpText(TILL_WORDS), { t, tf, en } = words;
   const keys = useHasKeys();
   const { setCart, mode, override, setSaleDiscount } = till;
   const { was, start, read, parts: tabs } = useEdit(till, i);

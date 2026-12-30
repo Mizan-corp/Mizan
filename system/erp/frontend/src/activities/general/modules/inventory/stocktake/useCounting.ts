@@ -77,7 +77,7 @@ export function useCounting(stocktake: string) {
   }, [reachable, sender.waiting, client, stocktake]);
   const entries = useQueue((q) => q.entries);
   const mine = useMemo(() => entries.filter((e) => e.stocktake_id === stocktake), [entries, stocktake]);
-  const products = useMemo(() => view(query.data?.products ?? [], mine, sender.made), [query.data, mine, sender.made]);
+  const products = useMemo(() => view(query.data?.products ?? [], mine, sender.made, query.data?.has), [query.data, mine, sender.made]);
 
   const count = (p: Pick<Counted, "id" | "round" | "elsewhere">, op: "add" | "set", qty: string, product?: NewProduct) => {
     // More of a product named here a moment ago, and maybe not sent yet: it goes with its name again.

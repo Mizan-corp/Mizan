@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.db.base import AsyncSessionLocal
 from app.platform.tenancy.models import Tenant
-from app.activities.pharmacy.modules.pharmacy.models import PharmacyPrescription
+from app.activities.pharmacy.modules.pharmacy.models import PharmacyDrug
 
 from main import app  # noqa: F401  (registers every model)
 
@@ -49,8 +49,8 @@ async def _tenant(session) -> uuid.UUID:
     return tid
 
 
-def _prescription(tid, code):
-    return PharmacyPrescription(tenant_id=tid, rx_number=code, patient_name="م", doctor_name="د")
+def _drug(tid, code):
+    return PharmacyDrug(tenant_id=tid, code=code, trade_name="م", scientific_name="د")
 
 
 async def test_two_workspaces_can_use_the_same_codes():
@@ -59,12 +59,12 @@ async def test_two_workspaces_can_use_the_same_codes():
         await s.commit()
     try:
         async with AsyncSessionLocal() as s:
-            s.add_all([_prescription(a, "RX-0001"), _prescription(b, "RX-0001")])
+            s.add_all([_drug(a, "D-0001"), _drug(b, "D-0001")])
             await s.commit()
 
         # Still unique inside one workspace.
         async with AsyncSessionLocal() as s:
-            s.add(_prescription(a, "RX-0001"))
+            s.add(_drug(a, "D-0001"))
             with pytest.raises(IntegrityError):
                 await s.commit()
     finally:

@@ -2,11 +2,12 @@ import uuid
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import require_perm
+from app.framework import idempotency
 from app.framework.fields import masker
 from app.framework.pictures import checked_picture_type
 from app.platform.audit.service import log as audit_log
@@ -116,8 +117,9 @@ async def list_products(
 
 
 @router.post("/products", response_model=ProductOut)
-async def create_product(data: ProductCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory"))):
-    return await product_service.create_product(db, data, current_user)
+async def create_product(data: ProductCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory")),
+                         idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
+    return await product_service.create_product(db, data, current_user, idempotency.key_of(idempotency_key, data.client_id))
 
 
 @router.get("/products/public-address")

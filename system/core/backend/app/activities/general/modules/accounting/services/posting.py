@@ -182,15 +182,20 @@ async def write(db: AsyncSession, tenant_id: uuid.UUID, held: Held) -> None:
 async def reverse(db: AsyncSession, entry: Entry, on: date | None = None, user_id: uuid.UUID | None = None,
                   memo: str | None = None, allow_closed: bool = False) -> Entry | None:
     """The reversing entry of `entry` (event 'reverse', lines swapped), dated `on` (default
-    today). Idempotent: reversing twice returns the first reversal."""
+    today). Idempotent: reversing twice returns the first reversal. A source has one reversal: when another of its
+    entries took it, this one would stay in the books, so it is refused."""
     kept = (_held.get() or Held()).entries.get((entry.source_type, entry.source_id, entry.event))
     rows = kept[1] if kept else (await db.execute(select(Line).where(Line.entry_id == entry.id))).scalars().all()
     lines = [PostLine(r.account_id, debit=r.credit, credit=r.debit, party_type=r.party_type, party_id=r.party_id,
                       warehouse_id=r.warehouse_id) for r in rows]
-    return await post(db, entry.tenant_id, entry.source_type, entry.source_id, "reverse", on or today(), lines,
+    back = await post(db, entry.tenant_id, entry.source_type, entry.source_id, "reverse", on or today(), lines,
                       memo=memo or f"عكس القيد {entry.number}" + (f" — {entry.memo}" if entry.memo else ""),
                       warehouse_id=entry.warehouse_id, user_id=user_id, reverses_id=entry.id,
                       allow_closed=allow_closed)
+    if back is not None and back.reverses_id != entry.id:
+        raise BusinessError(f"القيد {entry.number or ''} «{entry.memo or ''}» لسه في الدفاتر، ومش هينفع يتعكس: قيد تاني لنفس المستند "
+                            "اتعكس قبله. مفيش حاجة اتغيرت. ابعت الرسالة دي للدعم الفني")
+    return back
 
 
 async def reverse_source(db: AsyncSession, tenant_id: uuid.UUID, source_type: str, source_id, event: str,

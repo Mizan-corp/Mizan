@@ -266,6 +266,7 @@ async def test_whoever_doesnt_work_in_the_shifts_branch_is_told_which_it_is():
     env, customer, (payment,), shift = await _short()
     was = await _state(env, customer, shift)
     await _sql(env, "UPDATE user_warehouses SET warehouse_id = :w WHERE user_id = :u", w=env["warehouse2_id"], u=env["users"]["accountant"])
+    await _sql(env, "UPDATE users SET all_branches = false WHERE id = :u", u=env["users"]["accountant"])
     [(branch,)] = await _sql(env, "SELECT name FROM warehouses WHERE id = :w", w=env["warehouse_id"])
     for r in (await _ask(env, payment), await _never(env, payment)):
         said = r.json()["detail"]

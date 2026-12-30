@@ -7,7 +7,7 @@ import { SWITCH } from "@app/framework/settings/SettingRow";
 import { useErpText } from "@app/lib/erpStrings";
 import { firstName, HELP, PANEL, ROW } from "./parts";
 import type { Shop } from "./Staff";
-import { type Draft, flip, type Permission, type Person, type Role, type Work } from "./work";
+import { type Draft, flip, opened, type Permission, type Person, type Role, type Work } from "./work";
 
 /** What someone may do, by area, over their role: what was added to it and what was taken off is said beside
  * each. `limits`: what others ask about a role, when they have one of their own. */
@@ -18,6 +18,8 @@ export function Rights({ person, shop, now, next, draft, role, locked, limits, o
   const can = useAuth((s) => s.can);
   const id = useId();
   const has = (p: Permission) => next.permissions.includes(p.id), ofRole = (p: Permission) => !!role?.grants.includes(p.id);
+  // On in their role, and shut until they have «كل الفروع»: shown pale, and not counted among what they may do.
+  const works = opened(next, shop.permissions), waits = (p: Permission) => has(p) && !works.includes(p.id);
   const here = shop.permissions.filter((p) => p.installed);
   const areas = [...new Map(here.map((p) => [p.area.id, p.area])).values()].map((a) => ({ ...a, items: here.filter((p) => p.area.id === a.id) }));
   // Held though the part that asks for it is off: it works again the day that part does, so it is never out of sight.
@@ -27,16 +29,16 @@ export function Rights({ person, shop, now, next, draft, role, locked, limits, o
   const line = (p: Permission) => {
     const on = has(p), name = named(p.name, p.name_en);
     // Nobody gives what their own role doesn't have, but what was there before can be put back.
-    const beyond = !on && !now.permissions.includes(p.id) && !can(p.id);
-    const says = beyond && !locked ? t("مش مع دورك إنت") : role && on !== ofRole(p) ? t(on ? "زيادة عن الدور" : "اتشالت من الدور") : "";
+    const beyond = !on && !now.permissions.includes(p.id) && !p.may_give;
+    const says = beyond && !locked ? t("مش مع دورك إنت") : waits(p) ? t("محتاجة «كل الفروع»") : role && on !== ofRole(p) ? t(on ? "زيادة عن الدور" : "اتشالت من الدور") : "";
     const key = `${id}-${p.id}`;
     return (
       <li key={p.id} className="flex min-h-11 items-center justify-between gap-5 px-4 py-1.5 sm:px-5 md:min-h-10">
         <span className="min-w-0">
           <span id={key}>{name}</span>
-          {says && <span id={`${key}-says`} className={cn("block text-[13px]", beyond ? "text-muted-foreground" : "text-primary")}>{says}</span>}
+          {says && <span id={`${key}-says`} className={cn("block text-[13px]", beyond || waits(p) ? "text-muted-foreground" : "text-primary")}>{says}</span>}
         </span>
-        <Switch aria-labelledby={key} aria-describedby={says ? `${key}-says` : undefined} checked={on} disabled={locked || beyond} className={SWITCH}
+        <Switch aria-labelledby={key} aria-describedby={says ? `${key}-says` : undefined} checked={on} disabled={locked || beyond} className={cn(SWITCH, waits(p) && "opacity-45")}
           onCheckedChange={(want) => onDraft(flip(now, draft, shop.roles, p.id, want))} />
       </li>
     );
@@ -49,7 +51,7 @@ export function Rights({ person, shop, now, next, draft, role, locked, limits, o
         {differs && <span className="shrink-0 text-[13px] text-muted-foreground">{t("غير الدور الأصلي")}</span>}
       </div>
       {areas.map((a) => {
-        const on = a.items.filter(has).length;
+        const on = a.items.filter((p) => has(p) && !waits(p)).length;
         return (
           <Area key={a.id} name={en ? a.name_en : a.name} count={on === a.items.length ? t("الكل") : on ? tf("{n} من {all}", { n: on, all: a.items.length }) : t("مفيش")}
             touched={a.items.some((p) => p.id in draft.flips)}>{a.items.map(line)}</Area>
@@ -60,7 +62,7 @@ export function Rights({ person, shop, now, next, draft, role, locked, limits, o
           help={t("مسموح له بيها، ومالهاش أثر دلوقتي. أول ما تتشغّل هيقدر يعملها.")}>{off.map(line)}</Area>
       )}
       <div className={cn(ROW, "flex items-center justify-between gap-5")}>
-        <div className="min-w-0"><p id={`${id}-manager`} className="font-medium">{t("مدير")}</p><p id={`${id}-manager-says`} className={HELP}>{t("بيوافق على المرتجعات والخصومات، ويقفل ورديات غيره، ويشوف كل الفروع.")}</p></div>
+        <div className="min-w-0"><p id={`${id}-manager`} className="font-medium">{t("مدير")}</p><p id={`${id}-manager-says`} className={HELP}>{t("بيوافق على المرتجعات والخصومات، ويقفل ورديات غيره.")}</p></div>
         <Switch aria-labelledby={`${id}-manager`} aria-describedby={`${id}-manager-says`} checked={next.is_manager} className={SWITCH}
           disabled={locked || (!next.is_manager && !now.is_manager && !can("supervise"))}
           onCheckedChange={(manager) => onDraft({ ...draft, manager })} />

@@ -54,6 +54,12 @@ export interface SaleRow {
 
 export type SaleSource = "till" | "website" | "phone";
 
+/** The safe, bank account or wallet that can't pay its share of a return, as the server's refusal names it. */
+export interface StuckAccount { account: string; amount: string }
+
+/** What went into `account` comes out of this place instead; cash with no safe named: the drawer of the person's own shift. */
+export interface PaidFrom { account: string; method: "cash" | "wallet" | "bank"; safe_id?: string; wallet_id?: string }
+
 export interface SaleReturnRef { id: string; invoice_number: string; net_total: number; created_at: string | null }
 
 export interface SaleDetail extends SaleRow {
@@ -64,8 +70,8 @@ export interface SaleDetail extends SaleRow {
   sent_by_name?: string | null;
   sold_by_name?: string | null;
   remaining?: number;
-  /** How it was paid, or given back, and the wallet, safe or bank account that has it. */
-  paid_by?: { method: string; wallet_name: string | null; safe_name: string | null; amount: string }[];
+  /** How it was paid, or given back, and the wallet, safe or bank account that has it. `of_*`: what a return was paid instead of. */
+  paid_by?: { method: string; wallet_name: string | null; safe_name: string | null; of_method?: string | null; of_account?: string | null; amount: string }[];
 }
 
 /** GET /sales/page: one page of a filter, with the number of documents it matches. */

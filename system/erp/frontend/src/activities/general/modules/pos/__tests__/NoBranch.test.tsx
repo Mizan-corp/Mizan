@@ -59,7 +59,7 @@ describe("a cashier with no branch", () => {
     auth.perms = ["pos", "users"];
     branches = [{ id: "a", name: "المحل", mine: false }];
     await mount("ar");
-    const link = await screen.findByRole("button", { name: "افتح صفحتك" });
+    const link = await screen.findByRole("link", { name: "افتح صفحتك" });
     expect(link.getAttribute("href")).toContain("/settings/staff/u1");
   });
 

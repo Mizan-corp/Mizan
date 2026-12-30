@@ -2,6 +2,8 @@
 import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
+  "فواتير ما اتسجّلتش واتحذفت من الجهاز: {n}، والجهاز قال إن فيها كاش {cash}. مش محسوبة في الأرقام دي، وتفاصيلها في «مين عمل إيه».":
+    "Sales that weren’t recorded and were deleted from the device: {n}. The device says {cash} of it was cash. They aren’t in these figures; the details are in “Who did what”.",
   "عِدّ اللي في الدرج واكتبه. لو فاضي اكتب 0.": "Count the drawer and write it here. If it’s empty, write 0.",
   "اكتب مبلغ أكبر من صفر": "Write an amount above zero",
   "اكتب المبلغ اللي هيستلمه. لو مفيش اكتب 0.": "Write the amount being handed over. If there’s none, write 0.",
@@ -23,6 +25,8 @@ addErpStrings({
   "اترجع للعميل": "Given back",
   "اترجع: {way}": "Given back: {way}",
   "مدفوع قبل كده": "Paid before",
+  "عند الاستلام، لسه ما اتحصّلش": "On delivery, not collected yet",
+  "كاش قبل الفاتورة": "Cash before an invoice",
   "النقدي منه في الدرج، إلا اللي دخل خزنة تانية. مش مبيعات لسه: بيتخصم من الفاتورة لما تتعمل.":
     "Its cash is in the drawer, except what went into another safe. Not sales yet: it comes off the invoice when it is made.",
   "النقدي منه في الدرج. مش مبيعات لسه: بيتخصم من الفاتورة لما تتعمل.":

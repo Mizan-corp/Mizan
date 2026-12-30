@@ -31,6 +31,9 @@ ROLE_LABELS_EN = {
     "kitchen":       "Kitchen",
 }
 
+# The general manager's role in somebody without «كل الفروع»: (Arabic, English).
+BRANCH_MANAGER = ("مدير فرع", "Branch manager")
+
 # What each does, in a sentence for whoever gives it.
 ROLE_ABOUT = {
     "admin":         ("كل حاجة، ومنها الموظفين والإعدادات.", "Everything, including staff and settings."),

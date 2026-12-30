@@ -299,6 +299,7 @@ async def create_workspace(
         full_name=admin_full_name.strip(),
         role="admin",
         is_manager=True,
+        all_branches=True,
         password_hash=admin_password_hash,
         owner_account_id=owner.id if owner else None,
     )

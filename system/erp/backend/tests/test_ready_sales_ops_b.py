@@ -228,6 +228,35 @@ async def test_the_drawer_left_for_tomorrow_is_between_zero_and_the_count():
     assert len(rows) == 1 and json.loads(rows[0].details)["approved_by"] == "manager"
 
 
+@pytest.mark.parametrize("managers", [(True, True), (True, False), (False, False)])
+async def test_a_shift_closed_twice_at_the_same_moment_is_closed_once(monkeypatch, managers):
+    """Both have found it open before either closes it. The other is told, and the safe has its cash once."""
+    env, both = await _env(), asyncio.Barrier(2)
+    for name in ("verify_approver", "close_shift"):  # after the route has read the shift, before its lock
+        async def together(*args, real=getattr(pos_service, name)):
+            await both.wait()
+            return await real(*args)
+        monkeypatch.setattr(pos_service, name, together)
+    balance = "SELECT balance FROM safes WHERE id = :i"
+    before = (await _sql(env, balance, i=env["safe"]))[0].balance
+
+    async def close(manager, counted):
+        body = {"closing_balance": counted, "next_day_drawer": "0", **({"manager_id": str(env["manager"]), "manager_password": PASSWORD} if manager else {})}
+        async with _client() as c:
+            return await c.post(f"/shifts/{env['shift']}/close{'-with-manager' if manager else ''}", json=body, headers=env["h"]["cashier"])
+
+    said = await asyncio.wait_for(asyncio.gather(close(managers[0], "90"), close(managers[1], "80")), 60)
+    assert sorted(r.status_code for r in said) == [200, 400], [r.text for r in said]
+    won = [r.status_code for r in said].index(200)
+    counted = D(("90", "80")[won])
+    shift, = await _sql(env, "SELECT closing_balance, deposit_amount FROM shifts WHERE id = :s", s=env["shift"])
+    assert shift.closing_balance == counted and (not managers[won] or shift.deposit_amount == counted)
+    in_safe = counted if managers[won] else 0  # with nobody there, no safe is named
+    assert (await _sql(env, balance, i=env["safe"]))[0].balance - before == in_safe
+    assert [d.amount for d in await _sql(env, "SELECT amount FROM safe_deposits WHERE shift_id = :s", s=env["shift"])] == ([in_safe] if in_safe else [])
+    assert len(await _sql(env, "SELECT 1 FROM audit_log WHERE entity_id = :s AND action_type IN ('close', 'close_with_manager')", s=env["shift"])) == 1
+
+
 async def test_a_drawer_is_handed_only_to_someone_who_can_take_it():
     env = await _env()
     far = await _user(env, "cashier", branches=("wh3",))
