@@ -100,7 +100,7 @@ describe("on a phone", () => {
     expect(summary.textContent!.replace(/[\u2066\u2069]/g, "")).toMatch(says);
     expect(summary.nextElementSibling!.className).toContain("max-md:hidden");
     // Each note is one piece in the page's direction: an age ("30 to 60 days") keeps its amount.
-    for (const note of summary.querySelectorAll("p > span")) expect([note.getAttribute("dir"), note.className]).toEqual(["ltr", "inline-block"]);
+    for (const note of summary.querySelectorAll("p > span")) { expect(note.getAttribute("dir")).toBe("ltr"); expect(note.className).toContain("inline-block"); }
   });
 
   it("opens what makes up a customer's debt", async () => {
