@@ -3,6 +3,10 @@ import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
   "حالة الوردية": "Shift",
+  "الورديات المفتوحة": "Open shifts",
+  "الورديات ←": "Shifts →",
+  "{names} و{n} غيرهم": "{names} and {n} more",
+  "الفرع": "Branch",
   "الوردية نشطة": "Open",
   "الوردية مغلقة": "Closed",
   "غير معروفة": "Unknown",

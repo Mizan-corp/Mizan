@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   count: 1,
 }));
 
+vi.mock("@app/components/AppShell", () => ({ useBranch: () => ({ branchId: "w", branchName: "x", warehouses: [] }) }));
 vi.mock("../api", () => ({
   useDailySales: () => ({ data: { total_sales: state.today, invoice_count: state.count }, isLoading: false, isError: false }),
   useMonthlySales: () => ({ data: { total_sales: "0", invoice_count: state.count }, isLoading: false, isError: false }),

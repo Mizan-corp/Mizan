@@ -157,6 +157,12 @@ async def must_work_in(db: AsyncSession, user, *branches, what: str = "") -> Non
         raise ForbiddenError(f"{said}. اطلب من المدير يضيفك.")
 
 
+def in_order(table: str = "w") -> str:
+    """How every list of branches is sorted: WH2 before WH10, by the number in the code (its letters first)."""
+    return (f"regexp_replace({table}.code, '[0-9].*$', ''), CAST(substring({table}.code FROM '[0-9]+') AS numeric) NULLS FIRST, "
+            f"{table}.code, {table}.name")
+
+
 def called(name: str) -> str:
     """«فرع المعادي», but «المخزن الرئيسي» and an English name as they are (BranchNote.tsx says it the same way)."""
     return name if re.match(r"(ال)?(فرع|مخزن|معرض|محل)(\s|$)", name) or not re.search("[\u0600-\u06ff]", name) else f"فرع {name}"

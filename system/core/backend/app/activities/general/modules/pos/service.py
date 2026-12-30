@@ -887,15 +887,15 @@ async def give_from_drawer(db: AsyncSession, shift: Shift, amount: Decimal, note
 
 async def open_drawers(db: AsyncSession, user) -> list[dict]:
     """The open drawers of the branches the user works in, with the cash each should hold."""
-    from app.platform.permissions.branches import every_branch
+    from app.platform.permissions.branches import every_branch, in_order
 
     params = {"tid": bound_tenant_id(), "every": every_branch(user), "u": user.id}
-    rows = (await db.execute(sqlt("""
+    rows = (await db.execute(sqlt(f"""
         SELECT s.id, w.name AS branch, u.full_name AS cashier FROM shifts s
         LEFT JOIN warehouses w ON w.id = s.warehouse_id LEFT JOIN users u ON u.id = s.cashier_id
         WHERE s.tenant_id = :tid AND s.status = 'open'
           AND (:every OR s.warehouse_id IN (SELECT warehouse_id FROM user_warehouses WHERE user_id = :u))
-        ORDER BY w.name, u.full_name"""), params)).mappings().all()
+        ORDER BY {in_order()}, u.full_name"""), params)).mappings().all()
     return [{**r, "cash": (await compute_summary(db, r["id"]))["expected_balance"]} for r in rows]
 
 

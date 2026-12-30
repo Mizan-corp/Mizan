@@ -1,14 +1,15 @@
 import uuid
 
 from fastapi import APIRouter, Body, Depends, Header, Query
-from sqlalchemy import select
+from pydantic import BaseModel
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_open_period, require_perm, verify_warehouse_access
 from app.framework import idempotency
 from app.platform.auth.models.user import User, user_warehouses
-from app.platform.permissions.branches import every_branch, readable
+from app.platform.permissions.branches import every_branch, in_order, readable
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.activities.general.modules.inventory.schemas.stock import CountIn, CountOut, StockMovementCreate, StockMovementOut, TransferRequest, UncountedPage
 from app.activities.general.modules.inventory.schemas.transfer import SendIn, SendLine
@@ -40,7 +41,7 @@ async def list_warehouses(include_inactive: bool = False, db: AsyncSession = Dep
 
     if include_inactive and not can(current_user, "settings"):
         raise HTTPException(403, "عرض المخازن الموقوفة يتطلب صلاحية الإعدادات")
-    q = select(Warehouse).order_by(Warehouse.code, Warehouse.name)
+    q = select(Warehouse).order_by(text(in_order("warehouses")))
     if not include_inactive:
         q = q.where(Warehouse.is_active)
     result = await db.execute(q)
@@ -152,7 +153,7 @@ async def get_balance_breakdown(product_id: uuid.UUID, db: AsyncSession = Depend
         .outerjoin(StockBalance, (StockBalance.product_id == product_id) & (StockBalance.warehouse_id == Warehouse.id))
         .outerjoin(WarehouseProductStatus, (WarehouseProductStatus.product_id == product_id)
                    & (WarehouseProductStatus.warehouse_id == Warehouse.id))
-        .order_by(Warehouse.name)
+        .order_by(text(in_order("warehouses")))
     )
     return [dict(r._mapping) for r in rows.fetchall()]
 
@@ -309,12 +310,35 @@ async def transfer(data: TransferRequest, db: AsyncSession = Depends(get_db), cu
 @router.get("/low-stock")
 async def low_stock(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory", "purchases"))):
     """The products that are low by the one rule (`state` "low": all branches together against the
-    reorder point), then those at zero in this branch while others have them ("out_here"), each with
-    this branch's quantity (`current_qty`, null where it hasn't counted the product) and the total."""
+    reorder point), then those at zero in this branch while others have them ("out_here") and those at their
+    point in it while all have enough ("low_here"), each with this branch's quantity (`current_qty`, null where it hasn't counted the product) and the total."""
     await readable(db, current_user, warehouse_id)
     return [{"product_id": str(r.id), "product_name": r.name, "name_en": r.name_en, "current_qty": r.here, "total_qty": r.qty,
              "reorder_point": r.reorder_point, "unit": r.unit, "state": r.state, "is_demo": r.is_demo}
             for r in await stock_service.branch_low_stock(db, warehouse_id)]
+
+
+class ShortBranch(BaseModel):
+    id: uuid.UUID
+    name: str
+    products: int
+
+
+class ShortOut(BaseModel):
+    """`products`: how many need goods, bought or moved, in one of the branches at least; `low`: those of them to buy.
+    `branches`: where a shelf is short, the most first."""
+    products: int
+    low: int
+    is_demo: bool
+    branches: list[ShortBranch]
+
+
+@router.get("/low-stock/summary", response_model=ShortOut)
+async def low_stock_summary(warehouse_id: uuid.UUID | None = None, db: AsyncSession = Depends(get_db),
+                            current_user: User = Depends(require_perm("inventory", "purchases"))):
+    """How much is short in a branch, or in every branch the user reads."""
+    short = await stock_service.short_of(db, (await readable(db, current_user, warehouse_id)).warehouses)
+    return {"products": short.products, "low": short.low, "is_demo": short.sample, "branches": [{"id": i, "name": n, "products": p} for i, n, p in short.branches]}
 
 
 @router.get("/valuation")

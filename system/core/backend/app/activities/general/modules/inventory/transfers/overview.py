@@ -13,7 +13,7 @@ from app.activities.general.modules.inventory.transfers.service import DECIDE, R
 from app.core.exceptions import NotFoundError
 from app.platform.auth.models.user import User, user_warehouses
 from app.platform.permissions.access import can
-from app.platform.permissions.branches import every_branch, readable
+from app.platform.permissions.branches import every_branch, in_order, readable
 from app.platform.tenancy.context import bound_tenant_id
 
 CENT = Decimal("0.01")
@@ -38,7 +38,7 @@ async def branches(db: AsyncSession, user) -> list[dict]:
           JOIN sys_roles r ON r.id = a.role_id
          WHERE u.tenant_id = :t AND u.is_active AND u.id <> :me AND jsonb_exists_any(r.grants, CAST(:receive AS text[]))"""),
         {"t": bound_tenant_id(), "me": user.id, "receive": list(RECEIVE)})).scalars())
-    rows = (await db.execute(select(Warehouse.id, Warehouse.name).where(Warehouse.is_active.is_(True)).order_by(Warehouse.name))).all()
+    rows = (await db.execute(select(Warehouse.id, Warehouse.name).where(Warehouse.is_active.is_(True)).order_by(text(in_order("warehouses"))))).all()
     return [{"id": r.id, "name": r.name, "mine": mine is None or r.id in mine, "others_receive": r.id in staffed} for r in rows]
 
 
@@ -168,7 +168,7 @@ async def where_is(db: AsyncSession, product_id: uuid.UUID, user) -> dict:
           FROM warehouses w
           LEFT JOIN stock_balances b ON b.tenant_id = :t AND b.product_id = :p AND b.warehouse_id = w.id
           LEFT JOIN warehouse_product_status st ON st.tenant_id = :t AND st.product_id = :p AND st.warehouse_id = w.id
-         WHERE w.tenant_id = :t AND w.is_active{seen.sql("w.id", params)} ORDER BY w.name"""), params)).mappings().all()  # noqa: S608
+         WHERE w.tenant_id = :t AND w.is_active{seen.sql("w.id", params)} ORDER BY {in_order()}"""), params)).mappings().all()  # noqa: S608
     way = await db.scalar(text(f"""
         SELECT COALESCE(SUM(l.sent - l.arrived - l.back - l.lost), 0) FROM stock_transfer_lines l JOIN stock_transfers t ON t.id = l.transfer_id
          WHERE l.tenant_id = :t AND t.tenant_id = :t AND l.product_id = :p
