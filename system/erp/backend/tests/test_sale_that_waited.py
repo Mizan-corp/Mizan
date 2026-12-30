@@ -10,9 +10,12 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.activities.general.modules.inventory.models.stock import MovementType
+from app.activities.general.modules.inventory.services.stock import apply_movement
 from app.activities.general.modules.pos.offline import _sign
 from app.activities.general.modules.pos.service import compute_summary
 from app.activities.general.modules.sales.services import short
+from app.activities.general.modules.sales.services.record import Line, Payment, Source, record_sale
 from app.db.base import AsyncSessionLocal
 from app.platform.auth.models.user import User
 from app.platform.tenancy.clock import today
@@ -134,6 +137,49 @@ async def test_a_sale_short_of_two_products_leads_to_both():
     assert len([x for x in await _worth_a_look(env) if "من غير نت" in x["what"]]) == 2
     told, = await _notices(env)
     assert told.link == f"/audit?kind=look&branch={env['wh']}" and "كابل" in told.body
+
+
+async def test_goods_and_a_service_on_one_waited_sale_only_the_goods_leave():
+    """One line takes stock and one has none to take. Its answer was lost, so the till sends it twice."""
+    env = await _shop("1")
+    async with _client() as c:
+        r = await c.post("/products", headers=env["h"]["manager"], json={"name": "تركيب", "unit": "مرة", "kind": "service", "retail_price": "100", "wholesale_price": "85", "cost_price": "0"})
+    assert r.status_code == 200, r.text
+    fitting = uuid.UUID(r.json()["id"])
+    drawer = await _cash(env, "shift")
+    goods, work = _waited(env, qty=3), _waited({**env, "product": fitting}, qty=4)
+    body = {**goods, "items": [*work["items"], *goods["items"]]}
+    sale = await _sell(env, "cashier", body)
+    assert (await _sell(env, "cashier", body))["id"] == sale["id"]
+
+    assert (len(sale["items"]), D(str(sale["net_total"])), await _cash(env, "shift")) == (2, 700, drawer + 700)
+    assert await _balance(env) == -2
+    assert await _sql(env, "SELECT product_id, qty FROM stock_movements WHERE tenant_id = :t AND movement_type = 'sale'", t=env["tid"]) == [(env["product"], 3)]
+    assert await _sql(env, "SELECT 1 FROM stock_balances WHERE tenant_id = :t AND product_id = :p AND qty <> 0", t=env["tid"], p=fitting) == []
+    row, = [x for x in await _worth_a_look(env) if "من غير نت" in x["what"]]
+    assert row["change"]["now"]["text"] == "ناقص 2", row
+    told, = await _notices(env)
+    assert "تركيب" not in told.body and told.link == f"/inventory/adjustments?count={env['product']}&branch={env['wh']}"
+
+
+@pytest.mark.parametrize("known_by", ["its movement", "its cost"])
+async def test_goods_that_left_before_a_waited_sale_dont_leave_again(known_by):
+    """`Line.left` and `Line.cost` are a module's lines, beside one of the same product that takes stock: only that one leaves, and only it can be missing."""
+    env = await _shop("2")
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tid"])
+        gone, _ = await apply_movement(s, product_id=env["product"], warehouse_id=env["wh"], movement_type=MovementType.sale, qty=D("1"), created_by=env["cashier"])
+        before = {"left": gone.id} if known_by == "its movement" else {"cost": D("60")}
+        done = await record_sale(
+            s, user=await s.get(User, env["cashier"]), branch=env["wh"], source=Source("repairs", uuid.uuid4()), request=uuid.uuid4(), payments=[Payment("cash")],
+            kept_at=datetime.now(UTC) - timedelta(minutes=30), lines=[Line(env["product"], D("1"), D("100"), **before), Line(env["product"], D("3"), D("100"))])
+        costs = [i.unit_cost for i in done.sale.items]
+        await s.commit()
+    current_tenant_id.set(None)
+    assert (await _balance(env), costs) == (-2, [60, 60])
+    row, = [x for x in await _worth_a_look(env) if "من غير نت" in x["what"]]
+    assert row["change"]["now"]["text"] == "ناقص 2", row
+    assert len(await _notices(env)) == 1
 
 
 async def test_a_wait_that_isnt_proven_is_refused_as_ever():
