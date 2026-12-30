@@ -49,7 +49,7 @@ export interface HeldLine {
 export interface PaymentLine { method: string; wallet_name: string | null; safe_name?: string | null; count: number; total: string | number }
 
 /** What went into a safe or a bank account somebody named: not in the drawer. */
-export interface Elsewhere { method: string; safe_name: string; amount: string }
+export interface Elsewhere { method: string; wallet_name: string | null; safe_name: string | null; amount: string }
 
 export interface ShiftSummary {
   shift_id: string;
@@ -197,8 +197,8 @@ function OtherAccounts({ rows }: { rows: Elsewhere[] }) {
       <p className="mb-1.5 text-xs font-semibold text-muted-foreground">{t("حسابات وخزن تانية (مش في الدرج)")}</p>
       <ul className="flex flex-col gap-1 text-sm">
         {rows.map((p) => (
-          <li key={`${p.method} ${p.safe_name}`} className="flex items-center justify-between gap-2">
-            <span className="min-w-0 wrap-anywhere">{wayInto(t, p)}</span>
+          <li key={`${p.method} ${p.wallet_name} ${p.safe_name}`} className="flex items-center justify-between gap-2">
+            <span className="min-w-0 wrap-anywhere">{p.wallet_name ?? wayInto(t, p)}</span>
             <span className="num shrink-0 whitespace-nowrap font-semibold">{moneyEGP(p.amount)}</span>
           </li>
         ))}
@@ -263,7 +263,7 @@ export function SummaryView({ s }: { s: ShiftSummary }) {
             : t("المتوقع هو الدرج بس، من غير الحسابات والخزن التانية.")}
         </p>
       )}
-      {(sold || held) && (
+      {(sold || held || elsewhere.length > 0) && (
         <div className={`grid items-start gap-3 ${sold && held ? "sm:grid-cols-2" : ""}`}>
           {sold && (
             <div className="rounded-lg border border-line p-2.5">

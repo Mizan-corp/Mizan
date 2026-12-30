@@ -344,6 +344,12 @@ async def close_shift_with_manager(db: AsyncSession, shift_id: uuid.UUID, data, 
     }
 
 
+def _out_of_drawer(p: dict) -> bool:
+    """Came in, and isn't in the drawer: a wallet, the bank, a card, a cheque, cash into a safe somebody named. What is on
+    account or to collect (`cod`) hasn't come in, and what was paid before the bill (`held`) came in then."""
+    return bool(p["safe_name"]) if p["method"] == "cash" else p["method"] not in ("credit", "held", "cod")
+
+
 async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
     """Compute full financial summary for a shift.
 
@@ -413,10 +419,7 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
           FROM sales s WHERE s.tenant_id = :tid AND s.shift_id = :sid AND s.status = 'confirmed'
     """), {"tid": shift.tenant_id, "sid": shift_id})).one()
 
-    # What came in outside the drawer, not on credit (wallets, bank, cards, cheques, cash into a safe somebody named). What was
-    # paid before the bill came in then, and what is to collect (`cod`) hasn't yet.
-    wallet_sales = sum((Decimal(str(p["total"])) for p in payment_breakdown
-                        if p["method"] not in ("cash", "credit", "held", "cod") or p["method"] == "cash" and p["safe_name"]), Decimal("0"))
+    wallet_sales = sum((Decimal(str(p["total"])) for p in payment_breakdown if _out_of_drawer(p)), Decimal("0"))
 
     # Wallet deposits/expenses from drawer transactions
     wallet_tx_rows = await db.execute(sqlt("""
@@ -454,12 +457,25 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
                 "taken": Decimal("0"), "back": Decimal("0")})
             way[line["kind"]] += line["amount"]
 
-    # Into a safe or a bank account somebody named: not in this drawer, nor in what its cashier hands over. The paper and the
-    # screen both read it here.
+    # What the shift's returns gave back, by where it left. One made after the closing by somebody with no shift is written on
+    # this one, and its figures stay as they were closed.
+    given_back = [dict(r._mapping) for r in (await db.execute(sqlt("""
+        SELECT sp.method, w.name AS wallet_name, sf.name AS safe_name, -SUM(sp.amount) AS total
+          FROM sales r JOIN sale_payments sp ON sp.sale_id = r.id
+          LEFT JOIN payment_wallets w ON w.id = sp.wallet_id LEFT JOIN safes sf ON sf.id = sp.safe_id
+         WHERE r.tenant_id = :tid AND r.shift_id = :sid AND r.status = 'returned' AND r.return_of IS NOT NULL
+           AND r.created_at <= COALESCE(CAST(:closed AS timestamptz), 'infinity')
+         GROUP BY 1, 2, 3 ORDER BY 1, 2, 3
+    """), {"tid": shift.tenant_id, "sid": shift_id, "closed": shift.closed_at})).fetchall()]
+
+    # Not in this drawer, nor in what its cashier hands over, less what went back out: by its wallet, or by how it was paid and the
+    # safe or bank account somebody named, if any. A wallet's movements written by hand count. The paper and the screen both read it here.
     elsewhere: dict[tuple, Decimal] = {}
-    for p in [*payment_breakdown, *({**w, "total": w["taken"] - w["back"]} for w in held_by.values())]:
-        if p["safe_name"]:
-            place = (p["method"], p["safe_name"])
+    for p in [*payment_breakdown, *given_back,
+              *({**w, "safe_name": None, "method": "wallet", "total": w["total"] if w["tx_type"] == "deposit" else -w["total"]} for w in wallet_tx_breakdown),
+              *({**w, "total": w["taken"] - w["back"]} for w in held_by.values())]:
+        if _out_of_drawer(p):
+            place = ("wallet", p["wallet_name"], None) if p["wallet_name"] else (p["method"], None, p["safe_name"])
             elsewhere[place] = elsewhere.get(place, Decimal("0")) + Decimal(str(p["total"]))
 
     # ── Cash-only expected balance ─────────────────────────────────────────
@@ -537,7 +553,8 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
         "held_back_total": sum((w["back"] for w in held_by.values()), Decimal("0")),
         "held_breakdown": list(held_by.values()),
         "held_lines": held_lines,
-        "elsewhere": [{"method": method, "safe_name": name, "amount": amount} for (method, name), amount in elsewhere.items()],
+        "elsewhere": [{"method": method, "wallet_name": wallet, "safe_name": safe, "amount": amount}
+                      for (method, wallet, safe), amount in elsewhere.items()],
         "elsewhere_total": sum(elsewhere.values(), Decimal("0")),
     }
 

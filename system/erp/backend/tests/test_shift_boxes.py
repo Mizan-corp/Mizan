@@ -1,16 +1,18 @@
 """The boxes of a shift's window, and the cash lines of its printed report, add up to the cash expected in its drawer: whoever
-counts the drawer adds them (pos/service.py `compute_summary`, platform/printing/routes/shift.py)."""
+counts the drawer adds them. What was taken and isn't there is in the box of the other accounts, or not collected yet
+(pos/service.py `compute_summary`, platform/printing/routes/shift.py)."""
 import re
 import uuid
 from decimal import Decimal as D
 
 from app.activities.general.modules.pos import service as pos_service
 from app.activities.general.modules.pos.models import DrawerTxType
-from app.activities.general.modules.sales.services.record import Payment, Source, undo_sale
+from app.activities.general.modules.sales.services.record import COD, METHODS, Payment, Source, undo_sale
+from app.platform.printing.routes import ar_egp
 from tests.test_money_before_bill import _back, _close, _correct, _do, _open_shift, _shift, _take
-from tests.test_named_accounts import _bill, _in, _shop
+from tests.test_named_accounts import BOX, _bill, _grand_total, _in, _shop
 from tests.test_own_money import _post
-from tests.test_ready_finance import _client, _sql, cleanup_db_connections, pytestmark  # noqa: F401
+from tests.test_ready_finance import _client, _one, _sql, cleanup_db_connections, pytestmark  # noqa: F401
 
 BOXES = {"initial_amount": 1, "sales_total": 1, "held_cash": 1, "deposits_total": 1, "returns_total": -1, "expenses_total": -1,
          "withdrawals_total": -1, "revenue_delivery_total": -1}
@@ -21,14 +23,22 @@ def _boxes(shift: dict) -> dict:
     return {k: sign * D(shift[k]) for k, sign in BOXES.items() if shift[k] is not None and D(shift[k])}
 
 
-async def _paper(env) -> tuple[dict, D]:
-    """The lines under «ملخص النقدي» on the printed report, and the figure under them."""
+async def _page(env) -> str:
     async with _client() as c:
         token = (await c.post("/auth/print-token", json={}, headers=env["h"]["admin"])).json()["token"]
-        page = (await c.get(f"/print/shift/{env['shift_id']}", params={"token": token})).text
-    table = page[page.index("ملخص النقدي"):]
+        return (await c.get(f"/print/shift/{env['shift_id']}", params={"token": token})).text
+
+
+def _table(page: str, title: str) -> dict:
+    """The lines of one table of the printed report."""
+    table = page[page.index(title):]
     rows = re.findall(r"<td[^>]*>([^<]*)</td>\s*<td[^>]*>(\(?)(-?[\d,]+\.\d\d)[^<]*</td>", table[:table.index("</table>")])
-    lines = {name: D(figure.replace(",", "")) * (-1 if out else 1) for name, out, figure in rows}
+    return {name: D(figure.replace(",", "")) * (-1 if out else 1) for name, out, figure in rows}
+
+
+async def _paper(env) -> tuple[dict, D]:
+    """The lines under «ملخص النقدي» on the printed report, and the figure under them."""
+    lines = _table(await _page(env), "ملخص النقدي")
     return lines, lines.pop("صافي النقدي")
 
 
@@ -98,3 +108,86 @@ async def test_no_box_when_no_cash_was_taken_before_a_bill_and_what_an_earlier_s
     shift = await _shift(env)
     assert D(shift["held_cash"]) == 0, "there was such cash: the box is there, empty"
     assert sum(_boxes(shift).values()) == D(shift["expected_balance"]) == 500
+
+
+async def test_everything_taken_is_in_the_drawer_or_in_the_box_of_the_other_accounts_or_not_collected_yet():
+    env = await _shop()
+    safe, bank, wallet = {"safe_id": env["safe_id"]}, {"safe_id": env["bank_id"]}, {"wallet_id": env["wallet_id"]}
+    sold = [("cash", {}, 350), ("cash", safe, 45), ("wallet", wallet, 62), ("bank", bank, 850), ("bank", {}, 250), ("card", bank, 33),
+            ("cheque", bank, 21), ("cheque", {}, 19), ("credit", {}, 140), (COD, {}, 70)]
+    assert {method for method, _, _ in sold} == METHODS, "a new way of paying goes in one of the three, and in this test"
+    for method, where, amount in sold:
+        await _bill(env, Payment(method, **where), price=str(amount), record=uuid.uuid4(), customer=env["customer_id"])
+    # Before a bill: in the drawer, in the wallet with part of it given back, and in an account nobody named.
+    for n, (method, where, amount) in enumerate([("cash", {}, 500), ("wallet", wallet, 120), ("bank", {}, 9)]):
+        record = uuid.uuid4()
+        await _take(env, amount, press=f"h{n}", method=method, record=record, **where)
+        if method == "wallet":
+            await _back(env, 20, record=record)
+    # Taken before its bill and used on it: it came in once.
+    await _take(env, 80, press="used")
+    await _bill(env, Payment("cash"), price="100")
+    for kind, amount in (("deposit", 70), ("expense", 30), ("withdrawal", 8)):
+        await _by_hand(env, kind, amount, payment_method="wallet", wallet_id=env["wallet_id"])
+
+    shift = await _shift(env)
+    by_method = {}
+    for p in shift["payment_breakdown"]:
+        by_method[p["method"]] = by_method.get(p["method"], 0) + D(str(p["total"]))
+    assert by_method.pop("held") == 80
+    taken = sum(by_method.values()) + D(shift["held_taken_total"]) - D(shift["held_back_total"]) + 70 - 30 - 8
+    in_drawer = D(shift["sales_total"]) + D(shift["held_cash"])
+    assert in_drawer == D(shift["expected_balance"]) - 1000 == 350 + 20 + 500 + 80
+    not_yet = by_method["credit"] + by_method[COD]
+    assert not_yet == 140 + 70
+    assert taken == in_drawer + D(shift["elsewhere_total"]) + not_yet
+
+    name = await _one(env, "SELECT name FROM safes WHERE id = :s", s=env["safe_id"])
+    rows = {(p["method"], p["wallet_name"], p["safe_name"]): D(p["amount"]) for p in shift["elsewhere"]}
+    assert rows == {("wallet", "فودافون كاش", None): 62 + 100 + 32, ("cash", None, name): 45, ("bank", None, "بنك مصر"): 850,
+                    ("bank", None, None): 250 + 9, ("card", None, "بنك مصر"): 33,
+                    ("cheque", None, "بنك مصر"): 21, ("cheque", None, None): 19}
+    assert sum(rows.values()) == D(shift["elsewhere_total"]) and len(shift["elsewhere"]) == len(rows)
+
+    # The paper has the wallets in a box of their own, and its total is the drawer and the wallets.
+    page = await _page(env)
+    wallets, others = _table(page, "المحافظ الإلكترونية"), _table(page, BOX)
+    assert wallets == {"فودافون كاش": 194}
+    assert others == {f"كاش دخل خزنة تانية — {name}": 45, "تحويل بنكي — بنك مصر": 850, "تحويل بنكي": 259, "كارت — بنك مصر": 33,
+                      "شيك — بنك مصر": 21, "شيك": 19}
+    assert sum(wallets.values()) + sum(others.values()) == D(shift["elsewhere_total"])
+    assert f"الدرج والمحافظ بس، من غير {ar_egp(sum(others.values()))} دخلت حسابات وخزن تانية" in page
+    assert _grand_total(page) == ar_egp(D(shift["expected_balance"]) + 194)
+
+
+async def test_what_a_return_gave_back_is_no_longer_in_the_account_it_left():
+    """In the window and on the paper, whose total counted a wallet's sale after it was returned."""
+    env = await _shop()
+    wallet, back = {"wallet_id": env["wallet_id"]}, uuid.uuid4()
+    await _bill(env, Payment("wallet", **wallet), price="62", record=back)
+    await _bill(env, Payment("wallet", **wallet), price="30", record=uuid.uuid4())
+    await _do(env, undo_sale, Source("repairs", back), reason="رجعت", work_started=True)
+    shift = await _shift(env)
+    assert [(p["wallet_name"], D(p["amount"])) for p in shift["elsewhere"]] == [("فودافون كاش", 30)] and D(shift["elsewhere_total"]) == 30
+    page = await _page(env)
+    assert _table(page, "المحافظ الإلكترونية") == {"فودافون كاش": 30} and _grand_total(page) == ar_egp(1030)
+
+    # After the closing, by somebody with no shift: the return is written on the sale's, which stays as it was closed.
+    late = uuid.uuid4()
+    await _bill(env, Payment("bank", safe_id=env["bank_id"]), price="80", record=late)
+    await _close(env)
+    before = (await _shift(env))["elsewhere"]
+    await _do(env, undo_sale, Source("repairs", late), reason="رجعت", work_started=True)
+    assert await _one(env, "SELECT r.shift_id FROM sales r JOIN sales s ON s.id = r.return_of WHERE s.from_record = :r", r=late) == env["shift_id"]
+    assert (await _shift(env))["elsewhere"] == before and len(before) == 2
+
+
+async def test_a_shift_paid_in_its_drawer_only_has_no_box_of_other_accounts():
+    env = await _shop()
+    await _bill(env, Payment("cash"), price="350", record=uuid.uuid4())
+    await _bill(env, Payment("credit"), price="60", record=uuid.uuid4(), customer=env["customer_id"])
+    await _take(env, 40)
+    shift = await _shift(env)
+    assert (shift["elsewhere"], D(shift["elsewhere_total"])) == ([], 0)
+    page = await _page(env)
+    assert BOX not in page and "الدرج والمحافظ بس" not in page and _grand_total(page) == ar_egp(1390)

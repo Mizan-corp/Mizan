@@ -40,7 +40,7 @@ const HELD = {
 const NAMED = {
   payment_breakdown: [{ method: "cash", wallet_name: null, safe_name: null, count: 2, total: "90" }, { method: "cash", wallet_name: null, safe_name: "Office safe", count: 1, total: "30" },
     { method: "card", wallet_name: null, safe_name: "CIB", count: 1, total: "50" }],
-  elsewhere: [{ method: "cash", safe_name: "Office safe", amount: "30" }, { method: "card", safe_name: "CIB", amount: "50" }], elsewhere_total: "80",
+  elsewhere: [{ method: "cash", wallet_name: null, safe_name: "Office safe", amount: "30" }, { method: "card", wallet_name: null, safe_name: "CIB", amount: "50" }], elsewhere_total: "80",
 };
 const row = (id: string, type: string, held: string | null) => ({
   id, type, amount: "300", ref_id: null, note: "Repair MNT-0007", category_id: null, payment_method: "cash", wallet_id: null,
@@ -273,7 +273,23 @@ describe("the shifts screen", () => {
     expect((await screen.findByRole("region", { name: "فلوس قبل الفاتورة" })).textContent).toContain("النقدي منه في الدرج، إلا اللي دخل خزنة تانية");
   });
 
-  it("says nothing of other accounts when none was named, and is in English when it does", async () => {
+  it.each([["ar", "حسابات وخزن تانية (مش في الدرج)", "تحويل بنكي"], ["en", "Other accounts and safes (not in the drawer)", "Bank transfer"]] as const)("has the wallets there too, by name, and what went to no named account, in the sum under the cash expected (%s)", async (lang, title, transfer) => {
+    shift = SHIFT;
+    const elsewhere = [{ method: "wallet", wallet_name: "Vodafone Cash", safe_name: null, amount: "62" }, { method: "bank", wallet_name: null, safe_name: "CIB", amount: "988" },
+      { method: "bank", wallet_name: null, safe_name: null, amount: "250.50" }];
+    for (const more of [HELD, {}]) {  // with sales or money before a bill, and with nothing but a wallet's movement written by hand
+      summary = { ...SUMMARY, ...more, elsewhere, elsewhere_total: "1300.50" };
+      await mount(lang);
+      const box = await screen.findByRole("region", { name: title });
+      expect([...box.querySelectorAll("li")].map((li) => li.querySelector(".num")!.textContent!.match(/[\d,.]*\d/)![0])).toEqual(["62.00", "988.00", "250.50"]);
+      expect(within(box).getByText("Vodafone Cash")).toBeTruthy();
+      expect(within(box).getByText(transfer)).toBeTruthy();
+      expect(document.body.textContent).toContain("1,300.50");
+      cleanup();
+    }
+  });
+
+  it("says nothing of other accounts when nothing went there, and is in English when it does", async () => {
     shift = SHIFT;
     summary = { ...SUMMARY, ...HELD, elsewhere: [], elsewhere_total: "0" };
     await mount("ar");
