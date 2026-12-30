@@ -68,13 +68,15 @@ export default function FinancePage() {
   const cur = useCurrency();
 
   // Load high-level treasury and accounting periods for the ribbon
-  const safes = useQuery({ queryKey: ["safes"], queryFn: () => api.get<Safe[]>("/safes") });
+  const safes = useQuery({ queryKey: ["safes", { people: true }], queryFn: () => api.get<Safe[]>("/safes", { people: "true" }) });
   const wallets = useQuery({ queryKey: ["wallets"], queryFn: () => api.get<WalletRow[]>("/wallets") });
   const periods = useQuery({ queryKey: ["periods"], queryFn: () => api.get<PeriodMonth[]>("/periods") });
 
-  const totalVaults = (safes.data ?? []).reduce((acc, s) => acc.plus(D(s.balance ?? 0)), D(0));
+  const vaults = (safes.data ?? []).filter((s) => s.safe_type !== "person");
+  const totalVaults = vaults.reduce((acc, s) => acc.plus(D(s.balance ?? 0)), D(0));
+  const withPeople = (safes.data ?? []).filter((s) => s.safe_type === "person").reduce((acc, s) => acc.plus(D(s.balance ?? 0)), D(0));
   const totalWallets = (wallets.data ?? []).reduce((acc, w) => acc.plus(D(w.balance ?? 0)), D(0));
-  const totalLiquidity = totalVaults.plus(totalWallets);
+  const totalLiquidity = totalVaults.plus(totalWallets).plus(withPeople);
 
   const currentPeriod = periods.data?.find((p) => p.current) ?? {
     month: today().slice(0, 7),
@@ -125,7 +127,7 @@ export default function FinancePage() {
               <span className="flex items-center gap-1.5 font-medium">
                 <Coins className="size-4 text-amber-500" /> {t("إجمالي السيولة النقدية المتاحة")}
               </span>
-              <span className="text-[11px] font-semibold">{t("خزائن + محافظ")}</span>
+              <span className="text-[11px] font-semibold">{withPeople.isZero() ? t("خزائن + محافظ") : t("خزائن + محافظ + أشخاص")}</span>
             </div>
             <p className="num text-2xl font-black text-primary">
               {moneyIn(totalLiquidity, cur)}
@@ -137,7 +139,7 @@ export default function FinancePage() {
               <span className="flex items-center gap-1.5 font-medium">
                 <Building2 className="size-4 text-emerald-500" /> {t("رصيد الخزائن المركزية")}
               </span>
-              <span className="text-[11px] font-semibold">{tf(SAFES[countForm(safes.data?.length ?? 0)], { n: safes.data?.length ?? 0 })}</span>
+              <span className="text-[11px] font-semibold">{tf(SAFES[countForm(vaults.length)], { n: vaults.length })}</span>
             </div>
             <p className="num text-2xl font-black text-ink">
               {moneyIn(totalVaults, cur)}

@@ -355,7 +355,7 @@ export function ExpensesWorkspace({ start, linked }: { start?: Partial<ExpenseFo
           <Owed text={owed(approving, "ده حق {name} من تصحيح دفعة {customer}. اعتمده لما تسلّمهوله.")} />
           <div>
             <label htmlFor="approve-source" className="mb-1 block text-xs font-semibold text-muted">{t("يُصرف من *")}</label>
-            <PaySourceSelect id="approve-source" value={approveSource} onChange={setApproveSource} />
+            <PaySourceSelect people id="approve-source" value={approveSource} onChange={setApproveSource} />
             {list.data?.within_balance && <p className="mt-1 text-[11px] text-muted">{t("مش هينفع تصرف أكتر من اللي في الخزنة.")}</p>}
           </div>
           {approve.isError ? <ErrorBox message={(approve.error as Error).message} /> : <AwayNote what="المصروف ده" branches={[approving?.warehouse_id]} />}
@@ -523,7 +523,7 @@ function ExpenseFormModal({ editing, onChange, onClose, onSubmit, pending, error
               </div>
               <div>
                 <label htmlFor="ex-source" className="mb-1 block text-xs font-semibold text-muted">{t("يُصرف من")}</label>
-                <PaySourceSelect id="ex-source" value={form.source} onChange={(v) => set({ source: v })} emptyLabel={t("— يُحدد عند الاعتماد —")} />
+                <PaySourceSelect people id="ex-source" value={form.source} onChange={(v) => set({ source: v })} emptyLabel={t("— يُحدد عند الاعتماد —")} />
               </div>
             </div>
           </>
