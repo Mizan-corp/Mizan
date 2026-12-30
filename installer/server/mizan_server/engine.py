@@ -87,6 +87,25 @@ def _wait_healthy(url: str, timeout: float = 90) -> bool:
     return False
 
 
+def _signs_in(url: str) -> bool:
+    """The sign-in page's own request, with a name nobody has: "wrong password" is the answer of one that works, and so is
+    "too many tries", which must not send a good update back."""
+    import ssl
+
+    body = json.dumps({"username": f"nobody-{secrets.token_hex(8)}", "password": secrets.token_hex(8)}).encode()
+    request = urllib.request.Request(f"{url}/api/auth/login", data=body, headers={"Content-Type": "application/json"})
+    for wait in (2, 2, 0):
+        try:
+            urllib.request.urlopen(request, timeout=20, context=ssl._create_unverified_context()).close()
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 429):
+                return True
+        except OSError:
+            pass
+        time.sleep(wait)
+    return False
+
+
 def install(
     *,
     licence_key: str,
@@ -255,7 +274,7 @@ def install_over(*, licence_key: str, emit: Emit, data_dir: Path | None = None, 
     current = state.licence_key()
     if not current or not (cfg.install / "VERSION").exists():
         # Setup writes over what is there: nothing of it may still run.
-        service.control(cfg, "stop")
+        service.hold(cfg)
         update._wait_stopped(cfg, install_root())
         return None
 
@@ -296,7 +315,9 @@ def install_over(*, licence_key: str, emit: Emit, data_dir: Path | None = None, 
         last = state.read_state().get("last_update") or {}
         error = last.get("error") or ""
         if not error.startswith("Nothing was changed"):
-            error = f"The update to {new} didn't go through, and Mizan {old} is back as it was. {error}"
+            back = (f"The update to {new} didn't go through. Mizan {old} is installed again, but it doesn't answer: restart the computer."
+                    if last.get("stopped") else f"The update to {new} didn't go through, and Mizan {old} is back as it was.")
+            error = f"{back} {error}"
         raise InstallError(steps[-1], error, why=last.get("why"), stopped=bool(last.get("stopped")), **kept)
     emit(steps[-1], "done")
 

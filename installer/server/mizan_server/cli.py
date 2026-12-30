@@ -299,7 +299,8 @@ def cmd_update(a) -> int:
             if last.get("ok"):
                 print(f"✔ Updated to {last.get('to')}.")
                 return 0
-            print(f"✘ The update didn't go through; {last.get('from')} is running again. {last.get('error') or ''}", file=sys.stderr)
+            now = "is installed again, but it doesn't answer: restart the computer" if last.get("stopped") else "is running again"
+            print(f"✘ The update didn't go through; {last.get('from')} {now}. {last.get('error') or ''}", file=sys.stderr)
             return 1
     print("… Still updating; check later with: mizan-server status", file=sys.stderr)
     return 1

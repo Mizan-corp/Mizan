@@ -336,8 +336,7 @@ def mend(cfg: Config) -> None:
     if not (previous / "VERSION").exists() or (cfg.install / "VERSION").exists():
         return
     _log(cfg, f"An earlier update was cut off; putting {version_of(previous)} back")
-    if service.control(cfg, "status"):
-        service.control(cfg, "stop")
+    service.hold(cfg)
     _wait_stopped(cfg, previous)
 
     def put_back() -> None:
@@ -353,6 +352,24 @@ def _copy_program(staged: Path, install: Path) -> None:
     shutil.copytree(staged, install, ignore=lambda folder, names: ["VERSION"] if Path(folder) == staged else [])
 
 
+def _start(cfg: Config) -> bool:
+    """Start the service afresh. One that came up while it was held uses a database that has been stopped since, and
+    "start" leaves it so."""
+    if service.control(cfg, "status"):
+        _log(cfg, "Mizan had started by itself; stopping it first")
+        service.hold(cfg)
+        _wait_stopped(cfg)
+    return service.control(cfg, "start")
+
+
+def _works(cfg: Config) -> bool:
+    """The service answers, with its database, and signs people in."""
+    from mizan_server.engine import _signs_in, _wait_healthy
+
+    local = f"{'https' if cfg.tls else 'http'}://127.0.0.1:{cfg.http_port}"
+    return _wait_healthy(local) and _signs_in(local)
+
+
 def _backup_stopped(cfg: Config, staged: Path) -> Path:
     """The backup a failed update goes back to: taken once the shop is stopped, so it holds the last sale."""
     try:
@@ -366,8 +383,6 @@ def _backup_stopped(cfg: Config, staged: Path) -> Path:
 def apply(cfg: Config, staged: Path, tell: Callable[[str], None] = lambda step: None, *, start: bool = False) -> bool:
     """Replace the program with `staged`; roll back on any failure. True if updated.
     `tell` hears each step's name. start: also when its service was stopped."""
-    from mizan_server.engine import _wait_healthy
-
     mend(cfg)
     old_version = version_of(cfg.install)
     new_version = version_of(staged)
@@ -378,15 +393,13 @@ def apply(cfg: Config, staged: Path, tell: Callable[[str], None] = lambda step: 
 
     # Installs without a service (--no-service, or run by hand) are updated in place; whoever
     # runs them starts the new version.
-    managed = service.control(cfg, "status") or start
-    if managed:
-        service.control(cfg, "stop")
+    managed = service.hold(cfg) or start
     _wait_stopped(cfg, staged)
 
     def unchanged(message: str, why: str) -> bool:
-        stopped = managed and not service.control(cfg, "start")
+        stopped = managed and not (_start(cfg) and _works(cfg))
         if stopped:
-            message += " Mizan didn't start by itself: restart the computer."
+            message += " But it doesn't answer: restart the computer."
         _log(cfg, message)
         _record({"from": old_version, "to": new_version, "at": started_at, "ok": False, "error": message, "why": why, "stopped": stopped})
         return False
@@ -432,15 +445,14 @@ def apply(cfg: Config, staged: Path, tell: Callable[[str], None] = lambda step: 
             subprocess.run(["chown", "-R", f"{cfg.run_as}:{cfg.run_as}", str(cfg.data)], check=False)
         if managed:
             tell("start")
-            if not service.control(cfg, "start"):
+            if not _start(cfg):
                 raise UpdateError("The service didn't start.", why="no_start")
-            local = f"{'https' if cfg.tls else 'http'}://127.0.0.1:{cfg.http_port}"
-            if not _wait_healthy(local):
+            if not _works(cfg):
                 raise UpdateError("The new version didn't answer.", why="no_answer")
     except Exception as e:  # anything: put the previous version back
         _log(cfg, f"Update failed ({e}); restoring {old_version}")
         if managed:
-            service.control(cfg, "stop")
+            service.hold(cfg)
         _wait_stopped(cfg)
 
         def put_back() -> None:
@@ -467,7 +479,8 @@ def apply(cfg: Config, staged: Path, tell: Callable[[str], None] = lambda step: 
                 # (migrations stay backward compatible): start it, and say where the backup is.
                 _log(cfg, f"The database wasn't restored ({failed}); its backup is {backup}")
                 error += f" · the database wasn't restored; its backup is {backup}"
-        stopped = managed and not service.control(cfg, "start")
+        stopped = managed and not (_start(cfg) and _works(cfg))
+        _log(cfg, f"Mizan {old_version} is installed again, but it doesn't answer" if stopped else f"Mizan {old_version} is back")
         _record({"from": old_version, "to": new_version, "at": started_at, "ok": False, "error": error,
                  "why": postgres.why(e), "stopped": stopped})
         return False

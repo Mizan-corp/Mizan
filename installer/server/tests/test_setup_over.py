@@ -4,6 +4,8 @@ from __future__ import annotations
 import base64
 import json
 import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -66,12 +68,20 @@ def test_one_that_was_stopped_is_started_too(shop):
 
 
 def test_a_step_that_fails_leaves_the_old_copy_running(shop, monkeypatch):
-    monkeypatch.setattr(engine, "_wait_healthy", lambda url, timeout=90: False)
+    monkeypatch.setattr(engine, "_wait_healthy", lambda url, timeout=90: update.version_of(shop.cfg.install) == "1.0.0")
     with pytest.raises(engine.InstallError) as e:
         shop.run()
     assert (shop.cfg.install / "VERSION").read_text() == "1.0.0" and shop.fakes["restored"]
     assert shop.fakes["service"][-1] == "start"
     assert "1.0.0 is back as it was" in str(e.value) and e.value.step == "start" and e.value.details == {"kept": "1.0.0", "to": "1.1.0", "why": "no_answer", "stopped": False}
+
+
+def test_an_old_copy_that_doesn_t_answer_isn_t_said_to_be_back(shop, monkeypatch):
+    monkeypatch.setattr(engine, "_wait_healthy", lambda url, timeout=90: False)
+    with pytest.raises(engine.InstallError) as e:
+        shop.run()
+    assert "is back as it was" not in str(e.value) and "restart the computer" in str(e.value)
+    assert e.value.details == {"kept": "1.0.0", "to": "1.1.0", "why": "no_answer", "stopped": True}
 
 
 def test_an_older_setup_changes_nothing(shop):
@@ -113,3 +123,25 @@ def test_the_command_says_when_nothing_is_installed(monkeypatch, tmp_path, capsy
     monkeypatch.delenv("MIZAN_CONFIG", raising=False)
     assert cli.main(["--data-dir", str(tmp_path), "install", "--over", "--json"]) == cli.NOTHING_HERE
     assert Path(tmp_path).exists() and capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("answer, works", [(401, True), (429, True), (500, False), (503, False), (200, False)])
+def test_sign_in_is_tried_with_a_name_nobody_has(monkeypatch, answer, works):
+    asked = []
+
+    class Page(BaseHTTPRequestHandler):
+        def do_POST(self):
+            asked.append((self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"])))["username"]))
+            self.send_response(answer)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *_):
+            pass
+
+    monkeypatch.setattr(engine.time, "sleep", lambda seconds: None)
+    with ThreadingHTTPServer(("127.0.0.1", 0), Page) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        assert engine._signs_in(f"http://127.0.0.1:{server.server_port}") is works
+        server.shutdown()
+    assert asked[0][0] == "/api/auth/login" and asked[0][1].startswith("nobody-") and len(asked) == (1 if works else 3)

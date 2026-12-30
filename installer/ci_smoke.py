@@ -421,6 +421,43 @@ def port_taken(home: Path, install_dir: Path) -> Iterator[int]:
         yield port
 
 
+@contextlib.contextmanager
+def slow_restore(what: str, home: Path, seconds: int = 25) -> Iterator[None]:
+    """The update inside fails, and putting the backup back takes longer than the system waits before it starts a crashed
+    service again (10 s on Windows, 5 on Linux), as a big shop's does. So that start falls while the database is up for
+    the restore every time: the old version came back on a database that was then stopped under it."""
+    cfg = json.loads((home / "config.json").read_text(encoding="utf-8"))
+    log, over, held = home / "logs" / "update.log", threading.Event(), []
+
+    def failures() -> int:
+        return log.read_text(encoding="utf-8", errors="replace").count("Update failed") if log.exists() else 0
+
+    def hold() -> None:
+        # The payload's own psql: one from the program's folder would keep it from being moved. Creating a database waits for the lock.
+        cmd = [str(BUILD / "payload" / "pgsql" / "bin" / f"psql{EXE}"), "-h", "127.0.0.1", "-p", str(cfg["db_port"]), "-U", "mizan", "-d", "postgres",
+               "-qtA", "-v", "ON_ERROR_STOP=1", "-c", f"BEGIN; LOCK TABLE pg_database IN SHARE MODE; SELECT 1 FROM pg_sleep({seconds}); "
+               "SELECT 'waiting: ' || count(*) FROM pg_locks WHERE relation = 'pg_database'::regclass AND NOT granted; COMMIT"]
+        while not over.wait(0.1):
+            if failures() == before:
+                continue
+            r = subprocess.run(cmd, text=True, encoding="utf-8", errors="replace", capture_output=True,
+                               env={**os.environ, "PGPASSWORD": cfg["db_password"], "PGCONNECT_TIMEOUT": "2"})
+            if r.returncode == 0 and "waiting: 0" not in r.stdout:
+                held.append(r.stdout.strip())
+                return
+
+    before = failures()
+    holder = threading.Thread(target=hold)
+    holder.start()
+    try:
+        yield
+    finally:
+        over.set()
+        holder.join()
+    if not held:
+        raise SystemExit(f"{what}: the restore wasn't held, so a start in the middle of it wasn't tried")
+
+
 def psql(home: Path, install_dir: Path, sql: str) -> str:
     cfg = json.loads((home / "config.json").read_text(encoding="utf-8"))
     r = subprocess.run([str(install_dir / "pgsql" / "bin" / f"psql{EXE}"), "-h", "127.0.0.1", "-p", str(listening_port(home)), "-U", "mizan",
@@ -676,7 +713,7 @@ def check_shop_that_sells(tmp: Path) -> None:
     newer, archive = newer_payload(install_dir, tmp, broken=True)
     what = f"{newer} can't start, by Mizan Setup"
     tables = contents_of_database(home, install_dir)["the schema"]
-    with selling(what):
+    with selling(what), slow_restore(what, home):
         r = run(setup_holding(archive, tmp / f"MizanSetup-broken{EXE}"))
         if r.returncode == 0 or f"{ours} is back as it was" not in r.stdout + r.stderr:
             raise SystemExit(f"{what}: it answered {r.returncode}")
@@ -746,9 +783,10 @@ def check_failed_update(tmp: Path) -> None:
         raise SystemExit(f"failed update: a restart alone changed {sorted(missing)}")
 
     current = (install_dir / "VERSION").read_text(encoding="utf-8").strip()
-    newer, last, said = update_to_newer(env, home, install_dir, tmp, broken=True)
+    with slow_restore("failed update", home):
+        newer, last, said = update_to_newer(env, home, install_dir, tmp, broken=True)
     print(said)
-    if last.get("ok") is not False:
+    if last.get("ok") is not False or last.get("stopped"):
         raise SystemExit(f"failed update: {newer} can't start and was recorded as {last}")
     came_to_its_start("failed update", home)
     if (now := (install_dir / "VERSION").read_text(encoding="utf-8").strip()) != current:

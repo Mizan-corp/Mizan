@@ -20,6 +20,9 @@ from mizan_server import postgres, service, update
 from mizan_server.layout import EXE, IS_WINDOWS, Config
 
 
+REAL_CONTROL = service.control
+
+
 def make_cfg(tmp_path: Path, program: str = "1.0.0") -> Config:
     install = tmp_path / "program"
     (install / "server").mkdir(parents=True)
@@ -75,6 +78,7 @@ def fakes(monkeypatch, tmp_path):
     import mizan_server.engine as engine
 
     monkeypatch.setattr(engine, "_wait_healthy", lambda url, timeout=90: True)
+    monkeypatch.setattr(engine, "_signs_in", lambda url: True, raising=False)
     return calls
 
 
@@ -185,6 +189,157 @@ def test_nobody_is_connected_when_the_old_data_is_put_back(tmp_path, fakes, monk
     assert update.apply(cfg, staged) is False
     assert fakes["pg"][-4:] == ["start", "end_sessions", "restore", "stop"]
     assert fakes["service"][-1] == "start" and "v9" in fakes["records"][-1]["error"]
+
+
+# ── A service the system starts again by itself ─────────────────────────────────────────────
+
+class WindowsService:
+    """WinSW and Windows' service manager as the smoke test's logs show them, on a clock of its own: a program that
+    crashes is started again 10 s later, and a "stop" in between answers "already stopped" and doesn't call it off."""
+    CRASHES_AFTER, AGAIN_AFTER = 2.4, 10.0
+
+    def __init__(self, cfg: Config, restore_takes: float):
+        self.cfg, self.restore_takes = cfg, restore_takes
+        self.now = 0.0
+        self.runs = self.database = True
+        self.crash = self.again = None
+        self.starts: list[tuple[float, str]] = []
+
+    def program(self) -> str:
+        file = self.cfg.install / "server" / f"mizan-server{EXE}"
+        return file.read_text() if file.exists() else ""
+
+    def come_up(self, by: str) -> None:
+        self.starts.append((self.now, by))
+        self.runs = self.database = True  # `run` starts the database, or uses the one it finds
+        self.crash = self.now + self.CRASHES_AFTER if self.program() == "new" else None
+
+    def sleep(self, seconds: float) -> None:
+        end = self.now + seconds
+        while (due := min((t for t in (self.crash, self.again) if t is not None and t <= end), default=None)) is not None:
+            self.now = due
+            if due == self.crash:
+                self.crash, self.runs, self.again = None, False, due + self.AGAIN_AFTER
+            else:
+                self.again = None
+                if self.program() and not self.runs:
+                    self.come_up("Windows")
+        self.now = end
+
+    def winsw(self, cmd: list[str], **_) -> subprocess.CompletedProcess:
+        action = cmd[1]
+        self.sleep(0.5)
+        said = {"status": "Started" if self.runs else "Stopped", "start": "", "stop": ""}[action]
+        if action == "start":
+            if self.runs:
+                said = "Service 'Mizan' has already started."
+            else:
+                self.come_up("the updater")
+        elif action == "stop":
+            said = "stopped successfully" if self.runs else "Service 'Mizan' has already stopped."
+            self.runs, self.crash = False, None
+        return subprocess.CompletedProcess([action], 0, said, "")
+
+    def database_is(self, on: bool) -> None:
+        self.sleep(1)
+        self.database = on
+
+    def restore(self, cfg: Config, source: Path) -> None:
+        assert self.database, "restored into a database that isn't running"
+        self.sleep(self.restore_takes)
+
+    def works(self, url: str, timeout: float = 90) -> bool:
+        until = self.now + timeout
+        while self.now < until:
+            if self.runs and self.database and self.program() == "old":
+                return True
+            self.sleep(1.5)
+        return False
+
+
+@pytest.fixture()
+def windows(tmp_path, fakes, monkeypatch):
+    """A Windows shop on 1.0.0, offered a 1.1.0 that can't start."""
+    import mizan_server.engine as engine
+
+    cfg = make_cfg(tmp_path)
+    archive = tmp_path / "p.zip"
+    archive.write_bytes(payload_zip("1.1.0"))
+    staged = update.stage(cfg, archive, {"version": "1.1.0"})
+    for program in (cfg.install, staged):
+        (program / "server" / "mizan-service.exe").write_text("WinSW")
+
+    def make(restore_takes: float) -> WindowsService:
+        w = WindowsService(cfg, restore_takes)
+        w.staged = staged
+        clock = types.SimpleNamespace(sleep=w.sleep, monotonic=lambda: w.now, time=lambda: w.now)
+        for module in (service, update):
+            monkeypatch.setattr(module, "time", clock, raising=False)
+        monkeypatch.setattr(service, "IS_WINDOWS", True)
+        monkeypatch.setattr(service, "control", REAL_CONTROL)
+        monkeypatch.setattr(service, "subprocess", types.SimpleNamespace(run=w.winsw, CompletedProcess=subprocess.CompletedProcess))
+        monkeypatch.setattr(service, "close_app", lambda cfg: None)
+        monkeypatch.setattr(postgres, "start", lambda cfg: w.database_is(True))
+        monkeypatch.setattr(postgres, "stop", lambda cfg: w.database_is(False))
+        monkeypatch.setattr(postgres, "restore", w.restore)
+        monkeypatch.setattr(engine, "_wait_healthy", w.works)
+        return w
+
+    return make
+
+
+@pytest.mark.parametrize("restore_takes", [0.5, 4, 8, 12, 20, 45])
+def test_the_old_version_has_its_database_whenever_windows_starts_it_again(windows, fakes, restore_takes):
+    """The start Windows still owed fell while the database was up for the restore; then the database was stopped under
+    it. Nobody could sign in, and the update had said that the old version was back."""
+    w = windows(restore_takes)
+    assert update.apply(w.cfg, w.staged) is False
+    assert w.program() == "old" and w.runs and w.database
+    assert w.starts[-1][1] == "the updater"
+    last = fakes["records"][-1]
+    assert (last["ok"], last["why"], last["stopped"]) == (False, "no_answer", False)
+
+
+def test_a_start_from_outside_during_the_restore_is_made_good(windows, fakes, monkeypatch):
+    w = windows(6)
+    restore = w.restore
+
+    def someone_starts_it(cfg, source):
+        w.come_up("somebody")
+        restore(cfg, source)
+
+    monkeypatch.setattr(postgres, "restore", someone_starts_it)
+    assert update.apply(w.cfg, w.staged) is False
+    assert [by for _, by in w.starts[-2:]] == ["somebody", "the updater"]
+    assert w.runs and w.database and fakes["records"][-1]["stopped"] is False
+
+
+def test_a_copy_that_keeps_crashing_is_held_before_it_is_replaced(tmp_path, windows, monkeypatch):
+    w = windows(1)
+    (w.cfg.install / "server" / f"mizan-server{EXE}").write_text("new")  # crashes, as the new one does
+    w.runs, w.again = False, 7.0
+    monkeypatch.setattr("mizan_server.engine._wait_healthy", lambda url, timeout=90: True)
+    during = []
+
+    def backup_now(cfg):
+        before = len(w.starts)
+        w.sleep(15)
+        during.extend(w.starts[before:])
+        return tmp_path / "b.dump"
+
+    monkeypatch.setattr(update, "backup_now", backup_now)
+    assert update.apply(w.cfg, w.staged) is True
+    assert during == []  # Windows didn't start it under the backup
+
+
+def test_an_old_version_that_doesn_t_answer_isn_t_called_back_as_it_was(tmp_path, fakes, monkeypatch):
+    import mizan_server.engine as engine
+
+    cfg, staged = staged_update(tmp_path)
+    monkeypatch.setattr(engine, "_wait_healthy", lambda url, timeout=90: update.version_of(cfg.install) == "1.0.0")
+    monkeypatch.setattr(engine, "_signs_in", lambda url: False)
+    assert update.apply(cfg, staged) is False
+    assert (cfg.install / "VERSION").read_text() == "1.0.0" and fakes["records"][-1]["stopped"] is True
 
 
 # ── Migrations that hang ─────────────────────────────────────────────────────────────────────

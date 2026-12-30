@@ -11,11 +11,13 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 from mizan_server.layout import IS_WINDOWS, Config
 
 NAME = "mizan"
+COMES_BACK = 20  # seconds: Windows starts a crashed service again after 10 (_write_windows_settings), and takes a moment
 
 
 def _program(cfg: Config) -> Path:
@@ -151,15 +153,50 @@ def registered(cfg: Config) -> bool:
     return bool(shutil.which("systemctl")) and _runs_this_install(cfg, os.geteuid() != 0)
 
 
+def _winsw(cfg: Config, action: str) -> subprocess.CompletedProcess | None:
+    winsw = cfg.install / "server" / "mizan-service.exe"
+    if not winsw.exists():
+        return None
+    return subprocess.run([str(winsw), action], capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+
+def _starts_again(cfg: Config) -> bool:
+    """systemd: it crashed, and Restart=on-failure is about to start it. is-active doesn't call that running."""
+    if not shutil.which("systemctl"):
+        return False
+    user = os.geteuid() != 0
+    return _runs_this_install(cfg, user) and _systemctl("show", "-p", "SubState", "--value", NAME, user=user).stdout.startswith("auto-restart")
+
+
+def hold(cfg: Config) -> bool:
+    """Stop the service so that it stays stopped until `start`. True if it was running, or about to start by itself.
+
+    The system starts a crashed service again. systemd calls that off when it is told to stop. Windows doesn't: it
+    answers that the service has already stopped, and starts it seconds later, in the middle of the work it was stopped
+    for. So there that start is waited for: a service stopped while it runs isn't started again."""
+    if not IS_WINDOWS:
+        on = control(cfg, "status") or _starts_again(cfg)
+        if on:
+            control(cfg, "stop")
+        return on
+    on, until = False, time.monotonic() + COMES_BACK
+    while time.monotonic() < until:
+        if control(cfg, "status"):
+            on = True
+            r = _winsw(cfg, "stop")
+            if r and r.returncode == 0 and "already" not in r.stdout + r.stderr:
+                return True
+            until = time.monotonic() + COMES_BACK  # it crashed before the stop reached it
+        time.sleep(0.2)
+    return on
+
+
 def control(cfg: Config, action: str) -> bool:
     """start | stop | restart | status → True if it succeeded / is running. False when this install has no service."""
     if IS_WINDOWS:
-        winsw = cfg.install / "server" / "mizan-service.exe"
-        if not winsw.exists():
-            return False
-        r = subprocess.run([str(winsw), action], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        r = _winsw(cfg, action)
         # WinSW 2 prints Started, Stopped or NonExistent (no service installed).
-        return r.returncode == 0 and ("Started" in r.stdout if action == "status" else True)
+        return r is not None and r.returncode == 0 and ("Started" in r.stdout if action == "status" else True)
     if not shutil.which("systemctl"):
         return False
     user = os.geteuid() != 0
