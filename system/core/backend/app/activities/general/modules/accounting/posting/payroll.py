@@ -17,12 +17,15 @@ stays in employee advances and is recovered by the month that deducts it.
     Cr employee advances (party: employee)    (advances recovered)
     Cr cash shortage (the shift's branch)     (deducted for a shift's shortage)
     Cr other income                           (the other deductions)
-Reopening an approved, unpaid month: the reversing entry of the approval ('payroll.reopened').
+Reopening an approved, unpaid month: the reversing entry of the approval ('payroll.reopened'). One approved before the opening
+entry has none, so what that entry carried of it is taken out: Dr salaries payable, Dr employee advances (owed again) / Cr opening
+balance equity (event 'reopen').
 Payroll paid (source 'payroll', id: the period, event 'pay'): Dr salaries payable (party: employee,
 their net) / Cr the safe or wallet it was paid from.
 HR advance (سلفة) paid out (source 'hr_advance', event 'pay'): Dr employee advances (party: employee) /
-Cr the safe or wallet; cancelling it ('hr_advance.cancelled') reverses that entry. Deductions (خصم) and bonuses (مكافأة) move no cash and post nothing by
-themselves: they enter the ledger through payroll.
+Cr the safe or wallet; cancelling it ('hr_advance.cancelled') reverses that entry, or for one given before the opening entry:
+Dr the safe or wallet / Cr employee advances (event 'cancel'). Deductions (خصم) and bonuses (مكافأة) move no cash and post nothing
+by themselves: they enter the ledger through payroll.
 """
 import uuid
 from collections.abc import Sequence
@@ -33,7 +36,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.accounting.posting.common import role, source_account, tenant_of
-from app.activities.general.modules.accounting.services.posting import cr, dr, post, reverse_source, today
+from app.activities.general.modules.accounting.services.posting import active_source, cr, dr, find, post, reverse_source, today
 from app.platform.tenancy.context import bound_tenant_id
 
 CENT = Decimal("0.01")
@@ -136,9 +139,38 @@ async def on_payroll_approved(db: AsyncSession, *, period_id, month, expense_id,
                user_id=_uid(user_id))
 
 
-async def on_payroll_reopened(db: AsyncSession, *, month, expense_id, user_id=None, **_) -> None:
-    await reverse_source(db, tenant_of(), "payroll", expense_id, "approve", user_id=_uid(user_id),
-                         memo=f"إعادة فتح رواتب شهر {month}")
+async def _opening(db: AsyncSession, tid):
+    return (await active_source(db, tid, "opening", "opening", "opening"))[0]
+
+
+async def _begun_with(db: AsyncSession, tid, account_id) -> dict:
+    """employee → what the books were begun with on this account (above zero: they owe it): by the opening entry, or by one
+    written by hand where that left it out."""
+    return dict((await db.execute(text("""
+        SELECT l.party_id, SUM(l.debit - l.credit) FROM acc_lines l JOIN acc_entries e ON e.id = l.entry_id
+         WHERE l.tenant_id = :tid AND l.account_id = :a AND e.source_type IN ('opening', 'manual') GROUP BY l.party_id
+    """), {"tid": tid, "a": account_id})).tuples().all())
+
+
+async def on_payroll_reopened(db: AsyncSession, *, period_id, month, expense_id, user_id=None, **_) -> None:
+    tid, memo = tenant_of(), f"إعادة فتح رواتب شهر {month}"
+    if await find(db, tid, "payroll", expense_id, "approve") is not None:
+        await reverse_source(db, tid, "payroll", expense_id, "approve", user_id=_uid(user_id), memo=memo)
+        return
+    # Approved before the books opened: the opening entry carried its unpaid salaries, and left out the advances it had taken
+    # back. The next approval posts both, so they go to what they were before this one.
+    opened = await _opening(db, tid)
+    if opened is None or not await db.scalar(text("SELECT approved_at IS NULL OR approved_at < :at FROM hr_payroll_periods WHERE tenant_id = :tid AND id = :p"),
+                                             {"tid": tid, "p": period_id, "at": opened.created_at}):
+        return
+    payable = await role(db, tid, "salaries_payable")
+    carried = await _begun_with(db, tid, payable)
+    advances, lines = await role(db, tid, "employee_advances"), []
+    for s in await whole_salaries(db, [period_id]):
+        party = {"party_type": "employee", "party_id": s.employee_id}
+        lines += [dr(payable, max(min(s.net, -carried.get(s.employee_id, Decimal("0"))), Decimal("0")), **party), dr(advances, max(s.recovered, Decimal("0")), **party)]
+    if back := sum((x.debit for x in lines), Decimal("0")):
+        await post(db, tid, "payroll", expense_id, "reopen", today(), [*lines, cr(await role(db, tid, "opening_equity"), back)], memo=memo, user_id=_uid(user_id))
 
 
 async def on_payroll_paid(db: AsyncSession, *, period_id, month, safe_id=None, wallet_id=None, user_id=None, **_) -> None:
@@ -170,5 +202,19 @@ async def on_hr_advance_paid(db: AsyncSession, *, advance_id, employee_id, amoun
 
 
 async def on_hr_advance_cancelled(db: AsyncSession, *, advance_id, user_id=None, **_) -> None:
-    await reverse_source(db, tenant_of(), "hr_advance", advance_id, "pay", user_id=_uid(user_id),
-                         memo="إلغاء سلفة موظف")
+    tid, memo = tenant_of(), "إلغاء سلفة موظف"
+    if await find(db, tid, "hr_advance", advance_id, "pay") is not None:
+        await reverse_source(db, tid, "hr_advance", advance_id, "pay", user_id=_uid(user_id), memo=memo)
+        return
+    # Given before the books opened, so it has no entry: its money is back, and what the books began with of it is owed no more.
+    opened = await _opening(db, tid)
+    a = opened and (await db.execute(text("SELECT employee_id, amount, safe_id, wallet_id FROM hr_advances WHERE tenant_id = :tid AND id = :id AND created_at < :at"),
+                                     {"tid": tid, "id": advance_id, "at": opened.created_at})).one_or_none()
+    if not a:
+        return
+    amount, advances = _d(a.amount), await role(db, tid, "employee_advances")
+    owed = min(amount, max((await _begun_with(db, tid, advances)).get(a.employee_id, Decimal("0")), Decimal("0")))
+    await post(db, tid, "hr_advance", advance_id, "cancel", today(),
+               [dr(await source_account(db, tid, safe_id=a.safe_id, wallet_id=a.wallet_id), amount),
+                cr(advances, owed, party_type="employee", party_id=a.employee_id),
+                cr(await role(db, tid, "opening_equity"), amount - owed)], memo=memo, user_id=_uid(user_id))

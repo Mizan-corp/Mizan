@@ -55,9 +55,11 @@ const API: Record<string, unknown> = {
     years: [{ year: 2026, from: "2026-01-01", to: "2026-12-31", over: false, open_months: ["2026-12"], closing_entry: null }, { year: 2025, from: "2025-01-01", to: "2025-12-31", over: true, open_months: [], closing_entry: null },
       { year: 2024, from: "2024-01-01", to: "2024-12-31", over: true, open_months: [], closing_entry: { id: "e9", number: "JV-9", date: "2024-12-31" } }] },
   "/accounting/opening/preview": { date: "2026-12-28", lines: [{ section: "customers", label: "أرصدة العملاء", label_en: "Customer balances", account: { ...ref }, operational: 10, ledger: 0, debit: 10, credit: 0 },
-    { section: "equity", label: "رصيد أول المدة", label_en: "Opening balance", account: null, operational: 0, ledger: 0, debit: 0, credit: 10 }], total_debit: 10, total_credit: 10, balanced: true,
-    sections: { customers: { count: 1, debit: 10, credit: 0 } }, skipped_no_cost: [{ product_id: "p", name: "Cable", code: "C1", qty: 2 }],
-    notes: ["أرصدة الموظفين (السلف) لا تُرحَّل: لا يوجد رصيد سلف مفتوح في الموارد البشرية، وتُسترد السلف عبر مسير الرواتب."], can_post: true, blockers: [], opening_entry: null, settings: {} },
+    { section: "employees", label: "سلف الموظف — Rania", label_en: "Employee's advances — Rania", account: { ...ref }, operational: 5, ledger: 0, debit: 5, credit: 0 },
+    { section: "salaries", label: "مرتب لسه ماتصرفش — Rania", label_en: "Salary not paid yet — Rania", account: { ...ref }, operational: 7, ledger: 0, debit: 0, credit: 7 },
+    { section: "equity", label: "رصيد أول المدة", label_en: "Opening balance", account: null, operational: 0, ledger: 0, debit: 0, credit: 8 }], total_debit: 15, total_credit: 15, balanced: true,
+    sections: { customers: { count: 1, debit: 10, credit: 0 }, employees: { count: 1, debit: 5, credit: 0 }, salaries: { count: 1, debit: 0, credit: 7 } }, skipped_no_cost: [{ product_id: "p", name: "Cable", code: "C1", qty: 2 }],
+    notes: [], can_post: true, blockers: [], opening_entry: null, settings: {} },
 };
 vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: { get: async (path: string) => API[path] ?? {} } }));
 vi.mock("@/stores/auth", () => ({ useAuth: Object.assign((pick: (s: unknown) => unknown) => pick(STATE), { getState: () => STATE }) }));

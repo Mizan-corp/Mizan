@@ -423,7 +423,7 @@ async def test_opening_preview_posts_nothing_and_shows_the_exact_lines():
     assert p["total_debit"] == p["total_credit"] == 5450.0
     assert p["equity"] == {"debit": 0.0, "credit": 5250.0}
     assert [(x["name"], x["qty"]) for x in p["skipped_no_cost"]] == [("صنف بلا تكلفة", 5.0)]
-    assert p["notes"] and p["opening_entry"] is None
+    assert p["notes"] == [] and p["opening_entry"] is None
 
 
 async def test_opening_posts_once_balances_and_can_be_redone_only_after_reversal():

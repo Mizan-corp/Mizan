@@ -191,11 +191,11 @@ export interface VatReport {
 }
 
 export interface OpeningLine {
-  section: "customers" | "suppliers" | "safes" | "wallets" | "drawers" | "inventory" | "equity";
+  section: "customers" | "customer_deposits" | "suppliers" | "employees" | "salaries" | "safes" | "wallets" | "drawers" | "inventory" | "equity";
   label: string;
   label_en: string;
   account: { id: string; code: string; name: string; name_en: string | null } | null;
-  party_type: "customer" | "supplier" | null;
+  party_type: "customer" | "supplier" | "employee" | null;
   party_id: string | null;
   warehouse_id: string | null;
   operational: number;

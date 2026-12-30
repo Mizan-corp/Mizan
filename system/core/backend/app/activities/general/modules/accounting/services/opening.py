@@ -18,8 +18,14 @@ or party. On a ledger that is still empty (the normal case) that is the balance 
 were already posted since the module was turned on, the entry only adds what is missing, so
 ledger and operational balances agree after it. Past documents are never re-posted.
 
-Employee advances are not carried: HR keeps no open-advance balance (each month's advances are
-recovered through that month's payroll).
+What staff still owe of their advances is carried, per employee: the advances no approved month has taken
+back (what a month's pay couldn't cover goes on as an advance of the next), not cancelled and not settled
+outside the payroll. The salary that recovers one credits the employee's account, so without it that account
+would go below zero. What a salary is to be deducted for a shift's shortage is no advance: the drawer was
+short of it already, and the salary that takes it back posts it as less of a shortage.
+
+So is what the shop still owes staff: the net of every month approved and not paid yet, which paying it debits.
+One of those opened again after this entry has none of its own to reverse (posting/payroll.py).
 
 It is posted through `posting.post` as source `opening`, event `opening`: the same call twice
 returns the same entry, and a second opening is refused while one is in force. It is reversed only by
@@ -41,7 +47,6 @@ from app.core.exceptions import BusinessError
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
 SOURCE = "opening"
-NOTES = ["أرصدة الموظفين (السلف) لا تُرحَّل: لا يوجد رصيد سلف مفتوح في الموارد البشرية، وتُسترد السلف عبر مسير الرواتب."]
 
 
 def _q(v) -> Decimal:
@@ -111,6 +116,29 @@ async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
                 lines.append(_item(party_type + "s", f"{label} — {r.name}", f"{label_en} — {r.name}", delta,
                                    account=_account(acc), debit_side=sign > 0, party_type=party_type, party_id=r.id,
                                    operational=_q(r.operational), ledger=_q(r.ledger)))
+
+    # What staff still owe of their advances, and what they are still owed of approved months: a month is paid whole, at what it
+    # was approved for (its net, after what it deducted and took back). A line written by hand on either account may name nobody.
+    for section, acc, sign, label, label_en, owed in (
+            ("employees", role("employee_advances"), 1, "سلف الموظف", "Employee's advances", """
+                SELECT employee_id, SUM(amount) AS bal FROM hr_advances
+                 WHERE tenant_id = :t AND status <> 'cancelled' AND collected_in_period_id IS NULL AND settled_in_period_id IS NULL
+                   AND COALESCE(record_type, '') NOT IN ('مكافأة', 'bonus', 'خصم', 'deduction') GROUP BY employee_id"""),
+            ("salaries", role("salaries_payable"), -1, "مرتب لسه ماتصرفش", "Salary not paid yet", """
+                SELECT e.employee_id, SUM(e.net_salary) AS bal FROM hr_payroll_entries e JOIN hr_payroll_periods p ON p.id = e.period_id AND p.tenant_id = :t
+                 WHERE e.tenant_id = :t AND p.status = 'approved' AND e.net_salary > 0 GROUP BY e.employee_id""")):
+        rows = (await db.execute(text(f"""
+            WITH led AS (SELECT party_id, SUM(debit - credit) * :sign AS bal FROM acc_lines WHERE tenant_id = :t AND account_id = :acc GROUP BY party_id),
+                 owed AS ({owed})
+            SELECT COALESCE(owed.employee_id, led.party_id) AS id, e.name, COALESCE(owed.bal, 0) AS operational, COALESCE(led.bal, 0) AS ledger
+              FROM owed FULL JOIN led ON led.party_id = owed.employee_id
+              LEFT JOIN hr_employees e ON e.tenant_id = :t AND e.id = COALESCE(owed.employee_id, led.party_id)
+             WHERE COALESCE(owed.bal, 0) <> COALESCE(led.bal, 0) ORDER BY e.name, 1
+        """), {"t": tenant_id, "acc": acc["id"], "sign": sign})).all()  # noqa: S608
+        for r in rows:
+            lines.append(_item(section, f"{label} — {r.name or 'من غير اسم'}", f"{label_en} — {r.name or 'no name'}",
+                               _q(r.operational) - _q(r.ledger), account=_account(acc), debit_side=sign > 0,
+                               party_type="employee" if r.id else None, party_id=r.id, operational=_q(r.operational), ledger=_q(r.ledger)))
 
     ledger_by_account = {a: _q(d) - _q(c) for a, (d, c) in (await reports.account_sums(db, tenant_id)).items()}
 
@@ -211,7 +239,7 @@ async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
             "equity": {"debit": float(max(-plug, ZERO)), "credit": float(max(plug, ZERO))},
             "sections": {k: {"count": v["count"], "debit": float(v["debit"]), "credit": float(v["credit"])}
                          for k, v in sections.items()},
-            "skipped_no_cost": no_cost, "notes": NOTES}
+            "skipped_no_cost": no_cost, "notes": []}
 
 
 async def preview(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
