@@ -62,8 +62,9 @@ export function amountsOf({ split, fills }: Choice, now: Decimal): Record<string
   return { ...split, [fills]: left.gt(0) ? left.toFixed(2) : "" };
 }
 
-/** `unlisted`: the bank accounts aren't known here yet, so a transfer that names none isn't stopped. */
-export function paying(c: Choice, now: Decimal, { customer, cashAllowed, unlisted = false }: { customer?: Who | null; cashAllowed: boolean; unlisted?: boolean }): Paying {
+/** `unlisted`: the bank accounts aren't known here yet, so a transfer that names none isn't stopped.
+ * `exact`: no piastres are let go, short is short (money held before the bill). */
+export function paying(c: Choice, now: Decimal, { customer, cashAllowed, unlisted = false, exact = false }: { customer?: Who | null; cashAllowed: boolean; unlisted?: boolean; exact?: boolean }): Paying {
   const none = D(0);
   const all = (method: Part["method"], more: Partial<Part> = {}): Part[] => (now.gt(0) ? [{ method, amount: now.toFixed(2), ...more }] : []);
   let out: Omit<Paying, "waits"> = { parts: [], onAccount: none, change: none, rounding: none, short: none, extra: none };
@@ -94,7 +95,7 @@ export function paying(c: Choice, now: Decimal, { customer, cashAllowed, unliste
       out.short = now; // nothing typed in a split is nothing paid, not the exact amount
     } else {
       out = {
-        ...out, change: s.change, rounding: s.rounding, short: s.short, extra: s.extra,
+        ...out, change: s.change, rounding: exact ? none : s.rounding, short: exact ? s.short.plus(s.rounding) : s.short, extra: s.extra,
         parts: (typed || others.length ? paidParts(typed, others, s.change) : all("cash")) as Part[],
       };
     }

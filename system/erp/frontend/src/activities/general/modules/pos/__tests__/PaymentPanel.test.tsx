@@ -2,7 +2,7 @@
 // The payment panel, whoever's bill it is: what it hands to `save`, and what it does when something goes wrong.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const world = vi.hoisted(() => ({ shift: { data: { id: "s" }, isPending: false, isError: false } as Record<string, unknown>, must: false, buyerFrom: null as string | null, wallets: [] as Record<string, unknown>[], banks: [] as Record<string, unknown>[] | null }));
@@ -27,9 +27,9 @@ const bill = (over: Partial<PayBill> = {}): PayBill => ({
   key: "k", warehouseId: "w", total: "270.00", lines: [{ id: "1", name: "شاي", qty: "6", amount: "270.00", off: "0" }], ...over });
 const save = vi.fn<(p: Payment) => Promise<Saved>>();
 const onSaved = vi.fn();
-const show = (b: PayBill) => {
+const show = (b: PayBill, more: Partial<ComponentProps<typeof PaymentPanel>> = {}) => {
   const q = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const at = (x: PayBill) => <QueryClientProvider client={q}><PaymentPanel bill={x} save={save} onSaved={onSaved} /></QueryClientProvider>;
+  const at = (x: PayBill) => <QueryClientProvider client={q}><PaymentPanel bill={x} save={save} onSaved={onSaved} {...more} /></QueryClientProvider>;
   const view = render(at(b));
   return { again: (x: PayBill) => view.rerender(at(x)) };
 };
@@ -183,6 +183,66 @@ it("split: pressing a way's name takes what the others leave", async () => {
   await press("كاش");
   await press(/^تم الدفع/);
   expect(save.mock.calls[0][0].parts).toEqual([{ method: "cash", amount: "170.00", received: "170.00" }, { method: "wallet", amount: "100.00", wallet_id: "v" }]);
+});
+
+describe("a share of a bill, held before there is one", () => {
+  it("in cash, by wallet or bank: nothing on account, nobody asked for, and it has no invoice number", async () => {
+    world.buyerFrom = "200";
+    save.mockResolvedValue({ taken: true, id: "h" });
+    show(bill({ customer: { id: "m", name: "مكتبة أحمد", phone: null, balance: "50.00", credit_limit: null } }), { held: true });
+    expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual(["كاش", "محفظة", "بنك"]);
+    expect(screen.queryByText("مكتبة أحمد")).toBeNull();
+    await act(async () => { fireEvent.keyDown(window, { key: "F3" }); });
+    expect(screen.getByRole("radio", { name: "كاش" }).getAttribute("aria-checked")).toBe("true");
+    type(received(), "300");
+    expect(document.body.textContent).toContain("الباقي للعميل30.00");
+    await act(async () => { fireEvent.keyDown(window, { key: "F2" }); });
+    expect(save.mock.calls[0][0]).toMatchObject({ parts: [{ method: "cash", amount: "270.00", received: "300.00" }], onAccount: "0.00", rounding: "0.00" });
+    expect(save.mock.calls[0][0]).not.toHaveProperty("buyer");
+    expect(onSaved).toHaveBeenCalledWith({ taken: true, id: "h" }, expect.anything());
+  });
+
+  it("short by piastres is short, and nothing is offered for what is missing", async () => {
+    show(bill({ discount: null, setDiscount: vi.fn() }), { held: true });
+    type(received(), "269.50");
+    expect(document.body.textContent).toContain("لسه ناقص0.50");
+    expect(confirm().disabled).toBe(true);
+    type(received(), "200");
+    expect(document.body.textContent).toContain("لسه ناقص70.00");
+    for (const name of ["سجّل الباقي آجل", "اعمل الفرق خصم"]) expect(screen.queryByRole("button", { name })).toBeNull();
+  });
+
+  it("in two ways at once, by those the server holds", async () => {
+    show(bill(), { held: true });
+    await press("قسّم الدفع");
+    expect(await screen.findByLabelText("فودافون")).toBeTruthy();
+    expect(screen.queryByLabelText("شيك")).toBeNull();
+    expect(screen.queryByRole("button", { name: "سجّل الباقي آجل" })).toBeNull();
+    type(screen.getByLabelText("فودافون"), "100");
+    await press("كاش"); await press(/^تم الدفع/);
+    expect(save.mock.calls[0][0]).toMatchObject({ parts: [{ method: "cash", amount: "170.00" }, { method: "wallet", amount: "100.00", wallet_id: "v" }], onAccount: "0.00", rounding: "0.00" });
+  });
+
+  it("by bank in a shop with two accounts: it waits for the one it went into, and names it", async () => {
+    world.banks = [MISR, CIB];
+    show(bill(), { held: true });
+    await press("بنك", "radio");
+    await screen.findByRole("radio", { name: "CIB" });
+    expect(confirm().disabled).toBe(true);
+    await press("CIB", "radio");
+    await press(/^التحويل وصل/);
+    expect(save.mock.calls[0][0].parts).toEqual([{ method: "bank", amount: "270.00", safe_id: "c" }]);
+  });
+});
+
+it("the last share of a bill: the buyer is asked for by the whole invoice, and only what is left is paid", async () => {
+  world.buyerFrom = "50000";
+  show(bill({ invoiceTotal: "60000.00" }));
+  await press(/^تم الدفع/);
+  expect(save).not.toHaveBeenCalled();
+  expect(document.body.textContent).toContain("60,000.00");
+  await press("هكمّلها بعدين");
+  expect(save.mock.calls[0][0].parts).toEqual([{ method: "cash", amount: "270.00" }]);
 });
 
 describe("a wallet", () => {

@@ -44,6 +44,12 @@ describe("one way", () => {
   });
 });
 
+it("money held before the bill: piastres short are short", () => {
+  expect(pay({ received: "270" }, "270.50", { exact: true })).toMatchObject({ rounding: "0.00", short: "0.50", waits: "short" });
+  expect(pay({ way: "split", split: { cash: "100", bank: "170" } }, "270.50", { exact: true })).toMatchObject({ rounding: "0.00", short: "0.50", waits: "short" });
+  expect(pay({ received: "300" }, "270.50", { exact: true })).toMatchObject({ change: "29.50", waits: null });
+});
+
 describe("split", () => {
   it("waits until it adds up, and nothing typed isn't the exact amount", () => {
     expect(pay({ way: "split" })).toMatchObject({ parts: [], short: "270.00", waits: "short" });
