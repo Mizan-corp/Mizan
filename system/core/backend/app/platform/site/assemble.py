@@ -124,7 +124,7 @@ UI = {
     "ask_service": {"ar": "عايز أسأل عن خدمة: {name}", "en": "I'd like to ask about: {name}"},
     "example": {"ar": "مثال", "en": "Example"},
     "repair_ticket": {"ar": "تذكرة صيانة", "en": "Repair ticket"},
-    "ticket_code": {"ar": "رقم التذكرة", "en": "Ticket code"},
+    "ticket_code": {"ar": "كود التتبع", "en": "Tracking code"},
     "device": {"ar": "الجهاز", "en": "Device"},
     "stage_of": {"ar": "المرحلة {n} من {all}", "en": "Stage {n} of {all}"},
     "cart_stock": {"ar": "الكمية المطلوبة أكتر من المتاح في المخزن.",

@@ -257,7 +257,7 @@ class TrackLookupTests(unittest.IsolatedAsyncioTestCase):
 
 def run_stages(activity=None, **changes):
     """A workspace's repair ticket stages (app/framework/stages.py) without a database."""
-    return [{**st, "hidden": False, "declared": {"name": st["name"], "name_en": st["name_en"], "public": st["public"]},
+    return [{**st, "hidden": not st["shown"], "declared": {"name": st["name"], "name_en": st["name_en"], "public": st["public"]},
              "changed": False, **changes.get(st["id"], {})} for st in S.declared("repair_ticket", activity)]
 
 
@@ -292,6 +292,11 @@ class ConsumeTests(unittest.IsolatedAsyncioTestCase):
                     created_at=datetime.datetime(2026, 12, 1, tzinfo=datetime.timezone.utc))
         base.update(over)
         return types.SimpleNamespace(**base)
+
+    async def test_the_last_update_is_the_day_it_was_in_the_shop(self):
+        late = datetime.datetime(2026, 12, 2, 22, 30, tzinfo=datetime.timezone.utc)  # half past midnight in Cairo
+        db = db_scripted([types.SimpleNamespace(record="repair_ticket", record_id=uuid.uuid4()), self.req_row(updated_at=late)])
+        self.assertEqual((await pt.consume_lookup(db, self.TOKEN))["updated_on"], "2026-12-03")
 
     async def test_consume_returns_exactly_the_public_view(self):
         db = db_scripted([types.SimpleNamespace(record="repair_ticket", record_id=uuid.uuid4()), self.req_row()])

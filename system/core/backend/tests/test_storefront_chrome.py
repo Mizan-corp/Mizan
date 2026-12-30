@@ -195,6 +195,20 @@ def test_footer_lays_out_columns_with_headings_and_the_trust_strip():
     assert own.index("mz-trust") < own.index("<footer")
 
 
+def test_only_the_tracking_page_carries_its_styles():
+    track = {"id": "n_trk00001", "type": "maintenance_track", "settings": {}, "content": {"ar": {}}}
+    assert ".mz-track-hint{" in doc(page(track), track={"post_base": "/track/s/t"}) and ".mz-track-hint{" not in doc(page(band()))
+
+
+def test_a_site_built_before_calls_the_tracking_code_by_its_name():
+    theme = copy.deepcopy(WIRYA)
+    theme["storefront"]["trust"] = [{"icon": "Wrench", "title": "تتبع جهازك", "text": "برقم التذكرة من الموقع", "title_labels": {"ar": "تتبع جهازك", "en": "Track your device"},
+                                     "text_labels": {"ar": "برقم التذكرة من الموقع", "en": "With your ticket code on the site"}}]
+    for lang, said in (("ar", "بكود التتبع من الموقع"), ("en", "With your tracking code on the site")):
+        strip = re.search(r'<section class="mz-trust".*?</section>', doc(page(band()), theme, lang=lang)).group(0)
+        assert f'<span dir="auto">{said}</span>' in strip
+
+
 # ---- page_band and empty_state ------------------------------------------------------------
 
 def test_new_blocks_are_declared_and_validated():
