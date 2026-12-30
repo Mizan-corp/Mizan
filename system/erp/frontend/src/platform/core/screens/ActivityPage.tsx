@@ -56,6 +56,11 @@ function Value({ value, quiet, currency = true }: { value: ActivityValue; quiet?
   return <bdi className={value.bad ? "font-semibold text-destructive-ink" : /^-?[\d.]+$/.test(value.text) ? "num" : undefined}>{value.text}</bdi>;
 }
 
+/** The action's name. The server marks each thing it filled in (activity.py, _ISOLATE); a code among them is never split over two lines. */
+function What({ text }: { text: string }) {
+  return <>{text.split(/(\u2068[^\s\u2069]{1,24}\u2069)/).map((part, i) => (i % 2 ? <span key={i} className="whitespace-nowrap">{part}</span> : part))}</>;
+}
+
 function Change({ row }: { row: Activity }) {
   const { en } = useErpText(), c = row.change;
   if (!c) return null;
@@ -96,11 +101,6 @@ export default function ActivityPage() {
     placeholderData: keepPreviousData,
   });
   const rows = list.data?.items ?? [], days = byDay(rows);
-  /** Of the filters as they are now: the list on show may still be the last ones'. */
-  const inFile = async () => {
-    const now = list.isPlaceholderData || !list.data ? (await list.refetch()).data : list.data;
-    return now && { rows: now.in_file, total: now.total };
-  };
   const on = [who, kind !== MAIN, branch, when !== USUAL].filter(Boolean).length;
   const title = say("مين عمل إيه", "Who did what");
   const person = (r: Activity) => r.who ?? say("مش معروف مين", "Not known who");
@@ -128,7 +128,7 @@ export default function ActivityPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={title} description={say("كل تغيير مهم في المحل: مين عمله، إمتى، وكان إيه قبلها.", "Every change that matters: who made it, when, and what it was before.")}
-                  beside actions={<ExcelActions list="activity" params={asked} inFile={inFile} />} />
+                  beside actions={<ExcelActions list="activity" params={asked} />} />
       <ListFilters active={on - (who ? 1 : 0)}
                    search={choice("who", say("مين", "Who"), who, named(say("كل الناس", "Everyone"), filters.data?.people), (v) => set({ who: v }), "md:w-44")}>
         {choice("kind", say("النوع", "Kind"), kind,
@@ -176,7 +176,7 @@ export default function ActivityPage() {
                       <TableCell className="w-28 whitespace-nowrap p-3 text-muted-foreground">{formatTime(r.at)}</TableCell>
                       <TableCell className={`w-44 p-3 ${r.who ? "font-medium" : "text-muted-foreground"}`}><bdi lang={lang(r.who)}>{person(r)}</bdi></TableCell>
                       <TableCell className="p-3">
-                        <button type="button" className="rounded-sm text-start outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={(e) => { e.stopPropagation(); setOpen(r); }}>{r.what}</button>
+                        <button type="button" className="rounded-sm text-start outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={(e) => { e.stopPropagation(); setOpen(r); }}><What text={r.what} /></button>
                       </TableCell>
                       <TableCell className="w-60 p-3 font-medium"><Change row={r} /></TableCell>
                       <TableCell className="w-40 p-3 text-muted-foreground"><bdi lang={lang(r.branch)}>{r.branch}</bdi></TableCell>
@@ -189,7 +189,7 @@ export default function ActivityPage() {
           {days.map(([heading, of]) => (
             <ListRows key={heading} label={title} heading={heading}>
               {of.map((r) => (
-                <ListRow key={r.id} title={r.what} onOpen={() => setOpen(r)} amount={r.change && <span className="text-sm font-medium"><Change row={r} /></span>}
+                <ListRow key={r.id} title={<What text={r.what} />} wraps onOpen={() => setOpen(r)} amount={r.change && <span className="text-sm font-medium"><Change row={r} /></span>}
                          details={[<bdi className={r.who ? "font-medium text-foreground" : ""} lang={lang(r.who)}>{person(r)}</bdi>, formatTime(r.at), r.branch && <bdi lang={lang(r.branch)}>{r.branch}</bdi>]} />
               ))}
             </ListRows>))}
@@ -217,7 +217,7 @@ function Opened({ row, person }: { row: Activity; person: string }) {
   return (
     <>
       <SheetHeader>
-        <SheetTitle className="leading-snug">{row.what}</SheetTitle>
+        <SheetTitle className="leading-snug"><What text={row.what} /></SheetTitle>
         <SheetDescription>{dayHeading(row.at)}{say("،", ",")} {formatTime(row.at)}{row.branch && <> · <bdi lang={lang(row.branch)}>{row.branch}</bdi></>}</SheetDescription>
       </SheetHeader>
       <div className="flex flex-col gap-5 p-4 pt-0">

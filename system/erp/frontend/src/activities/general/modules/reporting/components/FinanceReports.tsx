@@ -36,11 +36,14 @@ export function Loading<T>({ query, empty, emptyText, children }: {
   return <>{children(query.data)}</>;
 }
 
+/** As many cards in a row as fit with their amounts whole, never cut; the last row fills the width. */
+const STATS = "flex flex-wrap gap-3 *:grow *:basis-48";
+
 function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; tone?: "neg" | "pos" }) {
   return (
     <div className="rounded-xl border border-line bg-card p-4">
       <p className="text-xs text-muted">{label}</p>
-      <p className={`num mt-1 text-xl font-black ${tone === "neg" ? "text-destructive" : ""}`}>{value}</p>
+      <p className={`num mt-1 whitespace-nowrap text-xl font-black ${tone === "neg" ? "text-destructive" : ""}`}>{value}</p>
       {hint && <p className="mt-1 text-[11px] text-muted">{hint}</p>}
     </div>
   );
@@ -81,7 +84,7 @@ export function ProfitView({ range, onRange }: { range: Range; onRange: (r: Rang
               <ExportButtons filename="profit" title={t("تقرير الأرباح")} subtitle={subtitle} columns={[t("البند"), t("المبلغ")]}
                              rows={rows.map((r) => [bare(r) ? `${r.label} (${bare(r)})` : r.label, n(r.amount)])} />
             </div>
-            <div className="grid gap-3 sm:grid-cols-4">
+            <div className={STATS}>
               <Stat label={t("صافي المبيعات")} value={moneyIn(p.net_revenue, cur)} />
               <Stat label={t("مجمل الربح")} value={moneyIn(p.gross_profit, cur)} hint={tf("هامش {percent}%", { percent: p.gross_margin })} />
               <Stat label={t(card.losses ? "المصروفات والخساير" : "المصروفات")} value={moneyIn(p.total_expenses, cur)}
@@ -143,7 +146,7 @@ export function CashFlowView({ range, onRange }: { range: Range; onRange: (r: Ra
               <ExportButtons filename="cash-flow" title={t("التدفق النقدي")} subtitle={subtitle} columns={[t("البند"), t("وارد"), t("منصرف"), t("الصافي")]}
                              rows={cashFlowRows(cf, t)} />
             </div>
-            <div className="grid gap-3 sm:grid-cols-4">
+            <div className={STATS}>
               {cf.opening_balance != null && <Stat label={t("النقدية أول المدة")} value={moneyIn(cf.opening_balance, cur)} />}
               <Stat label={t("إجمالي الوارد")} value={moneyIn(cf.total_in, cur)} />
               <Stat label={t("إجمالي المنصرف")} value={moneyIn(cf.total_out, cur)} />
@@ -273,7 +276,7 @@ export function AgingView({ range, onRange }: { range: Range; onRange: (r: Range
                 <Empty text={side === "customers" ? t("لا ديون مفتوحة على العملاء") : t("لا ديون مفتوحة للموردين")} />
               ) : (
                 <>
-                  <div className="grid gap-3 sm:grid-cols-5">
+                  <div className={STATS}>
                     {BUCKETS.map((b) => (
                       <Stat key={b} label={t(BUCKET_LABEL[b])} value={moneyIn(s.totals[b], cur)} hint={tf("{percent}% من الإجمالي", { percent: bucketShare(s, b) })} />
                     ))}
@@ -352,7 +355,7 @@ export function OverviewView({ range, onRange }: { range: Range; onRange: (r: Ra
                 <ExportButtons filename="overview-branches" title={t("نظرة عامة — الفروع")} subtitle={subtitle}
                                columns={[t("الفرع"), t("الفواتير"), t("صافي المبيعات"), t("مجمل الربح"), t("منه من غير تكلفة"), t("نقدي"), t("آجل")]} rows={branchRows} />
               </div>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <div className={STATS}>
                 <Stat label={t("صافي المبيعات")} value={moneyIn(s.total_revenue, cur)} />
                 <Stat label={t("مجمل الربح")} value={moneyIn(s.total_profit, cur)} hint={tf("هامش {percent}%", { percent: s.profit_margin })} />
                 <Stat label={t("المخزون بالتكلفة")} value={moneyIn(s.total_stock_cost, cur)} hint={tf("بسعر البيع {amount}", { amount: moneyIn(s.total_stock_retail, cur) })} />
@@ -364,7 +367,7 @@ export function OverviewView({ range, onRange }: { range: Range; onRange: (r: Ra
               <UncostedNotice uncosted={o.uncosted} />
               <Table title={t("الفروع")} head={[t("الفرع"), t("الفواتير"), t("صافي المبيعات"), t("مجمل الربح"), t("منه من غير تكلفة"), t("نقدي"), t("آجل")]}
                      rows={o.branches.map((b) => [b.name, b.invoice_count, moneyIn(b.revenue, cur), moneyIn(b.gross_profit, cur), moneyIn(b.uncosted_sales ?? 0, cur), moneyIn(b.cash_sales, cur), moneyIn(b.credit_sales, cur)])} />
-              <div className="grid gap-4 lg:grid-cols-2">
+              <div className="grid gap-4 xl:grid-cols-2">
                 <Table title={t("المخزون حسب الفرع")} head={[t("الفرع"), t("بالتكلفة"), t("بسعر البيع"), t("أصناف لسه ما اتجردتش")]}
                        rows={o.stock_per_warehouse.map((w) => [w.name, moneyIn(w.stock_cost_value, cur), moneyIn(w.stock_retail_value, cur), w.uncounted])} />
                 <Table title={t("الأدراج المفتوحة")} head={[t("الفرع"), en ? "Cashier" : "الكاشير", t("النقدية المتوقعة")]}
@@ -387,18 +390,18 @@ export function OverviewView({ range, onRange }: { range: Range; onRange: (r: Ra
 function Table({ title, head, rows }: { title: string; head: string[]; rows: (string | number)[][] }) {
   const { t, lang } = useErpText();
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-2">
       <h3 className="text-sm font-bold">{title}</h3>
       {!rows.length ? (
         <p className="rounded-xl border border-dashed border-line p-4 text-center text-xs text-muted">{t("لا شيء")}</p>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-line bg-card">
-          <table className="w-full text-sm">
-            <thead><tr className="border-b border-line text-xs text-muted">{head.map((h, i) => <th key={h} className={`p-2.5 ${i ? "text-end" : "text-start"}`}>{h}</th>)}</tr></thead>
+          <table className="w-full text-sm lg:max-xl:text-xs">
+            <thead><tr className="border-b border-line text-xs text-muted">{head.map((h, i) => <th key={h} className={`px-2 py-2.5 lg:max-xl:px-1.5 ${i ? "text-end" : "text-start"}`}>{h}</th>)}</tr></thead>
             <tbody>
               {rows.map((r, i) => (
                 <tr key={i} className="border-b border-line/60 last:border-0">
-                  {r.map((c, j) => <td key={j} className={`p-2.5 ${j ? "num text-end" : "font-semibold"}`} lang={lang(String(c))}>{c}</td>)}
+                  {r.map((c, j) => <td key={j} className={`px-2 py-2.5 lg:max-xl:px-1.5 ${j ? "num whitespace-nowrap text-end lg:max-xl:tracking-tight lg:max-xl:[word-spacing:0.15em]" : "font-semibold"}`} lang={lang(String(c))}>{c}</td>)}
                 </tr>
               ))}
             </tbody>

@@ -73,6 +73,7 @@ describe("with a scan box", () => {
       <>
         <input aria-label="box" ref={box} />
         <input aria-label="qty" data-cart-number="true" defaultValue="1" onKeyDown={(e) => { if (e.key === "Escape") { undone(); e.currentTarget.value = "1"; } }} />
+        <input aria-label="cash" data-cart-number="typed" onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.value = ""; }} />
         <input aria-label="doctor" />
         <button type="button">card</button>
       </>
@@ -161,6 +162,60 @@ describe("with a scan box", () => {
     render(<Till />); focus("qty"); type("25"); key("Enter");
     type(CODE); key("Enter");
     expect(onScan.mock.calls).toEqual([[`25${CODE}`, true, CODE]]);
+  });
+
+  it("scanned over an amount being typed, the amount stays and the code is a scan", () => {
+    render(<Till />); focus("cash"); type("3006221000000041"); key("Enter");
+    expect(onScan.mock.calls).toEqual([["3006221000000041", true, "6221000000041"]]);
+    expect(field("cash").value).toBe("300");
+    field("cash").value = "";
+    for (const amount of ["12500.50", "12500,50", "99999.9"]) {
+      focus("cash"); type(amount); expect(key("Enter").defaultPrevented).toBe(false);
+      field("cash").value = "";
+    }
+    expect(onScan).toHaveBeenCalledOnce();
+  });
+
+  it("an EAN-8 over an amount: the amount comes back once a product has the code, as one number in ten ends like one", () => {
+    render(<Till />); focus("cash"); type("50096385074"); key("Enter");
+    expect(onScan).toHaveBeenLastCalledWith("50096385074", true, "96385074", expect.any(Function));
+    expect(field("cash").value).toBe("");
+    onScan.mock.lastCall![3]();
+    expect(field("cash").value).toBe("500");
+    focus("cash"); type("96385074"); key("Enter"); // over the whole box: there was no amount
+    expect(onScan).toHaveBeenLastCalledWith("96385074", true, undefined);
+  });
+
+  it("a shop's own code, with letters, over an amount; a letter by itself is no code", () => {
+    render(<Till />); focus("cash"); type("500MZ-100"); key("Enter");
+    expect(onScan).toHaveBeenLastCalledWith("500MZ-100", true, "MZ-100");
+    expect(field("cash").value).toBe("500");
+    focus("cash"); type("MZ-100"); key("Enter");
+    expect(onScan).toHaveBeenLastCalledWith("MZ-100", true, undefined);
+    onScan.mockClear(); focus("cash"); type("12x");
+    expect(key("Enter").defaultPrevented).toBe(false);
+    expect(onScan).not.toHaveBeenCalled();
+  });
+
+  it("under a window, a printed barcode is told of, and what is typed isn't", () => {
+    const lost = vi.fn();
+    const Under = () => { useBarcodeReader(onScan, { box: useRef(null), enabled: false, onLost: lost }); return <><button type="button">card</button><input aria-label="name" /></>; };
+    render(<Under />); screen.getByText("card").focus();
+    type("12345678"); key("Enter");
+    expect(lost).not.toHaveBeenCalled();
+    type("6221000000041"); expect(key("Enter").defaultPrevented).toBe(true);
+    expect(lost).toHaveBeenCalledOnce();
+    focus("name"); type("6221000000041"); key("Enter"); // the window's own field
+    expect(lost).toHaveBeenCalledOnce();
+    expect(onScan).not.toHaveBeenCalled();
+  });
+
+  it("an amount, then the next customer's scan right after it, are two things", () => {
+    render(<Till />); focus("cash"); type("200"); key("F2"); focus("box"); type("6221000000041"); key("Enter");
+    expect(onScan).toHaveBeenLastCalledWith("6221000000041", true, undefined);
+    field("box").value = "";
+    focus("cash"); type("200"); focus("box"); type("6221000000041"); key("Enter"); // a button pressed, no key
+    expect(onScan).toHaveBeenLastCalledWith("2006221000000041", false, "6221000000041");
   });
 
   it("what is written in any other field is its own, but not a barcode: that comes out of it", () => {

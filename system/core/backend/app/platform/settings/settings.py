@@ -92,13 +92,13 @@ async def none(db: AsyncSession, has_none: bool) -> None:
 async def now(db: AsyncSession) -> dict[str, tuple[str, str]]:
     name, missing = await _heading(db)
     activity, active = await workspace_activity(db), await get_active_modules(db)
-    extra = sum([len(await fields.fields_for(db, record, activity)) for record in layouts.forms() if record in fields.RECORDS])
-    moving = [stages.RECORD_LABELS.get(r, (r, r)) for r, module in stages.stage_records().items() if installed(module, active)]
+    extra = sum([len(await fields.fields_for(db, record, activity)) for record, form in layouts.forms().items() if record in fields.RECORDS and installed(form["module"], active)])
+    moving = [stages.RECORD_LABELS.get(r, (r, r)) for r in stages.records_on(active)]
     lacks = MISSING.get(missing)
     return {"shop": (f"{name['ar']} · ناقص {lacks[0]}", f"{name['en']} · no {lacks[1].replace(' and ', ' or ')}") if lacks else (name["ar"], name["en"]),
             "fields": (counted(extra, "خانة واحدة", "خانتين", "خانات", "خانة"), f"{extra} field{'' if extra == 1 else 's'}")
             if extra else ("مفيش", "None"),
-            "stages": ("، ".join(ar for ar, _ in moving), ", ".join(en for _, en in moving))}
+            "stages": ("، ".join(ar for ar, _ in moving), ", ".join(en for _, en in moving)) if moving else ("مفيش", "None")}
 
 
 async def checks(db: AsyncSession) -> list[Check]:

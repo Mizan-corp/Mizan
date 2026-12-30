@@ -45,7 +45,7 @@ Turns on: `core`, `contacts`, `inventory`, `operations`, `sales`, `purchases`, `
 
 ملفات المرضى ومواعيد الكشف، والعلاجات وأسعارها، وموقع للعيادة
 
-Turns on: `healthcare_clinic`, `helpdesk`, `finance`, `hr`, `website`, `site`. Adapts: `healthcare_clinic`, `helpdesk`.
+Turns on: `clinic`, `helpdesk`, `finance`, `hr`, `website`, `site`. Adapts: `clinic`, `helpdesk`.
 
 ## Repair & electronics shop (`electronics`, commerce)
 
@@ -63,13 +63,14 @@ Turns on: `pos`, `inventory`, `sales`, `purchases`, `finance`, `hr`, `website`, 
 
 ملفات مرضى، حجز مواعيد، روشتات، وفواتير تأمين طبي
 
-Turns on: `healthcare_clinic`, `pharmacy`, `finance`, `inventory`, `hr`.
+Turns on: `clinic`, `pharmacy`, `finance`, `inventory`, `hr`.
 
 | Module | Name | Status | What it does |
 |---|---|---|---|
 | `admissions` | Inpatient Admission & Discharge Management | *planned* | أوامر التنويم، تسكين الأسرة، تحويلات الأجنحة، ملخصات الخروج، ومتابعة الإقامة السريرية. |
 | `appointments` | Appointment & Scheduling Management | *planned* | حجز المواعيد، جداول الأطباء، منع التعارض، قوائم الانتظار، وإدارة دور الانتظار اللحظي. |
 | `beds` | Bed, Ward & Room Management | *planned* | مخطط الأجنحة، حالة الأسرة اللحظية (شاغر، مشغول، تعقيم، صيانة)، وتسعيرة الإقامة اليومية. |
+| `clinic` | Healthcare & Clinic/Hospital ERP | **active** | ملفات المرضى، والمواعيد والكشف، والروشتات، والتحاليل، والتأمين. |
 | `consultation` | Consultation & Clinical Workflow | *planned* | توثيق الكشف السريري (SOAP)، الشكوى الحالية، التشخيص (ICD-10)، الوصفات والطلبات الطبية. |
 | `electronic_prescriptions` | Electronic prescriptions | *planned* |  |
 | `emergency` | Emergency Department & Triage Management | *planned* | استقبال الطوارئ، تصنيف خطورة الحالات (ESI 1-5)، مسارات الإنعاش السريع، وتسكين أسرة الطوارئ. |
@@ -77,7 +78,6 @@ Turns on: `healthcare_clinic`, `pharmacy`, `finance`, `inventory`, `hr`.
 | `equipment_maintenance` | Medical Equipment & Maintenance Management | *planned* | سجل الأجهزة الطبية، الصيانة الوقائية، شهادات المعايرة الدورية، وتذاكر الأعطال والإصلاح. |
 | `facility_management` | Healthcare Facility & Organization Management | *planned* | إدارة المنشآت الطبية، المستشفيات، الفروع، الأقسام، العيادات، وساعات العمل والاعتمادات. |
 | `health_insurance` | Insurance & Claims Management | *planned* | شركات التأمين، بوالص المرضى، الموافقات المسبقة، تقديم المطالبات الإلكترونية، والتسوية والرفض. |
-| `healthcare_clinic` | Healthcare & Clinic/Hospital ERP | **active** | ملفات المرضى، والمواعيد والكشف، والروشتات، والتحاليل، والتأمين. |
 | `hospital_analytics` | Clinical Analytics & Business Intelligence | *planned* | نسبة إشغال الأسرة (BOR)، متوسط مدة الإقامة (ALOS)، إنتاجية الأطباء، ومؤشرات الجودة ومكافحة العدوى. |
 | `hospital_pharmacy` | Hospital Pharmacy & Medication Management | *planned* | دليل الأدوية والبدائل، صرف الروشتات الرقمية، تتبع الصلاحيات (FEFO)، وسجل الأدوية المراقبة. |
 | `laboratory` | Laboratory Information Management (LIS) | *planned* | دليل الفحوصات، باركود العينات، النتائج المخبرية، المعدلات الطبيعية، والتنبيه بالقيم الحرجة. |

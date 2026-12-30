@@ -27,6 +27,7 @@ from app.activities.general.modules.inventory.services.stock import apply_moveme
 from app.activities.general.modules.sales.services import sales as sales_service
 from app.core.exceptions import BusinessError
 from app.db.base import AsyncSessionLocal
+from app.framework import sheets
 from app.models.registry import load_all_models
 from app.platform.auth.models.user import User
 from app.platform.auth.security import create_access_token, hash_password
@@ -256,6 +257,60 @@ async def test_general_ledger_running_balance_and_source_links():
     # Credit-normal accounts run in their own direction: sales 370.
     assert sales["normal_side"] == "credit" and sales["lines"][-1]["balance"] == 370.0
     assert "غير موجود" in str(getattr(e.value, "detail", e.value))
+
+
+async def test_a_statement_s_file_holds_the_whole_range_and_adds_up(monkeypatch):
+    """The screen shows 100 lines at a time. The file is asked for with `whole`: every line of the dates, on both sides of the books."""
+    env = await _books()
+    t, supplier = env["tenant_id"], uuid.uuid4()
+    async with AsyncSessionLocal() as s:
+        owed, owing = [(await chart.account_by_role(s, t, role)).id for role in ("receivables", "payables")]
+        await s.execute(text("INSERT INTO suppliers (id, tenant_id, name) VALUES (:id, :t, 'السويدي')"), {"id": supplier, "t": t})
+        await s.execute(text("""
+            WITH e AS (INSERT INTO acc_entries (id, tenant_id, number, date, source_type, source_id, event)
+                       SELECT gen_random_uuid(), :t, 'T-' || lpad(i::text, 4, '0'), CAST(:day AS date) - (250 - i) / 5, 'manual', gen_random_uuid(), 'post'
+                       FROM generate_series(1, 250) i RETURNING id, right(number, 4)::int AS i)
+            INSERT INTO acc_lines (id, tenant_id, entry_id, account_id, debit, credit, party_type, party_id)
+            SELECT gen_random_uuid(), :t, e.id, side.account, CASE WHEN (i % 3 = 0) = side.back THEN i ELSE 0 END,
+                   CASE WHEN (i % 3 = 0) = side.back THEN 0 ELSE i END, side.kind, side.party
+            FROM e, (VALUES (CAST(:owed AS uuid), false, 'customer', CAST(:c AS uuid)), (CAST(:owing AS uuid), true, 'supplier', CAST(:s AS uuid)))
+                    AS side(account, back, kind, party)
+        """), {"t": t, "day": TODAY, "owed": owed, "owing": owing, "c": env["customer_id"], "s": supplier})
+        await s.commit()
+    h = (await _headers(env))["manager"]
+    dates = {"from": (TODAY - timedelta(days=40)).isoformat(), "to": TODAY.isoformat()}
+    async with _client() as c:
+        for path, sign in ((f"party-statement/customer/{env['customer_id']}", 1), (f"party-statement/supplier/{supplier}", -1),
+                           (f"general-ledger/{owed}", 1), (f"general-ledger/{owing}", -1)):
+            async def get(status: int = 200, **asked) -> dict:
+                r = await c.get(f"/accounting/{path}", params={**dates, **asked}, headers=h)
+                assert r.status_code == status, r.text
+                return r.json()
+
+            def adds_up(d: dict) -> None:
+                assert (sum(ln["debit"] for ln in d["lines"]), sum(ln["credit"] for ln in d["lines"])) == (d["total_debit"], d["total_credit"]), path
+                assert d["opening_balance"] + sign * (d["total_debit"] - d["total_credit"]) == d["closing_balance"] == d["lines"][-1]["balance"], path
+                one = d["lines"][0]
+                assert one["balance"] == d["opening_balance"] + sign * (one["debit"] - one["credit"]), path
+
+            monkeypatch.setattr(sheets, "EXPORT_LIMIT", 50_000)
+            screen = [await get(page=n, page_size=100) for n in (1, 2, 3)]
+            file = await get(whole="true")
+            assert screen[0]["opening_balance"] and screen[0]["count"] > 200 and len(screen[0]["lines"]) == 100, path
+            assert file["lines"] == [ln for page in screen for ln in page["lines"]] and file["left_out"] is None, path
+            for total in ("opening_balance", "closing_balance", "total_debit", "total_credit", "count"):
+                assert file[total] == screen[0][total], (path, total)
+            adds_up(file)
+
+            # More than a file holds: it says so, then keeps the newest, from the balance just before them.
+            monkeypatch.setattr(sheets, "EXPORT_LIMIT", 120)
+            asks = await get(409, whole="true")
+            assert asks["code"] == "file_too_long" and asks["detail"] == f"أحدث 120 سطر من {file['count']}. قلّل المدة عشان تاخد الباقي.", path
+            cut = await get(whole="true", cut="true")
+            assert cut["lines"] == file["lines"][-120:] and cut["closing_balance"] == file["closing_balance"], path
+            adds_up(cut)
+            first = date.fromisoformat(cut["lines"][0]["date"])
+            assert f"من {first:%d/%m/%Y} لحد {TODAY:%d/%m/%Y}" in cut["left_out"]["ar"] and "120 of" in cut["left_out"]["en"], path
 
 
 async def test_party_statement_matches_the_operational_balance():

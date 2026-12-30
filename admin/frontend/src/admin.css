@@ -4,6 +4,7 @@
  * the admin components use; every colour resolves to a shared token.
  */
 @import "../../../system/core/frontend/src/styles.css";
+@import "./fonts.css";
 @source "./";
 
 @theme {

@@ -28,7 +28,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 from app.framework import fields as F
-from app.framework.screens import GROUP_ID
+from app.framework.screens import GROUP_ID, current
 from app.platform.tenancy.context import TenantScoped
 
 KINDS = ("role", "form")
@@ -50,7 +50,7 @@ class WorkspaceLayout(TenantScoped, Base):
 
 async def get(db: AsyncSession, kind: str, target: str) -> dict:
     row = await db.scalar(select(WorkspaceLayout.layout).where(WorkspaceLayout.kind == kind, WorkspaceLayout.target == target))
-    return row or {}
+    return current(row) if row and kind != "form" else row or {}
 
 
 async def save(db: AsyncSession, kind: str, target: str, layout: dict, user_id) -> None:

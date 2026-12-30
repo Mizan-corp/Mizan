@@ -19,19 +19,10 @@ export const PERIOD_STATUS: Record<string, { label: string; en: string; tone: "s
   paid: { label: "مصروف", en: "Paid", tone: "success" },
 };
 
-export const RECORD_TYPE: Record<string, { label: string; tone: "success" | "warning" | "danger" }> = {
-  "سلفة": { label: "سلفة", tone: "warning" },
-  "خصم": { label: "خصم", tone: "danger" },
-  "مكافأة": { label: "مكافأة", tone: "success" },
-};
-
-export const AUDIT_ACTION: Record<string, string> = {
-  create: "إضافة", update: "تعديل", cancel: "إلغاء", carry: "ترحيل", leave_out: "ترك لشهر تاني", settle: "تسوية", collect: "خصم مع الشهر", delete: "حذف", stop: "إيقاف", start: "إعادة تفعيل",
-  import: "استيراد", calculate: "حساب", submit: "إرسال للمراجعة", approve: "اعتماد", pay: "صرف", reopen: "إعادة فتح",
-};
-export const AUDIT_ENTITY: Record<string, string> = {
-  employee: "موظف", payroll_entry: "راتب", advance: "سلفة / خصم / مكافأة", attendance: "حضور", payroll_period: "شهر الرواتب",
-  payroll_settings: "إعدادات الرواتب",
+export const RECORD_TYPE: Record<string, { label: string; en: string; tone: "success" | "warning" | "danger" }> = {
+  "سلفة": { label: "سلفة", en: "Advance", tone: "warning" },
+  "خصم": { label: "خصم", en: "Deduction", tone: "danger" },
+  "مكافأة": { label: "مكافأة", en: "Bonus", tone: "success" },
 };
 
 /** Python's weekday numbers (the server's): Monday 0 … Sunday 6. */
@@ -74,6 +65,7 @@ const OTHER_RULES: Record<string, [ar: string, en: string]> = {
   weekend_paid: ["العطلة الأسبوعية مدفوعة", "Paid weekly day off"], weekend_day: ["يوم العطلة الأسبوعية", "Weekly day off"],
   apply_missing_checkout_penalty: ["خصم نسيان البصمة (ساعات)", "Deduction for a missed punch (hours)"],
 };
+export const isRule = (key: string) => key in OTHER_RULES || NUMBER_SETTINGS.some((x) => x.key === key);
 /** A payroll rule as the settings screen names it. */
 export const ruleName = (key: string, L: (ar: string, en: string) => string): string => {
   const s = NUMBER_SETTINGS.find((x) => x.key === key);

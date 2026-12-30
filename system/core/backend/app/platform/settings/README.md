@@ -40,7 +40,7 @@ new file, not a code change; Egypt is the only one so far.
   whole amount, `ج.م` on Arabic pages and `EGP` on English ones. It never rounds: more than two
   decimals is an error. The shop's `money_display` uses it.
 - A delivery zone may be a governorate (`site_delivery_zones.region`): its names come from the
-  profile unless the owner writes their own. The Website tab's delivery screen offers them.
+  profile unless the owner writes their own. Settings › Website and delivery offers them.
 
 The ERP's own money (`moneyEGP` and the «ج.م» literals in the screens), the ledger's day boundaries
 and the time zone still assume Egypt; moving them behind the profile is the later, larger part of

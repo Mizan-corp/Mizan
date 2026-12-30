@@ -144,6 +144,9 @@ def layout(active: list[str], granted: frozenset) -> dict:
     features (a section may say it is part of one). A page with nothing on it for them isn't there."""
     present = [o for o in owners() if o.always or installed(o.id, active)]
     pages = {p["id"]: p for o in present for p in o.declared.get("pages", []) if _here(p)}
+    # A panel may hold nothing of its own but links to settings of other pages.
+    linked = {at for o in present for section in o.declared.get("sections", []) if section["page"] in pages and allowed(section["permission"], granted)
+              for s in section.get("settings", []) if allowed(s.get("permission"), granted) for at in s.get("also_on", [])}
     panels: dict[tuple[str, str], dict] = {}
     for owner in present:
         for section in owner.declared.get("sections", []):
@@ -153,7 +156,7 @@ def layout(active: list[str], granted: frozenset) -> dict:
                 continue
             rows = [_sent(s, name=f"{owner.id}.{s['key']}") for s in section.get("settings", [])
                     if allowed(s.get("permission"), granted)]
-            if not rows and not section.get("view") and not section.get("note"):
+            if not rows and not section.get("view") and not section.get("note") and f"{section['page']}/{section['id']}" not in linked:
                 continue
             # Several owners may share one panel; the one that gives its "order" gives its title too.
             panel = panels.setdefault((section["page"], section["id"]), {"settings": []})
@@ -282,6 +285,11 @@ def problem(setting: dict, value: Any) -> tuple[str, str] | None:
         return None
     elif kind == "boolean":
         right = isinstance(value, bool)
+    elif kind == "many":  # "fri,sat": each once, in the order they are declared
+        picked = value.split(",") if isinstance(value, str) and value else []
+        if len(picked) > setting.get("max", len(setting["options"])):
+            return f"أكتر حاجة {setting['max']}.", f"{setting['max']} at most."
+        right = isinstance(value, str) and picked == [o["value"] for o in setting["options"] if o["value"] in picked]
     else:
         right = value in [o["value"] for o in setting["options"]]
     return None if right else ("القيمة دي مش من الاختيارات.", "This isn't one of the choices.")

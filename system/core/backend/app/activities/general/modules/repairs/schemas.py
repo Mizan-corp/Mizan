@@ -20,6 +20,12 @@ class TicketIn(BaseModel):
     extra: dict[str, Any] | None = None
     # May the shop message them about it? Left out: they weren't asked.
     messages_ok: bool | None = None
+    # The branch taking the device in. An app from before this leaves it out.
+    warehouse_id: uuid.UUID | None = None
+
+
+class BranchMoveIn(BaseModel):
+    warehouse_id: uuid.UUID
 
 
 class CustomerIn(BaseModel):
@@ -127,6 +133,11 @@ class UnbilledOut(BaseModel):
     at: str
 
 
+class BranchOut(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
 class TicketOut(BaseModel):
     id: uuid.UUID
     tracking_code: str
@@ -139,6 +150,7 @@ class TicketOut(BaseModel):
     step_key: str
     extra: dict[str, Any]  # a sensitive field is masked for a role without `privacy`
     price: PriceOut | None  # the one that counts: the last given
+    branch: BranchOut | None  # where the device is; None also in a shop of one branch
     unbilled: UnbilledOut | None  # handed over without the invoice of its agreed price
     moves: list[MoveOut]
     public_note: str | None
@@ -169,6 +181,7 @@ class TicketPageOut(BaseModel):
     stages: list[StageOut]
     fields: list[dict[str, Any]]
     label_from: list[str]
+    branches: list[BranchOut]  # to choose from; none in a shop that works in one
 
 
 class TicketListOut(TicketPageOut):
@@ -256,10 +269,18 @@ class TicketBilledOut(TicketWriteOut):
     payments: list[PaidOut]
 
 
+class BranchMovedOut(BaseModel):
+    was: str | None  # None: the ticket had no branch until then
+    now: str
+    user_name: str | None
+    at: str
+
+
 class HistoryOut(BaseModel):
     """`since`: when this database began recording moves; `older`: the ticket is older, so its moves
     before that aren't listed; `time_zone`: the workspace's, which the screen reads `since` in."""
     items: list[dict[str, Any]]
+    branches: list[BranchMovedOut]
     since: str | None
     older: bool
     time_zone: str

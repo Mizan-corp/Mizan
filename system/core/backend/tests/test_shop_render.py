@@ -194,6 +194,11 @@ def test_a_list_offers_only_what_would_change_it():
     assert 'aria-label="الترتيب"' in two and "إعادة ضبط" not in two
     # Each filter comes with the first product it could leave out.
     prices = {"min": "350", "max": "890", "currency": "EGP"}
+    # 192.50 was suggested as 192, and typing it hid that product (29 Dec 2026).
+    data = few(7)
+    data["facets"]["price"] = {"min": "33.75", "max": "192.50", "currency": "EGP"}
+    hints = listing(data)
+    assert 'placeholder="33"' in hints and 'placeholder="193"' in hints
     for facet, name in (({"price": prices}, "min"), ({"out_of_stock": True}, "stock"), ({"brands": [{"id": BRAND, "name": "HP", "count": 1}]}, "brand")):
         data = few(2)
         data["facets"].update(facet)

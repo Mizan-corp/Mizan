@@ -158,7 +158,7 @@ async def test_manager_passwords_are_locked_after_repeated_failures():
     async with _client() as c:
         for _ in range(5):
             r = await c.post(url, json={**body, "manager_password": "wrong"}, headers=env["h"]["cashier"])
-            assert r.status_code == 403 and r.json()["detail"] == "كلمة مرور المدير غير صحيحة"
+            assert r.status_code == 403 and r.json()["detail"] == "كلمة سر المدير غير صحيحة"
         # Locked now for the user who guessed, even with the right password…
         r = await c.post(url, json={**body, "manager_password": PASSWORD}, headers=env["h"]["cashier"])
         assert r.status_code == 429 and "إيقاف" in r.json()["detail"], r.text

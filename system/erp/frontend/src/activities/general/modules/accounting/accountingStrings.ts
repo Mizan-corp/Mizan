@@ -321,7 +321,7 @@ addErpStrings({
   "الحساب (الحساب التجميعي يشمل ما تحته)": "Account (a group account covers what is under it)",
   "اختر حساباً لعرض حركته": "Choose an account to see its movements",
   "كل سطر مع رصيده الجاري ورابط قيده": "Each line with its running balance and a link to its entry",
-  "الرصيد بطبيعة الحساب ({side}). التصدير يشمل الصفحة المعروضة.": "The balance follows the account's normal side ({side}). An export covers the page shown.",
+  "الرصيد بطبيعة الحساب ({side}).": "The balance follows the account's normal side ({side}).",
   "رصيده في الدفاتر (مستحق لنا)": "Balance in the books (owed to us)",
   "رصيده في الدفاتر (مستحق له)": "Balance in the books (we owe)",
   "رصيده في شاشة العملاء": "Balance on the customers screen",

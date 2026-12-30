@@ -30,6 +30,7 @@ from app.models.registry import load_all_models
 from app.platform.auth.models.user import User, user_warehouses
 from app.platform.auth.security import create_access_token, hash_password
 from app.platform.permissions.roles import standard_permissions
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bind_tenant, current_tenant_id, install_tenancy_events
 from tests.conftest import give_roles
 from tests.test_accounting_ledger import _env
@@ -111,7 +112,7 @@ async def _sale(env: dict, **kw):
 
 
 def _months_back(n: int) -> date:
-    d = date.today().replace(day=15)
+    d = clock.today().replace(day=15)
     for _ in range(n):
         d = (d.replace(day=1) - timedelta(days=1)).replace(day=15)
     return d
@@ -274,8 +275,8 @@ async def test_expense_reads_are_typed_permissioned_and_branch_scoped():
     t = env["tenant_id"]
     for wh, label in ((env["warehouse_id"], "فرع ١"), (env["warehouse2_id"], "فرع ٢"), (None, "عام")):
         await _sql(env, "INSERT INTO expenses (id, tenant_id, amount, description, status, warehouse_id, date) "
-                        "VALUES (gen_random_uuid(), :t, 10, :d, 'approved', :w, CURRENT_DATE)", t=t, d=label, w=wh)
-    today = date.today().isoformat()
+                        "VALUES (gen_random_uuid(), :t, 10, :d, 'approved', :w, :on)", t=t, d=label, w=wh, on=clock.today())
+    today = clock.today().isoformat()
     async with _client() as c:
         r = await c.get("/expenses", params={"date_from": today, "date_to": today}, headers=h["admin"])
         assert r.status_code == 200, r.text
