@@ -1,4 +1,4 @@
-"""Migration 20261229_02: the clinic's rooms, hours and appointments get their rows in `scheduling`, with the same ids, and
+"""Migration 20261230_01: the clinic's rooms, hours and appointments get their rows in `scheduling`, with the same ids, and
 scheduling is turned on wherever the clinic is.
 
 It writes with plain SQL and its own copy of how old times were read, so it does the same whatever the code becomes. Nothing in
