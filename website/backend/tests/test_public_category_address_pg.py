@@ -214,7 +214,7 @@ class CategoryAddressTests(unittest.IsolatedAsyncioTestCase):
                     # The phone's bar on a page that isn't the home page: back and the page's title.
                     title = {'لابتوبات': 'عنّا', 'Laptops': 'About'}[name]
                     self.assertIn('data-mz-type="phone-app-bar" data-mz-variant="inner"', res.text)
-                    self.assertIn(f'<p class="mz-ab-title">{title}</p>', res.text)
+                    self.assertIn(f'<p class="mz-ab-title" dir="auto">{title}</p>', res.text)
                 self.assertIn('data-mz-count="cart" hidden></span>', (await c.get('/about')).text)
         finally:
             async with self.sm() as s:

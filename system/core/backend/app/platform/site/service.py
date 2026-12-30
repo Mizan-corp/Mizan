@@ -387,10 +387,11 @@ async def _site_changes(db: AsyncSession, *, locked: bool = False) -> tuple[list
     return rows, changed, found
 
 
-async def publish_check(db: AsyncSession) -> dict:
+async def publish_check(db: AsyncSession, user=None) -> dict:
     """What «انشر» would do now, with nothing written: the documents it would publish, the pages visitors could open for
-    the first time, what stops it and what can wait, and whether search engines may show the site."""
-    from app.platform.site import page_access
+    the first time, what stops it and what can wait, whether search engines may show the site, and records its sections could
+    show that the owner hasn't put there."""
+    from app.platform.site import page_access, records
 
     rows, changed, found = await _site_changes(db)
     site = next((p.draft_tree for p in rows if p.kind == SITE_KIND), None)
@@ -398,7 +399,8 @@ async def publish_check(db: AsyncSession) -> dict:
             "first_shown": [{**_document_ref(p), "empty": not ((p.draft_tree if p in changed else p.published_tree) or {}).get("sections")}
                             for p in await page_access.first_shown(db, rows, changed)] if changed else [],
             "problems": sorted(found, key=lambda p: p["level"] == "can_wait")[:100],
-            "search_engines": bool(isinstance(site, dict) and site.get("search_engines"))}
+            "search_engines": bool(isinstance(site, dict) and site.get("search_engines")),
+            "left_out": await records.left_out(db, rows, user)}
 
 
 async def publish_site(db: AsyncSession, user_id: uuid.UUID | None = None, user_name: str | None = None,

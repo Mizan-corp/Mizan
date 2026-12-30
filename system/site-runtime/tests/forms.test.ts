@@ -49,8 +49,12 @@ function answer(status: number, body: unknown = {}) {
 }
 const settle = () => new Promise((done) => setTimeout(done, 0));
 
+const shown = vi.fn();
+
 beforeEach(() => {
   said.length = 0;
+  shown.mockClear();
+  Element.prototype.scrollIntoView = function () { shown(this); }; // jsdom has none
   stop = new AbortController();
   // Each test starts the module again: its listeners go with the test.
   const add = document.addEventListener.bind(document);
@@ -197,6 +201,7 @@ describe('on send', () => {
     expect(alertLine().textContent).toBe('Not sent');
     expect(control('name').value).toBe('Mona');
     expect(form().hasAttribute('aria-busy')).toBe(false);
+    expect(shown).toHaveBeenCalledExactlyOnceWith(alertLine());
   });
   it('says to wait when there were too many', async () => {
     answer(429);
