@@ -14,6 +14,13 @@ addErpStrings({
   "لا توجد تشغيلات منتهية أو قريبة الانتهاء": "No batch has expired or is close to it", "لا توجد تشغيلات": "No batches",
   "الدواء": "Medicine", "التشغيلة": "Batch", "الصلاحية": "Expiry", "الكمية": "Quantity", "الفرع": "Branch",
   "حجز": "Hold", "إلغاء الحجز": "Release", "محجوزة": "On hold", "منتهية": "expired", "{n} يوم": "{n} days",
+  "لا توجد روشتات مصروفة بعد": "No prescriptions dispensed yet",
+  "تُسجَّل الروشتة تلقائيًا عند بيع دواء يُصرف بروشتة من نقطة البيع.": "A prescription is recorded by itself when a prescription medicine is sold at the till.",
   "مكررة: نفس الرقم والطبيب على الفاتورة {invoice}": "Repeated: same number and doctor on invoice {invoice}",
   "مكررة: نفس الرقم والطبيب على روشتة من العيادة": "Repeated: same number and doctor on a clinic prescription",
 });
+
+/** The prescriptions' table: other screens say some of these differently. */
+export const RX_LIST_WORDS = {
+  "الروشتة": "Prescription", "المريض": "Patient", "الطبيب": "Doctor", "الفاتورة": "Invoice", "التاريخ": "Date", "ملغية": "Cancelled",
+};
