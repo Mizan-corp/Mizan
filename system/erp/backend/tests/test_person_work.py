@@ -6,7 +6,9 @@ import uuid
 from sqlalchemy import text
 
 from app.db.base import AsyncSessionLocal
+from app.platform.auth.routes import auth
 from app.platform.auth.security import create_access_token
+from main import app
 from tests.test_empty_start import _new
 from tests.test_user_rights import CLERK, made, pg, shop  # noqa: F401  (the fixtures)
 
@@ -169,7 +171,10 @@ async def test_a_role_someone_has_is_still_offered(shop):  # noqa: F811
     assert "doctor" in here and "nurse" not in here
 
 
-async def test_a_login_is_not_the_first_thing_anyone_tries(shop):  # noqa: F811
+async def test_a_login_is_not_the_first_thing_anyone_tries(shop, monkeypatch):  # noqa: F811
+    # The limiter counts the whole run's password changes as one address.
+    monkeypatch.setitem(app.dependency_overrides, auth.password_limiter, lambda: None)
+
     async def add(username, password):
         return await shop.ask("boss", "POST", "/users", {"username": username, "full_name": "منى", "password": password, "role": "cashier"})
 
