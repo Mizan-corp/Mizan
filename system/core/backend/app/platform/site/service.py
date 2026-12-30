@@ -15,6 +15,7 @@ import hashlib
 import json
 import re
 import uuid
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict
@@ -38,8 +39,9 @@ SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _HOST_RE = re.compile(r"[a-z0-9][a-z0-9.-]{0,252}")
 LANGUAGES = ("ar", "en")  # ADR-015 D7: Arabic and English first.
 MAX_TREE_BYTES = 200_000  # the bound the studio's preview bridge enforces
-MAX_REVISIONS = 50  # per document; a publish prunes the oldest past the cap (R15)
 MAX_DRAFT_SNAPSHOTS = 30  # per page; the oldest are pruned on write (a draft is not history)
+# The section editor saves at every pause in the typing. Its drafts are all kept for this long; of the older ones, the last in every ten minutes.
+EDITOR_DRAFTS_WHOLE = timedelta(minutes=5)
 
 
 def check_tree(tree) -> None:
@@ -332,9 +334,6 @@ async def _write_publish(db: AsyncSession, page: SitePage, user_id: uuid.UUID | 
     )
     db.add(SitePageRevision(page_id=page.id, number=number, tree=page.draft_tree, titles=page.titles,
                             created_by=user_id))
-    # Retention (R15): the newest MAX_REVISIONS revisions of each document stay restorable.
-    await db.execute(text("DELETE FROM site_page_revisions WHERE tenant_id = :tid AND page_id = :p AND number <= :n"),
-                     {"tid": page.tenant_id, "p": page.id, "n": number - MAX_REVISIONS})
     page.published_tree = page.draft_tree
     page.published_titles = dict(page.titles or {})
     page.status = "published"
@@ -467,6 +466,7 @@ async def _snapshot_draft(db: AsyncSession, page: SitePage, user_id: uuid.UUID |
     Written BEFORE the draft is overwritten, so every row is a state the page
     actually had. A draft identical to the newest snapshot is skipped: autosave
     fires on every save, and a history of identical rows is noise, not history.
+    `user_id` is given when someone replaces the draft on purpose; what an autosave replaces has none.
     """
     tree = page.draft_tree
     if tree is None:
@@ -480,6 +480,15 @@ async def _snapshot_draft(db: AsyncSession, page: SitePage, user_id: uuid.UUID |
     db.add(SitePageDraftSnapshot(page_id=page.id, tree=tree, titles=dict(page.titles or {}),
                                  created_by=user_id))
     await db.flush()
+    if is_schema2(tree):
+        await db.execute(text(
+            "DELETE FROM site_page_draft_snapshots WHERE tenant_id = :t AND page_id = :p AND id IN ("
+            "SELECT id FROM (SELECT id, created_at, created_by, row_number() OVER ("
+            "PARTITION BY created_by IS NULL, floor(extract(epoch FROM created_at) / 600) ORDER BY created_at DESC) AS place"
+            " FROM site_page_draft_snapshots WHERE tenant_id = :t AND page_id = :p) kept"
+            " WHERE created_by IS NULL AND place > 1 AND created_at < :whole)"
+        ), {"t": page.tenant_id, "p": page.id, "whole": datetime.now(UTC) - EDITOR_DRAFTS_WHOLE})
+        return
     stale = (await db.execute(
         select(SitePageDraftSnapshot).where(SitePageDraftSnapshot.page_id == page.id)
         .order_by(SitePageDraftSnapshot.created_at.desc())

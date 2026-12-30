@@ -14,6 +14,8 @@ export type PublishCheck = { documents: { id: string }[]; first_shown: { id: str
 export type SiteRecord = { id: string; name: string; image: string | null };
 /** Records by name, or the named ones. `offered`: false while their module is off or keeps them off the site. */
 export type FindRecords = (source: string, what: { q?: string; ids?: string[] }) => Promise<{ offered: boolean; items: SiteRecord[] }>;
+/** An older version of a document: one that was published, or its draft until that moment. `live`: what visitors get now. */
+export type Version = { id: string; kind: 'published' | 'draft'; at: string; by: string | null; live: boolean };
 export type Published = { result: 'published' | 'nothing_to_publish'; documents: { id: string }[]; can_wait?: Problem[] };
 
 /** A refusal that names the fields it is about. */
@@ -55,6 +57,10 @@ export function createEditorClient(baseUrl: string, fetchImpl: FetchLike = (inpu
     save: (id: string, tree: unknown, token: string) => call<PageDetail>('PUT', `/site/pages/${id}/draft`, { tree, expected_token: token }),
     records: (lang: Lang): FindRecords => (source, { q = '', ids = [] }) =>
       call('GET', `/site/records?${new URLSearchParams({ source, lang, ...(q ? { q } : {}), ...(ids.length ? { ids: ids.join(',') } : {}) })}`),
+    versions: (id: string) => call<{ items: Version[] }>('GET', `/site/pages/${id}/history`).then((r) => r.items),
+    version: (id: string, version: string) => call<{ tree: unknown }>('GET', `/site/pages/${id}/history/${version}`).then((r) => r.tree),
+    keepVersion: (id: string) => call<null>('POST', `/site/pages/${id}/history`),
+    discard: () => call<{ documents: string[] }>('POST', '/site/drafts/discard'),
     check: () => call<PublishCheck>('GET', '/site/publish'),
     publish: (firstShown: string[]) => call<Published>('POST', '/site/publish', { first_shown: firstShown }),
     preview: () => call<Preview>('POST', '/site/preview'),
