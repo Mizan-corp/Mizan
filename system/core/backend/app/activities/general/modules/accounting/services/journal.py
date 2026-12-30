@@ -244,7 +244,7 @@ async def _money_in_reach(db: AsyncSession, user, account_ids: set) -> None:
     from app.activities.general.modules.finance.services import accounts as places
 
     of = await _accounts(db, user.tenant_id, account_ids)
-    await places.must_reach(db, user, *(a["money_ref"] for a in of.values() if a["money_kind"] in ("safe", "wallet")))
+    await places.must_run(db, user, *(a["money_ref"] for a in of.values() if a["money_kind"] in ("safe", "wallet")))
 
 
 async def _draft(db: AsyncSession, tenant_id: uuid.UUID, draft_id: uuid.UUID, lock: bool = False) -> Draft:

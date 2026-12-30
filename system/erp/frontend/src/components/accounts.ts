@@ -4,8 +4,12 @@
 import { addErpStrings, useErpText } from "@app/lib/erpStrings";
 import { called } from "./BranchNote";
 
-/** `warehouse_id` empty is the whole company's; `branch` is its branch's name. `balance` only for who may see it. */
-export interface Account { id: string; name: string; safe_type?: string; warehouse_id?: string | null; branch?: string | null; balance?: string | null }
+/** `warehouse_id` empty is the whole company's; `branch` is its branch's name. `theirs`: the user may take money out of it, not only
+ * put it in. `balance` only for who may see it. */
+export interface Account { id: string; name: string; safe_type?: string; warehouse_id?: string | null; branch?: string | null; theirs?: boolean; balance?: string | null }
+
+/** The ones to pay from: a branch's people put money into the company's and take none out. */
+export const toPayFrom = <T extends Account>(rows: T[] | undefined) => rows?.filter((r) => r.theirs !== false);
 
 const COMPANY = "كل الشركة";
 const OTHERS = "فروع تانية";

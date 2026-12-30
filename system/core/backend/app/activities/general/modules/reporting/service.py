@@ -124,11 +124,11 @@ async def _sales_totals(db: AsyncSession, start: datetime, end: datetime, scope:
             "warehouse_ids": scope.out()}
 
 
-async def workspace_day_sales(db: AsyncSession, tenant_id: uuid.UUID, day: date) -> dict:
-    """A workspace's sales of a day over every branch, by the rule of the daily report and the home's
+async def workspace_day_sales(db: AsyncSession, tenant_id: uuid.UUID, day: date, branches: tuple[uuid.UUID, ...] | None = None) -> dict:
+    """A workspace's sales of a day over every branch, or over these, by the rule of the daily report and the home's
     card, without its sample sales. It names the workspace itself: the nightly digest runs with none
     bound (#517)."""
-    return await _sales_totals(db, *day_range(day, day), Scope(None), tenant_id, samples=False)
+    return await _sales_totals(db, *day_range(day, day), Scope(branches), tenant_id, samples=False)
 
 
 # What was taken off a document, its lines' discounts and its own, as given at the counter (with VAT where

@@ -24,9 +24,9 @@ def check_source(safe_id: uuid.UUID | None, wallet_id: uuid.UUID | None, message
 
 
 async def chosen(db: AsyncSession, user, safe_id: uuid.UUID | None, wallet_id: uuid.UUID | None, message: str = SOURCE_REQUIRED) -> None:
-    """The place somebody chose for money: one of the two, and one they may use (accounts.must_reach)."""
+    """The place somebody chose to take money from: one of the two, and theirs (accounts.must_run)."""
     check_source(safe_id, wallet_id, message)
-    await accounts.must_reach(db, user, safe_id, wallet_id)
+    await accounts.must_run(db, user, safe_id, wallet_id)
 
 
 def method_of(safe_id: uuid.UUID | None, wallet_id: uuid.UUID | None, method: str | None = None) -> str:

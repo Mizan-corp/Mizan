@@ -41,23 +41,30 @@ def add_notification(db: AsyncSession, *, tenant_id: uuid.UUID, title: Words, bo
     return notification
 
 
-async def people(db: AsyncSession, tenant_id: uuid.UUID, *permissions: str) -> list[uuid.UUID]:
+async def people(db: AsyncSession, tenant_id: uuid.UUID, *permissions: str, branch: uuid.UUID | None = None) -> list[uuid.UUID]:
     """The workspace's active users who may see something: one of their roles has any of
-    `permissions`, or they own the workspace."""
+    `permissions`, or they own the workspace. Of a `branch`'s, those who work there; of what is the whole company's
+    (permissions/branches.py), those who reach every branch."""
+    from app.platform.permissions.branches import COMPANY
+
     return list((await db.execute(text("""
-        SELECT u.id FROM users u
-        WHERE u.tenant_id = :t AND u.is_active AND (u.owner_account_id IS NOT NULL OR EXISTS (
+        WITH shop AS (SELECT count(*) < 2 AS one_place FROM warehouses WHERE tenant_id = :t)
+        SELECT u.id FROM users u CROSS JOIN shop
+        WHERE u.tenant_id = :t AND u.is_active
+          AND (CAST(:branch AS uuid) IS NULL OR shop.one_place OR u.all_branches OR u.owner_account_id IS NOT NULL
+               OR EXISTS (SELECT 1 FROM user_warehouses uw WHERE uw.user_id = u.id AND uw.warehouse_id = :branch))
+          AND (u.owner_account_id IS NOT NULL OR EXISTS (
             SELECT 1 FROM user_role_assignments a JOIN sys_roles r ON r.id = a.role_id
             WHERE a.tenant_id = :t AND a.user_id = u.id AND a.is_active
               AND (a.valid_from IS NULL OR a.valid_from <= now()) AND (a.valid_until IS NULL OR a.valid_until > now())
-              AND r.grants ?| CAST(:p AS text[])))
-    """), {"t": tenant_id, "p": list(permissions)})).scalars().all())
+              AND (r.grants ?| CAST(:p AS text[]) OR ((shop.one_place OR u.all_branches) AND r.grants ?| CAST(:company AS text[])))))
+    """), {"t": tenant_id, "p": sorted({*permissions} - COMPANY), "company": sorted({*permissions} & COMPANY), "branch": branch})).scalars().all())
 
 
 async def notify_people(db: AsyncSession, *permissions: str, tenant_id: uuid.UUID, title: Words, body: Words,
-                        **more) -> list[uuid.UUID]:
+                        branch: uuid.UUID | None = None, **more) -> list[uuid.UUID]:
     """`add_notification` to each of `people`; returns them. The caller commits."""
-    ids = await people(db, tenant_id, *permissions)
+    ids = await people(db, tenant_id, *permissions, branch=branch)
     for user_id in ids:
         add_notification(db, tenant_id=tenant_id, user_id=user_id, title=title, body=body, **more)
     return ids

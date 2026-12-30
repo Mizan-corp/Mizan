@@ -222,7 +222,7 @@ async def create_purchase(
         from app.activities.general.modules.finance.services.payments import ONE_SOURCE
 
         raise HTTPException(400, ONE_SOURCE)
-    await accounts.must_reach(db, current_user, data.safe_id, data.wallet_id)
+    await accounts.must_run(db, current_user, data.safe_id, data.wallet_id)
     seq = (await db.execute(_text("SELECT nextval('purchase_seq')"))).scalar()
     po_number = f"PO-{seq:06d}"
     po = PurchaseOrder(
@@ -510,7 +510,7 @@ async def receive_purchase(
         from app.activities.general.modules.finance.services import payments
 
         payments.check_source(safe_id, wallet_id, "حدد الخزنة أو المحفظة التي دُفع منها المبلغ المدفوع عند الاستلام")
-        await accounts.must_reach(db, current_user, data.safe_id, data.wallet_id)  # the order's own was chosen by who wrote it
+        await accounts.must_run(db, current_user, data.safe_id, data.wallet_id)  # the order's own was chosen by who wrote it
         await payments.money_out(db, amount_paid, safe_id=safe_id, wallet_id=wallet_id, ref_type="purchase",
                                  ref_id=po.id, note=f"دفعة مشتريات {po.po_number} — {receipt.receipt_number}",
                                  user_id=current_user.id)

@@ -200,12 +200,13 @@ async def _actor(db: AsyncSession, actor) -> "User":
     return user
 
 
-async def verify_approver(db: AsyncSession, manager_id: uuid.UUID, password: str, actor) -> "User":
-    """The manager approving `actor`'s request with their password: an active user of this
-    workspace who can approve (can_approve). Rate limited and locked after repeated failures."""
+async def verify_approver(db: AsyncSession, manager_id: uuid.UUID, password: str, actor, shift_id: uuid.UUID) -> "User":
+    """The manager approving `actor`'s request about this shift with their password: an active user of this
+    workspace who can approve (can_approve) and works in the shift's branch. Rate limited and locked after repeated failures."""
     from app.platform.auth.models.user import User
     from app.platform.auth.security import verify_password
     from app.platform.permissions.access import load_acting
+    from app.platform.permissions.branches import works_in
 
     tid = actor.tenant_id
     await APPROVAL_ATTEMPTS.hit(f"pos-approve:user:{actor.id}")
@@ -221,6 +222,9 @@ async def verify_approver(db: AsyncSession, manager_id: uuid.UUID, password: str
             await load_acting(db, mgr)
     if mgr is None or not mgr.is_active or mgr.tenant_id != tid or not can_approve(mgr):
         raise BusinessError(NOT_AN_APPROVER)
+    shift = (await db.execute(select(Shift.warehouse_id).where(Shift.id == shift_id))).first()
+    if shift and not await works_in(db, mgr, shift.warehouse_id):
+        raise BusinessError(f"«{mgr.full_name}» مش مضاف على فرع الوردية دي. اختار مدير من الفرع.")
     if not verify_password(password or "", mgr.password_hash):
         for key in keys:
             await APPROVAL_FAILURES.add(key)
@@ -248,7 +252,7 @@ async def close_shift_with_manager(db: AsyncSession, shift_id: uuid.UUID, data, 
     actor = await _actor(db, actor)
     current_user_id = actor.id
     keep = _next_day_drawer(data.closing_balance, data.next_day_drawer)
-    mgr = await verify_approver(db, data.manager_id, data.manager_password, actor)
+    mgr = await verify_approver(db, data.manager_id, data.manager_password, actor, shift_id)
 
     result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
     shift = result.scalar_one_or_none()
@@ -486,10 +490,10 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
 
 async def _receiver(db: AsyncSession, to_user_id: uuid.UUID, shift: Shift):
     """Who takes over a drawer (POS-5): an active user of this workspace, not the shift's own
-    cashier, whose role holds `shifts`, and who works in the shift's branch (assigned to it, or a
-    manager / `supervise` holder)."""
-    from app.platform.auth.models.user import User, user_warehouses
+    cashier, whose role holds `shifts`, and who works in the shift's branch."""
+    from app.platform.auth.models.user import User
     from app.platform.permissions.access import can, load_acting
+    from app.platform.permissions.branches import works_in
 
     if to_user_id == shift.cashier_id:
         raise BusinessError("لا يمكن تسليم العهدة إلى صاحب الوردية نفسه")
@@ -499,11 +503,8 @@ async def _receiver(db: AsyncSession, to_user_id: uuid.UUID, shift: Shift):
     await load_acting(db, user)
     if not can(user, "shifts"):
         raise BusinessError(f"{user.full_name} لا يملك صلاحية الورديات والدرج")
-    if not (user.is_manager or can(user, "supervise")):
-        assigned = (await db.execute(select(user_warehouses.c.warehouse_id).where(
-            user_warehouses.c.user_id == user.id, user_warehouses.c.warehouse_id == shift.warehouse_id))).first()
-        if assigned is None:
-            raise BusinessError(f"{user.full_name} غير مسند إلى فرع هذه الوردية")
+    if not await works_in(db, user, shift.warehouse_id):
+        raise BusinessError(f"{user.full_name} غير مسند إلى فرع هذه الوردية")
     return user
 
 
@@ -594,11 +595,12 @@ async def transfer_drawer(db: AsyncSession, shift_id: uuid.UUID, to_user_id: uui
 
 
 async def shift_people(db: AsyncSession, shift: Shift) -> dict:
-    """Who the shifts screen offers for a shift: the managers who can approve at the counter
-    (closing with a manager, revenue delivery: can_approve) and the colleagues the drawer can be
+    """Who the shifts screen offers for a shift, of those who work in its branch: the managers who can approve at
+    the counter (closing with a manager, revenue delivery: can_approve) and the colleagues the drawer can be
     handed to (the rules of _receiver, and no open shift of their own in the branch)."""
     from app.platform.auth.models.user import User, user_warehouses
     from app.platform.permissions.access import can, load_acting
+    from app.platform.permissions.branches import every_branch
 
     users = (await db.execute(select(User).where(User.tenant_id == shift.tenant_id, User.is_active.is_(True))
                               .order_by(User.full_name).limit(500))).scalars().all()
@@ -609,11 +611,12 @@ async def shift_people(db: AsyncSession, shift: Shift) -> dict:
     approvers, receivers = [], []
     for user in users:
         await load_acting(db, user)
+        if user.id not in assigned and not every_branch(user):
+            continue
         person = {"id": str(user.id), "full_name": user.full_name}
         if can_approve(user):
             approvers.append(person)
-        if user.id != shift.cashier_id and user.id not in busy and can(user, "shifts") \
-                and (user.is_manager or can(user, "supervise") or user.id in assigned):
+        if user.id != shift.cashier_id and user.id not in busy and can(user, "shifts"):
             receivers.append(person)
     return {"approvers": approvers, "receivers": receivers}
 
@@ -730,7 +733,7 @@ async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_
     from app.platform.permissions.branches import must_change
 
     current_user = await _actor(db, current_user)
-    mgr = await verify_approver(db, data.manager_id, data.manager_password, current_user)
+    mgr = await verify_approver(db, data.manager_id, data.manager_password, current_user, shift_id)
 
     result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
     shift = result.scalar_one_or_none()
@@ -834,9 +837,9 @@ async def give_from_drawer(db: AsyncSession, shift: Shift, amount: Decimal, note
 
 async def open_drawers(db: AsyncSession, user) -> list[dict]:
     """The open drawers of the branches the user works in, with the cash each should hold."""
-    from app.platform.permissions.branches import changes_every_branch
+    from app.platform.permissions.branches import every_branch
 
-    params = {"tid": bound_tenant_id(), "every": changes_every_branch(user), "u": user.id}
+    params = {"tid": bound_tenant_id(), "every": every_branch(user), "u": user.id}
     rows = (await db.execute(sqlt("""
         SELECT s.id, w.name AS branch, u.full_name AS cashier FROM shifts s
         LEFT JOIN warehouses w ON w.id = s.warehouse_id LEFT JOIN users u ON u.id = s.cashier_id

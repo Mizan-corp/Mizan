@@ -7,12 +7,12 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text as sqlt
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import NotFoundError, Refusal
 from app.db.base import get_db
 from app.dependencies import require_open_period, require_perm, verify_warehouse_access
 from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
-from app.platform.permissions.branches import must_work_in
+from app.platform.permissions.branches import runs_company
 from app.platform.tenancy import clock
 from app.activities.general.modules.finance.schemas.expense import ExpenseStatus, ExpenseApprove, ExpenseCancel, ExpenseCreate, ExpenseUpdate, ExpenseVendorCreate, ExpenseVendorUpdate
 from app.activities.general.modules.finance.services import accounts, expenses as expenses_service
@@ -24,7 +24,6 @@ router = APIRouter(tags=["expenses"])
 
 
 NO_CHANGES = "لا توجد حقول للتعديل"
-EXPENSE_NOT_FOUND = "المصروف غير موجود"
 
 
 async def _check_refs(db: AsyncSession, user, fields: dict) -> None:
@@ -41,13 +40,16 @@ async def _check_refs(db: AsyncSession, user, fields: dict) -> None:
             raise HTTPException(404, message)
     if fields.get("warehouse_id"):
         await verify_warehouse_access(db, user, fields["warehouse_id"])
-    await accounts.must_reach(db, user, fields.get("safe_id"), fields.get("wallet_id"))
+    elif "warehouse_id" in fields and not await runs_company(db, user):
+        raise Refusal(403, "مصروف على الشركة كلها بيسجّله المدير العام. اختار فرع من فروعك.",
+                      "Only a general manager records an expense for the whole company. Choose one of your branches.", field="warehouse_id", code="company_only")
+    await accounts.must_run(db, user, fields.get("safe_id"), fields.get("wallet_id"))
 
 
 def _branch_filter(branches: list[uuid.UUID] | None, where_parts: list[str], params: dict) -> None:
-    """A user limited to some branches sees their branches' expenses and the company-wide ones."""
+    """A user limited to some branches sees their branches' expenses. The company's own are for who reaches every branch."""
     if branches is not None:
-        where_parts.append("(e.warehouse_id IS NULL OR e.warehouse_id = ANY(:whs))")
+        where_parts.append("e.warehouse_id = ANY(:whs)")
         params["whs"] = branches
 
 
@@ -225,8 +227,8 @@ async def update_expense(eid: uuid.UUID, data: ExpenseUpdate, db: AsyncSession =
                          user: User = Depends(require_perm("finance"))):
     current = (await db.execute(sqlt("SELECT * FROM expenses WHERE id = :id FOR UPDATE"), {"id": eid})).first()
     if current is None:
-        raise NotFoundError(EXPENSE_NOT_FOUND)
-    await must_work_in(db, user, current.warehouse_id, what=expenses_service.THIS_EXPENSE)
+        raise NotFoundError(expenses_service.NOT_FOUND)
+    await expenses_service.in_reach(db, user, current.warehouse_id)
     existing = current.status
     # Exclude 'status' — it must be changed via the approve/reject/cancel endpoints only
     allowed = set(ExpenseUpdate.model_fields.keys()) - {"status"}
@@ -292,8 +294,8 @@ async def delete_expense(eid: uuid.UUID, db: AsyncSession = Depends(get_db),
     """Only drafts and rejected expenses are deleted; an approved one is cancelled instead."""
     row = (await db.execute(sqlt("SELECT * FROM expenses WHERE id = :id FOR UPDATE"), {"id": eid})).mappings().first()
     if row is None:
-        raise NotFoundError(EXPENSE_NOT_FOUND)
-    await must_work_in(db, user, row["warehouse_id"], what=expenses_service.THIS_EXPENSE)
+        raise NotFoundError(expenses_service.NOT_FOUND)
+    await expenses_service.in_reach(db, user, row["warehouse_id"])
     if row["status"] in expenses_service.FINAL_STATUSES:
         raise HTTPException(409, "لا يمكن حذف مصروف معتمد أو ملغى. استخدم الإلغاء لإرجاع المبلغ")
     await db.execute(sqlt("DELETE FROM expenses WHERE id = :id"), {"id": eid})

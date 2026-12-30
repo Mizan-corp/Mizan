@@ -89,16 +89,15 @@ async def delete_category(cat_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 
 # ── User Permissions ───────────────────────────────────────────────────────
 @router.get("/permissions/{user_id}")
-async def get_permissions(user_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("users"))):
+async def get_permissions(user_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("users"))):
     """The permissions of the role the user acts as (ADR-006 phase 3), and the manager flag."""
+    from app.platform.permissions import rights
     from app.platform.permissions.access import roles_of
 
-    row = (await db.execute(text("SELECT active_role_id, is_manager FROM users WHERE id=:id"), {"id": user_id})).fetchone()
-    if not row:
-        raise HTTPException(404)
+    user = await rights.person(db, current_user, user_id)
     roles = await roles_of(db, user_id)
-    acting = next((r for r in roles if r["id"] == row[0]), roles[0] if roles else None)
-    return {"permissions": sorted(acting["grants"] or []) if acting else [], "is_manager": bool(row[1])}
+    acting = next((r for r in roles if r["id"] == user.active_role_id), roles[0] if roles else None)
+    return {"permissions": sorted(acting["grants"] or []) if acting else [], "is_manager": bool(user.is_manager)}
 
 
 @router.put("/permissions/{user_id}")
@@ -108,14 +107,11 @@ async def update_permissions(user_id: uuid.UUID, data: PermissionsUpdate, db: As
 
     Who may give what is platform/permissions/rights.py. Every permission the platform or this
     workspace declares can be granted."""
-    from app.platform.auth.models.user import User as _User
     from app.platform.community.service import workspace_permissions
     from app.platform.permissions import rights
     from app.platform.permissions.access import all_permissions, roles_of
 
-    user = await db.get(_User, user_id)
-    if not user:
-        raise HTTPException(404, "المستخدم غير موجود")
+    user = await rights.person(db, current_user, user_id)
     grants = sorted(set(data.permissions))
     known = set(all_permissions()) | {p["id"] for p in await workspace_permissions(db)}
     unknown = set(grants) - known

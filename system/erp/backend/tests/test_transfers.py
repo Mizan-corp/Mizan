@@ -348,12 +348,14 @@ async def test_who_reads_and_who_changes_follow_the_one_rule_of_branches(env):
         await _receive(c, env, t, ok=404)
         await _back(c, env, t, who="cashier", ok=404)
         assert t["number"] not in await paper(c, "cashier")
-        # The company's figures open every branch to read, and none to change.
+        # The company's figures don't open a branch by themselves. «كل الفروع» does, to read and to change.
         await _sql(env, "UPDATE sys_roles SET grants = CAST(:g AS jsonb) WHERE id IN (SELECT role_id FROM user_role_assignments WHERE user_id = :u)",
                    g=json.dumps(["operations", "reports:finance"]), u=env["users"]["cashier"])
+        await _call(c, env, "GET", f"/{t['id']}", "cashier", 404)
+        await _sql(env, "UPDATE users SET all_branches = true WHERE id = :u", u=env["users"]["cashier"])
         seen = await _call(c, env, "GET", f"/{t['id']}", "cashier")
-        assert seen["may"] == {"receive": False, "take_back": False, "decide": False}
-        await _receive(c, env, t, ok=403)
+        assert seen["may"] == {"receive": True, "take_back": True, "decide": False}
+        assert (await _receive(c, env, t))["status"] == "received"
 
 
 async def test_a_shops_own_roles_receive_when_they_already_move_stock(env):

@@ -229,8 +229,8 @@ their reversal). The year-end closing never touches the VAT accounts, and the re
 | `POST /accounting/drafts/{id}/post` | `accounting:journal` | Post it (again: the same entry, `already: true`) |
 | `POST /accounting/entries/{id}/reverse` `{date?, memo?}` | `accounting:journal` (manual) / `accounting:settings` (opening) | Reverse an entry by hand (below) |
 
-**Branches** (ACC-3), as in the reports (`reporting/scope.py`): a manager, a holder of `supervise` or
-of `reports:finance` sees the whole company or the branch they pick. Anyone else holding
+**Branches** (ACC-3), as in the reports (`reporting/scope.py`): whoever reaches every branch
+(`permissions/branches.py`) sees the whole company or the branch they pick. Anyone else holding
 `accounting:view` sees only their branches (`user_warehouses`): the trial balance, income statement,
 balance sheet, general ledger and party statement cover the branch they pick (403 for another, 404
 for an unknown one) or, when they pick none, their only branch (with several: 403, pick one). The
@@ -393,4 +393,4 @@ Reports take `include_closing=false` to show the closed year's profit.
 
 Permissions (D11): `accounting:view`, `accounting:journal`, `accounting:close`,
 `accounting:settings`; the accountant role holds all four, the manager holds view, the admin
-everything. Periods (`/periods`, in finance) close and reopen with `accounting:close` or `finance`.
+everything. Periods (`/periods`, in finance) close and reopen with `accounting:close` or `finance`, by who reaches every branch.

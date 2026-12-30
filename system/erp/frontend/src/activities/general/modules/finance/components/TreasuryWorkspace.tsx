@@ -18,7 +18,7 @@ import { useAuth } from "@/stores/auth";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { newClientId, SAFE_TYPE_LABEL, type Safe, type WalletRow } from "../api";
 import { cashSafeOf, useAccountPlaces } from "@app/components/accounts";
-import { called, usePlaces } from "@app/components/BranchNote";
+import { called, useOwnBranches } from "@app/components/BranchNote";
 import { SampleTag } from "@app/components/SampleTag";
 import type { ExpenseForm } from "../lib";
 
@@ -168,6 +168,7 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
     },
   });
 
+  const { company, mine } = useOwnBranches(), own = company ? "" : mine[0]?.id ?? "";
   const byBranch = [...(safes.data ?? []), ...(wallets.data ?? [])].some((a) => a.warehouse_id);
   const places = (safes.data ?? []).filter((s) => s.safe_type !== "person");
   const people = (safes.data ?? []).filter((s) => s.safe_type === "person");
@@ -191,11 +192,11 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
         {manage && (
           <div className="flex gap-2">
             <Button size="sm" className="gap-1.5 text-xs font-bold"
-                    onClick={() => setSafeForm({ name: "", location: "", safe_type: "permanent", warehouse_id: "" })}>
+                    onClick={() => setSafeForm({ name: "", location: "", safe_type: "permanent", warehouse_id: own })}>
               <Plus className="size-4" /> {t("خزنة أو حساب بنكي")}
             </Button>
             <Button size="sm" variant="outline" className="gap-1.5 text-xs font-bold"
-                    onClick={() => setWalletForm({ name: "", type: "vodafone_cash", phone: "", warehouse_id: "" })}>
+                    onClick={() => setWalletForm({ name: "", type: "vodafone_cash", phone: "", warehouse_id: own })}>
               <Plus className="size-4" /> {t("محفظة")}
             </Button>
           </div>
@@ -231,10 +232,12 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
                     </div>
                     {byBranch && <p className="text-xs text-muted">{whose(s)}</p>}
                     {s.location && <p className="text-xs text-muted" lang={lang(s.location)}>{s.location}</p>}
-                    <div>
-                      <span className="text-xs text-muted block mb-1">{t("الرصيد الحالي")}</span>
-                      <p className="num text-2xl font-black text-primary">{s.balance != null ? moneyEGP(s.balance) : "—"}</p>
-                    </div>
+                    {s.theirs === false ? <p className="text-xs text-muted">{t("بتودّع فيها بس. رصيدها والصرف منها للمدير العام.")}</p> : (
+                      <div>
+                        <span className="text-xs text-muted block mb-1">{t("الرصيد الحالي")}</span>
+                        <p className="num text-2xl font-black text-primary">{s.balance != null ? moneyEGP(s.balance) : "—"}</p>
+                      </div>
+                    )}
                     {manage && (
                       <div className="flex flex-wrap gap-2 pt-2 border-t border-line/60">
                         {s.is_active && (
@@ -242,13 +245,14 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
                             <Button variant="outline" size="sm" className="flex-1 font-bold text-xs" onClick={() => openMove({ kind: "deposit", safe: s })}>
                               {t("إيداع")}
                             </Button>
-                            {isManager && (
+                            {isManager && s.theirs !== false && (
                               <Button variant="outline" size="sm" className="flex-1 font-bold text-xs" onClick={() => openMove({ kind: "withdraw", safe: s })}>
                                 {en ? "Withdraw" : "سحب"}
                               </Button>
                             )}
                           </>
                         )}
+                        {s.theirs !== false && <>
                         <Button variant="ghost" size="icon" aria-label={tf("سجل {name}", { name: s.name })} className="size-8 px-0!"
                                 onClick={() => setHistory({ what: "safe", id: s.id, name: s.name })}>
                           <History className="size-4" />
@@ -262,6 +266,7 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
                                 onClick={() => (s.is_active ? setStop({ what: "safe", row: s }) : setActive.mutate({ what: "safe", id: s.id, active: true }))}>
                           <Power className="size-4" />
                         </Button>
+                        </>}
                       </div>
                     )}
                   </div>
@@ -333,11 +338,13 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
                     </div>
                     {byBranch && <p className="text-xs text-muted">{whose(w)}</p>}
                     {w.phone && <p className="num text-xs text-muted" dir="ltr">{w.phone}</p>}
-                    <div>
-                      <span className="text-xs text-muted block mb-1">{t("الرصيد المتاح")}</span>
-                      <p className="num text-xl font-black text-ink">{w.balance != null ? moneyEGP(w.balance) : "—"}</p>
-                    </div>
-                    {manage && (
+                    {w.theirs === false ? <p className="text-xs text-muted">{t("رصيدها والصرف منها للمدير العام.")}</p> : (
+                      <div>
+                        <span className="text-xs text-muted block mb-1">{t("الرصيد المتاح")}</span>
+                        <p className="num text-xl font-black text-ink">{w.balance != null ? moneyEGP(w.balance) : "—"}</p>
+                      </div>
+                    )}
+                    {manage && w.theirs !== false && (
                       <div className="flex flex-wrap gap-2 pt-2 border-t border-line/60">
                         {w.is_active && (
                           <Button variant="outline" size="sm" className="flex-1 font-bold text-xs gap-1.5"
@@ -551,17 +558,17 @@ const TX_LABEL: Record<string, string> = {
   held: "مدفوع قبل الفاتورة", held_corrected: "تصحيح مدفوع قبل الفاتورة", held_back: "ردّ مدفوع قبل الفاتورة",
 };
 
-/** The branch an account belongs to. A shop of one branch isn't asked. */
+/** The branch an account belongs to. A shop of one branch isn't asked, and who works in some of them adds to those. */
 function WhoseField({ id, value, onChange }: { id: string; value: string; onChange: (branch: string) => void }) {
   const { t, en } = useErpText();
-  const branches = usePlaces() ?? [];
-  if (branches.length < 2) return null;
+  const { company, mine } = useOwnBranches();
+  if (company && mine.length < 2) return null;
   return (
     <div>
       <label htmlFor={id} className="mb-1 block text-xs font-semibold text-muted">{t("الفرع")}</label>
       <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={`${id}-means`}>
-        <option value="">{t("كل الشركة")}</option>
-        {branches.map((b) => <option key={b.id} value={b.id}>{en ? b.name : called(b.name)}</option>)}
+        {company && <option value="">{t("كل الشركة")}</option>}
+        {mine.map((b) => <option key={b.id} value={b.id}>{en ? b.name : called(b.name)}</option>)}
       </Select>
       <p id={`${id}-means`} className="mt-1 text-xs text-muted">
         {t(value ? "بتيجي الأول في شغل الفرع ده، واللي شغال في فرع تاني بس مش هيشوفها." : "بتظهر لكل الفروع.")}

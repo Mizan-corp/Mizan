@@ -14,7 +14,9 @@ export interface Safe {
   /** Its branch, and that branch's name; empty: the whole company's. */
   warehouse_id?: string | null;
   branch?: string | null;
-  /** Null where it is hidden: the company's, from who is limited to branches. */
+  /** They may take money out of it, open it and change it. The company's only takes money from who works in some branches. */
+  theirs?: boolean;
+  /** Null where it is hidden: what isn't `theirs`. */
   balance?: string | null;
   is_active: boolean;
 }
@@ -29,6 +31,7 @@ export interface WalletRow {
   phone?: string | null;
   warehouse_id?: string | null;
   branch?: string | null;
+  theirs?: boolean;
   balance?: string | null;
   is_active: boolean;
 }

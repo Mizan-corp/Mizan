@@ -36,7 +36,7 @@ COMPANY = {
 }
 # What asks about a safe or a wallet somebody named. It isn't followed to the rule: asking where the money goes says nothing of
 # whose record it is for.
-ACCOUNT_RULE = {"must_reach", "offered"}
+ACCOUNT_RULE = {"must_reach", "must_run", "offered"}
 # Records that reach their branch through another row.
 THROUGH = {"archived_documents"}
 
@@ -238,16 +238,6 @@ def test_every_address_that_reaches_a_branchs_records_asks_the_rule():
 
 
 ACCOUNT_FIELDS = {"safe_id", "wallet_id", "from_wallet_id", "to_safe_id", "wid"}
-OWN = "whoever holds `finance` adds, renames and stops the shop's accounts; no money moves"
-# "file:function" -> why it needn't ask whether the safe or wallet it names is one its user may use.
-ANY_ACCOUNT = {
-    "finance/routes/safes.py:update_safe": OWN,
-    "finance/routes/safes.py:deactivate_safe": OWN,
-    "finance/routes/safes.py:activate_safe": OWN,
-    "finance/routes/wallets.py:update_wallet": OWN,
-    "finance/routes/wallets.py:delete_wallet": OWN,
-    "finance/routes/wallets.py:activate_wallet": OWN,
-}
 
 
 def _fields(kind, seen: set) -> set[str]:
@@ -277,10 +267,10 @@ def test_every_address_that_names_a_safe_or_a_wallet_asks_whether_its_user_may_u
         at = (route.endpoint.__module__, route.endpoint.__name__)
         place = f"{'/'.join(at[0].split('.'))}.py:{at[1]}"
         named.add(at)
-        if not source.reaches(at, {"must_reach"}) and not any(place.endswith(f"/{o}") for o in ANY_ACCOUNT):
+        if not source.reaches(at, {"must_reach", "must_run"}):
             new.append(f"{sorted(route.methods)} {route.path} ({place})")
     assert len(named) > 15, f"it found too few: {named}"
-    assert not new, "these take a safe or a wallet somebody names, and never ask accounts.must_reach():\n" + "\n".join(f"  {n}" for n in new)
+    assert not new, "these take a safe or a wallet somebody names, and never ask accounts.must_reach() or must_run():\n" + "\n".join(f"  {n}" for n in new)
 
 
 def test_it_follows_a_route_to_what_it_reads():

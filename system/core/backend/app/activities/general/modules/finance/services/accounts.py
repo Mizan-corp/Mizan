@@ -1,9 +1,10 @@
 """The safe, bank account or wallet somebody names for a payment: is it the shop's, in use, and one that this way of
 paying goes into. Each refusal has a `code`, for a caller that acts on it. A bank account is a safe of type `bank` (models/safe.py).
 
-An account belongs to a branch, or to the whole company when it names none. Whoever may take or pay money uses the accounts
-of the branches they read and the company's (platform/permissions/branches.py); `finance` opens them all. `offered` is the
-one list, for every form that asks where money goes, and `must_reach` the one check of what came back from it."""
+An account belongs to a branch, or to the whole company when it names none. Who works in some branches only
+(platform/permissions/branches.py) puts money into the accounts of those branches and into the company's, and takes it out of, or
+reads and changes, those of the branches alone. `offered` is the one list, for every form that asks where money goes, with
+`theirs` on each account; what came back from the form is checked by `must_reach` (money in) or `must_run` (everything else)."""
 import uuid
 from collections.abc import Iterable, Mapping
 from decimal import Decimal
@@ -12,62 +13,91 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundError, Refusal
-from app.platform.permissions.branches import Branches, called, readable, reads_every_branch
+from app.platform.permissions.access import can
+from app.platform.permissions.branches import called, must_work_in, readable, runs_company
 from app.platform.tenancy.context import bound_tenant_id
 
 INTO_BANK = ("bank", "card", "cheque")
-OPENS_ALL = ("finance",)
+# Cash held by a person is the company's until its row names a branch; it is run where they work.
+_THEIRS = """(a.warehouse_id = ANY(:mine) OR a.holder_id IN (SELECT uw.user_id FROM user_warehouses uw WHERE uw.warehouse_id = ANY(:mine)))"""
+_ACCOUNTS = """(SELECT id, name, warehouse_id, holder_id FROM safes WHERE tenant_id = :t
+          UNION ALL SELECT id, name, warehouse_id, NULL::uuid FROM payment_wallets WHERE tenant_id = :t)"""
 _IN_ORDER = "a.is_active DESC, CASE WHEN a.warehouse_id = :branch THEN 0 WHEN a.warehouse_id IS NULL THEN 1 ELSE 2 END, w.name"
 
 
 async def offered(db: AsyncSession, user, branch: uuid.UUID | None = None, *, wallets: bool = False, stopped: bool = False,
                   people: bool = False) -> list[dict]:
     """The safes and bank accounts (or, with `wallets`, the wallets) this person may choose: those of `branch`,
-    then the company's, then the other branches'. `branch` in each row is its branch's name. `balance` is None
-    where they may not see it: the company's, for who is limited to branches, once the shop has given an account a branch."""
+    then the company's, then the other branches'. `branch` in each row is its branch's name. `theirs`: money may come out
+    of it too. `balance` is None where they may not see it, which is never one of theirs."""
     from app.activities.general.modules.finance.services.access import sees_balances
 
-    mine = await readable(db, user, also=OPENS_ALL)
-    t = {"t": bound_tenant_id()}
+    mine, whole = list((await readable(db, user)).warehouses or ()), await _whole(db, user)
     table, last = ("payment_wallets", "a.type, a.name") if wallets else ("safes", "a.name")
-    limit = "" if mine.everything else " AND (a.warehouse_id IS NULL OR a.warehouse_id = ANY(:mine))"
-    held = "" if people or wallets else " AND a.safe_type <> 'person'"
+    theirs = "a.warehouse_id = ANY(:mine)" if wallets else _THEIRS
+    held = "" if wallets else "" if people and whole else f" AND (a.safe_type <> 'person' OR {theirs})" if people else " AND a.safe_type <> 'person'"
+    every = await runs_company(db, user)
+    limit = "" if every else " AND (a.warehouse_id IS NULL OR a.warehouse_id = ANY(:mine))"
     rows = (await db.execute(text(f"""
-        SELECT a.*, w.name AS branch FROM {table} a LEFT JOIN warehouses w ON w.id = a.warehouse_id
+        SELECT a.*, w.name AS branch, (:whole OR {theirs}) IS TRUE AS theirs FROM {table} a LEFT JOIN warehouses w ON w.id = a.warehouse_id
          WHERE a.tenant_id = :t AND (:stopped OR a.is_active){held}{limit} ORDER BY {_IN_ORDER}, {last}
-    """), {**t, "branch": branch, "stopped": stopped, **({} if mine.everything else {"mine": list(mine.warehouses)})})).mappings().all()
-    whose = mine.everything or not await _by_branch(db)
+    """), {"t": bound_tenant_id(), "branch": branch, "stopped": stopped, "mine": mine, "whole": whole})).mappings().all()
     seen = sees_balances(user)
-    return [{**r, "balance": r["balance"] if seen and (whose or r["warehouse_id"]) else None} for r in rows]
+    return [{**r, "balance": r["balance"] if seen and r["theirs"] else None} for r in rows]
+
+
+async def _whole(db: AsyncSession, user) -> bool:
+    """The company's accounts are theirs as well: they reach every branch, or don't hold `finance` in a shop that hasn't given any
+    account a branch yet, where all of them are the company's and are used as they always were."""
+    return await runs_company(db, user) or (not can(user, "finance") and not await _by_branch(db))
 
 
 async def _by_branch(db: AsyncSession) -> bool:
-    """The shop has given at least one account a branch. Until then every one is the company's, and is seen as it always was."""
+    """The shop has given at least one account a branch."""
     return bool(await db.scalar(text("""
         SELECT EXISTS (SELECT 1 FROM safes WHERE tenant_id = :t AND warehouse_id IS NOT NULL)
             OR EXISTS (SELECT 1 FROM payment_wallets WHERE tenant_id = :t AND warehouse_id IS NOT NULL)"""), {"t": bound_tenant_id()}))
 
 
 async def must_reach(db: AsyncSession, user, *accounts: uuid.UUID | None) -> None:
-    """The safes and wallets somebody chose are ones they may use. Not asked of money that goes back where it came from: they
-    didn't choose the place."""
+    """The safes and wallets somebody chose to put money into are ones they may use. Not asked of money that goes back where it
+    came from: they didn't choose the place."""
     named = {a for a in accounts if a}
-    if not named or reads_every_branch(user, *OPENS_ALL):
+    if not named or await runs_company(db, user):
         return
-    away = (await db.execute(text("""
-        SELECT a.name, a.warehouse_id, w.name AS branch
-          FROM (SELECT id, name, warehouse_id FROM safes WHERE tenant_id = :t
-                UNION ALL SELECT id, name, warehouse_id FROM payment_wallets WHERE tenant_id = :t) a
-          JOIN warehouses w ON w.id = a.warehouse_id WHERE a.id = ANY(:ids) ORDER BY a.name"""),
-                              {"t": bound_tenant_id(), "ids": list(named)})).all()
-    if not away:
+    for one in await _elsewhere(db, user, named):
+        if one.warehouse_id:
+            raise _not_added(one)
+
+
+async def must_run(db: AsyncSession, user, *accounts: uuid.UUID | None) -> None:
+    """The safes and wallets whose money somebody takes out, or that they open, change or stop, are theirs."""
+    named = {a for a in accounts if a}
+    if not named or await runs_company(db, user):
         return
-    mine: Branches = await readable(db, user, also=OPENS_ALL)
-    for one in away:
-        if not mine.cover(one.warehouse_id):
-            raise Refusal(403, f"«{one.name}» تبع {called(one.branch)}، وانت مش مضاف عليه. اختار مكان من فرعك أو من بتوع الشركة.",
-                          f"“{one.name}” belongs to {one.branch}, and you aren't added to it. Choose one of your branch's or the company's.",
-                          code="account_elsewhere")
+    whole = await _whole(db, user)
+    for one in await _elsewhere(db, user, named):
+        if one.warehouse_id:
+            raise _not_added(one)
+        if not whole:
+            raise Refusal(403, f"«{one.name}» بتاعة الشركة كلها، والصرف منها وحسابها للمدير العام. اختار من بتوع فرعك.",
+                          f"“{one.name}” belongs to the whole company, and only a general manager pays from it or opens it. Choose one of your branch's.",
+                          code="account_company")
+
+
+async def _elsewhere(db: AsyncSession, user, named: set[uuid.UUID]) -> list:
+    """Of these accounts, the ones that aren't of the branches this person works in, nor held by somebody there."""
+    mine = list((await readable(db, user)).warehouses or ())
+    return list((await db.execute(text(f"""
+        SELECT a.name, a.warehouse_id, w.name AS branch FROM {_ACCOUNTS} a LEFT JOIN warehouses w ON w.id = a.warehouse_id
+         WHERE a.id = ANY(:ids) AND {_THEIRS} IS NOT TRUE ORDER BY a.name"""),
+                                  {"t": bound_tenant_id(), "ids": list(named), "mine": mine})).all())
+
+
+def _not_added(one) -> Refusal:
+    return Refusal(403, f"«{one.name}» تبع {called(one.branch)}، وانت مش مضاف عليه. اختار مكان من فرعك أو من بتوع الشركة.",
+                   f"“{one.name}” belongs to {one.branch}, and you aren't added to it. Choose one of your branch's or the company's.",
+                   code="account_elsewhere")
 
 
 async def cash_safe(db: AsyncSession, branch: uuid.UUID | None) -> uuid.UUID | None:
@@ -81,11 +111,17 @@ async def cash_safe(db: AsyncSession, branch: uuid.UUID | None) -> uuid.UUID | N
     return these[0] if len(these) == 1 else None
 
 
-async def branch_given(db: AsyncSession, account: Mapping, changes: Mapping) -> dict:
-    """The branch somebody gives an account is one of the shop's. What the audit log says of it, by its name, when it changes."""
+async def branch_given(db: AsyncSession, user, account: Mapping, changes: Mapping) -> dict:
+    """The branch somebody gives an account is one of the shop's and one they work in; one of no branch is the company's to make.
+    What the audit log says of it, by its name, when it changes."""
     was, now = account.get("warehouse_id"), changes.get("warehouse_id")
-    if "warehouse_id" not in changes or was == now:
+    if "warehouse_id" not in changes or (account and was == now):
         return {}
+    if now is None and not await runs_company(db, user):
+        raise Refusal(403, "حساب للشركة كلها بيعمله المدير العام. اختار فرع من فروعك.",
+                      "Only a general manager makes an account for the whole company. Choose one of your branches.", field="warehouse_id", code="company_only")
+    if now:
+        await must_work_in(db, user, now)
     names = dict((await db.execute(text("SELECT id, name FROM warehouses WHERE tenant_id = :t AND id = ANY(:ids)"),
                                    {"t": bound_tenant_id(), "ids": [b for b in (was, now) if b]})).all())
     if now and now not in names:

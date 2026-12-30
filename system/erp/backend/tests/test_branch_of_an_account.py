@@ -13,7 +13,7 @@ from tests.test_returns_in_a_closed_month import _shop
 from tests.test_route_security_sweep import _user
 
 HERE, THERE = "خزنة الفرع الأول", "خزنة فرع ٢"
-CLERK = ["pos", "sales", "quotations", "shifts", "customers", "inventory", "purchases", "payroll", "payroll:pay", "accounting:view", "accounting:journal", "reports"]
+CLERK = ["pos", "sales", "quotations", "shifts", "customers", "inventory", "purchases", "accounting:view", "accounting:journal", "reports"]
 
 
 async def call(env, method: str, path: str, who: str = "admin", status: int = 200, **kw):
@@ -96,7 +96,6 @@ async def test_no_form_takes_another_branchs_account():
     shift = (await call(env, "POST", "/shifts/open", "clerk", json={"warehouse_id": here, "initial_amount": "100"}))["id"]
     lines = {"warehouse_id": here, "items": [{"product_id": product, "qty": "1", "unit_price": "100"}]}
     quote = (await call(env, "POST", "/sales/quotations", "clerk", json=lines))["id"]
-    employee = await _one(env, "INSERT INTO hr_employees (tenant_id, name, is_active) VALUES (:t, 'موظف', true) RETURNING id", t=env["tenant_id"])
     manager = str(env["users"]["admin"])
 
     def till() -> dict:
@@ -113,7 +112,6 @@ async def test_no_form_takes_another_branchs_account():
             ("/sales", {**lines, **till(), "shift_id": shift, "payment_method": "wallet", "wallet_id": wallet}),
             ("/sales", {**lines, **till(), "shift_id": shift, "payments": [{"method": "wallet", "amount": "100", "wallet_id": wallet}]}),
             (f"/sales/{quote}/confirm-quotation", {"destination": "safe", "safe_id": safe}),
-            ("/hr/advances", {"employee_id": str(employee), "amount": "5", "record_type": "سلفة", "safe_id": safe}),
         ]
 
     for path, body in doors(env["there"], env["there_wallet"]):

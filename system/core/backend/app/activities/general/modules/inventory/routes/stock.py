@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_open_period, require_perm, verify_warehouse_access
 from app.platform.auth.models.user import User, user_warehouses
-from app.platform.permissions.branches import changes_every_branch, readable, reads_every_branch
+from app.platform.permissions.branches import every_branch, readable
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.activities.general.modules.inventory.schemas.stock import CountIn, CountOut, StockMovementCreate, StockMovementOut, TransferRequest, UncountedPage
 from app.activities.general.modules.inventory.schemas.transfer import SendIn, SendLine
@@ -43,11 +43,11 @@ async def list_warehouses(include_inactive: bool = False, db: AsyncSession = Dep
     if not include_inactive:
         q = q.where(Warehouse.is_active)
     result = await db.execute(q)
-    everywhere, reads_all = changes_every_branch(current_user), reads_every_branch(current_user)
+    everywhere = every_branch(current_user)
     assigned = set() if everywhere else set((await db.execute(
         select(user_warehouses.c.warehouse_id).where(user_warehouses.c.user_id == current_user.id))).scalars().all())
     return [{"id": str(w.id), "code": w.code, "name": w.name, "warehouse_type": w.warehouse_type, "is_active": w.is_active,
-             "is_demo": w.is_demo, "mine": everywhere or w.id in assigned, "seen": reads_all or w.id in assigned}
+             "is_demo": w.is_demo, "mine": everywhere or w.id in assigned, "seen": everywhere or w.id in assigned}
             for w in result.scalars().all()]
 
 

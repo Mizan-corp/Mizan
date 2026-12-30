@@ -242,7 +242,7 @@ async def reverse_payment(db: AsyncSession, payment_id: uuid.UUID, reason: str, 
         return (await db.execute(select(CustomerPayment).where(CustomerPayment.reverses_id == payment_id))).scalar_one()
     if not can(user, "finance"):
         raise ForbiddenError("رد دفعة ورديتها اتقفلت محتاج حد معاه صلاحية المالية" if closed else "إلغاء دفعة من خزنة أو محفظة لمن معه صلاحية المالية")
-    await accounts.must_reach(db, user, safe_id)
+    await accounts.must_run(db, user, safe_id)
     given_from = await pos.drawer_to_give_from(db, shift_id, user) if shift_id else None  # its row is locked before the customer's
     paid = (await db.execute(select(CustomerPayment).where(CustomerPayment.id == payment_id).with_for_update())).scalar_one_or_none()
     if paid is None:
@@ -296,7 +296,7 @@ async def give_back_from(db: AsyncSession, user) -> dict:
     from app.activities.general.modules.finance.services import accounts, safes
     from app.activities.general.modules.pos import service as pos
 
-    rows = await accounts.offered(db, user)
+    rows = [r for r in await accounts.offered(db, user) if r["theirs"]]
     return {"strict": await safes.strict_balance(db), "safes": rows, "drawers": await pos.open_drawers(db, user)}
 
 

@@ -2,7 +2,7 @@
 // its safe or wallet) or rejected; after a decision only the notes and the recurrence change; an
 // approved expense is cancelled (its money goes back), never deleted. A recurring expense makes its
 // next draft by itself each night when it is due (FIN-9).
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, Check, Pencil, Plus, ReceiptText, Repeat, Trash2, X } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
@@ -15,7 +15,7 @@ import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { sound } from "@/lib/sound";
 import { useAuth } from "@/stores/auth";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
-import { AwayNote, useAway } from "@app/components/BranchNote";
+import { AwayNote, useAway, useOwnBranches } from "@app/components/BranchNote";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { countForm, type CountForms } from "@app/lib/countForm";
 import { moneyIn, useCurrency } from "@app/lib/currency";
@@ -105,7 +105,6 @@ export function ExpensesWorkspace({ start, linked }: { start?: Partial<ExpenseFo
   });
   const cats = useQuery({ queryKey: ["fin-cats"], queryFn: () => api.get<Named[]>("/financial-categories") });
   const vendors = useQuery({ queryKey: ["fin-vendors"], queryFn: () => api.get<Named[]>("/expense-vendors"), enabled: manage });
-  const branches = useQuery({ queryKey: ["warehouses"], queryFn: () => api.get<Named[]>("/stock/warehouses") });
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["expenses"] });
@@ -471,7 +470,6 @@ export function ExpensesWorkspace({ start, linked }: { start?: Partial<ExpenseFo
           vatRegistered={!!vat.data?.vat_registered}
           categories={(cats.data ?? []).filter((c) => c.type !== "income")}
           vendors={vendors.data ?? []}
-          branches={branches.data ?? []}
           currency={cur}
         />
       )}
@@ -483,7 +481,7 @@ function Owed({ text }: { text: string | null }) {
   return text ? <p className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs leading-relaxed">{text}</p> : null;
 }
 
-function ExpenseFormModal({ editing, onChange, onClose, onSubmit, pending, error, owed, vatRegistered, categories, vendors, branches, currency }: {
+function ExpenseFormModal({ editing, onChange, onClose, onSubmit, pending, error, owed, vatRegistered, categories, vendors, currency }: {
   editing: { row: Expense | null; form: ExpenseForm };
   onChange: (f: ExpenseForm) => void;
   onClose: () => void;
@@ -494,14 +492,16 @@ function ExpenseFormModal({ editing, onChange, onClose, onSubmit, pending, error
   vatRegistered: boolean;
   categories: Named[];
   vendors: Named[];
-  branches: Named[];
   currency: string;
 }) {
   const { t, tf, lang } = useErpText();
   const { row, form } = editing;
   const notesOnly = !!row && expenseActions(row).edit === "notes";
   const set = (patch: Partial<ExpenseForm>) => onChange({ ...form, ...patch });
-  const needs = notesOnly ? [] : [!form.description.trim() && "البيان", !readAmount(form.amount, 2)?.gt(0) && "المبلغ",
+  // Who works in some branches records what those spend; the company's own expense is the general manager's.
+  const { company, mine } = useOwnBranches(), only = !company && !row && mine.length === 1 ? mine[0].id : "";
+  useEffect(() => { if (only && !form.warehouse_id) onChange({ ...form, warehouse_id: only }); }, [only, form, onChange]);
+  const needs = notesOnly ? [] : [!form.description.trim() && "البيان", !readAmount(form.amount, 2)?.gt(0) && "المبلغ", !company && !form.warehouse_id && "الفرع",
     vatRegistered && !!form.tax_amount.trim() && !readAmount(form.tax_amount, 2) && "الضريبة"].filter(Boolean) as string[];
   const valid = !needs.length;
   return (
@@ -555,8 +555,8 @@ function ExpenseFormModal({ editing, onChange, onClose, onSubmit, pending, error
               <div>
                 <label htmlFor="ex-branch" className="mb-1 block text-xs font-semibold text-muted">{t("الفرع")}</label>
                 <Select id="ex-branch" value={form.warehouse_id} onChange={(e) => set({ warehouse_id: e.target.value })}>
-                  <option value="">{t("— مصروف عام للشركة —")}</option>
-                  {branches.map((b) => <option key={b.id} value={b.id} lang={lang(b.name)}>{b.name}</option>)}
+                  <option value="">{t(company ? "— مصروف عام للشركة —" : "— اختار الفرع —")}</option>
+                  {mine.map((b) => <option key={b.id} value={b.id} lang={lang(b.name)}>{b.name}</option>)}
                 </Select>
                 {form.warehouse_id !== (row?.warehouse_id ?? "") && <div className="mt-1"><AwayNote branches={[form.warehouse_id]} /></div>}
               </div>

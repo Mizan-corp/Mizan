@@ -18,7 +18,7 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
 | Expenses | `GET /expenses` (paged: `page`, `page_size` ≤ 200; filters `status`, `search`, `expense_id`, dates, branch, vendor, category, `recurring`; `within_balance` in the answer: a safe pays no more than it holds), `POST /expenses` (dated today in the workspace's time zone when no date is given), `PUT /expenses/{id}`, `POST /expenses/{id}/approve` `{approved}` (approve: the money leaves its safe or wallet; or reject), `POST /expenses/{id}/cancel` (it comes back), `DELETE /expenses/{id}` (drafts and rejected only), `GET /expenses/summary` | `finance` (summary: `finance` or `reports`) |
 | Vendors and categories | `/expense-vendors`, `/financial-categories` (type `income` or `expense`; a used category is stopped, not deleted) | `finance` (categories list: signed in) |
 | Reports | `GET /reports/ledger` (sale lines, returns and drawer movements of a range, paged; totals over the whole range), `GET /wallets/summary` (confirmed invoices per payment method), `GET /financial-ledger` (drawer movements by category) | `finance` or `reports` (`financial-ledger`: `finance`) |
-| Periods | `GET /periods`, `POST /periods/{month}/close`, `POST /periods/{month}/reopen` `{reason}` | read: `finance` or an accounting permission; close and reopen: `accounting:close` or `finance` |
+| Periods | `GET /periods`, `POST /periods/{month}/close`, `POST /periods/{month}/reopen` `{reason}` | read: `finance` or an accounting permission; close and reopen: `accounting:close` or `finance`, by who reaches every branch |
 | Users' access | `GET/PUT /permissions/{user_id}` | `users` |
 | Audit log | `GET /audit-log` | `admin` |
 
@@ -60,9 +60,11 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
 - **A safe, a bank account or a wallet belongs to a branch, or to the whole company** (`warehouse_id`, empty: the company's, as
   every one is until somebody says; `services/accounts.py`). `offered` is the list every form asks for, and `must_reach` the
   check of what came back: whoever works in some branches uses theirs and the company's, and is refused another's (403,
-  `account_elsewhere`); `finance` opens them all. Money that goes back where it came from isn't asked about, nor is a sale made
-  offline, which happened already. Once one account has a branch, the balances of the company's are hidden from who is limited
-  to branches. A till and a drawer offer only their branch's and the company's. The books don't change: an account's branch is
+  `account_elsewhere`), with `finance` too. `must_run` is the one for money going out, opening an account, changing it and its
+  history: a branch's people put money into the company's and do none of that (`theirs` on each row says which). Until an account
+  has a branch, who has no `finance` uses them all as before. Money that goes back where it came from isn't asked about, nor is a sale made
+  offline, which happened already. The balances of the company's are hidden from who is limited to branches and holds `finance`, and once one account has a
+  branch, from everyone limited. A till and a drawer offer only their branch's and the company's. The books don't change: an account's branch is
   who may use it, and each movement keeps the branch of its document. A person's (type `person`) has none.
 - **A new workspace gets a main safe** (`ensure_default_safe`, called by
   `platform/tenancy/service.create_workspace` and the on-site setup), so expenses can be approved
@@ -75,8 +77,8 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
   are deleted every night (job `idempotency_cleanup`, nightly group of `deploy/server/mizan-cron.sh`).
 - **Branches**: reads that cover branches (`/reports/ledger`, `/wallets/summary`, `/expenses`,
   `/expenses/summary`, `/financial-ledger`) check `verify_warehouse_access` for the branch asked
-  for; without one, a user who has neither the manager flag, `supervise` nor `finance` (accountants) sees only their own
-  branches (and, for expenses, the company-wide ones) (`services/access.py`).
+  for; without one, who doesn't reach every branch sees only their own (`permissions/branches.py`). An expense of no branch is the
+  company's: recorded, approved and cancelled by who runs it (`runs_company`).
 - **Periods** (`services/periods.py`): every month from the first one the books know to the
   current month in the workspace's time zone (`app/platform/tenancy/clock.py`, Africa/Cairo; the
   same month `require_open_period` checks before a money write). With accounting on, the books start at the first journal entry

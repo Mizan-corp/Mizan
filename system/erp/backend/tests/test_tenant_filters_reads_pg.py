@@ -75,8 +75,8 @@ async def _workspace(n: int) -> SimpleNamespace:
         await bind_tenant(s, tid)
         for sql in (
             "INSERT INTO warehouses (id, code, name, is_active) VALUES (:wh, 'WH-1', 'الفرع', true)",
-            "INSERT INTO users (id, tenant_id, username, full_name, role, password_hash, is_active, is_manager)"
-            " VALUES (:user, :tid, :uname, 'المدير', 'manager', 'x', true, true)",
+            "INSERT INTO users (id, tenant_id, username, full_name, role, password_hash, is_active, is_manager, all_branches)"
+            " VALUES (:user, :tid, :uname, 'المدير', 'manager', 'x', true, true, true)",
             "INSERT INTO categories (id, name) VALUES (:cat, 'أدوية')",
             "INSERT INTO subcategories (id, category_id, name) VALUES (:sub, :cat, 'عام')",
             "INSERT INTO products (id, name, code, unit, retail_price, wholesale_price, cost_price, avg_cost, is_active,"
@@ -155,7 +155,7 @@ async def _workspace(n: int) -> SimpleNamespace:
     current_tenant_id.set(None)
     w.month = p["month"]
     w.person = SimpleNamespace(id=w.user, tenant_id=tid, username=p["uname"], full_name="المدير", role="manager",
-                               is_manager=True, is_superadmin=False, effective_permissions=GRANTS)
+                               is_manager=True, all_branches=True, is_superadmin=False, effective_permissions=GRANTS)
     return w
 
 

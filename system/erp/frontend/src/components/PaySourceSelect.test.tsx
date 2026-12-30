@@ -80,9 +80,9 @@ it("a till and a drawer take money into the branch's and the company's only", ()
 });
 
 describe("a way of paying that goes into one kind", () => {
-  const Only = ({ branch, kinds }: { branch?: string; kinds?: readonly SourceKind[] }) => <output>{useOnlySource(branch, kinds) || "none"}</output>;
-  const only = async (kinds?: readonly SourceKind[]) => {
-    render(<QueryClientProvider client={new QueryClient()}><Only kinds={kinds} /></QueryClientProvider>);
+  const Only = ({ kinds, into }: { kinds?: readonly SourceKind[]; into?: boolean }) => <output>{useOnlySource(undefined, kinds, into) || "none"}</output>;
+  const only = async (kinds?: readonly SourceKind[], into?: boolean) => {
+    render(<QueryClientProvider client={new QueryClient()}><Only kinds={kinds} into={into} /></QueryClientProvider>);
     await waitFor(() => expect(world.asked.length).toBeGreaterThanOrEqual(2));
     await new Promise((done) => setTimeout(done));
     const said = screen.getByRole("status").textContent;
@@ -138,5 +138,48 @@ describe("a way of paying that goes into one kind", () => {
     world.wallets = [ours];
     expect(await only(["wallet"])).toBe("wallet:v");
     expect(await only(["cash", "bank"])).toBe("none");
+    world.safes = [{ ...bank, theirs: false }];
+    expect(await only(["bank"])).toBe("none");
+    expect(await only(["bank"], true)).toBe("safe:b");
   });
+});
+
+it("who works in a branch pays from its accounts, and puts money into the company's too", async () => {
+  world.safes = [{ ...nasr, theirs: true }, { ...main, theirs: false }];
+  world.wallets = [{ ...ours, theirs: false }];
+  show({ branch: "w1" });
+  expect(await groups()).toEqual([["فرع مدينة نصر", ["safe:n"]]]);
+  cleanup();
+  show({ branch: "w1", into: true });
+  expect(await groups()).toEqual([["فرع مدينة نصر", ["safe:n"]], ["كل الشركة", ["safe:m", "wallet:v"]]]);
+  cleanup();
+  world.safes = [{ ...main, theirs: false }];
+  show({ branch: "w1" });
+  expect(await screen.findByText(/مفيش خزنة تبع فرعك تصرف منها/)).toBeTruthy();
+  expect(await groups()).toEqual([]);
+});
+
+it("a way of paying and whose the account is are two questions", async () => {
+  // A card a customer pays with goes into the company's bank; a supplier isn't paid from it.
+  world.safes = [{ ...nasr, theirs: true }, { ...bank, theirs: false }];
+  world.wallets = [];
+  show({ branch: "w1", kinds: ["bank"], into: true });
+  expect(await groups()).toEqual([["الحسابات البنكية", ["safe:b"]]]);
+  cleanup();
+  show({ branch: "w1", kinds: ["bank"] });
+  expect(await groups()).toEqual([]);
+  expect(screen.getByText(/مفيش خزنة تبع فرعك تصرف منها/)).toBeTruthy();
+  cleanup();
+  // The shop has no bank at all: nothing is said of the branch.
+  world.safes = [{ ...nasr, theirs: true }];
+  show({ branch: "w1", kinds: ["bank"] });
+  expect(await groups()).toEqual([]);
+  expect(screen.queryByText(/مفيش خزنة تبع فرعك/)).toBeNull();
+  cleanup();
+  // The company's, already on what is being changed, isn't let go because they may not pay from it.
+  world.safes = [{ ...bank, theirs: false }];
+  const sent = vi.fn();
+  render(<QueryClientProvider client={new QueryClient()}><PaySourceSelect value="safe:b" onChange={sent} kinds={["bank"]} /></QueryClientProvider>);
+  await groups();
+  expect(sent).not.toHaveBeenCalled();
 });

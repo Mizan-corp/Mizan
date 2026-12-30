@@ -194,11 +194,11 @@ async def supplier_ledger(sid: uuid.UUID, page: int = Query(1, ge=1), page_size:
                           user=Depends(require_perm("purchases", "finance"))):
     """The supplier's account: invoices, payments, returns and charges in date order, with what we owe
     after each line (over the whole account, so every page is right); {supplier, items, total, pages}.
-    Who pays suppliers (`finance`) sees every order's number, anyone else only those of their branches."""
+    Of the orders, those of the branches they read are named."""
     from app.activities.general.modules.purchases.service import supplier_statement
     from app.platform.permissions.branches import readable
 
-    return await supplier_statement(db, sid, page, page_size, newest_first, branches=await readable(db, user, also=("finance",)))
+    return await supplier_statement(db, sid, page, page_size, newest_first, branches=await readable(db, user))
 
 
 @router.post("/{sid}/transactions", status_code=201)

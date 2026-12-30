@@ -56,14 +56,14 @@ async def get_wallet_history(db: AsyncSession, wallet_id: uuid.UUID, limit: int 
 DUPLICATE_NAME = "توجد محفظة بنفس الاسم. اختر اسمًا آخر."
 
 
-async def create_wallet(db, name: str, wallet_type: str, phone, tenant_id, warehouse_id=None) -> dict:
+async def create_wallet(db, user, name: str, wallet_type: str, phone, warehouse_id=None) -> dict:
     """A new payment wallet. Deleting a wallet only deactivates it, so adding the same name again
     brings it back; an active wallet with the same name is a 409."""
     from fastapi import HTTPException
     from sqlalchemy.exc import IntegrityError
 
-    params = {"name": name.strip(), "type": wallet_type, "phone": phone, "tid": tenant_id, "branch": warehouse_id}
-    await accounts.branch_given(db, {}, {"warehouse_id": warehouse_id})
+    params = {"name": name.strip(), "type": wallet_type, "phone": phone, "tid": user.tenant_id, "branch": warehouse_id}
+    await accounts.branch_given(db, user, {}, {"warehouse_id": warehouse_id})
     row = (await db.execute(text(
         "UPDATE payment_wallets SET is_active=true, type=:type, phone=:phone, warehouse_id=:branch "
         "WHERE tenant_id=:tid AND name=:name AND is_active=false RETURNING *"

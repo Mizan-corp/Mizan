@@ -18,13 +18,14 @@ import { IS_ON_PREMISE } from "@app/lib/deployment";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { Chips } from "./Chips";
-import { ACCOUNTS, firstName, HELP, PANEL, ROW, SHORTEST_PASSWORD, STAFF } from "./parts";
+import { EveryBranch } from "./EveryBranch";
+import { firstName, HELP, PANEL, ROW, SHORTEST_PASSWORD, STAFF } from "./parts";
 import { Rights } from "./Rights";
 import { describe } from "./Roles";
 import { Says } from "./Says";
 import type { Shop } from "./Staff";
 import { StopAccessDialog } from "./StopAccess";
-import { after, changes, type Draft, everywhere, mayGive, type Person, type PersonFile, type Role, seesAccounts, UNTOUCHED, type Work, worksInBranch } from "./work";
+import { after, changes, type Draft, everywhere, held, manages, type Person, type PersonFile, type Role, told, UNTOUCHED, type Work, worksInBranch } from "./work";
 
 /** One person: where they work, as what, what they may do, their password, and stopping them. `alone`: on a
  * page of its own, with the list one step back. */
@@ -46,10 +47,14 @@ function PersonWork({ person, shop, now, about, onWork }: { person: Person; shop
   const { roles } = shop;
   const [draft, setDraft] = useState<Draft>(UNTOUCHED);
   const change = (more: Partial<Draft>) => setDraft((d) => ({ ...d, ...more }));
-  const next = after(now, draft, roles), diff = changes(now, next);
+  const next = after(now, draft, roles, shop.permissions), diff = changes(now, next);
   const role = roles.find((r) => r.id === next.role_id);
   const owner = !!person.owner_account_id, locked = now.locked || !person.is_active;
-  const all = everywhere(next);
+  const all = everywhere(next, shop.permissions), managing = manages(next, shop.permissions);
+  const anywhere = held(next, roles), marked = next.all_branches && !next.one_place;
+  // Only who has every branch gives them all; the rest put people in their own.
+  const gives = useAuth((s) => !!s.user?.all_branches) && !now.one_place && manages({ permissions: anywhere, is_manager: next.is_manager }, shop.permissions);
+  const branches = shop.branches.filter((b) => b.mine !== false || next.warehouse_ids.includes(b.id));
 
   // The page's own bar says what changes, and saves it.
   useEffect(() => {
@@ -57,7 +62,7 @@ function PersonWork({ person, shop, now, about, onWork }: { person: Person; shop
       count: diff.count,
       says: <Says person={person} shop={shop} now={now} next={next} />,
       save: async () => {
-        const { locked: _, role_code: __, file: ___, ...body } = next;
+        const { locked: _, role_code: __, one_place: ___, file: ____, ...body } = next;
         try {
           qc.setQueryData(["user-work", person.id], await api.put<Work>(`/users/${person.id}/work`, body));
           setDraft(UNTOUCHED);
@@ -94,14 +99,16 @@ function PersonWork({ person, shop, now, about, onWork }: { person: Person; shop
           </div>
         ) : (
           <div role="group" aria-label={t("الفرع")} className={cn(ROW, "grid gap-x-6 gap-y-2.5 md:grid-cols-[11rem_minmax(0,1fr)]")}>
-            <div><p className="font-medium">{t("الفرع")}</p>{!all && <p className={HELP}>{t(seesAccounts(next.permissions) ? ACCOUNTS : "مكان البيع وفتح الوردية.")}</p>}</div>
+            <div><p className="font-medium">{t("الفرع")}</p>{!all && <p className={HELP}>{t(managing ? "بيدير الفروع اللي تختارها بس." : "مكان البيع وفتح الوردية.")}</p>}</div>
             <div className="space-y-2.5">
-              {all && !next.other_role_ids.length ? <p className="md:pt-0.5">{t("بيشتغل في كل الفروع.")}</p> : <>
+              {gives && <EveryBranch permissions={anywhere} checked={next.all_branches} disabled={locked} onChange={(every) => change({ every })} />}
+              {all && !next.other_role_ids.length ? !gives && <p className="md:pt-0.5">{t("بيشتغل في كل الفروع.")}</p> : <>
                 {all && <p className={HELP}>{t("دوره بيوصّله لكل الفروع. اللي تختاره هنا يمشي لما يشتغل بدور تاني.")}</p>}
+                {!all && marked && <p className={HELP}>{t("«كل الفروع» لما يشتغل بدور بيدير. في دوره ده بيشتغل في اللي تختاره هنا.")}</p>}
                 {!all && worksInBranch(next.permissions) && !next.warehouse_ids.length && shop.branches.length > 0 && (
                   <p className="flex items-start gap-2.5 rounded-lg bg-warning/10 px-3 py-2.5 text-warning-ink"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{t("من غير فرع مفيش بيع ولا وردية. اختار فرع أو أكتر.")}</p>
                 )}
-                {shop.branches.length ? <Chips options={shop.branches} value={next.warehouse_ids} disabled={locked} onChange={(branches) => change({ branches })} />
+                {shop.branches.length ? <Chips options={branches} value={next.warehouse_ids} disabled={locked} onChange={(branches) => change({ branches })} />
                   : <p>{t("لسه مفيش فروع. أول فرع تضيفه هيشتغل فيه على طول.")} <Link to={tenantTo("/settings/branches")} className="font-medium text-primary underline underline-offset-4">{t("الفروع والمخازن")}</Link></p>}
               </>}
             </div>
@@ -110,7 +117,7 @@ function PersonWork({ person, shop, now, about, onWork }: { person: Person; shop
         {now.file && (!owner || now.file.name) && <File file={now.file} />}
       </section>
 
-      {!owner && <RolePanel role={role} chosen={next.role_id} roles={roles} locked={locked} onChoose={(id) => setDraft((d) => ({ ...d, role: id === now.role_id && sameGrants(now, roles) ? undefined : id, flips: {} }))} />}
+      {!owner && <RolePanel role={role} every={all} asked={!now.one_place} chosen={next.role_id} roles={roles} locked={locked} onChoose={(id) => setDraft((d) => ({ ...d, role: id === now.role_id && sameGrants(now, roles) ? undefined : id, flips: {} }))} />}
       {!owner && <Rights person={person} shop={shop} now={now} next={next} draft={draft} role={role} locked={locked} onDraft={setDraft} limits={draft.role || !role || role.code === now.role_code ? null : about("role", now.role_code!, person.full_name, (p) => next.permissions.includes(p))} />}
       {(!owner || me) && <More shop={shop} next={next} role={role} locked={locked} onChange={change} />}
       {!owner && !now.locked && <Access person={person} sells={next.permissions.includes("pos")} me={me} />}
@@ -137,14 +144,15 @@ function File({ file }: { file: PersonFile }) {
 /** Their permissions are their role's, no more and no less. */
 const sameGrants = (work: Work, roles: Role[]) => roles.find((r) => r.id === work.role_id)?.code === work.role_code;
 
-function RolePanel({ role, chosen, roles, locked, onChoose }: { role?: Role; chosen: string | null; roles: Role[]; locked: boolean; onChoose: (id: string) => void }) {
+/** `every`: they work in all the branches. `asked`: the shop has more than one, so a manager may be one's or all of theirs. */
+function RolePanel({ role, every, asked, chosen, roles, locked, onChoose }: { role?: Role; every: boolean; asked: boolean; chosen: string | null; roles: Role[]; locked: boolean; onChoose: (id: string) => void }) {
   const { t, tf, named, lang, en } = useErpText();
-  const can = useAuth((s) => s.can);
   const id = useId();
   const [open, setOpen] = useState(!role);
-  const says = (r: Role) => (en ? r.about_en : r.about) ?? describe(r, tf);
+  const as = (r: Role) => told(r, r.id === chosen ? every : asked ? null : true);
+  const says = (r: Role) => { const a = as(r); return (en ? a.about_en : a.about) ?? describe(r, tf); };
   const offered = roles.filter((r) => !r.made_from && (r.here || r.id === chosen));
-  const name = role ? named(role.name, role.name_en) : t("من غير دور");
+  const name = role ? named(as(role).name, as(role).name_en) : t("من غير دور");
   return (
     <section className={PANEL} aria-labelledby={`${id}-role`}>
       <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
@@ -157,7 +165,7 @@ function RolePanel({ role, chosen, roles, locked, onChoose }: { role?: Role; cho
       {open && !locked && (
         <div id={`${id}-roles`} role="radiogroup" aria-labelledby={`${id}-role`} className="border-t border-border">
           {offered.map((r) => {
-            const label = named(r.name, r.name_en), off = r.id !== chosen && !mayGive(r, can);
+            const label = named(as(r).name, as(r).name_en), off = r.id !== chosen && !r.may_give;
             return (
               <label key={r.id} className={cn(ROW, "relative flex items-start gap-3 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring", off ? "opacity-60" : "cursor-pointer hover:bg-secondary/40", r.id === chosen && "bg-secondary/50")}>
                 <input type="radio" name={`${id}-is`} checked={r.id === chosen} disabled={off} onChange={() => onChoose(r.id)} className="mt-1 size-4 shrink-0 accent-primary" />
@@ -174,12 +182,12 @@ function RolePanel({ role, chosen, roles, locked, onChoose }: { role?: Role; cho
 /** What few people need: a job title, and more than one role. */
 function More({ shop, next, role, locked, onChange }: { shop: Shop; next: Work; role?: Role; locked: boolean; onChange: (more: Partial<Draft>) => void }) {
   const { t, tf, named, lang } = useErpText();
-  const can = useAuth((s) => s.can);
   const id = useId();
   const [open, setOpen] = useState(false);
   const title = shop.titles.find((x) => x.id === next.position_id);
   const others = shop.roles.filter((r) => r.id !== next.role_id && (next.other_role_ids.includes(r.id) || (!r.made_from && r.here)));
-  const suggested = title && !title.suggested_role_ids.includes(next.role_id ?? "") ? shop.roles.find((r) => r.id === title.suggested_role_ids[0] && r.here && mayGive(r, can)) : undefined;
+  const called = (r: Role) => { const as = told(r, next.all_branches || next.one_place); return { name: named(as.name, as.name_en) }; };
+  const suggested = title && !title.suggested_role_ids.includes(next.role_id ?? "") ? shop.roles.find((r) => r.id === title.suggested_role_ids[0] && r.here && r.may_give) : undefined;
   const group = (label: string, titles: typeof shop.titles) => titles.length > 0 && (
     <optgroup label={label}>{titles.map((x) => <option key={x.id} value={x.id} lang={lang(named(x.name, x.name_en))}>{named(x.name, x.name_en)}</option>)}</optgroup>
   );
@@ -215,7 +223,7 @@ function More({ shop, next, role, locked, onChange }: { shop: Shop; next: Work; 
           </div>
           <div role="group" aria-labelledby={`${id}-others`} className={cn(ROW, "grid gap-x-6 gap-y-2.5 md:grid-cols-[11rem_minmax(0,1fr)]")}>
             <div><p id={`${id}-others`} className="font-medium">{t("أدوار تانية")}</p><p className={HELP}>{t("بيشتغل بواحد في المرة، وبيبدّل من اسمه فوق.")}</p></div>
-            <Chips options={others.map((r) => ({ id: r.id, name: named(r.name, r.name_en), disabled: !next.other_role_ids.includes(r.id) && !mayGive(r, can) }))} value={next.other_role_ids} disabled={locked || !role} onChange={(ids) => onChange({ others: ids })} />
+            <Chips options={others.map((r) => ({ id: r.id, ...called(r), disabled: !next.other_role_ids.includes(r.id) && !r.may_give }))} value={next.other_role_ids} disabled={locked || !role} onChange={(ids) => onChange({ others: ids })} />
           </div>
         </div>
       )}

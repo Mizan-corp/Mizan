@@ -290,8 +290,8 @@ async def test_expense_reads_are_typed_permissioned_and_branch_scoped():
         mine = (await c.get("/expenses", headers=h["accountant"])).json()
         assert {e["description"] for e in mine["data"]} == {"فرع ١", "فرع ٢", "عام"}
         assert (await c.get("/expenses/summary", headers=h["accountant"])).json()["count"] == 3
-        # someone with reports but not finance is limited to their branch (and the company-wide one)
-        assert (await c.get("/expenses/summary", headers=h["doctor"])).json()["count"] == 2
+        # someone with reports but not finance is limited to their branch; the company's own expense is for who reaches every branch
+        assert (await c.get("/expenses/summary", headers=h["doctor"])).json()["count"] == 1
         assert (await c.get("/expenses", headers=h["cashier"])).status_code == 403
         assert (await c.get("/expense-vendors", headers=h["cashier"])).status_code == 403
         assert (await c.get(f"/safes/{env['safe_id']}/history", headers=h["cashier"])).status_code == 403
