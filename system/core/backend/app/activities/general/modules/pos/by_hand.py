@@ -5,9 +5,10 @@ row cancelled by itself would leave that side as it was, so it is undone where i
 
 The rule says what may be cancelled. A type of row, or a link to something else, that is added later is refused until it is
 allowed here."""
-from app.activities.general.modules.pos.models import ManualDrawerTxType
+from app.activities.general.modules.pos.models import DrawerTxType, ManualDrawerTxType
 
 TYPED = frozenset(ManualDrawerTxType)
+SALES = frozenset({DrawerTxType.sale.name, DrawerTxType.return_.name})  # as the table has them: «return_»
 # What typing a row fills (service.add_transaction), and what delete_drawer_transaction reads with it. Its wallet, when it has
 # one, is put right in the same step.
 FILLED = frozenset({
@@ -28,7 +29,7 @@ def undone_elsewhere(row: dict) -> str | None:
     A customer's payment into the drawer is cancelled from it too: contacts gives him his debt back in the same step."""
     kind = str(row["type"])
     links = {name for name, value in row.items() if value is not None} - FILLED
-    if kind in ("sale", "return") or "ref_id" in links:
+    if kind in SALES or "ref_id" in links:
         return OF_A_SALE
     if "held_payment_id" in links:
         return BEFORE_A_BILL

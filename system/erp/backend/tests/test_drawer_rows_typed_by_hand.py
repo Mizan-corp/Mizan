@@ -89,7 +89,7 @@ async def test_only_what_was_typed_and_a_customers_payment_is_cancelled(accounti
     env, shift, rows = await _every_kind(accounting)
     assert rows.keys() == CANCELLED | REFUSED.keys()
     # A type, or a link to something else, that is added later needs a row of its own above.
-    assert {str(r.type) for r in rows.values()} == {str(t) for t in DrawerTxType}
+    assert {str(r.type) for r in rows.values()} == {t.name for t in DrawerTxType}
     columns = await _sql(env, "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'drawer_transactions'")
     linked = {c.column_name for c in columns} - by_hand.FILLED
     assert linked == LINKS == {name for name in linked if any(getattr(r, name) for r in rows.values())}
@@ -144,6 +144,11 @@ def _typed(**more) -> dict:
 ], ids=["a new type", "another", "a new link", "a new link on an expense", "a link on the wrong type", "a new link beside one that is allowed"])
 def test_what_is_added_later_is_refused_until_it_is_allowed(row):
     assert by_hand.undone_elsewhere(row) == by_hand.ELSEWHERE
+
+
+def test_a_sales_rows_are_refused_by_their_type_alone():
+    for t in (DrawerTxType.sale, DrawerTxType.return_):
+        assert by_hand.undone_elsewhere(_typed(type=t.name)) == by_hand.OF_A_SALE
 
 
 def test_a_row_that_a_module_writes_names_what_it_belongs_to():
