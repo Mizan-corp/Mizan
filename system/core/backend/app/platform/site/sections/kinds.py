@@ -147,9 +147,10 @@ def _missing_languages(value: Any, path: str, check: Check, level: str, message:
 class Text(Kind):
     kind = "text"
 
-    def __init__(self, max: int = 120, **kw):
+    def __init__(self, max: int = 120, one_language: bool = False, **kw):
         super().__init__(**kw)
         self.max = max
+        self.one_language = one_language  # somebody's own words or name: publishing needs no translation of them
 
     def is_empty(self, value):
         return not isinstance(value, dict) or not any(isinstance(v, str) and v.strip() for v in value.values())
@@ -158,6 +159,8 @@ class Text(Kind):
         if value is None:
             return self.required_problem(value, path, check)
         out = _per_language(value, path, check, max_len=self.max, one_line=True)
+        if not out and self.one_language:
+            return self.required_problem(value, path, check)
         if not out and not self.optional:
             out += _missing_languages(value, path, check, MUST, "is empty in this language")
         return out
@@ -195,9 +198,10 @@ class RichText(Kind):
     """Sanitized HTML per language. `max` counts the visible characters, not the markup."""
     kind = "rich_text"
 
-    def __init__(self, max: int = 400, long: bool = False, **kw):
+    def __init__(self, max: int = 400, long: bool = False, one_language: bool = False, **kw):
         super().__init__(**kw)
         self.max = max
+        self.one_language = one_language
         self.long = long
 
     @property
@@ -228,6 +232,8 @@ class RichText(Kind):
             for lang, text in value.items():
                 if self.sanitize(text) != text:
                     out.append(Problem(_join(path, lang), "holds markup that isn't allowed here"))
+        if not out and self.one_language:
+            return self.required_problem(value, path, check)
         if not out and not self.optional:
             out += _missing_languages(value, path, check, MUST, "is empty in this language")
         return out
