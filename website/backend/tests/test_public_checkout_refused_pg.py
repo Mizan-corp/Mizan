@@ -17,7 +17,7 @@ import re
 import sys
 import unittest
 import uuid
-from datetime import date, timedelta
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -239,9 +239,10 @@ class CheckoutRefusedTests(Shop):
     async def test_a_pharmacys_expired_packs_are_not_stock(self):
         """The site said «متوفر» of a drug that had only expired packs left, and took the order."""
         from app.activities.general.modules.inventory.storefront.stock import availability_for
+        from app.platform.tenancy import clock
         from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
-        mouse, today = self.p[MOUSE], date.today()
+        mouse, today = self.p[MOUSE], clock.today()
         lot = ("INSERT INTO batches_lots (id, tenant_id, product_id, warehouse_id, batch_number, expiry_date, qty)"
                " SELECT :i, :t, :p, w.id, :b, :e, :q FROM warehouses w WHERE w.tenant_id = :t AND w.code = :w")
 

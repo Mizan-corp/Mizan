@@ -244,3 +244,21 @@ async def test_cookie_session_writes_need_the_csrf_header_bearer_ones_do_not():
         r = await c.post(f"/site/orders/{oid}/status", json={"status": "cancelled"},
                          headers={"Authorization": f"Bearer {token}"})
         assert r.status_code == 200, r.text
+
+
+async def test_an_order_already_in_is_finished_while_the_website_is_off():
+    """The site was switched off with an order in it (QA, 29 December 2026): the shop still reads it and moves it on."""
+    env = await _shop()
+    oid = await _order(env, "mouse")
+    async with AsyncSessionLocal() as s:
+        await s.execute(text("UPDATE tenants SET active_modules = '[\"inventory\", \"sales\"]' WHERE id = :t"), {"t": env["tenant_id"]})
+        await s.commit()
+    async with _client() as c:
+        h = _auth(env["admin"], env["tenant_id"])
+        listed = await c.get("/site/orders", headers=h)
+        assert listed.status_code == 200 and [o["id"] for o in listed.json()["items"]] == [str(oid)]
+        made = await c.post("/site/orders/stock-warehouse", json={"create": True, "name": "المحل"}, headers=h)
+        assert made.status_code == 200, made.text
+        for status in ("confirmed", "completed"):
+            r = await c.post(f"/site/orders/{oid}/status", json={"status": status}, headers=h)
+            assert r.status_code == 200, r.text

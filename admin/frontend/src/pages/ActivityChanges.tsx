@@ -62,7 +62,7 @@ export function ActivityChangeReview({ id, open, onClose }: { id: string; open: 
                 Data of leaving modules:{" "}
                 {withData.length
                   ? <>{withData.map((d) => `${d.name_en || d.name} (${num(d.rows)} records)`).join(", ")} — the owner chose to{" "}
-                      <b>{c.data_mode === "delete" ? "delete it (after an export)" : `keep it hidden ${p.keep_days} days`}</b>.</>
+                      <b>{c.data_mode === "delete" ? "delete it (after an export)" : "keep it, hidden"}</b>.</>
                   : "none."}
               </p>
               {p.theme && <p className="text-[13px] text-ink-2">The workspace's theme belongs to the old activity; it switches to <span className="code">{p.theme.to}</span>.</p>}

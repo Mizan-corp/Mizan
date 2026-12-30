@@ -18,7 +18,7 @@ const NOW = new Date().toISOString();
 const people = [{ user_id: "mona", full_name: "منى", last_entry_at: NOW, done_at: NOW }, { user_id: "ahmed", full_name: "أحمد", last_entry_at: NOW, done_at: NOW }];
 const line = (more: Partial<Line> = {}): Line => ({
   product_id: "p1", name: "ماوس", name_en: null, unit: "عدد", shelf_number: null, status: "difference", ask: "two_people", first: false, counted: "20", expected: "10", difference: "10", on_hand: "20",
-  unit_cost: "50", value: "500", needs_price: false, needs_cost: false, sold_soon_after: false, by_person: { ahmed: "10", mona: "10" }, last_at: NOW,
+  unit_cost: "50", value: "500", needs_price: false, needs_cost: false, sold_soon_after: false, by_person: { ahmed: "10", mona: "10" }, last_at: NOW, coming: [],
   parts: [{ user_id: "ahmed", kind: "android", qty: "10" }, { user_id: "mona", kind: "iphone", qty: "10" }], ...more,
 });
 const late = (more: Partial<LateLine> = {}): LateLine => ({

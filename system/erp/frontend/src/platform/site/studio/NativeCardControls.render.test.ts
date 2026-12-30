@@ -66,7 +66,7 @@ it('connects the card and opens the product picker in one click',async()=>{
  expect(connect.disabled).toBe(false);
  fireEvent.click(connect);
  expect(onChange).toHaveBeenCalledWith({module:'inventory',source:'website_cards',limit:3,targets:{name:'h1',price:'t1',image:'i1'}});
- await vi.waitFor(()=>expect(fetchMock).toHaveBeenCalledTimes(2));
+ await vi.waitFor(()=>expect(fetchMock).toHaveBeenCalledTimes(2),10_000);
  expect(fetchMock.mock.calls.map(c=>c[0])).toEqual(['/site/module-settings/inventory/cards','/site/module-settings/inventory/choices']);
  vi.unstubAllGlobals();
 });

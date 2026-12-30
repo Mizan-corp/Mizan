@@ -3,7 +3,6 @@ stores nothing about the visitor; junk, crawlers and unknown events are dropped 
 import json
 import os
 import uuid
-from datetime import date
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -11,6 +10,7 @@ from main import app
 from sqlalchemy import text
 
 from app.platform.site_analytics import service
+from app.platform.tenancy import clock
 
 BROWSER = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36"
 
@@ -52,7 +52,7 @@ async def counts(path: str) -> list[tuple]:
     async with AsyncSessionLocal() as db:
         rows = await db.execute(
             text("SELECT kind, name, lang, ref_host, count FROM site_analytics_daily WHERE path = :p AND day = :d "
-                 "ORDER BY kind, name, ref_host"), {"p": path, "d": date.today()})
+                 "ORDER BY kind, name, ref_host"), {"p": path, "d": clock.today()})
         return [tuple(r) for r in rows]
 
 
@@ -141,7 +141,7 @@ async def test_the_summary_adds_the_days_up():
         assert {"path": path, "views": 2} in s["pages"]
         assert any(r["host"] == "facebook.com" and r["views"] >= 2 for r in s["referrers"])
         assert any(e["name"] == "signup_start" for e in s["events"])
-        assert s["page_views"] >= 2 and s["by_day"][-1]["day"] == date.today().isoformat()
+        assert s["page_views"] >= 2 and s["by_day"][-1]["day"] == clock.today().isoformat()
     finally:
         await cleanup(path)
         await engine.dispose()

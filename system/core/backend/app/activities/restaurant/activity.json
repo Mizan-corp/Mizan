@@ -36,7 +36,11 @@
   "optional": [],
   "terms": {},
   "positions": [],
-  "roles": {},
+  "roles": {
+    "kitchen": {
+      "home": "restaurant.restaurant_kitchen"
+    }
+  },
   "settings": {},
   "menu": [
     {
@@ -52,6 +56,9 @@
         },
         {
           "screen": "restaurant.setup"
+        },
+        {
+          "screen": "restaurant.recipes"
         },
         {
           "screen": "pos.pos",
@@ -70,12 +77,6 @@
       "label_en": "Kitchen and food stock",
       "label": "المطبخ والمخزون الغذائي",
       "items": [
-        {
-          "screen": "inventory.products",
-          "label_en": "Food and drinks menu",
-          "label": "قائمة المأكولات والمشروبات (Menu)",
-          "icon": "Utensils"
-        },
         {
           "screen": "inventory.inventory",
           "label_en": "Ingredients and food stock",

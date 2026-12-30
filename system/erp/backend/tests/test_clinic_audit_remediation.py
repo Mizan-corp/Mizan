@@ -27,7 +27,7 @@ from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.user import User
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.activities.general.modules.sales.models.sale import Sale
-from app.activities.healthcare.modules.healthcare_clinic.models import (
+from app.activities.healthcare.modules.clinic.models import (
     ClinicInpatientBed,
 )
 from app.activities.pharmacy.modules.pharmacy.models import PharmacyDrug
@@ -56,7 +56,7 @@ async def _create_test_env():
             name=f"Test Hospital {t_id.hex[:6]}",
             slug=f"hosp-{t_id.hex[:6]}",
             status="active",
-            active_modules=["healthcare_clinic", "pharmacy", "finance"],
+            active_modules=["clinic", "pharmacy", "finance"],
         )
         session.add(tenant)
         await session.flush()  # the workspace exists before its users
@@ -713,7 +713,7 @@ async def test_p1_13_pharmacy_drug_tenant_scoped_uniqueness():
 
 @pytest.mark.asyncio
 async def test_p1_12_module_guard_blocks_unsubscribed_tenant():
-    """Verify P1-12: require_module('healthcare_clinic') blocks tenants without the clinic module."""
+    """Verify P1-12: require_module('clinic') blocks tenants without the clinic module."""
     async with AsyncSessionLocal() as session:
         t_id = uuid.uuid4()
         tenant = Tenant(

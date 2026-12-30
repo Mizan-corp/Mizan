@@ -243,7 +243,7 @@ export function SummaryView({ s }: { s: ShiftSummary }) {
 }
 
 const managerIssues = (managerId: string, password: string): { manager: Issue | null; password: Issue | null } => ({
-  manager: managerId ? null : { text: "اختار المدير" }, password: password ? null : { text: "المدير يكتب كلمة مروره" },
+  manager: managerId ? null : { text: "اختار المدير" }, password: password ? null : { text: "المدير يكتب كلمة سره" },
 });
 
 function ManagerFields({ people, managerId, setManagerId, password, setPassword, idPrefix, said }: {
@@ -264,7 +264,7 @@ function ManagerFields({ people, managerId, setManagerId, password, setPassword,
         <Under of={`${idPrefix}-mgr`} text={said("manager")} />
       </div>
       <div>
-        <label htmlFor={`${idPrefix}-pw`} className="mb-1 block text-xs font-semibold text-muted-foreground">{t("كلمة مرور المدير *")}</label>
+        <label htmlFor={`${idPrefix}-pw`} className="mb-1 block text-xs font-semibold text-muted-foreground">{t("كلمة سر المدير *")}</label>
         <Input {...wrong(`${idPrefix}-pw`, said("password"))} type="password" autoComplete="off" maxLength={256} value={password} onChange={(e) => setPassword(e.target.value)} />
         <Under of={`${idPrefix}-pw`} text={said("password")} />
       </div>
@@ -346,10 +346,10 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
           <label htmlFor="close-notes" className="mb-1 block text-xs font-semibold text-muted-foreground">{t("ملاحظات")}</label>
           <Input id="close-notes" maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
-        {closer ? <p className="text-sm">{t("تستلم الباقي (المعدود ناقص المتروك) وتعتمد بكلمة مرورك.")}</p> : (
+        {closer ? <p className="text-sm">{t("تستلم الباقي (المعدود ناقص المتروك) وتعتمد بكلمة سرك.")}</p> : (
           <label className="flex min-h-11 items-center gap-2 text-sm">
             <input type="checkbox" checked={withManager} onChange={(e) => setWithManager(e.target.checked)} />
-            {t("الإغلاق بحضور مدير يستلم الباقي (المعدود ناقص المتروك) ويعتمد بكلمة مروره")}
+            {t("الإغلاق بحضور مدير يستلم الباقي (المعدود ناقص المتروك) ويعتمد بكلمة سره")}
           </label>
         )}
         {withManager && (

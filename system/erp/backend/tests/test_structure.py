@@ -222,3 +222,8 @@ def test_adding_to_the_list_is_seen():
     # A file renamed inside its folder is the same violation; a second file is one more.
     assert rules.grown({"platform_imports": ["platform/site/web_orders.py -> storefront"]}, before) == []
     assert rules.grown({"platform_imports": [orders, customers]}, before) == ["platform_imports: platform/site -> storefront"]
+    # A renamed module's are the same violations; one it didn't have is new.
+    was = {"module_imports": ["activities/healthcare/modules/healthcare_clinic/router.py -> pos"]}
+    now = "activities/healthcare/modules/clinic/router.py -> "
+    assert rules.grown({"module_imports": [now + "pos"]}, was) == []
+    assert rules.grown({"module_imports": [now + "pos", now + "hr"]}, was) == ["module_imports: activities/healthcare/modules/clinic -> hr"]

@@ -67,6 +67,14 @@ export function useCounting(stocktake: string) {
   useHere(stocktake, me);
   const query = useProducts(stocktake);
   const sender = useSender();
+  const client = useQueryClient(), reachable = useConnection((s) => s.reachable), away = useRef(false);
+  useEffect(() => { // back in reach with all of it sent: what the others counted meanwhile is read at once
+    if (!reachable) away.current = true;
+    else if (away.current && !sender.waiting) {
+      away.current = false;
+      void client.invalidateQueries({ queryKey: KEYS.products(stocktake) });
+    }
+  }, [reachable, sender.waiting, client, stocktake]);
   const entries = useQueue((q) => q.entries);
   const mine = useMemo(() => entries.filter((e) => e.stocktake_id === stocktake), [entries, stocktake]);
   const products = useMemo(() => view(query.data?.products ?? [], mine, sender.made), [query.data, mine, sender.made]);

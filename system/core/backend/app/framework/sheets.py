@@ -1,6 +1,10 @@
 """Excel files of a list: Arabic titles (written even when there is no row), money and quantities as
-number cells, dates as date cells, statuses and payment methods as Arabic words, at most EXPORT_LIMIT
-rows. Text is never a formula (core/excel.write_text).
+number cells, dates as date cells, statuses and payment methods as Arabic words. Text is never a formula
+(core/excel.write_text).
+
+A file holds EXPORT_LIMIT rows at most, and never leaves one out in silence (`left_out`): the request is refused
+once, saying how many fit and how to get the rest, the app asks, and `cut=true` then brings what fits with the
+same words above it. How to get the rest is the caller's `narrow`: a filter its own page has.
 
 A page's download (`GET /<module>/.../export`) takes the page's search and filters and finds its rows with the
 list's own filter code, so the file holds what the page shows. Costs only with `COSTS`."""
@@ -8,7 +12,7 @@ import asyncio
 import io
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Awaitable, Callable, NamedTuple
 
 from fastapi import Query
 from fastapi.responses import StreamingResponse
@@ -16,11 +20,22 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.excel import write_text
-from app.platform.auth.models.user import User
+from app.core.exceptions import Refusal
 from app.platform.tenancy.clock import TZ
 
 COSTS = "reports:finance"
 EXPORT_LIMIT = 50000
+
+
+class Said(NamedTuple):
+    ar: str
+    en: str
+
+
+PERIOD = Said("قلّل المدة", "Choose a shorter period")
+STATE = Said("ابحث أو صفّي بالحالة", "Search, or filter by status")
+PARTY = Said("ابحث بالاسم أو رقم الهاتف", "Search by name or phone number")
+Cut = Annotated[bool, Query(description="Send what fits when the file can't hold every row")]
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 TITLES = {
@@ -118,28 +133,59 @@ def download(data: bytes, filename: str) -> StreamingResponse:
     return StreamingResponse(io.BytesIO(data), media_type=XLSX, headers={"Content-Disposition": f"attachment; filename={filename}"})
 
 
-async def sheet(db: AsyncSession, sql: str, params: dict, sheet_name: str, record: str | None = None,
-                 user: User | None = None) -> bytes:
+class TooLong(Refusal):
+    def __init__(self, said: Said, rows: int):
+        super().__init__(409, *said)
+        self.more = {"code": "file_too_long", "rows": rows}
+
+
+async def left_out(rows: list[dict], count: Callable[[], Awaitable[int]], narrow: Said, cut: bool, day: str = "date") -> Said | None:
+    """What to write above a file's rows when they aren't all of them, with the days they cover if they have a
+    `day` (they are then the newest); refused with the same words until the app asks for what fits (`cut`)."""
+    if len(rows) < EXPORT_LIMIT or (total := await count()) <= len(rows):
+        return None
+    ends = sorted(rows[n][day] for n in (0, -1)) if day in rows[0] else []
+    first = ("أحدث", "newest") if ends else ("أول", "first")
+    ends = [f"{d.astimezone(TZ):%d/%m/%Y %H:%M}" if isinstance(d, datetime) else f"{d:%d/%m/%Y}" for d in ends]
+
+    def said(ar: str = "", en: str = "") -> Said:
+        return Said(f"{first[0]} {len(rows):,} سطر من {total:,}{ar}. {narrow.ar} عشان تاخد الباقي.",
+                    f"The {first[1]} {len(rows):,} of {total:,} lines{en}. {narrow.en} to get the rest.")
+    if not cut:
+        raise TooLong(said(), len(rows))
+    return said(f"، من {ends[0]} لحد {ends[1]}", f", from {ends[0]} to {ends[1]}") if ends else said()
+
+
+async def fitting(db: AsyncSession, sql: str, params: dict, narrow: Said, cut: bool) -> tuple[list[dict], list[str], str | None]:
+    """The query's rows that fit in a file, its columns, and what to write above them (left_out)."""
+    result = await db.execute(text(f"{sql} LIMIT :lim"), {**params, "lim": EXPORT_LIMIT})
+    keys, rows = list(result.keys()), [dict(r) for r in result.mappings()]
+
+    async def count() -> int:
+        return await db.scalar(text(f"SELECT count(*) FROM ({sql}) AS found"), params)
+
+    note = await left_out(rows, count, narrow, cut)
+    return rows, keys, note and note.ar
+
+
+async def sheet(db: AsyncSession, sql: str, params: dict, sheet_name: str, narrow: Said, cut: bool, record: str | None = None) -> bytes:
     """The query's rows as a sheet; with `record`, plus one column per custom field of the record."""
-    result = await db.execute(text(sql), params)
-    keys = list(result.keys())
-    rows = [dict(r) for r in result.mappings().fetchall()]
+    rows, keys, note = await fitting(db, sql, params, narrow, cut)
     if record:
-        rows, keys = await with_fields(db, record, rows, keys, user)
-    return await to_excel(rows, sheet_name, keys)
+        rows, keys = await with_fields(db, record, rows, keys)
+    return await to_excel(rows, sheet_name, keys, note)
 
 
-async def with_fields(db: AsyncSession, record: str, rows: list[dict], keys: list[str],
-                       user: User | None = None) -> tuple[list[dict], list[str]]:
+async def with_fields(db: AsyncSession, record: str, rows: list[dict], keys: list[str]) -> tuple[list[dict], list[str]]:
     """The rows with one column per custom field of the record (titled by its label), taken from
     the row's `extra` (ADR-006 phase 5: custom fields are usable in reports), and the columns.
-    Sensitive fields read «••••» for a user without `privacy` (ERP-GAPS G4, R19)."""
+    A sensitive field reads «••••» whoever downloads: a file leaves the shop (ERP-GAPS G4, R19)."""
     from app.framework.fields import fields_for, masker
     from app.framework.hooks import workspace_activity
 
     activity_id = await workspace_activity(db)
     fields = await fields_for(db, record, activity_id)
-    mask = await masker(db, record, user, activity_id)
+    mask = await masker(db, record, None, activity_id)
     keys = [k for k in keys if k != "extra"]
     titles, kinds = [], {f["key"]: f["type"] for f in fields}
     for f in fields:

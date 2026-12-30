@@ -8,12 +8,12 @@ each controlled line goes into the controlled-drug log with the batches it came 
 Batches themselves (first expiry first out) come from the inventory pharmacy variant.
 """
 import uuid
-from datetime import datetime
 
 from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.framework import variants
+from app.platform.tenancy.clock import today
 
 NEEDS_RX = ("doctor_name", "patient_name")
 NEEDS_CONTROLLED = ("patient_national_id", "doctor_license")
@@ -60,7 +60,7 @@ async def after_confirm(db, activity_id=None, sale=None, lines=(), **_):
     if not rx_lines and not given.get("rx_number"):
         return None
     if not given.get("rx_number"):
-        given["rx_number"] = f"RX-{datetime.now():%Y%m%d}-{uuid.uuid4().hex[:4].upper()}"
+        given["rx_number"] = f"RX-{today():%Y%m%d}-{uuid.uuid4().hex[:4].upper()}"
         sale.extra = given
     total = sum(float(line.qty) * float(line.unit_price) - float(line.discount or 0) for line in rx_lines)
     db.add(PharmacyPrescription(

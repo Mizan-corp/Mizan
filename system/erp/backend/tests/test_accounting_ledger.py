@@ -442,7 +442,7 @@ async def test_posting_twice_is_idempotent_and_unbalanced_entries_are_refused():
         await bind_tenant(s, tid)  # raw SQL goes through RLS like the app's own writes
         eid = uuid.uuid4()
         await s.execute(text("INSERT INTO acc_entries (id, tenant_id, number, date, source_type, source_id, event) "
-                             "VALUES (:id, :t, 'X-1', CURRENT_DATE, 'manual', :id, 'manual')"), {"id": eid, "t": tid})
+                             "VALUES (:id, :t, 'X-1', :on, 'manual', :id, 'manual')"), {"id": eid, "t": tid, "on": posting.today()})
         await s.execute(text("INSERT INTO acc_lines (id, tenant_id, entry_id, account_id, debit, credit) "
                              "VALUES (:id, :t, :e, :a, 5, 0)"), {"id": uuid.uuid4(), "t": tid, "e": eid, "a": cash})
         with pytest.raises(DBAPIError, match="acc_entry_unbalanced"):

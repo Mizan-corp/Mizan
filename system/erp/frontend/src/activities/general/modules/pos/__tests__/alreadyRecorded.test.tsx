@@ -164,3 +164,15 @@ it("the next customer's cart is another sale", async () => {
   await screen.findByRole("dialog", { name: /تم تسجيل البيع بنجاح/ });
   expect(sales.size).toBe(2);
 }, 30_000);
+
+it("a quotation says it was saved, with its number, and not that it was sold", async () => {
+  open();
+  await scan("tea", "شاي");
+  await toPay();
+  api.post.mockResolvedValueOnce({ id: "q", invoice_number: "QUO-000001", status: "quotation", items: [] });
+  await press("عرض سعر");
+  const says = within(await screen.findByRole("dialog", { name: "تم حفظ عرض السعر ✓" }));
+  expect(says.getByText("QUO-000001")).toBeTruthy();
+  expect(says.queryByText(/فاتورة المسجلة/)).toBeNull();
+  expect(sales.size).toBe(0);
+}, 30_000);

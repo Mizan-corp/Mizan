@@ -18,7 +18,7 @@ import { ApiError } from "@/lib/api";
 
 // A busy machine draws the page in more than the usual second.
 configure({ asyncUtilTimeout: 10_000 });
-afterEach(() => { cleanup(); api.post.mockReset(); });
+afterEach(() => { cleanup(); api.post.mockReset(); vi.useRealTimers(); });
 
 it("takes a withdrawal that was spent on the shop to the expense form, with what was typed", async () => {
   const safe = { id: "s1", name: "الخزينة الرئيسية", balance: 5000, is_active: true, safe_type: "permanent", location: null };
@@ -83,7 +83,7 @@ it("records the expense that was typed, 33,5 as 33.50, and waits for an amount o
   expect([amount.value, save().disabled]).toEqual(["abc", true]);
   fireEvent.change(amount, { target: { value: "33,5" } });
   fireEvent.click(save());
-  await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith("/expenses", expect.objectContaining({ amount: "33.50" })));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith("/expenses", expect.objectContaining({ amount: "33.50" })));
 });
 
 it("records a draft of a closed month as of today, from the refusal itself", async () => {
@@ -221,4 +221,16 @@ it("says on a phone which expense is approved and not paid yet, and opens it to 
     fireEvent.click(within(dialog).getByRole("button", { name: "اعتماد" }));
     await screen.findByRole("button", { name: "اعتماد وصرف المبلغ" });
   } finally { width.mockRestore(); }
+});
+
+it("works on the shop's own day just after midnight, and on the 1st on the new month", async () => {
+  vi.useFakeTimers({ now: new Date("2026-12-31T22:30:00Z"), toFake: ["Date"] }); // 00:30 on 1 January in Cairo
+  api.get.mockReset();
+  api.get.mockImplementation(async (path: string) => (path.startsWith("/reports") || path === "/financial-ledger" ? {} : []));
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryRouter><ToastProvider><FinancePage /></ToastProvider></MemoryRouter></QueryClientProvider>);
+  const day = { from_date: "2027-01-01", to_date: "2027-01-01" };
+  await waitFor(() => expect(api.get).toHaveBeenCalledWith("/financial-ledger", day));
+  expect(api.get).toHaveBeenCalledWith("/reports/profit", day);
+  expect(await screen.findByText("2027-01")).toBeTruthy();
 });

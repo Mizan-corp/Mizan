@@ -427,7 +427,7 @@ describe("the month's payroll on a phone", () => {
     expect(late.textContent).toContain("تأخير 20 د");
     expect(absent.textContent).toContain("غائب");
     expect(off.textContent!.match(/عطلة أسبوعية/g)).toHaveLength(1);
-    expect(noExit.textContent).toContain("لم يسجل خروج");
+    expect(noExit.textContent).toContain("ماسجّلش انصراف، اتحسب لآخر الوردية");
     expect(noExit.textContent).not.toMatch(/[–—]/);
     fireEvent.click(within(dialog).getByRole("button", { name: /إيصال المرتب/ }));
     expect(print).toHaveBeenCalledWith("/hr/payroll/report/employee/e1", expect.objectContaining({ report_type: "ticket" }));
@@ -494,7 +494,7 @@ describe("the page in English", () => {
     show();
     expect(await screen.findByText(text)).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Details of محمد" }));
-    await screen.findByText("no check-out");
+    await screen.findByText("no check-out, counted to the shift's end");
     expect(arabic()).toBeNull();
   });
 

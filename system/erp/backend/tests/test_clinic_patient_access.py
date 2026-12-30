@@ -50,7 +50,7 @@ async def _env():
     async with AsyncSessionLocal() as session:
         t_id = uuid.uuid4()
         session.add(Tenant(id=t_id, name=f"Access Clinic {t_id.hex[:6]}", slug=f"acc-{t_id.hex[:6]}",
-                           status="active", active_modules=["healthcare_clinic", "pharmacy", "finance"]))
+                           status="active", active_modules=["clinic", "pharmacy", "finance"]))
         await session.flush()
         users = {}
         for key, (role, name) in ROLES.items():
@@ -280,7 +280,7 @@ async def test_setting_all_and_manager_all_patients():
         assert (await c.get("/clinic/encounters", params={"patient_id": p1}, headers=h["nurse"])).status_code == 403
 
         await _sql("INSERT INTO store_settings (id, tenant_id, key, value) VALUES (gen_random_uuid(), :t, "
-                   "'mod_settings_healthcare_clinic', :v)", t=env["tenant_id"], v=json.dumps({"patient_access": "all"}))
+                   "'mod_settings_clinic', :v)", t=env["tenant_id"], v=json.dumps({"patient_access": "all"}))
         assert (await c.get("/clinic/encounters", params={"patient_id": p1}, headers=h["nurse"])).status_code == 200
         assert (await c.post("/clinic/encounters", json=_encounter(p1), headers=h["doc_b"])).status_code == 200
         assert (await c.get(f"/clinic/patients/{p1}", headers=h["doc_b"])).json()["access"] == "setting"
@@ -328,7 +328,7 @@ async def test_care_team_management():
 
 
 async def test_backfill_links_records_by_doctor_name():
-    from app.activities.healthcare.modules.healthcare_clinic.migrate import backfill_care_team
+    from app.activities.healthcare.modules.clinic.migrate import backfill_care_team
 
     env = await _env()
     async with _client() as c:

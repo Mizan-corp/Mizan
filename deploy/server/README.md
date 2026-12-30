@@ -139,16 +139,17 @@ policies:
 - **Website:** `allmizan.live` and `dev.`, including the application pages `/signup` and `/login`.
 - **Panels:** `/owner/` and `/admin/`.
 
-The shop hosts keep the API's own policy (`public_pages.py`). Tests:
+An on-site install sends the ERP's policy from its own server (`app/onprem/server.py`), without the cloud API's
+address. The hash of a page's own inline script it reads from the built page, so it isn't written there. The shop hosts keep the API's own policy (`public_pages.py`). Tests:
 `deploy/server/tests/test_csp.py`.
 
 | Allowed | Where | Why |
 |---|---|---|
-| `script-src 'self'` only | ERP, panels | Vite builds have no inline scripts. |
+| `script-src 'self'` and one hash | ERP, panels | The hash is the inline script in the three `index.html` files: one quiet retry, then plain words, when the app's own file doesn't load. After a change to it, `system/erp/frontend/src/pageStart.test.ts` says the new hash. |
+| `'wasm-unsafe-eval'` | ERP | WebAssembly from the app's own files: for the new till's camera, which reads barcodes that way where the browser can't by itself (iPhones). It doesn't allow `eval`. |
 | the build's inline-code hashes (`$mizan_site_inline`) | website | The pre-rendered pages carry three kinds of inline code: the deferred app loader, React's streaming runtime (`$RC`, `$RB`, `$RV`), and beasties' `onload="this.rel='stylesheet'"` (allowed with `'unsafe-hashes'`). `scripts/prerender.mjs` hashes them all into `conf.d/mizan-site-scripts.conf` at build time, and `nginx -t` checks it in the image. That is about 20 hashes, about 1 KB. |
 | `https://www.googletagmanager.com` scripts; `*.google-analytics.com`, `*.analytics.google.com`, `*.googletagmanager.com` connections | website | GA4, loaded only after the visitor consents (`src/analytics/ga4.ts`). These are Google's documented sources. The panels do not get them. |
 | `style-src 'unsafe-inline'` | all | The pre-rendered pages inline their critical CSS (beasties) and carry style attributes from React. The apps and their libraries (sonner, motion) inject styles at run time. |
-| `https://fonts.googleapis.com` styles, `https://fonts.gstatic.com` fonts | ERP, panels | Google Fonts in `index.html`. The website hosts its own fonts. |
 | `https://api.allmizan.live` fonts | ERP | The workspace theme's fonts (`/api/themes/assets/fonts/...`, ADR-010 D3). |
 | `https://web-api.allmizan.live` fonts | website | The same fonts, previewed in the sign-up wizard's theme step. |
 | `img-src https: data: blob:` | all | Logos, product photos and site images are addresses people enter. Previews and uploads use `blob:` and `data:`. |

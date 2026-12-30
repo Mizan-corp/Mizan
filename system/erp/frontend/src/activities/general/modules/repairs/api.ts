@@ -7,6 +7,12 @@ import type { Consent } from "@app/components/MessageConsent";
 import type { FieldDef } from "@app/lib/workspace";
 import type { Stage, StageHistory, StageMove } from "@app/framework/stages";
 
+export type Branch = { id: string; name: string };
+
+/** The device sent to another branch, or its missing branch set (`was`: null). */
+export type BranchMoved = { was: string | null; now: string; user_name: string | null; at: string };
+export type TicketHistory = StageHistory & { branches?: BranchMoved[] };
+
 export type Ticket = {
   id: string;
   tracking_code: string;
@@ -22,6 +28,8 @@ export type Ticket = {
   extra?: Record<string, unknown>;
   /** The price that counts: the last given. */
   price?: TicketPrice | null;
+  /** Where the device is; none in a shop of one branch, or when nobody was sure of an old ticket's. */
+  branch?: Branch | null;
   /** Handed over without the invoice of its agreed price, and why. */
   unbilled?: { reason: string; by: string | null; at: string } | null;
   /** Where it may move from here, and how (forward, back with a note, cancel). */
@@ -35,6 +43,8 @@ export type Ticket = {
 
 export type TicketList = {
   items: Ticket[];
+  /** The shop's branches, when it has more than one. */
+  branches?: Branch[];
   /** The workspace's repair ticket stages, renamed and hidden ones included. */
   stages: Stage[];
   /** The repair ticket's fields (the activity's and the workspace's own). */
@@ -65,6 +75,7 @@ export type TicketFilter = {
   now?: OpenIn;
   /** Only those handed over without the invoice of their agreed price. */
   unbilled?: true;
+  branch?: string;
   search?: string;
 };
 
@@ -76,6 +87,8 @@ export type TicketDraft = {
   extra?: Record<string, unknown>;
   /** May the shop message them about it? Left out: they weren't asked. */
   messages_ok?: boolean;
+  /** The branch taking the device in, in a shop of several. */
+  warehouse_id?: string;
 };
 
 export type PriceAnswer = "approved" | "declined";
@@ -221,11 +234,12 @@ async function request<T>(baseUrl: string, method: string, path: string, body?: 
   return (await response.json()) as T;
 }
 
-function listPath({ stage, now, unbilled, search }: TicketFilter): string {
+function listPath({ stage, now, unbilled, branch, search }: TicketFilter): string {
   const params = new URLSearchParams();
   if (stage && stage !== "all") params.set("stage", stage);
   if (now) params.set("now", now);
   if (unbilled) params.set("unbilled", "true");
+  if (branch) params.set("branch", branch);
   const trimmed = search?.trim();
   if (trimmed) params.set("search", trimmed);
   const query = params.toString();
@@ -246,7 +260,7 @@ export function createRepairsClient({ baseUrl }: { baseUrl: string }) {
       request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/cancel`,
         internalNote ? { internal_note: internalNote } : {}),
     history: (ticketId: string) =>
-      request<StageHistory>(baseUrl, "GET", `/repairs/tickets/${ticketId}/history`),
+      request<TicketHistory>(baseUrl, "GET", `/repairs/tickets/${ticketId}/history`),
     setPrice: (ticketId: string, price: { amount: string; note: string | null; clear_public_note: boolean }) =>
       request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/price`, price),
     answerPrice: (ticketId: string, answer: { price_id: string; answer: PriceAnswer; via: "counter" | "phone" }) =>
@@ -258,6 +272,8 @@ export function createRepairsClient({ baseUrl }: { baseUrl: string }) {
         { record: "repair_ticket", record_id: ticketId, message, lang } satisfies OpenedMessage),
     correctCustomer: (ticketId: string, customer: { customer_name: string; customer_phone: string }) =>
       request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/customer`, customer),
+    moveBranch: (ticketId: string, warehouseId: string) =>
+      request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/branch`, { warehouse_id: warehouseId }),
     setConsent: (ticketId: string, agreed: boolean) =>
       request<Consent>(baseUrl, "PUT", `/repairs/tickets/${ticketId}/consent`, { agreed }),
     bill: (ticketId: string) => request<TicketBill>(baseUrl, "GET", `/repairs/tickets/${ticketId}/bill`),

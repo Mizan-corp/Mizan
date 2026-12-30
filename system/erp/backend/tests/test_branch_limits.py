@@ -3,10 +3,11 @@ address. The shop has two branches with the same records in each; the users hold
 permissions and work in the first only."""
 import os
 import uuid
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import current_tenant_id
 from tests.test_ready_sales_pos import _env, _sql
 from tests.test_route_security_sweep import _all_modules_on, _client, _user
@@ -49,10 +50,10 @@ async def _records(c, env, boss, wh: str) -> dict:
                                                                               "items": [{"product_id": product, "qty": "1"}]}))
     sent = await _ok(c.post("/operations/dispatch", headers=boss, json={"from_warehouse_id": branch, "to_warehouse_id": str(env["wh3"]),
                                                                         "items": [{"product_id": product, "qty": "1"}]}))
-    entry = await _ok(c.post("/accounting/drafts", headers=boss, json={"date": date.today().isoformat(), "memo": f"entry {wh}", "warehouse_id": branch, "lines": []}))
+    entry = await _ok(c.post("/accounting/drafts", headers=boss, json={"date": clock.today().isoformat(), "memo": f"entry {wh}", "warehouse_id": branch, "lines": []}))
     lot, rx, log = (str(uuid.uuid4()) for _ in range(3))
     await _sql(env, "INSERT INTO batches_lots (id, tenant_id, product_id, warehouse_id, batch_number, expiry_date, qty, status) VALUES (:i, :t, :p, :w, :n, :e, 5, 'active')",
-               i=lot, t=tid, p=env["product"], w=env[wh], n=f"LOT-{wh}", e=date.today() + timedelta(days=20))
+               i=lot, t=tid, p=env["product"], w=env[wh], n=f"LOT-{wh}", e=clock.today() + timedelta(days=20))
     await _sql(env, "INSERT INTO pharmacy_prescriptions (id, tenant_id, rx_number, patient_name, doctor_name, copay_percentage, total_amount, patient_paid, insurance_covered, status, sale_id) VALUES (:i, :t, :n, 'مريض', 'طبيب', 0, 9, 9, 0, 'dispensed', :s)",
                i=rx, t=tid, n=f"RX-{wh}", s=sale["id"])
     await _sql(env, "INSERT INTO pharmacy_controlled_logs (id, tenant_id, product_id, sale_id, batch_number, patient_name, patient_national_id, prescriber_doctor, quantity, transaction_type) VALUES (:i, :t, :p, :s, :n, 'مريض', '1', 'طبيب', 1, 'dispense')",
@@ -108,7 +109,7 @@ LISTS = [
     ("bookkeeper", "/accounting/drafts", "entry"),
     ("bookkeeper", "/archive", "paper"),
 ]
-NEW_ENTRY = {"date": date.today().isoformat(), "memo": "x", "lines": []}
+NEW_ENTRY = {"date": clock.today().isoformat(), "memo": "x", "lines": []}
 # (who, method, address, body, what his own branch's answers: None when nothing is asked there)
 ONE = [
     ("storekeeper", "GET", "/purchases/{bought}", None, 200),
@@ -231,7 +232,7 @@ async def test_finance_reads_every_branch_and_changes_only_their_own():
     """A head-office accountant is put on the branches they work for; the refusal says so instead of hiding the record."""
     async with _client() as c:
         env, boss, people, here, there = await _shop(c)
-        who, day = people["accountant"], date.today().isoformat()
+        who, day = people["accountant"], clock.today().isoformat()
         await _sql(env, "UPDATE payment_wallets SET balance = 1000 WHERE tenant_id = :t AND id = :w", t=env["tid"], w=env["wallet"])
         new = {"amount": "50", "description": "نور", "date": day, "payment_method": "wallet", "wallet_id": str(env["wallet"])}
         mine, theirs, company = [await _ok(c.post("/expenses", headers=boss, json={**new, "warehouse_id": b})) for b in (here["branch"], there["branch"], None)]

@@ -118,8 +118,10 @@ main:focus{outline:none}
 .mz-mini-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;min-block-size:2.75em;margin:.625rem .125rem 0;font-size:.9375rem;font-weight:600;line-height:1.375}
 :lang(ar) .mz-mini-name{min-block-size:2.9em;line-height:1.45}
 .mz-mini:hover .mz-card-link{color:var(--mz-link)}
-.mz-mini-foot{display:flex;align-items:flex-end;justify-content:space-between;gap:.5rem;margin-block-start:auto;padding:.5rem .125rem 0}
-.mz-mini-words{display:grid;min-inline-size:0;line-height:1.5}
+/* the button takes a line of its own when the longest word of the price leaves it no room */
+.mz-mini-foot{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:.5rem;margin-block-start:auto;padding:.5rem .125rem 0}
+.mz-mini-foot>:last-child:not(:first-child){margin-inline-start:auto}
+.mz-mini-words{display:grid;flex:1 1 0;min-inline-size:min-content;line-height:1.5}
 .mz-mini .mz-price{flex-wrap:wrap;gap:0 var(--mz-gap-xs);color:var(--mz-heading);font-size:1.0625rem;font-weight:600}
 .mz-mini .mz-price-was{font-size:.8125rem}
 .mz-mini-ask{color:var(--mz-heading);font-size:.9375rem;font-weight:600}
@@ -142,6 +144,7 @@ main:focus{outline:none}
 .mz-media{display:block;inline-size:100%;block-size:auto;object-fit:cover;object-position:var(--mz-focal,50% 50%)}
 .mz-price{display:inline-flex;gap:var(--mz-gap-xs);align-items:baseline;font-variant-numeric:tabular-nums;font-weight:700}
 .mz-price-was{color:var(--mz-muted);font-weight:400}
+.mz-price bdi{white-space:nowrap}
 .mz-rating{display:inline-flex;gap:.35rem;align-items:center;font-size:var(--mz-text-small)}
 .mz-rating-stars{--mz-star:#f5a524;inline-size:5.2em;block-size:1em;background:linear-gradient(90deg,var(--mz-star) calc(var(--mz-rating) / 5 * 100%),var(--mz-border) 0);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 20.9l1.6-7L2 9.2l7.1-.6z'/%3E%3C/svg%3E") 0 0/1.04em 1em repeat-x;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 20.9l1.6-7L2 9.2l7.1-.6z'/%3E%3C/svg%3E") 0 0/1.04em 1em repeat-x}
 [dir=rtl] .mz-rating-stars{transform:scaleX(-1)}

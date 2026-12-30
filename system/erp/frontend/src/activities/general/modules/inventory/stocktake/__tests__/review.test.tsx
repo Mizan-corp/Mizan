@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +11,7 @@ import ReviewPage from "../ReviewPage";
 
 const line = (more: Partial<Line>): Line => ({
   product_id: "p1", name: "ماوس", name_en: null, unit: "عدد", shelf_number: null, status: "first", ask: null, first: true, counted: "11", expected: null,
-  difference: null, on_hand: "10", unit_cost: "50", value: "500", needs_price: false, needs_cost: false, sold_soon_after: false, by_person: { u1: "11" }, parts: [], last_at: "2026-12-28T10:00:00Z", ...more,
+  difference: null, on_hand: "10", unit_cost: "50", value: "500", needs_price: false, needs_cost: false, sold_soon_after: false, by_person: { u1: "11" }, parts: [], coming: [], last_at: "2026-12-28T10:00:00Z", ...more,
 });
 const review = (lines: Line[], more: Partial<Review> = {}): Review => ({
   id: "s1", number: 1, status: "open", version: "v", first_time: true, lines, people: [], not_counted: 1, late: 0, phones_known: true, phones: [], late_lines: [], closed_by_name: null, closed_at: null,
@@ -53,5 +53,16 @@ describe("the review", () => {
     expect(await screen.findByText("بصّ على دول الأول")).toBeTruthy();
     expect(screen.getByText("عدّيتوا 110، والمفروض 9. الرقم ده صح؟")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "عِدّه تاني" }).length).toBeGreaterThan(0);
+  });
+
+  it("says on the product's own line which of a surplus is a transfer's goods, and again before approving", async () => {
+    show(review([line({ first: false, status: "difference", counted: "9", expected: "6", difference: "3", value: "150", coming: [{ transfer_id: "t1", number: "DSP-000006", qty: "3", received: false }] })], {
+      first_time: false, totals: { first: { products: 0, value: "0" }, short: { products: 0, value: "0" }, over: { products: 1, value: "150" }, same: 0, left_out: 0 },
+    }));
+    const said = await screen.findAllByText("3 في تحويل DSP-000006 لسه ما دخلوش الرصيد. لو اتعدّوا، يبقوا مش زيادة.");
+    expect(said).toHaveLength(2); // the phone's line and the table's
+    for (const x of said) expect((x.closest("li") ?? x.closest("tr")?.previousElementSibling)?.textContent).toContain("ماوس"); // the table gives it the row under the product
+    fireEvent.click(screen.getAllByRole("button", { name: "اعتمد الجرد" })[0]);
+    expect(await screen.findByText("زيادة ممكن تكون بضاعة تحويل: صنف واحد. بصّ عليها قبل ما تعتمد.")).toBeTruthy();
   });
 });

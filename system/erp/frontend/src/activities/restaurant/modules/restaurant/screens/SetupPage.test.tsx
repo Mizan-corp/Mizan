@@ -26,7 +26,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   on.features = {};
   on.branches = [{ id: "b1", name: "فرع المعادي" }];
-  menu = { sections: [{ id: "s1", name: "أطباق", name_en: null }], dishes: [dish("d1", "كشري")], groups: [] };
+  menu = { sections: [{ id: "s1", name: "أطباق", name_en: null }], dishes: [dish("d1", "كشري")], groups: [], top: [] };
   stations = [{ id: "k", name: "المطبخ", how: "both", main: true, sections: [] }];
   halls = [];
   srv.get.mockImplementation(async (path: string) => (path.startsWith("/restaurant/menu") ? menu : path.startsWith("/restaurant/halls") ? { halls } : { stations }));
@@ -133,6 +133,15 @@ it("opens the only place by itself, and leaves two to be picked", async () => {
   open("stations");
   await screen.findByRole("button", { name: /البار/ });
   expect(screen.queryByRole("form")).toBeNull();
+});
+
+it("gives the kitchen screen's address where orders reach a screen", async () => {
+  open("stations");
+  fireEvent.click(await screen.findByRole("button", { name: /المطبخ/ }));
+  const panel = screen.getByRole("form", { name: "المطبخ" });
+  expect(panel.textContent).toContain("/restaurant/kitchen");
+  fireEvent.click(within(panel).getByRole("radio", { name: /ورقة من الطابعة/ }));
+  expect(panel.textContent).not.toContain("/restaurant/kitchen");
 });
 
 it("says dish in English, though the shop's screens loaded their word for it first", async () => {

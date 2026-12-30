@@ -122,7 +122,11 @@ def test_what_a_list_is_read_for_is_on_the_phone(browser: Browser, shop, lang):
         for path, (name, *texts) in lists.items():
             page.goto(workspace_url(shop["slug"], path))
             page.locator("main").get_by_text(name).first.wait_for()
-            problems = {text: why for text, why in page.evaluate(UNREADABLE, [name, texts]).items() if why}
+            for _ in range(40):  # a row draws its name first: what depends on another answer, as the stock's state does, comes after it
+                problems = {text: why for text, why in page.evaluate(UNREADABLE, [name, texts]).items() if why}
+                if "not in the row" not in problems.values():
+                    break
+                page.wait_for_timeout(250)
             assert not problems, (path, lang, problems)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (path, lang, "the page scrolls sideways")
     finally:
