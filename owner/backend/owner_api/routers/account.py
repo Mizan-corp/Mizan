@@ -52,12 +52,12 @@ async def check_current_password(owner: OwnerAccount, password: str | None, miss
     """400 unless `password` is the owner's; after five wrong ones in 15 minutes, 429."""
     key = f"owner-password:{owner.id}"
     if await password_failures.count(key) >= password_failures.max_requests:
-        raise HTTPException(status_code=429, detail="محاولات كثيرة بكلمة مرور خاطئة؛ حاول بعد 15 دقيقة.")
+        raise HTTPException(status_code=429, detail="محاولات كثيرة بكلمة سر خاطئة؛ حاول بعد 15 دقيقة.")
     if not password:
         raise HTTPException(status_code=400, detail=missing)
     if not verify_password(password, owner.password_hash):
         await password_failures.add(key)
-        raise HTTPException(status_code=400, detail="كلمة المرور الحالية غير صحيحة")
+        raise HTTPException(status_code=400, detail="كلمة السر الحالية غير صحيحة")
 
 
 class SessionCode(BaseModel):
@@ -105,7 +105,7 @@ async def update_me(data: ProfileUpdate, db: AsyncSession = Depends(get_db), own
             raise HTTPException(status_code=422, detail="لا يمكن حذف البريد الإلكتروني؛ اكتب بريدًا آخر بدلًا منه.")
         pending = await owner_mail.pending_change(db, owner)
         if pending is None or pending.new_email != new:  # the same pending address again: nothing new
-            await check_current_password(owner, data.current_password, "اكتب كلمة المرور الحالية لتغيير البريد الإلكتروني.")
+            await check_current_password(owner, data.current_password, "اكتب كلمة السر الحالية لتغيير البريد الإلكتروني.")
             await owner_mail.request_email_change(db, owner, new)
     await db.commit()
     return await profile(db, owner)
@@ -119,7 +119,7 @@ class PasswordChange(BaseModel):
 @router.post("/password")
 async def change_password(data: PasswordChange, response: Response, db: AsyncSession = Depends(get_db),
                           owner: OwnerAccount = Depends(get_current_owner)):
-    await check_current_password(owner, data.current_password, "كلمة المرور الحالية غير صحيحة")
+    await check_current_password(owner, data.current_password, "كلمة السر الحالية غير صحيحة")
     from app.platform.auth.services.owner_mail import set_owner_password
 
     # Every session ends (#77), and this page gets a new one; the workspaces' logins take the same password.

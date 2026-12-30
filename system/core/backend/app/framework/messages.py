@@ -73,6 +73,8 @@ class Messages:
     messages: tuple[Message, ...]
     # (db, ids) -> {id: Ready} for the workspace's records among them.
     ready: Callable[[AsyncSession, list[uuid.UUID]], Awaitable[dict[uuid.UUID, Ready]]]
+    # Whether some of the records aren't finished yet, asked while the module is off: their customers are still told.
+    unfinished: Callable[[AsyncSession], Awaitable[bool]] | None = None
 
     def get(self, message_id: str) -> Message | None:
         return next((m for m in self.messages if m.id == message_id), None)
@@ -93,12 +95,21 @@ def senders() -> tuple[tuple[str, str], ...]:
     return tuple((module_id, source.permission) for module_id, source in _sources())
 
 
-async def sources(db: AsyncSession) -> list[Messages]:
-    """The messages of the bound workspace's active modules."""
+async def finishing(db: AsyncSession) -> frozenset[str]:
+    """The modules that are off in the bound workspace with records it hasn't finished: their messages go on till then."""
     from app.framework.activation import get_active_modules
 
     active = set(await get_active_modules(db))
-    return [source for module_id, source in _sources() if module_id in active]
+    return frozenset([module_id for module_id, source in _sources()
+                      if module_id not in active and source.unfinished and await source.unfinished(db)])
+
+
+async def sources(db: AsyncSession) -> list[Messages]:
+    """The messages of the bound workspace's active modules, and of those that are `finishing`."""
+    from app.framework.activation import get_active_modules
+
+    on = {*await get_active_modules(db), *await finishing(db)}
+    return [source for module_id, source in _sources() if module_id in on]
 
 
 async def source_of(db: AsyncSession, record: str) -> Messages | None:

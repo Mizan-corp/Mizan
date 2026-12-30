@@ -16,7 +16,7 @@ Measured on master `ae68b907c`:
 | Parts of a module | Can't be turned off. HR's six tabs are written in `HrPage.tsx`, all behind the one permission `payroll` |
 | Payroll without attendance | An employee on 6,000 with no attendance recorded is paid **0.00**: a day with no record is an absence (`payroll_engine.py`) |
 | A module that is off | Answers 403 where a route checks. An activity's module also answers when any other module of that activity is on (`require_activity`). ADR-022 D3 replaces both, and isn't built |
-| Removing a module | Outside `general`, its data is **deleted after 30 days**, by the row `uninstall` writes in `module_retention`. Taken out of `active_modules` without that row, as the admin portal does, it is only hidden |
+| Removing a module | It is hidden, and its data stays until the shop deletes it (until 2026-12-30, outside `general`, it was deleted after 30 days: ADR-006 D2) |
 | `tenants.scale` | The number of branches: `small`, `medium`, `large`, with `medium` as the default. Both portals show it, sample data uses it, and it is in every on-site licence key |
 | `tenants.features` | The extra modules picked at sign-up. They are added to `active_modules` there; afterwards only one sample-data file reads the column |
 | Ready-made picks | `BUSINESS_PRESETS` in `activation.py`: a core file that names modules |
@@ -201,7 +201,7 @@ In `activity.json`:
   then counts as changed by hand. What was changed by hand before is named under them, and stays.
 - **What has unfinished work stays on** and says why. The rest of the change goes ahead.
 - **A module can hide the same way.** It leaves `active_modules` with no row in `module_retention`, so its data is kept with no end date, and those that depend
-  on it hide with it. **Nothing on this page deletes.** Removing a module with its data, now or after 30 days, moves to «بياناتك».
+  on it hide with it. **Nothing on this page deletes.** Deleting what a module left moves to «بياناتك».
 - **«اللي غيّرته بإيدك»** lists each row with `source = hand`: what, when, who, and a link to its switch.
 - **Areas** are the page's parts, each holding modules. A module no area names gets one of its own. An area's line comes from the first of its modules that
   writes one, `area_line(on, chosen)` in its `features.py`, in both languages and without the database; without one, it names the first two things that are on.
@@ -275,7 +275,7 @@ Until a module declares features it works exactly as today.
 | Menus follow alone | Only for a part that has its own screen. HR's tabs don't | They are written in the page |
 | `require_feature` knows the branch | The service checks it (D5) | A request carries none |
 | Listeners of a feature that is off don't run | Except those that undo, or keep the books right (D6) | What a feature did must still be undone after it is off |
-| A module hides like a feature | Yes, but not through today's removal (D8) | That one deletes its data after 30 days |
+| A module hides like a feature | Yes, but not through today's removal (D8) | That one deleted its data after 30 days, until 2026-12-30 |
 | An option may need a feature | And the variation says what is used without it (D2) | Today's way of paying needs attendance, and has to stay the default |
 | Off hides, but not what could harm | Each feature declares what stays, and access checks are never part of one (D2, D5) | Otherwise nobody can test it, and nothing tells the shop |
 | A module's own sizes | Left out | Nothing needs them yet |

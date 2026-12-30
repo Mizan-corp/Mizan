@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.permissions.branches import readable
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/pharmacy", tags=["Pharmacy Module"])
@@ -30,10 +31,10 @@ DRUG_SQL = """
            COALESCE((p.extra->>'requires_prescription')::boolean, false) AS requires_prescription,
            COALESCE((p.extra->>'is_controlled')::boolean, false) AS is_controlled,
            COALESCE((SELECT sum(l.qty) FROM batches_lots l WHERE l.product_id = p.id AND l.status = 'active'
-                     AND (l.expiry_date IS NULL OR l.expiry_date >= CURRENT_DATE)), 0) AS sellable_qty,
+                     AND (l.expiry_date IS NULL OR l.expiry_date >= CAST(:today AS date))), 0) AS sellable_qty,
            COALESCE((SELECT sum(b.qty) FROM stock_balances b WHERE b.product_id = p.id), 0) AS stock_qty,
            (SELECT min(l.expiry_date) FROM batches_lots l WHERE l.product_id = p.id AND l.qty > 0
-                AND l.expiry_date >= CURRENT_DATE) AS nearest_expiry
+                AND l.expiry_date >= CAST(:today AS date)) AS nearest_expiry
     FROM products p WHERE p.tenant_id = :tid
 """
 
@@ -53,7 +54,8 @@ class CreateDrugRequest(BaseModel):
 @router.get("/summary")
 async def summary(db: AsyncSession = Depends(get_db), user=Depends(require_perm("inventory", "pos"))):
     """The page's counts; batches and prescriptions of the branches its lists show the user."""
-    params = {"tid": bound_tenant_id()}
+    today = clock.today()
+    params = {"tid": bound_tenant_id(), "today": today, "midnight": clock.day_start(today)}
     scope = await readable(db, user)
     lots, sold = scope.sql("warehouse_id", params), scope.sql("s.warehouse_id", params)
     row = (await db.execute(text(f"""
@@ -61,11 +63,11 @@ async def summary(db: AsyncSession = Depends(get_db), user=Depends(require_perm(
           (SELECT count(*) FROM products WHERE tenant_id = :tid AND is_active AND extra ? 'scientific_name') AS drugs,
           (SELECT count(*) FROM products WHERE tenant_id = :tid AND is_active AND (extra->>'requires_prescription')::boolean) AS prescription_only,
           (SELECT count(*) FROM products WHERE tenant_id = :tid AND is_active AND (extra->>'is_controlled')::boolean) AS controlled,
-          (SELECT count(*) FROM batches_lots WHERE tenant_id = :tid AND qty > 0 AND expiry_date < CURRENT_DATE{lots}) AS expired_batches,
-          (SELECT count(*) FROM batches_lots WHERE tenant_id = :tid AND qty > 0 AND expiry_date >= CURRENT_DATE
-                AND expiry_date <= CURRENT_DATE + 90{lots}) AS expiring_batches,
+          (SELECT count(*) FROM batches_lots WHERE tenant_id = :tid AND qty > 0 AND expiry_date < CAST(:today AS date){lots}) AS expired_batches,
+          (SELECT count(*) FROM batches_lots WHERE tenant_id = :tid AND qty > 0 AND expiry_date >= CAST(:today AS date)
+                AND expiry_date <= CAST(:today AS date) + 90{lots}) AS expiring_batches,
           (SELECT count(*) FROM pharmacy_prescriptions rx LEFT JOIN sales s ON s.id = rx.sale_id
-                WHERE rx.tenant_id = :tid AND rx.dispensed_at >= CURRENT_DATE AND (rx.sale_id IS NULL OR (true{sold}))) AS prescriptions_today
+                WHERE rx.tenant_id = :tid AND rx.dispensed_at >= :midnight AND (rx.sale_id IS NULL OR (true{sold}))) AS prescriptions_today
     """), params)).mappings().one()
     return dict(row)
 
@@ -75,7 +77,7 @@ async def list_drugs(search: str | None = None, db: AsyncSession = Depends(get_d
                      _=Depends(require_perm("inventory", "pos"))):
     """The formulary: products with drug details, their sellable stock and nearest expiry."""
     where = " AND p.is_active AND (p.extra ? 'scientific_name' OR p.extra ? 'requires_prescription')"
-    params: dict = {"tid": bound_tenant_id()}
+    params: dict = {"tid": bound_tenant_id(), "today": clock.today()}
     if search:
         where += " AND (p.name ILIKE :s OR p.extra->>'scientific_name' ILIKE :s OR p.barcode = :b OR p.code ILIKE :s)"
         params.update(s=f"%{search}%", b=search)
@@ -118,7 +120,7 @@ async def _drug_subcategory(db: AsyncSession) -> uuid.UUID:
 async def alternatives(product_id: uuid.UUID, db: AsyncSession = Depends(get_db),
                        _=Depends(require_perm("inventory", "pos"))):
     """Other products with the same scientific name (same active ingredient), cheapest first."""
-    base = (await db.execute(text(DRUG_SQL + " AND p.id = :id"), {"tid": bound_tenant_id(), "id": product_id})).mappings().first()
+    base = (await db.execute(text(DRUG_SQL + " AND p.id = :id"), {"tid": bound_tenant_id(), "id": product_id, "today": clock.today()})).mappings().first()
     if not base:
         raise HTTPException(404, "الدواء غير موجود")
     if not base["scientific_name"]:
@@ -126,19 +128,19 @@ async def alternatives(product_id: uuid.UUID, db: AsyncSession = Depends(get_db)
     rows = (await db.execute(text(DRUG_SQL + """
         AND p.is_active AND p.id <> :id AND lower(p.extra->>'scientific_name') = lower(:sci)
         ORDER BY p.retail_price
-    """), {"tid": bound_tenant_id(), "id": product_id, "sci": base["scientific_name"]})).mappings().all()
+    """), {"tid": bound_tenant_id(), "id": product_id, "sci": base["scientific_name"], "today": clock.today()})).mappings().all()
     return {"drug": dict(base), "alternatives": [dict(r) for r in rows]}
 
 
 @router.get("/batches")
 async def list_batches(db: AsyncSession = Depends(get_db), user=Depends(require_perm("inventory", "pos"))):
     """Batches with stock in the branches the user reads, soonest expiry first (the batches module's data)."""
-    params = {"tid": bound_tenant_id()}
+    params = {"tid": bound_tenant_id(), "today": clock.today()}
     theirs = (await readable(db, user)).sql("l.warehouse_id", params)
     rows = (await db.execute(text(f"""
         SELECT l.id, l.product_id, p.name AS trade_name, p.extra->>'scientific_name' AS scientific_name,
                l.warehouse_id, w.name AS warehouse_name, l.batch_number, l.expiry_date, l.qty AS quantity_on_hand,
-               l.unit_cost AS purchase_cost, l.status, (l.expiry_date - CURRENT_DATE) AS days_left
+               l.unit_cost AS purchase_cost, l.status, (l.expiry_date - CAST(:today AS date)) AS days_left
         FROM batches_lots l JOIN products p ON p.id = l.product_id JOIN warehouses w ON w.id = l.warehouse_id
         WHERE l.tenant_id = :tid AND l.qty > 0{theirs} ORDER BY l.expiry_date NULLS LAST, p.name LIMIT 500
     """), params)).mappings().all()

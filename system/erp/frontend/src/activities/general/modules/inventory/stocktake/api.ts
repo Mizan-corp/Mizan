@@ -50,6 +50,8 @@ export interface Line {
   needs_price: boolean; needs_cost: boolean; sold_soon_after: boolean; by_person: Record<string, string>; last_at: string | null;
   /** Where it was counted apart, for «two_people»: a person and their phone, or all of a person's phones (`kind` null). */
   parts: { user_id: string; kind: PhoneKind | null; qty: string }[];
+  /** Goods of a transfer the balance doesn't have, which this count may. `received`: someone received them since and said it does. */
+  coming: { transfer_id: string; number: string; qty: string; received: boolean }[];
 }
 export interface Left { product_id: string; name: string; name_en: string | null; unit: string; shelf_number: string | null; recorded: string | null; none_left: boolean }
 interface Sum { products: number; value: string }

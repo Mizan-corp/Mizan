@@ -63,12 +63,12 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
               <Input id="dev-email" type="email" dir="ltr" className="text-start" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
             </Field>
             <div className="relative">
-              <Field label={t("Password", "كلمة المرور")} htmlFor="dev-password" hint={signup ? t("At least 8 characters.", "8 أحرف على الأقل.") : undefined}>
+              <Field label={t("Password", "كلمة السر")} htmlFor="dev-password" hint={signup ? t("At least 8 characters.", "8 أحرف على الأقل.") : undefined}>
                 <Input id="dev-password" type={show ? "text" : "password"} dir="ltr" className="pe-10 text-start" value={password}
                        onChange={(e) => setPassword(e.target.value)} autoComplete={signup ? "new-password" : "current-password"}
                        minLength={signup ? 8 : undefined} required />
               </Field>
-              <button type="button" onClick={() => setShow(!show)} aria-label={show ? t("Hide password", "إخفاء كلمة المرور") : t("Show password", "إظهار كلمة المرور")}
+              <button type="button" onClick={() => setShow(!show)} aria-label={show ? t("Hide password", "إخفاء كلمة السر") : t("Show password", "إظهار كلمة السر")}
                       className="absolute right-0 top-[1.85rem] grid size-9 place-items-center text-muted-foreground hover:text-foreground">
                 {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
               </button>

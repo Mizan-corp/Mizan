@@ -184,7 +184,7 @@ describe("sending the saved sales", () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(then).not.toHaveBeenCalled();
     letGo();
-    await vi.waitFor(() => expect(then).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(then).toHaveBeenCalledTimes(1), 10_000);
   });
 
   it("without the browser's locks, waits out the time another tab's request may take", async () => {

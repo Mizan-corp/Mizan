@@ -1,5 +1,5 @@
 """How a workspace is composed (ADR-006 D2): what it may install for its activity, and removing a
-module: preview, typed `delete`, keep the data 30 days (reinstalling restores it) or delete it
+module: preview, typed `delete`, keep the data (reinstalling restores it) or delete it
 now after an export; modules the activity's variants use can't be removed."""
 import gzip
 import json
@@ -24,8 +24,8 @@ def pharmacy(owner_api, db):
 
 def test_install_rules_follow_the_activity(owner_api, pharmacy):
     catalog = {m["id"]: m for m in owner_api.ok(owner_api.get("/modules"))["catalog"]}
-    assert catalog["healthcare_clinic"]["installable"]  # same family (health)
-    assert not catalog["healthcare_clinic"]["listed"]  # but unfinished: the modules page keeps it to those who have it
+    assert catalog["clinic"]["installable"]  # same family (health)
+    assert not catalog["clinic"]["listed"]  # but unfinished: the modules page keeps it to those who have it
     assert not catalog["restaurant"]["installable"] and catalog["restaurant"]["not_installable_reason"]
     assert owner_api.post("/modules/restaurant/toggle", json={"enabled": True}).status_code == 403
     assert owner_api.post("/modules/pos/toggle", json={"enabled": False}).status_code == 409  # removal has its own flow
@@ -36,30 +36,30 @@ def test_install_rules_follow_the_activity(owner_api, pharmacy):
 
 
 def test_uninstall_keeps_then_restores_then_deletes_with_an_export(owner_api, pharmacy, db):
-    owner_api.ok(owner_api.post("/modules/healthcare_clinic/toggle", json={"enabled": True}))
+    owner_api.ok(owner_api.post("/modules/clinic/toggle", json={"enabled": True}))
     mrn = "E2E-" + uid("m")
     patient = owner_api.ok(owner_api.post("/clinic/patients", json={
         "patient_mrn": mrn, "full_name": "مريض تجربة", "national_id": "29001010000000", "phone": "0100",
         "gender": "male", "date_of_birth": "1990-01-01"}), 200, 201)
 
-    preview = owner_api.ok(owner_api.get("/modules/healthcare_clinic/uninstall-preview"))
+    preview = owner_api.ok(owner_api.get("/modules/clinic/uninstall-preview"))
     assert any(d["table"] == "clinic_patients" and d["rows"] >= 1 for d in preview["data"])
-    assert owner_api.post("/modules/healthcare_clinic/uninstall", json={"confirm": "nope", "data": "keep"}).status_code == 422
+    assert owner_api.post("/modules/clinic/uninstall", json={"confirm": "nope", "data": "keep"}).status_code == 422
 
-    kept = owner_api.ok(owner_api.post("/modules/healthcare_clinic/uninstall", json={"confirm": "delete", "data": "keep"}))
-    assert "healthcare_clinic" in kept["removed"] and kept["purge_after"]
+    kept = owner_api.ok(owner_api.post("/modules/clinic/uninstall", json={"confirm": "delete", "data": "keep"}))
+    assert "clinic" in kept["removed"] and kept["mode"] == "keep"
     assert owner_api.get("/clinic/patients").status_code in (403, 404)  # hidden
     assert db.one("SELECT count(*) FROM clinic_patients WHERE patient_mrn = %s", (mrn,))[0] == 1  # still there
 
-    back = owner_api.ok(owner_api.post("/modules/healthcare_clinic/toggle", json={"enabled": True}))
-    assert "healthcare_clinic" in back["restored"]
+    back = owner_api.ok(owner_api.post("/modules/clinic/toggle", json={"enabled": True}))
+    assert "clinic" in back["restored"]
     assert db.one("SELECT count(*) FROM clinic_patients WHERE patient_mrn = %s", (mrn,))[0] == 1
 
-    gone = owner_api.ok(owner_api.post("/modules/healthcare_clinic/uninstall", json={"confirm": "delete", "data": "delete"}))
+    gone = owner_api.ok(owner_api.post("/modules/clinic/uninstall", json={"confirm": "delete", "data": "delete"}))
     assert gone["mode"] == "delete"
     assert db.one("SELECT count(*) FROM clinic_patients WHERE patient_mrn = %s", (mrn,))[0] == 0
     entry = next(r for r in owner_api.ok(owner_api.get("/modules/retention"))
-                 if r["module_id"] == "healthcare_clinic" and r["mode"] == "deleted")
+                 if r["module_id"] == "clinic" and r["mode"] == "deleted")
     r = owner_api.get(f"/modules/retention/{entry['id']}/export")
     assert r.status_code == 200
     dump = json.loads(gzip.decompress(r.content))

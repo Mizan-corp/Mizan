@@ -42,15 +42,26 @@ export const english = (): boolean => typeof document !== "undefined" && documen
 const nf2 = new Intl.NumberFormat(LOC, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const nf3 = new Intl.NumberFormat(LOC, { maximumFractionDigits: 3 });
 
+/** Below zero, the sign and the number are kept together (an isolate), so the sign stays on the number's left
+ * whatever is written after it. */
+const signed = (text: string): string => (/^\u200e?-/.test(text) ? `\u2066${text.replace("\u200e", "")}\u2069` : text);
+
 export const money = (v: string | number | Decimal | null | undefined): string =>
-  nf2.format(Number(D(v).toDecimalPlaces(2).toFixed(2)));
+  signed(nf2.format(Number(D(v).toDecimalPlaces(2).toFixed(2))));
+
+/** An amount that comes in or goes out: "+1,850.00", "−350.00", the sign kept on the number's left. A negative amount turns
+ * the sign round. Use this rather than typing the sign in front of money(): beside «ج.م» it would jump to the other side. */
+export const signedMoney = (sign: "+" | "−", v: string | number | Decimal | null | undefined): string => {
+  const turned = sign === "+" ? "−" : "+", front = D(v).lt(0) ? turned : sign;
+  return `\u2066${front}${money(D(v).abs())}\u2069`;
+};
 
 /** The pound beside an amount, in the page's language. */
 export const pound = (): string => (english() ? "EGP" : "ج.م");
 export const moneyEGP = (v: string | number | Decimal | null | undefined): string => `${money(v)} ${pound()}`;
 
 export const qty = (v: string | number | Decimal | null | undefined): string =>
-  nf3.format(Number(D(v).toDecimalPlaces(3).toFixed(3)));
+  signed(nf3.format(Number(D(v).toDecimalPlaces(3).toFixed(3))));
 
 const ZONE = "Africa/Cairo";
 

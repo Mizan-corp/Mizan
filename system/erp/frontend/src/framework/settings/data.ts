@@ -43,6 +43,10 @@ export function useShown() {
     if (value === undefined) return ""; // each of several things has its own
     if (setting.type === "image") return t(value ? "موجود" : "مش مرفوع");
     if (!value && (setting.type === "text" || setting.type === "long_text")) return t("مش مكتوب");
+    if (setting.type === "many") {
+      const picked = String(value ?? "").split(",");
+      return setting.options!.filter((o) => picked.includes(o.value)).map((o) => tx(o, "label")).join(en ? ", " : "، ") || t("مفيش");
+    }
     if (typeof value === "boolean") return t(value ? "شغّال" : "مقفول");
     if (value && typeof value === "object") return en ? value.en : value.ar;
     const option = setting.options?.find((o) => o.value === value);

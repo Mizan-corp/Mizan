@@ -51,12 +51,12 @@ describe("the profile's email", () => {
   it("asks for the current password before a new address is sent", async () => {
     state.updateMe.mockResolvedValue({ ...base, pending_email: "mona@new.example" });
     const form = renderAccount(base);
-    expect(within(form).queryByLabelText("كلمة المرور الحالية")).toBeNull();
+    expect(within(form).queryByLabelText("كلمة السر الحالية")).toBeNull();
 
     fireEvent.change(within(form).getByDisplayValue("mona@old.example"), { target: { value: "mona@new.example" } });
     const save = within(form).getByRole("button", { name: "حفظ" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
-    fireEvent.change(within(form).getByLabelText("كلمة المرور الحالية"), { target: { value: "secret123" } });
+    fireEvent.change(within(form).getByLabelText("كلمة السر الحالية"), { target: { value: "secret123" } });
     expect(save.disabled).toBe(false);
     fireEvent.click(save);
     await waitFor(() => expect(state.updateMe).toHaveBeenCalledWith(
@@ -125,13 +125,13 @@ describe("the undo link", () => {
 
     const [ar1, ar2, ar3] = [...ar.querySelectorAll("li")].map((li) => li.textContent ?? "");
     expect(ar1).toMatch(/يُسجَّل خروجك من كل مكان: لوحة المالك وكل مساحات العمل/); // 1. signed out everywhere
-    expect(ar2).toMatch(/كلمة مرور جديدة من «نسيت كلمة المرور»، ويصل رمزها إلى ذلك البريد/); // 2. new password, code here
-    expect(ar2).toMatch(/الحسابات المرتبطة بفريق ميزان تحتفظ بكلمة مرورها/);
-    expect(ar3).toMatch(/لا تعمل حسابات دخولك إلى مساحات العمل حتى تفعل ذلك، لأنها تستخدم كلمة المرور نفسها/); // 3. ERP logins
+    expect(ar2).toMatch(/كلمة سر جديدة من «نسيت كلمة السر»، ويصل رمزها إلى ذلك البريد/); // 2. new password, code here
+    expect(ar2).toMatch(/الحسابات المرتبطة بفريق ميزان تحتفظ بكلمة سرها/);
+    expect(ar3).toMatch(/لا تعمل حسابات دخولك إلى مساحات العمل حتى تفعل ذلك، لأنها تستخدم كلمة السر نفسها/); // 3. ERP logins
 
     const [en1, en2, en3] = [...en.querySelectorAll("li")].map((li) => li.textContent ?? "");
     expect(en1).toMatch(/signed out everywhere: the owner panel and every workspace/);
-    expect(en2).toMatch(/set a new password with "Forgot password" \(نسيت كلمة المرور\).*the code goes to that address/);
+    expect(en2).toMatch(/set a new password with "Forgot password" \(نسيت كلمة السر\).*the code goes to that address/);
     expect(en2).toMatch(/accounts linked to the Mizan team keep their password/);
     expect(en3).toMatch(/workspace \(ERP\) logins stop working until then, because they share this password/);
 
@@ -149,7 +149,7 @@ describe("the undo link", () => {
     expect(await screen.findByText(/عاد بريد حسابك إلى/)).toBeTruthy();
     expect(screen.getByText(/Your account's email is back to/)).toBeTruthy();
     expect(screen.getByText(/Your workspace \(ERP\) logins stay off until you do/)).toBeTruthy();
-    const next = screen.getByRole("button", { name: /اختر كلمة مرور جديدة/ }).closest("a")!;
+    const next = screen.getByRole("button", { name: /اختر كلمة سر جديدة/ }).closest("a")!;
     expect(next.getAttribute("href")).toBe("/login?forgot=1&login=mona");
   });
 
@@ -158,8 +158,8 @@ describe("the undo link", () => {
     state.undoEmailChange.mockResolvedValue({ ok: true, email: "a***@old.example", login: "ops", new_password_needed: false });
     render(<MemoryRouter><EmailUndo /></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: /تراجع عن التغيير/ }));
-    expect(await screen.findByText(/كلمة مرور هذا الحساب لم تتغير/)).toBeTruthy();
+    expect(await screen.findByText(/كلمة سر هذا الحساب لم تتغير/)).toBeTruthy();
     expect(screen.getByText(/This account's password hasn't changed/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /اختر كلمة مرور جديدة/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /اختر كلمة سر جديدة/ })).toBeNull();
   });
 });

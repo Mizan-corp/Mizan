@@ -254,6 +254,7 @@ def certify(developer: str, key_id: str, public_key: bytes) -> str:
 def known_catalogue() -> dict:
     """Mizan's own parts an activity package may refer to: modules, screens, widgets, the records
     their variants may add fields to, and Mizan's themes."""
+    from app.catalog import legacy_ids
     from app.framework.loader import manifest_index
 
     index = manifest_index()
@@ -281,5 +282,12 @@ def known_catalogue() -> dict:
     stage_records: dict[str, set] = {}
     for mid, variants in all_variants().items():
         stage_records.setdefault(mid, set()).update(((variants.get("standard") or {}).get("stages") or {}).keys())
+    # A package signed before a module was renamed names it as it was then.
+    for old, new in legacy_ids().items():
+        if new in business:
+            business[old] = business[new]
+            records[old], stage_records[old] = records.get(new, set()), stage_records.get(new, set())
+            for ids in (screens, widgets):
+                ids |= {f"{old}.{i.partition('.')[2]}" for i in ids if i.partition(".")[0] == new}
     return {"modules": set(business), "screens": screens, "widgets": widgets, "records": records, "themes": themes,
             "stage_records": stage_records}

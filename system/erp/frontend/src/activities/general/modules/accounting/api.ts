@@ -134,6 +134,8 @@ export interface LinesPage {
   total_debit: number;
   total_credit: number;
   closing_balance: number;
+  /** What a whole range's file leaves out, when it can't hold every line. */
+  left_out?: { ar: string; en: string } | null;
 }
 
 /** GET /accounting/general-ledger/{account_id}?from&to&warehouse_id&include_closing&page&page_size */

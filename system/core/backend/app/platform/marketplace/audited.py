@@ -10,8 +10,8 @@ def _modules() -> dict[str, tuple[str, str]]:
 
 KIND = SETTINGS
 DETAILS = {
-    "added": Detail("اتضاف", "Added", sign="+", words=_modules),
-    "removed": Detail("اتشال", "Removed", sign="−", words=_modules),
+    "added": Detail("اتضاف", "Added", words=_modules),
+    "removed": Detail("اتشال", "Removed", words=_modules),
 }
 AUDITED = {
     "module.install": Action("إضافة جزء للنظام", "Added a part of the system", shows="added"),

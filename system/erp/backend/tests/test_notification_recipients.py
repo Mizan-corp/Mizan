@@ -111,9 +111,10 @@ async def test_low_stock_goes_to_those_who_keep_the_stock():
 
 
 async def test_waiting_online_orders_go_to_those_who_open_their_screen():
-    for modules, permission in ((None, "site.orders"), (["core", "sales", "storefront"], "sales")):
+    permission = "site.orders"
+    for modules in (None, ["core", "sales", "storefront"]):
         shop = await _shop()
-        if modules:  # the old shop screen, without the website
+        if modules:  # the website is off: its orders are still finished
             await _sql(shop, "UPDATE tenants SET active_modules = CAST(:m AS jsonb) WHERE id = :t",
                        t=shop["tid"], m=str(modules).replace("'", '"'))
         await _sql(shop, "INSERT INTO storefront_orders (id, tenant_id, order_number, customer_name, customer_phone, status, subtotal,"
@@ -125,7 +126,7 @@ async def test_waiting_online_orders_go_to_those_who_open_their_screen():
                                                   " JOIN sys_roles r ON r.id = a.role_id WHERE u.tenant_id = :t AND r.grants ? :p",
                                             t=shop["tid"], p=permission)}
         assert holds and await _who_reads(shop, "storefront_order") == holds, permission
-        assert ("cashier" in holds) == (permission == "sales")
+        assert "cashier" not in holds
 
 
 @pytest.mark.parametrize("why, change", [

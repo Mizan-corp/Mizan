@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import type Decimal from "decimal.js";
-import { money } from "@/lib/format";
+import { money, signedMoney } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { useErpText } from "@app/lib/erpStrings";
 import { type Discount, discountOf, readDiscount, tooMuch } from "../lib";
@@ -12,7 +12,7 @@ export const discountControlId = (what: string) => `discount-${what}`;
 
 /** A discount on a line or on the whole sale: a word to press, then a small field. Everything the till
  * shows of discounts is here; the rules are in lib.ts and, for good, on the server. */
-export function DiscountControl({ what, name, of, value, max, onSet, onDone, onWhole }: {
+export function DiscountControl({ what, name, of, value, max, onSet, onDone, onWhole, face, className }: {
   /** The product's id, or WHOLE_SALE. */
   what: string;
   name: string;
@@ -25,6 +25,9 @@ export function DiscountControl({ what, name, of, value, max, onSet, onDone, onW
   onDone: () => void;
   /** «/» again in a line's field: to the whole sale's. */
   onWhole?: () => void;
+  /** Another look than the word «خصم»: what is pressed, by what it takes off now, and its field a size larger. */
+  face?: (off: Decimal) => ReactNode;
+  className?: string;
 }) {
   const { t, tf } = useErpText();
   const [draft, setDraft] = useState<{ text: string; kind: Discount["kind"] } | null>(null);
@@ -71,14 +74,15 @@ export function DiscountControl({ what, name, of, value, max, onSet, onDone, onW
         id={discountControlId(what)}
         aria-label={tf("خصم على {name}", { name })}
         onClick={(e) => { e.stopPropagation(); open(); }}
-        className="rounded px-1 font-sans underline decoration-dotted underline-offset-2 hover:text-foreground pointer-coarse:min-h-11"
+        className={className ?? "rounded px-1 font-sans underline decoration-dotted underline-offset-2 hover:text-foreground pointer-coarse:min-h-11"}
       >
-        {off.gt(0) ? `${t("خصم")} −${money(off)}${value?.kind === "percent" ? ` (${value.value}%)` : ""}` : t("خصم")}
+        {face ? face(off) : off.gt(0) ? `${t("خصم")} ${signedMoney("−", off)}${value?.kind === "percent" ? ` (${value.value}%)` : ""}` : t("خصم")}
       </button>
     );
   }
   return (
     <span
+      data-discount-open
       className="inline-flex flex-wrap items-center gap-1"
       onClick={(e) => e.stopPropagation()}
       onBlur={(e) => {
@@ -94,7 +98,7 @@ export function DiscountControl({ what, name, of, value, max, onSet, onDone, onW
         autoComplete="off"
         aria-label={tf("خصم على {name}", { name })}
         value={draft.text}
-        className="num h-7 w-16 rounded border border-primary bg-background text-center text-xs font-bold text-foreground outline-none aria-invalid:border-destructive pointer-coarse:h-11"
+        className={`num rounded border-primary bg-background text-center font-bold text-foreground outline-none aria-invalid:border-destructive pointer-coarse:h-11 ${face ? "h-10 w-16 border-2 text-base" : "h-7 w-16 border text-xs"}`}
         onFocus={(e) => e.target.select()}
         onChange={(e) => type({ kind: /[%٪]/.test(e.target.value) ? "percent" : draft.kind, text: e.target.value.replace(/[%٪]/g, "") })}
         onKeyDown={(e) => {
@@ -119,7 +123,7 @@ export function DiscountControl({ what, name, of, value, max, onSet, onDone, onW
           data-discount-kind
           aria-pressed={draft.kind === kind}
           onClick={(e) => { type({ ...draft, kind }); (e.currentTarget.parentElement?.querySelector("input"))?.focus(); }}
-          className={`h-7 min-w-7 rounded border px-1 text-[11px] font-bold pointer-coarse:size-11 ${draft.kind === kind ? "border-primary bg-primary/10 text-primary" : "border-line text-muted-foreground"}`}
+          className={`rounded border px-1 font-bold pointer-coarse:size-11 ${face ? "h-10 min-w-9 text-sm" : "h-7 min-w-7 text-[11px]"} ${draft.kind === kind ? "border-primary bg-primary/10 text-primary" : "border-line text-muted-foreground"}`}
         >
           {kind === "percent" ? "%" : t("ج.م")}
         </button>

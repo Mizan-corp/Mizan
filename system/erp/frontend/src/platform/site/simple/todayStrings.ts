@@ -54,7 +54,7 @@ export const TODAY_STRINGS:Record<string,string>={
  // the order's warehouse, cancelling and the plain reasons (orderWarehouse.ts, round 6)
  'لسه مفيش مخزن في حسابك. بضاعة الطلب لازم تطلع من مخزن عشان المخزون يفضل مظبوط.':'There is no warehouse in your account yet. The order’s goods must leave from one so your stock stays right.',
  'اعمل مخزن «{name}» واستخدمه':'Make a “{name}” warehouse and use it',
- 'اختار المخزن اللي بضاعة طلبات الموقع بتطلع منه. هيفضل هو المخزن بتاعك بعد كده.':'Choose the warehouse your site orders’ goods leave from. It stays your warehouse after this.',
+ 'اختار المخزن اللي بضاعة طلبات الموقع بتطلع منه. أي طلب تأكّده بعد كده بضاعته هتطلع منه.':'Choose the warehouse your site orders’ goods leave from. The goods of every order you confirm after this leave from it.',
  'المخزن':'Warehouse','استخدمه وكمّل':'Use it and continue',
  'لسه مفيش مخزن، وإضافة مخزن محتاجة صلاحية الإعدادات. اطلب من صاحب المحل يعمل مخزن أو يحدد لك واحد.':'There is no warehouse yet, and adding one needs the Settings permission. Ask the shop owner to add one or set one for you.',
  'مفيش مخزن متاح لحسابك. اطلب من صاحب المحل يحدد لك مخزن.':'No warehouse is open to your account. Ask the shop owner to set one for you.',

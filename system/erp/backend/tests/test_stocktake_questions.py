@@ -132,6 +132,11 @@ async def test_he_decides_on_each_product_that_came_after_the_approval():
         x, y = await _late(c, env, st, a), await _late(c, env, st, b)
         assert (x["decision"], D(x["difference"]), y["decision"], D(y["difference"])) == ("added", 5, "left", 0) and x["decided_by"] and x["decided_at"]
         assert "اتضاف للرصيد" in await _printed(c, env, st)
+        # A movement says which stocktake it came from, for its note in the reader's language; a typed note has none.
+        for path in ("/stock/movements", f"/products/{a}/movements"):
+            rows = (await c.get(path, params={"product_id": str(a)}, headers=env["h"]["manager"])).json()["items"]
+            numbers = {m["ref_type"]: m["stocktake_number"] for m in rows}
+            assert numbers["stocktake"] == numbers["stocktake_late"] == 1 and numbers["count"] is None, (path, numbers)
 
         # Another phone turns up with more: asked about again, on top of what he added.
         await _sends(c, env, st, FLOOR, {a: 4}, who="manager", ago=8)

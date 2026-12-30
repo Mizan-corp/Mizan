@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, CircleHelp, Lock, Receipt } from "lucide-react";
+import { ChevronDown, CircleHelp, Eye, Lock } from "lucide-react";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "@/lib/api";
@@ -82,7 +82,7 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
   const qc = useQueryClient();
   const key = useSettingsKey();
   const body = useRef<HTMLDivElement>(null);
-  const at = useSearchParams()[0].get("at");
+  const wanted = useSearchParams()[0].get("at");
 
   const sections = answer.sections.filter((s) => s.page === page.id);
   const byName = new Map(sections.flatMap((s) => s.settings).map((s) => [s.name, s]));
@@ -174,6 +174,17 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
     return () => window.removeEventListener("keydown", press);
   });
 
+  const values = { ...answer.values, ...draft };
+  /** What a setting needs is so: a switch on, a choice made ("<name>=<value>"), and what that needs in turn. */
+  const met = ({ needs }: Setting): boolean => {
+    const [name, value] = needs?.split("=") ?? [];
+    return !name || (values[name] === (value ?? true) && (!byName.has(name) || met(byName.get(name)!)));
+  };
+  // A switch rests until then; anything else isn't drawn, and is found at what it needs.
+  const drawn = (s: Setting) => s.type === "boolean" || met(s);
+  const drawnAt = (name: string): string => { const s = byName.get(name); return !s || drawn(s) ? name : drawnAt(s.needs!.split("=")[0]); };
+  const at = wanted && drawnAt(wanted);
+
   // ?at=<name> opens the page at that setting, lit for a moment.
   const [lit, setLit] = useState(at);
   useEffect(() => {
@@ -184,7 +195,6 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
     return () => clearTimeout(timer);
   }, [at]);
 
-  const values = { ...answer.values, ...draft };
   // Settings asked about each of the things a view lists stand beside each, where the view puts them.
   const asked = (kind: string) => sections.filter((s) => s.each === kind).flatMap((s) => s.settings);
   const about: SettingsViewProps["about"] = (kind, which, named, may) => asked(kind).map((s) => {
@@ -216,7 +226,7 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
   const [making, setMaking] = useState(() => sections.find((s) => s.settings.some((x) => x.name === at) || `${page.id}/${s.id}` === at)?.id ?? "");
   const [looking, setLooking] = useState(false);
   const preview = makes.length > 0 && (
-    <Preview page={page} sections={makes} answer={answer} shown={making} onShow={setMaking}
+    <Preview page={page} sections={makes} answer={answer} shown={making} onShow={setMaking} titled={!beside}
       values={Object.fromEntries(sections.flatMap((s) => s.settings).filter((s) => s.type !== "link" && s.type !== "fact").map((s) => [s.name, toValue(s, values[s.name])]))} />
   );
   const workIn = (e: React.FocusEvent) => {
@@ -237,14 +247,14 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
         </header>
         {page.view && view(page.view)}
         {preview && !beside && (
-          <Button variant="outline" className="h-11 w-full bg-card sm:w-auto sm:px-5" onClick={() => setLooking(true)}><Receipt className="size-4.5" aria-hidden />{tx(page.preview!, "open")}</Button>
+          <Button variant="outline" className="h-11 w-full bg-card sm:w-auto sm:px-5" onClick={() => setLooking(true)}><Eye className="size-4.5" aria-hidden />{tx(page.preview!, "open")}</Button>
         )}
         <div className={cn(preview && beside && "grid grid-cols-[minmax(0,1fr)_23.5rem] items-start gap-7")}>
           <div className="space-y-5" onFocus={workIn}>
             {sections.filter((s) => !s.each).map((section) => (
               <Section key={section.id} section={section} answer={answer} view={section.view && view(section.view)} open={at === `${page.id}/${section.id}` || section.settings.some((s) => s.name === at || problems[s.name])}
-                row={(s, partner) => <SettingRow key={s.name} setting={s} value={values[s.name]} onChange={(v) => set(s.name, v)} problem={problems[s.name]} lit={lit === s.name}
-                  idle={!!s.needs && values[s.needs] !== true} asked={!!answer.values[s.name] || toWrite.has(s.name)}
+                row={(s, partner) => drawn(s) && <SettingRow key={s.name} setting={s} value={values[s.name]} onChange={(v) => set(s.name, v)} problem={problems[s.name]} lit={lit === s.name}
+                  idle={!met(s)} asked={!!answer.values[s.name] || toWrite.has(s.name)}
                   beside={section.beside && { column: section.beside, setting: partner, ...(partner && { value: values[partner.name], problem: problems[partner.name], lit: lit === partner.name }), onChange: (v) => partner && set(partner.name, v) }} />} />
             ))}
           </div>

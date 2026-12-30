@@ -21,6 +21,8 @@ export function useAfterScans<T>(run: (next: T) => void) {
 
   return {
     waiting: !!next,
+    /** Whether a scan's answer is still on its way: a cart that looks empty may be about to have it. */
+    lookingUp: () => lookingUp.current > 0,
     /** `scan` says whether it added its product, and adds nothing once `dropped`. */
     async scanning(scan: (dropped: () => boolean) => Promise<boolean>) {
       const into = cart.current;

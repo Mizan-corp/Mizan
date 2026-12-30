@@ -101,7 +101,7 @@ describe("the owner's session", () => {
   it("signs in with a one-time code and keeps no token anywhere in the page", async () => {
     await open("/login");
     await until(() => !!document.querySelector("form"), "the sign-in form");
-    await act(async () => { type("اسم المستخدم", "salma"); type("كلمة المرور", "secret123"); });
+    await act(async () => { type("اسم المستخدم", "salma"); type("كلمة السر", "secret123"); });
     await act(async () => { document.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
     await until(() => calls.some((c) => c.url === "/api/account/workspaces"), "the panel's home");
 

@@ -91,6 +91,8 @@ export interface MovementRow {
   unit_cost: string;
   ref_type: string | null;
   note: string | null;
+  /** The stocktake it came from: its note is Mizan's own words. */
+  stocktake_number: number | null;
   created_by_name?: string | null;
   created_at: string;
 }

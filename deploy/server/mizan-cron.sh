@@ -7,7 +7,7 @@
 # effort and fired only 4 to 10 times a day instead of about 30):
 #   hourly      paymob_reconcile community_webhooks            (Paymob payments whose callback never came, #67)
 #   six-hourly  enforce_subscription_expiry                    (trials and subscriptions ending)
-#   nightly     auto_close_shifts generate_daily_metrics_digest purge_removed_module_data measure_storage
+#   nightly     auto_close_shifts generate_daily_metrics_digest measure_storage
 #               accounting_reconciliation                      (the ledger against the balances, ADR-014 D8)
 #               recurring_expenses                             (the next draft of each recurring expense, FIN-9)
 #               idempotency_cleanup                            (Idempotency-Key answers older than 7 days;
@@ -29,7 +29,7 @@ SECRET=$(sed -n 's/^CRON_SECRET=//p' "$ENV_FILE" | tr -d '"')
 case "${1:-}" in
   hourly)     jobs="paymob_reconcile community_webhooks" ;;
   six-hourly) jobs="enforce_subscription_expiry" ;;
-  nightly)    jobs="auto_close_shifts generate_daily_metrics_digest purge_removed_module_data measure_storage accounting_reconciliation recurring_expenses idempotency_cleanup" ;;
+  nightly)    jobs="auto_close_shifts generate_daily_metrics_digest measure_storage accounting_reconciliation recurring_expenses idempotency_cleanup" ;;
   weekly)     jobs="cleanup_system_stale_data" ;;
   daily)      jobs="owner_billing_reminders" ;;
   "")         echo "usage: $0 hourly|six-hourly|nightly|weekly|daily | <job>..." >&2; exit 64 ;;
