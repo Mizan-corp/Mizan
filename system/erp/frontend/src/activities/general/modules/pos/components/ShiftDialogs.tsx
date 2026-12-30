@@ -49,7 +49,7 @@ export interface HeldLine {
 export interface PaymentLine { method: string; wallet_name: string | null; safe_name?: string | null; count: number; total: string | number }
 
 /** What went into a safe or a bank account somebody named: not in the drawer. */
-export interface Elsewhere { method: string; safe_name: string; amount: string }
+export interface Elsewhere { method: string; wallet_name: string | null; safe_name: string | null; amount: string }
 
 export interface ShiftSummary {
   shift_id: string;
@@ -60,6 +60,8 @@ export interface ShiftSummary {
   deposits_total: string;
   withdrawals_total: string;
   revenue_delivery_total: string;
+  /** Taken before there was a bill, less what was given back (below zero when an earlier shift took it); nothing when there was neither. */
+  held_cash?: string | null;
   discounts_total?: string;
   rounding_total?: string;
   /** Sales made before it closed that arrived after, and their cash: already in the expected and the variance. */
@@ -91,7 +93,7 @@ interface Person { id: string; full_name: string }
 interface People { approvers: Person[]; receivers: Person[] }
 interface SafeRow { id: string; name: string; safe_type: string; is_active?: boolean }
 
-const METHOD_LABEL: Record<string, string> = { cash: "كاش", wallet: "محفظة", credit: "آجل", bank: "تحويل بنكي", card: "كارت", cheque: "شيك", held: "مدفوع قبل كده" };
+const METHOD_LABEL: Record<string, string> = { cash: "كاش", wallet: "محفظة", credit: "آجل", bank: "تحويل بنكي", card: "كارت", cheque: "شيك", held: "مدفوع قبل كده", cod: "عند الاستلام، لسه ما اتحصّلش" };
 
 /** A way of paying and the safe or bank account named with it. Cash in a safe is said so: it isn't in this drawer. */
 function wayInto(t: (key: string) => string, p: { method: string; safe_name?: string | null }): string {
@@ -183,8 +185,8 @@ function OtherAccounts({ rows }: { rows: Elsewhere[] }) {
       <p className="mb-1.5 text-xs font-semibold text-muted-foreground">{t("حسابات وخزن تانية (مش في الدرج)")}</p>
       <ul className="flex flex-col gap-1 text-sm">
         {rows.map((p) => (
-          <li key={`${p.method} ${p.safe_name}`} className="flex items-center justify-between gap-2">
-            <span className="min-w-0 wrap-anywhere">{wayInto(t, p)}</span>
+          <li key={`${p.method} ${p.wallet_name} ${p.safe_name}`} className="flex items-center justify-between gap-2">
+            <span className="min-w-0 wrap-anywhere">{p.wallet_name ?? wayInto(t, p)}</span>
             <span className="num shrink-0 whitespace-nowrap font-semibold">{moneyEGP(p.amount)}</span>
           </li>
         ))}
@@ -211,9 +213,12 @@ export function Corrections({ s }: { s: ShiftSummary }) {
 export function SummaryView({ s }: { s: ShiftSummary }) {
   const { t, tf } = useErpText();
   const sold = s.payment_breakdown.length > 0, held = !!s.held_lines?.length, elsewhere = s.elsewhere ?? [];
+  // They add up to the cash expected: whoever counts the drawer adds them.
+  const before = s.held_cash ?? null;
   const tiles: [string, string | number, ("+" | "−")?][] = [
     [t("العهدة الافتتاحية"), s.initial_amount],
     [t("مبيعات نقدي"), s.sales_total, "+"],
+    ...(before === null ? [] : [[t("كاش قبل الفاتورة"), before, "+"] as [string, string, "+"]]),
     [t("الإيداعات"), s.deposits_total, "+"],
     [t("المرتجعات"), s.returns_total, "−"],
     [t("المصروفات"), s.expenses_total, "−"],
@@ -226,10 +231,10 @@ export function SummaryView({ s }: { s: ShiftSummary }) {
         {tiles.map(([label, value, sign]) => (
           <div key={label} className="rounded-lg border border-line p-2.5">
             <p className="text-[11px] text-muted-foreground">{label}</p>
-            <p className="num text-sm font-semibold">{sign && D(value).gt(0) ? signedMoney(sign, value) : money(value)}</p>
+            <p className="num text-sm font-semibold">{sign && !D(value).isZero() ? signedMoney(sign, value) : money(value)}</p>
           </div>
         ))}
-        <div className="rounded-lg border border-primary/40 bg-primary/5 p-2.5">
+        <div className={`rounded-lg border border-primary/40 bg-primary/5 p-2.5 ${before === null ? "" : "col-span-full"}`}>
           <p className="text-[11px] font-semibold text-primary">{t("النقدية المتوقعة في الدرج")}</p>
           <p className="num text-base font-bold">{moneyEGP(s.expected_balance)}</p>
         </div>
@@ -246,7 +251,7 @@ export function SummaryView({ s }: { s: ShiftSummary }) {
             : t("المتوقع هو الدرج بس، من غير الحسابات والخزن التانية.")}
         </p>
       )}
-      {(sold || held) && (
+      {(sold || held || elsewhere.length > 0) && (
         <div className={`grid items-start gap-3 ${sold && held ? "sm:grid-cols-2" : ""}`}>
           {sold && (
             <div className="rounded-lg border border-line p-2.5">

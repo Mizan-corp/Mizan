@@ -15,7 +15,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import {
   CheckCheck, Download, FilePenLine, MessageCircle, Printer, Receipt, ShoppingCart, Trash2, Undo2, Wallet, XCircle,
 } from "lucide-react";
-import { api, downloadExport } from "@/lib/api";
+import { api, type ApiError, downloadExport } from "@/lib/api";
 import { D, dateTime, dayHeading, formatDateTime, formatTime, money, moneyEGP, qty as fq } from "@/lib/format";
 import { useDebounced } from "@/lib/useDebounced";
 import { ListFilters, ListRow, ListRows, ListSummary, ResponsiveList, RowMenu } from "@/components/app/list";
@@ -35,7 +35,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { useCurrentShift } from "../../pos/api";
 import { temporaryNumber } from "../../pos/temporaryReceipt";
-import type { SaleDetail, SaleRow, SalesPage as Paged, SalesSummary, SaleSource } from "../api";
+import type { PaidFrom, SaleDetail, SaleRow, SalesPage as Paged, SalesSummary, SaleSource, StuckAccount } from "../api";
 import { printReceipt, printSale, receiptParams } from "@app/lib/documents";
 import { fullyReturned, hasReceipt, owedOn, PERM, pagesOf, paymentLabel, returnItems, saleActions, statusLabel } from "../lib";
 import "../salesStrings";
@@ -44,13 +44,16 @@ import { InvoiceMessageDialog } from "../components/InvoiceMessageDialog";
 import { EditDocumentModal } from "../components/EditDocumentModal";
 import { HeldMoney } from "../components/HeldMoney";
 import { OrdersWithoutInvoice } from "../components/OrdersWithoutInvoice";
+import { ReturnFrom } from "../components/ReturnFrom";
 import { SampleTag } from "@app/components/SampleTag";
 
 type View = "invoices" | "quotations";
+type Return =
+  | { kind: "full-return"; sale: SaleRow; instead?: PaidFrom[] }
+  | { kind: "partial-return"; sale: SaleRow; items: { line_id: string; qty: string }[]; instead?: PaidFrom[] };
 type Pending =
+  | Return
   | { kind: "cancel"; sale: SaleRow }
-  | { kind: "full-return"; sale: SaleRow }
-  | { kind: "partial-return"; sale: SaleRow; items: { line_id: string; qty: string }[] }
   | { kind: "delete"; sale: SaleRow };
 
 /** Everything taken off a document: its lines' discounts and its own. */
@@ -113,6 +116,8 @@ export default function SalesPage() {
   const [confirming, setConfirming] = useState<SaleRow | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
+  // A return refused because the account its money went into can't pay it: where else it comes out of is asked.
+  const [elsewhere, setElsewhere] = useState<{ act: Return; stuck: StuckAccount; tried: string[]; message: string } | null>(null);
   const [messageFor, setMessageFor] = useState<Pick<SaleRow, "id" | "invoice_number"> | null>(null);
   const [returned, setReturned] = useState<{ id: string; number: string } | null>(null);
 
@@ -145,13 +150,25 @@ export default function SalesPage() {
     for (const key of ["sales", "sale", "sales-summary", "shift", "customers"]) qc.invalidateQueries({ queryKey: [key] });
   };
   const onFail = (e: unknown) => toast("error", (e as Error).message);
+  const refusedReturn = (e: unknown, act: Return) => {
+    const message = (e as Error).message, body = (e as ApiError).body as { code?: string; about?: StuckAccount } | undefined, stuck = body?.about;
+    const picked = act.instead?.some((p) => stuck && [p.safe_id, p.wallet_id].includes(stuck.account));
+    const last = act.instead?.at(-1), cannotPay = body?.code === "account_short" || body?.code === "account_stopped";
+    if (stuck && !picked) setElsewhere({ act, stuck, tried: [], message });
+    else if (elsewhere) {  // the place just picked won't do: the same question stays, with that place out of it
+      const place = stuck?.account ?? last?.safe_id ?? last?.wallet_id ?? "drawer";
+      setElsewhere({ ...elsewhere, message, tried: cannotPay ? [...elsewhere.tried, place] : elsewhere.tried });
+      qc.invalidateQueries({ queryKey: ["return-from"] });
+    }
+    else onFail(e);
+  };
 
   const act = useMutation({
     mutationFn: async (p: Pending): Promise<{ doc_number?: string; sale_id?: string; detail?: string } | undefined> => {
       const id = p.sale.id;
       if (p.kind === "cancel") return api.put(`/sales/${id}/cancel`);
-      if (p.kind === "full-return") return api.post(`/sales/${id}/return`);
-      if (p.kind === "partial-return") return api.post(`/sales/${id}/partial-return`, { items: p.items });
+      if (p.kind === "full-return") return p.instead ? api.post(`/sales/${id}/return`, { instead: p.instead }) : api.post(`/sales/${id}/return`);
+      if (p.kind === "partial-return") return api.post(`/sales/${id}/partial-return`, { items: p.items, instead: p.instead });
       await api.del(`/sales/${id}`);
       return undefined;
     },
@@ -163,11 +180,13 @@ export default function SalesPage() {
       if (res?.doc_number && res.sale_id) setReturned({ id: res.sale_id, number: res.doc_number });
       if (p.kind === "partial-return") setReturnQty({});
       setPending(null);
+      setElsewhere(null);
       refresh();
     },
-    onError: (e) => {
+    onError: (e, p) => {
       setPending(null);
-      onFail(e);
+      if (p.kind === "full-return" || p.kind === "partial-return") refusedReturn(e, p);
+      else onFail(e);
     },
   });
 
@@ -178,15 +197,16 @@ export default function SalesPage() {
   /** The ways an invoice was paid, each with the account that has it: only when a safe or a bank account was named. */
   const paidInto = (sale: SaleDetail) => {
     const ways = sale.paid_by ?? [];
-    if (!ways.some((p) => p.safe_name)) return null;
-    return ways.map((p, i) => {
-      const account = p.safe_name ?? p.wallet_name;
-      return (
-        <span key={i}>{i > 0 && " · "}{t(paymentLabel({ payment_method: p.method, is_credit: p.method === "credit" }))}{account && <> — <bdi lang={lang(account)}>{account}</bdi></>}
-          {ways.length > 1 && <span className="num"> {moneyEGP(p.amount)}</span>}
-        </span>
-      );
-    });
+    if (!ways.some((p) => p.safe_name || p.of_method)) return null;
+    const way = (method: string, account?: string | null) => (
+      <>{t(paymentLabel({ payment_method: method, is_credit: method === "credit" }))}{account && <> — <bdi lang={lang(account)}>{account}</bdi></>}</>
+    );
+    return ways.map((p, i) => (
+      <span key={i}>{i > 0 && " · "}{way(p.method, p.safe_name ?? p.wallet_name ?? (p.of_method ? t("درج الوردية") : null))}
+        {ways.length > 1 && <span className="num"> {moneyEGP(p.amount)}</span>}
+        {p.of_method && <> {t("بدل")} {way(p.of_method, p.of_account)}</>}
+      </span>
+    ));
   };
 
   const rows = list.data?.items ?? [];
@@ -660,6 +680,10 @@ export default function SalesPage() {
         message={pending ? pendingText[pending.kind].message : ""}
         confirmLabel={pending ? pendingText[pending.kind].label : ""}
       />
+      {elsewhere && (
+        <ReturnFrom key={elsewhere.stuck.account} sale={elsewhere.act.sale} stuck={elsewhere.stuck} tried={elsewhere.tried} message={elsewhere.message} busy={act.isPending} onClose={() => setElsewhere(null)}
+                    onPick={(from) => act.mutate({ ...elsewhere.act, instead: [...(elsewhere.act.instead ?? []), from] })} />
+      )}
       <ConfirmDocumentDialog doc={confirming} onClose={() => setConfirming(null)} />
       <EditDocumentModal docId={editingId} onClose={() => setEditingId(null)} />
 

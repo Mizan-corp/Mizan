@@ -4,6 +4,7 @@ from app.platform.permissions.roles import ROLE_LABELS, ROLE_LABELS_EN
 
 KIND = SALES
 _BELOW = """jsonb_path_exists(d, '$.other_prices[*] ? (@.to.double() < @.from.double())')"""
+_DRAWER = {"drawer": ("درج الكاشير", "The cash drawer")}
 RECORDS = {
     "sale": Record("sales", "invoice_number", saved=("invoice_number", "draft_number")),
     "quotation": Record("sales", "invoice_number", saved=("quotation", "invoice_number")),
@@ -16,6 +17,9 @@ DETAILS = {
     "other_prices": Detail("السعر", "Price", money=True, lines=""),
     "amount": Detail("المبلغ", "Amount", money=True),
     "return": Detail("المرتجع", "Return"),
+    "paid_into": Detail("الفلوس دخلت", "The money went into", words=_DRAWER),
+    "paid_from": Detail("طلعت من", "It came out of", words=_DRAWER),
+    "first_place": Detail("المكان اللي دخلته", "Where it went in", words={"had_it": ("كان فيه المبلغ، واتختار غيره", "had the amount, and another was chosen")}),
     "sold_by": Detail("البائع", "Sold by"),
     "order": Detail("طلب الموقع", "Website order"),
     "customer_id": Detail("العميل", "Customer", private=True),
@@ -49,12 +53,17 @@ AUDITED = {
     "sale.confirm_draft:discount": Action("خصم على فاتورة[ {record}]", "Discount on invoice[ {record}]", shows="discount", look=DISCOUNT),
     "sale.confirm_draft": Action("تأكيد مسودة الفاتورة[ {record}]", "Confirmed the draft sale[ {record}]", shows="net_total", routine=True),
     "sale.delete": Action("حذف مسودة الفاتورة[ {record}]", "Deleted the draft sale[ {record}]", shows="net_total"),
+    **{f"sale.{step}:paid_from": Action(f"{ar} لفاتورة[ {{record}}]، والفلوس طلعت من مكان غير اللي دخلته", f"Returned {en} of invoice[ {{record}}], paid from another place",
+                                        shows=("paid_into", "paid_from"), kind=MONEY)
+       for step, ar, en in (("return", "مرتجع كامل", "all"), ("partial_return", "مرتجع جزء", "part"))},
     "sale.return": Action("مرتجع كامل لفاتورة[ {record}]", "Returned all of invoice[ {record}]", shows="amount"),
     "sale.partial_return": Action("مرتجع جزء من فاتورة[ {record}]", "Returned part of invoice[ {record}]", shows="amount"),
     "sale.cancel": Action("إلغاء فاتورة[ {record}]", "Cancelled invoice[ {record}]", shows="net_total", reason="note", look=CANCELLED),
     # Money taken before there is a bill (services/held.py), for the records of any module.
     "held_payment.take": Action("استلام فلوس قبل الفاتورة[: {record}]", "Took money before the invoice[: {record}]", shows="amount", kind=MONEY, routine=True),
     "held_payment.correct": Action("تصحيح فلوس مدفوعة قبل الفاتورة[: {record}]", "Corrected money taken before the invoice[: {record}]", shows="amount", reason="note", kind=MONEY),
+    "held_payment.give_back:paid_from": Action("رد فلوس مدفوعة قبل الفاتورة[: {record}]، من مكان غير اللي دخلته", "Gave back money taken before the invoice[: {record}], from another place",
+                                               shows=("paid_into", "paid_from"), reason="note", kind=MONEY),
     "held_payment.give_back": Action("رد فلوس مدفوعة قبل الفاتورة[: {record}]", "Gave back money taken before the invoice[: {record}]", shows="amount", reason="note", kind=MONEY),
     "held_payment.put_on_account": Action("تحويل فلوس مدفوعة قبل الفاتورة لحساب العميل[: {record}]", "Moved money taken before the invoice to the customer’s account[: {record}]", shows="amount", kind=MONEY),
     "quotation.create": Action("عرض سعر جديد[ {record}]", "New quotation[ {record}]", shows="net_total", routine=True),

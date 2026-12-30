@@ -121,7 +121,8 @@ class HeldLine(BaseModel):
 
 class Elsewhere(BaseModel):
     method: str
-    safe_name: str
+    wallet_name: str | None
+    safe_name: str | None  # None for a wallet, and when no account was named
     amount: Decimal
 
 
@@ -141,6 +142,7 @@ class ShiftSummary(BaseModel):
     deposits_total: Decimal = Decimal("0")
     withdrawals_total: Decimal = Decimal("0")
     revenue_delivery_total: Decimal = Decimal("0")
+    held_cash: Decimal | None = None  # taken before there is a bill, less what was given back; None: neither
     # Taken off the shift's sales: already out of the sales and of the cash expected.
     discounts_total: Decimal = Decimal("0")
     rounding_total: Decimal = Decimal("0")  # part of discounts_total
@@ -166,7 +168,7 @@ class ShiftSummary(BaseModel):
     held_back_total: Decimal = Decimal("0")
     held_breakdown: list[HeldByMethod] = []
     held_lines: list[HeldLine] = []
-    # What went into a safe or a bank account somebody named, before a bill or with one: not in the drawer.
+    # What came in and isn't in the drawer, before a bill or with one: wallets, safes and bank accounts.
     elsewhere: list[Elsewhere] = []
     elsewhere_total: Decimal = Decimal("0")
 
