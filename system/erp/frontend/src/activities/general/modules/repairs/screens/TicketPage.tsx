@@ -2,7 +2,7 @@
  * fault, both notes and every stage move. It moves and cancels through the same dialogs as the list. */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowRight } from "lucide-react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ListState } from "@/components/app/shared";
 import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
@@ -19,6 +19,7 @@ import CancelDialog from "../components/CancelDialog";
 import CustomerDialog from "../components/CustomerDialog";
 import ForCustomer from "../components/ForCustomer";
 import StageDialog from "../components/StageDialog";
+import { ReturnLines } from "../components/Returns";
 import { WarrantyDialog, WarrantyLine } from "../components/Warranty";
 import TicketHistory from "../components/TicketHistory";
 import TicketPriceCard from "../components/TicketPriceCard";
@@ -45,6 +46,7 @@ export default function TicketPage() {
   const can = useAuth((s) => s.can);
   const manage = can("repairs:manage");
   const { tenantTo } = useTenantNav();
+  const navigate = useNavigate();
   useStudioWords();
   const lang = useUILang();
   const api = useMemo(() => createRepairsClient({ baseUrl: API_BASE }), []);
@@ -106,9 +108,11 @@ export default function TicketPage() {
                   <Badge variant={badgeVariant(stages, currentKey(ticket))}>{ticketStageName(stages, currentKey(ticket), lang)}</Badge>
                 </div>
                 <WarrantyLine ticket={ticket} onChange={manage ? () => setDialog("warranty") : undefined} />
+                <ReturnLines ticket={ticket} since={detail?.came_back} />
               </div>
               {manage && canChange(ticket) && (
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {ticket.warranty && <Button type="button" className={TOUCH} variant="outline" onClick={() => navigate(tenantTo(`/repairs?again=${ticket.id}`))}>{t("الجهاز رجع")}</Button>}
                   <Button type="button" className={TOUCH} variant={next === "stage" ? "default" : "outline"} onClick={() => setDialog("stage")}>{t("تغيير المرحلة")}</Button>
                   {canCancel(ticket) && (
                     <Button type="button" className={TOUCH} variant="outline" onClick={() => setDialog("cancel")}>{t("إلغاء التذكرة")}</Button>

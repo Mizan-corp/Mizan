@@ -51,7 +51,7 @@ def make_request(**over):
         customer_name="عميل", customer_phone="01001234567", device_label="HP EliteBook",
         fault="لا يعمل", step=0, stage="received", public_note=None, internal_note="داخلي",
         cancelled_at=None, created_at=None, updated_at=None, unbilled_at=None, warehouse_id=None, extra={},
-        warranty_days=None, warranty_until=None,
+        warranty_days=None, warranty_until=None, returned_from=None, returned_covered=None,
     )
     for k, v in over.items():
         setattr(r, k, v)
@@ -94,6 +94,8 @@ class Workspace(unittest.IsolatedAsyncioTestCase):
                         patch.object(service, "fields_of", AsyncMock(return_value=self.fields)),
                         patch.object(service.B, "of_shop", AsyncMock(return_value=[])),
                         patch.object(service.W, "usual", AsyncMock(return_value=None)),
+                        patch.object(service.R, "codes", AsyncMock(return_value={})),
+                        patch.object(service.R, "any_covered", AsyncMock(return_value=False)),
                         patch.object(service.F, "masker", AsyncMock(return_value=mask)),
                         patch.object(service, "label_from", AsyncMock(return_value=self.label_from)),
                         patch("app.framework.events.notify", AsyncMock()),

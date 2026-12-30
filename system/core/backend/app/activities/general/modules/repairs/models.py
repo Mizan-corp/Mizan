@@ -3,7 +3,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, Numeric, SmallInteger, String, Text, func, text
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Numeric, SmallInteger, String, Text, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -25,6 +25,7 @@ class RepairTicket(TenantScoped, Base):
         Index("ix_repair_tickets_tracking_code", "tracking_code"),
         Index("ix_repair_tickets_tenant_updated", "tenant_id", "updated_at"),
         Index("ix_repair_tickets_tenant_branch", "tenant_id", "warehouse_id"),
+        Index("ix_repair_tickets_returned_from", "tenant_id", "returned_from", postgresql_where=text("returned_from IS NOT NULL")),
         Index("ix_repair_tickets_extra_serial", "tenant_id", text("(extra ->> 'serial')")),
         CheckConstraint("warranty_days BETWEEN 1 AND 3650 AND (warranty_until IS NULL OR warranty_days IS NOT NULL)", name="ck_repair_tickets_warranty"),
     )
@@ -58,6 +59,9 @@ class RepairTicket(TenantScoped, Base):
     # keeps the days, which the next handover starts from.
     warranty_days: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     warranty_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # The ticket this device was handed over on before it came back, and whether that one's warranty covered it that day (returns.py).
+    returned_from: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("repair_tickets.id", ondelete="SET NULL"), nullable=True)
+    returned_covered: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     # Values of the fields variants and the workspace add (app/framework/fields.py).
     extra: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -99,6 +99,7 @@ OPEN = {
     "sales/routes/orders.py:order_not_recorded_by_hand": ORDER_SALE,
     "repairs/router.py:list_tickets": REPAIR,
     "repairs/router.py:open_tickets": REPAIR,
+    "repairs/router.py:earlier_repairs": REPAIR,
     "repairs/router.py:get_ticket": REPAIR,
     "repairs/router.py:move_branch": "a device is sent to where others work; " + REPAIR,
     "repairs/router.py:correct_customer": REPAIR,

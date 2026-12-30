@@ -34,6 +34,8 @@ export type Ticket = {
   unbilled?: { reason: string; by: string | null; at: string } | null;
   /** Its warranty, once it is handed over repaired; `until`, the last day it covers, is null when none was given. */
   warranty?: { days: number | null; until: string | null; over: boolean } | null;
+  /** The ticket it was handed over on before it came back; `covered` by its warranty on that day. */
+  returned?: { id: string; tracking_code: string; covered: boolean } | null;
   /** What a handover starts from; null: the shop has no usual length, and nobody is asked. */
   warranty_days?: number | null;
   /** Where it may move from here, and how (forward, back with a note, cancel). */
@@ -57,7 +59,14 @@ export type TicketList = {
   phone?: PhoneRule;
   /** The fields the device line is built from when it is left as it is (electronics: brand, model). */
   label_from?: string[];
+  /** The fields that are the device's own, the same when it comes back. */
+  device_fields?: string[];
+  /** One came back under its warranty, so the list may be asked for those. */
+  any_returned?: boolean;
 };
+
+/** A device handed over before to the same customer, or with the same serial. */
+export type EarlierRepair = Pick<Ticket, "id" | "tracking_code" | "device_label" | "warranty"> & { handed_over_on: string };
 
 /** One ticket, with what its page needs to show it. */
 export type TicketDetail = Omit<TicketList, "items"> & {
@@ -70,6 +79,8 @@ export type TicketDetail = Omit<TicketList, "items"> & {
   has_bill?: boolean;
   /** The day its warranty runs from. */
   handed_over_on?: string | null;
+  /** The tickets its device came back on, the last first. */
+  came_back?: { id: string; tracking_code: string; covered: boolean; on: string }[];
 };
 
 /** Where an open ticket is: each is in one of them (GET /repairs/tickets/open counts them). */
@@ -81,6 +92,8 @@ export type TicketFilter = {
   now?: OpenIn;
   /** Only those handed over without the invoice of their agreed price. */
   unbilled?: true;
+  /** Only those that came back under their warranty. */
+  returned?: true;
   branch?: string;
   search?: string;
 };
@@ -95,6 +108,8 @@ export type TicketDraft = {
   messages_ok?: boolean;
   /** The branch taking the device in, in a shop of several. */
   warehouse_id?: string;
+  /** The ticket it was handed over on before, when it came back. */
+  returned_from?: string;
 };
 
 export type PriceAnswer = "approved" | "declined";
@@ -290,11 +305,12 @@ async function request<T>(baseUrl: string, method: string, path: string, body?: 
   return (await response.json()) as T;
 }
 
-function listPath({ stage, now, unbilled, branch, search }: TicketFilter): string {
+function listPath({ stage, now, unbilled, returned, branch, search }: TicketFilter): string {
   const params = new URLSearchParams();
   if (stage && stage !== "all") params.set("stage", stage);
   if (now) params.set("now", now);
   if (unbilled) params.set("unbilled", "true");
+  if (returned) params.set("returned", "true");
   if (branch) params.set("branch", branch);
   const trimmed = search?.trim();
   if (trimmed) params.set("search", trimmed);
@@ -308,6 +324,8 @@ export function createRepairsClient({ baseUrl }: { baseUrl: string }) {
   return {
     list: (filter: TicketFilter = {}) => request<TicketList>(baseUrl, "GET", listPath(filter)),
     get: (ticketId: string) => request<TicketDetail>(baseUrl, "GET", `/repairs/tickets/${ticketId}`),
+    /** What was repaired before for this phone, or with this serial. */
+    earlier: (of: { phone?: string; serial?: string }) => request<EarlierRepair[]>(baseUrl, "GET", `/repairs/tickets/earlier?${new URLSearchParams(of)}`),
     create: (draft: TicketDraft) =>
       request<WriteResult>(baseUrl, "POST", "/repairs/tickets", draft),
     setStage: (ticketId: string, change: StageChange) =>
