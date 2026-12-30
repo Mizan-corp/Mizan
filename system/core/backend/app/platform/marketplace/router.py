@@ -163,7 +163,7 @@ async def save_module_settings_endpoint(
 
 class UninstallRequest(BaseModel):
     confirm: str = ""  # one of DELETE_WORDS, asked for only where data can be deleted
-    data: str = "keep"  # keep (hidden 30 days) or delete (now, after an export)
+    data: str = "keep"  # keep (hidden) or delete (now, after an export)
 
 
 DELETE_WORDS = ("delete", "مسح")  # what is typed, on an English or an Arabic screen
@@ -228,7 +228,7 @@ async def uninstall_preview(module_id: str, db: AsyncSession = Depends(get_db), 
 async def uninstall_module(module_id: str, data: UninstallRequest, db: AsyncSession = Depends(get_db),
                            user=Depends(require_perm("settings"))):
     """Turn a module off, with those that need it. Where some of the data can be deleted, the owner typed the word for it
-    and chose: kept 30 days, or deleted now (ADR-006 D2)."""
+    and chose: kept, or deleted now (ADR-006 D2)."""
     from app.framework.composition import going_with, keeps_data, uninstall
     from app.platform.tenancy.models import Tenant
 
@@ -248,18 +248,14 @@ async def uninstall_module(module_id: str, data: UninstallRequest, db: AsyncSess
 
 @router.get("/retention")
 async def retention(db: AsyncSession = Depends(get_db), _=Depends(require_perm("settings"))):
-    """Removed modules: data kept until a date (reinstalling restores it) or, with no date, for good; or deleted
-    with an export."""
+    """Removed modules: their data kept (reinstalling restores it), or deleted with an export."""
     from sqlalchemy import text as sqltext
 
-    from app.framework.composition import keeps_data
-
     rows = (await db.execute(sqltext("""
-        SELECT id, module_id, mode, removed_at, purge_after, export IS NOT NULL AS has_export
+        SELECT id, module_id, mode, removed_at, export IS NOT NULL AS has_export
         FROM module_retention WHERE tenant_id = :tid AND mode IN ('kept', 'deleted') ORDER BY removed_at DESC
     """), {"tid": bound_tenant_id()})).mappings().all()
-    named = [{**r, "module_id": canonical_module(r["module_id"])} for r in rows]
-    return [{**r, "purge_after": None if keeps_data(r["module_id"]) else r["purge_after"]} for r in named]
+    return [{**r, "module_id": canonical_module(r["module_id"])} for r in rows]
 
 
 @router.get("/retention/{retention_id}/export")
