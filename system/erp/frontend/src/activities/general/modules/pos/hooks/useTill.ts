@@ -36,6 +36,7 @@ import { useCurrentShift, useDiscountLimit, usePosSettings } from "../api";
 import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, syncCatalogue, tillTime } from "../offlineTill";
 import { type Sold, soldFrom } from "../temporaryReceipt";
 import { useNoPrice } from "../noPrice";
+import { firstCustomers, useCustomers } from "../customers";
 import type { Payment, Saved } from "../components/PaymentPanel";
 import {
   canOverridePrice, type Discount, discountOf, hasPrice, lineAmount, linePrice, overLimit, paymentGate, readQty, soldInFractions, splitScan, stepQty,
@@ -58,7 +59,6 @@ export interface Product {
   /** Values of the activity's product fields (a drug's scientific name, prescription flags…). */
   extra?: Record<string, unknown>;
 }
-interface Customer { id: string; name: string; balance: string; credit_limit: string | null }
 interface Wallet { id: string; name: string; type: string }
 /** `price`: another price than the product's, typed by a user allowed to (POS setting
  * allow_price_override and sales:override_price); the server checks the same. */
@@ -190,7 +190,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   const { branchId, branchName, noBranch, warehouses, branchError, reloadBranches } = useBranch();
   const warehouseId = branchId ?? "";
 
-  const customers = useQuery({ queryKey: ["pos-customers"], queryFn: () => remembered<Customer[]>("/customers"), enabled: panel || payOpen, ...REMEMBERED });
+  const customers = useCustomers(panel || payOpen, [customerId, ...held.map((b) => b.customerId)]);
   const wallets = useQuery({ queryKey: ["pos-wallets"], queryFn: () => remembered<Wallet[]>("/wallets"), enabled: payOpen, ...REMEMBERED });
 
   // What the till needs to go on without a connection, kept fresh while there is one.
@@ -199,7 +199,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     queryFn: async () => {
       const catalogue = isReachable() ? await syncCatalogue(warehouseId) : await keptCatalogue(warehouseId);
       // The shifts screen's code too: it is a tap away, and can't be fetched later.
-      if (isReachable()) void Promise.allSettled([remembered("/customers"), remembered("/wallets"), import("../screens/ShiftsPage")]);
+      if (isReachable()) void Promise.allSettled([firstCustomers(), remembered("/wallets"), import("../screens/ShiftsPage")]);
       return { at: catalogue?.at };
     },
     enabled: !!warehouseId,
