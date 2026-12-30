@@ -52,7 +52,7 @@ const plain = (el: HTMLElement) => el.textContent!.replace(/[\u2060\u2066-\u2069
 async function toPay(Page: typeof PosPage, confirm: RegExp) {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><ToastProvider><Page /></ToastProvider></MemoryRouter></QueryClientProvider>);
   await waitFor(() => expect(api.get.mock.calls.some(([path]) => path === "/settings/workspace-profile")).toBe(true));
-  const box = await screen.findByRole("textbox", { name: /باركود|barcode/i });
+  const box = await screen.findByLabelText(/^(بحث أو باركود|امسح أو ابحث)$/);
   fireEvent.change(box, { target: { value: RX } });
   fireEvent.keyDown(box, { key: "Enter" });
   await waitFor(() => expect(api.get.mock.calls.some(([path]) => path.startsWith("/pos/scan/"))).toBe(true));
