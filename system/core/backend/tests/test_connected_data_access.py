@@ -71,7 +71,8 @@ def db_scripted():
 
 
 def enable_patches(pg, resolve_error=None):
-    """Everything set_connected_data_access touches beyond the scripted db."""
+    """Everything set_connected_data_access touches beyond the scripted db. Stopped last one first: a test that patches
+    one of these again would otherwise leave it patched for every test after it."""
     patches = [
         patch.object(service, "get_page", new=AsyncMock(return_value=pg)),
         patch.object(service, "check_bound_tree", new=AsyncMock()),
@@ -451,7 +452,7 @@ class RouteProbeDryRunTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 service.current_tenant_id.reset(token)
         finally:
-            for p in patches:
+            for p in reversed(patches):
                 p.stop()
         self.assertEqual(resolve.await_count, 2)
         dry_ctx = resolve.await_args_list[0].args[2]
@@ -481,7 +482,7 @@ class RouteProbeDryRunTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 service.current_tenant_id.reset(token)
         finally:
-            for p in patches:
+            for p in reversed(patches):
                 p.stop()
         self.assertEqual(ctx.exception.status_code, 422)
         self.assertIn("dynamic template fails when a real published record", ctx.exception.detail)
@@ -504,7 +505,7 @@ class RouteProbeDryRunTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 service.current_tenant_id.reset(token)
         finally:
-            for p in patches:
+            for p in reversed(patches):
                 p.stop()
         self.assertEqual(resolve.await_count, 1)
         self.assertIsNone(resolve.await_args_list[0].args[2].route_item)
@@ -530,7 +531,7 @@ class RouteProbeDryRunTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 service.current_tenant_id.reset(token)
         finally:
-            for p in patches:
+            for p in reversed(patches):
                 p.stop()
         self.assertEqual(resolve_cards.await_count, 2)
         self.assertIsNone(resolve_cards.await_args_list[0].args[2].route_item)

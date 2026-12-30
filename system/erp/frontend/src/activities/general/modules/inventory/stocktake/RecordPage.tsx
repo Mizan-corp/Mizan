@@ -11,6 +11,7 @@ import { useAuth } from "@/stores/auth";
 import { APPROVE, KEYS, type LateLine, type Review, settleLate, type Stocktake, useOverview } from "./api";
 import { Changes, Haves } from "./lists";
 import { GoTo, Head, Meter, PAD, Panel, ROW, Signed, SignedMoney, SMALL, Sum, TAP } from "./parts";
+import { UndatedPanel } from "@activities/pharmacy/modules/batches/components/UndatedPanel";
 import { FinishThese, HOME, smallest, startUrl } from "./StocktakesPage";
 import { num, useWords } from "./words";
 
@@ -106,6 +107,7 @@ export function Record({ s, r, just }: { s: Stocktake; r: Review; just: boolean 
             </dl>
             <div className={cn(PAD, "border-t border-line")}><Button variant="outline" className={TAP} onClick={print}><Printer className="size-[18px]" aria-hidden />{t("اطبع المحضر")}</Button></div>
           </Panel>
+          <UndatedPanel warehouseId={s.warehouse_id} />
           {!!overview?.unfinished && <FinishThese n={overview.unfinished} primary={!next} />}
           {next && overview && (
             <Panel title={t("كمّل الباقي")}><div className={cn(PAD, "grid gap-3 text-[15px] md:text-sm")}>

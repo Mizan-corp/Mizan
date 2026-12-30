@@ -1,5 +1,5 @@
 """What selling records in the audit trail (app/platform/audit/actions.py)."""
-from app.platform.audit.actions import BELOW_PRICE, CANCELLED, DISCOUNT, PEOPLE, SALES, STOCK, Action, Detail, Record
+from app.platform.audit.actions import BELOW_PRICE, CANCELLED, DISCOUNT, MONEY, PEOPLE, SALES, SOLD_SHORT, STOCK, Action, Detail, Record
 from app.platform.permissions.roles import ROLE_LABELS, ROLE_LABELS_EN
 
 KIND = SALES
@@ -7,6 +7,9 @@ _BELOW = """jsonb_path_exists(d, '$.other_prices[*] ? (@.to.double() < @.from.do
 RECORDS = {
     "sale": Record("sales", "invoice_number", saved=("invoice_number", "draft_number")),
     "quotation": Record("sales", "invoice_number", saved=("quotation", "invoice_number")),
+    "sold_short": Record("products", saved=("product",), page="/inventory/adjustments?count={id}&branch={branch}",
+                         open_ar="عدّ الصنف", open_en="Count it", needs=("inventory",)),
+    "held_payment": Record("held_payments", "label"),  # what its module called it: «مقدم صيانة MNT-…»
 }
 DETAILS = {
     "net_total": Detail("الصافي", "Net total", money=True),
@@ -16,6 +19,10 @@ DETAILS = {
     "amount": Detail("المبلغ", "Amount", money=True),
     "return": Detail("المرتجع", "Return"),
     "sold_by": Detail("البائع", "Sold by"),
+    "missing": Detail("الناقص", "Missing", number=True, listed=("ناقص {n}", "{n} short")),
+    "invoice": Detail("الفاتورة", "Invoice"),
+    "cashier": Detail("الكاشير", "Cashier"),
+    "sold_at": Detail("وقت البيع", "Sold at"),
     "order": Detail("طلب الموقع", "Website order"),
     "customer_id": Detail("العميل", "Customer", private=True),
     "notes": Detail("الملاحظات", "Notes", private=True),
@@ -50,7 +57,14 @@ AUDITED = {
     "sale.delete": Action("حذف مسودة الفاتورة[ {record}]", "Deleted the draft sale[ {record}]", shows="net_total"),
     "sale.return": Action("مرتجع كامل لفاتورة[ {record}]", "Returned all of invoice[ {record}]", shows="amount"),
     "sale.partial_return": Action("مرتجع جزء من فاتورة[ {record}]", "Returned part of invoice[ {record}]", shows="amount"),
+    "sold_short.record": Action("بيع[ «{record}»| صنف] من غير نت، والمخزون ما كفّاش", "Sold [“{record}”|a product] offline with too little in stock",
+                                shows="missing", look=SOLD_SHORT),
     "sale.cancel": Action("إلغاء فاتورة[ {record}]", "Cancelled invoice[ {record}]", shows="net_total", reason="note", look=CANCELLED),
+    # Money taken before there is a bill (services/held.py), for the records of any module.
+    "held_payment.take": Action("استلام فلوس قبل الفاتورة[: {record}]", "Took money before the invoice[: {record}]", shows="amount", kind=MONEY, routine=True),
+    "held_payment.correct": Action("تصحيح فلوس مدفوعة قبل الفاتورة[: {record}]", "Corrected money taken before the invoice[: {record}]", shows="amount", reason="note", kind=MONEY),
+    "held_payment.give_back": Action("رد فلوس مدفوعة قبل الفاتورة[: {record}]", "Gave back money taken before the invoice[: {record}]", shows="amount", reason="note", kind=MONEY),
+    "held_payment.put_on_account": Action("تحويل فلوس مدفوعة قبل الفاتورة لحساب العميل[: {record}]", "Moved money taken before the invoice to the customer’s account[: {record}]", shows="amount", kind=MONEY),
     "quotation.create": Action("عرض سعر جديد[ {record}]", "New quotation[ {record}]", shows="net_total", routine=True),
     "quotation.update": Action("تعديل عرض السعر[ {record}]", "Changed the quotation[ {record}]", shows="net_total", changes=True, routine=True),
     "quotation.confirm:discount": Action("خصم على فاتورة[ {record}]", "Discount on invoice[ {record}]", shows="discount", look=DISCOUNT),

@@ -24,7 +24,7 @@ def test_a_sale_confirmed_again_is_recorded_once_and_the_cashier_is_told(page: P
     till.scan_and_pay()
     page.route("**/api/sales", lose_the_answer, times=1)
     till.confirm.click()
-    expect(till.pay.get_by_text("انقطع الاتصال قبل أن يظهر رقم الفاتورة")).to_be_visible(timeout=30_000)
+    expect(till.pay.get_by_text("النت قطع قبل ما رقم الفاتورة يظهر")).to_be_visible(timeout=30_000)
     if credit:
         till.credit.click()
         till.pick_customer()

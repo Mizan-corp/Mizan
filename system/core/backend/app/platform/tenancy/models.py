@@ -17,6 +17,8 @@ class Tenant(Base):
     name: Mapped[str] = mapped_column(Text, nullable=False)
     sector: Mapped[str] = mapped_column(String(80), nullable=False, default="plumbing", server_default=text("'plumbing'"))
     scale: Mapped[str] = mapped_column(String(16), nullable=False, default="medium", server_default=text("'medium'"))
+    # What was picked when the shop was set up (app/framework/sizes.py): only shown, never asked what is on.
+    size: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # The country profile (app/platform/settings/countries/<country>.json, ADR-021 D14): phone rules,
     # money, governorates, time zone. Egypt is the one country so far.
     country: Mapped[str] = mapped_column(String(2), nullable=False, default="eg", server_default=text("'eg'"))

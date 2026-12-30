@@ -4,7 +4,7 @@ import re
 import uuid
 
 import pytest
-from conftest import erp_sign_in, workspace_url
+from conftest import answered, erp_sign_in, workspace_url
 from playwright.sync_api import Page, Route, expect
 from test_till_offline import shop  # noqa: F401  (a fixture)
 from test_till_scanning import _scan
@@ -36,9 +36,8 @@ def goods(shop) -> dict[str, str]:  # noqa: F811
 def till(page: Page, shop, goods) -> Page:  # noqa: F811
     page.set_viewport_size({"width": 1366, "height": 768})
     assert erp_sign_in(page, shop).ok
-    with page.expect_response(lambda r: "/api/pos/offline" in r.url and r.ok) as kept:  # the catalogue, for a lost connection
+    with answered(page, "/api/pos/offline"):  # the catalogue, for a lost connection
         page.goto(workspace_url(shop["slug"], "/pos/new"))
-    kept.value.finished()
     expect(page.get_by_text(re.compile("الوردية من"))).to_be_visible()
     return page
 
@@ -139,14 +138,16 @@ def test_the_open_sale_is_the_same_on_any_screen_and_after_a_reload(till: Page, 
     expect(_lines(till)).to_have_count(2)
     till.reload()
     expect(_lines(till)).to_have_count(2, timeout=30_000)
-    for width, height in ((390, 844), (800, 1100)):  # drawn for a counter so far: a narrower screen gets today's till
-        till.set_viewport_size({"width": width, "height": height})
-        expect(till).to_have_url(re.compile("/pos$"))
-        expect(till.get_by_role("button", name="إتمام الدفع")).to_be_visible()
-        expect(till.get_by_text("125.00").filter(visible=True).first).to_be_visible()
-        till.set_viewport_size({"width": 1366, "height": 768})
-        till.goto(workspace_url(shop["slug"], "/pos/new"))
-        expect(_lines(till)).to_have_count(2, timeout=30_000)
+    till.set_viewport_size({"width": 390, "height": 844})
+    expect(till.get_by_role("button", name=re.compile("^ادفع"))).to_contain_text("125.00")
+    till.set_viewport_size({"width": 800, "height": 1100})
+    expect(_lines(till)).to_have_count(2)
+    expect(till.get_by_role("button", name="شيل الصنف المختار")).to_be_visible()
+    till.goto(workspace_url(shop["slug"], "/pos"))  # today's till
+    expect(till.get_by_text("125.00").filter(visible=True).first).to_be_visible()
+    till.set_viewport_size({"width": 1366, "height": 768})
+    till.goto(workspace_url(shop["slug"], "/pos/new"))
+    expect(_lines(till)).to_have_count(2, timeout=30_000)
 
 
 def test_a_sale_is_kept_offline_and_a_lost_answer_sells_once(till: Page, shop, goods):  # noqa: F811

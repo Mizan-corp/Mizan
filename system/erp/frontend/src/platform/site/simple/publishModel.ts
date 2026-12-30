@@ -9,6 +9,8 @@ import {SERVICES_CONSENT_VERSION,type Role} from './simpleApi';
 export type Fix =
  | {kind:'simple';screen:'answers'|'rebuild'|'menu'|'translate'}
  | {kind:'simple';screen:'products';filter:'all'|'off'|'no_photo'}
+ /** The on-page editor, on that page. */
+ | {kind:'simple';screen:'edit';page_id:string}
  | {kind:'erp';path:string}
  | {kind:'advanced';page_id:string|null}
  /** Done right from the list (round 5: the home page's extra title card). */
@@ -17,6 +19,7 @@ export type Fix =
  /** Services exist, but the site was built before them: one tap shows them. */
  | {kind:'action';action:'services'}
  | {kind:'action';action:'services_off'}
+ | {kind:'action';action:'services_menu';shown:boolean}
  /** ADR-020: pages that open with the white card holding their name get the title band. */
  | {kind:'action';action:'title_bands';page_id?:string}
  /** «يظهر في جوجل»: a switch in the row, not a button. */
@@ -50,11 +53,14 @@ export type CheckItem = {
  /** services: the owner can say he doesn't want them on the site; `off`: he said so. */
  may_hide?:boolean;
  off?:boolean;
- /** services: the site still has its own page of services. */
- page_left?:boolean;
+ /** services: with none shown, the menu still leads to their page; `taken_out`: he took it off, and can put it back. */
+ in_menu?:boolean;
+ taken_out?:boolean;
  page?:string;
  /** title_bands: each page with the title its band will print. */
  pages?:TitleBandPage[];
+ /** sample_text: the heading of each section that still has our example words ({} when it has none). */
+ titles?:Partial<Record<'ar'|'en',string>>[];
  draft?:boolean;
  conflict?:boolean;
  unlinked?:string[];
@@ -120,6 +126,8 @@ export function createPublishClient(options:{baseUrl:string;fetchImpl?:FetchLike
   showServices:(stateToken:string,agree=false)=>call<PublishState>('POST',agree?{state_token:stateToken,consent_version:SERVICES_CONSENT_VERSION}:{state_token:stateToken},'/site/simple/services'),
   /** «مش عايز أعرضها»: the site goes out without the services. */
   hideServices:(stateToken:string)=>call<{shown:boolean}>('POST',{state_token:stateToken},'/site/simple/services/off'),
+  /** «شيلها من القائمة» / «رجّعها للقائمة»: the services page's links, the page stays. */
+  servicesInMenu:(stateToken:string,shown:boolean)=>call<{shown:boolean}>('POST',{state_token:stateToken,shown},'/site/simple/services/menu'),
   /** «ضيف خانة الموبايل»: the phone field on in every contact form's draft; answers the list again. */
   contactPhone:(stateToken?:string)=>call<PublishState>('POST',stateToken?{state_token:stateToken}:{},'/site/simple/contact-phone'),
   /** «يظهر في جوجل» on or off: a draft on a live site, like the menu; answers the list again. */
@@ -202,7 +210,7 @@ export function itemView(i:CheckItem):ItemView{
    return {tone,title:countText(n,'dead_links'),detail:t('العميل هيوصل لصفحة مش موجودة'),action:fix};
   case 'services':
    if(i.off)return {tone,title:t('خدماتك مش هتظهر في الموقع'),
-    detail:t(i.page_left?'زي ما اخترت. صفحة «الخدمات» لسه موجودة، شيلها من القائمة لو مش عايزها.':'زي ما اخترت. تقدر تعرضها في أي وقت.'),
+    detail:t(i.in_menu?'زي ما اخترت. صفحة «الخدمات» لسه في القائمة.':i.taken_out?'زي ما اخترت. صفحة «الخدمات» مش في القائمة، ومحتواها زي ما هو.':'زي ما اخترت. تقدر تعرضها في أي وقت.'),
     action:!i.fix?'':i.catalog===false?t('افتح الإعدادات'):i.existing?t('اعرضها في الموقع'):t('ضيف خدمة')};
    if(i.ok)return {tone,title:tf('الخدمات ظاهرة: {n}',{n}),detail:t('الطلبات بتوصلك في الدعم الفني'),action:t('راجعها')};
    if(i.module===false)return {tone,title:t('«مكتب الخدمات والدعم» مقفول'),detail:t('قسم الخدمات هيظهر فاضي لحد ما تشغّله، أو شيل القسم من الصفحة.'),action:t('افتح الوحدات')};
@@ -243,6 +251,13 @@ export function itemView(i:CheckItem):ItemView{
     detail:i.draft?(i.on?t('هيبدأ لما تنشر. جوجل بياخد وقت عشان يلاقي الموقع.'):t('هيتقفل لما تنشر، وجوجل بيشيل الموقع لما يرجع يزوره.'))
      :i.on?t('جوجل يقدر يلاقي موقعك ويعرضه في نتايج البحث.'):t('لو شغّلته، جوجل يقدر يلاقي موقعك. وهو مقفول، اللي معاه اللينك بس اللي بيوصل له.'),
     action:''};
+  case 'sample_text':{
+   const ui=getUILang()==='en'?'en':'ar',other=ui==='ar'?'en':'ar';
+   const names=(i.titles??[]).map(l=>l[ui]||l[other]||'').filter(Boolean);
+   const one=n===1&&names.length===1;
+   return {tone,title:one?tf('قسم «{section}» لسه فيه كلام المثال',{section:names[0]}):countText(n,'sample_text'),
+    detail:one||!names.length?t('اكتب كلامك مكانه، أو امسح القسم'):ui==='en'?names.map(s=>`“${s}”`).join(', '):names.map(s=>`«${s}»`).join('، '),action:t('اكتب كلامك')};
+  }
   case 'contact_phone':
    if(i.ok)return {tone,title:t('فورم التواصل هيطلب رقم الموبايل'),detail:t('الخانة بتظهر للعملاء مع النشر ده'),action:''};
    return {tone,title:t('فورم التواصل مفيهوش خانة موبايل: ضيفها؟'),detail:t('من غيرها متقدرش ترد على رسايل الموقع على واتساب. الخانة اختيارية للعميل.'),action:t('ضيف خانة الموبايل')};

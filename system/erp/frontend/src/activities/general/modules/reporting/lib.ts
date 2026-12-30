@@ -1,9 +1,12 @@
 // Reporting: the screens' logic that isn't drawing (tested in __tests__/lib.test.ts): labels, and
 // the rows each report exports or prints. Money arrives as decimal strings and is added up with
 // Decimal; the export cells are numbers (two decimals in CSV and print).
-import { D } from "@/lib/format";
+import { D, monthYear } from "@/lib/format";
 import { type Cell, SOURCE_LABEL } from "@activities/general/modules/accounting/lib";
-import type { AgingSide, Bucket, CashFlowReport, ProfitReport } from "./api";
+import type { AgingSide, Bucket, CashFlowReport, OwnLine, ProfitReport } from "./api";
+
+/** A period of the periodic ledger in words: a month by its name; a week ("2026-W52") and a year as they come. */
+export const periodName = (period: string): string => (/^\d{4}-\d{2}$/.test(period) ? monthYear(`${period}-01`) : period);
 
 /** Today's change against yesterday in percent, with its sign; null with nothing to compare against
  * (yesterday was nothing, or below zero after returns), where a percent would mislead (sf10). */
@@ -20,7 +23,10 @@ export function changeText(change: number): string {
 }
 
 export const BUCKETS: Bucket[] = ["0-30", "30-60", "60-90", "90+"];
-export const BUCKET_LABEL: Record<Bucket, string> = { "0-30": "حتى 30 يوماً", "30-60": "30–60", "60-90": "60–90", "90+": "أكثر من 90" };
+/** An age in words: two numbers with a dash between them turn round beside Arabic. */
+export const BUCKET_LABEL: Record<Bucket, string> = { "0-30": "حتى 30 يوم", "30-60": "30 إلى 60 يوم", "60-90": "60 إلى 90 يوم", "90+": "أكثر من 90 يوم" };
+/** The CSV's headings, which stay as they were for whoever reads them in a sheet of their own. */
+export const BUCKET_CSV: Record<Bucket, string> = { "0-30": "حتى 30 يوماً", "30-60": "30–60", "60-90": "60–90", "90+": "أكثر من 90" };
 
 /** What moved the money, by the ledger's source (and the documents' names for the same things). */
 export const FLOW_LABEL: Record<string, string> = {
@@ -37,7 +43,7 @@ export const FLOW_LABEL: Record<string, string> = {
 export const MONEY_KIND: Record<string, string> = { safe: "خزنة / بنك", wallet: "محفظة", drawer: "درج كاشير", default_bank: "بنك افتراضي" };
 
 export const METHOD_LABEL: Record<string, string> = {
-  cash: "نقدي", card: "بطاقة", bank: "تحويل بنكي", cheque: "شيك", wallet: "محفظة", credit: "آجل", held: "مدفوع قبل كده",
+  cash: "كاش", card: "كارت", bank: "تحويل بنكي", cheque: "شيك", wallet: "محفظة", credit: "آجل", held: "مدفوع قبل كده",
 };
 
 /** A money string as an export cell. */
@@ -51,8 +57,13 @@ export function flowLabel(key: string): string {
 type Say = (ar: string) => string;
 const arabic: Say = (ar) => ar;
 
+/** `opens`: what is behind it; `without_cost`: how many products in it have no known cost. */
+export interface ProfitRow { label: string; amount: string; kind: "line" | "result"; opens?: OwnLine; without_cost?: number }
+
 /** The income statement's lines of the profit report, in order; `en`: an account by its English name. */
-export function profitRows(p: ProfitReport, t: Say = arabic, en = false): { label: string; amount: string; kind: "line" | "result" }[] {
+export function profitRows(p: ProfitReport, t: Say = arabic, en = false): ProfitRow[] {
+  const surplus = p.stock_surplus?.amount ?? "0";
+  const other = D(p.other_income).minus(surplus);
   return [
     { label: t("المبيعات (بدون الضريبة)"), amount: p.total_revenue, kind: "line" },
     { label: t("مرتجعات المبيعات"), amount: D(p.total_returns).neg().toFixed(2), kind: "line" },
@@ -60,10 +71,26 @@ export function profitRows(p: ProfitReport, t: Say = arabic, en = false): { labe
     { label: t("تكلفة البضاعة المباعة"), amount: D(p.total_cogs).neg().toFixed(2), kind: "line" },
     { label: t("مجمل الربح"), amount: p.gross_profit, kind: "result" },
     ...(p.uncosted?.products ? [{ label: t("منه مبيعات من غير تكلفة"), amount: p.uncosted.sales, kind: "line" as const }] : []),
-    ...p.expenses_detail.map((e) => ({ label: (en && e.note_en) || t(e.note), amount: D(e.amount).neg().toFixed(2), kind: "line" as const })),
-    ...(D(p.other_income).isZero() ? [] : [{ label: t("إيرادات أخرى"), amount: p.other_income, kind: "line" as const }]),
+    ...p.expenses_detail.map((e) => ({ label: (en && e.note_en) || t(e.note), amount: D(e.amount).neg().toFixed(2), kind: "line" as const,
+      ...(e.opens ? { opens: e.opens, without_cost: e.without_cost } : {}) })),
+    ...(p.stock_surplus ? [{ label: t("بضاعة زادت عن المسجل"), amount: surplus, kind: "line" as const, opens: "surplus" as const, without_cost: p.stock_surplus.without_cost }] : []),
+    ...(other.isZero() ? [] : [{ label: t("إيرادات أخرى"), amount: other.toFixed(2), kind: "line" as const }]),
     { label: t(D(p.net_profit).gte(0) ? "صافي الربح" : "صافي الخسارة"), amount: p.net_profit, kind: "result" },
   ];
+}
+
+/** An amount behind a line, with the line's sign: what lowers the profit is below zero. Only stock found over the record is income. */
+export const behindAmount = (line: OwnLine, value: string): string => (line === "surplus" ? D(value) : D(value).neg()).toFixed(2);
+
+/** What the card of the costs says beside its total, so gross less it is the net: whether losses are in it, and what came in
+ * besides the sales, each with its words. */
+export function costCard(p: ProfitReport): { losses: boolean; besides: { text: string; amount: string }[] } {
+  const surplus = D(p.stock_surplus?.amount ?? "0");
+  return {
+    losses: p.expenses_detail.some((e) => e.opens && !D(e.amount).isZero()),
+    besides: [{ text: "وزيادة في المخزون: {amount}", amount: surplus }, { text: "وإيرادات أخرى: {amount}", amount: D(p.other_income).minus(surplus) }]
+      .filter((x) => !x.amount.isZero()).map((x) => ({ ...x, amount: x.amount.toFixed(2) })),
+  };
 }
 
 export function cashFlowRows(cf: CashFlowReport, t: Say = arabic): Cell[][] {

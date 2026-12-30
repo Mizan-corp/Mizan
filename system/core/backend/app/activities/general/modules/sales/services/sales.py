@@ -14,6 +14,7 @@ from app.platform.tenancy.context import bound_tenant_id
 from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleStatus
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift
 from app.activities.general.modules.inventory.models.stock import MovementType
+from app.activities.general.modules.finance.services import accounts
 from app.framework.events import always, notify
 from app.framework.hooks import emit
 from app.activities.general.modules.inventory.services import stock
@@ -95,12 +96,14 @@ def _discount(sale: Sale) -> Decimal:
     return sum((_d(i.discount) for i in sale.items), _d(sale.discount_amount))
 
 
-async def _check_stock(db, items, warehouse_id, actor, sold_at=None) -> bool:
+async def _check_stock(db, items, warehouse_id, actor, sold_at=None, missing: dict | None = None) -> bool:
     """What the branch has counted is in stock there for all the lines that sell it (every product's balance is locked,
     stock.lock_balances; a service, a product not counted yet and goods sold before a count that missed them have no number to
     go below), unless the server allows selling below it (SAL-1: never a flag from the client). A shortage that is
     allowed is recorded in the audit log. Returns whether one was allowed: the stock path
-    (inventory's apply_movement, which knows only the workspace setting) is then told so."""
+    (inventory's apply_movement, which knows only the workspace setting) is then told so.
+    With `missing` the sale waited on a till (short.py): a shortage is always allowed, and what was missing of each
+    product is put there."""
     allowed = None
     wanted: dict[uuid.UUID, Decimal] = {}
     for item in items:
@@ -116,13 +119,16 @@ async def _check_stock(db, items, warehouse_id, actor, sold_at=None) -> bool:
         name = here.name
         if allowed is None:
             allowed = await checks.negative_stock_allowed(db, actor)
+        if not allowed and missing is not None:
+            missing[product_id] = qty - max(balance, Decimal("0"))
+            continue
         if not allowed:
             raise BusinessError(f"المخزون غير كافي لـ {name} ({await stock.for_sale_words(db, product_id, warehouse_id, balance)})")
         await _audit(db, actor, "product", "inventory_discrepancy", product_id, {
             "product_name": name, "warehouse_id": str(warehouse_id), "balance_before": float(balance),
             "sold_qty": float(qty), "deficit": float(qty - balance),
         }, f"بيع بأكثر من الرصيد المتاح لـ {name}", warehouse_id)
-    return bool(allowed)
+    return bool(allowed or missing)
 
 
 _CENT = Decimal("0.01")
@@ -160,6 +166,16 @@ async def _apply_vat(db, sale: Sale, items, amounts=None, inclusive: bool | None
         sale.net_total = sum((t.gross for t in taxes), Decimal("0"))
 
 
+async def _add_delivery(db, sale: Sale, fee: Decimal) -> None:
+    """What the customer pays to have it brought, beside the goods and with its VAT inside it."""
+    from app.platform.settings import vat
+
+    line = vat.line_tax(fee, "standard", (await vat.vat_settings(db)).registered, True)
+    sale.delivery_fee, sale.delivery_tax = line.gross, line.tax
+    sale.net_total += line.gross
+    sale.tax_amount += line.tax
+
+
 async def _add_payment(db, sale_id, method: str, amount: Decimal, wallet_id=None, safe_id=None, at=None) -> uuid.UUID:
     """One line of how a sale was paid (or, on a return document, refunded), now or `at`. Returns its id."""
     payment_id = uuid.uuid4()
@@ -190,13 +206,14 @@ async def _lock_account(db, customer_id=None, *, sale_id=None) -> None:
         await db.execute(text("SELECT 1 FROM customers WHERE id = :id FOR NO KEY UPDATE"), {"id": customer_id})
 
 
-async def _lock_money(db, wallets=(), safe_id=None) -> None:
-    """The wallets or the safe the money goes into or comes out of, in one order: stock.lock_balances says when."""
+async def _lock_money(db, wallets=(), safes=()) -> None:
+    """The wallets and then the safes the money goes into or comes out of, in one order: stock.lock_balances says when."""
     if ids := {w for w in wallets if w}:
         await db.execute(text("SELECT 1 FROM payment_wallets WHERE tenant_id = :t AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE"),
                          {"t": bound_tenant_id(), "ids": list(ids)})
-    if safe_id:
-        await db.execute(text("SELECT 1 FROM safes WHERE tenant_id = :t AND id = :id FOR NO KEY UPDATE"), {"t": bound_tenant_id(), "id": safe_id})
+    if ids := {s for s in safes if s}:
+        await db.execute(text("SELECT 1 FROM safes WHERE tenant_id = :t AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE"),
+                         {"t": bound_tenant_id(), "ids": list(ids)})
 
 
 async def _check_credit_limit(db, customer_id, amount: Decimal, *, work_done: bool = False) -> Decimal | None:
@@ -221,7 +238,7 @@ async def _accept_gap(db, sale: Sale, items, payments=None, paid_amount=None, in
     """A sale that isn't on credit and was paid less than its total: a few piastres become a rounding
     discount, outside the cashier's own limit, and the sale costs what was received; more is refused.
     No amount, or 0, means the exact total."""
-    if sale.is_credit or any(p.method == "credit" for p in payments or []):
+    if sale.is_credit or sale.delivery_fee or any(p.method == "credit" for p in payments or []):
         return
     received = sum((_d(p.amount) for p in payments), Decimal("0")) if payments else _d(paid_amount or 0)
     received = received.quantize(_CENT)
@@ -260,26 +277,32 @@ async def _record_payments(db, sale: Sale, user_id, payments=None, paid_amount=N
             raise BusinessError(f"مجموع المدفوعات ({pmt_sum}) لا يساوي إجمالي الفاتورة ({net_total})")
         sale.is_credit = any(p.method == "credit" for p in payments)
         sale.payment_method = payments[0].method
-        lines = [(p.method, _d(p.amount), p.wallet_id) for p in payments]
+        lines = [(p.method, _d(p.amount), p.wallet_id, getattr(p, "safe_id", None)) for p in payments]
     else:
         wallet_id = sale.wallet_id
         if sale.is_credit:
             # A credit sale may take a first payment in cash; the rest goes on the customer's account.
             down = paid_now
-            lines = ([("cash", down, None)] if down > 0 else []) + (
-                [("credit", net_total - down, None)] if net_total - down > 0 else [])
+            lines = ([("cash", down, None, None)] if down > 0 else []) + (
+                [("credit", net_total - down, None, None)] if net_total - down > 0 else [])
         elif wallet_id:
-            lines = [("wallet", net_total, wallet_id)]
+            lines = [("wallet", net_total, wallet_id, None)]
         else:
-            lines = [(sale.payment_method or "cash", net_total, None)]
+            lines = [(sale.payment_method or "cash", net_total, None, None)]
     paid = Decimal("0")
-    for method, amount, wallet_id in lines:
+    for method, amount, wallet_id, safe_id in lines:
         if method == "wallet" and not wallet_id:
             raise BusinessError("يجب اختيار المحفظة")
         if method == "credit" and not sale.customer_id:
             raise BusinessError("البيع الآجل يتطلب اختيار عميل")
-        await _add_payment(db, sale.id, method, amount, wallet_id, at=sale.sold_offline_at)
-        if method == "cash":
+        await _add_payment(db, sale.id, method, amount, wallet_id, safe_id, at=sale.sold_offline_at)
+        if safe_id:
+            from app.activities.general.modules.finance.services import payments as money
+
+            paid += amount
+            await money.money_in(db, amount, safe_id=safe_id, wallet_id=None, ref_type="sale", ref_id=sale.id,
+                                 note=f"بيع - {sale.invoice_number}", user_id=user_id)
+        elif method == "cash":
             paid += amount
             if shift_id:
                 db.add(DrawerTransaction(
@@ -295,7 +318,7 @@ async def _record_payments(db, sale: Sale, user_id, payments=None, paid_amount=N
         elif method == "credit":
             sale.over_credit_limit = await _check_credit_limit(db, sale.customer_id, amount, work_done=work_done)
             await _change_customer_balance(db, sale.customer_id, amount)
-        else:  # bank, cheque, and held: paid before the bill (services/held.py)
+        else:  # bank and cheque with no account named, and held: paid before the bill (services/held.py)
             paid += amount
     sale.paid_amount = paid
 
@@ -466,7 +489,7 @@ async def confirm_quotation(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.
     await checks.check_document_priced(db, sorted_items, sale.sale_mode, actor)
     allow_neg = await _check_stock(db, sorted_items, sale.warehouse_id, actor)
     new_inv = await _invoice_number(db)
-    await _lock_money(db, [wallet_id], safe_id)
+    await _lock_money(db, [wallet_id], [safe_id])
 
     await emit("pos.before_confirm", db, sale=sale, lines=sorted_items)
     for item in sorted_items:
@@ -669,7 +692,7 @@ def _return_lots(item, qty: Decimal, skip: Decimal = Decimal("0")) -> list[tuple
 
 
 async def _take_stock(db: AsyncSession, item, warehouse_id, sale_id, user_id, allow_negative: bool = False, sold_at=None,
-                      sold_on=None) -> list:
+                      sold_on=None, waited: bool = False) -> list:
     """A sale line leaves stock through the one stock path (apply_movement), at the product's
     average cost. A service has no stock and costs nothing here. The batches it came from (if the workspace tracks batches) are kept on the
     line's extra values."""
@@ -680,7 +703,7 @@ async def _take_stock(db: AsyncSession, item, warehouse_id, sale_id, user_id, al
         db, product_id=item.product_id, warehouse_id=warehouse_id, movement_type=MovementType.sale,
         qty=item.qty, unit_price=item.unit_price, created_by=user_id,
         ref_id=sale_id, ref_type="sale", sale_id=sale_id, allow_negative=allow_negative, happened_at=sold_at,
-        sold_on=sold_on,
+        sold_on=sold_on, waited=waited,
     )
     # The cost of the line is the product's average cost now, never what the client sent (D5).
     item.unit_cost = mv.unit_cost
@@ -788,11 +811,23 @@ def _in_order(items) -> list:
 
 async def _refunded(db, sale_id) -> dict[tuple, Decimal]:
     rows = (await db.execute(text(
-        "SELECT sp.method, sp.wallet_id, SUM(sp.amount) AS amt FROM sale_payments sp "
+        "SELECT sp.method, sp.wallet_id, sp.safe_id, SUM(sp.amount) AS amt FROM sale_payments sp "
         "JOIN sales r ON r.id = sp.sale_id "
-        "WHERE sp.tenant_id = :tid AND r.return_of = :sid AND r.status = 'returned' GROUP BY sp.method, sp.wallet_id"
+        "WHERE sp.tenant_id = :tid AND r.return_of = :sid AND r.status = 'returned' GROUP BY sp.method, sp.wallet_id, sp.safe_id"
     ), {"tid": bound_tenant_id(), "sid": sale_id})).all()
-    return {(r.method, r.wallet_id): _d(r.amt) for r in rows}
+    return {(r.method, r.wallet_id, r.safe_id): _d(r.amt) for r in rows}
+
+
+def _of_the_same_way(paid_by: dict[tuple, Decimal], refunded: dict[tuple, Decimal]) -> dict[tuple, Decimal]:
+    """What was refunded of each payment. A return made before 30 Dec 2026 named no safe, though the sale's cash was in
+    one: it counts against the payment of its method, so that nothing is refunded twice."""
+    out = {key: refunded.get(key, Decimal("0")) for key in paid_by}
+    for place, amount in refunded.items():
+        for key, paid in paid_by.items() if place not in paid_by else ():
+            if key[:2] == place[:2] and (step := min(amount, paid - out[key])) > 0:
+                out[key] += step
+                amount -= step
+    return out
 
 
 async def _delivery_left(db, orig: Sale) -> tuple[Decimal, Decimal, Decimal]:
@@ -827,20 +862,20 @@ async def _open_shift_for_refund(db, user_id, wanted, sale: Sale):
 async def _give_back(db, sale: Sale, method: str, amount: Decimal, user_id, *, wallet_id=None, safe_id=None, shift_id=None,
                      ref_id, kind: str, note: str) -> None:
     """One payment of `sale`, or a share of it, goes back the way it came: for a return and for a cancellation alike.
-    Bank and cheque are only recorded on the document; cash without a drawer or a safe never went through one."""
+    Bank and cheque with no account named are only recorded on the document; cash without a drawer or a safe never went
+    through one."""
     if method == "wallet" and wallet_id:
         from app.activities.general.modules.finance.services.wallets import record_wallet_tx
 
         await record_wallet_tx(db, wallet_id, -amount, kind, ref_id, note, user_id)
     elif method == "credit":
         await _change_customer_balance(db, sale.customer_id, -amount)
+    elif safe_id:
+        from app.activities.general.modules.finance.services import payments as money
+
+        await money.money_out(db, amount, safe_id=safe_id, wallet_id=None, ref_type=kind, ref_id=ref_id, note=note, user_id=user_id)
     elif method == "cash" and shift_id:
         db.add(DrawerTransaction(shift_id=shift_id, type=DrawerTxType.return_, amount=amount, ref_id=ref_id, created_by=user_id, note=note))
-    elif safe_id:
-        from app.activities.general.modules.finance.services import safes as safe_service
-        from app.platform.auth.models.user import User
-
-        await safe_service.withdraw(db, safe_id, amount, note, await db.get(User, user_id))
     elif method == "held":
         from app.activities.general.modules.sales.services import held
 
@@ -920,9 +955,9 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
 
     # Refund each way the sale was paid, in proportion.
     paid_by: dict[tuple, Decimal] = {}
-    for method, amt, wallet_id, _safe in await _payment_lines(db, orig):
-        paid_by[(method, wallet_id)] = paid_by.get((method, wallet_id), Decimal("0")) + amt
-    refunded = await _refunded(db, orig.id)
+    for method, amt, wallet_id, safe_id in await _payment_lines(db, orig):
+        paid_by[(method, wallet_id, safe_id)] = paid_by.get((method, wallet_id, safe_id), Decimal("0")) + amt
+    refunded = _of_the_same_way(paid_by, await _refunded(db, orig.id))
     ratio = net / _d(orig.net_total) if _d(orig.net_total) > 0 else Decimal("0")
     refunds: dict[tuple, Decimal] = {}
     for key, amt in paid_by.items():
@@ -938,7 +973,8 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
             if not diff:
                 break
 
-    cash_refund = sum((v for (m, _), v in refunds.items() if m == "cash"), Decimal("0"))
+    # Cash that went into a safe comes out of that safe, whatever shift is open.
+    cash_refund = sum((v for (m, _, safe), v in refunds.items() if m == "cash" and not safe), Decimal("0"))
     target_shift = await _open_shift_for_refund(db, user_id, shift_id, orig)
     # Cash that went through a drawer comes back out of one; a sale made without a shift
     # recorded no drawer cash, so its refund records none either.
@@ -956,9 +992,9 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
         shift_id=target_shift or orig.shift_id, sale_mode=orig.sale_mode, status=SaleStatus.returned,
         total=gross, discount_amount=inv_share, net_total=net, paid_amount=net, returns_total=Decimal("0"),
         tax_amount=sum((t for t, _ in taxes), fee_tax), delivery_fee=fee, delivery_tax=fee_tax, source=orig.source,
-        is_credit=any(m == "credit" and v > 0 for (m, _), v in refunds.items()),
+        is_credit=any(m == "credit" and v > 0 for (m, *_), v in refunds.items()),
         payment_method=first[0] if first else (orig.payment_method or "cash"),
-        wallet_id=next((w for (m, w), v in refunds.items() if m == "wallet" and v > 0), None),
+        wallet_id=next((w for (m, w, _), v in refunds.items() if m == "wallet" and v > 0), None),
         notes=f"مرتجع {'كامل' if fully and not any(b for _, _, b in lines) else 'جزئي'} من {orig.invoice_number}{why}",
     )
     db.add(ret)
@@ -978,19 +1014,21 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
                                        ref_type="return", sale_id=ret.id, lot=lot or None)
 
     note = f"مرتجع {ret.invoice_number} من {orig.invoice_number}{why}"
-    await _lock_money(db, [w for _, w in refunds])
-    for (method, wallet_id), amount in refunds.items():
+    await _lock_money(db, [w for _, w, _ in refunds], [s for *_, s in refunds])
+    await accounts.can_give_back(db, [(w, s, amount) for (_, w, s), amount in refunds.items()])
+    for (method, wallet_id, safe_id), amount in refunds.items():
         if amount <= 0:
             continue
-        await _add_payment(db, ret.id, method, amount, wallet_id)
-        await _give_back(db, orig, method, amount, user_id, wallet_id=wallet_id, shift_id=target_shift, ref_id=ret.id, kind="return", note=note)
+        await _add_payment(db, ret.id, method, amount, wallet_id, safe_id)
+        await _give_back(db, orig, method, amount, user_id, wallet_id=wallet_id, safe_id=safe_id, shift_id=target_shift, ref_id=ret.id, kind="return",
+                         note=note)
 
     orig.returns_total = _d(orig.returns_total) + net
     if fully:
         orig.from_live = False
     if orig.is_credit:
         # What was paid at the counter and given back is no longer paid, so what is left to pay is what he owes.
-        orig.paid_amount = _d(orig.paid_amount) - sum((v for (m, _), v in refunds.items() if m != "credit"), Decimal("0"))
+        orig.paid_amount = _d(orig.paid_amount) - sum((v for (m, *_), v in refunds.items() if m != "credit"), Decimal("0"))
     db.add(ArchivedDocument(doc_number=ret.invoice_number, doc_type=DocType.sale_invoice, amount=net,
                             ref_id=ret.id, created_by=user_id,
                             metadata_={"original_invoice": orig.invoice_number, "type": "return"}))
@@ -1072,7 +1110,7 @@ async def cancel_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, 
         raise BusinessError("لا يُلغى إلا فاتورة مؤكدة")
     if sale.order_id is not None and not of_order:
         raise BusinessError("هذه فاتورة طلب من الموقع: أرجِع الطلب خطوة من «طلبات الموقع» فتُلغى فاتورته معه")
-    if sale.from_module:
+    if sale.from_module and not of_order:
         raise BusinessError("الفاتورة دي جاية من شغل متسجّل في شاشة تانية، فما تتلغيش من هنا. لو فيها غلط، اعملها مرتجع.")
     if sale.returns_total and Decimal(str(sale.returns_total)) > 0:
         raise BusinessError("تم إرجاع أجزاء من هذه الفاتورة مسبقاً — لا يمكن إلغاء الفاتورة")
@@ -1123,7 +1161,8 @@ async def cancel_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, 
         row.cancelled_by = user_id
 
     paid = await _payment_lines(db, sale)
-    await _lock_money(db, [w for _, _, w, _ in paid])
+    await _lock_money(db, [w for _, _, w, _ in paid], [s for *_, s in paid])
+    await accounts.can_give_back(db, [(w, s, amount) for _, amount, w, s in paid])
     for method, amount, wallet_id, safe_id in paid:
         # Cash through a drawer went back above, with its rows.
         await _give_back(db, sale, method, amount, user_id, wallet_id=wallet_id, safe_id=safe_id, ref_id=sale.id, kind="sale_cancelled", note=note)

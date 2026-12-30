@@ -6,6 +6,8 @@ import { useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, Check, Pencil, Plus, ReceiptText, Repeat, Trash2, X } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
+import { ListFilters, ListRow, ListRows, ResponsiveList } from "@/components/app/list";
+import { Money } from "@/components/app/shared";
 import { ExcelActions } from "@app/components/ExcelActions";
 import { api, ApiError } from "@/lib/api";
 import { D, date as fmtDate, readAmount } from "@/lib/format";
@@ -93,6 +95,8 @@ export function ExpensesWorkspace({ start, linked }: { start?: Partial<ExpenseFo
   const [cancelling, setCancelling] = useState<Expense | null>(null);
   const [cancelReason, setCancelReason] = useState("");
   const [deleting, setDeleting] = useState<Expense | null>(null);
+  /** On a phone: the expense whose details and actions are open. */
+  const [shown, setShown] = useState<Expense | null>(null);
 
   const list = useQuery({
     queryKey: ["expenses", filters, page],
@@ -186,6 +190,43 @@ export function ExpensesWorkspace({ start, linked }: { start?: Partial<ExpenseFo
   const rows = list.data?.data ?? [];
   const approving = picked ?? rows.find((e) => e.id === opened && e.status === "draft") ?? null;
   const closeApproval = () => { setApproving(null); setOpened(null); };
+  const statusName = (s: ExpenseStatus) => (s === "approved" ? "معتمد" : EXPENSE_STATUS[s].label);
+  const clearFilters = () => { setFilters({ status: "", search: "", date_from: "", date_to: "", expense_id: "" }); setPage(1); };
+  const actions = (e: Expense, phone = false) => {
+    const can = expenseActions(e);
+    const size = phone ? "h-11 text-sm" : "h-8 text-xs";
+    const icon = phone ? "h-11 gap-1.5 text-sm" : "size-8 px-0!";
+    const act = (what: () => void) => () => { setShown(null); what(); };
+    return (
+      <>
+        {can.approve && (
+          <Button variant={phone ? "default" : "outline"} size="sm" className={`${size} font-bold`} onClick={act(() => { setApproving(e); setApproveSource(sourceOf(e)); })}>
+            <Check className="size-3.5" /> {t("اعتماد")}
+          </Button>
+        )}
+        {can.reject && (
+          <Button variant="ghost" size="sm" className={`${size} text-danger`} onClick={act(() => { setRejecting(e); setRejectNote(""); })}>{t("رفض")}</Button>
+        )}
+        {can.cancel && (
+          <Button variant="ghost" size="sm" className={`${size} gap-1 text-danger`} onClick={act(() => setCancelling(e))}>
+            <Ban className="size-3.5" /> {t("إلغاء")}
+          </Button>
+        )}
+        {e.payment_method !== "payroll" && (
+          <Button variant="ghost" size={phone ? "sm" : "icon"} aria-label={tf("تعديل {name}", { name: e.description })} className={icon}
+                  onClick={act(() => setEditing({ row: e, form: formOf(e) }))}>
+            <Pencil className="size-4" /> {phone && t("تعديل")}
+          </Button>
+        )}
+        {can.remove && (
+          <Button variant="ghost" size={phone ? "sm" : "icon"} aria-label={tf("حذف {name}", { name: e.description })} className={`${icon} text-danger`}
+                  onClick={act(() => setDeleting(e))}>
+            <Trash2 className="size-4" /> {phone && t("حذف")}
+          </Button>
+        )}
+      </>
+    );
+  };
   const owed = (e: Expense | null, said = "ده حق {name} من تصحيح دفعة {customer}.") =>
     e?.correction_id ? tf(said, { name: e.owed_to ?? "", customer: e.owed_for ?? "" }) : null;
   const pages = pageCount(list.data?.total ?? 0, PAGE_SIZE);
@@ -215,32 +256,39 @@ export function ExpensesWorkspace({ start, linked }: { start?: Partial<ExpenseFo
         )}
       </div>
 
-      <div className="flex flex-wrap items-end gap-3 rounded-xl border border-line bg-card p-3">
-        <div>
-          <label htmlFor="exp-search" className="mb-1 block text-xs font-medium text-muted">{t("بحث")}</label>
-          <Input id="exp-search" className="w-52" maxLength={128} value={filters.search} placeholder={t("البيان أو الجهة")}
+      <div className="md:rounded-xl md:border md:border-line md:bg-card md:p-3">
+      <ListFilters active={[filters.status, filters.date_from, filters.date_to].filter(Boolean).length}
+                   said={<span className="flex flex-wrap items-center justify-between gap-x-3">
+                     <span>{[filters.status && t(statusName(filters.status as ExpenseStatus)), filters.date_from && `${t("من تاريخ")} ${fmtDate(filters.date_from)}`,
+                             filters.date_to && `${t("إلى تاريخ")} ${fmtDate(filters.date_to)}`].filter(Boolean).join(" · ")}</span>
+                     <button type="button" className="min-h-11 font-medium text-ink underline underline-offset-4" onClick={clearFilters}>{t("مسح الفلاتر")}</button>
+                   </span>}
+                   search={<>
+          <label htmlFor="exp-search" className="mb-1 block text-xs font-medium text-muted max-md:sr-only">{t("بحث")}</label>
+          <Input id="exp-search" className="max-md:h-11 md:w-52" maxLength={128} value={filters.search} placeholder={t("البيان أو الجهة")}
                  onChange={(e) => setFilter("search", e.target.value)} />
-        </div>
+        </>}>
         <div>
           <label htmlFor="exp-status" className="mb-1 block text-xs font-medium text-muted">{t("الحالة")}</label>
-          <Select id="exp-status" className="w-44" value={filters.status} onChange={(e) => setFilter("status", e.target.value)}>
+          <Select id="exp-status" className="max-md:h-11 md:w-44" value={filters.status} onChange={(e) => setFilter("status", e.target.value)}>
             <option value="">{t("كل الحالات")}</option>
-            {(Object.keys(EXPENSE_STATUS) as ExpenseStatus[]).map((s) => <option key={s} value={s}>{t(s === "approved" ? "معتمد" : EXPENSE_STATUS[s].label)}</option>)}
+            {(Object.keys(EXPENSE_STATUS) as ExpenseStatus[]).map((s) => <option key={s} value={s}>{t(statusName(s))}</option>)}
           </Select>
         </div>
         <div>
           <label htmlFor="exp-from" className="mb-1 block text-xs font-medium text-muted">{t("من تاريخ")}</label>
-          <Input id="exp-from" type="date" className="num w-40" value={filters.date_from} onChange={(e) => setFilter("date_from", e.target.value)} />
+          <Input id="exp-from" type="date" className="num max-md:h-11 md:w-40" value={filters.date_from} onChange={(e) => setFilter("date_from", e.target.value)} />
         </div>
         <div>
           <label htmlFor="exp-to" className="mb-1 block text-xs font-medium text-muted">{t("إلى تاريخ")}</label>
-          <Input id="exp-to" type="date" className="num w-40" value={filters.date_to} onChange={(e) => setFilter("date_to", e.target.value)} />
+          <Input id="exp-to" type="date" className="num max-md:h-11 md:w-40" value={filters.date_to} onChange={(e) => setFilter("date_to", e.target.value)} />
         </div>
         {filtered && (
-          <Button variant="ghost" size="sm" onClick={() => { setFilters({ status: "", search: "", date_from: "", date_to: "", expense_id: "" }); setPage(1); }}>
+          <Button variant="ghost" size="sm" className="max-md:hidden" onClick={clearFilters}>
             <X className="size-4" /> {t("مسح الفلاتر")}
           </Button>
         )}
+      </ListFilters>
       </div>
 
       {list.isLoading ? (
@@ -256,7 +304,8 @@ export function ExpensesWorkspace({ start, linked }: { start?: Partial<ExpenseFo
                icon={<ReceiptText className="size-10" />}
                action={manage && !filtered ? <Button onClick={() => setEditing({ row: null, form: emptyForm() })}><Plus className="size-4" /> {t("تسجيل مصروف")}</Button> : undefined} />
       ) : (
-        <div className="rounded-2xl border border-line bg-card overflow-hidden shadow-xs">
+        <div className="flex flex-col gap-3">
+        <ResponsiveList tableFrom={820} table={<div className="rounded-2xl border border-line bg-card overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -271,7 +320,6 @@ export function ExpensesWorkspace({ start, linked }: { start?: Partial<ExpenseFo
               </thead>
               <tbody className="divide-y divide-line/60">
                 {rows.map((e) => {
-                  const can = expenseActions(e);
                   return (
                     <tr key={e.id} className="hover:bg-elevated/40 transition-colors">
                       <td className="p-3 text-xs text-muted whitespace-nowrap">{fmtDate(e.date)}</td>
@@ -294,38 +342,7 @@ export function ExpensesWorkspace({ start, linked }: { start?: Partial<ExpenseFo
                       <td className="p-3 text-xs text-muted" lang={lang(`${e.category_name ?? ""}${e.vendor_name ?? ""}`)}>{[e.category_name, e.vendor_name].filter(Boolean).join(" · ") || "—"}</td>
                       <td className="p-3"><Badge tone={expenseStatus(e).tone}>{t(expenseStatus(e).label)}</Badge></td>
                       <td className="p-3">
-                        {manage && (
-                          <div className="flex items-center justify-end gap-1">
-                            {can.approve && (
-                              <Button variant="outline" size="sm" className="h-8 text-xs font-bold"
-                                      onClick={() => { setApproving(e); setApproveSource(sourceOf(e)); }}>
-                                <Check className="size-3.5" /> {t("اعتماد")}
-                              </Button>
-                            )}
-                            {can.reject && (
-                              <Button variant="ghost" size="sm" className="h-8 text-xs text-danger" onClick={() => { setRejecting(e); setRejectNote(""); }}>
-                                {t("رفض")}
-                              </Button>
-                            )}
-                            {can.cancel && (
-                              <Button variant="ghost" size="sm" className="h-8 gap-1 text-xs text-danger" onClick={() => setCancelling(e)}>
-                                <Ban className="size-3.5" /> {t("إلغاء")}
-                              </Button>
-                            )}
-                            {e.payment_method !== "payroll" && (
-                              <Button variant="ghost" size="icon" aria-label={tf("تعديل {name}", { name: e.description })} className="size-8 px-0!"
-                                      onClick={() => setEditing({ row: e, form: formOf(e) })}>
-                                <Pencil className="size-4" />
-                              </Button>
-                            )}
-                            {can.remove && (
-                              <Button variant="ghost" size="icon" aria-label={tf("حذف {name}", { name: e.description })} className="size-8 px-0! text-danger"
-                                      onClick={() => setDeleting(e)}>
-                                <Trash2 className="size-4" />
-                              </Button>
-                            )}
-                          </div>
-                        )}
+                        {manage && <div className="flex items-center justify-end gap-1">{actions(e)}</div>}
                       </td>
                     </tr>
                   );
@@ -333,7 +350,22 @@ export function ExpensesWorkspace({ start, linked }: { start?: Partial<ExpenseFo
               </tbody>
             </table>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-xs text-muted">
+        </div>}>
+          <ListRows label={t("المصروفات")}>
+            {rows.map((e) => {
+              const { label, tone } = expenseStatus(e);
+              const gone = e.status === "cancelled" || e.status === "rejected";
+              return (
+                <ListRow key={e.id} wholeName title={<span lang={lang(e.description)} className={gone ? "text-muted" : ""}>{e.description}</span>}
+                         openLabel={`${e.description} · ${t("التفاصيل")}`} onOpen={() => setShown(e)}
+                         amount={<Money value={e.amount} currency={cur} className={gone ? "text-muted line-through" : ""} />}
+                         details={[fmtDate(e.date), e.category_name && <span lang={lang(e.category_name)}>{e.category_name}</span>]}
+                         aside={tone !== "success" && <span className={tone === "warning" ? "text-warning-ink" : ""}>{t(label)}</span>} />
+              );
+            })}
+          </ListRows>
+        </ResponsiveList>
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-1 text-xs text-muted">
             <bdi>{tf(EXPENSES[countForm(list.data?.total ?? 0)], { n: list.data?.total ?? 0 })}</bdi>
             {pages > 1 && (
               <div className="flex items-center gap-2">
@@ -346,6 +378,25 @@ export function ExpensesWorkspace({ start, linked }: { start?: Partial<ExpenseFo
         </div>
       )}
 
+      <Modal open={!!shown} onClose={() => setShown(null)} title={shown?.description ?? ""}>
+        {shown && (
+          <div className="flex flex-col gap-4">
+            <Money value={shown.amount} currency={cur} className="text-xl font-semibold" />
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+              {([[t("الحالة"), t(expenseStatus(shown).label)], [t("التاريخ"), fmtDate(shown.date)],
+                 [t("منها ضريبة القيمة المضافة"), D(shown.tax_amount ?? 0).gt(0) && moneyIn(shown.tax_amount!, cur)],
+                 [t("التصنيف"), shown.category_name], [t("الجهة"), shown.vendor_name], [t("الفرع"), shown.warehouse_name],
+                 [t("بيتكرر"), shown.is_recurring && t(INTERVAL_LABEL[shown.recurring_interval ?? "monthly"])], [t("ملاحظات"), shown.notes]] as const)
+                .filter(([, value]) => value).map(([name, value]) => (
+                  <div key={name} className="contents"><dt className="text-muted">{name}</dt><dd><bdi lang={lang(value as string)}>{value}</bdi></dd></div>
+                ))}
+            </dl>
+            <Owed text={owed(shown)} />
+            {manage && <div className="flex flex-wrap gap-2 border-t border-line pt-4">{actions(shown, true)}</div>}
+          </div>
+        )}
+      </Modal>
+
       <Modal open={!!approving} onClose={() => { closeApproval(); approve.reset(); }} title={tf("اعتماد صرف — {name}", { name: approving?.description ?? "" })}>
         <form className="flex flex-col gap-4" onSubmit={(ev) => { ev.preventDefault(); if (!approve.isPending && approveSource) approve.mutate(offersToday); }}>
           <div className="rounded-xl border border-line bg-elevated/40 p-3 text-xs">
@@ -355,7 +406,7 @@ export function ExpensesWorkspace({ start, linked }: { start?: Partial<ExpenseFo
           <Owed text={owed(approving, "ده حق {name} من تصحيح دفعة {customer}. اعتمده لما تسلّمهوله.")} />
           <div>
             <label htmlFor="approve-source" className="mb-1 block text-xs font-semibold text-muted">{t("يُصرف من *")}</label>
-            <PaySourceSelect id="approve-source" value={approveSource} onChange={setApproveSource} />
+            <PaySourceSelect people id="approve-source" value={approveSource} onChange={setApproveSource} />
             {list.data?.within_balance && <p className="mt-1 text-[11px] text-muted">{t("مش هينفع تصرف أكتر من اللي في الخزنة.")}</p>}
           </div>
           {approve.isError ? <ErrorBox message={(approve.error as Error).message} /> : <AwayNote what="المصروف ده" branches={[approving?.warehouse_id]} />}
@@ -514,16 +565,16 @@ function ExpenseFormModal({ editing, onChange, onClose, onSubmit, pending, error
               <div>
                 <label htmlFor="ex-method" className="mb-1 block text-xs font-semibold text-muted">{t("طريقة الدفع")}</label>
                 <Select id="ex-method" value={form.payment_method} onChange={(e) => set({ payment_method: e.target.value })}>
-                  <option value="cash">{t("نقداً")}</option>
+                  <option value="cash">{t("كاش")}</option>
                   <option value="bank">{t("تحويل بنكي")}</option>
                   <option value="cheque">{t("شيك")}</option>
-                  <option value="card">{t("بطاقة")}</option>
+                  <option value="card">{t("كارت")}</option>
                   <option value="wallet">{t("محفظة إلكترونية")}</option>
                 </Select>
               </div>
               <div>
                 <label htmlFor="ex-source" className="mb-1 block text-xs font-semibold text-muted">{t("يُصرف من")}</label>
-                <PaySourceSelect id="ex-source" value={form.source} onChange={(v) => set({ source: v })} emptyLabel={t("— يُحدد عند الاعتماد —")} />
+                <PaySourceSelect people id="ex-source" value={form.source} onChange={(v) => set({ source: v })} emptyLabel={t("— يُحدد عند الاعتماد —")} />
               </div>
             </div>
           </>

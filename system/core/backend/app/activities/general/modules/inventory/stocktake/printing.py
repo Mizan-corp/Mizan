@@ -2,7 +2,8 @@
 counted, what changed, and two signatures."""
 from decimal import Decimal
 
-from app.activities.general.modules.inventory.stocktake.approval import DIFFERENCE, FIRST, GONE, PIECES
+from app.activities.general.modules.inventory.services.stock import PIECES
+from app.activities.general.modules.inventory.stocktake.approval import DIFFERENCE, FIRST, GONE
 from app.platform.printing import sheet
 from app.platform.printing.sheet import Html, Shop, h
 
@@ -47,7 +48,7 @@ def record(shop: Shop, s: dict, review: dict) -> str:
         return _signed(f"{abs(value):,.2f}", value, sign)
 
     def unit(x: dict) -> str:
-        return "" if x["unit"].strip() in PIECES else f' <small>{h(x["unit"])}</small>'
+        return "" if x["unit"].strip() in PIECES else f' <small>{sheet.beside(x["unit"].strip())}</small>'
 
     def cells(kind: str, x: dict) -> list[str]:
         if kind == FIRST:

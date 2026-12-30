@@ -84,6 +84,12 @@
     "component": "ClinicHealthcarePage"
   },
   {
+    "path": "clinic/day",
+    "perm": "",
+    "module": "clinic",
+    "component": "ClinicDayPage"
+  },
+  {
     "path": "customer-messages",
     "perm": "",
     "module": null,
@@ -424,5 +430,11 @@
     "perm": null,
     "module": null,
     "component": "CommunityEntityPage"
+  },
+  {
+    "path": "print",
+    "perm": "",
+    "module": null,
+    "component": "StationPage"
   }
 ]

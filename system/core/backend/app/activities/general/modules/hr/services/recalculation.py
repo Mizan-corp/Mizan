@@ -26,7 +26,7 @@ NAMED = 3
 TAKEN_TWICE = "افتراض خروج مبكر"
 COUNTED_ONCE = "missed_punch_counted_once"
 # A leave or an errand recorded with no time used to be counted as an absence. A month not yet approved that has one is
-# calculated again, and says why.
+# calculated again, and says why; one recorded after the calculation is only a change of the attendance.
 AWAY_COUNTED = "days_away_counted"
 # The rules a salary is worked out by, as the settings screen names them. The default shift is in each one's shift.
 RULES = {"records_attendance": "تسجيل الحضور", "days_in_month": "أيام العمل في الشهر", "paid_leave_days": "أيام الإجازة المدفوعة",
@@ -81,11 +81,41 @@ def calculated_from(emp: dict, records: list[dict], days: list[dict] | None, set
             "hired": emp["hire_date"].isoformat() if emp["hire_date"] else None,
             "left": last_day(emp["left_on"], month) if basis == "full" else None, "rules": _rules(settings, basis),
             "records": [{"id": str(r["id"]), "kind": r["kind"], "amount": str(r["amount"]), "date": r["date"].isoformat(),
-                         "note": r["note"]} for r in records]}
+                         "note": r["note"], **({"shift": r["shift"]} if r.get("shift") else {})} for r in records]}
+
+
+def taken(record: dict) -> Decimal:
+    """How much of a kept record the pay takes: all of it, but for a shift's shortage it doesn't cover (`leave_out`)."""
+    return Decimal(record.get("taken", record["amount"]))
 
 
 def total(source: dict | None, kind: str) -> Decimal:
-    return sum((Decimal(r["amount"]) for r in (source or {}).get("records", ()) if r["kind"] == kind), Decimal("0"))
+    return sum((taken(r) for r in (source or {}).get("records", ()) if r["kind"] == kind), Decimal("0"))
+
+
+def of_shifts(source: dict | None, kind: str) -> Decimal:
+    """What of that total is about shifts' shortages (shortages.py): it changes with their decision, never by hand."""
+    return total({"records": [r for r in (source or {}).get("records", ()) if r.get("shift")]}, kind)
+
+
+def leave_out(source: dict | None, over: Decimal) -> Decimal:
+    """The deductions are this much more than the pay: its shifts' shortages give way, the last of them first, and each keeps
+    how much of it is `taken`. How much gave way."""
+    left = over
+    for r in reversed([r for r in (source or {}).get("records", ()) if r.get("shift") and r["kind"] == "deduction"]):
+        r.pop("taken", None)
+        if cut := min(left, Decimal(r["amount"])):
+            r["taken"], left = str(Decimal(r["amount"]) - cut), left - cut
+    return over - left
+
+
+def left_out(source: dict | None) -> Decimal:
+    return sum((Decimal(r["amount"]) - taken(r) for r in (source or {}).get("records", ())), Decimal("0"))
+
+
+def counted(source: dict) -> list[dict]:
+    """The records as the pay took them, for its papers: the shifts' shortages come after the other deductions."""
+    return sorted(({**r, "amount": str(taken(r))} for r in source["records"] if taken(r)), key=lambda r: bool(r.get("shift")))
 
 
 def _compare(entry: dict, now: dict) -> list[dict]:
@@ -99,7 +129,8 @@ def _compare(entry: dict, now: dict) -> list[dict]:
         if (entry["advances"] or 0) != total(now, "advance"):
             out.append({"what": "advances", "from": str(entry["advances"] or 0), "to": str(total(now, "advance"))})
         return out
-    was, is_ = ({(r["id"], Decimal(r["amount"])): r for r in side["records"]} for side in (before, now))
+    # One of nothing: a shortage the month's pay covered nothing of, when it was approved.
+    was, is_ = ({(r["id"], Decimal(r["amount"])): r for r in side["records"] if Decimal(r["amount"])} for side in (before, now))
     for change, here, there in (("added", is_, was), ("removed", was, is_)):
         out += [{"what": r["kind"], "change": change, "amount": r["amount"], "date": r["date"]} for k, r in here.items() if k not in there]
     if before["attendance"] and now["attendance"]:
@@ -113,6 +144,11 @@ def _compare(entry: dict, now: dict) -> list[dict]:
     if "rules" in before and before["hired"] != now["hired"]:
         out.append({"what": "hired"})
     return out
+
+
+def _same_days(before: dict | None, now: dict) -> bool:
+    """The attendance is what the entry was calculated from, as far as is known: the old ones didn't keep it."""
+    return not (before or {}).get("attendance") or before["attendance"] == now["attendance"]
 
 
 def _rules_changed(before: dict | None, now: dict) -> set[str]:
@@ -161,7 +197,7 @@ async def _changed(db: AsyncSession, period: dict | None, month: str) -> tuple[l
         if changes := [c for c in _compare(dict(e), now) if not approved or c["what"] in AFTER_APPROVAL]:
             out.append({"employee_id": str(e["employee_id"]), "name": e["name"], "changes": changes})
         if not approved:
-            rules |= _rules_changed(e["calculated_from"], now) | ({COUNTED_ONCE} if e["taken_twice"] else set()) | ({AWAY_COUNTED} if e["away_left_out"] else set())
+            rules |= _rules_changed(e["calculated_from"], now) | ({COUNTED_ONCE} if e["taken_twice"] else set()) | ({AWAY_COUNTED} if e["away_left_out"] and _same_days(e["calculated_from"], now) else set())
     if basis == "full" and not approved:
         out += await _not_in_it(db, period, month)
     return out, [k for k in (*RULES, COUNTED_ONCE, AWAY_COUNTED) if k in rules], records

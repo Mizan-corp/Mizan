@@ -15,9 +15,9 @@ import {createSimpleClient,type SimplePage,type SimpleState} from '../simpleApi'
 import {createEditClient} from './editApi';
 import {backgroundOf,backgroundSlot,change,findNode,groupAt,groupIndexOf,groupLocked,groupNode,groupRows,groups,history,iconItems,imageAlt,imageSrc,
  insertRows,moveGroup,readText,redo,removeGroup,resolveTap,rowAfter,sectionHeading,sectionKind,sections,setAlt,setBackground,setIconText,
- setImage,setText,textIsPlain,undo,
+ setImage,setText,textIsPlain,undo,walk,
  type History,type Lang,type Target,type TextField} from './editModel';
-import {dropIndex,iconRow,inChrome,injectStyle,linkOf,markAddHere,markEditable,markSection,patchIcon,patchText,sectionBoxes,tapChain} from './frameDoc';
+import {drawnInOrder,dropIndex,iconRow,inChrome,injectStyle,linkOf,markAddHere,markEditable,markSection,patchIcon,patchText,sectionBoxes,tapChain} from './frameDoc';
 import {PhotoSheet,ProductSheet,Sheet,StarterSheet,TextSheet} from './Sheets';
 import {photoForSample,removeNode,sampleArt,starterNodes,type StarterKind} from './starter';
 import {markStarter} from './frameDoc';
@@ -293,6 +293,9 @@ export default function Editor({apiBase,state,names,initialPageId,initialScreen=
  const selRows=sel!==null&&hist?groupRows(hist.tree,sel):[];
  const selRow=selRows.length?groupNode(selRows):null;
  function sectionLabel(row:PageNode){
+  const strip=walk(row).find(n=>n.type==='module_strip')?.settings?.desktop?.pages;
+  const brought=strip&&gallery?.kinds.find(k=>k.kind==='module:'+strip)?.name;
+  if(brought)return (uiLang==='en'&&brought.en)||brought.ar;
   const kind=sectionKind(row);
   const heading=sectionHeading(row,lang);
   if(kind!=='text'&&kind!=='list')return t(KIND_LABEL[kind]);
@@ -400,8 +403,7 @@ export default function Editor({apiBase,state,names,initialPageId,initialScreen=
   markAddHere(doc,selRows.length&&!sheet?selRows[selRows.length-1].id:null,t('+ أضف قسم هنا'));
   const frame=frameEls.current.get(shownRef.current);
   // only once the page is drawn in its new order: the section then sits at its new place
-  const drawnAt=el?.parentElement?Array.from(el.parentElement.children).filter(c=>c.classList.contains('mz-node')).indexOf(el):-1;
-  if(reveal.current&&el&&frame&&sel!==null&&drawnAt===spans[sel]?.start){
+  if(reveal.current&&el&&frame&&drawnInOrder(el,rows.map(r=>r.id))){
    reveal.current=false;
    const top=frame.getBoundingClientRect().top+el.getBoundingClientRect().top;
    if(top<80||top>innerHeight*0.6)scrollBy?.({top:top-90,behavior:'smooth'});
@@ -571,7 +573,7 @@ export default function Editor({apiBase,state,names,initialPageId,initialScreen=
   <main className="ed-canvas">
    {save==='conflict'&&<div className="sm-err-box ed-conflict" role="alert"><p>{t('الصفحة دي اتعدّلت من مكان تاني (الوضع المتقدّم أو جهاز تاني)، فمحفظناش آخر تعديل هنا عشان منمسحش شغلك. افتحها تاني عشان تشوف آخر نسخة.')}</p>
     <button type="button" className="mz-btn ghost" onClick={()=>{const id=pageId;setPageId(null);setTimeout(()=>setPageId(id),0)}}>{t('افتحها تاني')}</button></div>}
-   {coach&&!customer&&<div className="ed-coach" role="note"><p>{t('ده موقعك زي ما العميل هيشوفه. دوس على أي كلام أو صورة أو منتج عشان تغيّره. العلامات والزراير الخضرا دي ليك انت بس، والعميل مش بيشوفها. كل حاجة بتتحفظ لوحدها.')}</p>
+   {coach&&!customer&&<div className="ed-coach" role="note"><p>{t('ده موقعك زي ما العميل هيشوفه. دوس على أي كلام أو صورة أو منتج عشان تغيّره. العلامات والزراير الملوّنة دي ليك انت بس، والعميل مش بيشوفها. كل حاجة بتتحفظ لوحدها.')}</p>
     <button type="button" className="mz-btn" onClick={dismissCoach}>{t('فهمت')}</button></div>}
    {!customer&&(langs.length>1||wide||waiting.length>0)&&<div className="ed-strip">
     {langs.length>1&&<><span className="ed-strip-lbl">{t('بتعدّل النسخة')}</span>

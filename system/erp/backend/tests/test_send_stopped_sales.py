@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 import pytest
 
 from app.platform.auth.security import create_access_token
+from app.platform.tenancy.clock import TZ
 from tests.test_empty_start import _rows, made  # noqa: F401  (the fixture)
 from tests.test_user_rights import PASSWORD, shop  # noqa: F401  (the fixture)
 
@@ -122,7 +123,7 @@ async def test_a_shift_he_opened_without_a_connection_is_opened_as_his(shop):  #
     assert await _opening(shop, out["id"]) == ("open_sent", shop.ids["boss"], "cashier", None)
 
 
-async def _sold_offline_then_closed(s, counted="220", waiting=True):
+async def _sold_offline_then_closed(s, counted="220"):
     """The tester's case: he sold 20 with no connection, was stopped, and his shift was closed from another device."""
     await s.ok("boss", "POST", "/hr/employees", {"name": "كاشير", "monthly_salary": "3000", "user_id": s.ids["cashier"]})
     cable = await s.ok("boss", "POST", "/products", {"name": "كابل", "retail_price": "20", "wholesale_price": "18", "cost_price": "10",
@@ -130,7 +131,7 @@ async def _sold_offline_then_closed(s, counted="220", waiting=True):
     kept = _kept(s, created_at=datetime.now(UTC).isoformat(), items=[{"product_id": cable["id"], "qty": "1", "unit_price": "20"}])
     await _stop(s)
     closed = await s.ok("boss", "POST", f"/shifts/{s.shift['id']}/close-with-manager",
-                        {"closing_balance": counted, "manager_id": s.ids["boss"], "manager_password": PASSWORD, "sales_waiting": waiting})
+                        {"closing_balance": counted, "manager_id": s.ids["boss"], "manager_password": PASSWORD})
     return kept, closed
 
 
@@ -140,18 +141,18 @@ async def _pay(s):
 
 async def _shift_now(s):
     out = await s.ok("boss", "GET", f"/shifts/{s.shift['id']}/summary")
-    return {k: float(out[k]) for k in ("expected_balance", "variance", "pay_to_settle")} | {"late": out["late_count"]}
+    return {k: float(out[k]) for k in ("expected_balance", "variance")} | {"late": out["late_count"]}
 
 
 async def test_closed_before_his_sale_arrived_it_is_no_bonus_and_his_next_shift_does_not_expect_it(till):
     kept, closed = await _sold_offline_then_closed(till)
     assert closed["variance"] == 20
     assert await _pay(till) == []  # it said «زيادة 20» was his bonus
-    assert await _shift_now(till) == {"expected_balance": 200, "variance": 20, "pay_to_settle": 20, "late": 0}
+    assert await _shift_now(till) == {"expected_balance": 200, "variance": 20, "late": 0}
 
     sale = await till.ok("boss", "POST", "/sales", kept)
     assert [(r[0], r[4]) for r in await _sales(till)] == [(sale["id"], till.shift["id"])]
-    assert await _shift_now(till) == {"expected_balance": 220, "variance": 0, "pay_to_settle": 0, "late": 1}
+    assert await _shift_now(till) == {"expected_balance": 220, "variance": 0, "late": 1}
     assert await _pay(till) == []
 
     await _stop(till, active=True)
@@ -162,51 +163,33 @@ async def test_closed_before_his_sale_arrived_it_is_no_bonus_and_his_next_shift_
     assert float((await till.ok("cashier", "GET", f"/shifts/{new['id']}/summary"))["expected_balance"]) == 0
 
 
-async def test_a_shortage_goes_on_his_pay_at_once_and_a_late_sale_adds_to_it(till):
+async def _waits(s):
+    """What waits for a decision in this month's salaries."""
+    month = f"{datetime.now(TZ):%Y-%m}"
+    await s.ok("boss", "POST", "/hr/payroll/calculate", {"month": month})
+    return [(x["state"], float(x["amount"])) for x in (await s.ok("boss", "GET", f"/hr/payroll/period?month={month}"))["shortages"]]
+
+
+@pytest.mark.parametrize("counted, before, after", [("180", [("undecided", 20)], [("undecided", 40)]), ("205", [], [("undecided", 15)]), ("250", [], [])])
+async def test_nothing_goes_on_his_pay_and_a_late_sale_makes_the_shortage_bigger(till, counted, before, after):
     """Sales on the way only raise what the drawer should hold: 20 missing is missing, and becomes 40."""
-    kept, closed = await _sold_offline_then_closed(till, counted="180")
-    assert (closed["variance"], await _pay(till)) == (-20, [("خصم", 20)])
+    kept, _ = await _sold_offline_then_closed(till, counted=counted)
+    await till.ok("boss", "PUT", "/hr/settings", {"settings": {"records_attendance": False}})
+    assert await _waits(till) == before
     await till.ok("boss", "POST", "/sales", kept)
-    assert await _shift_now(till) == {"expected_balance": 220, "variance": -40, "pay_to_settle": 0, "late": 1}
-    assert await _pay(till) == [("خصم", 20), ("خصم", 20)]
+    assert await _shift_now(till) == {"expected_balance": 220, "variance": float(counted) - 220, "late": 1}
+    assert await _waits(till) == after and await _pay(till) == []
 
 
-async def test_a_surplus_that_a_late_sale_turns_into_a_shortage(till):
-    kept, _ = await _sold_offline_then_closed(till, counted="205")
-    assert (await _pay(till), (await _shift_now(till))["pay_to_settle"]) == ([], 5)
-    await till.ok("boss", "POST", "/sales", kept)
-    assert await _shift_now(till) == {"expected_balance": 220, "variance": -15, "pay_to_settle": 0, "late": 1}
-    assert await _pay(till) == [("خصم", 15)]
-    again = {**kept, "local_id": str(uuid.uuid4())}
-    await till.ok("boss", "POST", "/sales", again)  # nothing over is left: all of the next one is short
-    assert await _pay(till) == [("خصم", 15), ("خصم", 20)]
-
-
-async def test_a_surplus_no_sale_explains_stays_on_the_shift_and_is_told_of(till):
-    kept, _ = await _sold_offline_then_closed(till, counted="250")
-    await till.ok("boss", "POST", "/sales", kept)
-    assert await _shift_now(till) == {"expected_balance": 220, "variance": 30, "pay_to_settle": 30, "late": 1}
-    assert await _pay(till) == []
-    note = (await _rows(till.tid, "SELECT body FROM notifications WHERE tenant_id = :t AND type = 'shift_alert'"))[0][0]
-    assert "والزيادة الباقية لم تُسجَّل على مرتب الكاشير: 30.00 ج.م" in note
-
-
-async def test_with_nothing_waiting_the_difference_is_on_his_pay_as_before(till):
-    await _sold_offline_then_closed(till, counted="195", waiting=False)
-    assert await _pay(till) == [("خصم", 5)]
-    assert await _shift_now(till) == {"expected_balance": 200, "variance": -5, "pay_to_settle": 0, "late": 0}
-
-
-async def test_handing_his_drawer_over_leaves_a_surplus_off_his_pay_too(till):
+async def test_handing_his_drawer_over_leaves_his_pay_alone(till):
     await till.hire("ali")
     await till.ok("boss", "PUT", f"/users/{till.ids['ali']}/warehouses", {"warehouse_ids": [till.wh]})
     await till.ok("boss", "POST", "/hr/employees", {"name": "كاشير", "monthly_salary": "3000", "user_id": till.ids["cashier"]})
     await _stop(till)
-    await till.ok("boss", "POST", f"/shifts/{till.shift['id']}/transfer", {"to_user_id": till.ids["ali"], "amount": "220", "sales_waiting": True})
+    await till.ok("boss", "POST", f"/shifts/{till.shift['id']}/transfer", {"to_user_id": till.ids["ali"], "amount": "180"})
     assert await _pay(till) == []
-    assert (await _shift_now(till))["pay_to_settle"] == 20
     row = (await _rows(till.tid, "SELECT details::json->>'difference', branch_id::text FROM audit_log WHERE tenant_id = :t AND action_type = 'transfer'"))[0]
-    assert (float(row[0]), row[1]) == (20, till.wh)
+    assert (float(row[0]), row[1]) == (-20, till.wh)
 
 
 async def test_a_stopped_cashiers_till_is_away_at_once_and_says_since_when(till):

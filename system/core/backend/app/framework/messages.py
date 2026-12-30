@@ -73,6 +73,10 @@ class Messages:
     messages: tuple[Message, ...]
     # (db, ids) -> {id: Ready} for the workspace's records among them.
     ready: Callable[[AsyncSession, list[uuid.UUID]], Awaitable[dict[uuid.UUID, Ready]]]
+    # What the settings call them together, and values to show each as a customer would read it: {"ar": {field: value}, "en": …}.
+    title: str
+    title_en: str
+    sample: dict[str, dict[str, str | None]]
     # Whether some of the records aren't finished yet, asked while the module is off: their customers are still told.
     unfinished: Callable[[AsyncSession], Awaitable[bool]] | None = None
 

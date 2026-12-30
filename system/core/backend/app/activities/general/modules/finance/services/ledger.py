@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.framework.sheets import METHODS
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -141,7 +142,7 @@ def _sale_line(d: dict, entry_type: str) -> dict:
         "date": d["created_at"].isoformat(), "entry_type": entry_type,
     }
     if entry_type == "sale":
-        out["payment_method"] = d["wallet_name"] or ("نقدي" if d["payment_method"] == "cash" else d["payment_method"])
+        out["payment_method"] = d["wallet_name"] or METHODS.get(d["payment_method"], d["payment_method"])
     return out
 
 
@@ -162,7 +163,7 @@ async def get_ledger(db: AsyncSession, from_date: date, to_date: date, branches:
 
     expenses = []
     for d in tx_rows:
-        pm = d["wallet_name"] or ("نقدي" if (d["payment_method"] or "cash") == "cash" else d["payment_method"])
+        pm = d["wallet_name"] or METHODS.get(d["payment_method"] or "cash", d["payment_method"])
         expenses.append({"tx_id": str(d["id"]), "type_ar": (HELD_AR if d["held_payment_id"] else TX_AR).get(d["type"], d["type"]), "note": d["note"] or "",
                          "amount": _f(d["amount"]), "payment_method": pm, "date": d["created_at"].isoformat(),
                          "entry_type": d["type"]})

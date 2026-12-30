@@ -9,10 +9,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.dependencies import get_print_user
 from app.activities.general.modules.pos.service import compute_summary
+from app.framework.sheets import METHODS
 from app.platform.permissions.access import can
 from app.platform.tenancy.context import bound_tenant_id
 
 from . import _make_pdf, PaperSize, ar_egp, ar_qty, fmt_date, fmt_dt, get_settings, allow, guard, h, not_found, router, store_of, top_band, wrap
+
+
+def _way(p: dict) -> str:
+    """How money of the shift came in: the wallet, or the way and the safe or bank account named. Cash that went into a safe
+    is said so: it isn't in this drawer."""
+    if p["wallet_name"]:
+        return p["wallet_name"]
+    if p["safe_name"] and p["method"] == "cash":
+        return f"كاش دخل خزنة تانية — {p['safe_name']}"
+    name = METHODS.get(p["method"], p["method"])
+    return f"{name} — {p['safe_name']}" if p["safe_name"] else name
 
 
 def _held_table(summary: dict) -> str:
@@ -25,7 +37,7 @@ def _held_table(summary: dict) -> str:
     for r in summary["held_lines"]:
         wrong, amount = r["kind"] == "corrected", ar_egp(float(r["amount"]))
         said = (r["label"], r["name"], f"اتسجّلت {float(r['amount']):,.2f} واتصحّحت" if wrong else None, r["reason"])
-        way = r["wallet_name"] or {"cash": "نقدي", "bank": "تحويل بنكي"}.get(r["method"], r["method"])
+        way = _way(r)
         rows.append(f'''<tr><td style="{cell}">{" — ".join(h(x) for x in said if x)}</td><td style="{cell};white-space:nowrap">{h(way)}</td>
           <td style="{money};color:#166534">{amount if r["kind"] == "taken" else ""}</td><td style="{money};color:#991b1b">{amount if r["kind"] == "back" else ""}</td></tr>''')
     head = "".join(f'<th style="padding:5px 6px;color:#fff;font-size:9px;text-align:{align};border-left:1px solid #333;white-space:nowrap{wide}">{name}</th>' for name, align, wide in (
@@ -90,8 +102,10 @@ async def print_shift_summary(shift_id: uuid.UUID,
         SELECT s.id, s.invoice_number, s.created_at, s.payment_method, s.is_credit, pw.name as wallet_name,
                COALESCE(s.discount_amount, 0) as discount_amount, s.rounding_amount, s.delivery_fee,
                COALESCE(s.net_total, 0) as net_total,
-               (SELECT COUNT(DISTINCT (sp.method, sp.wallet_id)) FROM sale_payments sp
+               (SELECT COUNT(DISTINCT (sp.method, sp.wallet_id, sp.safe_id)) FROM sale_payments sp
                  WHERE sp.tenant_id = s.tenant_id AND sp.sale_id = s.id) as ways,
+               (SELECT MIN(sf.name) FROM sale_payments sp JOIN safes sf ON sf.id = sp.safe_id
+                 WHERE sp.tenant_id = s.tenant_id AND sp.sale_id = s.id) as safe_name,
                (SELECT SUM(sp.amount) FROM sale_payments sp WHERE sp.tenant_id = s.tenant_id AND sp.sale_id = s.id AND sp.method = 'held') as paid_before
         FROM sales s
         LEFT JOIN payment_wallets pw ON pw.id = s.wallet_id
@@ -129,9 +143,8 @@ async def print_shift_summary(shift_id: uuid.UUID,
     returns = [dict(r._mapping) for r in ret_rows.fetchall()]
 
     wallet_totals: dict = {}
-    pb = summary.get("payment_breakdown", [])
-    for p in pb:
-        if p["method"] != "cash" and p.get("wallet_name"):
+    for p in summary["payment_breakdown"]:
+        if p["method"] != "cash" and p["wallet_name"]:
             wn = p["wallet_name"]
             wallet_totals[wn] = wallet_totals.get(wn, 0) + float(p["total"])
     for t in txns:
@@ -144,17 +157,24 @@ async def print_shift_summary(shift_id: uuid.UUID,
     for w in summary["held_breakdown"]:
         if w["wallet_name"]:
             wallet_totals[w["wallet_name"]] = wallet_totals.get(w["wallet_name"], 0) + float(w["taken"] - w["back"])
-        elif w["method"] == "cash":
+        elif w["method"] == "cash" and not w["safe_name"]:
             held_cash = {"taken": float(w["taken"]), "back": float(w["back"])}
 
     cash_in = float(summary.get("cash_in_drawer", 0))
     total_all = cash_in + sum(wallet_totals.values())
+    # Out of the drawer and of the total under it, which stays the drawer and the wallets: a line says so.
+    elsewhere, apart = {_way(p | {"wallet_name": None}): p["amount"] for p in summary["elsewhere"]}, summary["elsewhere_total"]
+    left_out = "" if not elsewhere else f"""
+      <div style="font-size:9px;color:#444">{f"الدرج والمحافظ بس، من غير {ar_egp(apart)} دخلت حسابات وخزن تانية" if apart > 0 else "الدرج والمحافظ بس، من غير الحسابات والخزن التانية"}</div>"""
     TX_AR = {"deposit": "دواخل", "expense": "خوارج", "withdrawal": "سحب"}
 
-    wallet_summary_html = "".join(f"""
-        <tr><td style="padding:3px 10px;font-size:10px;border-bottom:1px solid #eee">{h(wn)}</td>
+    def outside(title: str, totals: dict) -> str:
+        """Money of the shift that isn't in its drawer, by where it is."""
+        rows = "".join(f"""
+        <tr><td style="padding:3px 10px;font-size:10px;border-bottom:1px solid #eee">{h(name)}</td>
         <td style="padding:3px 10px;text-align:left;font-weight:700;font-size:10px;border-bottom:1px solid #eee;white-space:nowrap">{ar_egp(v)}</td></tr>
-    """ for wn, v in wallet_totals.items())
+    """ for name, v in totals.items())
+        return f"""<table style="border-collapse:collapse;border:1px solid #ccc;font-size:10px;width:100%"><thead><tr><th colspan="2" style="padding:4px 8px;text-align:right;border-bottom:1.5px solid #111;background:#f5f5f5;color:#111;font-size:9px">{title}</th></tr></thead><tbody>{rows}</tbody></table>""" if totals else ""
 
     # The drawer's own movements, by the names the database keeps (return_): with the opening balance and the money held
     # before a bill they come to cash_in_drawer.
@@ -177,7 +197,8 @@ async def print_shift_summary(shift_id: uuid.UUID,
     for s2 in sales:
         items, number, when = s2.get("items", []), s2["invoice_number"], s2["created_at"]
         note = ("آجل" if s2["is_credit"] else "أكثر من طريقة" if s2["ways"] > 1
-                else s2["wallet_name"] or {"bank": "بنك", "cheque": "شيك"}.get(s2["payment_method"], ""))
+                else _way(s2 | {"method": s2["payment_method"]}) if s2["safe_name"] or s2["wallet_name"]
+                else METHODS[s2["payment_method"]] if s2["payment_method"] in ("bank", "card", "cheque") else "")
         for it in items:
             flat_rows.append(row(when, it["product_name"] or "—", note, total=it["line_total"]) | {
                 "qty": ar_qty(it["qty"]), "unit": h(it["unit"]), "price": ar_egp(it["unit_price"])})
@@ -195,7 +216,7 @@ async def print_shift_summary(shift_id: uuid.UUID,
         flat_rows.append(row(r2["created_at"], r2["invoice_number"], "مرتجع", "return", ret=r2["total"]))
     for t2 in txns:
         is_exp = t2["type"] in ("expense", "withdrawal")
-        flat_rows.append(row(t2["created_at"], t2.get("note") or TX_AR.get(t2["type"], t2["type"]), t2.get("wallet_name") or "نقدي",
+        flat_rows.append(row(t2["created_at"], t2.get("note") or TX_AR.get(t2["type"], t2["type"]), t2.get("wallet_name") or METHODS["cash"],
                              "expense" if is_exp else "deposit", **{"expense" if is_exp else "total": t2["amount"]}))
     flat_rows.sort(key=lambda x: x["time"])
     column = {k: sum((r.get(k, Decimal("0")) for r in flat_rows), Decimal("0")) for k in ("total", "expense", "ret")}
@@ -306,11 +327,11 @@ async def print_shift_summary(shift_id: uuid.UUID,
       </tbody>
     </table>
     <div style="display:flex;flex-direction:column;gap:6px">
-      {"" if not wallet_totals else '<table style="border-collapse:collapse;border:1px solid #ccc;font-size:10px;width:100%"><thead><tr><th colspan="2" style="padding:4px 8px;text-align:right;border-bottom:1.5px solid #111;background:#f5f5f5;color:#111;font-size:9px">المحافظ الإلكترونية</th></tr></thead><tbody>' + wallet_summary_html + '</tbody></table>'}
+      {outside("المحافظ الإلكترونية", wallet_totals)}{outside("حسابات وخزن تانية (مش في الدرج)", elsewhere)}
       <div style="border:2px solid #111;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;margin-top:auto">
         <span style="font-size:11px;font-weight:700">الإجمالي الكلي</span>
         <span style="font-size:20px;font-weight:900">{ar_egp(total_all)}</span>
-      </div>
+      </div>{left_out}
     </div>
   </div>
 

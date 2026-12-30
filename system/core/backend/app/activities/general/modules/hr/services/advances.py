@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import Refusal
 from app.framework.events import notify
 from app.platform.tenancy import clock
 from app.activities.general.modules.hr.services.audit import audit
@@ -71,6 +72,8 @@ async def cancel_record(db: AsyncSession, advance_id, reason: str | None, user) 
     if row["collected_in_period_id"]:
         month = await db.scalar(text("SELECT month FROM hr_payroll_periods WHERE id = :p"), {"p": row["collected_in_period_id"]})
         raise HTTPException(409, f"السجل ده اتحسب في رواتب شهر {month}")
+    if row["shift_id"]:
+        raise Refusal(409, "ده من عجز وردية. القرار فيه من صفحة المرتبات.", "This is from a shift's shortage. It is decided on the payroll page.")
     if row["settled_in_period_id"]:
         raise HTTPException(409, f"السجل ده متعلّم إنه اتسوّى قبل كده: {row['settled_reason']}")
 

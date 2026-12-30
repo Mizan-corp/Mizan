@@ -41,7 +41,8 @@ with its fonts inside the page (`typefaces.py`) and the total in words (`amount_
   pages and keeps its last line, the total and the foot together: give `sums` and `foot` to `lines(end=…)`, which
   puts them in the table's last body (Chrome forgets `break-before: avoid` after a table that has crossed a page).
   The page's script tells which it is; for a PDF, `html_to_pdf` does.
-- A line's unit goes through `unit`: Mizan's own units are in the paper's language, a unit the shop made up is as typed.
+- A line's unit goes through `unit`: Mizan's own units are in the paper's language, a unit the shop made up is as typed. After a
+  count it goes through `beside`: a made-up unit with a number in it stands apart, «30 × كرتونة 24».
 - The logo the shop uploaded goes inside the page, at the size it prints: a PDF can't read `/uploads/…`.
 - A sheet laid out another way (the repairs' intake receipt, two copies on one A4) starts from `BASE` and `heading`, and
   is put together with `style`, `shell` and `when_ready`.
@@ -92,3 +93,6 @@ station only prints it.
 - **Not proven yet:** no real receipt printer has been seen printing without a window. Until one has, on Windows, no shop, page or guide is told that
   papers "print by themselves", and the page that explains it says that we haven't tried it.
 - Whoever holds the place's own permission may open the page, in the branches they work in. Papers are deleted after 7 days.
+- **The page** is `/print` (`system/erp/frontend/src/platform/printing`), over the whole window. The strip for late papers is in the app's shell, over any
+  screen. A screen that sends a paper invalidates `LATE` (its `api.ts`) after sending, so that a late one is told to whoever sent it. A shop that
+  prints nothing this way is asked about once, when Mizan opens.

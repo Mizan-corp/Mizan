@@ -41,8 +41,9 @@ def test_industry_routes_are_guarded_by_their_module():
     # Before the single loader, these were also served without the module guard under /restaurant.
     own = {p for _, p in _routes(registry.get_routers()["restaurant"])}
     assert not [p for _, p in _routes(app.router) if p.startswith("/restaurant/") and p not in own]
-    for module_id in ("restaurant", "kitchen_display"):
-        assert registry.get_routers()[module_id].dependencies, f"{module_id} has no module guard"
+    # A table's bill opens with a print token, which the guard's sign-in doesn't read: its route asks for the module itself.
+    for module_id, itself in (("restaurant", ["/restaurant/orders/{order_id}/bill"]), ("kitchen_display", [])):
+        assert [r.path for r in registry.get_routers()[module_id].routes if not r.dependencies] == itself, module_id
 
 
 def test_one_catalogue_and_one_store_of_active_modules():
@@ -193,7 +194,7 @@ APP = REPO / "system" / "core" / "backend" / "app"
 ACTIVITIES = APP / "activities"
 FRONTEND = REPO / "system" / "erp" / "frontend" / "src"
 # What an activity's folder may hold (ADR-010 D1); first-party activities may also share Python
-# code between their modules at the root (healthcare's seeder).
+# code between their modules at the root.
 ACTIVITY_ENTRIES = {"activity.json", "layout.json", "site_kit.json", "positions.json", "seed.py", "README.md", "modules", "variants", "themes",
                     "seed", "i18n", "assets", "__pycache__", "__init__.py"}
 
@@ -290,7 +291,7 @@ def test_legacy_ids_point_to_current_modules():
         assert old not in current, old
         assert new in current, f"{old} -> {new}"
     assert canonical_modules(["clinic", "healthcare_clinic", "retail-pos", "pos"]) == ["clinic", "pos"]
-    assert canonical_modules(["hlt_pharmacy", "hlt_emr"]) == ["hospital_pharmacy", "emr"]
+    assert canonical_modules(["hlt_pharmacy", "clinic", "emr"]) == ["clinic"]
 
 
 def test_frontend_mirrors_the_backend_layout():

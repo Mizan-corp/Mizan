@@ -71,7 +71,7 @@ async def _books_agree(env) -> None:
 
 
 async def _ledger(env) -> dict:
-    return {r: await _account(env, r) for r in ("inventory", "inventory_loss", "other_income", "opening_equity")}
+    return {r: await _account(env, r) for r in ("inventory", "inventory_loss", "transfer_loss", "other_income", "opening_equity")}
 
 
 @pytest.fixture
@@ -94,6 +94,20 @@ async def test_sent_then_received_changes_no_value_and_posts_nothing(env):
         assert (t["status"], t["lines"][0]["on_the_way"], [e["kind"] for e in t["events"]]) == ("received", "0.000", ["sent", "received"])
     assert await _have(env) == (6, 24) and await _value(env) == before and await _ledger(env) == books
     await _books_agree(env)
+
+
+async def test_half_a_piece_is_refused_unless_there_is_a_half(env):
+    async with _client() as c:
+        assert "من غير كسور" in (await _send(c, env, {env["product"]: "1.5"}, ok=400))["detail"]
+        t = await _send(c, env, {env["product"]: 2})
+        assert "من غير كسور" in (await _receive(c, env, t, "1.5", ok=400))["detail"] and await _have(env) == (8, 20)
+        await _receive(c, env, t)
+        cable = await _add(env, c, "كابل", unit="متر")
+        await _count(env, c, {cable: 9, env["product"]: "7.5"})
+        for p in (cable, env["product"]):
+            await _receive(c, env, await _send(c, env, {p: "1.5"}))
+    assert await _known(env, cable) == D("7.5")
+    assert await _have(env) == (6, D("23.5"))
 
 
 async def _worth(c, env) -> tuple:
@@ -251,9 +265,10 @@ async def test_lost_goods_are_the_sending_branchs_loss_with_who_answers_for_them
         t = await _decide(c, env, t, "lost", responsible="carrier", note="وقع في الطريق")
     assert (t["status"], t["events"][-1]["responsible"], t["events"][-1]["note"]) == ("less", "سيد السواق", "وقع في الطريق")
     assert await _have(env) == (5, 23) and before - await _value(env) == 120
-    assert (await _ledger(env))["inventory_loss"] - books["inventory_loss"] == 120
+    now = await _ledger(env)
+    assert (now["transfer_loss"] - books["transfer_loss"], now["inventory_loss"] - books["inventory_loss"]) == (120, 0)
     await _books_agree(env)
-    where = await _sql(env, "SELECT l.warehouse_id FROM acc_lines l JOIN acc_accounts a ON a.id = l.account_id WHERE a.role = 'inventory_loss' AND l.debit = 120")
+    where = await _sql(env, "SELECT l.warehouse_id FROM acc_lines l JOIN acc_accounts a ON a.id = l.account_id WHERE a.tenant_id = :t AND a.role = 'transfer_loss' AND l.debit = 120", t=env["tenant_id"])
     assert [r.warehouse_id for r in where] == [env["a"]]
 
 
@@ -639,3 +654,16 @@ async def test_a_branchs_request_is_sent_and_then_received(env):
         assert (t["request_number"], t["carrier"]) == (doc["doc_number"], "سيد")
         await _receive(c, env, await _call(c, env, "GET", f"/{t['id']}", "cashier"))
         assert await _have(env) == (6, 24)
+
+
+async def test_a_movement_says_which_transfer_it_belongs_to(env):
+    """For the screen to write its note in the reader's language; a note someone typed on another movement names none."""
+    h, a = env["h"]["manager"], str(env["product"])
+    async with _client() as c:
+        await _count(env, c, {env["product"]: 9})
+        t = await _receive(c, env, await _send(c, env, {env["product"]: 2}))
+        for path in ("/stock/movements", f"/products/{a}/movements"):
+            rows = (await c.get(path, params={"product_id": a}, headers=h)).json()["items"]
+            said = {m["movement_type"]: m["transfer_number"] for m in rows if m["ref_type"] == "dispatch"}
+            assert said == {"transfer_out": t["number"], "transfer_in": t["number"]}, path
+            assert {m["transfer_number"] for m in rows if m["ref_type"] != "dispatch"} == {None}, path

@@ -26,8 +26,8 @@ export function ConnectionNotice({ syncedAt }: { syncedAt?: string }) {
       <div role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-xs text-destructive-ink">
         <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
         <p className="leading-5">
-          <strong>{t("هذا الجهاز لا يحفظ الفواتير (المساحة ممتلئة، أو نافذة خاصة).")}</strong>{" "}
-          {reachable ? t("لا تغلق الصفحة قبل أن يظهر رقم الفاتورة، ولا بيع إذا انقطع الاتصال.") : t("لا يوجد اتصال أيضًا، فلا بيع حتى يعود.")}
+          <strong>{t("الجهاز ده مش بيحفظ الفواتير (المساحة مليانة، أو نافذة خاصة).")}</strong>{" "}
+          {reachable ? t("ماتقفلش الصفحة قبل ما رقم الفاتورة يظهر، ولو النت قطع البيع هيقف.") : t("والنت كمان قاطع، فالبيع واقف لحد ما يرجع.")}
         </p>
       </div>
     );
@@ -67,7 +67,7 @@ export function SavedSalesChips({ onOpen }: { onOpen: () => void }) {
       )}
       {failed.length > 0 && (
         <button type="button" onClick={open} className={`${chip} bg-destructive/10 text-destructive-ink hover:bg-destructive/20`}>
-          <TriangleAlert size={12} aria-hidden /> {tf("لم تُقبل وتحتاج مراجعة: {n}", { n: failed.length })}
+          <TriangleAlert size={12} aria-hidden /> {tf("ما اتسجّلتش، شوف السبب: {n}", { n: failed.length })}
         </button>
       )}
     </>
@@ -98,7 +98,7 @@ function SavedSale({ sale, mine, onDiscard }: { sale: QueuedSale; mine: boolean;
   const me = useAuth((a) => a.user?.id);
   const theirs = !!sale.user_id && sale.user_id !== me;
   const state = !mine ? tf("تُرسل عندما يدخل {name} بحسابه على هذا الجهاز", { name: sale.user_name ?? "—" })
-    : sale.status === "failed" ? t("لم يقبلها الخادم")
+    : sale.status === "failed" ? t("ما اتسجّلتش")
       : sale.needs_renewal ? t("محفوظة على الجهاز، وتُرسل بعد تجديد الاشتراك")
       : sale.needs_shift ? t(theirs ? "لا توجد له وردية مفتوحة تُسجَّل فيها" : "تنتظر وردية مفتوحة: افتح وردية لتُرسل فيها") : t(theirs ? "محفوظة على الجهاز، ولم تُرسل بعد" : "محفوظة على الجهاز ده، وهتتبعت لما النت يرجع");
   return (
@@ -112,6 +112,7 @@ function SavedSale({ sale, mine, onDiscard }: { sale: QueuedSale; mine: boolean;
       </div>
       {s && <p className="line-clamp-2 text-muted-foreground">{s.lines.map((l) => `${l.name} × ${qty(l.qty)}`).join(t("، "))}</p>}
       {sale.error && <p className="font-medium text-destructive-ink">{tf("السبب: {why}", { why: named(sale.error, sale.error_en) })}</p>}
+      {mine && sale.status === "failed" && <p className="text-muted-foreground">{t("صلّح السبب ده وبعدها دوس «إعادة الإرسال». لو محتاج صلاحية مش عندك، نادي المدير قبل ما تحذفها.")}</p>}
       {mine && sale.status === "failed" && (
         <div className="flex gap-2">
           <Button variant="outline" className="h-9 pointer-coarse:h-11 text-xs" onClick={async () => { sound.click(); await retrySale(sale); void sendWaiting(theirs ? sale.user_id : undefined); }}>{t("إعادة الإرسال")}</Button>
@@ -233,7 +234,7 @@ export function UnsentNotice({ warehouseId, cashierId }: { warehouseId: string |
         <p>{tf("على هذا الجهاز فواتير تُرسل بعد تجديد الاشتراك ({n})، ونقديتها {cash} غير محسوبة في المتوقع.", { n: later.length, cash: cash(later) })}</p>
       )}
       {refused.length > 0 && (
-        <p>{tf("على هذا الجهاز فواتير لم يقبلها الخادم ({n})، ونقديتها {cash} غير محسوبة في المتوقع. راجعها من نقطة البيع قبل الإغلاق.", { n: refused.length, cash: cash(refused) })}</p>
+        <p>{tf("على الجهاز ده فواتير ما اتسجّلتش ({n})، ونقديتها {cash} غير محسوبة في المتوقع. راجعها من نقطة البيع قبل الإغلاق.", { n: refused.length, cash: cash(refused) })}</p>
       )}
     </div>
   );

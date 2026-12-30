@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Calendar } from "lucide-react";
+import { useBranch } from "@app/components/AppShell";
 import { api } from "@/lib/api";
 import { parseNumber } from "@/lib/format";
 import { useCurrency } from "@app/lib/currency";
@@ -14,11 +15,13 @@ import { labelClass, selectClass } from "./formStyles";
 import FeeInput from "./FeeInput";
 import PatientPicker from "./PatientPicker";
 import { localToday } from "../dates";
+import { oclock } from "../day/words";
 
 // Books a consultation (POST /clinic/appointments); the chosen doctor joins the care team (#113).
 // Department from the master, doctors from its roster, times from the doctor's roster (#36).
 export default function BookAppointmentDialog({ patient, onClose }: { patient?: PatientRef; onClose: () => void }) {
   const { run, busy } = useDialogMutation();
+  const { branchId } = useBranch();
   const currency = useCurrency();
   const [picked, setPicked] = useState<PatientRef | null>(patient ?? null);
   const [form, setForm] = useState({
@@ -66,6 +69,7 @@ export default function BookAppointmentDialog({ patient, onClose }: { patient?: 
     if (!picked) return;
     const ok = await run(
       () => api.post("/clinic/appointments", {
+        warehouse_id: branchId,
         patient_id: picked.id,
         patient_name: picked.full_name,
         doctor_user_id: form.doctor_user_id,
@@ -147,7 +151,7 @@ export default function BookAppointmentDialog({ patient, onClose }: { patient?: 
                 <option value="">{slotList?.slots.length ? "اختر وقتاً من جدول الطبيب" : "الطبيب لا يعمل في هذا اليوم"}</option>
                 {slotList?.slots.map((s) => (
                   <option key={`${s.time}-${s.room_id}`} value={s.time} disabled={!s.available}>
-                    {s.time}{s.room_name ? ` · ${s.room_name}` : ""}{s.available ? "" : " — محجوز"}
+                    {oclock(s.time)}{s.room_name ? ` · ${s.room_name}` : ""}{s.available ? "" : " — محجوز"}
                   </option>
                 ))}
               </select>

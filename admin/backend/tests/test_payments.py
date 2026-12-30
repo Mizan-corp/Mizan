@@ -21,7 +21,7 @@ from app.platform.billing.owner_emails import billing_reminders
 from app.platform.billing.plans import PLANS_CONFIG
 from app.platform.billing.services import payments
 from app.platform.billing.services.plan_gating import check_tenant_active_and_writable
-from app.platform.billing.services.subscriptions import activate_invoice, apply_due_plan_changes, new_invoice, revenue_breakdown
+from app.platform.billing.services.subscriptions import activate_invoice, apply_due_plan_changes, new_invoice, new_ref, revenue_breakdown
 from app.platform.notifications import service as mail
 from app.platform.tenancy import clock
 from app.platform.tenancy.models import Tenant
@@ -597,6 +597,39 @@ async def test_the_panel_lists_what_can_be_voided_and_what_it_goes_back_to():
             await db.commit()
         assert (await reasons())[1] == "Recorded before payments could be voided"
         assert "before payments could be voided" in (await admin.void(second, expect=409))["detail"]
+
+
+async def test_the_month_and_the_week_begin_at_midnight_in_cairo():
+    """What was paid, and who signed up, in the first two hours of a month or a week is of that month and that week."""
+    today = clock.today()
+    month, week = clock.day_start(today.replace(day=1)), clock.day_start(today - timedelta(days=today.weekday()))
+    async with client() as c:
+        admin = await Admin().start(c)
+
+        async def shown() -> tuple:
+            billing = (await c.get("/admoon/billing", headers=admin.h)).json()["summary"]["collected_this_month_egp"]
+            signups = (await c.get("/admoon/overview", headers=admin.h)).json()["signups"]
+            assert signups[-1]["week"] == (today - timedelta(days=today.weekday())).isoformat() and len(signups) == 12
+            return billing, signups[-1]["count"], signups[-2]["count"]
+
+        async def at(ref, tid, paid, made):
+            async with AsyncSessionLocal() as db:
+                await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+                await db.execute(text("UPDATE tenant_billing_invoices SET paid_at = :p WHERE invoice_ref = :r"), {"p": paid, "r": ref})
+                await db.execute(text("UPDATE tenants SET created_at = :m WHERE id = :t"), {"m": made, "t": tid})
+                await db.commit()
+
+        tid, _ = await _shop()
+        ref = (await admin.pay(tid))["ref"]
+        half_an_hour = timedelta(minutes=30)
+        await at(ref, tid, month - half_an_hour, week - half_an_hour)
+        paid, this_week, last_week = await shown()
+        await at(ref, tid, month + half_an_hour, week + half_an_hour)
+        assert await shown() == (paid + STARTER, this_week + 1, last_week - 1)
+
+
+def test_an_invoice_number_says_the_month_in_cairo():
+    assert new_ref(datetime(2026, 12, 31, 22, 30, tzinfo=UTC)).startswith("INV-202701-")
 
 
 def test_dates_are_real():

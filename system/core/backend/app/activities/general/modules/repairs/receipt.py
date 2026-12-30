@@ -9,7 +9,8 @@ whoever prints. A sheet of A4 is two copies to cut apart, the customer's and the
 other; A5 and the rolls are one copy that both sign.
 
 The handover receipt is on the same paper: the day it was handed over, what was done and its price, or how the ticket
-ended when it wasn't repaired. It never says the price was paid.
+ended when it wasn't repaired and what the inspection cost, if the shop charged for it. The amount is the invoice's once
+there is one. It never says the price was paid.
 """
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.repairs import prices
+from app.activities.general.modules.repairs import parts, prices
 from app.activities.general.modules.repairs.messages import lang_of
 from app.activities.general.modules.repairs.models import RepairTicket
 from app.activities.general.modules.repairs.schemas import ReceiptSettings
@@ -42,13 +43,14 @@ SETTING_KEY = "repairs.receipt"
 WORDS = {
     "title": ("استلام جهاز", "Device received"),
     "handed_over": ("تسليم جهاز", "Device handed over"),
-    "code": ("كود التذكرة", "Ticket code"),
-    "track_code": ("كود المتابعة", "Tracking code"),  # when the shop has a page to follow it on
+    # Its one name: the tracking page, the band that leads there and the messages say it too.
+    "code": ("كود التتبع", "Tracking code"),
     "customer": ("العميل", "Customer"),
     "device": ("الجهاز", "Device"),
     "fault": ("العطل", "Fault"),
     "done": ("اللي اتعمل", "What was done"),
     "price": ("السعر", "Price"),
+    "inspection": ("الكشف", "Inspection"),
     "ended": ("النتيجة", "Outcome"),
     "track": ("تابع جهازك بالكود ورقم تليفونك على", "Follow your device with the code and your phone number at"),
     "track_short": ("تابع جهازك:", "Follow your device:"),
@@ -168,13 +170,22 @@ async def _handover(db: AsyncSession, ticket: RepairTicket, lang: str) -> tuple[
         S.StageEvent.tenant_id == bound_tenant_id(), S.StageEvent.record == RECORD, S.StageEvent.record_id == ticket.id,
         S.StageEvent.to_stage == ticket.stage).order_by(S.StageEvent.created_at.desc()).limit(1))
     # The ladder ends at its first closed stage; any other says in its name how it went («تم التسليم دون إصلاح»).
-    if stage is not next(s for s in stages if s["kind"] == "done"):
-        shown = S.for_customer(stages, ticket.stage) or stage
-        return at, [(WORDS["ended"][en], (en and shown["name_en"]) or shown["name"])], False
+    repaired = stage is next(s for s in stages if s["kind"] == "done")
     price = (await prices.current(db, bound_tenant_id(), [ticket.id])).get(ticket.id)
+    for_inspection = price is not None and price.purpose == prices.INSPECTION
+    invoice = await parts.invoice_of(db, ticket)
+    cost = None  # what the customer was charged: nothing, on a free invoice
+    if invoice is not None:
+        cost = invoice.net_total - (invoice.returns_total or 0) or None
+    elif price is not None and price.decision != "declined" and (repaired or for_inspection):  # a repair that never happened costs nothing
+        cost = price.amount
+    charged = [(WORDS["inspection" if for_inspection else "price"][en], money.format(cost, lang, price.currency))] if cost and price else []
+    if not repaired:
+        shown = S.for_customer(stages, ticket.stage) or stage
+        return at, [(WORDS["ended"][en], (en and shown["name_en"]) or shown["name"]), *charged], False
     if price is None or price.decision == "declined":
-        return at, [], price is None
-    return at, [(WORDS["done"][en], price.note or ""), (WORDS["price"][en], money.format(price.amount, lang, price.currency))], True
+        return at, charged, price is None
+    return at, [(WORDS["done"][en], price.note or ""), *charged], True
 
 
 def _facts(ticket: RepairTicket, fields: list[dict], en: bool, outcome: list[tuple[str, str]] | None = None) -> Html:
@@ -201,7 +212,7 @@ def _facts(ticket: RepairTicket, fields: list[dict], en: bool, outcome: list[tup
 async def sample(db: AsyncSession, own: ReceiptSettings, lang: str) -> str:
     """The receipt with these settings, saved or not, for a made-up customer and device: to look at."""
     en = lang == "en"
-    ticket = RepairTicket(tracking_code="K7M4-29QX", customer_name="Hossam Adel" if en else "حسام عادل", customer_phone="01000000000",
+    ticket = RepairTicket(tracking_code="MNT-7K3Q9X2M", customer_name="Hossam Adel" if en else "حسام عادل", customer_phone="01000000000",
                           device_label="HP ProBook 450", fault="The screen stays dark" if en else "الشاشة مش بتنوّر", created_at=datetime.now(UTC))
     return await receipt_html(db, ticket, lang, sample_of=own)
 
@@ -228,7 +239,7 @@ async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None 
     terms = f'<p class="terms" dir="auto">{h(said)}</p>' if said else ""
     link = None if over else await tracking.page_url(db, lang)  # nothing left to follow
     page = f'<bdi class="link" dir="ltr">{h(link.removeprefix("https://"))}</bdi>' if link else ""
-    label = f"<span>{w('track_code' if link else 'code')}</span><b>{code(number)}</b>"
+    label = f"<span>{w('code')}</span><b>{code(number)}</b>"
     signs = f'<div class="signs"><p class="sign">{w(customer_sign)}</p><p class="sign">{w("shop_sign")}</p></div>'
 
     if rolled:

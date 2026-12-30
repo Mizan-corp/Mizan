@@ -26,6 +26,8 @@ ROOT = Path(__file__).resolve().parents[4]
 SOURCES = ("system/core/backend/app", "system/erp/backend", "website/backend/website_api",
            "owner/backend/owner_api", "admin/backend/admin_api")
 
+ONTO_SCHEDULING = ("the clinic's move onto the engine, run by its migration only: every workspace's rooms, hours and bookings, tenant_id "
+                   "copied with each, and then counted")
 # "path:VERB:table" -> why it is right without a tenant_id filter.
 ALLOWED = {
     "system/core/backend/app/framework/idempotency.py:DELETE:idempotency_keys":
@@ -52,6 +54,19 @@ ALLOWED = {
     "system/core/backend/app/activities/healthcare/modules/clinic/migrate.py:SELECT:{t}":
         "backfill_care_team, run by migrations only: copies every workspace's doctor links, tenant_id "
         "included",
+    "system/core/backend/app/activities/healthcare/modules/clinic/audit_without_medical_details.py:SELECT:audit_log":
+        "migration 20261229_05 only: cleans every workspace's old entries, each written back by its id",
+    "system/core/backend/app/activities/healthcare/modules/clinic/audit_without_medical_details.py:SELECT:clinic_patients":
+        "the same: a name is looked up by its workspace and its id together",
+    "system/core/backend/app/activities/healthcare/modules/clinic/audit_without_medical_details.py:SELECT:{table}":
+        "the same: a record's branch is looked up by its workspace and its number together",
+    "system/core/backend/app/activities/healthcare/modules/clinic/onto_scheduling.py:SELECT:clinic_appointments": ONTO_SCHEDULING,
+    "system/core/backend/app/activities/healthcare/modules/clinic/onto_scheduling.py:SELECT:clinic_doctor_schedules": ONTO_SCHEDULING,
+    "system/core/backend/app/activities/healthcare/modules/clinic/onto_scheduling.py:SELECT:clinic_rooms": ONTO_SCHEDULING,
+    "system/core/backend/app/activities/healthcare/modules/clinic/onto_scheduling.py:SELECT:scheduling_booking_resources": ONTO_SCHEDULING,
+    "system/core/backend/app/activities/healthcare/modules/clinic/onto_scheduling.py:SELECT:scheduling_bookings": ONTO_SCHEDULING,
+    "system/core/backend/app/activities/healthcare/modules/clinic/onto_scheduling.py:SELECT:scheduling_hours": ONTO_SCHEDULING,
+    "system/core/backend/app/activities/healthcare/modules/clinic/onto_scheduling.py:SELECT:scheduling_resources": ONTO_SCHEDULING,
 }
 
 _STATEMENT = re.compile(r"\b(UPDATE|DELETE\s+FROM|SELECT\s+\*\s+FROM|SELECT\b(?:(?!\bSELECT\b).)*?\bFROM)\s+"

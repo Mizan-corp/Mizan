@@ -13,13 +13,13 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
 |---|---|---|
 | Safes (a bank account is a safe of type `bank`) | `GET /safes` (balances only for `finance`/`reports`; `include_inactive`), `POST /safes`, `PUT /safes/{id}` (only the fields sent), `DELETE /safes/{id}` (stops an empty safe), `POST /safes/{id}/activate`, `GET /safes/{id}/history` | list: signed in; the rest: `finance` |
 | Movements by hand | `POST /safes/{id}/deposit` (the shop's own money, or other income with `income`; names no shift), `POST /safes/{id}/withdraw` (the shop's own money; an expense is entered as one), `POST /safes/transfer` (wallet → safe) | `finance`; withdraw: `finance` and the manager flag |
+| Cash with a person | who holds the shop's cash by name is a safe of type `person`, one for each (`holder_id`): `GET /safes?people=true`, `POST /safes/{id}/move` (to a safe, or to another person). `services/safes.py`: `hold` (a closing's cash, called by pos), `settle_held` (they say they never received it: to a safe, back to the drawer, or a shortage of that shift), `held_settled` and `held_shortages` (what those were, by shift) | `finance` |
 | Wallets | `GET /wallets`, `POST /wallets`, `PUT /wallets/{id}`, `DELETE /wallets/{id}` (stops an empty wallet), `POST /wallets/{id}/activate`, `POST /wallets/{id}/reset-balance`, `GET /wallets/{id}/history` | list: signed in; the rest: `finance` |
 | Expenses | `GET /expenses` (paged: `page`, `page_size` ≤ 200; filters `status`, `search`, `expense_id`, dates, branch, vendor, category, `recurring`; `within_balance` in the answer: a safe pays no more than it holds), `POST /expenses` (dated today in the workspace's time zone when no date is given), `PUT /expenses/{id}`, `POST /expenses/{id}/approve` `{approved}` (approve: the money leaves its safe or wallet; or reject), `POST /expenses/{id}/cancel` (it comes back), `DELETE /expenses/{id}` (drafts and rejected only), `GET /expenses/summary` | `finance` (summary: `finance` or `reports`) |
 | Vendors and categories | `/expense-vendors`, `/financial-categories` (type `income` or `expense`; a used category is stopped, not deleted) | `finance` (categories list: signed in) |
 | Reports | `GET /reports/ledger` (sale lines, returns and drawer movements of a range, paged; totals over the whole range), `GET /wallets/summary` (confirmed invoices per payment method), `GET /financial-ledger` (drawer movements by category) | `finance` or `reports` (`financial-ledger`: `finance`) |
 | Periods | `GET /periods`, `POST /periods/{month}/close`, `POST /periods/{month}/reopen` `{reason}` | read: `finance` or an accounting permission; close and reopen: `accounting:close` or `finance` |
 | Users' access | `GET/PUT /permissions/{user_id}` | `users` |
-| Audit log | `GET /audit-log` | `admin` |
 
 ## Rules
 
@@ -31,7 +31,7 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
   approved later, which would pay what was refused; enter it again as a new draft). After a
   decision only the notes and the recurrence change. A draft or a rejected expense can be deleted.
 - **Owed to someone who left** (`expenses.correction_id`, `owed_to`): a cashier charged for a shortage that wasn't one, and who
-  has no next salary, is owed it by a draft Mizan writes itself (`expenses.owe`, from `pos/never_taken.py`). One for each correction;
+  has no next salary, is owed it by a draft Mizan writes itself (`expenses.owe`, from hr's `services/shortages.py`). One for each correction;
   only its notes change. Approving it, when he is handed the money, takes it out of the safe and puts it on cash shortage,
   which the correction credited, so the profit ends as if the payment had never been entered. Cancelling it after that writes a new draft: it is still his.
   Every screen that would drop it says whose it is first.

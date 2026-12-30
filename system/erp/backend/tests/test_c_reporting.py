@@ -180,5 +180,5 @@ async def test_exports_keep_their_header_and_speak_arabic():
         ws = openpyxl.load_workbook(io.BytesIO(r.content)).active
         headers = [cell.value for cell in ws[1]]
         methods = {row[headers.index("طريقة الدفع")] for row in ws.iter_rows(min_row=2, values_only=True)}
-        assert methods == {"نقدي"}
+        assert methods == {"كاش"}
         assert "ضريبة القيمة المضافة" in headers

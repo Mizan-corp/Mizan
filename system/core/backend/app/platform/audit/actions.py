@@ -28,7 +28,7 @@ from functools import lru_cache
 from types import ModuleType
 
 # The platform's own packages that record actions and have no manifest to be found by.
-PLATFORM = ("auth", "imports", "permissions", "settings")
+PLATFORM = ("auth", "exports", "imports", "permissions", "settings")
 
 
 @dataclass(frozen=True)
@@ -57,6 +57,7 @@ DISCOUNT = Look("الخصومات", "discounts")
 BELOW_PRICE = Look("البيع بأقل من السعر", "sales below the price")
 CANCELLED = Look("الإلغاءات", "cancellations")
 SHORT = Look("العجز في الدرج أو الجرد", "shortages in the drawer or the count")
+SOLD_SHORT = Look("البيع من غير نت بأكتر من الموجود", "offline sales of more than was in stock")
 
 
 @dataclass(frozen=True)
@@ -67,7 +68,7 @@ class Record:
     column: str = "name"
     saved: tuple[str, ...] = ()
     by: str = ""
-    # Where the record opens, for who holds one of `needs`: "/products?open={id}".
+    # Where the record opens, for who holds one of `needs`: "/products?open={id}"; {branch} is the row's.
     page: str = ""
     open_ar: str = ""
     open_en: str = ""
@@ -83,6 +84,7 @@ class Detail:
     gap: bool = False  # counted less expected, in money: «عجز 5.00» or «زيادة 5.00»
     times: bool = False
     private: bool = False  # only that it changed is ever shown, whatever the row holds
+    listed: tuple[str, str] = ("", "")  # how the list says it, where no name stands beside it: ("ناقص {n}", "{n} short")
     sign: str = ""  # before each of a list, "+" for what was added: only in an action that `shows` one or the other ("added|removed")
     # The names of stored values: {value: (Arabic, English)}, or what gives them.
     words: Mapping[str, tuple[str, str]] | Callable[[], Mapping[str, tuple[str, str]]] | None = None
@@ -96,6 +98,7 @@ class Action:
     en: str
     # The detail in the list: "added|removed" is the first the row has, and two say what was and what is.
     shows: str | tuple[str, str] = ""
+    named: bool = False  # the list says that detail's name too: an amount nobody took, say
     changes: bool = False  # its details are changes: one without its old value was saved before those were kept
     reason: str = ""  # the detail with the reason its doer gave, or "note" for the row's own note
     look: Look | None = None

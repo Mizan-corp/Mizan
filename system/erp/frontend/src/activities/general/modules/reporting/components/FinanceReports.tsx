@@ -2,9 +2,11 @@
 // Each has its filters (a date range and a branch where the report takes them), CSV export and print.
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ListRow, ListRows, ListSummary, ResponsiveList } from "@/components/app/list";
+import { Money } from "@/components/app/shared";
 import { api } from "@/lib/api";
 import { date as fmtDate, D } from "@/lib/format";
-import { Badge, Empty, ErrorBox, Select } from "@/components/ui";
+import { Badge, Empty, ErrorBox, Modal, Select } from "@/components/ui";
 import { UncostedNotice } from "@app/components/UncostedNotice";
 import { countForm, type CountForms } from "@app/lib/countForm";
 import { moneyIn, useCurrency } from "@app/lib/currency";
@@ -12,7 +14,8 @@ import { useErpText } from "@app/lib/erpStrings";
 import { ExportButtons, type Range, RangeFilters, SkeletonRows, useBranches } from "@activities/general/modules/accounting/components/shared";
 import type { Cell } from "@activities/general/modules/accounting/lib";
 import type { AgingReport, AgingSide, CashFlowReport, Overview, ProfitReport } from "../api";
-import { agingRows, BUCKET_LABEL, BUCKETS, bucketShare, cashFlowRows, flowLabel, METHOD_LABEL, MONEY_KIND, n, profitRows } from "../lib";
+import { agingRows, BUCKET_CSV, BUCKET_LABEL, BUCKETS, bucketShare, cashFlowRows, costCard, flowLabel, METHOD_LABEL, MONEY_KIND, n, profitRows, type ProfitRow } from "../lib";
+import { ShiftsBehind, StockBehind } from "./Behind";
 import "../reportsStrings";
 
 function useSubtitle(range: Range, single = false): string {
@@ -38,7 +41,7 @@ export function Loading<T>({ query, empty, emptyText, children }: {
 /** As many cards in a row as fit with their amounts whole, never cut; the last row fills the width. */
 const STATS = "flex flex-wrap gap-3 *:grow *:basis-48";
 
-function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: string; tone?: "neg" | "pos" }) {
+function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; tone?: "neg" | "pos" }) {
   return (
     <div className="rounded-xl border border-line bg-card p-4">
       <p className="text-xs text-muted">{label}</p>
@@ -65,11 +68,13 @@ export function ProfitView({ range, onRange }: { range: Range; onRange: (r: Rang
     enabled: !!range.from && !!range.to,
   });
   const rows = q.data ? profitRows(q.data, t, en) : [];
+  const [opened, setOpened] = useState<ProfitRow | null>(null);
+  const bare = (r: ProfitRow) => (r.without_cost ? tf("صنف من غير تكلفة: {n}", { n: r.without_cost }) : "");
   return (
     <section className="flex flex-col gap-4">
       <RangeFilters value={range} onChange={onRange} />
       <Loading query={q}>
-        {(p) => (
+        {(p) => { const card = costCard(p); return (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-muted">
@@ -79,12 +84,13 @@ export function ProfitView({ range, onRange }: { range: Range; onRange: (r: Rang
                 {range.warehouse_id ? ` ${t("تقرير الفرع لا يشمل مصروفات الشركة العامة.")}` : ""}
               </p>
               <ExportButtons filename="profit" title={t("تقرير الأرباح")} subtitle={subtitle} columns={[t("البند"), t("المبلغ")]}
-                             rows={rows.map((r) => [r.label, n(r.amount)])} />
+                             rows={rows.map((r) => [bare(r) ? `${r.label} (${bare(r)})` : r.label, n(r.amount)])} />
             </div>
             <div className={STATS}>
               <Stat label={t("صافي المبيعات")} value={moneyIn(p.net_revenue, cur)} />
               <Stat label={t("مجمل الربح")} value={moneyIn(p.gross_profit, cur)} hint={tf("هامش {percent}%", { percent: p.gross_margin })} />
-              <Stat label={t("المصروفات")} value={moneyIn(p.total_expenses, cur)} />
+              <Stat label={t(card.losses ? "المصروفات والخساير" : "المصروفات")} value={moneyIn(p.total_expenses, cur)}
+                    hint={card.besides.length > 0 && card.besides.map((x) => <span key={x.text} className="block">{tf(x.text, { amount: moneyIn(x.amount, cur) })}</span>)} />
               <Stat label={D(p.net_profit).gte(0) ? t("صافي الربح") : t("صافي الخسارة")} value={moneyIn(p.net_profit, cur)}
                     hint={tf("هامش {percent}%", { percent: p.net_margin })} tone={D(p.net_profit).lt(0) ? "neg" : undefined} />
             </div>
@@ -94,15 +100,22 @@ export function ProfitView({ range, onRange }: { range: Range; onRange: (r: Rang
                 <tbody>
                   {rows.map((r, i) => (
                     <tr key={i} className={`border-b border-line/60 last:border-0 ${r.kind === "result" ? "bg-elevated/60 font-black" : ""}`}>
-                      <td className="p-2.5" style={r.kind === "line" ? { paddingInlineStart: "1.75rem" } : undefined} lang={lang(r.label)}>{r.label}</td>
-                      <td className={`num p-2.5 text-end ${D(r.amount).lt(0) ? "text-destructive" : ""}`}>{moneyIn(r.amount, cur)}</td>
+                      <td className="p-2.5" style={r.kind === "line" ? { paddingInlineStart: "1.75rem" } : undefined} lang={lang(r.label)}>
+                        {r.opens
+                          ? <button type="button" onClick={() => setOpened(r)} className="-my-2.5 min-h-11 text-start font-semibold text-primary underline underline-offset-4">{r.label}</button>
+                          : r.label}
+                        {bare(r) && <span className="block pb-1 text-xs font-semibold text-amber-800 dark:text-amber-300">{bare(r)}</span>}
+                      </td>
+                      <td className={`num whitespace-nowrap p-2.5 text-end ${D(r.amount).lt(0) ? "text-destructive" : ""}`}>{moneyIn(r.amount, cur)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            {opened?.opens && (opened.opens === "shift_shortage" ? <ShiftsBehind title={opened.label} amount={opened.amount} source={p.source} range={range} onClose={() => setOpened(null)} />
+              : <StockBehind line={opened.opens} title={opened.label} amount={opened.amount} source={p.source} range={range} onClose={() => setOpened(null)} />)}
           </>
-        )}
+        ); }}
       </Loading>
     </section>
   );
@@ -135,14 +148,21 @@ export function CashFlowView({ range, onRange }: { range: Range; onRange: (r: Ra
               <ExportButtons filename="cash-flow" title={t("التدفق النقدي")} subtitle={subtitle} columns={[t("البند"), t("وارد"), t("منصرف"), t("الصافي")]}
                              rows={cashFlowRows(cf, t)} />
             </div>
-            <div className={STATS}>
+            <ListSummary figures={[{ label: t("صافي التدفق"), value: <Money value={cf.net_cash_flow} currency={cur} className={D(cf.net_cash_flow).lt(0) ? "text-destructive" : ""} /> },
+                                   ...(cf.closing_balance != null ? [{ label: t("النقدية آخر المدة"), value: <Money value={cf.closing_balance} currency={cur} /> }] : [])]}
+                         notes={[
+                           cf.opening_balance != null && <>{t("النقدية أول المدة")} <Money value={cf.opening_balance} currency={cur} /></>,
+                           <>{t("إجمالي الوارد")} <Money value={cf.total_in} currency={cur} /></>,
+                           <>{t("إجمالي المنصرف")} <Money value={cf.total_out} currency={cur} /></>,
+                         ]} />
+            <div className={`${STATS} max-md:hidden`}>
               {cf.opening_balance != null && <Stat label={t("النقدية أول المدة")} value={moneyIn(cf.opening_balance, cur)} />}
               <Stat label={t("إجمالي الوارد")} value={moneyIn(cf.total_in, cur)} />
               <Stat label={t("إجمالي المنصرف")} value={moneyIn(cf.total_out, cur)} />
               <Stat label={t("صافي التدفق")} value={moneyIn(cf.net_cash_flow, cur)} tone={D(cf.net_cash_flow).lt(0) ? "neg" : undefined} />
               {cf.closing_balance != null && <Stat label={t("النقدية آخر المدة")} value={moneyIn(cf.closing_balance, cur)} />}
             </div>
-            <div className="overflow-x-auto rounded-xl border border-line bg-card">
+            <ResponsiveList tableFrom={560} table={<div className="overflow-x-auto rounded-xl border border-line bg-card">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-line text-xs text-muted">
@@ -171,7 +191,16 @@ export function CashFlowView({ range, onRange }: { range: Range; onRange: (r: Ra
                   </tr>
                 </tfoot>
               </table>
-            </div>
+            </div>}>
+              <ListRows label={t("صافي التدفق")} amountLabel={t("الصافي")}>
+                {cf.lines.map((l) => (
+                  <ListRow key={l.key} title={t(flowLabel(l.key))} wholeName wholeDetails
+                           amount={<Money value={l.net} currency={cur} className={D(l.net).lt(0) ? "text-destructive" : ""} />}
+                           details={D(l.in).isZero() || D(l.out).isZero() ? [] : [
+                             <>{t("وارد")} <Money value={l.in} currency={cur} /></>, <>{t("منصرف")} <Money value={l.out} currency={cur} /></>]} />
+                ))}
+              </ListRows>
+            </ResponsiveList>
             {cf.sales_by_method && Object.keys(cf.sales_by_method).length > 0 && (
               <p className="text-xs text-muted">
                 {t("المبيعات المحصلة حسب طريقة الدفع:")}{" "}
@@ -181,7 +210,7 @@ export function CashFlowView({ range, onRange }: { range: Range; onRange: (r: Ra
             {cf.accounts.length > 0 && (
               <>
                 <h3 className="text-sm font-bold">{t("حسب حساب النقدية")}</h3>
-                <div className="overflow-x-auto rounded-xl border border-line bg-card">
+                <ResponsiveList tableFrom={720} table={<div className="overflow-x-auto rounded-xl border border-line bg-card">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-line text-xs text-muted">
@@ -206,7 +235,16 @@ export function CashFlowView({ range, onRange }: { range: Range; onRange: (r: Ra
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </div>}>
+                  <ListRows label={t("حسب حساب النقدية")} amountLabel={t("آخر المدة")}>
+                    {cf.accounts.map((a) => (
+                      <ListRow key={a.code} title={named(a.name, a.name_en)} wholeName wholeDetails amount={<Money value={a.closing} currency={cur} />}
+                               details={[<>{t("أول المدة")} <Money value={a.opening} currency={cur} /></>,
+                                         !D(a.in).isZero() && <>{t("وارد")} <Money value={a.in} currency={cur} /></>,
+                                         !D(a.out).isZero() && <>{t("منصرف")} <Money value={a.out} currency={cur} /></>]} />
+                    ))}
+                  </ListRows>
+                </ResponsiveList>
               </>
             )}
           </>
@@ -227,12 +265,15 @@ export function AgingView({ range, onRange }: { range: Range; onRange: (r: Range
   const subtitle = useSubtitle(range, true);
   const [side, setSide] = useState<"customers" | "suppliers">("customers");
   const [open, setOpen] = useState<string | null>(null);
+  // On a phone, whose invoices are shown over the list.
+  const [shown, setShown] = useState<AgingSide["items"][number] | null>(null);
   const q = useQuery({
     queryKey: ["rep-aging", range.to, range.warehouse_id],
     queryFn: () => api.get<AgingReport>("/reports/aging", { as_of: range.to, warehouse_id: range.warehouse_id || undefined }),
     enabled: !!range.to,
   });
   const columns = [side === "customers" ? t("العميل") : t("المورد"), ...BUCKETS.map((b) => t(BUCKET_LABEL[b])), t("الإجمالي")];
+  const csvColumns = [columns[0], ...BUCKETS.map((b) => t(BUCKET_CSV[b])), t("الإجمالي")];
   return (
     <section className="flex flex-col gap-4">
       <RangeFilters value={range} onChange={onRange} single>
@@ -257,7 +298,7 @@ export function AgingView({ range, onRange }: { range: Range; onRange: (r: Range
                   {s.count > s.items.length ? ` ${tf("يُعرض أكبر {shown} من {count}، والإجماليات تشمل الجميع.", { shown: s.items.length, count: s.count })}` : ""}
                 </p>
                 <ExportButtons filename={`aging-${side}`} title={t(side === "customers" ? "أعمار ديون العملاء" : "أعمار ديون الموردين")}
-                               subtitle={subtitle} columns={columns} rows={agingRows(s, t)} />
+                               subtitle={subtitle} columns={csvColumns} printColumns={columns} rows={agingRows(s, t)} />
               </div>
               {side === "suppliers" && s.included === false ? (
                 <Empty text={t("ديون الموردين لا تخص فرعاً")} hint={t("اختر «كل الفروع» لعرضها")} />
@@ -265,13 +306,16 @@ export function AgingView({ range, onRange }: { range: Range; onRange: (r: Range
                 <Empty text={side === "customers" ? t("لا ديون مفتوحة على العملاء") : t("لا ديون مفتوحة للموردين")} />
               ) : (
                 <>
-                  <div className={STATS}>
+                  <ListSummary figures={[{ label: t("الإجمالي"), value: <Money value={s.totals.total} currency={cur} /> }]}
+                               notes={[tf((side === "customers" ? DEBTORS : CREDITORS)[countForm(s.count)], { n: s.count }),
+                                       ...BUCKETS.map((b) => !D(s.totals[b]).isZero() && <>{t(BUCKET_LABEL[b])}: <Money value={s.totals[b]} currency={cur} /></>)]} />
+                  <div className={`${STATS} max-md:hidden`}>
                     {BUCKETS.map((b) => (
                       <Stat key={b} label={t(BUCKET_LABEL[b])} value={moneyIn(s.totals[b], cur)} hint={tf("{percent}% من الإجمالي", { percent: bucketShare(s, b) })} />
                     ))}
                     <Stat label={t("الإجمالي")} value={moneyIn(s.totals.total, cur)} hint={tf((side === "customers" ? DEBTORS : CREDITORS)[countForm(s.count)], { n: s.count })} />
                   </div>
-                  <div className="overflow-x-auto rounded-xl border border-line bg-card">
+                  <ResponsiveList tableFrom={760} table={<div className="overflow-x-auto rounded-xl border border-line bg-card">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-line text-xs text-muted">
@@ -284,13 +328,29 @@ export function AgingView({ range, onRange }: { range: Range; onRange: (r: Range
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </div>}>
+                    <ListRows label={side === "customers" ? t("العميل") : t("المورد")} amountLabel={t("الإجمالي")}>
+                      {s.items.map((p) => (
+                        <ListRow key={p.id} title={p.name} wholeName wholeDetails amount={<Money value={p.total_debt} currency={cur} />}
+                                 onOpen={p.invoices?.length ? () => setShown(p) : undefined}
+                                 details={BUCKETS.filter((b) => !D(p.buckets[b]).isZero()).map((b) => <>{t(BUCKET_LABEL[b])}: <Money value={p.buckets[b]} currency={cur} /></>)} />
+                      ))}
+                    </ListRows>
+                  </ResponsiveList>
                 </>
               )}
             </>
           );
         }}
       </Loading>
+      <Modal open={!!shown} onClose={() => setShown(null)} title={shown?.name ?? ""}>
+        <ListRows label={t("الفواتير")}>
+          {(shown?.invoices ?? []).map((i) => (
+            <ListRow key={i.invoice} title={i.invoice} wholeDetails amount={<Money value={i.remaining} currency={cur} />}
+                     details={[fmtDate(i.date), t(BUCKET_LABEL[i.bucket]), D(i.total).eq(D(i.remaining)) ? null : <bdi>{tf("من {amount}", { amount: moneyIn(i.total, cur) })}</bdi>]} />
+          ))}
+        </ListRows>
+      </Modal>
     </section>
   );
 }
@@ -342,9 +402,16 @@ export function OverviewView({ range, onRange }: { range: Range; onRange: (r: Ra
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs text-muted">{t("المبيعات بعد الخصومات والمرتجعات وبدون الضريبة؛ المخزون بمتوسط التكلفة؛ النقدية كما تتوقعها الأدراج المفتوحة.")}</p>
                 <ExportButtons filename="overview-branches" title={t("نظرة عامة — الفروع")} subtitle={subtitle}
-                               columns={[t("الفرع"), t("الفواتير"), t("صافي المبيعات"), t("مجمل الربح"), t("منه من غير تكلفة"), t("نقدي"), t("آجل")]} rows={branchRows} />
+                               columns={[t("الفرع"), t("الفواتير"), t("صافي المبيعات"), t("مجمل الربح"), t("منه من غير تكلفة"), t("كاش"), t("آجل")]} rows={branchRows} />
               </div>
-              <div className={STATS}>
+              <ListSummary figures={[{ label: t("صافي المبيعات"), value: <Money value={s.total_revenue} currency={cur} /> }, { label: t("مجمل الربح"), value: <Money value={s.total_profit} currency={cur} /> }]}
+                           notes={[
+                             <>{t("متبقي على العملاء")} <Money value={s.total_customer_debt} currency={cur} /></>,
+                             <>{t("المستحق للموردين")} <Money value={s.total_supplier_debt} currency={cur} /></>,
+                             <>{t("المخزون بالتكلفة")} <Money value={s.total_stock_cost} currency={cur} /></>,
+                             <>{t("النقدية بالأدراج والخزائن")} <Money value={D(s.total_cash_in_drawers).plus(D(s.total_safes_balance)).toString()} currency={cur} /></>,
+                           ]} />
+              <div className={`${STATS} max-md:hidden`}>
                 <Stat label={t("صافي المبيعات")} value={moneyIn(s.total_revenue, cur)} />
                 <Stat label={t("مجمل الربح")} value={moneyIn(s.total_profit, cur)} hint={tf("هامش {percent}%", { percent: s.profit_margin })} />
                 <Stat label={t("المخزون بالتكلفة")} value={moneyIn(s.total_stock_cost, cur)} hint={tf("بسعر البيع {amount}", { amount: moneyIn(s.total_stock_retail, cur) })} />
@@ -354,10 +421,10 @@ export function OverviewView({ range, onRange }: { range: Range; onRange: (r: Ra
                       hint={tf("لنا {owed} · علينا {owing}", { owed: moneyIn(s.total_customer_debt, cur), owing: moneyIn(s.total_supplier_debt, cur) })} />
               </div>
               <UncostedNotice uncosted={o.uncosted} />
-              <Table title={t("الفروع")} head={[t("الفرع"), t("الفواتير"), t("صافي المبيعات"), t("مجمل الربح"), t("منه من غير تكلفة"), t("نقدي"), t("آجل")]}
+              <Table title={t("الفروع")} main={2} head={[t("الفرع"), t("الفواتير"), t("صافي المبيعات"), t("مجمل الربح"), t("منه من غير تكلفة"), t("كاش"), t("آجل")]}
                      rows={o.branches.map((b) => [b.name, b.invoice_count, moneyIn(b.revenue, cur), moneyIn(b.gross_profit, cur), moneyIn(b.uncosted_sales ?? 0, cur), moneyIn(b.cash_sales, cur), moneyIn(b.credit_sales, cur)])} />
               <div className="grid gap-4 xl:grid-cols-2">
-                <Table title={t("المخزون حسب الفرع")} head={[t("الفرع"), t("بالتكلفة"), t("بسعر البيع"), t("أصناف لسه ما اتجردتش")]}
+                <Table title={t("المخزون حسب الفرع")} main={1} head={[t("الفرع"), t("بالتكلفة"), t("بسعر البيع"), t("أصناف لسه ما اتجردتش")]}
                        rows={o.stock_per_warehouse.map((w) => [w.name, moneyIn(w.stock_cost_value, cur), moneyIn(w.stock_retail_value, cur), w.uncounted])} />
                 <Table title={t("الأدراج المفتوحة")} head={[t("الفرع"), en ? "Cashier" : "الكاشير", t("النقدية المتوقعة")]}
                        rows={o.cash_drawers.map((d) => [d.name, d.cashier ?? "—", moneyIn(d.expected, cur)])} />
@@ -376,7 +443,8 @@ export function OverviewView({ range, onRange }: { range: Range; onRange: (r: Ra
   );
 }
 
-function Table({ title, head, rows }: { title: string; head: string[]; rows: (string | number)[][] }) {
+/** `main`: on a phone, the column each row is read for; the rest go under it by name, a zero left out. */
+function Table({ title, head, rows, main }: { title: string; head: string[]; rows: (string | number)[][]; main?: number }) {
   const { t, lang } = useErpText();
   return (
     <div className="flex min-w-0 flex-col gap-2">
@@ -384,7 +452,7 @@ function Table({ title, head, rows }: { title: string; head: string[]; rows: (st
       {!rows.length ? (
         <p className="rounded-xl border border-dashed border-line p-4 text-center text-xs text-muted">{t("لا شيء")}</p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-line bg-card">
+        <ResponsiveList tableFrom={main ? 100 * head.length : 0} table={<div className="overflow-x-auto rounded-xl border border-line bg-card">
           <table className="w-full text-sm lg:max-xl:text-xs">
             <thead><tr className="border-b border-line text-xs text-muted">{head.map((h, i) => <th key={h} className={`px-2 py-2.5 lg:max-xl:px-1.5 ${i ? "text-end" : "text-start"}`}>{h}</th>)}</tr></thead>
             <tbody>
@@ -395,7 +463,14 @@ function Table({ title, head, rows }: { title: string; head: string[]; rows: (st
               ))}
             </tbody>
           </table>
-        </div>
+        </div>}>
+          <ListRows label={title} amountLabel={head[main ?? 1]}>
+            {rows.map((r, i) => (
+              <ListRow key={i} title={String(r[0])} wholeName wholeDetails amount={<bdi className="num">{r[main ?? 1]}</bdi>}
+                       details={r.map((c, j) => j > 0 && j !== main && !/^-?0(\.0+)?( |$)/.test(String(c)) && <span className="whitespace-nowrap">{head[j]} <bdi className="num">{c}</bdi></span>)} />
+            ))}
+          </ListRows>
+        </ResponsiveList>
       )}
     </div>
   );

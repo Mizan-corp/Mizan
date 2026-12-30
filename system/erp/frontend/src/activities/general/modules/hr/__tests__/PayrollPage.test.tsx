@@ -7,7 +7,7 @@ import { ToastProvider } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
 import { useModulesStore } from "@app/stores/modules";
 import { EmployeesTab } from "../components/EmployeesTab";
-import { SettingsTab } from "../components/SettingsTab";
+import { currentMonth } from "../lib";
 import PayrollPage from "../PayrollPage";
 
 // Several steps each wait for the last: a busy machine needs longer than the 1 s of a wait and the 5 s of a test.
@@ -46,10 +46,10 @@ vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: 
 vi.mock("@app/lib/documents", async (original) => ({ ...(await original<object>()), printDocument: print }));
 vi.mock("@/stores/auth", () => ({ useAuth: (pick: (s: unknown) => unknown) => pick({ can: () => true, user: { is_manager: true } }) }));
 
-const show = () =>
+const show = (at = "/hr/payroll") =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ToastProvider><MemoryRouter><PayrollPage /></MemoryRouter></ToastProvider>
+      <ToastProvider><MemoryRouter initialEntries={[at]}><PayrollPage /></MemoryRouter></ToastProvider>
     </QueryClientProvider>,
   );
 const onAPhone = () => vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(358);
@@ -143,6 +143,15 @@ describe("how the month is calculated", () => {
     vi.restoreAllMocks();
   });
 
+  it("opens on the month a link names, and on this one when it names none", async () => {
+    const month = () => document.querySelector<HTMLInputElement>("input[type=month]")!.value;
+    show("/hr/payroll?month=2026-09");
+    expect(month()).toBe("2026-09");
+    cleanup();
+    show("/hr/payroll?month=2026-13");
+    expect(month()).toBe(currentMonth());
+  });
+
   it("doesn't calculate a whole salary before its month starts", async () => {
     period = { basis: "full", attendance_days: 0 };
     rows = [];
@@ -205,7 +214,7 @@ describe("employees with attendance and no shift", () => {
     await screen.findByText(warning);
     const names = screen.getAllByRole("link", { name: /^تحديد وردية/ });
     expect([names.length, names[0].textContent]).toEqual([5, "كريم حسن"]); // the one who missed punches isn't folded away
-    expect(screen.getByRole("link", { name: "وردية واحدة لكل اللي مالهمش" }).getAttribute("href")).toBe("/hr?tab=settings");
+    expect(screen.getByRole("link", { name: "وردية واحدة لكل اللي مالهمش" }).getAttribute("href")).toBe("/settings/payroll?at=hr.default_shift");
     fireEvent.click(screen.getByRole("button", { name: "و7 كمان" }));
     expect(screen.getAllByRole("link", { name: /^تحديد وردية/ })).toHaveLength(12);
   });
@@ -224,7 +233,7 @@ describe("employees with attendance and no shift", () => {
 
   it("opens the employee's form from the link at the shift, once", async () => {
     const mona = { id: "e1", name: "موظف 1", is_active: true, monthly_salary: "6000", shift_schedule: null, shift_id: null };
-    get.mockImplementation(async (path: string) => (path === "/hr/employees" ? { items: [mona], total: 1 }
+    get.mockImplementation(async (path: string) => (path === "/hr/employees/accounts" ? { items: [], counts_from: "2026-11-01" } : path === "/hr/employees" ? { items: [mona], total: 1 }
       : path === "/hr/settings" ? { default_shift_start_hour: null, default_shift_end_hour: null } : []));
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -269,7 +278,7 @@ describe("a month something changed in after it was calculated", () => {
     const next = (await screen.findByText("اتغير بعد الاعتماد، وهيتحسب الشهر الجاي")).nextElementSibling!;
     expect(next.textContent).toMatch(/كريم حسن: سلفة .*300\.00.*المرتب كان .*5,200\.00.* وبقى .*6,000\.00/);
     expect(next.textContent).toContain("منى علي: خصم"); // a till shortage too
-    expect(screen.queryByText(/احتساب العمل الإضافي/)).toBeNull();
+    expect(screen.queryByText(/إعدادات الرواتب:/)).toBeNull();
     expect(screen.getByRole("button", { name: /صرف الرواتب/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "إعادة فتح" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "احسب تاني" })).toBeNull();
@@ -290,7 +299,7 @@ describe("a month something changed in after it was calculated", () => {
       changed_rules: ["late_penalty_multiplier", "missing_checkout_penalty_hours", "apply_missing_checkout_penalty"] };
     show();
     const said = (await box()).textContent;
-    expect(said).toContain("إعدادات الرواتب: مضاعف خصم التأخير، خصم نسيان البصمة (ساعات)كريم حسن"); // named once each
+    expect(said).toContain("إعدادات الرواتب: خصم التأخير، خصم نسيان البصمةكريم حسن"); // named once each
     expect(said).toContain("كريم حسن: الوردية كانت 09:00-17:00 وبقت مش محددة، إعدادات التأخير بتاعته، تاريخ التعيين");
     cleanup();
     period = { changed_rules: ["missed_punch_counted_once"] }; // ours, not the shop's: its settings are as they were
@@ -305,7 +314,7 @@ describe("a month something changed in after it was calculated", () => {
     cleanup();
     period = { changed_rules: ["weekend_day"] };
     show();
-    expect((await box()).textContent).toContain("يوم العطلة الأسبوعية");
+    expect((await box()).textContent).toContain("يوم الإجازة الأسبوعية");
     expect(screen.queryByRole("button", { name: /^اعتماد$/ })).toBeNull();
     expect(screen.getByRole("button", { name: "احسب تاني" })).toBeTruthy();
   });
@@ -523,21 +532,6 @@ describe("the page in English", () => {
     expect(screen.getByRole("link", { name: "The last day of محمد" })).toBeTruthy();
     expect(screen.getByText("محمد:").parentElement!.textContent).toMatch(/last day worked .*; back at work/);
     expect(arabic()).toBeNull();
-  });
-
-  it("has the settings in English too", async () => {
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <ToastProvider><SettingsTab /></ToastProvider>
-      </QueryClientProvider>,
-    );
-    fireEvent.change(await screen.findByLabelText("Do you record attendance?"), { target: { value: "yes" } });
-    expect(screen.getByLabelText("Working days in a month")).toHaveProperty("value", "26");
-    expect(arabic()).toBeNull();
-    fireEvent.change(screen.getByLabelText("Do you record attendance?"), { target: { value: "no" } });
-    expect(screen.queryByLabelText("Working days in a month")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
-    await waitFor(() => expect(send).toHaveBeenCalledWith("/hr/settings", { settings: { records_attendance: false } }));
   });
 });
 

@@ -47,6 +47,8 @@ export type AppointmentStatus = "scheduled" | "waiting" | "in_consultation" | "c
 export interface Appointment {
   id: string;
   appointment_ref: string;
+  /** The branch it is in; null = booked before branches were kept. */
+  warehouse_id?: string | null;
   patient_id: string;
   patient_name: string;
   doctor_name: string;
@@ -60,6 +62,8 @@ export interface Appointment {
   queue_number: number;
   status: AppointmentStatus;
   consultation_fee: number;
+  /** Nobody named a price yet: the fee is 0, and that isn't a free visit. */
+  fee_not_said?: boolean;
   chief_complaint: string;
 }
 
@@ -143,6 +147,8 @@ export interface Invoice {
   patient_id: string;
   patient_name: string;
   appointment_id: string | null;
+  /** Empty on a bill from before branches were kept. */
+  warehouse_id: string | null;
   total: number;
   copay_percent: number;
   insurance_amount: number;

@@ -5,6 +5,7 @@ from app.platform.audit.actions import CANCELLED, SETTINGS, SHORT, STOCK, Action
 KIND = STOCK
 _FEWER = "NOT COALESCE(CAST(d ->> 'first' AS boolean), false) AND CAST(d ->> 'counted' AS numeric) < CAST(d ->> 'recorded' AS numeric)"
 _AS_RECORDED = "CAST(d ->> 'counted' AS numeric) = CAST(d ->> 'recorded' AS numeric)"
+_BY_ITSELF = "COALESCE(CAST(d ->> 'by_itself' AS boolean), false)"  # one a module made for its own use, which nobody added
 _MISSING = Look("النقص في التحويلات بين الفروع", "goods missing from a transfer")
 _PRODUCT = {"page": "/products?open={id}", "open_ar": "افتح الصنف", "open_en": "Open the product", "needs": ("inventory",)}
 RECORDS = {
@@ -49,7 +50,7 @@ DETAILS = {
     "responsible": Detail("المسؤول", "Responsible"),
 }
 AUDITED = {
-    "product.create": Action("إضافة صنف[ «{record}»]", "Added a product[ “{record}”]", shows="retail_price"),
+    "product.create": Action("إضافة صنف[ «{record}»]", "Added a product[ “{record}”]", shows="retail_price", routine=_BY_ITSELF),
     "product.update:retail_price": Action("تغيير سعر[ «{record}»| صنف]", "Price of [“{record}”|a product]", shows="retail_price", changes=True),
     "product.update": Action("تعديل صنف[ «{record}»]", "Changed a product[ “{record}”]", changes=True),
     "product.deactivate": Action("إيقاف صنف[ «{record}»]", "Stopped a product[ “{record}”]"),

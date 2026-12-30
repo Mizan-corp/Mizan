@@ -7,7 +7,7 @@ vi.mock("@app/lib/deviceStore", async (real) => ({ ...(await real<object>()), kv
 import { api } from "@/lib/api";
 import type { QueuedSale } from "@app/lib/offline";
 import "../posStrings";
-import { availableQty, type Catalogue, type KeptProduct, offerFor, refusal, scanKept, searchKept, syncCatalogue, tillTime } from "../offlineTill";
+import { availableQty, type Catalogue, freshCatalogue, type KeptProduct, offerFor, refusal, scanKept, searchKept, syncCatalogue, tillTime } from "../offlineTill";
 
 const product = (id: string, over: Partial<KeptProduct> = {}): KeptProduct => ({
   id, name: `Item ${id}`, barcode: null, barcodes: [], code: null, unit: "قطعة", image_url: null, extra: {},
@@ -28,10 +28,12 @@ describe("the kept products", () => {
   ]);
 
   it("are searched as the server does", () => {
-    expect(searchKept(c, "كهرباء").map((p) => p.id)).toEqual(["a"]);
-    expect(searchKept(c, "CHEESE").map((p) => p.id)).toEqual(["b"]);
-    expect(searchKept(c, "111").map((p) => p.id)).toEqual(["a"]);
-    expect(searchKept(c, "  ").length).toBe(2);
+    expect(searchKept(c, "كهرباء").items.map((p) => p.id)).toEqual(["a"]);
+    expect(searchKept(c, "CHEESE").items.map((p) => p.id)).toEqual(["b"]);
+    expect(searchKept(c, "111").items.map((p) => p.id)).toEqual(["a"]);
+    expect(searchKept(c, "  ").items.length).toBe(2);
+    const many = { ...c, products: Array.from({ length: 41 }, (_, i) => product(`p${i}`, { name: `كابل ${i}` })) };
+    expect(searchKept(many, "كابل")).toMatchObject({ items: { length: 40 }, total: 41 });
   });
 
   it("are scanned by any of their barcodes, and by a scale label's weight or price", () => {
@@ -60,6 +62,18 @@ describe("stock as of the last sync", () => {
     const drug = product("a", { expired_qty: "3.000", held_qty: "1.5" });
     expect(refusal(catalogue([drug]), [{ product: drug, qty: 6 }], [])).toEqual({ name: "Item a", available: "المتاح 5 قطع، و3 قطع صلاحيتها منتهية، و1.5 قطعة محجوزة" });
     expect(refusal({ ...c, stock_checked: false }, [{ product: c.products[0], qty: 99 }], [])).toBeNull();
+  });
+
+  it("is asked about again when that was more than a few seconds ago", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const get = vi.spyOn(api, "get").mockImplementation(async () => ({ ...catalogue([product("a", { current_qty: String(get.mock.calls.length) })]), at: new Date().toISOString() }));
+    const left = async () => (await freshCatalogue("w"))?.products[0].current_qty;
+    await syncCatalogue("w");
+    expect(await left()).toBe("1");
+    vi.setSystemTime(Date.now() + 6000);
+    expect(await left()).toBe("2");
+    expect(await left()).toBe("2");
+    get.mockRestore(); vi.useRealTimers();
   });
 
   it("refuses a product nobody priced, by the price charged when it is known", () => {

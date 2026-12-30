@@ -17,6 +17,7 @@ from app.platform.permissions.access import can
 from app.activities.general.modules.finance.services.periods import is_closed
 from app.activities.general.modules.hr.schemas import (
     MONTH_PATTERN,
+    AccountsOut,
     AdvanceCancel,
     AdvanceCreate,
     AttendanceCreate,
@@ -31,6 +32,8 @@ from app.activities.general.modules.hr.schemas import (
     PayrollUpdate,
     ShiftCreate,
     ShiftUpdate,
+    ShortageDecided,
+    ShortageDecision,
 )
 from app.activities.general.modules.hr.services import advances as advances_service
 from app.activities.general.modules.hr.services import employees as employees_service
@@ -38,8 +41,7 @@ from app.activities.general.modules.hr.services import attendance_file, full_sal
 from app.activities.general.modules.hr.services import attendance as hr_attendance_service
 from app.activities.general.modules.hr.services import payroll as payroll_service
 from app.activities.general.modules.hr.services import payroll_engine
-from app.activities.general.modules.hr.services import earlier_records, payslips, recalculation
-from app.activities.general.modules.hr.services.audit import audit, changes
+from app.activities.general.modules.hr.services import earlier_records, payslips, recalculation, shortages
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/hr", tags=["hr"])
@@ -72,13 +74,13 @@ async def _paged(db: AsyncSession, select_sql: str, from_where: str, params: dic
 async def get_audit_log(entity_type: Annotated[str | None, Query(max_length=32)] = None, page: Page = 1,
                         page_size: PageSize = 50, db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
     """The HR audit trail, newest first, paged; `entity_type`: employee, attendance, advance,
-    payroll_entry, payroll_period (services/audit.py lists what is logged)."""
+    shortage, payroll_entry, payroll_period (services/audit.py lists what is logged)."""
     params = {"tid": bound_tenant_id(), "et": entity_type}
     out = await _paged(db, """a.id, a.action_type, a.entity_type, a.entity_id, a.reason, a.details, a.created_at,
                u.full_name as performed_by_name, e.name AS employee_name""",
                        """FROM hr_audit_log a LEFT JOIN users u ON a.performed_by=u.id
                            LEFT JOIN hr_employees e ON e.tenant_id = a.tenant_id AND e.id::text = CASE
-                               WHEN a.entity_type IN ('employee', 'advance', 'attendance') THEN a.entity_id
+                               WHEN a.entity_type IN ('employee', 'advance', 'attendance', 'shortage') THEN a.entity_id
                                ELSE a.details->>'employee_id' END
                            WHERE a.tenant_id = :tid AND (CAST(:et AS text) IS NULL OR a.entity_type = :et)""", params, "a.created_at DESC, a.id", page, page_size)
     for d in out["items"]:
@@ -152,25 +154,19 @@ async def get_hr_settings(db: AsyncSession = Depends(get_db), _=Depends(require_
 @router.put("/settings")
 async def update_hr_settings(data: HRSettingsUpdate, db: AsyncSession = Depends(get_db),
                              current_user: User = Depends(require_perm(PAYROLL))):
-    before = await payroll_service.hr_settings(db)
-    sent = data.settings.model_dump(exclude_unset=True)
-    dropped = [k for k, v in sent.items() if v is None and k in payroll_engine.MAY_BE_EMPTY]
-    if dropped:  # a deduction rule emptied: the shop has none again
-        await db.execute(text("DELETE FROM hr_settings WHERE tenant_id = :t AND key = ANY(:keys)"), {"t": bound_tenant_id(), "keys": dropped})
-    for k, v in ((k, v) for k, v in sent.items() if v is not None):
-        # Flags are stored as the engine reads them ("True"/"False").
-        await db.execute(text("INSERT INTO hr_settings (key, value) VALUES (:k,:v) ON CONFLICT (tenant_id, key) DO UPDATE SET value=EXCLUDED.value"),
-                         {'k': k, 'v': str(v)})
-    after = await payroll_service.hr_settings(db)
-    changed = changes(before, after)
-    if changed:  # they change everyone's pay
-        await audit(db, "update", "payroll_settings", None, current_user.id, "تعديل إعدادات الرواتب", changed)
+    after = await payroll_service.save_rules(db, data.settings.model_dump(exclude_unset=True), current_user)
     await db.commit()
     return after
 
 
 # ── Employees ─────────────────────────────────────────────────────────────
 PUBLIC_EMPLOYEE_FIELDS = ("id", "emp_code", "name", "position", "is_active")
+
+
+@router.get("/employees/accounts", response_model=AccountsOut)
+async def list_accounts(db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
+    """The Mizan accounts for «حساب دخوله على البرنامج» on an employee's form: names only, for whoever can't open the staff page."""
+    return await employees_service.accounts(db)
 
 
 @router.get("/employees")
@@ -304,13 +300,14 @@ async def calculate_payroll(
 
 
 @router.get("/payroll/period")
-async def get_payroll_period(month: Month, db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
+async def get_payroll_period(month: Month, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm(PAYROLL))):
     """The month's period (read only: a month nobody calculated yet is a draft without an id); `basis`: what
     calculating it now would go by (payroll.pay_basis); `asks`: the settings to answer first (payroll.unanswered);
     `attendance_days`: the days recorded in it; `changed` and `changed_rules`: the employees something changed for
     since it was calculated, and what, and the shop's rules (recalculation.py); `earlier_records`: the advances,
     deductions and bonuses from earlier months it would count, until it is approved (earlier_records.py); `leavers`:
-    who stopped working and isn't paid right in it, which calculating doesn't mend (leavers.py); `month_closed`: its
+    who stopped working and isn't paid right in it, which calculating doesn't mend (leavers.py); `shortages`: its
+    cashiers' shift shortages, until it is approved (shortages.py); `paid_nothing`: who gets nothing because of them; `month_closed`: its
     books are closed, so approving it is an expense of today, titled `expense_title`."""
     start, end = payroll_service.month_range(month)
     recorded = await db.scalar(text("SELECT count(*) FROM hr_attendance WHERE tenant_id = :tid AND work_date >= :s AND work_date < :e"),
@@ -321,6 +318,7 @@ async def get_payroll_period(month: Month, db: AsyncSession = Depends(get_db), _
     return {**period, "attendance_days": recorded, "basis": basis, **await recalculation.changed(db, period, month),
             "earlier_records": await earlier_records.listed(db, period, month),
             "leavers": await leavers.to_look_at(db, month, period, basis),
+            "shortages": await shortages.listed(db, period, month, current_user), "paid_nothing": await shortages.paid_nothing(db, period),
             "month_closed": await is_closed(db, bound_tenant_id(), start), "expense_title": payroll_service.expense_title(month),
             "asks": payroll_service.unanswered(basis, stored)}
 
@@ -337,6 +335,14 @@ async def decide_earlier_record(
     employee's pay is calculated again."""
     await earlier_records.decide(db, month, advance_id, data.state, data.reason or None, str(current_user.id))
     return {"id": advance_id, "state": data.state}
+
+
+@router.put("/payroll/period/shortages/{shift_id}", response_model=ShortageDecided)
+async def decide_shortage(shift_id: uuid.UUID, month: Month, data: ShortageDecision, db: AsyncSession = Depends(get_db),
+                          current_user: User = Depends(require_perm(PAYROLL))):
+    """Deduct a shift's shortage from its cashier's pay of the month, part of it or none; their pay is calculated again."""
+    await shortages.decide(db, month, shift_id, data.amount, data.shortage, current_user)
+    return {"shift_id": shift_id, "deducted": data.amount}
 
 
 @router.post("/payroll/period/submit")
@@ -417,9 +423,13 @@ async def update_payroll(
 async def list_advances(employee_id: uuid.UUID | None = None, month: OptionalMonth = None,
                         page: Page = 1, page_size: PageSize = 50,
                         db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
-    """Advances, deductions and bonuses, newest first, paged: {items, total, page, page_size}."""
+    """Advances, deductions and bonuses, newest first, paged: {items, total, page, page_size}. One of a shift's shortage
+    has that shift's day, and its time and branch where they are said, for a screen in English: the note is in Arabic. Until
+    a month counted it, `due_month` is the one whose salary will."""
     q = ("FROM hr_advances a JOIN hr_employees e ON a.employee_id=e.id "
-         "LEFT JOIN hr_payroll_periods p ON p.id = a.collected_in_period_id WHERE a.tenant_id = :tid")
+         "LEFT JOIN hr_payroll_periods p ON p.id = a.collected_in_period_id "
+         "LEFT JOIN LATERAL (SELECT shift_on, shift_at, branch AS shift_branch FROM hr_shift_shortages s "
+         "WHERE s.tenant_id = :tid AND s.shift_id = a.shift_id ORDER BY s.decided_at DESC LIMIT 1) sh ON true WHERE a.tenant_id = :tid")
     params = {"tid": bound_tenant_id()}
     if employee_id:
         q += " AND a.employee_id=:eid"
@@ -427,7 +437,12 @@ async def list_advances(employee_id: uuid.UUID | None = None, month: OptionalMon
     if month:
         q += " AND a.date >= :start AND a.date < :end"
         params['start'], params['end'] = payroll_service.month_range(month)
-    return await _paged(db, "a.*, e.name as emp_name, p.month AS collected_month", q, params, "a.date DESC, a.created_at DESC, a.id", page, page_size)
+    out = await _paged(db, "a.*, e.name as emp_name, p.month AS collected_month, sh.*", q, params, "a.date DESC, a.created_at DESC, a.id", page, page_size)
+    waiting = [a for a in out["items"] if a["shift_id"] and a["status"] == "active" and not a["collected_month"]]
+    due = await payroll_service.due_months(db, {a["date"] for a in waiting})
+    for a in waiting:
+        a["due_month"] = due[a["date"]]
+    return out
 
 
 @router.post("/advances")

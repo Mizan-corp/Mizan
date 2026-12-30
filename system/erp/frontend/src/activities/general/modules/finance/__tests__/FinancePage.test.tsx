@@ -28,6 +28,7 @@ it("takes a withdrawal that was spent on the shop to the expense form, with what
     <MemoryRouter><ToastProvider><FinancePage /></ToastProvider></MemoryRouter></QueryClientProvider>);
   fireEvent.click(screen.getByRole("button", { name: "الخزائن والمحافظ النقدية" }));
   fireEvent.click(await screen.findByRole("button", { name: "سحب" }));
+  expect(screen.queryByText(/أشخاص/), "nobody holds cash: no section, and the total says nothing of it").toBeNull();
   fireEvent.change(screen.getByLabelText(/^المبلغ/), { target: { value: "350" } });
   fireEvent.change(screen.getByLabelText("البيان"), { target: { value: "تصليح التكييف" } });
   expect(screen.getByText(/السحب مش بيقلّل الربح/).textContent).toBe("السحب مش بيقلّل الربح. لو الفلوس دي اتصرفت على المحل، اختار «مصروف».");
@@ -37,6 +38,41 @@ it("takes a withdrawal that was spent on the shop to the expense form, with what
   const typed = [...document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[role=dialog] input, [role=dialog] select")].map((e) => e.value);
   expect(typed).toEqual(expect.arrayContaining(["350", "تصليح التكييف", "safe:s1"]));
   expect(api.post).not.toHaveBeenCalled();
+});
+
+it("clears the cash somebody holds for the shop: into the safe in one step, or as an expense paid from it", async () => {
+  const main = { id: "s1", name: "الخزينة الرئيسية", balance: "5000.00", is_active: true, safe_type: "permanent", location: null, created_at: "2026-03-01T08:00:00Z" };
+  const bank = { ...main, id: "s2", name: "البنك الأهلي", safe_type: "bank", created_at: "2026-01-01T08:00:00Z" }, branch = { ...main, id: "s3", name: "خزنة الفرع", created_at: "2026-09-01T08:00:00Z" };
+  const held = { id: "p1", name: "أحمد سمير", balance: "350.00", is_active: true, safe_type: "person" }, settled = { ...held, id: "p2", name: "هالة فؤاد", balance: "0.00" };
+  api.get.mockImplementation(async (path: string, query?: { people?: string }) =>
+    path === "/safes" ? [bank, branch, main, ...(query?.people ? [held, settled] : [])] : path === "/expenses" ? { data: [], total: 0, page: 1, page_size: 25 }
+      : path.startsWith("/reports") || path === "/financial-ledger" ? {} : []);
+  api.post.mockResolvedValue({ ok: true });
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryRouter><ToastProvider><FinancePage /></ToastProvider></MemoryRouter></QueryClientProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "الخزائن والمحافظ النقدية" }));
+  const people = (await screen.findByRole("heading", { name: "فلوس مع أشخاص" })).closest("section")!;
+  expect(within(people).getByText("أحمد سمير")).toBeTruthy();
+  expect(within(people).queryByRole("button", { name: "إيداع" })).toBeNull();
+  expect(screen.getByText("3 خزائن")).toBeTruthy();
+  expect(screen.queryByText("هالة فؤاد"), "who holds nothing").toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: "إظهار الخزائن والمحافظ الموقوفة" }));
+  expect(await screen.findByRole("button", { name: "سجل هالة فؤاد" })).toBeTruthy();
+
+  const card = () => screen.getByRole("button", { name: "سجل أحمد سمير" }).closest("section")!;
+  fireEvent.click(within(card()).getByRole("button", { name: "انقل لخزنة" }));
+  expect([...screen.getByLabelText<HTMLSelectElement>("بتروح فين *").options].map((o) => o.text)).toEqual(["— اختر المكان —", "الخزينة الرئيسية", "خزنة الفرع", "البنك الأهلي", "هالة فؤاد"]);
+  fireEvent.click(await screen.findByRole("button", { name: "تأكيد العملية" }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith("/safes/p1/move", expect.objectContaining({ to_safe_id: "s1", amount: "350.00" })));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  fireEvent.click(within(card()).getByRole("button", { name: "خدها المالك" }));
+  expect((await screen.findByRole("dialog")).textContent).toContain("اللي خده المالك مش مصروف، ومش بيقلّل الربح.");
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  fireEvent.click(within(card()).getByRole("button", { name: "مصروف" }));
+  await waitFor(() => expect(document.querySelector<HTMLSelectElement>("#ex-source")?.selectedOptions[0]?.textContent).toContain("أحمد سمير"));
 });
 
 it("says why an expense isn't cancelled, and leaves neither the refusal nor the reason on the next one", async () => {
@@ -164,6 +200,89 @@ it("opens on the expense a link names, and says whose it is before anything is d
   expect(within(dialog).getByText(`${his}، فهيتسجّل تاني مصروف مسودة لحد ما ياخده.`)).toBeTruthy();
 });
 
+it("puts the movements' totals in one short summary on a phone, the period's sales and profit under them", async () => {
+  api.get.mockImplementation(async (path: string) =>
+    path === "/safes" ? [{ id: "s1", name: "الخزينة الرئيسية", balance: "5000.00", is_active: true, safe_type: "permanent", location: null },
+      { id: "p1", name: "أحمد سمير", balance: "350.00", is_active: true, safe_type: "person" }]
+      : path === "/wallets" ? [{ id: "w1", name: "فودافون كاش", balance: "750.25", is_active: true }]
+      : path === "/periods" ? [{ month: "2026-12", status: "open", current: true }]
+      : path === "/financial-ledger" ? { total_income: "12900.00", total_expense: "1850.50", net: "11049.50", categories: [] }
+      : path === "/reports/profit" ? { net_revenue: "48250.75", gross_profit: "20100.00", net_profit: "-9300.25", source: "ledger" } : []);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryRouter><ToastProvider><FinancePage /></ToastProvider></MemoryRouter></QueryClientProvider>);
+  await screen.findAllByText(/48,250\.75/);
+  const plain = (e: Element) => e.textContent!.replace(/[\u2066\u2069]/g, "");
+  const [cash, summary] = [...document.querySelectorAll("dl")].map((dl) => dl.parentElement!);
+  expect(plain(cash)).toBe("كل الفلوس المتاحة6,100.25ج.مفي الخزن والبنك 5,000.00ج.م · في المحافظ 750.25ج.م · مع أشخاص 350.00ج.م");
+  expect([...summary.querySelectorAll("dl > div")].map(plain)).toEqual(["إجمالي الوارد12,900.00ج.م", "إجمالي المنصرف1,850.50ج.م", "الصافي11,049.50ج.م"]);
+  expect(plain(summary.querySelector("p")!)).toBe("صافي إيرادات الفترة 48,250.75ج.م · مجمل الربح 20,100.00ج.م · صافي الربح -9,300.25ج.م · من القيود المحاسبية");
+  expect(screen.getByText("الشهر الحالي:").parentElement!.textContent).toMatch(/ديسمبر 2026.*مفتوح$/);
+  // The tall cards are the computer's.
+  for (const label of ["إجمالي الوارد", "مجمل الربح"]) {
+    const card = screen.getAllByText(label).find((e) => !summary.contains(e))!;
+    expect(card.closest(".grid")!.className).toContain("max-md:hidden");
+  }
+});
+
+it("shows on a phone what each movement moved and which way, for the drawers and for a safe", async () => {
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(358);
+  const at = "2026-12-28T12:00:00Z";
+  api.get.mockImplementation(async (path: string) =>
+    path === "/safes" ? [{ id: "s1", name: "الخزينة الرئيسية", balance: 5000, is_active: true, safe_type: "permanent", location: null }]
+      : path === "/safes/s1/history" ? [
+        { id: "m1", tx_type: "adjustment", amount: "-75.50", note: "فرق جرد الخزنة", created_at: at, user_name: "منى" },
+        { id: "m2", tx_type: "deposit", amount: "12500.00", note: null, created_at: at }]
+      : path === "/financial-ledger" ? { total_income: 900, total_expense: 350.5, net: 549.5, categories: [{ name: "x", entries: [
+        { id: "c1", type: "expense", amount: 350.5, note: "كهربا المحل", created_at: at, category_name: "مرافق", warehouse_name: "الفرع الرئيسي", cashier_name: null },
+        { id: "c2", type: "deposit", amount: 900, note: null, created_at: at, category_name: null, warehouse_name: null, cashier_name: null }] }] }
+      : path.startsWith("/reports") ? {} : []);
+  try {
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter><ToastProvider><FinancePage /></ToastProvider></MemoryRouter></QueryClientProvider>);
+    const words = (list: HTMLElement) => within(list).getAllByRole("listitem").map((li) => li.textContent!.replace(/[\u2066\u2069]/g, ""));
+    const drawers = words(await screen.findByRole("list", { name: "حركة الخزينة والمصروفات" }));
+    expect(drawers[0]).toMatch(/كهربا المحل.*−350\.50.*مرافق · الفرع الرئيسي.*مصروف/);
+    expect(drawers[1]).toMatch(/إيداع.*\+900\.00/);
+
+    fireEvent.click(screen.getByRole("button", { name: "الخزائن والمحافظ النقدية" }));
+    fireEvent.click(await screen.findByRole("button", { name: "سجل الخزينة الرئيسية" }));
+    const safe = words(await within(await screen.findByRole("dialog")).findByRole("list"));
+    expect(safe[0]).toMatch(/فرق جرد الخزنة.*−75\.50.*منى.*تسوية/);
+    expect(safe[1]).toMatch(/إيداع.*\+12,500\.00/);
+  } finally { width.mockRestore(); }
+});
+
+it("says on a phone which expense is approved and not paid yet, and opens it to be approved", async () => {
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(358);
+  const expense = (id: string, description: string, more: object) => ({ id, description, date: "2026-12-05", amount: "12850.50", tax_amount: 0, status: "approved",
+    payment_method: "safe", safe_id: "s1", wallet_id: null, is_recurring: false, category_name: "مرافق", ...more });
+  api.get.mockImplementation(async (path: string) => path === "/expenses" ? { total: 3, page: 1, page_size: 25, data: [
+    expense("e1", "رواتب شهر نوفمبر", { payment_method: "payroll", safe_id: null }), expense("e2", "كهربا", {}), expense("e3", "إيجار", { status: "draft", notes: "عن ديسمبر" })] }
+    : path.startsWith("/reports") || path === "/financial-ledger" || path === "/expenses/summary" ? {} : []);
+  try {
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter><ToastProvider><FinancePage /></ToastProvider></MemoryRouter></QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "مصادقات وسجل المصروفات" }));
+    const rows = within(await screen.findByRole("list", { name: "المصروفات" })).getAllByRole("listitem");
+    expect(rows[0].textContent).toMatch(/رواتب شهر نوفمبر.*12,850\.50.*معتمد، لسه ما اتصرفش/);
+    expect(rows[1].textContent).not.toMatch(/معتمد/);  // paid, as most are
+    expect(rows[2].textContent).toMatch(/إيجار.*مسودة بانتظار الاعتماد/);
+    // The other filters wait behind one button; what is on is said under the search, with a way to clear it.
+    fireEvent.change(document.querySelector("#exp-status")!, { target: { value: "draft" } });
+    const clear = (await screen.findAllByRole("button", { name: "مسح الفلاتر" }))[0];
+    expect(clear.parentElement!.textContent).toMatch(/مسودة بانتظار الاعتماد|معتمد/);
+    screen.getByRole("button", { name: /\(1\)/ });
+    fireEvent.click(clear);
+    expect(document.querySelector<HTMLSelectElement>("#exp-status")!.value).toBe("");
+    const [, , draft] = within(await screen.findByRole("list", { name: "المصروفات" })).getAllByRole("listitem");
+    fireEvent.click(within(draft).getByRole("button"));
+    const dialog = await screen.findByRole("dialog");
+    within(dialog).getByText("عن ديسمبر");
+    fireEvent.click(within(dialog).getByRole("button", { name: "اعتماد" }));
+    await screen.findByRole("button", { name: "اعتماد وصرف المبلغ" });
+  } finally { width.mockRestore(); }
+});
+
 it("works on the shop's own day just after midnight, and on the 1st on the new month", async () => {
   vi.useFakeTimers({ now: new Date("2026-12-31T22:30:00Z"), toFake: ["Date"] }); // 00:30 on 1 January in Cairo
   api.get.mockReset();
@@ -173,5 +292,5 @@ it("works on the shop's own day just after midnight, and on the 1st on the new m
   const day = { from_date: "2027-01-01", to_date: "2027-01-01" };
   await waitFor(() => expect(api.get).toHaveBeenCalledWith("/financial-ledger", day));
   expect(api.get).toHaveBeenCalledWith("/reports/profit", day);
-  expect(await screen.findByText("2027-01")).toBeTruthy();
+  expect(await screen.findByText(/يناير 2027/)).toBeTruthy();
 });

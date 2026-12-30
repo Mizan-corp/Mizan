@@ -370,7 +370,8 @@ async def test_hr_advance_then_payroll_approve_and_pay():
     async with AsyncSessionLocal() as s:
         await payroll.approve_payroll_period(s, month, str(env["cashier_id"]))
     expense = await _scalar("SELECT expense_id FROM hr_payroll_periods WHERE month = :m", m=month)
-    # Expense = net 7750 + withheld 750; advances recovered 500; the deduction and lateness 250 are income.
+    # Expense = net 7750 + withheld 750; advances recovered 500; the deduction 150 is income, and so is the lateness 100 of an entry
+    # that doesn't say what its days worked came to (no base_pay): test_profit_whole_salaries.py has those that do.
     assert await _set("payroll", expense, "approve") == {
         ("salaries_expense", D("8500.00"), D("0.00"), None),
         ("salaries_payable", D("0.00"), D("4750.00"), ids["a"]), ("salaries_payable", D("0.00"), D("3000.00"), ids["b"]),
@@ -484,7 +485,7 @@ async def test_manager_close_deposits_the_cash_taken_out_into_the_one_safe():
     async with AsyncSessionLocal() as s:
         await pos_service.close_shift_with_manager(s, env["shift_id"], SimpleNamespace(
             manager_id=env["cashier_id"], manager_password="Pass123!", closing_balance=D("1000"),
-            next_day_drawer=D("300"), notes=None, sales_waiting=False), env["cashier_id"])
+            next_day_drawer=D("300"), notes=None), env["cashier_id"])
     assert await _scalar("SELECT deposit_amount FROM shifts WHERE id = :id", id=env["shift_id"]) == D("700.00")
     assert await _scalar("SELECT balance FROM safes WHERE id = :id", id=env["safe_id"]) == D("1700.00")
     assert await _scalar("SELECT amount FROM safe_deposits WHERE shift_id = :id", id=env["shift_id"]) == D("700.00")
@@ -503,7 +504,7 @@ async def test_manager_close_leaves_the_deposit_when_the_safe_is_ambiguous():
     async with AsyncSessionLocal() as s:
         await pos_service.close_shift_with_manager(s, env["shift_id"], SimpleNamespace(
             manager_id=env["cashier_id"], manager_password="Pass123!", closing_balance=D("1000"),
-            next_day_drawer=D("300"), notes=None, sales_waiting=False), env["cashier_id"])
+            next_day_drawer=D("300"), notes=None), env["cashier_id"])
     assert await _scalar("SELECT deposit_amount FROM shifts WHERE id = :id", id=env["shift_id"]) == D("700.00")
     assert await _scalar("SELECT balance FROM safes WHERE id = :id", id=env["safe_id"]) == D("1000.00")
     assert await _count("SELECT count(*) FROM acc_entries WHERE source_type = 'safe_movement'") == 0

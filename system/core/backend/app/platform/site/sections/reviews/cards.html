@@ -1,0 +1,14 @@
+{#- A card for each customer: the words, then whose they are. Both stay in the customer's own language, and the card reads that way. -#}
+{% from "partials/heading.html" import section_heading with context %}
+{% set said = (c["items"] or []) | selectattr("quote", "shown", true) | list %}
+<div class="mz-wrap">
+{{ section_heading(c, h.title, ids.title) }}
+<ul class="mz-rv-cards mz-rv-cards--{{ [s.settings.columns, said | length] | min }}" data-mz-items>
+{%- for it in said %}
+{% set words = it.quote | said_in %}
+<li><figure class="mz-rv" dir="{{ words | direction }}"><blockquote class="mz-rv-quote mz-prose" lang="{{ words }}">{{ it.quote | rich(own=true) }}</blockquote>
+{%- if it.name is shown(true) %}<figcaption><b class="mz-rv-name"><bdi lang="{{ it.name | said_in }}">{{ it.name | tx(own=true) }}</bdi></b>
+{%- if it.about is shown %}<span class="mz-rv-about">{{ it.about | tx }}</span>{% endif %}</figcaption>{% endif %}</figure></li>
+{%- endfor %}
+</ul>
+</div>

@@ -17,7 +17,7 @@ const person = (id: string, name: string, more = {}) => ({
   left_on: null, is_active: true, ignore_lateness: false, max_lateness_before_overtime_cancellation: null, ...more,
 });
 const items = [person("e1", "محمد"), person("e2", "سارة", { is_active: false, left_on: "2025-02-14" }), person("e3", "علي", { is_active: false })];
-const served = async (path: string): Promise<unknown> => (path === "/hr/employees" ? { items, total: 3 } : path === "/hr/settings" ? {} : []);
+const served = async (path: string): Promise<unknown> => (path === "/hr/employees/accounts" ? { items: [], counts_from: "2026-11-01" } : path === "/hr/employees" ? { items, total: 3 } : path === "/hr/settings" ? {} : []);
 const { send, print } = vi.hoisted(() => ({ send: vi.fn(async (..._sent: unknown[]) => ({})), print: vi.fn() }));
 vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: { get: (p: string) => served(p), put: (p: string, b: unknown) => send(p, b), del: (p: string) => send(p) } }));
 vi.mock("@app/lib/documents", async (original) => ({ ...(await original<object>()), printDocument: print }));

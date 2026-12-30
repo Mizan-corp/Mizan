@@ -63,6 +63,35 @@ it("never drops what was written in a dish without asking", async () => {
   expect(await screen.findByRole("form", { name: "مكرونة" })).toBeTruthy();
 });
 
+it("shows the English name beside a changed Arabic one, and never clears it by itself", async () => {
+  menu.dishes = [dish("d1", "كشري", { name_en: "Koshary", sizes: [{ id: "s1", name: "صغير", name_en: "Small", price: "45.00" }], groups: ["g1"] })];
+  menu.groups = [{ id: "g1", name: "إضافات", name_en: "Extras", pick: "any", dishes: ["d1"], choices: [{ id: "c1", name: "دقة", price: "0.00" }] }];
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: /كشري/ }));
+  const panel = within(screen.getByRole("form", { name: "كشري" }));
+  fireEvent.change(panel.getByLabelText("الاسم"), { target: { value: "كشري اسكندراني" } });
+  expect((panel.getByLabelText("الاسم بالإنجليزي (اختياري)") as HTMLInputElement).value).toBe("Koshary");
+  expect(panel.getAllByText("راجع الاسم بالإنجليزي، العربي اتغيّر")).toHaveLength(1);
+  fireEvent.change(panel.getByLabelText("إضافات: الاسم بالإنجليزي"), { target: { value: "Add-ons" } });
+  fireEvent.change(panel.getByLabelText("صغير: الاسم بالإنجليزي"), { target: { value: "Regular" } });
+  fireEvent.click(panel.getByRole("button", { name: "احفظ" }));
+  await waitFor(() => expect(srv.put).toHaveBeenCalledWith("/restaurant/menu/dishes/d1", expect.objectContaining({ name: "كشري اسكندراني", name_en: "Koshary", sizes: [{ id: "s1", name: "صغير", name_en: "Regular", price: "45.00" }],
+    groups: [expect.objectContaining({ name: "إضافات", name_en: "Add-ons", choices: [expect.objectContaining({ name_en: null })] })] })));
+});
+
+it("keeps the English boxes behind one press for a dish that has none", async () => {
+  menu.dishes = [dish("d1", "كشري", { sizes: [{ id: "s1", name: "صغير", price: "45.00" }], groups: ["g1"] })];
+  menu.groups = [{ id: "g1", name: "إضافات", pick: "any", dishes: ["d1"], choices: [{ id: "c1", name: "دقة", price: "0.00" }] }];
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: /كشري/ }));
+  const panel = within(screen.getByRole("form", { name: "كشري" }));
+  const boxes = () => panel.queryAllByLabelText(/الاسم بالإنجليزي/);
+  expect(boxes()).toHaveLength(0);
+  fireEvent.click(panel.getByRole("button", { name: "ضيف الأسماء بالإنجليزي" }));
+  expect(boxes()).toHaveLength(4); // the dish, its size, its group and the option in it
+  expect(panel.queryByRole("button", { name: "ضيف الأسماء بالإنجليزي" })).toBeNull();
+});
+
 it("says which branch ran out only when there is more than one", async () => {
   open();
   fireEvent.click(await screen.findByRole("button", { name: /كشري/ }));
@@ -74,7 +103,7 @@ it("says which branch ran out only when there is more than one", async () => {
 it("names the branch when there are two", async () => {
   on.branches.push({ id: "b2", name: "فرع الدقي" });
   open();
-  expect((await screen.findAllByText("«خلص» وأماكن التجهيز هنا لـ فرع المعادي.")).length).toBe(1);
+  expect((await screen.findAllByText("«خلص» وأماكن التجهيز هنا بتخص فرع المعادي بس.")).length).toBe(1);
 });
 
 it("has tables only where they are on", async () => {

@@ -63,14 +63,15 @@ describe("module contract", () => {
       ...[...appSource.matchAll(/<Route path="([^"]*)" element=\{<Guard perm="[^"]*"(?: module="([^"]*)")?>/g)].map((m) => [m[1], m[2] ?? ""] as const),
       ...moduleDefinitions.flatMap((m) => m.routes ?? []).map((r) => [opens(r.path), r.module ?? ""] as const),
     ]);
-    const always = ["core", ...all.filter((m) => m.system).map((m) => m.id)];
+    // Mizan's own (the plan, the activity log, the modules) are in every shop.
+    const canClose = new Set(all.filter((m) => m.id !== "core" && m.kind !== "platform" && !m.system).map((m) => m.id));
     const screens = all.filter((m) => m.status !== "planned")
       .flatMap((m) => (m.screens ?? []).map((s) => ({ id: m.id, path: s.path.replace(/^\/+|\?.*$/g, "") })));
     // A page is its screen's: the kitchen's is the restaurant's, and drawn by another module.
     const pages = [
       ...screens,
       ...moduleDefinitions.flatMap((m) => (m.routes ?? []).map((r) => ({ id: m.id, path: opens(r.path) }))).filter((r) => !screens.some((s) => s.path === r.path)),
-    ].filter((p) => !always.includes(p.id) && !EVERY_SHOP.includes(p.path));
+    ].filter((p) => canClose.has(p.id) && !EVERY_SHOP.includes(p.path));
     expect(pages.length).toBeGreaterThan(30);
     expect(pages.filter((p) => !(guard.get(p.path) ?? "").split("|").includes(p.id)).map((p) => `${p.id}: ${p.path}`)).toEqual([]);
   });
@@ -96,7 +97,7 @@ describe("module contract", () => {
 
   it("no planned module has a screen", () => {
     const planned = all.filter((m) => m.status === "planned" && m.kind === "business" && !PLANNED_WITH_SCREENS.includes(m.id));
-    expect(planned.length).toBeGreaterThan(20);
+    expect(planned.length).toBeGreaterThan(10);
     const found = planned.flatMap((m) => {
       const folder = dirname(indexPath(m) as string);
       return (existsSync(folder) ? readdirSync(folder, { recursive: true }) : []).map(String).filter((f) => f.endsWith(".tsx")).map((f) => `${m.id}/${f}`);

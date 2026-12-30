@@ -31,7 +31,7 @@ const typed = () => [...document.querySelectorAll<HTMLInputElement>("form input:
 const doctors = () => screen.findByText("د. سارة نبيل", undefined, { timeout: 4000 });
 
 const show = (dialog: React.ReactElement) => {
-  get.mockImplementation(async (url: string) => (url === "/clinic/clinicians" ? DOCTORS : url === "/settings" ? { currency: "SAR" }
+  get.mockImplementation(async (url: string) => (url === "/stock/warehouses" ? [] : url === "/clinic/clinicians" ? DOCTORS : url === "/settings" ? { currency: "SAR" }
     : url === "/clinic/departments" ? [] : { items: [], total: 0 }));
   post.mockResolvedValue({});
   renderWithQuery(dialog);
@@ -123,7 +123,7 @@ describe("the clinic's forms", () => {
   });
 
   it("print an invoice with its own lines, and nothing as paid that wasn't", async () => {
-    const invoice = { id: "i1", invoice_ref: "INV-1", patient_id: "p1", patient_name: "منى السيد", appointment_id: null, total: 400, copay_percent: 0,
+    const invoice = { id: "i1", invoice_ref: "INV-1", patient_id: "p1", patient_name: "منى السيد", appointment_id: null, warehouse_id: null, total: 400, copay_percent: 0,
       insurance_amount: 0, patient_amount: 400, paid_amount: 0, status: "pending", payment_method: "cash", created_at: "2026-11-03T10:00:00",
       charges: [{ description: "كشف باطنة", amount: 300 }, { description: "رسم قلب", amount: 100 }] };
     show(<InvoicePrintModal invoice={invoice} onClose={close} />);

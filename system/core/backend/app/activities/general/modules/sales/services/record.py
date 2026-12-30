@@ -1,5 +1,6 @@
-"""A sale is recorded here, whoever makes it: the till (`sales.create_sale`) or a module whose work ends in an
-invoice (a repair, a visit, a table). One path, so prices, stock, money, VAT and the books work the same.
+"""A sale is recorded here, whoever makes it: the till (`sales.create_sale`), a website order (`orders.py`) or a module
+whose work ends in an invoice (a repair, a visit, a table). One path, so prices, stock, money, VAT and the books work
+the same.
 
 A module calls `record_sale` as the last thing in its own transaction and commits; if it fails after the call,
 nothing of the sale is left. Then its route calls `after_sale`. It says which record the sale is the invoice of
@@ -30,11 +31,14 @@ from sqlalchemy import event, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.activities.general.modules.finance.services import accounts
 from app.activities.general.modules.inventory.services import stock
 from app.activities.general.modules.pos.models import Shift, ShiftStatus
+from app.activities.general.modules.pos.offline import waited
 from app.activities.general.modules.pos.recount import recount
-from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleStatus
-from app.activities.general.modules.sales.services import checks, discounts, sold_at
+from app.activities.general.modules.pos.service import own_drawer
+from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleSource, SaleStatus
+from app.activities.general.modules.sales.services import checks, discounts, short, sold_at
 from app.activities.general.modules.sales.services import sales as S
 from app.activities.general.modules.sales.services.papers import WORDS
 from app.core.exceptions import BusinessError, ConflictError, ForbiddenError, NotFoundError
@@ -45,7 +49,10 @@ from app.platform.tenancy.context import bound_tenant_id
 logger = logging.getLogger(__name__)
 _CENT, _GRAM, ZERO = Decimal("0.01"), Decimal("0.001"), Decimal("0")
 # `held`, money taken before the bill, is never the caller's to say: the sale finds it (services/held.py).
-METHODS = {"cash", "wallet", "credit", "bank", "cheque"}
+# `cod` is still to collect, from the courier or at pickup: it is in no drawer and belongs to no shift.
+COD = "cod"
+METHODS = {"cash", "wallet", "credit", "bank", "card", "cheque", COD}
+WEBSITE = "website"  # the module a website order's sale comes from: its record is the order
 
 
 @dataclass(frozen=True)
@@ -54,6 +61,7 @@ class Source:
     module: str
     record: uuid.UUID
     part: str = "sale"
+    number: str | None = None  # what the team calls it (the order's number), for the audit trail
 
 
 @dataclass(frozen=True)
@@ -69,6 +77,8 @@ class Line:
     # The stock movement the goods already left by (a part put on a repair): they don't leave again, and the line
     # costs what that movement did.
     left: uuid.UUID | None = None
+    # Or the goods left by the module's own movement, which stays its own, at this cost (a website order's).
+    cost: Decimal | None = None
 
     def __post_init__(self):
         money = [self.unit_price, self.discount, *([self.list_price] if self.list_price is not None else [])]
@@ -78,10 +88,13 @@ class Line:
 
 @dataclass(frozen=True)
 class Payment:
-    """Cash, wallet, bank, cheque, or credit (the customer's account). Without an amount: the rest of the total."""
+    """Cash, wallet, bank, card, cheque, credit (the customer's account) or cod. Without an amount: the rest of the total.
+    `safe_id`: the safe that took the cash, or the bank account that took the rest (finance/services/accounts.py). Cash with
+    none is in the drawer; a transfer or a cheque with none is only recorded, and a card always names one."""
     method: str
     amount: Decimal | None = None
     wallet_id: uuid.UUID | None = None
+    safe_id: uuid.UUID | None = None
 
     def __post_init__(self):
         if self.method not in METHODS:
@@ -94,6 +107,7 @@ class HeldMoney:
     amount: Decimal
     method: str = "held"
     wallet_id: uuid.UUID | None = None
+    safe_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -180,8 +194,8 @@ async def sale_of(db: AsyncSession, source: Source) -> Sale | None:
 
 async def payments_of(db: AsyncSession, sale: Sale) -> list[Payment | HeldMoney]:
     """How a sale was paid when it was made, with what was paid before it."""
-    return [HeldMoney(amount) if method == "held" else Payment(method, amount, wallet_id)
-            for method, amount, wallet_id, _safe in await S._payment_lines(db, sale)]
+    return [HeldMoney(amount) if method == "held" else Payment(method, amount, wallet_id, safe_id)
+            for method, amount, wallet_id, safe_id in await S._payment_lines(db, sale)]
 
 
 async def _check_module_lines(db: AsyncSession, lines: list[Line], discount: Decimal, agreed: Agreed | None, actor) -> list[dict]:
@@ -214,8 +228,9 @@ def _rest_filled(payments: list[Payment], total: Decimal, before: Decimal = ZERO
 async def record_sale(
     db: AsyncSession, *, user, branch: uuid.UUID, lines: list, source: Source | None = None, request: uuid.UUID | None = None,
     payments: list | None = None, held_also: Sequence[Source] = (), customer: uuid.UUID | None = None, buyer: Buyer | None = None,
-    discount: Decimal = ZERO,
-    agreed: Agreed | None = None, work_done: bool = False, prices_include_vat: bool | None = None,
+    discount: Decimal = ZERO, delivery: Decimal = ZERO,
+    agreed: Agreed | None = None, work_done: bool = False, shift_needed: bool = True, prices_include_vat: bool | None = None,
+    rules: dict | None = None,
     notes: str | None = None, sale_mode: str = "retail",
     till: TillMoney | None = None, till_time: datetime | None = None, shift: uuid.UUID | None = None, extra: dict | None = None,
     seller: uuid.UUID | None = None, kept_at: datetime | None = None,
@@ -228,7 +243,11 @@ async def record_sale(
     - What was paid for the record before (services/held.py) comes off first, then what is held for the records in
       `held_also`, of the same `customer`. Only what the bill needs is used; the rest stays held.
     - `payments` cover what is left. Money goes into the user's open shift in the branch; a sale that takes none (all
-      on the customer's account, or a total of zero) needs no shift.
+      on the customer's account, or a total of zero) needs no shift, and one to collect later (`cod`) has none.
+    - `shift_needed` False, which the module says on purpose: what goes into a safe, a bank account or a wallet it names is
+      taken with no shift open. With one open, the sale is on it all the same. Cash it names no safe for needs one always.
+    - `delivery` is charged beside the goods, its VAT inside it.
+    - `rules`: what the activity's sale rules are told besides the sale (the website order it is for).
     - `work_done`: a customer past his credit limit is billed all the same, and the sale says by how much.
     - `prices_include_vat`: True when the prices are what the customer pays, whatever the shop's own setting.
     - Another request for a source that has a live sale is refused (`AlreadyBilled`), whatever it says.
@@ -237,7 +256,8 @@ async def record_sale(
     there are no `payments`, and `till_time` when it was made, for one sent later (sold_at.py). `seller` is whose sale
     it is, when `user` is the manager sending what a stopped cashier's till kept (pos/stopped_till.py): the sale, its shift
     and its money are the seller's, and it is allowed what the manager is. `kept_at` is when a till without a connection
-    kept it, as far as that can be proven (pos/offline.saved_at): what had expired is judged by that day.
+    kept it, as far as that can be proven (pos/offline.saved_at): what had expired is judged by that day, and what
+    the stock lacks by now doesn't refuse it (short.py).
 
     The same `request` again returns the first sale whatever it says now, also one returned since."""
     actor = await checks.load_actor(db, user.id, user)
@@ -256,20 +276,27 @@ async def record_sale(
 
         await require_open_period(db, actor)  # the till's route asks this itself
 
+        for p in payments or []:
+            await accounts.check(db, p.method, p.safe_id, p.wallet_id)
+
     money = till or TillMoney()
     wallets = [money.wallet_id, *[p.wallet_id for p in payments or []]]
     await checks.check_references(db, warehouse_id=branch, customer_id=customer, wallet_ids=wallets)
     if source is not None:
         other_prices = await _check_module_lines(db, lines, discount, agreed, actor)
-        takes_money = any(p.method != "credit" for p in payments or [])
-        cash = any(p.method == "cash" for p in payments or [])
+        cash = any(p.method == "cash" and not p.safe_id for p in payments or [])
+        takes_money = any(p.method not in ("credit", COD) and (shift_needed or not (p.safe_id or p.wallet_id)) for p in payments or [])
+        if cash and not shift_needed:
+            await own_drawer(db, seller, branch)  # says which branch, and that a safe would do
     else:
         other_prices = await checks.check_prices(db, lines, sale_mode, discount, actor)
         takes_money = True
         cash = checks.cash_involved(payments=payments, is_credit=money.is_credit, paid_amount=money.paid_amount,
                                     wallet_id=money.wallet_id, payment_method=money.method)
     checks.totals(lines, discount)
-    shift_id = await checks.sale_shift(db, seller, branch, shift, cash=cash, require_setting=takes_money, sold_at=till_time)
+    to_collect = any(p.method == COD for p in payments or [])
+    shift_id = None if to_collect else await checks.sale_shift(
+        db, seller, branch, shift, cash=cash, require_setting=takes_money, sold_at=till_time)
     if money.is_credit or any(p.method == "credit" for p in payments or []):
         await S._lock_account(db, customer)
     received = await db.scalar(select(func.now()))
@@ -279,15 +306,18 @@ async def record_sale(
         tenant_id=bound_tenant_id(), local_id=request, customer_id=customer, warehouse_id=branch, cashier_id=seller,
         created_by=seller, sent_by=actor.id if actor.id != seller else None, shift_id=shift_id, sale_mode=sale_mode,
         discount_amount=discount, is_credit=money.is_credit,
-        payment_method=money.method or "cash", wallet_id=money.wallet_id, notes=notes or None, status=SaleStatus.confirmed,
+        payment_method=COD if to_collect else money.method or "cash", wallet_id=money.wallet_id, notes=notes or None, status=SaleStatus.confirmed,
         **({"from_module": source.module, "from_record": source.record, "from_part": source.part} if source else {}),
+        **({"source": SaleSource.website, "order_id": source.record} if source and source.module == WEBSITE else {}),
         **({"buyer_name": buyer.name, "buyer_phone": buyer.phone, "buyer_national_id": buyer.national_id} if buyer else {}))
     # Made offline and sent later: its stock leaves at the time it was made, and a count made in between keeps its number.
     left = {i.left: (i.product_id, i.qty) for i in lines if getattr(i, "left", None)}
-    leaving = [i for i in lines if not getattr(i, "left", None)]
-    allow_neg = await S._check_stock(db, leaving, branch, actor, sale.sold_offline_at)
+    gone = [bool(getattr(i, "left", None)) or getattr(i, "cost", None) is not None for i in lines]
+    leaving = [i for i, before in zip(lines, gone, strict=True) if not before]
+    missing: dict[uuid.UUID, Decimal] | None = {} if waited(kept_at) else None
+    allow_neg = await S._check_stock(db, leaving, branch, actor, sale.sold_offline_at, missing)
     sale.invoice_number = await S._invoice_number(db)
-    await S._lock_money(db, wallets)
+    await S._lock_money(db, wallets, [getattr(p, "safe_id", None) for p in payments or []])
     if extra:
         from app.framework.fields import clean_extra
         from app.framework.hooks import workspace_activity
@@ -302,20 +332,26 @@ async def record_sale(
     db.add_all(items)
     await db.flush()
     # The activity's sale rules (ADR-006 phase 4): e.g. a pharmacy's prescription checks.
-    await emit("pos.before_confirm", db, sale=sale, lines=items)
+    await emit("pos.before_confirm", db, sale=sale, lines=items, **(rules or {}))
     costs = await stock.put_on_sale(db, left, sale.id) if left else {}
+    no_batch: dict[uuid.UUID, Decimal] = {}  # what the batches didn't have
     # The balances are locked already (_check_stock); goods leave in the same order all the same.
     for line, item in sorted(zip(lines, items, strict=True), key=lambda pair: str(pair[0].product_id)):
         if getattr(line, "left", None):
             item.unit_cost = costs[line.left]
+        elif getattr(line, "cost", None) is not None:
+            item.unit_cost = line.cost
         else:
-            await S._take_stock(db, item, branch, sale.id, seller, allow_negative=allow_neg, sold_at=sale.sold_offline_at,
-                                sold_on=local_date(kept_at) if kept_at else None)
+            lots = await S._take_stock(db, item, branch, sale.id, seller, allow_negative=allow_neg, sold_at=sale.sold_offline_at,
+                                       sold_on=local_date(kept_at) if kept_at else None, waited=missing is not None)
+            no_batch[item.product_id] = no_batch.get(item.product_id, ZERO) + sum((x["qty"] for x in lots if x.get("missing")), ZERO)
     await emit("pos.after_confirm", db, sale=sale, lines=items)
 
     sale.total = sum((S._d(i.qty) * S._d(i.unit_price) for i in lines), ZERO)
     sale.net_total = sale.total - sum((S._d(i.discount) for i in lines), ZERO) - S._d(discount)
     await S._apply_vat(db, sale, items, inclusive=prices_include_vat)
+    if delivery:
+        await S._add_delivery(db, sale, delivery)
     if source is not None:
         from app.activities.general.modules.sales.services import held
 
@@ -346,15 +382,17 @@ async def record_sale(
     if till_time is not None:
         changes |= {"till_time": till_time.isoformat()}
     if source is not None:
-        changes |= {"from": f"{source.module}:{source.record}:{source.part}"}
+        changes |= {"from": f"{source.module}:{source.record}:{source.part}", **({"from_number": source.number} if source.number else {})}
     if agreed is not None:
         changes |= {"price_agreed_by": agreed.by, "price_agreed_at": agreed.at.isoformat()}
-    sent = ""
+    said = f" — {source.number}" if source and source.number else ""
     if sale.sent_by:
         name = await db.scalar(text("SELECT full_name FROM users WHERE id = :u AND tenant_id = :t"), {"u": seller, "t": bound_tenant_id()})
-        changes, sent = {**changes, "sold_by": name}, f" للبائع {name}، أُرسلت بحساب {actor.full_name}"
-    await S._audit(db, actor, "sale", "create", sale.id, changes, f"فاتورة {sale.invoice_number}{sent}", branch)
-    _send_after_commit(db, sale, await S._sale_event(db, "sale.confirmed", sale, items))
+        changes, said = {**changes, "sold_by": name}, f" للبائع {name}، أُرسلت بحساب {actor.full_name}"
+    await S._audit(db, actor, "sale", "create", sale.id, changes, f"فاتورة {sale.invoice_number}{said}", branch)
+    if missing is not None:
+        await short.record(db, sale, actor, {p: max(missing.get(p, ZERO), n) for p, n in no_batch.items()}, seller, kept_at)
+    _send_after_commit(db, sale, await S._sale_event(db, "sale.confirmed", sale, items, user_id=seller))
     await db.flush()
     sale = await S._sale_with_items(db, sale.id)
     return Recorded(sale, new=True, payments=await payments_of(db, sale))

@@ -162,7 +162,7 @@
         "required": true
       },
       {
-        "id": "diagnosing",
+        "id": "diagnosis",
         "name": "جارٍ الفحص",
         "name_en": "Diagnosing",
         "kind": "active",

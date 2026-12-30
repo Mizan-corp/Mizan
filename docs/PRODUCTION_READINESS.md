@@ -54,7 +54,7 @@ A module is ready when all of these hold:
 | operations | needs work | M | goods receipt without ledger, no branch check |
 | reporting | not ready | L | permissions, last day dropped, wrong money figures |
 | storefront | not ready | → ADR-015 | hide (S0), rebuild as the website builder |
-| customer_portal, supplier_portal, subscription_billing, documents, workflow, projects, scheduling, quality, assets, pricing, loyalty | not built | L each | placeholders, hidden; later |
+| customer_portal, supplier_portal, subscription_billing, documents, workflow, projects, quality, assets, pricing, loyalty | not built | L each | placeholders, hidden; later |
 
 ## Done
 - **PLAT-1** (critical) PDFs embedded server files (WeasyPrint followed `file://`), invoice HTML unescaped — #153.
@@ -401,7 +401,7 @@ is fixed to Africa/Cairo (no setting yet).
 ## The placeholders (not built, hidden)
 customer_portal (XMOD-13), supplier_portal (XMOD-14), subscription_billing (XMOD-06/GYM-02), documents
 (XMOD-03, CORE-08), workflow (XMOD-01, CORE-05; note: approvals today can be self-approved, e.g. expense
-`decide` doesn't check the approver isn't the creator), projects (XMOD-12), scheduling (XMOD-07), quality
+`decide` doesn't check the approver isn't the creator), projects (XMOD-12), quality
 (XMOD-10), assets (XMOD-11; depreciation must post to the ledger), pricing (README points to a removed
 file), loyalty. Each needs its own design note before building; portals need a separate principal bound
 to one workspace and one customer/supplier, RLS on every table, rate-limited sign-in and isolation tests.

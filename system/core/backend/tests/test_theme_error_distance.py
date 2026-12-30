@@ -7,7 +7,7 @@ from pathlib import Path
 from app.framework.manifest import color_rgb
 
 PALETTES = Path(__file__).resolve().parents[1] / "app" / "themes" / "_palettes"
-# The error colour of a palette that names none (system/core/frontend/src/styles.css).
+# The error colour of a palette that names none (system/core/frontend/src/tokens.css).
 DEFAULT_ERROR = {"light": "#C14E50", "dark": "#FF7452"}
 # Oklab distance. Mizan's own dark look, the closest approved pair, is 0.103.
 MINIMUM = 0.10

@@ -6,6 +6,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
+from app.framework.events import notify
 from app.platform.permissions.access import can
 from app.platform.permissions.branches import must_change, must_read, readable
 from app.dependencies import allowed_after_end, decides_after_end, require_open_period, require_perm, verify_warehouse_access
@@ -150,8 +151,7 @@ async def transfer_drawer(shift_id: uuid.UUID, data: TransferDrawerRequest, db: 
     is_privileged = current_user.is_manager or can(current_user, "supervise")
     # Pass None as from_user_id so service skips ownership check for privileged users
     ownership_id = None if is_privileged else current_user.id
-    new_shift = await shift_service.transfer_drawer(db, shift_id, data.to_user_id, data.amount, ownership_id, data.notes, closed_by=current_user.id,
-                                                    sales_waiting=data.sales_waiting)
+    new_shift = await shift_service.transfer_drawer(db, shift_id, data.to_user_id, data.amount, ownership_id, data.notes, closed_by=current_user.id)
     out = ShiftOut.model_validate(new_shift)
     name = (await db.execute(text("SELECT full_name FROM users WHERE id=:id"), {"id": new_shift.cashier_id})).scalar()
     out.cashier_name = name
@@ -167,7 +167,10 @@ async def shift_summary(shift_id: uuid.UUID, db: AsyncSession = Depends(get_db),
     is_privileged = current_user.is_manager or can(current_user, "supervise")
     if not is_own and not is_privileged:
         raise HTTPException(status_code=403, detail="لا يمكنك الاطلاع على وردية موظف آخر")
-    return await shift_service.compute_summary(db, shift_id)
+    owed: list[dict] = []
+    if shift.closed_at is None and shift.warehouse_id:  # what other modules' work in this branch still waits to be paid
+        await notify("shift.before_closing", db, branch_id=shift.warehouse_id, found=owed)
+    return {**await shift_service.compute_summary(db, shift_id), "still_owed": owed}
 
 
 # ── People ─────────────────────────────────────────────────────────────────────

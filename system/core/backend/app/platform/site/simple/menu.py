@@ -41,7 +41,8 @@ BASE = "chrome_base_token"
 PARKED = "menu_parked"
 OFFERED = "menu_offered"
 FOLLOWS = "footer_follows"
-KEEP_KEYS = (DRAFT, BASE, PARKED, OFFERED, FOLLOWS)
+TAKEN = "menu_services"  # where the links to the services page stood (service.services_in_menu)
+KEEP_KEYS = (DRAFT, BASE, PARKED, OFFERED, FOLLOWS, TAKEN)
 
 JOIN_ROLES = ("services", "track", "account", "policies")
 HEADER_LIMIT, BAR_LIMIT, FOOTER_LIMIT, GROUP_LIMIT, GROUP_LINKS, LINES = 8, 12, 8, 4, 6, 4
@@ -182,6 +183,44 @@ def linked_paths(value: dict) -> set[str]:
 def _links(holder, key) -> list:
     items = holder.get(key) if isinstance(holder, dict) else None
     return [x for x in items if isinstance(x, dict) and isinstance(x.get("href"), str)] if isinstance(items, list) else []
+
+
+def _lists(value: dict) -> list[tuple[list, list, int]]:
+    """Every list of links the menu screen writes, as (its address in `value`, the list, the most it takes)."""
+    footer = value.get("footer") if isinstance(value.get("footer"), dict) else {}
+    out = [([part, key], (value.get(part) or {}).get(key), limit) for part, key, limit in (
+        ("header", "links", HEADER_LIMIT), ("header", "bar_links", BAR_LIMIT), ("footer", "links", FOOTER_LIMIT))]
+    for n, group in enumerate(footer.get("groups") or []):
+        out.append((["footer", "groups", n], group.get("links") if isinstance(group, dict) else None, GROUP_LINKS))
+    return [(at, items, limit) for at, items, limit in out if isinstance(items, list)]
+
+
+def _leads_to(item, path: str) -> bool:
+    return isinstance(item, dict) and isinstance(item.get("href"), str) and _path(item["href"]) == path
+
+
+def in_menu(value: dict, path: str) -> bool:
+    return any(_leads_to(item, path) for _, items, _ in _lists(value) for item in items)
+
+
+def take_out(value: dict, path: str) -> tuple[dict, list]:
+    """`value` with no link to `path` in the menu or the page bottom, and where each one stood."""
+    value, places = copy.deepcopy(value), []
+    for at, items, _ in _lists(value):
+        for n in reversed(range(len(items))):
+            if _leads_to(items[n], path):
+                places.append({"at": at, "index": n, "link": items.pop(n)})
+    return value, places
+
+
+def put_back(value: dict, places) -> dict:
+    """The links `take_out` took, where they stood. A list that is full by now, or gone, stays as it is."""
+    value = copy.deepcopy(value)
+    for place in reversed(places if isinstance(places, list) else []):
+        for at, items, limit in _lists(value):
+            if at == place["at"] and len(items) < limit:
+                items.insert(min(place["index"], len(items)), copy.deepcopy(place["link"]))
+    return value
 
 
 def footer_own(value: dict) -> list:
@@ -431,7 +470,10 @@ def view(snap, languages: list[str]) -> dict:
         "footer": {"lines": lines, "links": _links_view(footer_links), "groups": groups, "follows": follows},
         "parked": {k: _links_view(parked.get(k)) for k in ("header", "bar", "footer")},
         "pages": [{"id": str(p.id), "slug": p.slug, "titles": p.titles or {}, "status": p.status,
-                   "is_home": bool(p.is_home)} for p in snap.pages if p.status != "archived"],
+                   "is_home": bool(p.is_home)} for p in snap.pages if p.status != "archived"]
+        # What a module brings can be linked like a page of the shop's own, which wins its address.
+        + [{"id": address, "slug": address, "titles": {"ar": ar, "en": en}, "status": "published", "is_home": False}
+           for address, (ar, en) in snap.module_pages if address not in {p.slug for p in snap.pages if p.status != "archived"}],
         "categories": [{"id": str(cid), "name": name} for cid, name in snap.categories],
         "whatsapp": kit.whatsapp_digits(answers.get("whatsapp") if isinstance(answers, dict) else None)
         or kit.whatsapp_digits(snap.store_phone),

@@ -6,13 +6,12 @@ import { api, ApiError } from "@/lib/api";
 import { appUrl } from "@/lib/urls";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
-import { Button } from "@/components/kit/button";
-import { Skeleton } from "@/components/kit/skeleton";
+import { Button, buttonVariants } from "@/components/kit/button";
 import { Spinner } from "@/components/kit/spinner";
 import { ErrorBox, useToast } from "@/components/ui";
 import { Editor } from "@app/framework/settings/Editor";
 import { useWithin } from "@app/framework/settings/place";
-import { EDGE, FIELD } from "@app/framework/settings/SettingRow";
+import { EDGE, FIELD, RowsLoading } from "@app/framework/settings/SettingRow";
 import type { SettingsViewProps } from "@app/framework/settings/types";
 import { IS_ON_PREMISE } from "@app/lib/deployment";
 import { useErpText } from "@app/lib/erpStrings";
@@ -24,16 +23,16 @@ import { describe } from "./Roles";
 import { Says } from "./Says";
 import type { Shop } from "./Staff";
 import { StopAccessDialog } from "./StopAccess";
-import { after, changes, type Draft, everywhere, mayGive, type Person, type Role, seesAccounts, UNTOUCHED, type Work, worksInBranch } from "./work";
+import { after, changes, type Draft, everywhere, mayGive, type Person, type PersonFile, type Role, seesAccounts, UNTOUCHED, type Work, worksInBranch } from "./work";
 
 /** One person: where they work, as what, what they may do, their password, and stopping them. `alone`: on a
  * page of its own, with the list one step back. */
 export function PersonPage({ person, shop, about, onWork, alone }: { person: Person; shop: Shop; alone: boolean } & Pick<SettingsViewProps, "about" | "onWork">) {
-  const { t, tf } = useErpText();
+  const { tf } = useErpText();
   const work = useQuery({ queryKey: ["user-work", person.id], queryFn: () => api.get<Work>(`/users/${person.id}/work`) });
   useWithin(alone ? person.full_name : undefined, STAFF);
 
-  if (work.isPending) return <div role="status" aria-label={t("جاري التحميل")} className="max-w-[47.5rem] space-y-5 lg:max-w-none"><Skeleton className="h-32 w-full rounded-lg" /><Skeleton className="h-20 w-full rounded-lg" /><Skeleton className="h-72 w-full rounded-lg" /></div>;
+  if (work.isPending) return <RowsLoading panels={[1, 4]} className="max-w-[47.5rem] lg:max-w-none" />;
   if (work.isError) return <div className="max-w-[47.5rem]"><ErrorBox message={tf("بيانات {name} ماتحمّلتش.", { name: `\u2068${person.full_name}\u2069` })} onRetry={() => work.refetch()} /></div>;
   return <PersonWork person={person} shop={shop} now={work.data} about={about} onWork={onWork} />;
 }
@@ -57,7 +56,7 @@ function PersonWork({ person, shop, now, about, onWork }: { person: Person; shop
       count: diff.count,
       says: <Says person={person} shop={shop} now={now} next={next} />,
       save: async () => {
-        const { locked: _, role_code: __, ...body } = next;
+        const { locked: _, role_code: __, file: ___, ...body } = next;
         try {
           qc.setQueryData(["user-work", person.id], await api.put<Work>(`/users/${person.id}/work`, body));
           setDraft(UNTOUCHED);
@@ -107,6 +106,7 @@ function PersonWork({ person, shop, now, about, onWork }: { person: Person; shop
             </div>
           </div>
         )}
+        {now.file && (!owner || now.file.name) && <File file={now.file} />}
       </section>
 
       {!owner && <RolePanel role={role} chosen={next.role_id} roles={roles} locked={locked} onChoose={(id) => setDraft((d) => ({ ...d, role: id === now.role_id && sameGrants(now, roles) ? undefined : id, flips: {} }))} />}
@@ -114,6 +114,21 @@ function PersonWork({ person, shop, now, about, onWork }: { person: Person; shop
       {(!owner || me) && <More shop={shop} next={next} role={role} locked={locked} onChange={change} />}
       {!owner && !now.locked && <Access person={person} sells={next.permissions.includes("pos")} me={me} />}
       {owner && !me && !now.locked && <p className={HELP}>{tf("بيانات {name} بيغيّرها هو بس.", { name: firstName(person) })}</p>}
+    </div>
+  );
+}
+
+function File({ file }: { file: PersonFile }) {
+  const { named, lang } = useErpText();
+  const { tenantTo } = useTenantNav();
+  const can = useAuth((s) => s.can);
+  return (
+    <div className={cn(ROW, "flex items-center justify-between gap-5")}>
+      <div className="min-w-0">
+        <p className="font-medium">{named(file.title, file.title_en)}</p>
+        <p className={HELP}>{file.name ? <><bdi lang={lang(file.name)}>{file.name}</bdi>{file.about && <> · <bdi lang={lang(file.about)}>{file.about}</bdi></>}</> : named(file.none, file.none_en)}</p>
+      </div>
+      {can(file.permission) && <Link to={tenantTo(file.to)} className={buttonVariants({ variant: "outline", className: "h-11 shrink-0 bg-card md:h-10" })}>{named(file.action, file.action_en)}</Link>}
     </div>
   );
 }
@@ -185,9 +200,10 @@ function More({ shop, next, role, locked, onChange }: { shop: Shop; next: Work; 
             <div>
               <select id={`${id}-title`} value={next.position_id ?? ""} disabled={locked} onChange={(e) => onChange({ position: e.target.value || null })} className={cn(FIELD, "h-11 md:h-10")}>
                 <option value="">{t("من غير مسمى")}</option>
-                {group(t("وظايف نشاطك"), shop.titles.filter((x) => x.standard && x.activity !== "general"))}
+                {group(t("وظايف نشاطك"), shop.titles.filter((x) => x.here && x.standard && x.activity !== "general"))}
                 {group(t("وظايف عامة"), shop.titles.filter((x) => x.standard && x.activity === "general"))}
                 {group(t("وظايف ضافها المحل"), shop.titles.filter((x) => !x.standard))}
+                {group(t("مش من نشاطك"), shop.titles.filter((x) => !x.here && x.id === next.position_id))}
               </select>
               {suggested && !locked && (
                 <button type="button" onClick={() => onChange({ role: suggested.id, flips: {} })} className={cn("mt-2 block min-h-11 w-full rounded-lg border border-dashed px-3 py-2 text-start text-[13px] transition-colors hover:bg-secondary/50 focus-visible:outline-2 focus-visible:outline-ring md:min-h-0", EDGE)}>
