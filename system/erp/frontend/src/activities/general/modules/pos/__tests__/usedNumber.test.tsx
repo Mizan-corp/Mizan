@@ -36,16 +36,17 @@ const ANSWERS: Record<string, unknown> = {
 let used: () => Promise<unknown>;
 beforeEach(() => {
   Element.prototype.scrollIntoView = () => {}; // jsdom has none
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: /1024/.test(q), addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} }));
   api.get.mockImplementation(async (path: string) => (path.startsWith("/pos/scan/") ? { product: PRODUCT, qty: "1", available: "20" }
     : path === "/pharmacy/prescriptions/used" ? used() : ANSWERS[path] ?? null));
   api.post.mockImplementation(async () => ({ id: "1", invoice_number: "INV-000009", total_amount: "45.00" }));
 });
-afterEach(() => { cleanup(); localStorage.clear(); vi.clearAllMocks(); useI18nStore.setState({ locale: "ar" }); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); vi.clearAllMocks(); useI18nStore.setState({ locale: "ar" }); });
 
 const sales = () => api.post.mock.calls.filter(([path]) => path === "/sales");
 const write = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const click = async (el: HTMLElement) => { await act(async () => { fireEvent.click(el); }); };
-const plain = (el: HTMLElement) => el.textContent!.replace(/[\u2066-\u2069]/g, "");
+const plain = (el: HTMLElement) => el.textContent!.replace(/[\u2060\u2066-\u2069]/g, "");
 
 /** A medicine on the bill of either till, its prescription written, and what confirms the payment. */
 async function toPay(Page: typeof PosPage, confirm: RegExp) {

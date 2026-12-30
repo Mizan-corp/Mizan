@@ -35,7 +35,8 @@ export function useUsedNumber() {
 
 export function UsedNumberQuestion({ asked }: { asked: ReturnType<typeof useUsedNumber> }) {
   const { t, tf } = useErpText();
-  const apart = (s: string) => `\u2068${s}\u2069`;
+  // Apart from the sentence around it, and on one line: "INV-000007" isn't broken at its hyphen.
+  const apart = (s: string) => `\u2068${s.replace(/-/g, "\u2060-\u2060")}\u2069`;
   // What it said stays while the window closes.
   const last = useRef(asked.used);
   if (asked.used) last.current = asked.used;
