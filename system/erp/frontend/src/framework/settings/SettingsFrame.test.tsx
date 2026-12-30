@@ -386,6 +386,16 @@ describe("what a page makes", () => {
     expect((await screen.findByRole("complementary", { name: "صورة القمر" })).textContent).toContain("بدر مثال. المقاس من صفحة tides");
   });
 
+  it("opens over the page on a phone, and says its name once", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    mount("/settings/light", { ...MADE, sections: [MADE.sections[0], ANSWER.sections[2]] });
+    fireEvent.click(await screen.findByRole("button", { name: "شوف القمر" }));
+    const box = await screen.findByRole("dialog", { name: "صورة القمر" });
+    await waitFor(() => expect(pictures()).toContain("<p>light/all ar</p>"));
+    expect(within(box).queryByText("بدر")).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it("can be asked for again when it doesn't come, and keeps the page usable", async () => {
     state.post.mockRejectedValueOnce(new ApiError(500, "x"));
     mount("/settings/light", MADE);
@@ -502,6 +512,54 @@ describe("leaving with something unsaved", () => {
     await toggle("اسم shines");
     fireEvent.click(screen.getByText("away"));
     expect(await screen.findByText("the work")).toBeTruthy();
+  });
+});
+
+describe("several choices, and what needs another", () => {
+  const DAYS = [{ value: "sat", ...say("السبت", "Saturday") }, { value: "sun", ...say("الأحد", "Sunday") }, { value: "fri", ...say("الجمعة", "Friday") }];
+  const answer = {
+    ...ANSWER,
+    sections: [
+      { page: "light", id: "all", order: 1, ...say("كله", "All of it", "title"), settings: [
+        setting("lands", "boolean"), setting("where", "choice", { needs: "moon.lands", options: [{ value: "here", ...say("هنا", "Here") }, { value: "there", ...say("هناك", "There") }] }),
+        setting("spot", "text", { needs: "moon.where=there" }), setting("nights", "many", { max: 2, options: DAYS }),
+      ] },
+      { page: "tides", id: "sea", order: 1, ...say("البحر", "The sea", "title"), settings: [setting("low", "many", { also_on: ["light/all"], options: DAYS })] },
+    ],
+    values: { "moon.lands": false, "moon.where": "here", "moon.spot": "", "moon.nights": "fri", "moon.low": "sat,fri" },
+  } as unknown as SettingsAnswer;
+
+  it("keeps several in their own order, and no more than allowed", async () => {
+    mount("/settings/light", answer);
+    const group = await screen.findByRole("group", { name: "اسم nights" });
+    const day = (name: string) => within(group).getByRole("checkbox", { name }) as HTMLInputElement;
+    expect([day("السبت").checked, day("الجمعة").checked]).toEqual([false, true]);
+    fireEvent.click(day("السبت"));
+    expect(day("الأحد").disabled).toBe(true);
+    fireEvent.click(save());
+    await waitFor(() => expect(state.put).toHaveBeenCalledWith("/settings/values", { values: { "moon.nights": "sat,fri" } }));
+  });
+
+  it("names them where they are shown as a link", async () => {
+    mount("/settings/light", answer, "en");
+    expect((await screen.findByRole("link", { name: /Name of low/ })).textContent).toContain("Saturday, Friday");
+  });
+
+  it("draws one only when what it needs is on, or chosen", async () => {
+    mount("/settings/light", answer);
+    fireEvent.click(await toggle("اسم lands"));
+    expect(screen.getByRole("radio", { name: "هنا" })).toBeTruthy();
+    expect(screen.queryByLabelText("اسم spot")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "هناك" }));
+    expect(screen.getByLabelText("اسم spot")).toBeTruthy();
+    fireEvent.click(await toggle("اسم lands"));
+    expect(screen.queryByRole("radio", { name: "هنا" })).toBeNull();
+    expect(screen.queryByLabelText("اسم spot")).toBeNull();
+  });
+
+  it("finds one that isn't drawn at what it needs", async () => {
+    mount("/settings/light?at=moon.spot", answer);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("switch", { name: "اسم lands" })));
   });
 });
 

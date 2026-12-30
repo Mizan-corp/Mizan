@@ -14,7 +14,7 @@ const READS_ITSELF = /\[٠-٩\]|٠١٢٣٤٥٦٧٨٩|\\u0660|0x0?660|parseFloat\
 /** Not amounts (phones, search, ids), or not moved yet. This list only gets shorter. */
 const ALLOWED = [
   "activities/general/modules/website/WebsiteSubmissions.tsx",   // phones
-  "activities/healthcare/modules/healthcare_clinic/vitals.ts",
+  "activities/healthcare/modules/clinic/vitals.ts",
   "framework/settings/search.ts",                                // search words
   "lib/barcodeReader.ts",                                        // codes
   "lib/phone.ts",                                                // phones
@@ -33,6 +33,7 @@ it('no number is typed in a type="number" box', () => {
 /** Where the box is read by the module's own function, which calls readAmount. */
 const READ_BESIDE = [
   "activities/general/modules/pos/PosPage.tsx",                   // pos/lib.ts, pos/money.ts
+  "activities/general/modules/pos/components/AmountBox.tsx",
   "activities/general/modules/pos/components/DiscountControl.tsx",
   "activities/general/modules/pos/components/PriceField.tsx",
   "activities/general/modules/pos/components/PriceNow.tsx",
@@ -42,7 +43,7 @@ const READ_BESIDE = [
   "activities/general/modules/pos/screens/ShiftsPage.tsx",
   "activities/general/modules/reporting/screens/ReportsPage.tsx", // a year
   "activities/general/modules/sales/screens/SalesPage.tsx",       // returnItems, sales/lib.ts
-  "activities/healthcare/modules/healthcare_clinic/components/EncounterDialog.tsx", // vitals.ts
+  "activities/healthcare/modules/clinic/components/EncounterDialog.tsx", // vitals.ts
   "framework/settings/SettingRow.tsx",                            // toValue, settings/data.ts
   "platform/site/simple/Delivery.tsx",                            // deliveryModel.ts
   "platform/site/simple/edit/BackorderCard.tsx",                  // days

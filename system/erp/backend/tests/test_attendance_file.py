@@ -91,6 +91,10 @@ def test_what_cant_be_read_is_said_and_not_saved_as_a_missed_punch():
     days, said, left = _read("كود,التاريخ,الحضور,الانصراف\n7,2025-02-03,09:00,1700\n7,31/31/2025,09:00,17:00\n7,2025-02-04,09:00,17:00\n")
     assert [d[1] for d in days] == ["2025-02-04"] and left == 2
     assert said == ["السطر 2: الوقت «1700» مش مقروء.", "السطر 3: التاريخ «31/31/2025» مش مقروء."]
+    # A time in words is a time; a dash, a day off and an absence are none.
+    days, said, left = _read("كود,التاريخ,الحضور,الانصراف\n7,2025-02-03,09:00,خمسة\n7,2025-02-04,تسعة,17:00\n7,2025-02-05,-,--:--\n7,2025-02-06,غياب,OFF\n")
+    assert days == [("7", "2025-02-05", None, None, "present"), ("7", "2025-02-06", None, None, "present")] and left == 2
+    assert said == ["السطر 2: الوقت «خمسة» مش مقروء.", "السطر 3: الوقت «تسعة» مش مقروء."]
 
 
 def test_a_file_with_a_column_missing_is_refused_by_the_columns_name():
@@ -124,13 +128,16 @@ async def test_it_is_written_to_the_right_employee_and_answers_in_the_readers_la
         await db.execute(text("INSERT INTO hr_employees (emp_code, name, monthly_salary) VALUES ('77', 'موظف ب', 100)"))
         await db.commit()
 
-        async def send(rows: str, lang: str):
+        async def send(rows: str, lang: str, check: str = ""):
             async with _client() as c:
-                return await c.post(f"/hr/attendance/import-csv?lang={lang}", headers=_headers(ws, "admin"),
+                return await c.post(f"/hr/attendance/import-csv?lang={lang}{check}", headers=_headers(ws, "admin"),
                                     files={"file": ("days.csv", f"الكود,الاسم,التاريخ,الحضور,الانصراف\n{rows}".encode(), "text/csv")})
 
+        seen = (await send("31,,3/2/2025,09:00,17:00\n31,,4/2/2025,تسعة,17:00\n", "ar", "&check=true")).json()
+        assert seen == {"saved": False, "added": 1, "updated": 0, "skipped": 1, "total": 2, "errors": ["السطر 3: الوقت «تسعة» مش مقروء."]}
+        assert await _scalar(db, "SELECT count(*) FROM hr_attendance WHERE tenant_id = :t", t=ws["tid"]) == 0
         got = (await send("00000031,,3/2/2025,09:00,17:00\n,موظف ب,3/2/2025,09:00,17:00\n,موظف ب,4/2/2025,09:00,17:00\n99,,3/2/2025,09:00,17:00\n", "en")).json()
-        assert (got["added"], got["skipped"], len(got["errors"])) == (1, 3, 2)
+        assert (got["saved"], got["added"], got["skipped"], len(got["errors"])) == (True, 1, 3, 2)
         assert got["errors"][0].startswith("More than one employee is called “موظف ب”") and "“99”" in got["errors"][1]
         assert await _scalar(db, "SELECT work_date FROM hr_attendance WHERE employee_id = :e", e=a) == date(2025, 2, 3)
         assert await _scalar(db, "SELECT count(*) FROM hr_attendance WHERE employee_id = :e", e=b) == 0

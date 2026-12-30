@@ -1,4 +1,5 @@
 import { lazy } from "react";
+import { movedTo } from "@app/framework/moved";
 import type { ModuleDefinition } from "@app/framework/types";
 import { WEBSITE_PERM } from "./websiteScreens";
 
@@ -14,14 +15,17 @@ const definition: ModuleDefinition = {
   widgets: {},
   // One address per screen (PLAN E1-15). Gated twice on purpose: the role needs the screen's area (ERP-GAPS
   // G6), and the workspace needs the website module active. Without the module /website offers to switch
-  // it on, and the others say it is off instead of a page whose every request would 404.
+  // it on, the orders already in can still be finished, and the others say it is off.
   routes: [
     { path: "website", perm: WEBSITE_PERM, module: "website", component: lazy(() => import("./WebsitePage")), off: lazy(() => import("./WebsiteOff")) },
-    { path: "website/orders", perm: "site.orders", module: "website", component: lazy(() => import("./screens").then((m) => ({ default: m.OrdersScreen }))) },
+    { path: "website/orders", perm: "site.orders", module: "website", component: lazy(() => import("./screens").then((m) => ({ default: m.OrdersScreen }))), off: lazy(() => import("./OrdersWhileOff")) },
     { path: "website/messages", perm: "site.messages", module: "website", component: lazy(() => import("./screens").then((m) => ({ default: m.MessagesScreen }))) },
     { path: "website/customers", perm: "site.customers", module: "website", component: lazy(() => import("./screens").then((m) => ({ default: m.CustomersScreen }))) },
-    { path: "website/delivery", perm: "site.settings", module: "website", component: lazy(() => import("./screens").then((m) => ({ default: m.DeliveryScreen }))) },
+    { path: "website/delivery", perm: "site.settings", module: "website", component: movedTo("/settings/delivery") },
   ],
+  settings: {
+    "website.zones": lazy(() => import("./settings/Zones")),
+  },
 };
 
 export default definition;

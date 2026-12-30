@@ -45,9 +45,9 @@ afterEach(() => {
 describe("the palette's quick actions", () => {
   it.each([
     ["a shop", "retail", ["core", "pos", "inventory"], { sale: true, visit: false }],
-    ["a clinic", "healthcare", ["core", "healthcare_clinic", "inventory"], { sale: false, visit: true }],
-    ["a developer's clinic activity", "acme_dental", ["core", "healthcare_clinic"], { sale: false, visit: true }],
-    ["a clinic that sells at a till", "healthcare", ["core", "healthcare_clinic", "pos"], { sale: true, visit: true }],
+    ["a clinic", "healthcare", ["core", "clinic", "inventory"], { sale: false, visit: true }],
+    ["a developer's clinic activity", "acme_dental", ["core", "clinic"], { sale: false, visit: true }],
+    ["a clinic that sells at a till", "healthcare", ["core", "clinic", "pos"], { sale: true, visit: true }],
     ["a medical workspace without the clinic", "healthcare", ["core", "pos"], { sale: true, visit: false }],
   ] as const)("%s", (_, sector, modules, shown) => {
     expect(open(sector, [...modules])).toEqual(shown);

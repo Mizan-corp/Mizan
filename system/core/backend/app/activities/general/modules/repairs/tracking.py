@@ -13,6 +13,7 @@ from app.activities.general.modules.repairs.models import RepairTicket
 from app.activities.general.modules.repairs.service import LADDER, RECORD, answer_from_site, closed, stages_of
 from app.framework import stages as S
 from app.framework.tracking import Tracker, digits
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
 CODE = re.compile(r"^MNT-[0-9A-HJKMNP-TV-Z]{8}$")
@@ -43,7 +44,7 @@ def public_view(stages: list[dict], stage: str, cancelled: bool, device_label: s
         "step_name": shown["name"] if shown else None, "step_name_en": shown["name_en"] if shown else None,
         "step_position": None if cancelled else position, "step_total": len(rail["steps"]),
         "public_note": public_note or None, "price": None,
-        "updated_on": updated_at.date().isoformat() if updated_at else None,
+        "updated_on": clock.local_date(updated_at).isoformat() if updated_at else None,
     }
 
 
@@ -62,7 +63,7 @@ async def visitor_view(db: AsyncSession, ticket_id: uuid.UUID) -> dict | None:
     # A price nobody answered before the ticket closed asks nothing any more.
     if price is not None and not (P.state(price) == P.ASKED and closed(t, stages)):
         view["price"] = {"id": price.id, "amount": price.amount, "currency": price.currency, "note": price.note,
-                         "state": P.state(price), "on": (price.decided_at or price.created_at).date().isoformat()}
+                         "state": P.state(price), "on": clock.local_date(price.decided_at or price.created_at).isoformat()}
     return view
 
 

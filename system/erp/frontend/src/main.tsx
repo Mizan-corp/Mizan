@@ -13,6 +13,7 @@ import { hearEarlyScans } from "@app/lib/earlyScans";
 import { forgetOnUserChange, queryClient } from "@app/lib/queryClient";
 import { useAuth, type User } from "@/stores/auth";
 import "@/styles.css";
+import "@/fonts-serif.css";
 
 document.documentElement.classList.toggle(
   "dark",

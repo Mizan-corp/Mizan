@@ -65,7 +65,7 @@ BUSINESS_PRESETS: dict[str, BusinessPreset] = {
         icon="Stethoscope",
         badge="مراكز طبية",
         description="الملفات الطبية الإلكترونية EMR، حجز المواعيد والكشوفات، الروشتات الرقمية e-Rx، الفحوصات، وإدارة غرف وأسِرّة التنويم والمطالبات.",
-        modules=["core", "healthcare_clinic", "pharmacy", "finance"],
+        modules=["core", "clinic", "pharmacy", "finance"],
     ),
 }
 

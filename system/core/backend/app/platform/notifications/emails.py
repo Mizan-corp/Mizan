@@ -41,10 +41,10 @@ def _code(code: str) -> str:
 def code_email(name: str, code: str, purpose: str, minutes: int) -> tuple[str, str, str]:
     first = escape((name or "").split(" ")[0] or "")
     if purpose == "reset_password":
-        subject = f"رمز استعادة كلمة المرور في ميزان: {code}"
-        title = "استعادة كلمة المرور"
-        intro = "طلبتَ استعادة كلمة مرور حسابك على ميزان. اكتب هذا الرمز في صفحة الدخول:"
-        warn = "إن لم تطلب ذلك فتجاهل هذه الرسالة؛ كلمة مرورك الحالية تبقى كما هي."
+        subject = f"رمز استعادة كلمة السر في ميزان: {code}"
+        title = "استعادة كلمة السر"
+        intro = "طلبتَ استعادة كلمة سر حسابك على ميزان. اكتب هذا الرمز في صفحة الدخول:"
+        warn = "إن لم تطلب ذلك فتجاهل هذه الرسالة؛ كلمة سرك الحالية تبقى كما هي."
     else:
         subject = f"رمز تأكيد بريدك في ميزان: {code}"
         title = "تأكيد بريدك الإلكتروني"
@@ -61,8 +61,8 @@ def code_email(name: str, code: str, purpose: str, minutes: int) -> tuple[str, s
 # owner panel's /email-undo page (owner/frontend/src/pages/EmailUndo.tsx), in Arabic and English.
 _UNDO_POINTS_AR = (
     "يُسجَّل خروجك من كل مكان: لوحة المالك وكل مساحات العمل.",
-    "تختار كلمة مرور جديدة من «نسيت كلمة المرور»، ويصل رمزها إلى هذا البريد (الحسابات المرتبطة بفريق ميزان تحتفظ بكلمة مرورها).",
-    "لا تعمل حسابات دخولك إلى مساحات العمل حتى تفعل ذلك، لأنها تستخدم كلمة المرور نفسها.",
+    "تختار كلمة سر جديدة من «نسيت كلمة السر»، ويصل رمزها إلى هذا البريد (الحسابات المرتبطة بفريق ميزان تحتفظ بكلمة سرها).",
+    "لا تعمل حسابات دخولك إلى مساحات العمل حتى تفعل ذلك، لأنها تستخدم كلمة السر نفسها.",
 )
 _UNDO_POINTS_EN = (
     "You'll be signed out everywhere: the owner panel and every workspace.",
@@ -70,8 +70,8 @@ _UNDO_POINTS_EN = (
     "(accounts linked to the Mizan team keep their password).",
     "Your workspace (ERP) logins stop working until then, because they share this password.",
 )
-_FORGOT_EN = '"Forgot password" (نسيت كلمة المرور)'
-_FORGOT_EN_HTML = '"Forgot password" (<span dir="rtl" lang="ar">نسيت كلمة المرور</span>)'
+_FORGOT_EN = '"Forgot password" (نسيت كلمة السر)'
+_FORGOT_EN_HTML = '"Forgot password" (<span dir="rtl" lang="ar">نسيت كلمة السر</span>)'
 
 
 def email_change_email(name: str, login: str, new_email: str, undo_url: str, hours: int) -> tuple[str, str, str]:
@@ -87,7 +87,7 @@ def email_change_email(name: str, login: str, new_email: str, undo_url: str, hou
             f"<p>مرحبًا {first}،</p>"
             f"<p>طُلب تغيير البريد الإلكتروني لحسابك على ميزان (<span dir='ltr'>{escape(login)}</span>) إلى "
             f"<b dir='ltr'>{escape(new_email)}</b>.</p>"
-            "<p>يبقى هذا البريد هو المعتمد لحسابك، تصله الإيصالات ورمز استعادة كلمة المرور، حتى يُؤكَّد البريد الجديد بالرمز الذي أرسلناه إليه. "
+            "<p>يبقى هذا البريد هو المعتمد لحسابك، تصله الإيصالات ورمز استعادة كلمة السر، حتى يُؤكَّد البريد الجديد بالرمز الذي أرسلناه إليه. "
             "إن كنتَ أنت من طلب التغيير فلا تفعل شيئًا.</p>"
             f"<p><b>إن لم تطلبه</b> فاضغط «تراجع عن التغيير» خلال {hours} ساعة، فيعود حسابك إلى هذا البريد. عند التراجع:</p>"
             f'<ol style="margin:8px 0;padding:0 22px 0 0">{points_ar}</ol></div>'

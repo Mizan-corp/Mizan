@@ -99,7 +99,7 @@ export default function ReportsPage() {
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [from, setFrom] = useState(daysAgo(13));
-  const [making, download] = useDownload();
+  const [making, download, asks] = useDownload();
   const [to, setTo] = useState(iso(now));
   const [wid, setWid] = useState("");
   // Without "supervise" (or reports:finance) the server limits every report to the user's own branches.
@@ -158,6 +158,7 @@ export default function ReportsPage() {
               {making ? <Spinner data-icon="inline-start" aria-hidden /> : <Download data-icon="inline-start" />}
               {making ?? t("تصدير المبيعات (Excel)")}
             </Button>
+            {asks}
             <Button variant="outline" disabled={!printWid} onClick={printInventory}>
               <Printer data-icon="inline-start" />
               {t("تقرير الجرد")}

@@ -15,6 +15,7 @@ from sqlalchemy import text
 
 from app.activities.general.modules.sales.schemas import SaleItemCreate
 from app.db.base import AsyncSessionLocal
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import current_tenant_id
 from tests.test_ready_finance import _client, _one, _sale, _sql, _ws, pytestmark  # noqa: F401
 
@@ -358,7 +359,7 @@ async def test_an_entry_written_by_hand_in_the_books_settles_too():
     async with _client() as c:
         h = env["h"]["accountant"]
         draft = await c.post("/accounting/drafts", headers=h, json={
-            "date": datetime.now(UTC).date().isoformat(), "memo": "إعدام دين", "lines": lines})
+            "date": clock.today().isoformat(), "memo": "إعدام دين", "lines": lines})
         assert draft.status_code == 201, draft.text
         r = await c.post(f"/accounting/drafts/{draft.json()['id']}/post", headers=h)
         assert r.status_code == 200, r.text

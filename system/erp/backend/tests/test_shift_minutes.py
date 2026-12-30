@@ -132,13 +132,13 @@ async def test_the_payslip_shows_the_length_the_month_was_priced_by():
         await _attend(db, emp, 3, ci=10)
         await db.commit()
         await payroll.calculate_payroll_month(db, MONTH, str(user.id))
-        assert "7.5 ساعات" in await payslips.employee_report(db, emp, MONTH)
+        assert ">7.5 ساعة<" in await payslips.employee_report(db, emp, MONTH)
         # A rate kept to two decimals (1.28 for 1.2821) doesn't bend the length shown.
         await db.execute(text("UPDATE hr_payroll_entries SET base_salary = 250, hourly_rate = 1.28 WHERE tenant_id = :t AND employee_id = :e"),
                          {"t": ws["tid"], "e": emp})
-        assert "7.5 ساعات" in await payslips.employee_report(db, emp, MONTH)
+        assert ">7.5 ساعة<" in await payslips.employee_report(db, emp, MONTH)
         await db.rollback()
         # A month calculated when the shift was another (or before its minutes counted) keeps the length it was paid by.
         await db.execute(text("UPDATE hr_employees SET shift_schedule = '09:00-17:00' WHERE id = :e"), {"e": emp})
         await db.commit()
-        assert "7.5 ساعات" in await payslips.employee_report(db, emp, MONTH)
+        assert ">7.5 ساعة<" in await payslips.employee_report(db, emp, MONTH)

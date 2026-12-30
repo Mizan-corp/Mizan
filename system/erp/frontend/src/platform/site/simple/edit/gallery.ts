@@ -4,6 +4,7 @@
 import type {PageNode} from '../../studio/pagetree';
 import {walk,type Lang} from './editModel';
 import {googleMapsLink} from '../../studio/outsideLinks';
+import {moneyText} from '../../money';
 
 export type SectionKind='products'|'category'|'categories'|'services'|'banner'|'why'|'reviews'|'faq'|'hours'|'whatsapp';
 export type GalleryGroup='yours'|'about'|'reach';
@@ -109,8 +110,5 @@ export function optionsProblem(kind:SectionKind,o:SectionOptions):string|null{
 }
 
 export function money(price:string|null,lang:Lang):string{
- const n=Number(price);
- if(price===null||!Number.isFinite(n))return '';
- const v=n.toLocaleString('en-US',{maximumFractionDigits:2});
- return lang==='ar'?`${v} ج.م`:`EGP ${v}`;
+ return moneyText(price,lang);
 }

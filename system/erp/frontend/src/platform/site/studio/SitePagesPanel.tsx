@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 import {t} from './uiStrings';
-import NewPage from './NewPage';
+import NewPage from './NewPageForm';
 import PageActions from './PageActions';
 import type {PageDetail,PageSummary,SitePagesClient} from './sitePages';
 

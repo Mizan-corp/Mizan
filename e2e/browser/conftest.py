@@ -191,7 +191,7 @@ def owner_sign_in(page: Page, login: str, password: str) -> None:
     """Sign in on the owner panel's sign-in page, already open."""
     def submit() -> None:
         page.get_by_label("اسم المستخدم").fill(login)
-        page.get_by_label("كلمة المرور", exact=True).fill(password)
+        page.get_by_label("كلمة السر", exact=True).fill(password)
         page.get_by_role("button", name="دخول", exact=True).click()
 
     submit_sign_in(page, submit)

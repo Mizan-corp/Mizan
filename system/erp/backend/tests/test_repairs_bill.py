@@ -337,7 +337,7 @@ async def test_an_agreed_price_is_not_handed_over_without_its_invoice_unasked():
     env = await _shop()
     async def listed():
         return [i["id"] for i in (await Desk(env).by("boss").ok("GET", "?unbilled=true"))["items"]]
-    log = "SELECT user_id, details FROM audit_log WHERE entity_id = :i AND tenant_id = :t AND details LIKE '%invoice%'"
+    log = "SELECT user_id, details FROM audit_log WHERE entity_id = :i AND tenant_id = :t AND details LIKE '%unbilled_reason%'"
     desk = await Desk(env).book("342")
     await desk.ready()
     r = await desk.call("POST", f"{desk.ticket}/stage", stage="delivered")
@@ -348,7 +348,7 @@ async def test_an_agreed_price_is_not_handed_over_without_its_invoice_unasked():
     done = (await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered", unbilled_reason=" دفع لصاحب المحل "))["item"]
     assert (done["stage"], done["unbilled"]["reason"]) == ("delivered", "دفع لصاحب المحل") and done["unbilled"]["by"]
     kept = await _sql(env, log, t=env["tenant_id"], i=desk.ticket[1:])
-    assert [str(k[0]) for k in kept] == [str(env["desk"])] and "دفع لصاحب المحل" in json.loads(kept[0][1])["invoice"]["new"]
+    assert [(str(k[0]), json.loads(k[1])) for k in kept] == [(str(env["desk"]), {"unbilled_reason": "دفع لصاحب المحل"})]
     assert await listed() == [desk.ticket[1:]]
     # Back at the shop it isn't handed over any more; and billed afterwards, there is nothing left to look into.
     back = await desk.ok("POST", f"{desk.ticket}/stage", stage="ready", internal_note="رجع تاني")

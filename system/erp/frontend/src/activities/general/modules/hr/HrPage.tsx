@@ -13,6 +13,7 @@ import { AuditTab } from "./components/AuditTab";
 import { EmployeesTab } from "./components/EmployeesTab";
 import { SettingsTab } from "./components/SettingsTab";
 import { ShiftsTab } from "./components/ShiftsTab";
+import { useScrollRow } from "@/lib/useScrollRow";
 import { useText } from "./strings";
 
 const TABS = [
@@ -29,20 +30,21 @@ export default function HrPage() {
   const [params, setParams] = useSearchParams();
   const { L } = useText();
   const tab = (TABS.find((t) => t.key === params.get("tab"))?.key ?? "employees") as Tab;
+  const row = useScrollRow<HTMLElement>(tab);
   return (
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">{L("الموارد البشرية", "Human resources")}</h1>
         <p className="mt-0.5 text-xs text-muted">{L("الموظفون والحضور والسلف والورديات وقواعد حساب الرواتب.", "Employees, attendance, advances, shifts and the payroll rules.")}</p>
       </div>
-      <nav className="flex flex-wrap gap-2" role="tablist" aria-label={L("أقسام الموارد البشرية", "Human resources sections")}>
+      <nav ref={row} className="flex gap-2 overflow-x-auto [scrollbar-width:thin] pointer-coarse:[scrollbar-width:none]" role="tablist" aria-label={L("أقسام الموارد البشرية", "Human resources sections")}>
         {TABS.map((t) => {
           const Icon = t.icon;
           const active = tab === t.key;
           return (
             <button key={t.key} role="tab" aria-selected={active}
                     onClick={() => setParams((p) => { p.set("tab", t.key); return p; }, { replace: true })}
-                    className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
+                    className={`flex flex-none items-center gap-2 rounded-xl px-4 py-2 text-xs max-md:min-h-11 font-bold transition-all ${
                       active ? "bg-primary text-primary-foreground shadow-sm shadow-primary/25" : "border border-line/80 bg-card text-muted hover:bg-elevated hover:text-ink"
                     }`}>
               <Icon className="size-4" /> {L(t.label, t.en)}

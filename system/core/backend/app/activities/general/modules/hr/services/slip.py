@@ -54,7 +54,7 @@ class Item:
     off: bool = False
 
 
-def _cents(value) -> Decimal:
+def cents(value) -> Decimal:
     return Decimal(str(value or 0)).quantize(Decimal("0.01"))
 
 
@@ -67,17 +67,17 @@ def _count(n, one: str, two: str, few: str, many: str) -> str:
     return one if n == 1 else two if n == 2 else f"{quantity(n)} {few if 3 <= n <= 10 and n == int(n) else many}"
 
 
-def _days(n: int, lang: str) -> str:
+def days_of(n: int, lang: str) -> str:
     return f"{n} day{'' if n == 1 else 's'}" if lang == "en" else _count(n, "يوم واحد", "يومين", "أيام", "يوم")
 
 
-def _hours(n, lang: str) -> str:
+def hours_of(n, lang: str) -> str:
     n = Decimal(str(n))
     return f"{quantity(n)} hour{'' if n == 1 else 's'}" if lang == "en" else _count(n, "ساعة واحدة", "ساعتين", "ساعات", "ساعة")
 
 
-def _minutes(n: int, lang: str) -> str:
-    return f"{n} minute{'' if n == 1 else 's'}" if lang == "en" else _count(n, "دقيقة واحدة", "دقيقتين", "دقايق", "دقيقة")
+def minutes_of(n: int, lang: str) -> str:
+    return f"{n:,} minute{'' if n == 1 else 's'}" if lang == "en" else _count(n, "دقيقة واحدة", "دقيقتين", "دقايق", "دقيقة")
 
 
 def _record(r: dict, lang: str) -> Item:
@@ -94,7 +94,7 @@ def _record(r: dict, lang: str) -> Item:
             note = f"{note} · {till['late']}"
     if note and not carried:
         why.append(Html(f'<bdi dir="auto">{h(note)}</bdi>'))
-    return Item(name, Html(" · ".join(text(x) for x in why)), _cents(r["amount"]), r["kind"] != "bonus")
+    return Item(name, Html(" · ".join(text(x) for x in why)), cents(r["amount"]), r["kind"] != "bonus")
 
 
 def _by_hand(what: str, value: Decimal, off: bool, note: str, lang: str) -> Item:
@@ -114,37 +114,83 @@ def _records(kind: str, total: Decimal, records: list[dict], kept: bool, note: s
     return [Item(WORDS[lang][kind], "", total, off)] if total else []
 
 
-def lines(pay: dict, records: list[dict], note: str, lang: str, *, kept: bool = True) -> list[Item]:
-    """What makes the net, earnings first."""
-    w, days = WORDS[lang], pay.get("daily_breakdown") or []
+def lines(pay: dict, records: list[dict], note: str, lang: str, *, kept: bool = True, sums: dict[str, str] | None = None) -> list[Item]:
+    """What makes the net, earnings first. `sums`: how a line was worked out, after its reason."""
+    w, days, sums = WORDS[lang], pay.get("daily_breakdown") or [], sums or {}
+
+    def why_of(key: str, why: str) -> str:
+        return Html(" · ".join(text(x) for x in (why, sums.get(key)) if x))
+
     if paid := full_salary.worked(days):
         why = full_salary.words(paid, lang)
     else:
-        why = [_days(pay["actual_working_days"] or 0, lang) + (" attended" if lang == "en" else " حضور")]
+        why = [days_of(pay["actual_working_days"] or 0, lang) + (" attended" if lang == "en" else " حضور")]
         if pay["total_hours"] and not any(d.get("no_shift") for d in days):
-            why.append(_hours(pay["total_hours"], lang))
+            why.append(hours_of(pay["total_hours"], lang))
         if pay["vacation_days"]:
-            why.append(("leave " if lang == "en" else "إجازة ") + _days(pay["vacation_days"], lang))
+            why.append(("leave " if lang == "en" else "إجازة ") + days_of(pay["vacation_days"], lang))
         why = " · ".join(why)
     late = sum(int(pay.get(k) or 0) for k in ("lateness_minutes", "early_leave_minutes", "missing_scan_minutes"))
-    variance = _cents(pay.get("drawer_variance"))
+    variance = cents(pay.get("drawer_variance"))
     # Before v97 the part of the salary earned wasn't stored: the salary is, and what is missing shows below.
     base = pay["base_pay"] if pay.get("base_pay") is not None else pay["base_salary"]
-    items = [Item(w["base"], why, _cents(base)),
-             Item(w["overtime"], _hours(pay["overtime_hours"] or 0, lang), _cents(pay["overtime_pay"])),
-             Item(w["extra_days"], _days(pay["bonus_days"] or 0, lang), _cents(pay["bonus_payment"])),
-             *_records("bonus", _cents(pay["bonus"]), records, kept, note, lang),
+    items = [Item(w["base"], why_of("base", why), cents(base)),
+             Item(w["overtime"], why_of("overtime", hours_of(pay["overtime_hours"] or 0, lang)), cents(pay["overtime_pay"])),
+             Item(w["extra_days"], why_of("extra_days", days_of(pay["bonus_days"] or 0, lang)), cents(pay["bonus_payment"])),
+             *_records("bonus", cents(pay["bonus"]), records, kept, note, lang),
              _by_hand("drawer", max(variance, Decimal(0)), False, note, lang),
-             Item(w["late"], _minutes(late, lang) if late else "", _cents(pay["lateness_deduction"]), True),
-             *_records("deduction", _cents(pay["deductions"]), records, kept, note, lang),
+             Item(w["late"], why_of("late", minutes_of(late, lang) if late else ""), cents(pay["lateness_deduction"]), True),
+             *_records("deduction", cents(pay["deductions"]), records, kept, note, lang),
              _by_hand("drawer", max(-variance, Decimal(0)), True, note, lang),
-             *_records("advance", _cents(pay["advances"]), records, kept, note, lang),
-             Item(w["carried"], "", -_cents(pay.get("advances_carried")), True)]
+             *_records("advance", cents(pay["advances"]), records, kept, note, lang),
+             Item(w["carried"], "", -cents(pay.get("advances_carried")), True)]
     items = [items[0], *(i for i in items[1:] if i.value)]
-    net = _cents(pay["net_salary"])
+    net = cents(pay["net_salary"])
     if rest := net - sum(-i.value if i.off else i.value for i in items):
         items.append(Item(w["uncovered"], "", -rest, True) if rest > 0 and not net else Item(w["rest"], w["rest_why"], abs(rest), rest < 0))
     return items
+
+
+def not_deducted(pay: dict, lang: str) -> str:
+    """The time missing from the shifts, when it was paid: no rule says to deduct it."""
+    late = int(pay.get("lateness_minutes") or 0) + int(pay.get("early_leave_minutes") or 0)
+    credited = any(d.get("credited_hours") for d in pay.get("daily_breakdown") or [])
+    return WORDS[lang]["not_deducted"].format(time=minutes_of(late, lang)) if late and credited and not cents(pay["lateness_deduction"]) else ""
+
+
+def who(employee: dict, lang: str) -> list[str]:
+    """What they do and their code, under the name."""
+    return [employee.get("position") or "", Html(f'{h(WORDS[lang]["code"])} {code(employee["emp_code"])}') if employee.get("emp_code") else ""]
+
+
+def said_of(approved, paid, lang: str) -> str:
+    """When the month was paid, or approved; "" for one that isn't yet."""
+    w = WORDS[lang]
+    return f"{w['paid']} {sheet.day(paid, lang)}" if paid else f"{w['approved']} {sheet.day(approved, lang)}" if approved else ""
+
+
+def table(shop: Shop, items: list[Item], net: Decimal, after: str = "") -> str:
+    """The lines on a sheet, and at their end the sums, the net and `after`."""
+    lang, w, some = shop.lang, WORDS[shop.lang], any(i.off for i in items)  # nothing taken off: no column for it
+
+    def taken(i: Item) -> str:
+        return f'<td class="n">{amount(i.value) if i.off else ""}</td>' if some else ""
+
+    rows = [f'<tr><td class="ix">{at}</td><td class="nm"><b>{h(i.name)}</b>{f"<small>{text(i.why)}</small>" if i.why else ""}</td>'
+            f'<td class="n">{"" if i.off else amount(i.value)}</td>{taken(i)}</tr>' for at, i in enumerate(items, 1)]
+    sums = totals(items, lang)
+    # The sums' figures are as wide as the longest: in Arabic they end at the page's edge, as the net does.
+    wide = max((sum(1 if x.isdigit() or x == "-" else 0.45 for x in f"{value:,.2f}") for _, value in sums), default=0)
+    # The net and the signatures never stand on a page without a line, as in sheet.lines.
+    rows[-1:] = ['</tbody><tbody class="last">', *rows[-1:], f'<tr><td class="end" colspan="{3 + some}"><div class="made" style="--wide:{wide:.2f}ch">'
+                 f'{sheet.sums(shop, sums, w["net"], net)}</div>{after}</td></tr>']
+    return (f'<table class="lines"><thead><tr><th class="ix">#</th><th>{h(w["item"])}</th><th class="n">{h(w["earned"])}</th>'
+            f'{f"""<th class="n">{h(w["off"])}</th>""" if some else ""}</tr></thead><tbody>{"".join(rows)}</tbody></table>')
+
+
+def totals(items: list[Item], lang: str) -> list[tuple[str, Decimal]]:
+    earned, off = (sum((i.value for i in items if i.off is side), Decimal(0)) for side in (False, True))
+    return [(WORDS[lang]["earned"], earned), (WORDS[lang]["off"], -off)] if off else []
 
 
 def slip(shop: Shop, employee: dict, month: str, pay: dict, records: list[dict], *, kept: bool = True, note: str = "", approved=None,
@@ -153,16 +199,10 @@ def slip(shop: Shop, employee: dict, month: str, pay: dict, records: list[dict],
     it, with their `kind`, and `kept`, whether they are what it was calculated from; `note`: written for the slip when it was
     changed by hand; `approved` and `paid`: when the month was. `width`: of the roll, or None for A4."""
     lang, w = shop.lang, WORDS[shop.lang]
-    items, net = lines(pay, records, (note or "").strip(), lang, kept=kept), _cents(pay["net_salary"])
-    earned, off = (sum((i.value for i in items if i.off is side), Decimal(0)) for side in (False, True))
-    named, said = month_name(month, lang), f"{w['paid']} {sheet.day(paid, lang)}" if paid else f"{w['approved']} {sheet.day(approved, lang)}" if approved else ""
+    items, net = lines(pay, records, (note or "").strip(), lang, kept=kept), cents(pay["net_salary"])
+    named, said, works, late_said = month_name(month, lang), said_of(approved, paid, lang), who(employee, lang), not_deducted(pay, lang)
     void = "" if said else w["open"]
-    works = [employee.get("position") or "", Html(f'{h(w["code"])} {code(employee["emp_code"])}') if employee.get("emp_code") else ""]
-    late = int(pay.get("lateness_minutes") or 0) + int(pay.get("early_leave_minutes") or 0)
-    credited = any(d.get("credited_hours") for d in pay.get("daily_breakdown") or [])
-    late_said = w["not_deducted"].format(time=_minutes(late, lang)) if late and credited and not _cents(pay["lateness_deduction"]) else ""
     signs = [(w["payer"], ""), (w["receiver"], employee["name"])]
-    totals = [(w["earned"], earned), (w["off"], -off)] if off else []
     file = f"{employee['name']} · {named}"
     if width:
         rows = "".join(f'<li><p><b>{h(i.name)}</b>{amount(-i.value if i.off else i.value)}</p>{f"<small>{text(i.why)}</small>" if i.why else ""}</li>' for i in items)
@@ -170,26 +210,14 @@ def slip(shop: Shop, employee: dict, month: str, pay: dict, records: list[dict],
         return receipt.page(
             shop, w["title"], file, receipt.heading(shop),
             receipt.about(w["title"], under=(Html(f"<b>{h(named)}</b>"), Html(f'<b dir="auto">{h(employee["name"])}</b>'), *works, monthly, said), void=void),
-            f'<ul class="pay">{rows}</ul>', receipt.sums(shop, totals, w["net"], net),
+            f'<ul class="pay">{rows}</ul>', receipt.sums(shop, totals(items, lang), w["net"], net),
             "".join(f"<p>{h(x)}</p>" for x in (in_words(net, lang, shop.currency), late_said) if x),
-            "".join(f'<p class="sign">{h(label)}{f": <bdi>{h(who)}</bdi>" if who else ""}</p>' for label, who in signs), width=width, css=_ROLL)
-    some = any(i.off for i in items)  # nothing taken off: no column for it
-
-    def taken(i: Item) -> str:
-        return f'<td class="n">{amount(i.value) if i.off else ""}</td>' if some else ""
-
-    rows = [f'<tr><td class="ix">{at}</td><td class="nm"><b>{h(i.name)}</b>{f"<small>{text(i.why)}</small>" if i.why else ""}</td>'
-                   f'<td class="n">{"" if i.off else amount(i.value)}</td>{taken(i)}</tr>' for at, i in enumerate(items, 1)]
-    signed = "".join(f'<p class="sign">{h(label)}<b dir="auto">{h(who) or "&nbsp;"}</b></p>' for label, who in signs)
-    # The sums' figures are as wide as the longest: in Arabic they end at the page's edge, as the net does.
-    wide = max((sum(1 if x.isdigit() or x == "-" else 0.45 for x in f"{value:,.2f}") for _, value in totals), default=0)
-    end = f'<div class="made" style="--wide:{wide:.2f}ch">{sheet.sums(shop, totals, w["net"], net)}</div>{f"""<p class="note">{h(late_said)}</p>""" if late_said else ""}<div class="signs">{signed}</div>'
-    # The net and the signatures never stand on a page without a line, as in sheet.lines.
-    rows[-1:] = ['</tbody><tbody class="last">', *rows[-1:], f'<tr><td class="end" colspan="{3 + some}">{end}</td></tr>']
+            "".join(f'<p class="sign">{h(label)}{f": <bdi>{h(name)}</bdi>" if name else ""}</p>' for label, name in signs), width=width, css=_ROLL)
+    signed = "".join(f'<p class="sign">{h(label)}<b dir="auto">{h(name) or "&nbsp;"}</b></p>' for label, name in signs)
     monthly = Html(f'{amount(pay["base_salary"])} <small>{h(sheet.currency(shop))}</small>')
     return sheet.page(
         shop, w["title"], file, sheet.style(shop, _SHEET),
         sheet.heading(shop, w["title"], under=(Html(f'<b class="month">{h(named)}</b>'), said), void=void),
         sheet.party(w["for"], employee["name"], (Html(" · ".join(text(x) for x in works if x)),), state=(w["monthly"], monthly, "")),
-        f'<table class="lines"><thead><tr><th class="ix">#</th><th>{h(w["item"])}</th><th class="n">{h(w["earned"])}</th>{f'<th class="n">{h(w["off"])}</th>' if some else ""}</tr></thead><tbody>{"".join(rows)}</tbody></table>',
+        table(shop, items, net, f'{f"""<p class="note">{h(late_said)}</p>""" if late_said else ""}<div class="signs">{signed}</div>'),
         many=len(items) > MANY, dialog=True)

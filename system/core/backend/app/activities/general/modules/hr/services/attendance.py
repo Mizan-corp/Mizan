@@ -58,10 +58,11 @@ class _People:
         return None, Msg(f"مفيش موظف هنا باسم أو كود «{who}».", f"No employee here has the name or code “{who}”.")
 
 
-async def import_attendance_csv_stream(db: AsyncSession, content: bytes, user=None, filename: str = "", lang: str = "ar") -> dict[str, Any]:
+async def import_attendance_csv_stream(db: AsyncSession, content: bytes, user=None, filename: str = "", lang: str = "ar",
+                                       *, check: bool = False) -> dict[str, Any]:
     """Writes the days of an attendance file (CSV or Excel). Days saved by hand (edited) are kept, and days in
     a month whose payroll is approved or paid are refused (listed in the errors). The import is
-    one row of the HR audit log (how many days were added, updated and skipped)."""
+    one row of the HR audit log (how many days were added, updated and skipped). `check`: the same answer, and nothing is saved."""
     if len(content) > MAX_BYTES:
         raise HTTPException(400, "الملف أكبر من 5 ميجابايت" if lang == "ar" else "The file is larger than 5 MB")
     cfg = await hr_settings(db)
@@ -113,15 +114,16 @@ async def import_attendance_csv_stream(db: AsyncSession, content: bytes, user=No
         updated += len(new) - sum(new)
     skipped += len(days) - added - updated
 
-    if added or updated:
+    if (added or updated) and not check:
         await audit(db, "import", "attendance", None, getattr(user, "id", None), "استيراد حضور من ملف",
                     {"added": added, "updated": updated, "skipped": skipped, "months": sorted(month_locked)})
-    await db.commit()
+    await (db.rollback() if check else db.commit())
     lines = [getattr(m, lang) for m in (*said.values(), *problems)]
     more = len(lines) - SHOWN
     if more > 0:
         lines = [*lines[:SHOWN], f"و{more} سطر كمان" if lang == "ar" else f"and {more} more"]
     return {
+        "saved": not check,
         "added": added,
         "updated": updated,
         "skipped": skipped,

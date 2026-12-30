@@ -39,6 +39,7 @@ from functools import lru_cache
 
 from fastapi import HTTPException
 
+from app.catalog import canonical_name
 from app.framework import messages, variants
 from app.framework.layout_schema import SHELL_IDS
 
@@ -121,6 +122,21 @@ def _dashboard_entry(entry) -> dict:
     return {"id": entry, "size": None} if isinstance(entry, str) else {"id": entry.get("id"), "size": entry.get("size")}
 
 
+def current(layout: dict) -> dict:
+    """A saved layout with its screens and widgets under their modules' current ids: one saved before a module
+    was renamed (catalog/legacy_ids.json) still opens them. Read this way, never rewritten."""
+    out = dict(layout)
+    if isinstance(out.get("home"), str):
+        out["home"] = canonical_name(out["home"])
+    if isinstance(out.get("menu"), list):
+        out["menu"] = [{**g, "items": [{**i, "screen": canonical_name(i["screen"])} if isinstance(i.get("screen"), str) else i
+                                       for i in g.get("items") or []]} for g in out["menu"]]
+    if isinstance(out.get("dashboard"), list):
+        out["dashboard"] = [canonical_name(w) if isinstance(w, str) else {**w, "id": canonical_name(w["id"])} if w.get("id") else w
+                            for w in out["dashboard"]]
+    return out
+
+
 def defaults(activity_id: str | None, role_code: str | None) -> dict:
     """The activity's layout for this standard role, else the activity's, else general's, in
     the builder's form: {"home": screen id, "menu": [...], "dashboard": [{"id", "size"}]}."""
@@ -155,10 +171,12 @@ def offers(activity_id: str | None, granted: frozenset | set, active_modules: li
 
 def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
             granted: frozenset, active_modules: list[str], extra: dict[str, dict] | None = None,
-            activity_override: dict | None = None, without: frozenset = frozenset()) -> dict:
+            activity_override: dict | None = None, without: frozenset = frozenset(),
+            finishing: frozenset = frozenset()) -> dict:
     """The home, menu, dashboard and every available screen for a role. `extra`: community modules'
     screens this user may open, by the id an activity's menu uses ("acme.orders/order", ADR-012).
-    `without`: what this workspace doesn't have yet of what a screen can need."""
+    `without`: what this workspace doesn't have yet of what a screen can need. `finishing`: the modules that are off and
+    still bring something to a contribution point (messages.finishing)."""
     base = defaults(activity_id, role_code)
     # A published layout-studio override replaces the activity's defaults for this role, key by
     # key; the workspace's own layout still wins over both (step 7).
@@ -178,7 +196,8 @@ def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
             return None
         if s.get("needs") in without:
             return None
-        if s.get("serves") and not any(installed(m, active) and allowed(p, granted) for m, p in SERVED[s["serves"]]()):
+        if s.get("serves") and not any(
+                (m in finishing or installed(m, active)) and allowed(p, granted) for m, p in SERVED[s["serves"]]()):
             return None
         return s
 
@@ -259,6 +278,7 @@ def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
 
 def check_layout(layout: dict) -> dict:
     """A role layout from the builder, cleaned: known screens and widgets, sane sizes."""
+    layout = current(layout)
     screens, widgets = catalogue()
     out: dict = {}
     home = layout.get("home")

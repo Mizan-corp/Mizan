@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./fonts.css";
 /* The shared kit lives outside each app's folder; scan it explicitly. */
 @source "./";
 @import "tw-animate-css";
@@ -55,6 +56,8 @@
   --color-success-ink: color-mix(in srgb, var(--success) var(--status-ink), black);
   --color-warning-ink: color-mix(in srgb, var(--warning) var(--status-ink), black);
   --color-destructive-ink: color-mix(in srgb, var(--destructive) var(--status-ink), black);
+  /* Behind text-warning-ink, where it has to be seen from across a room. */
+  --color-warning-loud: var(--warning-loud);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -666,13 +669,29 @@ button, [role="button"], a, input, select, textarea {
     font-variant-numeric: tabular-nums lining-nums;
     font-feature-settings: "tnum" 1, "lnum" 1;
     direction: ltr;
-    unicode-bidi: isolate;
+    /* Read the way its own words are: «1,850 ج.م» from the right, "1,850 EGP", a phone or a code from the left. */
+    unicode-bidi: plaintext;
     display: inline-block;
+  }
+
+  .num[dir] {
+    unicode-bidi: isolate;
   }
 
   td.num, th.num {
     display: table-cell;
   }
+}
+
+/* In a table, a number stands on its heading's edge: the page's direction decides it, not the number's own. Not in a
+   layer: `text-end` in a left-to-right cell would be the other edge from its heading's. */
+:root[dir="rtl"] :is(td, th):is(.num, [dir]):not(.text-center, .text-end),
+:root:not([dir="rtl"]) :is(td, th):is(.num, [dir]).text-end {
+  text-align: right;
+}
+:root[dir="rtl"] :is(td, th):is(.num, [dir]).text-end,
+:root:not([dir="rtl"]) :is(td, th):is(.num, [dir]):not(.text-center, .text-end) {
+  text-align: left;
 }
 
 /* ── Density variables (default: compact terminal) ── */
@@ -945,9 +964,11 @@ html.lenis, html.lenis body {
 /* See --color-*-ink above (#26). */
 :root {
   --status-ink: 55%;
+  --warning-loud: #FBE6BC;
 }
 .dark {
   --status-ink: 100%;
+  --warning-loud: color-mix(in srgb, var(--warning) 22%, var(--card));
 }
 
 /* ── Theme motion presets (ADR-010 D3: a workspace's theme pack sets data-motion) ── */

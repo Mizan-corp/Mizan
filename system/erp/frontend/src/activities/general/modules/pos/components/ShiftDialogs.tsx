@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { api } from "@/lib/api";
-import { D, date, dateTime, money, moneyEGP } from "@/lib/format";
+import { D, date, dateTime, money, moneyEGP, pound, signedMoney } from "@/lib/format";
 import { Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
 import { unbroken } from "@app/lib/unbroken";
@@ -139,7 +139,7 @@ function HeldMoney({ s }: { s: ShiftSummary }) {
         {totals.map((p) => (
           <li key={`${p.kind} ${p.way}`} className="flex items-center justify-between gap-2">
             <span>{t(HELD_LABEL[p.kind])}: {p.way}</span>
-            <span className="num shrink-0 whitespace-nowrap font-semibold">{p.kind === "taken" ? "+" : "−"} {moneyEGP(p.amount)}</span>
+            <span className="num shrink-0 whitespace-nowrap font-semibold">{signedMoney(p.kind === "taken" ? "+" : "−", p.amount)} {pound()}</span>
           </li>
         ))}
       </ul>
@@ -160,7 +160,7 @@ function HeldMoney({ s }: { s: ShiftSummary }) {
                 <p className="num text-xs text-muted-foreground">{dateTime(line.at)}</p>
               </div>
               <span className={`num shrink-0 font-semibold ${line.kind === "corrected" ? "text-muted-foreground line-through" : ""}`}>
-                {line.kind === "back" ? "−" : "+"} {money(line.amount)}
+                {signedMoney(line.kind === "back" ? "−" : "+", line.amount)}
               </span>
             </li>
           ))}
@@ -188,7 +188,7 @@ export function Corrections({ s }: { s: ShiftSummary }) {
 export function SummaryView({ s }: { s: ShiftSummary }) {
   const { t, tf } = useErpText();
   const sold = s.payment_breakdown.length > 0, held = !!s.held_lines?.length;
-  const tiles: [string, string | number, string?][] = [
+  const tiles: [string, string | number, ("+" | "−")?][] = [
     [t("العهدة الافتتاحية"), s.initial_amount],
     [t("مبيعات نقدي"), s.sales_total, "+"],
     [t("الإيداعات"), s.deposits_total, "+"],
@@ -203,7 +203,7 @@ export function SummaryView({ s }: { s: ShiftSummary }) {
         {tiles.map(([label, value, sign]) => (
           <div key={label} className="rounded-lg border border-line p-2.5">
             <p className="text-[11px] text-muted-foreground">{label}</p>
-            <p className="num text-sm font-semibold">{sign && D(value).gt(0) ? `${sign} ` : ""}{money(value)}</p>
+            <p className="num text-sm font-semibold">{sign && D(value).gt(0) ? signedMoney(sign, value) : money(value)}</p>
           </div>
         ))}
         <div className="rounded-lg border border-primary/40 bg-primary/5 p-2.5">
@@ -243,7 +243,7 @@ export function SummaryView({ s }: { s: ShiftSummary }) {
 }
 
 const managerIssues = (managerId: string, password: string): { manager: Issue | null; password: Issue | null } => ({
-  manager: managerId ? null : { text: "اختار المدير" }, password: password ? null : { text: "المدير يكتب كلمة مروره" },
+  manager: managerId ? null : { text: "اختار المدير" }, password: password ? null : { text: "المدير يكتب كلمة سره" },
 });
 
 function ManagerFields({ people, managerId, setManagerId, password, setPassword, idPrefix, said }: {
@@ -264,7 +264,7 @@ function ManagerFields({ people, managerId, setManagerId, password, setPassword,
         <Under of={`${idPrefix}-mgr`} text={said("manager")} />
       </div>
       <div>
-        <label htmlFor={`${idPrefix}-pw`} className="mb-1 block text-xs font-semibold text-muted-foreground">{t("كلمة مرور المدير *")}</label>
+        <label htmlFor={`${idPrefix}-pw`} className="mb-1 block text-xs font-semibold text-muted-foreground">{t("كلمة سر المدير *")}</label>
         <Input {...wrong(`${idPrefix}-pw`, said("password"))} type="password" autoComplete="off" maxLength={256} value={password} onChange={(e) => setPassword(e.target.value)} />
         <Under of={`${idPrefix}-pw`} text={said("password")} />
       </div>
@@ -346,10 +346,10 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
           <label htmlFor="close-notes" className="mb-1 block text-xs font-semibold text-muted-foreground">{t("ملاحظات")}</label>
           <Input id="close-notes" maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
-        {closer ? <p className="text-sm">{t("تستلم الباقي (المعدود ناقص المتروك) وتعتمد بكلمة مرورك.")}</p> : (
+        {closer ? <p className="text-sm">{t("تستلم الباقي (المعدود ناقص المتروك) وتعتمد بكلمة سرك.")}</p> : (
           <label className="flex min-h-11 items-center gap-2 text-sm">
             <input type="checkbox" checked={withManager} onChange={(e) => setWithManager(e.target.checked)} />
-            {t("الإغلاق بحضور مدير يستلم الباقي (المعدود ناقص المتروك) ويعتمد بكلمة مروره")}
+            {t("الإغلاق بحضور مدير يستلم الباقي (المعدود ناقص المتروك) ويعتمد بكلمة سره")}
           </label>
         )}
         {withManager && (

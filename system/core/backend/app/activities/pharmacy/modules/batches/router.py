@@ -13,6 +13,7 @@ from app.framework.activation import require_module
 from app.activities.pharmacy.modules.batches import service
 from app.activities.pharmacy.modules.batches.models import Lot
 from app.platform.permissions.branches import must_change, must_read, readable
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(
@@ -32,11 +33,11 @@ class LotStatus(BaseModel):
 async def list_lots(product_id: uuid.UUID | None = None, warehouse_id: uuid.UUID | None = None,
                     include_empty: bool = False, db: AsyncSession = Depends(get_db), user=Depends(require_perm("inventory", "pos"))):
     """A product's batches (or all) in the branches the user reads, soonest expiry first: what FEFO will sell next."""
-    params = {"p": str(product_id) if product_id else None, "tid": bound_tenant_id(), "all": include_empty}
+    params = {"p": str(product_id) if product_id else None, "tid": bound_tenant_id(), "all": include_empty, "today": clock.today()}
     theirs = (await readable(db, user, warehouse_id)).sql("l.warehouse_id", params)
     rows = (await db.execute(text(f"""
         SELECT l.id, l.product_id, p.name AS product_name, l.warehouse_id, w.name AS warehouse_name, l.batch_number,
-               l.expiry_date, l.qty, l.unit_cost, l.status, l.received_at, (l.expiry_date - CURRENT_DATE) AS days_left
+               l.expiry_date, l.qty, l.unit_cost, l.status, l.received_at, (l.expiry_date - CAST(:today AS date)) AS days_left
         FROM batches_lots l JOIN products p ON p.id = l.product_id JOIN warehouses w ON w.id = l.warehouse_id
         WHERE l.tenant_id = :tid AND (CAST(:p AS uuid) IS NULL OR l.product_id = CAST(:p AS uuid))
           AND (:all OR l.qty > 0){theirs}
