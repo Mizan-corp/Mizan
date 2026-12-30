@@ -24,7 +24,7 @@ from app.activities.general.modules.inventory.schemas.stock import StockMovement
 from app.activities.general.modules.purchases.schemas.supplier_price import (
     SupplierPriceOut,
 )
-from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, lock_many, lock_values, no_stock, record_movement
+from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, lines_first, lock_many, no_stock, record_movement, settle
 from app.platform.tenancy.context import bound_tenant_id
 
 # ── Purchase Suggestions ────────────────────────────────────────────────────
@@ -440,9 +440,11 @@ async def receive_purchase(
     db.add(receipt)
     await db.flush()
 
-    await lock_many(db, po.warehouse_id, [item.product_id for item, *_ in plan])
+    products = [item.product_id for item, *_ in plan]
+    await lock_many(db, po.warehouse_id, products, values=False)
+    later = await lines_first(db, products, free=[item.product_id for item, _, cost, _ in plan if cost <= 0])
     costs = text("SELECT id, name, avg_cost, cost_price FROM products WHERE id = ANY(:ids) ORDER BY name")
-    received = {"ids": [item.product_id for item, *_ in plan]}
+    received = {"ids": products}
     costs_before = {r["id"]: r for r in (await db.execute(costs, received)).mappings()}
     line_taxes = []
     for item, qty, cost, override in plan:
@@ -465,7 +467,7 @@ async def receive_purchase(
             expiry_date=expiry,
             note=f"استلام {receipt.receipt_number} — {po.po_number}",
         )
-        await record_movement(db, mv, current_user.id, ref_id=po.id, ref_type="purchase", purchase_id=po.id)
+        await record_movement(db, mv, current_user.id, ref_id=po.id, ref_type="purchase", purchase_id=po.id, later=later)
         # The line keeps what arrived in all its receipts: quantity, value without VAT and VAT. Its
         # unit cost stays the order's (each receipt keeps its own cost).
         item.qty_received = Decimal(str(item.qty_received or 0)) + qty
@@ -483,6 +485,7 @@ async def receive_purchase(
             INSERT INTO purchase_price_history (product_id, po_id, supplier_id, old_cost, new_cost)
             VALUES (:pid, :po_id, :sid, :old, :new)
         """), {"pid": item.product_id, "po_id": po_id, "sid": po.supplier_id, "old": old_cost, "new": last_cost})
+    await settle(db, later, current_user.id)
 
     complete = all(Decimal(str(i.qty_received or 0)) >= Decimal(str(i.qty_ordered)) for i in items)
     po.status = POStatus.received if complete else POStatus.partial
@@ -951,7 +954,7 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
     pays back now into a safe or wallet (`refund_amount`). Callers commit through this function."""
     from app.activities.general.modules.finance.services import payments
     from app.activities.general.modules.inventory.services.small_unit import units_of
-    from app.activities.general.modules.inventory.services.stock import apply_movement, get_balance
+    from app.activities.general.modules.inventory.services.stock import apply_movement
     from app.activities.general.modules.purchases.models.purchase_return import PurchaseReturn, PurchaseReturnItem
 
     po = (await db.execute(select(PurchaseOrder).where(PurchaseOrder.id == po_id).with_for_update())).scalar_one_or_none()
@@ -995,16 +998,11 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
     else:
         data.safe_id = data.wallet_id = None
 
-    # Products first, then balances: the same lock order as a receipt (see inventory stock._movement_cost).
-    await db.execute(text("SELECT id FROM products WHERE id = ANY(:ids) ORDER BY id FOR UPDATE"),
-                     {"ids": [ln[0] for ln in lines]})
+    here = await lock_many(db, po.warehouse_id, [ln[0] for ln in lines])
     units = await units_of(db, [ln[0] for ln in lines])
     for product_id, qty, *_ in lines:
-        balance = await get_balance(db, product_id, po.warehouse_id, for_update=True)
-        if balance < units[product_id].stock(qty):
-            name = await db.scalar(text("SELECT name FROM products WHERE id = :id"), {"id": product_id})
-            raise HTTPException(400, f"رصيد «{name}» في المخزن ({balance}) أقل من الكمية المرتجعة ({qty})")
-    await lock_values(db, units)
+        if here[product_id].balance < units[product_id].stock(qty):
+            raise HTTPException(400, f"رصيد «{here[product_id].name}» في المخزن ({here[product_id].balance}) أقل من الكمية المرتجعة ({qty})")
 
     await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"purchase_returns:{po.tenant_id}"})
     last = await db.scalar(text(
