@@ -18,6 +18,13 @@ addErpStrings({
  * type bank — or a payment wallet. The value is "safe:<id>", "wallet:<id>" or "" (none chosen). */
 interface SafeRow extends Account { safe_type: string }
 
+/** What a way of paying goes into: cash into a safe, a card into a bank account. The server refuses the rest (finance/services/accounts.py). */
+export type SourceKind = "cash" | "bank" | "wallet";
+const isOf = (kinds: readonly SourceKind[] | undefined, kind: SourceKind) => !kinds || kinds.includes(kind);
+/** The safes of these kinds, and the people's, which a form asks for by itself (`people`). */
+const safesOf = (rows: SafeRow[] | undefined, kinds?: readonly SourceKind[]) =>
+  rows?.filter((s) => s.safe_type === "person" || isOf(kinds, s.safe_type === "bank" ? "bank" : "cash"));
+
 /** The balance is sent only to who may see it. The name is isolated: an Arabic one would pull the
  * balance away from its currency on an English page. */
 const withBalance = (name: string, balance?: string | null) => (balance != null ? `\u2068${name}\u2069 — ${moneyEGP(balance)}` : name);
@@ -36,9 +43,9 @@ const useSafes = (branch?: string | null, people?: boolean) =>
 const useWallets = (branch?: string | null) =>
   useQuery({ queryKey: ["wallets", ...asked(branch)], queryFn: () => api.get<Account[]>("/wallets", sent(branch)), placeholderData: keepPreviousData });
 
-/** The one place the shop keeps money in, so that nobody is asked to choose from a single choice; "" when there are more or none. */
-export function useOnlySource(branch?: string | null): string {
-  const safes = useSafes(branch).data, wallets = useWallets(branch).data;
+/** The one place the shop keeps money in (of `kinds`), so that nobody is asked to choose from a single choice; "" when there are more or none. */
+export function useOnlySource(branch?: string | null, kinds?: readonly SourceKind[]): string {
+  const safes = safesOf(useSafes(branch).data, kinds), wallets = useWallets(branch).data?.filter(() => isOf(kinds, "wallet"));
   if (!safes || !wallets || safes.length + wallets.length !== 1) return "";
   return safes[0] ? `safe:${safes[0].id}` : `wallet:${wallets[0].id}`;
 }
@@ -57,6 +64,7 @@ export function PaySourceSelect({
   emptyLabel,
   className,
   people,
+  kinds,
   branch,
   "aria-describedby": describedBy,
 }: {
@@ -67,6 +75,8 @@ export function PaySourceSelect({
   className?: string;
   /** Also whoever holds the shop's cash by name, for what they can spend from it. */
   people?: boolean;
+  /** Only these are offered; every kind when left out. A choice of another kind is let go when they change. */
+  kinds?: readonly SourceKind[];
   /** The branch the form is about: its accounts come first, and its one cash safe is already chosen where the form has no other
    * place to start on (`emptyLabel`). */
   branch?: string | null;
@@ -76,24 +86,29 @@ export function PaySourceSelect({
   const { byPlace, named } = useAccountPlaces();
   const safes = useSafes(branch, people);
   const wallets = useWallets(branch);
-  const cash = (safes.data ?? []).filter((s) => s.safe_type !== "bank" && s.safe_type !== "person");
-  const held = (safes.data ?? []).filter((s) => s.safe_type === "person" && (Number(s.balance) > 0 || value === `safe:${s.id}`));
-  const banks = (safes.data ?? []).filter((s) => s.safe_type === "bank");
-  const kind = (r: Account) => (wallets.data?.includes(r) ? "wallet" : "safe");
+  const offered = safesOf(safes.data, kinds) ?? [], phones = isOf(kinds, "wallet") ? wallets.data ?? [] : [];
+  const cash = offered.filter((s) => s.safe_type !== "bank" && s.safe_type !== "person");
+  const held = offered.filter((s) => s.safe_type === "person" && (Number(s.balance) > 0 || value === `safe:${s.id}`));
+  const banks = offered.filter((s) => s.safe_type === "bank");
+  const kind = (r: Account) => (phones.includes(r) ? "wallet" : "safe");
   const group = (label: string, rows: Account[]) => !!rows.length && (
     <optgroup key={label} label={label}>
       {rows.map((r) => <option key={r.id} value={`${kind(r)}:${r.id}`} lang={lang(r.name)}>{withBalance(named(r, branch), r.balance)}</option>)}
     </optgroup>
   );
-  const places = byPlace([...cash, ...banks, ...(wallets.data ?? [])], branch);
+  const places = byPlace([...cash, ...banks, ...phones], branch);
 
-  const own = emptyLabel === undefined ? cashSafeOf(safes.data, branch) : "";
+  const own = emptyLabel === undefined ? cashSafeOf(offered, branch) : "";
   const begun = useRef("");
   useEffect(() => {
     if (!own || value || begun.current === own) return;
     begun.current = own;
     onChange(`safe:${own}`);
   }, [own, value, onChange]);
+
+  const [chosen, chosenId] = value.split(":");
+  const other = chosen === "wallet" ? !isOf(kinds, "wallet") : !!safes.data?.some((s) => s.id === chosenId) && !offered.some((s) => s.id === chosenId);
+  useEffect(() => { if (other) onChange(""); }, [other, value, onChange]);
 
   return (
     <Select id={id} aria-describedby={describedBy} className={className} value={value} onChange={(e) => onChange(e.target.value)} disabled={safes.isLoading || wallets.isLoading}>
@@ -105,7 +120,7 @@ export function PaySourceSelect({
         </>
       )}
       {group(t("فلوس مع أشخاص"), held)}
-      {!places && group(t("المحافظ"), wallets.data ?? [])}
+      {!places && group(t("المحافظ"), phones)}
     </Select>
   );
 }

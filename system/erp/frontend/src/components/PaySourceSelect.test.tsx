@@ -9,7 +9,7 @@ const world = vi.hoisted(() => ({ safes: [] as Record<string, unknown>[], wallet
 vi.mock("@/lib/api", () => ({ api: { get: async (path: string, params?: unknown) => { world.asked.push([path, params]); return path === "/safes" ? world.safes : world.wallets; } } }));
 
 import { ofBranch } from "./accounts";
-import { PaySourceSelect } from "./PaySourceSelect";
+import { PaySourceSelect, type SourceKind, useOnlySource } from "./PaySourceSelect";
 
 const main = { id: "m", name: "الخزينة الرئيسية", safe_type: "permanent", warehouse_id: null, branch: null, balance: null };
 const bank = { id: "b", name: "بنك مصر", safe_type: "bank", warehouse_id: null, branch: null, balance: "70.00" };
@@ -77,4 +77,66 @@ it("a form of the whole company names each branch", async () => {
 it("a till and a drawer take money into the branch's and the company's only", () => {
   expect(ofBranch([ours, { ...theirs, id: "o", warehouse_id: "w2" }, theirs], "w1").map((w) => w.id)).toEqual(["x", "v"]);
   expect(ofBranch([{ id: "old", name: "محفظة" }], "w1").map((w) => w.id)).toEqual(["old"]); // an answer remembered from before branches
+});
+
+describe("a way of paying that goes into one kind", () => {
+  const Only = ({ branch, kinds }: { branch?: string; kinds?: readonly SourceKind[] }) => <output>{useOnlySource(branch, kinds) || "none"}</output>;
+  const only = async (kinds?: readonly SourceKind[]) => {
+    render(<QueryClientProvider client={new QueryClient()}><Only kinds={kinds} /></QueryClientProvider>);
+    await waitFor(() => expect(world.asked.length).toBeGreaterThanOrEqual(2));
+    await new Promise((done) => setTimeout(done));
+    const said = screen.getByRole("status").textContent;
+    cleanup();
+    world.asked = [];
+    return said;
+  };
+
+  it("offers that kind alone, in the same order, and starts on the branch's safe only where cash goes in", async () => {
+    world.safes = [nasr, main, bank, maadi];
+    world.wallets = [theirs, ours];
+    show({ branch: "w1", kinds: ["bank"] });
+    expect(await groups()).toEqual([["الحسابات البنكية", ["safe:b"]]]);
+    expect(box().value).toBe("");
+    cleanup();
+    show({ branch: "w1", kinds: ["wallet"] });
+    expect(await groups()).toEqual([["فرع مدينة نصر", ["wallet:x"]], ["كل الشركة", ["wallet:v"]]]);
+    expect(box().value).toBe("");
+    cleanup();
+    show({ branch: "w1", kinds: ["cash", "wallet"] });
+    expect(await groups()).toEqual([["فرع مدينة نصر", ["safe:n", "wallet:x"]], ["كل الشركة", ["safe:m", "wallet:v"]], ["فروع تانية", ["safe:d"]]]);
+    await waitFor(() => expect(box().value).toBe("safe:n"));
+  });
+
+  it("lets go of a choice of the kind before, so what isn't seen is never sent", async () => {
+    world.safes = [main, bank];
+    world.wallets = [ours];
+    const sent = vi.fn();
+    const client = new QueryClient();
+    const form = (value: string, kinds?: readonly SourceKind[]) => <QueryClientProvider client={client}><PaySourceSelect value={value} onChange={sent} kinds={kinds} /></QueryClientProvider>;
+    const page = render(form("safe:b", ["bank"]));
+    await groups();
+    expect(sent).not.toHaveBeenCalled();
+    page.rerender(form("safe:b", ["wallet"]));
+    await waitFor(() => expect(sent).toHaveBeenCalledWith(""));
+    sent.mockReset();
+    page.rerender(form("wallet:v", ["bank"]));
+    await waitFor(() => expect(sent).toHaveBeenCalledWith(""));
+    sent.mockReset();
+    // One the list doesn't have (stopped since) is the form's to show, and with no kinds nothing is let go.
+    page.rerender(form("safe:gone", ["bank"]));
+    page.rerender(form("wallet:v"));
+    await groups();
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("isn't asked about where the shop has one of it", async () => {
+    world.safes = [main, bank];
+    world.wallets = [ours, theirs];
+    expect(await only()).toBe("none");
+    expect(await only(["bank"])).toBe("safe:b");
+    expect(await only(["wallet"])).toBe("none");
+    world.wallets = [ours];
+    expect(await only(["wallet"])).toBe("wallet:v");
+    expect(await only(["cash", "bank"])).toBe("none");
+  });
 });
