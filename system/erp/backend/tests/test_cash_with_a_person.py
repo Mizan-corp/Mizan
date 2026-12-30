@@ -1,5 +1,6 @@
 """Cash that somebody took from a drawer when its shift closed, by name: it is the shop's, with them, until it is put in a safe, spent, or
 taken by the owner. Each of these is one step, and the safes' balances and the books say the same after it."""
+import asyncio
 import uuid
 from decimal import Decimal as D
 
@@ -12,7 +13,7 @@ from app.activities.general.modules.pos.models import Shift
 from app.db.base import AsyncSessionLocal
 from app.platform.auth.models.user import User
 from app.platform.tenancy import clock
-from app.platform.tenancy.context import bind_tenant
+from app.platform.tenancy.context import APP_ROLE, bind_tenant
 from tests.test_ready_finance import _client, _sql, cleanup_db_connections, pytestmark  # noqa: F401
 from tests.test_returns_in_a_closed_month import _shop
 
@@ -153,6 +154,39 @@ async def test_a_shift_is_settled_once_whatever_they_hold_from_another():
         with pytest.raises(Exception, match="من الوردية دي 0"):
             await _do(env, safes.settle_held, first, env["users"]["cashier"], D(1), to)
     assert await _has(env, person) == await _books(env, safe=person) == 100
+
+
+async def test_a_shift_is_settled_from_the_safe_its_cash_went_into():
+    """Somebody with two safes, as when the index that keeps them to one isn't there (a release before or after this one)."""
+    env, first, later = await _held(amount=60)
+    await call(env, "POST", "/shifts/open", json={"warehouse_id": str(env["warehouse_id"]), "initial_amount": "0"})
+    second, holder, earlier = await _closed(env, 100), env["users"]["cashier"], uuid.uuid4()
+    async with AsyncSessionLocal() as s:  # never committed: the index is back when it ends
+        await bind_tenant(s, env["tenant_id"])
+        for step in ("RESET ROLE", "DROP INDEX uq_safes_holder", f'SET LOCAL ROLE "{APP_ROLE}"'):  # the owner's to drop, not the app's
+            await s.execute(text(step))
+        await s.execute(text("INSERT INTO safes (id, tenant_id, name, safe_type, holder_id, balance, is_active, created_at) "
+                             "VALUES (:i, :t, '-', 'person', :u, 0, true, now() - interval '1 day')"), {"i": earlier, "t": env["tenant_id"], "u": holder})
+        user = await s.get(User, env["users"]["admin"])
+        shifts = {x: await s.get(Shift, uuid.UUID(x)) for x in (first, second)}
+        assert (await safes.hold(s, shifts[second], D(100), holder, user))["safe_id"] == earlier
+        await safes.settle_held(s, shifts[first], holder, D(60), "shortage", user)
+        await safes.settle_held(s, shifts[second], holder, D(70), "drawer", user)
+        left = {r.id: r.balance for r in await s.execute(text("SELECT id, balance FROM safes WHERE tenant_id = :t AND holder_id = :u"), {"t": env["tenant_id"], "u": holder})}
+    assert left == {uuid.UUID(later): 0, earlier: 30}
+
+
+async def test_two_closings_name_the_same_person_at_once():
+    env = await _shop(False)
+    async with AsyncSessionLocal() as one, AsyncSessionLocal() as two:
+        for s in (one, two):
+            await bind_tenant(s, env["tenant_id"])
+        safe = await safes.held_by(one, env["tenant_id"], env["users"]["cashier"])
+        waiting = asyncio.create_task(safes.held_by(two, env["tenant_id"], env["users"]["cashier"]))
+        await asyncio.sleep(0.5)
+        assert not waiting.done()
+        await one.commit()
+        assert await waiting == safe
 
 
 async def test_a_shortage_is_decided_on_and_settled_one_after_the_other():
