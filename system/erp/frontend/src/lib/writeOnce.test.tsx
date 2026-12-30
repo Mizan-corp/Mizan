@@ -4,19 +4,21 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+const send = vi.hoisted(() => vi.fn<(path: string, body: { amount: string; client_id: string }) => Promise<string>>());
+vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), api: { post: send } }));
+
 import { useWriteOnce } from "./writeOnce";
 
-const send = vi.fn<(body: { amount: string }, id: string) => Promise<string>>();
-
 function Pay({ amount }: { amount: string }) {
-  const pay = useWriteOnce({ mutationFn: (_: void, idFor) => { const body = { amount }; return send(body, idFor(body)); } });
+  const pay = useWriteOnce({ mutationFn: (_: void, once) => once.post("/pay", { amount }) });
   return <><button disabled={pay.isPending} onClick={() => pay.mutate()}>pay</button><button onClick={pay.reset}>open again</button></>;
 }
 
 const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
 const at = (amount: string) => <QueryClientProvider client={client}><Pay amount={amount} /></QueryClientProvider>;
 const press = (name = "pay", times = 1) => act(async () => { for (let i = 0; i < times; i++) screen.getByRole("button", { name }).click(); });
-const ids = () => send.mock.calls.map(([, id]) => id);
+const ids = () => send.mock.calls.map(([, body]) => body.client_id);
 const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); send.mockReset().mockResolvedValue("ok"); });
