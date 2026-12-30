@@ -96,6 +96,20 @@ async def test_sent_then_received_changes_no_value_and_posts_nothing(env):
     await _books_agree(env)
 
 
+async def test_half_a_piece_is_refused_unless_there_is_a_half(env):
+    async with _client() as c:
+        assert "من غير كسور" in (await _send(c, env, {env["product"]: "1.5"}, ok=400))["detail"]
+        t = await _send(c, env, {env["product"]: 2})
+        assert "من غير كسور" in (await _receive(c, env, t, "1.5", ok=400))["detail"] and await _have(env) == (8, 20)
+        await _receive(c, env, t)
+        cable = await _add(env, c, "كابل", unit="متر")
+        await _count(env, c, {cable: 9, env["product"]: "7.5"})
+        for p in (cable, env["product"]):
+            await _receive(c, env, await _send(c, env, {p: "1.5"}))
+    assert await _known(env, cable) == D("7.5")
+    assert await _have(env) == (6, D("23.5"))
+
+
 async def _worth(c, env) -> tuple:
     """Both branches' stock value: the stock page's, the overview's and the ledger's way of valuing it."""
     h = env["h"]["manager"]

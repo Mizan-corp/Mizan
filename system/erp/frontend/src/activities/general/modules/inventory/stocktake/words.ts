@@ -181,7 +181,8 @@ addErpStrings({
 
 const NF = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
 const MONEY = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
-const PIECES = new Set(["عدد", "قطعة", "قطعه", "حبة", "وحدة"]); // as stocktake/approval.py
+const PIECES = new Set(["عدد", "قطعة", "قطعه", "حبة", "وحدة"]); // as services/stock.py
+export const isPieces = (unit: string | null | undefined): boolean => PIECES.has((unit ?? "").trim());
 /** Keeps an Arabic name or a shelf code from pulling the numbers beside it out of order in English. */
 const apart = (s: string): string => `\u2068${s}\u2069`;
 export const num = (v: string | number): string => NF.format(Number(D(v).toDecimalPlaces(3)));
@@ -196,7 +197,7 @@ export function useWords() {
   const worth = (v: string): string => (Number(v) ? money(v) : x.t("من غير تكلفة لسه"));
   const name = (p: { name: string; name_en: string | null }): string => x.named(p.name, p.name_en);
   /** Its unit, unless it is just pieces: a bare number says that. */
-  const unit = (p: { unit: string | null }): string => (p.unit && !PIECES.has(p.unit.trim()) ? unitName(p.unit, x.en) : "");
+  const unit = (p: { unit: string | null }): string => (p.unit && !isPieces(p.unit) ? unitName(p.unit, x.en) : "");
   const joined = (list: string[]): string => list.join(x.t(" و"));
   const names = (list: string[]): string => joined(list.map(apart)); // names only: a sentence set apart takes its first name's direction
   const shelf = (n: string | null | undefined): string => (n ? x.tf("رف {shelf}", { shelf: apart(n) }) : "");

@@ -15,9 +15,10 @@ import { useConnection } from "@app/lib/connection";
 import { newLocalId } from "@app/lib/offline";
 import { readQuantity, readsTwoWays, stepped, unread } from "@app/lib/quantity";
 import { useTenantNav } from "@app/lib/tenant";
+import { unbroken } from "@app/lib/unbroken";
 import { Failed, FOOT, Head, PAGE, Panel, ROW, TAP, Waiting } from "../stocktake/parts";
 import { HOME, KEYS, type Line, receive, TOUCHED, type Transfer, useTransfer } from "./api";
-import { Alert, InCount, QTY, STEP } from "./parts";
+import { Alert, HALF, halved, InCount, QTY, STEP, useOnce } from "./parts";
 import { useWords } from "./words";
 
 export default function ReceivePage() {
@@ -43,10 +44,11 @@ function Receive({ x }: { x: Transfer }) {
   const [counted, setCounted] = useState<Record<string, boolean>>({});
   const [client] = useState(newLocalId);
   const n = (l: Line) => readQuantity(got[l.id], l.unit);
+  const half = (l: Line) => halved(n(l), l.unit, l.on_the_way); // a slip, so neither short nor extra
   // A product in several batches is counted as one: asked once, on its first line with something in it.
   const asks = (l: Line) => !!l.counted_there_at && waiting.find((o) => o.product_id === l.product_id && n(o)?.gt(0))?.id === l.id;
-  const less = waiting.filter((l) => n(l)?.lt(l.on_the_way)), more = waiting.filter((l) => n(l)?.gt(l.on_the_way));
-  const bad = waiting.some((l) => { const v = n(l); return !v || v.lt(0) || (asks(l) && counted[l.product_id] === undefined); });
+  const less = waiting.filter((l) => !half(l) && n(l)?.lt(l.on_the_way)), more = waiting.filter((l) => !half(l) && n(l)?.gt(l.on_the_way));
+  const bad = waiting.some((l) => { const v = n(l); return !v || v.lt(0) || half(l) || (asks(l) && counted[l.product_id] === undefined); });
   const none = waiting.every((l) => n(l)?.isZero());
 
   const run = useMutation({
@@ -57,15 +59,16 @@ function Receive({ x }: { x: Transfer }) {
       const uncounted = new Set(waiting.filter((l) => n(l)?.gt(0) && unknown.has(l.product_id)).map((l) => l.product_id)).size;
       toast("success", r.status === "short" ? t("اتسجل. الإدارة هتشوف الفرق.")
         : uncounted ? tf("استلمتها. لسه ما اتجردش في الفرع: {items}. الكمية هتبان بعد الجرد.", { items: items(uncounted) }) : t("استلمتها. بقت في رصيد الفرع."));
-      navigate(tenantTo(HOME));
+      navigate(tenantTo(uncounted && r.status !== "short" ? `${HOME}/${x.id}` : HOME)); // where it can be counted
     },
     onError: (e: Error) => {
       toast("error", isUnreachable(e) ? t("مفيش نت. الأرقام اللي كتبتها هنا، وتقدر تستلم لما النت يرجع.") : e.message);
       if (!isUnreachable(e)) void qc.invalidateQueries({ queryKey: KEYS.one(x.id) });
     },
   });
+  const go = useOnce(run);
   const button = (label: string, rest = false, main = !rest) => (
-    <Button variant={main ? "default" : "outline"} className={cn(TAP, "flex-1 md:min-w-44 md:flex-none")} disabled={bad || run.isPending} onClick={() => run.mutate(rest)}>{t(label)}</Button>
+    <Button variant={main ? "default" : "outline"} className={cn(TAP, "flex-1 md:min-w-44 md:flex-none")} disabled={bad || run.isPending} onClick={() => go(rest)}>{t(label)}</Button>
   );
   const vars = { who: apart(x.sent_by), when: when(x.sent_at) };
   return (
@@ -74,18 +77,20 @@ function Receive({ x }: { x: Transfer }) {
       <p className="text-[15px] leading-relaxed text-muted-foreground md:text-sm">{x.carrier ? tf("بعتها {who}، {when}، مع {carrier}. عِدّها، وغيّر الرقم لو مختلف.", { ...vars, carrier: apart(x.carrier) }) : tf("بعتها {who}، {when}. عِدّها، وغيّر الرقم لو مختلف.", vars)}</p>
       {!reachable && <Alert>{t("مفيش نت. الأرقام اللي كتبتها هنا، وتقدر تستلم لما النت يرجع.")}</Alert>}
       <Panel><ul>{waiting.map((l) => {
-        const v = n(l), off = v ? v.minus(l.on_the_way) : null, differs = !!off && !off.isZero();
+        const v = n(l), off = v ? v.minus(l.on_the_way) : null, differs = !!off && !off.isZero() && !half(l);
         const step = (by: number) => setGot((all) => ({ ...all, [l.id]: stepped(all[l.id], l.unit, by) }));
         return (
           <li key={l.id} className={cn(ROW, "grid gap-2 px-4 py-3 md:px-5", (differs || asks(l)) && "bg-warning/10")}>
             <div className="flex items-center gap-2">
-              <span className="min-w-0 flex-1"><b className="block font-semibold leading-snug [overflow-wrap:anywhere]" lang={lang(name(l))}>{name(l)}</b>
+              <span className="min-w-0 flex-1"><b className="block font-semibold leading-snug [overflow-wrap:anywhere]" lang={lang(name(l))}>{unbroken(name(l))}</b>
                 <small className="block text-[13px] text-muted-foreground">{[tf("اتبعت {n}", { n: much(l.on_the_way, l) }), l.batch_number && tf("تشغيلة {n}", { n: apart(l.batch_number) })].filter(Boolean).join(" · ")}</small></span>
               <button type="button" className={STEP} aria-label={`${t("أقل")}: ${name(l)}`} disabled={!v?.gt(0)} onClick={() => step(-1)}><Minus className="size-[18px]" aria-hidden /></button>
-              <Input className={cn(QTY, "w-16 bg-card md:w-20")} dir="ltr" inputMode="decimal" autoComplete="off" value={got[l.id]} aria-invalid={!v || undefined} aria-label={tf("اللي وصل من {name}", { name: name(l) })} onChange={(e) => setGot((all) => ({ ...all, [l.id]: latinDigits(e.target.value) }))} />
+              <Input className={cn(QTY, "w-16 bg-card md:w-20")} dir="ltr" inputMode="decimal" autoComplete="off" value={got[l.id]} aria-invalid={!v || half(l) || undefined} aria-label={tf("اللي وصل من {name}", { name: name(l) })} onChange={(e) => setGot((all) => ({ ...all, [l.id]: latinDigits(e.target.value) }))} />
               <button type="button" className={STEP} aria-label={`${t("أكتر")}: ${name(l)}`} disabled={unread(got[l.id], l.unit)} onClick={() => step(1)}><Plus className="size-[18px]" aria-hidden /></button>
             </div>
             {readsTwoWays(got[l.id], l.unit) && <TwoReadings typed={got[l.id]} unit={l.unit} onPick={(qty) => setGot((all) => ({ ...all, [l.id]: qty }))} />}
+            {!v && !readsTwoWays(got[l.id], l.unit) && <p className="text-[14px] text-destructive-ink">{t("اكتب وصل كام. لو موصلش حاجة، اكتب صفر.")}</p>}
+            {half(l) && <p className="text-[14px] text-destructive-ink">{unbroken(tf(HALF, { name: apart(name(l)) }))}</p>}
             {asks(l) && <InCount at={l.counted_there_at!} answer={counted[l.product_id]} onAnswer={(yes) => setCounted((all) => ({ ...all, [l.product_id]: yes }))} />}
             {differs && <p className="text-[14px] text-warning-ink">{tf(off.lt(0) ? "ناقص {n}" : "زيادة {n}", { n: much(off.abs().toString(), l) })}</p>}
           </li>

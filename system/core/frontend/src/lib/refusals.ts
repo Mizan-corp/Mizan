@@ -63,6 +63,9 @@ export const REFUSALS: Record<string, string> = {
   "الخزنة موقوفة": "This safe is stopped.",
   "لا يوجد صنف بهذا الباركود": "No product has this barcode.",
 
+  // Transfers between branches
+  "«{}» بيتعد بالواحدة. اكتب رقم من غير كسور.": "{} is counted by the piece. Enter a whole number.",
+
   // Invoices, quotes, drafts and returns
   "الفاتورة غير موجودة": "This invoice isn't here any more.",
   "المستند غير موجود": "This document isn't here any more.",
