@@ -57,5 +57,6 @@ addErpStrings({
   "امسح اللي اتكتب": "Clear what was typed", "{price} لكل {unit}": "{price} per {unit}", "{price} للواحد": "{price} each",
   "اللي اتمسح ما اتضافش. اقفل النافذة المفتوحة، وامسحه تاني.": "That scan wasn’t added. Close what is open, and scan it again.",
   "تعذر فتح الطباعة التلقائية — اسمح للمتصفح بفتح النوافذ ثم اطبع من زر الطباعة": "The receipt couldn’t open by itself. Let the browser open windows, then print it from its button.",
+  "صحّح رقم الروشتة، وبعدها أكّد الدفع.": "Correct the prescription number, then confirm the payment.",
   "شيله": "Remove", "شيل الخصم": "Remove discount", "كان {was}، والخصم {off}": "Was {was}, less {off}",
 });

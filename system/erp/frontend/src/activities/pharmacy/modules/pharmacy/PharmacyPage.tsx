@@ -23,7 +23,7 @@ import { useIsSample } from "@app/lib/samples";
 import { useErpText } from "@app/lib/erpStrings";
 import { useAmounts } from "@activities/pharmacy/modules/batches/strings";
 import { UndatedList } from "@activities/pharmacy/modules/batches/components/UndatedList";
-import "./strings";
+import { RX_LIST_WORDS } from "./strings";
 
 interface Summary {
   drugs: number; prescription_only: number; controlled: number;
@@ -43,7 +43,9 @@ interface Lot {
 }
 interface Prescription {
   id: string; rx_number: string; patient_name: string; doctor_name: string; total_amount: number;
-  dispensed_at: string; invoice_number: string | null;
+  dispensed_at: string; invoice_number: string | null; status: string;
+  /** The prescription before it with the same number and doctor. */
+  repeats: { invoice_number: string | null; at: string } | null;
 }
 interface ControlledEntry {
   id: string; logged_at: string; trade_name: string | null; batch_number: string; quantity: number;
@@ -359,25 +361,31 @@ function Batches({ show, branch, setShow }: { show: Show; branch: string | null;
 }
 
 function Prescriptions() {
+  const { t, tf } = useErpText(RX_LIST_WORDS);
   const list = useQuery({ queryKey: ["pharmacy", "prescriptions"], queryFn: () => api.get<Prescription[]>("/pharmacy/prescriptions") });
   if (list.isLoading) return <TableSkeleton />;
   if (list.isError) return <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />;
-  if (!list.data?.length) return <Empty text="لا توجد روشتات مصروفة بعد" hint="تُسجَّل الروشتة تلقائيًا عند بيع دواء يُصرف بروشتة من نقطة البيع." />;
+  if (!list.data?.length) return <Empty text={t("لا توجد روشتات مصروفة بعد")} hint={t("تُسجَّل الروشتة تلقائيًا عند بيع دواء يُصرف بروشتة من نقطة البيع.")} />;
   return (
     <div className="overflow-x-auto rounded-xl border border-line">
       <table className="w-full text-sm">
         <thead><tr className="border-b border-line bg-secondary/30 text-xs text-muted-foreground">
-          <th className="p-3 text-start">الروشتة</th><th className="p-3 text-start">المريض</th>
-          <th className="hidden p-3 text-start sm:table-cell">الطبيب</th><th className="p-3 text-start">الفاتورة</th>
-          <th className="hidden p-3 text-start md:table-cell">التاريخ</th>
+          <th className="p-3 text-start">{t("الروشتة")}</th><th className="p-3 text-start">{t("المريض")}</th>
+          <th className="hidden p-3 text-start sm:table-cell">{t("الطبيب")}</th><th className="p-3 text-start">{t("الفاتورة")}</th>
+          <th className="hidden p-3 text-start md:table-cell">{t("التاريخ")}</th>
         </tr></thead>
         <tbody>
           {list.data.map((r) => (
             <tr key={r.id} className="border-b border-line/60 last:border-0">
-              <td className="num p-3 font-bold" dir="ltr">{r.rx_number}</td>
+              <td className="p-3">
+                <bdi className="num font-bold">{r.rx_number}</bdi>
+                {r.repeats && <span className="mt-0.5 block text-xs font-medium text-warning-ink">
+                  {r.repeats.invoice_number ? tf("مكررة: نفس الرقم والطبيب على الفاتورة {invoice}", { invoice: `\u2068${r.repeats.invoice_number}\u2069` }) : t("مكررة: نفس الرقم والطبيب على روشتة من العيادة")}
+                </span>}
+              </td>
               <td className="p-3">{r.patient_name}</td>
               <td className="hidden p-3 sm:table-cell">{r.doctor_name}</td>
-              <td className="num p-3" dir="ltr">{r.invoice_number ?? "—"}</td>
+              <td className="p-3"><bdi className="num">{r.invoice_number ?? "—"}</bdi>{r.status === "cancelled" && <span className="ms-2"><Badge tone="danger">{t("ملغية")}</Badge></span>}</td>
               <td className="num hidden p-3 md:table-cell">{dateTime(r.dispensed_at)}</td>
             </tr>
           ))}

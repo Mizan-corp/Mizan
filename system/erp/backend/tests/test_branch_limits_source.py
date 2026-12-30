@@ -89,6 +89,7 @@ OPEN = {
     "clinic/routes/scheduling.py:update_schedule": HOURS,
     "clinic/routes/scheduling.py:delete_schedule": HOURS,
     "clinic/routes/scheduling.py:list_slots": "when a doctor is busy, in any branch, so they aren't booked in two at once; it names no patient",
+    "pharmacy/router.py:used_number": "a doctor's number may have been used in any branch: of the invoice that has it, only its number and date",
     "community/ext_api.py:sales": "an installed app, with a key of its own and the permissions the owner gave it: no user",
     "billing/router.py:get_my_subscription": COUNT,
     "billing/router.py:plan_page": COUNT,
