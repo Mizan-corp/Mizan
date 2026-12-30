@@ -83,7 +83,7 @@ it("records the expense that was typed, 33,5 as 33.50, and waits for an amount o
   expect([amount.value, save().disabled]).toEqual(["abc", true]);
   fireEvent.change(amount, { target: { value: "33,5" } });
   fireEvent.click(save());
-  await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith("/expenses", expect.objectContaining({ amount: "33.50" })));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith("/expenses", expect.objectContaining({ amount: "33.50" })));
 });
 
 it("records a draft of a closed month as of today, from the refusal itself", async () => {

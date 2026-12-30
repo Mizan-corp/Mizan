@@ -969,6 +969,9 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             return ""
         return _in_language(_render_node_inner(node, "ar", device, link_base, form_action_base, form_sent, cart,
                                                cart_add_base, checkout, track, account, services, link_lang), "ar")
+    if services and services.get("off") and (ntype in ("services_catalog", "service_request") or ntype == "button"
+                                             and _content_ref(node, lang, "href") == "/services"):
+        return ""  # the owner doesn't show his services (simple/service.py, hide_services)
     kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base, checkout, track, account, services,
                                 link_lang)
                    for k in node.get("children") or [] if isinstance(k, dict))
