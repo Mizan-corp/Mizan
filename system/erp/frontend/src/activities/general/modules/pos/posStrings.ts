@@ -21,6 +21,7 @@ addErpStrings({
   "سعر {name}": "Price of {name}",
   "المبلغ": "Amount",
   "المديونية: {amount}": "Owes {amount}",
+  "{why}. ما اتضافش للفاتورة.": "{why}. It wasn’t added to the bill.",
   "«{name}» غير متوفر في مخزون هذا الفرع": "“{name}” is out of stock in this branch",
   "صنف واحد": "1 product",
   "صنفين": "2 products",

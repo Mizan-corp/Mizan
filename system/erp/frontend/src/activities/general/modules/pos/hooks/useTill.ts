@@ -12,7 +12,7 @@ import { ACCESS_KEY, useAccess } from "@app/lib/access";
 import { useBarcodeReader } from "@app/lib/barcodeReader";
 import { checkConnection, isReachable, noteConnection, REMEMBERED, remembered, useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
-import { stockWords } from "@app/lib/unitWords";
+import { nothingToSell, stockWords } from "@app/lib/unitWords";
 import { type NewSale, newLocalId, NotKept } from "@app/lib/offline";
 import { checkDeviceKeeps, checkout as recordAtTill, LOCAL_SHIFT, savePendingShift, sendWaiting, told, useSaleQueue } from "@app/lib/saleSync";
 import { useHasKeys } from "@/lib/keyboard";
@@ -273,6 +273,13 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     if (panel && saleDone?.before) { // it is read before the next sale takes its place
       sound.error();
       toast("warning", t("اقرا الأول اللي مكتوب عن البيعة اللي فاتت، ودوس «بيعة جديدة»."));
+      return false;
+    }
+    const left = available ?? p.current_qty;
+    if (nothingToSell(left, p)) {
+      const error = tf("{why}. ما اتضافش للفاتورة.", { why: stockWords(D(left), p.unit, p, en, p.name) });
+      miss({ code: p.name, why: "unsold", error, product: p });
+      if (!panel) toast("warning", error); // the new till's list is always in sight
       return false;
     }
     const line = cart.find((x) => x.product.id === p.id);

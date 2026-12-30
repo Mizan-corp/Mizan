@@ -137,6 +137,22 @@ describe("at a counter", () => {
     expect(screen.queryByRole("button", { name: /^شيل .* من هنا$/ })).toBeNull(); // no missed code
   }, 30_000);
 
+  it("a medicine that has all expired stays off the bill, and the till says why until it is closed", async () => {
+    const gone = { ...PRODUCTS[0]!, id: "11111111", barcode: "11111111", name: "منتهي", unit: "علبة", current_qty: "0", expired_qty: "3" };
+    const answer = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (path: string) => (path === "/pos/scan/11111111" ? { product: gone, qty: "1", available: "0" } : answer(path)));
+    await open("counter");
+    await scan(TEA, 1);
+    type("11111111", "Enter");
+    const why = "«منتهي» مفيش منه حاجة تتباع في الفرع ده: الـ3 علب صلاحيتها منتهية. ما اتضافش للفاتورة.";
+    expect(await screen.findByText(why)).toBeTruthy();
+    await scan(GUM, 2); // only the tea and the gum
+    expect(screen.getAllByText(why)).toHaveLength(1);
+    await press("شيل منتهي من هنا");
+    expect(screen.queryByText(why)).toBeNull();
+    expect(lines()).toHaveLength(2);
+  }, 30_000);
+
   it("F4 right behind a scan holds the sale with that product in it", async () => {
     await open("counter");
     let answer!: () => void;
