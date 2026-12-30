@@ -169,8 +169,11 @@ def start(cfg: Config) -> None:
 
 
 def stop(cfg: Config) -> None:
-    if running(cfg):
-        _run(cfg, [tool(cfg, "pg_ctl"), "stop", "-D", str(cfg.pgdata), "-m", "fast", "-w", "-t", "60"])
+    if not running(cfg):
+        return
+    r = _run(cfg, [tool(cfg, "pg_ctl"), "stop", "-D", str(cfg.pgdata), "-m", "fast", "-w", "-t", "60"], check=False)
+    if r.returncode != 0 and running(cfg):  # it may have ended by itself in between: its service was closing it
+        raise PostgresError(_failure("pg_ctl", r))
 
 
 def _conn(cfg: Config) -> list[str]:
