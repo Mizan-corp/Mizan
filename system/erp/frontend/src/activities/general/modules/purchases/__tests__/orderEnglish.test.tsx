@@ -30,13 +30,15 @@ const order = (status: string) => ({
   returns: status === "draft" ? [] : [{ id: "t1", return_number: "RT-1", total: "50", tax_amount: "0", refund_amount: "10", notes: null, created_at: AT, created_by_name: "Mona" }],
 });
 let status = "partial";
+/** The app sets the page's language with its own; money and dates read it there. */
+const speak = (locale: "ar" | "en") => { useI18nStore.setState({ locale }); document.documentElement.lang = locale; };
 beforeEach(() => {
-  useI18nStore.setState({ locale: "en" });
+  speak("en");
   calls.get.mockImplementation(async (path: string) => (path === "/purchases/o1" ? order(status)
     : path === "/purchases/o1/returns" ? { returnable: [{ ...MOUSE, received: "2", returned: "0", returnable: "2", unit_tax: "0" }] } : []));
 });
 afterEach(cleanup);
-afterAll(() => useI18nStore.setState({ locale: "ar" }));
+afterAll(() => speak("ar"));
 
 const open = async (as: string) => {
   status = as;
@@ -69,7 +71,7 @@ it.each([["draft", /^Edit$/], ["partial", /^Receive the rest$/], ["partial", /^R
 });
 
 it("the same page in Arabic is as it was", async () => {
-  useI18nStore.setState({ locale: "ar" });
+  speak("ar");
   await open("partial");
   for (const word of ["المطلوب", "إذونات الاستلام", "فاتورة مشتريات — استلام GR-1", "ماوس"]) expect(screen.getAllByText(word).length).toBeGreaterThan(0);
 });
