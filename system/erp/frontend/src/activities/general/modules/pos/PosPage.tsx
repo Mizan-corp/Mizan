@@ -24,6 +24,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/kit/i
 import { Kbd } from "@/components/kit/kbd";
 import { inCredit } from "@app/lib/customerBalance";
 import { LOCAL_SHIFT } from "@app/lib/saleSync";
+import { standsApart } from "@app/lib/unitWords";
 import { sound } from "@/lib/sound";
 import { ThermalReceiptSettingsModal } from "./components/ThermalReceiptSettingsModal";
 import { DiscountControl, WHOLE_SALE } from "./components/DiscountControl";
@@ -47,6 +48,7 @@ import { DrugInfo, PrescriptionPanel, UndatedNote } from "@activities/pharmacy/v
 import { PAGE } from "./customers";
 import { temporaryNumber } from "./temporaryReceipt";
 import "./posStrings";
+import { whyNot } from "./answerLost";
 import { hasPrice, itemCount, listedPrice, priceChanged, stepQty } from "./lib";
 import { readMoney, UNREAD } from "./money";
 import { type Bill, useTill } from "./hooks/useTill";
@@ -140,6 +142,8 @@ export default function PosPage() {
     </div>
   );
 
+  // The button that records the sale, and what asks for it to be pressed again, say the same.
+  const confirmName = settings.autoPrintReceipt ? "تأكيد وطباعة الفاتورة" : "تأكيد الفاتورة";
   return (
     <div className="flex flex-col gap-3 pb-24 lg:pb-2">
       {/* ── Terminal Hardware Shortcut Ribbon ── */}
@@ -478,7 +482,7 @@ export default function PosPage() {
                             )}
                             <span>×</span>
                             <span className="num font-bold text-foreground">{fq(i.qty)}</span>
-                            <span className="font-sans">{i.product.unit}</span>
+                            <span className="font-sans">{standsApart(i.product.unit) && "× "}<bdi>{i.product.unit}</bdi></span>
                             {discounts && (
                               <DiscountControl
                                 what={i.product.id} name={i.product.name} of={amount} value={i.discount} max={maxDiscount}
@@ -916,7 +920,7 @@ export default function PosPage() {
 
           {/* Action triggers - Sticky pinned at bottom */}
           <div className="sticky -bottom-4 -mx-5 -mb-4 mt-2 flex flex-wrap gap-2 border-t border-border/80 bg-card/95 px-5 py-3.5 backdrop-blur shadow-lg">
-            {checkout.isError && <div className="w-full"><ErrorBox message={(checkout.error as Error).message} /></div>}
+            {checkout.isError && <div className="w-full"><ErrorBox message={whyNot(checkout.error, confirmName, { tf })} /></div>}
             {!isCredit && !payment.unread && settled.short.gt(0) && (
               <div className="w-full space-y-2">
                 <p role="status" className="text-xs font-bold text-warning-ink">{tf("المدفوع أقل من المطلوب بـ {gap} ج.م", { gap: money(settled.short) })}</p>
@@ -932,7 +936,7 @@ export default function PosPage() {
               disabled={payBlocked}
               onClick={() => pay()}
             >
-              {checkout.isPending ? <Spinner /> : <span>{settings.autoPrintReceipt ? "تأكيد وطباعة الفاتورة" : "تأكيد الفاتورة"}{keys ? " [F2]" : ""}</span>}
+              {checkout.isPending ? <Spinner /> : <span>{confirmName}{keys ? " [F2]" : ""}</span>}
             </Button>
             <Button
               variant="outline"

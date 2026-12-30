@@ -4,7 +4,6 @@
 // until every line has arrived.
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api";
 import { D, moneyEGP } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { ResponsiveList } from "@/components/app/list";

@@ -135,6 +135,13 @@ class ShortageCorrected(BaseModel):
     customer: str | None
 
 
+class StillOwed(BaseModel):
+    """Work of another module in the shift's branch that isn't paid (a restaurant's order)."""
+    name: str
+    name_en: str
+    total: Decimal
+
+
 class ShiftSummary(BaseModel):
     shift_id: uuid.UUID
     initial_amount: Decimal
@@ -173,6 +180,7 @@ class ShiftSummary(BaseModel):
     # What came in and isn't in the drawer, before a bill or with one: wallets, safes and bank accounts.
     elsewhere: list[Elsewhere] = []
     elsewhere_total: Decimal = Decimal("0")
+    still_owed: list[StillOwed] = []
 
 
 class LeftInDrawer(BaseModel):

@@ -9,7 +9,7 @@ import { ErrorBox, useToast } from "@/components/ui";
 import { SampleTag } from "@app/components/SampleTag";
 import { useDeclared } from "@app/framework/settings/data";
 import { Editor } from "@app/framework/settings/Editor";
-import { Choices, FIELD } from "@app/framework/settings/SettingRow";
+import { Choices, FIELD, RowsLoading } from "@app/framework/settings/SettingRow";
 import { useErpText } from "@app/lib/erpStrings";
 import "./strings";
 
@@ -39,7 +39,7 @@ export default function Branches() {
   const [shown, setShown] = useState<{ branch?: Branch }>({});
   const edit = (branch?: Branch) => { setShown({ branch }); setEditing({ branch }); };
 
-  if (list.isPending) return <div className="max-w-[47.5rem] space-y-3" role="status" aria-label={t("جاري التحميل")}><Skeleton className="h-40 w-full rounded-lg" /><Skeleton className="h-10 w-36" /></div>;
+  if (list.isPending) return <div className="space-y-3"><RowsLoading panels={[3]} /><Skeleton className="h-10 w-36" /></div>;
   if (list.isError) return <div className="max-w-[47.5rem]"><ErrorBox message={t("الفروع ماتحمّلتش.")} onRetry={() => list.refetch()} /></div>;
   const { branches, limit } = list.data;
   const used = branches.filter((b) => b.is_active).length, full = limit !== null && used >= limit;

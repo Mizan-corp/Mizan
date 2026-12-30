@@ -143,6 +143,35 @@ pub fn installed_config() -> Option<Value> {
     candidates.into_iter().find_map(|p| fs::read(&p).ok()).and_then(|raw| serde_json::from_slice(&raw).ok())
 }
 
+/// Where Mizan is installed on this computer, as its own settings say. MIZAN_HOME points at another install.
+pub fn installed_dir() -> Option<PathBuf> {
+    let mut data: Vec<PathBuf> = Vec::new();
+    if let Ok(home) = std::env::var("MIZAN_HOME") {
+        data.push(PathBuf::from(home));
+    } else if cfg!(windows) {
+        data.push(PathBuf::from(std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into())).join("Mizan"));
+    } else if is_admin() {
+        data.push(PathBuf::from("/var/lib/mizan"));
+    } else if let Some(d) = dirs::data_dir() {
+        data.push(d.join("mizan"));
+    }
+    data.iter()
+        .flat_map(|d| [d.join("app.json"), d.join("config.json")]) // app.json has it since 1.0.5; config.json isn't for everyone to read
+        .filter_map(|p| serde_json::from_slice::<Value>(&fs::read(p).ok()?).ok())
+        .find_map(|c| c["install_dir"].as_str().map(PathBuf::from))
+}
+
+/// Linux: the administrator installed Mizan for the whole computer, and this is run by someone else. Another install
+/// beside it would be an empty shop.
+pub fn installed_by_the_administrator() -> Option<PathBuf> {
+    if cfg!(windows) || is_admin() || std::env::var("MIZAN_HOME").is_ok() {
+        return None;
+    }
+    let public: Value = serde_json::from_slice(&fs::read("/var/lib/mizan/app.json").ok()?).ok()?;
+    let dir = PathBuf::from(public["install_dir"].as_str().unwrap_or("/opt/mizan"));
+    dir.join("server").join("mizan-server").exists().then_some(dir)
+}
+
 /// The local address the Mizan app window opens.
 pub fn local_url(cfg: &Value) -> Option<String> {
     let port = cfg["http_port"].as_u64()?;

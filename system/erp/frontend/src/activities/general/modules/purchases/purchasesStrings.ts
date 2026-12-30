@@ -106,4 +106,7 @@ addErpStrings({
   "اختر صنفاً": "Choose a product",
   "ابحث بالاسم أو الكود أو الباركود لترى تكاليف شرائه.": "Search by name, code or barcode to see what it cost.",
   "حركة من فرع تاني": "From another branch",
+  "امسح الصورة": "Delete the scan", "اتمسحت الصورة": "The scan is deleted",
+  "تمسح صورة فاتورة المورد؟": "Delete the supplier's invoice scan?",
+  "الصورة هتتمسح ومش هترجع. أمر الشراء وحساب المورد زي ما هما.": "The scan is deleted for good. The purchase order and the supplier's account stay as they are.",
 });

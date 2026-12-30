@@ -21,7 +21,7 @@ from app.activities.general.modules.inventory.schemas.product import ProductCrea
 from app.activities.general.modules.inventory.services import products as catalogue
 from app.activities.general.modules.inventory.services import stock
 from app.activities.general.modules.inventory.services.counting import APPROVE
-from app.activities.general.modules.inventory.stocktake import devices
+from app.activities.general.modules.inventory.stocktake import clock, devices
 from app.activities.general.modules.inventory.stocktake.tally import KEEP, Entry, Tally, tally
 from app.core.exceptions import ConflictError, NotFoundError
 from app.platform.audit.service import log
@@ -69,11 +69,6 @@ async def start(db: AsyncSession, data, user) -> Stocktake:
     await log(db, "stocktake", "start", user.id, user.full_name, s.id,
               {"number": number, "scope": s.scope, "warehouse_id": str(warehouse.id)}, f"بدأ جرد رقم {number}", branch_id=warehouse.id)
     return s
-
-
-def _corrected(counted_at: datetime, sent_at: datetime, started_at: datetime, now: datetime) -> datetime:
-    """The device's time by the server's clock: never before the stocktake began, never in the future."""
-    return min(max(counted_at + (now - sent_at), started_at), now)
 
 
 def _same_name(name: str) -> str:
@@ -152,6 +147,7 @@ async def add_entries(db: AsyncSession, stocktake_id: uuid.UUID, data, user) -> 
     over is kept too, but answered as refused: whoever counted it hears that it doesn't count."""
     s = await find(db, stocktake_id, lock="share")
     now = datetime.now(UTC)
+    at = dict(zip((e.id for e in data.entries), clock.place(data.entries, data.sent_at, s.started_at, now), strict=True))
     late = s.status != OPEN
     made, why = await _made(db, s, data.products, user, data.device_id)
     ids = {e.id: made.get(e.product_id, e.product_id) for e in data.entries}
@@ -168,7 +164,7 @@ async def add_entries(db: AsyncSession, stocktake_id: uuid.UUID, data, user) -> 
         rows.append({"stocktake_id": s.id, "id": e.id, "product_id": product.id, "user_id": user.id, "op": e.op,
                      "qty": e.qty, "round": e.round, "late": late, "device_id": data.device_id,
                      "elsewhere": e.elsewhere if e.op == "set" else None,
-                     "counted_at": _corrected(e.counted_at, data.sent_at, s.started_at, now)})
+                     "counted_at": at[e.id][0], "counted_from": at[e.id][1]})
     if rows:
         new = set((await db.execute(insert(StocktakeEntry).values(rows).on_conflict_do_nothing(
             index_elements=[StocktakeEntry.stocktake_id, StocktakeEntry.id]).returning(StocktakeEntry.product_id))).scalars())
@@ -181,7 +177,7 @@ async def add_entries(db: AsyncSession, stocktake_id: uuid.UUID, data, user) -> 
         if not late:
             await devices.seen(db, s.id, (user.id, data.device_id or devices.UNNAMED), kind=data.device_kind, waiting=data.waiting, counted=True)
     over = {r["id"] for r in rows if r["round"] != now_in.get(r["product_id"], 0)}
-    return {"saved": [r["id"] for r in rows if r["id"] not in over], "late": late,
+    return {"saved": [r["id"] for r in rows if r["id"] not in over], "late": late, "now": now,
             "refused": refused + [{"id": i, "reason": COUNTED_AGAIN} for i in over],
             "products": [{"id": n.id, "product_id": made[n.id]} for n in data.products if n.id in made]}
 
@@ -195,7 +191,8 @@ async def counts(db: AsyncSession, stocktake_id: uuid.UUID, *, late: bool = Fals
     """`late`: with what arrived after the approval."""
     rows = (await db.execute(select(
         StocktakeEntry.id, StocktakeEntry.product_id, StocktakeEntry.user_id, StocktakeEntry.op, StocktakeEntry.qty,
-        StocktakeEntry.round, StocktakeEntry.counted_at, StocktakeEntry.device_id, StocktakeEntry.elsewhere).where(
+        StocktakeEntry.round, StocktakeEntry.counted_at, StocktakeEntry.device_id, StocktakeEntry.elsewhere,
+        StocktakeEntry.counted_from).where(
         StocktakeEntry.stocktake_id == stocktake_id, or_(late, StocktakeEntry.late.is_(False))))).all()
     return tally((Entry(*r) for r in rows), await rounds(db, stocktake_id))
 
@@ -240,7 +237,7 @@ async def products(db: AsyncSession, stocktake_id: uuid.UUID, user, device_id: u
     more: dict[uuid.UUID, list[str]] = {}
     for product_id, barcode in (await db.execute(select(ProductBarcode.product_id, ProductBarcode.barcode))).all():
         more.setdefault(product_id, []).append(barcode)
-    return {"shows_recorded": shows, "products": [
+    return {"now": datetime.now(UTC), "shows_recorded": shows, "products": [
         {**r._mapping, "barcodes": more.get(r.id, []), "round": now_in.get(r.id, 0), "recorded": recorded.get(r.id),
          "counted": done[r.id].by_person if r.id in done else {}, "last_at": done[r.id].last_at if r.id in done else None,
          "elsewhere": {user.id: q} if r.id in done and (q := done[r.id].elsewhere(user.id, device_id)) else {}} for r in rows]}

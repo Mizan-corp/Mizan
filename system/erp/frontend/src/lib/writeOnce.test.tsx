@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// A write sent once, however many times its button is pressed: the presses before React draws it disabled, the
-// one right after a quick answer, and the one after the connection was cut (the same id goes again).
+// A write made once, however many times its button is pressed: the presses before React draws it disabled send
+// nothing; the one right after a quick answer and the one after the connection was cut send the same id again.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -31,14 +31,15 @@ it("sends one of two clicks, whether the answer is slow or came between them", a
   await press("pay", 2);
   expect(send).toHaveBeenCalledTimes(1);
   await act(async () => answer("ok"));
+  await press("open again");
   later(90);
   await press();
-  expect(send).toHaveBeenCalledTimes(1);
   // The same amount again, meant this time.
   later(1000);
   await press();
-  expect(send).toHaveBeenCalledTimes(2);
-  expect(new Set(ids()).size).toBe(2);
+  const [first, second, meant] = ids();
+  expect(second).toBe(first);
+  expect(meant).not.toBe(first);
 });
 
 it("sends the same id after an answer that didn't come, and another for another amount or another opening", async () => {

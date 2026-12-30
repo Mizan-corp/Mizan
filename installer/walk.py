@@ -137,23 +137,17 @@ def _png(side: int = 64) -> bytes:
 
 def _pictures(shop: Shop, mine: dict) -> None:
     """The logo and the sign-in page's cover, at the address the app draws them from, before anybody signs in."""
-    edge = uuid.uuid4().hex
-    form = (f'--{edge}\r\nContent-Disposition: form-data; name="file"; filename="walk.png"\r\nContent-Type: image/png\r\n\r\n').encode() \
-        + _png() + f"\r\n--{edge}--\r\n".encode()
-
-    def ask(address: str, data: bytes | None = None, **headers: str):
+    def ask(address: str, **headers: str):
         try:
-            with urllib.request.urlopen(urllib.request.Request(shop.base + address, data, headers), timeout=60, context=shop.context) as r:
+            with urllib.request.urlopen(urllib.request.Request(shop.base + address, None, headers), timeout=60, context=shop.context) as r:
                 return r.status, r.headers, r.read()
         except urllib.error.HTTPError as e:
             return e.code, e.headers, e.read()
 
     signed_in = {"Cookie": f"access_token={shop.token}"}  # a picture is asked for with the browser's cookie
-    status, _, body = ask("/api/settings/upload-cover", form, Authorization=f"Bearer {shop.token}", **{"Content-Type": f"multipart/form-data; boundary={edge}"})
-    assert status == 200, f"/settings/upload-cover answered {status}: {body[:200]!r}"
-    logo = {"settings.logo_url": "data:image/png;base64," + base64.b64encode(_png()).decode()}  # saved with the page «الاسم واللوجو»
-    saved = shop("PUT", "/settings/values", {"values": logo})["values"]
-    for key, address in (("the cover", json.loads(body)["cover_url"]), ("the logo", saved["settings.logo_url"])):
+    picture = "data:image/png;base64," + base64.b64encode(_png()).decode()
+    for key, setting in (("the cover", "settings.login_cover_url"), ("the logo", "settings.logo_url")):  # each saved as its settings page does
+        address = shop("PUT", "/settings/values", {"values": {setting: picture}})["values"][setting]
         status, headers, body = ask(address)
         got = (status, headers.get("Content-Type"), headers.get("X-Content-Type-Options"), body[:4])
         assert got == (200, "image/png", "nosniff", b"\x89PNG"), f"{key} at its own address: {got}"

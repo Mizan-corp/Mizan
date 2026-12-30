@@ -63,6 +63,11 @@ def saved_at(sale) -> datetime | None:
     return max(datetime.now(UTC) - timedelta(seconds=ago), *synced)
 
 
+def waited(kept_at: datetime | None) -> bool:
+    """Whether a sale is proven (`saved_at`) to have waited on a till: its goods are gone and its money is in the drawer."""
+    return kept_at is not None and datetime.now(UTC) - kept_at > LATE
+
+
 async def till_takes(db: AsyncSession, made_at: datetime | None = None) -> None:
     """Refuses while the till is off, except what was made before it was turned off (`made_at`, which the caller has to
     prove): that is taken for LATE_DAYS after, as at a plan's end (plan_gating.py)."""

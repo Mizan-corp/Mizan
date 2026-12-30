@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ manage: true, list: vi.fn(), get: vi.fn(), create: vi.fn(), moveBranch: vi.fn(), history: vi.fn(), messages: vi.fn(), bill: vi.fn() }));
 vi.mock("@app/lib/samples", () => ({ useIsSample: () => () => false }));
+vi.mock("@app/lib/nav", () => ({ useFeature: () => false }));
 vi.mock("@/stores/auth", () => ({ useAuth: (sel: (s: { can: (p: string) => boolean }) => unknown) => sel({ can: (p) => p !== "repairs:manage" || state.manage }) }));
 vi.mock("@app/components/AppShell", () => ({ useBranch: () => ({ branchId: "b1", warehouses: [{ id: "b1", name: "وسط البلد" }, { id: "b3", name: "أكتوبر" }] }) }));
 vi.mock("../api", async (original) => ({ ...(await original<typeof import("../api")>()), createRepairsClient: () => state }));

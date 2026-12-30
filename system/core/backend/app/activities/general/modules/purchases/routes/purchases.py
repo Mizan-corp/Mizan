@@ -176,6 +176,13 @@ async def upload_invoice_image(po_id: uuid.UUID, file: UploadFile = File(...),
     return {"invoice_image_url": image_url}
 
 
+@router.delete("/{po_id}/invoice-image", status_code=204)
+async def delete_invoice_image(po_id: uuid.UUID, db: AsyncSession = Depends(get_db),
+                               current_user: User = Depends(require_perm("purchases"))):
+    """Delete the supplier's invoice uploaded to an order (the wrong file, or another order's)."""
+    await purchase_service.delete_invoice_image(db, po_id, current_user)
+
+
 @router.post("/quick-add-product")
 async def quick_add_product(data: QuickProductCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("purchases"))):
     """Create a new product inline during purchase entry."""

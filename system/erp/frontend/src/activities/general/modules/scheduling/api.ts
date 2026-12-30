@@ -1,2 +1,2 @@
-// Scheduling engine: this module's API calls (paths under /modules/scheduling), used by its screens.
+// None: this module has no routes.
 export {};

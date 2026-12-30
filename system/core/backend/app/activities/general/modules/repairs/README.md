@@ -28,7 +28,12 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   customer hasn't answered. `/repairs/tickets/{id}/price` gives it; `/price-answer` writes down what the
   customer said at the counter or on the phone, with who, when and how; on the tracking page they answer
   themselves, with a one-time token that names the price the page showed. An activity whose stages speak
-  of the price (`price_stages`, electronics) moves the ticket with it until the work starts.
+  of the price (`price_stages`, electronics) moves the ticket with it until the work starts. A price is for
+  the repair or, when nothing is repaired, for the inspection alone (`purpose`): that one moves no ticket,
+  and the message, the tracking page, the invoice and the handover receipt call it an inspection.
+  A repair priced after an inspection the customer agreed to must say whether that inspection comes off it
+  or is paid on top (`inspection`; refused without it): the price is the total either way, and
+  `inspection_amount` keeps how much of it is the inspection, which is its own line on the invoice.
 - **Parts** (`parts.py`, table `repair_parts`): goods put on a ticket leave stock at once, also when the product isn't
   counted yet, and come back when taken off; a row taken off stays, with who and when. All of a ticket's parts come from
   one branch. A part's price may go down, by whoever may give discounts, and never up. The movement names the ticket
@@ -36,8 +41,8 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   `/repairs/tickets/{id}/parts/search` is how a technician finds one: name, code, price and what the branch has left,
   never the cost, on `repairs:manage` alone, as the products' own list asks for a sales or stock permission.
 - **Invoice** (`bill.py`): one sale through sales' `record_sale`, for exactly the price the customer approved. What the
-  parts leave of it is labour, one line of a service the module makes itself (`repairs.labour_product`), which neither the
-  till nor the site offers. It can hand the device over in the same request. Billed, the parts and the price stay as they
+  parts leave of it is labour, one line of a service the module makes itself (`repairs.labour_product`, or
+  `repairs.inspection_product` for an inspection), which neither the till nor the site offers. It can hand the device over in the same request. Billed, the parts and the price stay as they
   are until the invoice is returned in full; a ticket with parts on it doesn't close unbilled,
   and one whose price the customer agreed to asks first (`409 not_billed`, then `unbilled_reason`). The ticket and the
   activity log keep why, who and when (the log the agreed price too), and `GET /repairs/tickets?unbilled=true` lists them until they are billed. Making it needs
@@ -61,7 +66,8 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
 - **Handover receipt**: once the ticket is at a closed stage, the same address, paper and button print this instead of the
   intake receipt, which says the shop has the device. It has the day the device was handed over (the move's own, from the
   history), the customer, the device and its searchable fields (the serial), the fault, what was done and the price as
-  last given, unless the customer declined it, or how the ticket ended when it wasn't repaired. It never says the
+  last given, unless the customer declined it, or how the ticket ended when it wasn't repaired and what the inspection
+  cost, if the shop charged for one. Once there is an invoice the amount is what it charged. It never says the
   price was paid: a shop with this module alone doesn't record that. The shop's conditions stay on it, except when there was
   no repair (returned unrepaired, or its price declined): they usually say what a repair's guarantee covers.
 - **Messages** (`messages.py`): `/repairs/tickets/{id}/messages` writes, in Arabic and in English, what

@@ -208,7 +208,7 @@ async def test_v186_gives_the_shared_ones_written_before_to_the_same_people():
     shop = await _shop()
     old = {
         "system": ("تقرير الأداء والعمليات اليومي", None, REPORTS), "low_stock": ("أصناف", "/inventory", STOCK),
-        "billing_alert": ("تجربة", "/pricing", RUNS), "storage_alert": ("مساحة", "/settings", RUNS),
+        "billing_alert": ("تجربة", "/settings/plan", RUNS), "storage_alert": ("مساحة", "/settings/plan", RUNS),
         "repair_price": ("سعر", "/repairs/tickets/1", {"admin", "manager", "receptionist"}),
         "invoice_sent": ("فاتورة", "/sales", {"admin", "manager", "cashier"}),
     }

@@ -16,50 +16,50 @@ export interface Once {
   post: <R>(path: string, body: Record<string, unknown>) => Promise<R>;
 }
 
-// How long after a quick answer a click is still the second one of the same double click.
+// How long after a good answer the same thing sent again is still the second click of one double click, on a
+// server fast enough to answer between the two.
 const DOUBLE_CLICK_MS = 500;
 
+interface Attempt { what: string; id: string; doneAt?: number }
 type Options<T, V> = Omit<UseMutationOptions<T, Error, V>, "mutationFn"> & { mutationFn: (vars: V, once: Once) => Promise<T> };
 type Write<T, V> = Pick<UseMutationResult<T, Error, V>, "mutate" | "reset" | "isPending" | "isError" | "isSuccess" | "error" | "data" | "variables">;
 
-/** `useMutation` for a write that must not happen twice. `mutate` is dead from the press itself until the answer, and
- *  for a moment after a good one: the window may still be on its way out. Call `reset` when the window opens or
- *  closes: what is typed in it after that is another write. */
+/** `useMutation` for a write that must not happen twice. `mutate` is dead from the press itself until the answer.
+ *  Call `reset` when the window opens or closes: what is typed in it after that is another write. */
 export function useWriteOnce<T, V = void>({ mutationFn, ...options }: Options<T, V>): Write<T, V> {
-  const attempt = useRef<{ what: string; id: string } | null>(null);
-  const sending = useRef(false);
-  const done = useRef<{ at: number; vars: string | undefined } | null>(null);
+  const attempt = useRef<Attempt | null>(null);
+  const sending = useRef<object | null>(null); // the press being answered
 
-  const idFor = (what: unknown) => {
-    const now = JSON.stringify(what);
-    if (attempt.current?.what !== now) attempt.current = { what: now, id: newLocalId() };
-    return attempt.current.id;
-  };
-  const post: Once["post"] = (path, body) => api.post(path, { ...body, client_id: idFor([path, body]) });
   const { mutate, reset, isPending, isError, isSuccess, error, data, variables } = useMutation<T, Error, V>({
     ...options,
-    mutationFn: (vars) => mutationFn(vars, { idFor, post }),
-    onSuccess: (...args) => {
-      attempt.current = null;
-      done.current = { at: Date.now(), vars: JSON.stringify(args[1]) };
-      return options.onSuccess?.(...args);
-    },
-    onSettled: (...args) => {
-      sending.current = false;
-      return options.onSettled?.(...args);
+    mutationFn: async (vars) => {
+      const press = sending.current;
+      let mine: Attempt | undefined;
+      const idFor = (what: unknown) => {
+        const now = JSON.stringify(what), last = attempt.current;
+        const same = last?.what === now && (last.doneAt === undefined || Date.now() - last.doneAt < DOUBLE_CLICK_MS);
+        attempt.current = mine = same ? last : { what: now, id: newLocalId() };
+        return mine.id;
+      };
+      try {
+        const result = await mutationFn(vars, { idFor, post: (path, body) => api.post(path, { ...body, client_id: idFor([path, body]) }) });
+        if (mine) mine.doneAt ??= Date.now();
+        return result;
+      } finally {
+        if (sending.current === press) sending.current = null;
+      }
     },
   });
   return {
     isPending, isError, isSuccess, error, data, variables,
-    mutate: (vars, more) => {
-      const last = done.current;
-      if (sending.current || (last && last.vars === JSON.stringify(vars) && Date.now() - last.at < DOUBLE_CLICK_MS)) return;
-      sending.current = true;
-      mutate(vars, more);
+    mutate: (...args: Parameters<typeof mutate>) => {
+      if (sending.current) return;
+      sending.current = {};
+      mutate(...args);
     },
     reset: () => {
-      attempt.current = null;
-      sending.current = false;
+      if (attempt.current?.doneAt === undefined) attempt.current = null;
+      sending.current = null;
       reset();
     },
   };

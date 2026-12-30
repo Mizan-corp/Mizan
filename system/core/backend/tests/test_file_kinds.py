@@ -27,7 +27,10 @@ KINDS = {
     "product_image": PUBLIC, "product_image_width": PUBLIC, "site_image": PUBLIC, "site_image_width": PUBLIC,
     "po_invoice": PAPER,
     "clinic_image": PRIVATE, "clinic_signature": PRIVATE,
+    # Any module's, on the pages it brings to the site (framework/public_pages.py): the website gives it out while one shows it.
+    "record_photo": PUBLIC, "record_photo_width": PUBLIC,
 }
+COMING = {"record_photo", "record_photo_width"}  # the first module that stores them isn't in yet
 # A kind that is worked out where it is stored: what it can be.
 WORKED_OUT = {"width_kind": files.WIDTH_KINDS}
 
@@ -79,7 +82,7 @@ def upload_blocks() -> list[str]:
 
 class Kinds(unittest.TestCase):
     def test_every_kind_the_app_stores_is_listed(self):
-        self.assertEqual(set(stored()), set(KINDS), "say here whether anybody may see it")
+        self.assertEqual(set(stored()) | COMING, set(KINDS), "say here whether anybody may see it")
 
     def test_each_is_stored_where_its_listing_says(self):
         for kind, by in stored().items():
