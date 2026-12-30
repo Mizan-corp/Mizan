@@ -12,7 +12,7 @@ import { type PayBill, PaymentPanel } from "../PaymentPanel";
 import { CASH } from "../../paying";
 import { OpenShift } from "./OpenShift";
 import { type Charged, SaleDone } from "./SaleDone";
-import "../../tillStrings";
+import { TILL_WORDS } from "../../tillStrings";
 
 /** Beside the sale: taking the money for it, what stops that, or what the last one came to. */
 export function PaySide({ till }: { till: Till }) {
@@ -66,7 +66,7 @@ export function Paying({ till, beside = false, onBack, onCharged }: { till: Till
 /** What was taken off, and VAT, above what is to be paid. `bare`: the discount on the sale is given elsewhere;
  * `whole`: and is written here. */
 export function Sums({ till, bare, whole = true }: { till: Till; bare: boolean; whole?: boolean }) {
-  const { t } = useErpText();
+  const { t } = useErpText(TILL_WORDS);
   const { cart, sums, vat, vatTotals, saleDiscount, setSaleDiscount, discounts, maxDiscount, barcodeRef } = till;
   const lineOff = sums.before.minus(sums.goods);
   const line = (name: string, value: ReactNode) => <p className="flex min-h-7.5 items-center justify-between text-muted-foreground"><span>{name}</span>{value}</p>;

@@ -18,17 +18,17 @@ import { SavedSalesDialog } from "../SavedSales";
 import { ThermalReceiptSettingsModal } from "../ThermalReceiptSettingsModal";
 import { UnfinishedSale } from "../UnfinishedSale";
 import { TillSheet } from "./TillSheet";
-import "../../tillStrings";
+import { TILL_WORDS } from "../../tillStrings";
 
 const ITEMS = ["صنف واحد", "صنفين", "{n} أصناف", "{n} صنف"];
 export function useItems(): (n: number) => string {
-  const { tf } = useErpText();
+  const { tf } = useErpText(TILL_WORDS);
   return (n) => tf(ITEMS[countForm(n)], { n });
 }
 
 /** The held sales: one press brings one back; the one that is open takes its place. */
 export function Held({ till }: { till: Till }) {
-  const { t, tf } = useErpText();
+  const { t, tf } = useErpText(TILL_WORDS);
   const items = useItems();
   const { held, persistHeld, resume, override } = till;
   if (!held.length) return <p className="py-6 text-center text-muted-foreground">{t("مفيش فواتير متعلّقة.")}</p>;
@@ -95,7 +95,7 @@ function Keys() {
 
 /** `phone`: from the bottom of the screen, and with what the counter has beside the sale. */
 export function TillDialogs({ till, phone = false }: { till: Till; phone?: boolean }) {
-  const { t } = useErpText();
+  const { t } = useErpText(TILL_WORDS);
   const Box = phone ? TillSheet : Modal;
   return (<>
     <Box open={till.moreOpen} onClose={() => till.setMoreOpen(false)} title={t("المزيد")}><More till={till} hold={phone} close={() => till.setMoreOpen(false)} /></Box>
