@@ -36,6 +36,9 @@ const OF_TRANSFER: Record<string, string> = {
   transfer_first_count: "تحويل {n}: كانت محسوبة في الجرد", transfer_counted: "تحويل {n}: كانت محسوبة في الجرد",
 };
 
+/** The word before a document's number stays on its line. */
+const together = (text: string, number: string): string => text.replace(` ${number}`, `\u00a0${number}`);
+
 /** What a person put in a transfer's movement: the note as typed, or what follows the server's own words in it. */
 function ofPerson(note: string, ref: string, tf: (s: string, values: Record<string, string | number>) => string): string {
   const after = (mark: string) => note.split(mark).slice(1).join(mark);
@@ -43,7 +46,7 @@ function ofPerson(note: string, ref: string, tf: (s: string, values: Record<stri
   if (ref === "transfer_lost") return after("، المسؤول: ") && tf("المسؤول: {who}", { who: `\u2068${after("، المسؤول: ")}\u2069` });
   if (ref !== "dispatch" && ref !== "transfer_back") return "";
   const asked = /^صرف طلب المخزون (\S+)$/.exec(note); // written until requests were named on the transfer itself
-  return asked ? tf("للطلب {n}", { n: asked[1] }) : note;
+  return asked ? together(tf("للطلب {n}", { n: asked[1] }), asked[1]) : note;
 }
 
 /** A movement's note: Mizan's own words in the reader's language (its number first: a phone cuts the rest), and what someone typed as they typed it. */
@@ -51,7 +54,7 @@ export function movementNote(m: { note?: string | null; ref_type?: string | null
   { t, tf }: { t: (s: string) => string; tf: (s: string, values: Record<string, string | number>) => string }): string {
   if (m.stocktake_number) return tf(m.ref_type === "stocktake_late" ? "جرد رقم {n} (وصل متأخر)" : "جرد رقم {n}", { n: m.stocktake_number });
   if (m.transfer_number && m.ref_type && OF_TRANSFER[m.ref_type])
-    return [tf(OF_TRANSFER[m.ref_type], { n: m.transfer_number }), ofPerson(m.note ?? "", m.ref_type, tf)].filter(Boolean).join(" · ");
+    return [together(tf(OF_TRANSFER[m.ref_type], { n: m.transfer_number }), m.transfer_number), ofPerson(m.note ?? "", m.ref_type, tf)].filter(Boolean).join(" · ");
   return m.note && OWN_NOTES.includes(m.note) ? t(m.note) : m.note ?? "";
 }
 
