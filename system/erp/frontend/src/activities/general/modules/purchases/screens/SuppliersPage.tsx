@@ -404,7 +404,7 @@ export default function SuppliersPage() {
             {suppliers.map((s) => {
               const { word, tone } = accountState(s);
               return (
-                <ListRow key={s.id} title={<span lang={lang(s.name)}>{s.name}</span>} openLabel={`${s.name} · ${t("كشف حساب")}`} onOpen={() => openLedger(s)}
+                <ListRow key={s.id} wholeName title={<span lang={lang(s.name)}>{s.name}</span>} openLabel={`${s.name} · ${t("كشف حساب")}`} onOpen={() => openLedger(s)}
                          amount={tone === "success" ? <span className="text-[13px] font-normal text-muted-foreground">{t(word)}</span> : balance(s)}
                          details={[s.is_demo && <SampleTag show />, s.phone && <Num value={s.phone} />, !s.is_active && t("موقوف")]}
                          aside={owed(s) && canPay ? <RowAction aria-label={tf("سداد لـ {name}", { name: s.name })} onClick={() => openTx(s)}>{t("سداد")}</RowAction>

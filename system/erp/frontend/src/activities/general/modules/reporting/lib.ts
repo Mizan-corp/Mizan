@@ -1,12 +1,23 @@
 // Reporting: the screens' logic that isn't drawing (tested in __tests__/lib.test.ts): labels, and
 // the rows each report exports or prints. Money arrives as decimal strings and is added up with
 // Decimal; the export cells are numbers (two decimals in CSV and print).
-import { D, monthYear } from "@/lib/format";
+import { D, dayMonth, daysFrom, monthYear } from "@/lib/format";
 import { type Cell, SOURCE_LABEL } from "@activities/general/modules/accounting/lib";
 import type { AgingSide, Bucket, CashFlowReport, OwnLine, ProfitReport } from "./api";
 
-/** A period of the periodic ledger in words: a month by its name; a week ("2026-W52") and a year as they come. */
-export const periodName = (period: string): string => (/^\d{4}-\d{2}$/.test(period) ? monthYear(`${period}-01`) : period);
+/** A period of the periodic ledger in words: «ديسمبر 2026» for "2026-12", and a week by its days, «21 إلى 27 ديسمبر
+ * 2026» for "2026-W52": the server's weeks are ISO ones, from Monday, and the first holds 4 January. A year as it comes. */
+export function periodName(period: string, en: boolean): string {
+  if (/^\d{4}-\d{2}$/.test(period)) return monthYear(`${period}-01`);
+  const week = /^(\d{4})-W(\d{2})$/.exec(period);
+  if (!week) return period;
+  const fourth = `${week[1]}-01-04`;
+  const from = daysFrom(fourth, 1 - (new Date(`${fourth}T12:00:00Z`).getUTCDay() || 7) + 7 * (Number(week[2]) - 1));
+  const to = daysFrom(from, 6);
+  const start = from.slice(0, 7) === to.slice(0, 7) ? String(Number(from.slice(8)))
+    : from.slice(0, 4) === to.slice(0, 4) ? dayMonth(from) : `${dayMonth(from)} ${from.slice(0, 4)}`;
+  return `${start} ${en ? "to" : "إلى"} ${dayMonth(to)} ${to.slice(0, 4)}`;
+}
 
 /** Today's change against yesterday in percent, with its sign; null with nothing to compare against
  * (yesterday was nothing, or below zero after returns), where a percent would mislead (sf10). */

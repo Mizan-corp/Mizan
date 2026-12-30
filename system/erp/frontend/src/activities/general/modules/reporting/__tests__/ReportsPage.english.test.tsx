@@ -116,7 +116,7 @@ describe("the reports page in English", () => {
 
   it.each([
     ["daily", "2 invoices"], ["monthly", "Net sales of the month"], ["top", "Best sellers — revenue"], ["cashier", "Ahmed"], ["fields", "No value"],
-    ["items", "Expense from the drawer"], ["periodic", "2026-12"], ["profit", "Rent"], ["cashflow", "Safe — Main"], ["aging", "Nasr"], ["overview", "Net working capital"],
+    ["items", "Expense from the drawer"], ["periodic", /December 2026/], ["profit", "Rent"], ["cashflow", "Safe — Main"], ["aging", "Nasr"], ["overview", "Net working capital"],
   ])("%s", async (tab, text) => {
     show(tab);
     await screen.findAllByText(text);

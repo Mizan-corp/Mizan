@@ -123,7 +123,7 @@ export function DailyItemsView({ day, onDay }: { day: string; onDay: (d: string)
 const PERIOD_LABEL = { weekly: "أسبوعي", monthly: "شهري", yearly: "سنوي" } as const;
 
 export function PeriodicLedgerView() {
-  const { t } = useErpText();
+  const { en, t } = useErpText();
   const cur = useCurrency();
   const [period, setPeriod] = useState<keyof typeof PERIOD_LABEL>("monthly");
   const [branch, setBranch] = useState("");
@@ -152,7 +152,7 @@ export function PeriodicLedgerView() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-muted">{t("آخر 52 فترة، الأحدث أولاً. المبيعات والمرتجعات بعد الخصومات وبدون الضريبة؛ المصروفات: المعتمدة ومصروفات الأدراج.")}</p>
               <ExportButtons filename={`periodic-${period}`} title={`${t("الدفتر الدوري")} — ${t(PERIOD_LABEL[period])}`} subtitle=""
-                             columns={[t("الفترة"), t("المبيعات"), t("المرتجعات"), t("المصروفات"), t("الصافي")]} rows={rows} />
+                             columns={[t("الفترة"), t("المبيعات"), t("المرتجعات"), t("المصروفات"), t("الصافي")]} rows={rows} printRows={rows.map(([period, ...cells]) => [periodName(String(period), en), ...cells])} />
             </div>
             <ResponsiveList tableFrom={620} table={<div className="overflow-x-auto rounded-xl border border-line bg-card">
               <table className="w-full text-sm">
@@ -168,7 +168,7 @@ export function PeriodicLedgerView() {
                 <tbody>
                   {d.map((r) => (
                     <tr key={r.period} className="border-b border-line/60 last:border-0">
-                      <td className="num p-2.5" dir="ltr">{r.period}</td>
+                      <td className="p-2.5">{periodName(r.period, en)}</td>
                       <td className="num p-2.5 text-end">{moneyIn(r.income, cur)}</td>
                       <td className="num p-2.5 text-end">{moneyIn(r.returns, cur)}</td>
                       <td className="num p-2.5 text-end">{moneyIn(r.expenses, cur)}</td>
@@ -180,7 +180,7 @@ export function PeriodicLedgerView() {
             </div>}>
               <ListRows label={t("الدفتر الدوري")} amountLabel={t("الصافي")}>
                 {d.map((r) => (
-                  <ListRow key={r.period} title={periodName(r.period)} wholeDetails
+                  <ListRow key={r.period} title={periodName(r.period, en)} wholeDetails
                            amount={<Money value={r.net} currency={cur} className={D(r.net).lt(0) ? "text-destructive" : ""} />}
                            details={[<>{t("المبيعات")} <Money value={r.income} currency={cur} /></>,
                                      !D(r.returns).isZero() && <>{t("المرتجعات")} <Money value={r.returns} currency={cur} /></>,

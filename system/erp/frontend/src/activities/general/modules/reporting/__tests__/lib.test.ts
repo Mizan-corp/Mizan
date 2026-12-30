@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
 import type { AgingSide, CashFlowReport, ProfitReport } from "../api";
-import { agingRows, bucketShare, cashFlowRows, costCard, flowLabel, monthToDate, profitRows } from "../lib";
+import { agingRows, bucketShare, cashFlowRows, costCard, flowLabel, monthToDate, periodName, profitRows } from "../lib";
 
 const profit: ProfitReport = {
   from_date: "2026-05-01", to_date: "2026-05-31", source: "operations", ledger_start: null, total_revenue: "580.00", total_returns: "100.00",
   net_revenue: "480.00", total_cogs: "300.00", gross_profit: "180.00", total_expenses: "90.00", other_income: "0.00", net_profit: "90.00",
   gross_margin: 37.5, net_margin: 18.8, expenses_detail: [{ note: "إيجار", amount: "50.00" }, { note: "شاي", amount: "40.00" }],
 };
+
+describe("periodName", () => {
+  // The days Python's ISO calendar gives these weeks; Postgres's IYYY-IW is the same one.
+  it.each([
+    ["2026-12", "ديسمبر 2026"], ["2026", "2026"], ["2026-W52", "21 إلى 27 ديسمبر 2026"], ["2026-W49", "30 نوفمبر إلى 6 ديسمبر 2026"],
+    ["2026-W53", "28 ديسمبر 2026 إلى 3 يناير 2027"], ["2025-W01", "30 ديسمبر 2024 إلى 5 يناير 2025"],
+  ])("%s is %s", (period, says) => expect(periodName(period, false).replace(/[\u2066-\u2069]/g, "")).toBe(says));
+});
 
 describe("profitRows", () => {
   it("lays the profit out as an income statement, costs negative", () => {

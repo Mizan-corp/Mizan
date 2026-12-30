@@ -511,7 +511,7 @@ export default function CustomersPage() {
               const { word, tone } = accountState(c);
               const settled = tone === "success";
               return (
-                <ListRow key={c.id} title={<span lang={lang(c.name)}>{c.name}</span>} openLabel={`${c.name} · ${t("كشف حساب")}`} onOpen={() => openLedger(c)}
+                <ListRow key={c.id} wholeName title={<span lang={lang(c.name)}>{c.name}</span>} openLabel={`${c.name} · ${t("كشف حساب")}`} onOpen={() => openLedger(c)}
                          amount={settled ? <span className="text-[13px] font-normal text-muted-foreground">{t(word)}</span> : balance(c)}
                          details={[c.is_demo && <SampleTag show />, c.phone && <Num value={c.phone} />, !c.is_active && t("موقوف"), tone === "destructive" && <span className="text-destructive-ink">{t(word)}</span>]}
                          aside={owes(c) && canPay(c) ? (
