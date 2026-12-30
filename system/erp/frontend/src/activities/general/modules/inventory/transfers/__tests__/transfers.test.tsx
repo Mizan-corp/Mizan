@@ -257,6 +257,16 @@ describe("receiving", () => {
     expect(await screen.findByText("استلمتها. لسه ما اتجردش في الفرع: صنف واحد. الكمية هتبان بعد الجرد.")).toBeTruthy();
     expect(screen.queryByText("استلمتها. بقت في رصيد الفرع.")).toBeNull();
   });
+  it("counts what the branch never counted from the transfer it came with, for whoever may count", async () => {
+    post.mockResolvedValue({ items: [{ status: "counted" }] });
+    one = transfer({ status: "received", ended: true, lines: [line({ arrived: "10", on_the_way: "0" }), line({ id: "l2", product_id: "p2", name: "رز", arrived: "4", sent: "4", on_the_way: "0", known_there: false })] });
+    show("/inventory/transfers/t1");
+    expect(await screen.findByText(/وصل واتسجل، ورصيده في .* هيبان بعد أول جرد/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "اكتب فيه كام" })); // one: only the rice
+    fireEvent.change(await screen.findByLabelText(/فيه كام دلوقتي في/), { target: { value: "9" } });
+    fireEvent.click(screen.getByRole("button", { name: "سجّل" }));
+    await waitFor(() => expect(sent("/inventory/stock/counts")).toMatchObject({ warehouse_id: one.to_place.id, items: [{ product_id: "p2", qty: "9" }] }));
+  });
   it("asks whether the rest is coming when less came", async () => {
     show("/inventory/transfers/t1/receive");
     fireEvent.change(await screen.findByLabelText(/اللي وصل من/), { target: { value: "٨" } });

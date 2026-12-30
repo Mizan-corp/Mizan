@@ -59,7 +59,7 @@ function Receive({ x }: { x: Transfer }) {
       const uncounted = new Set(waiting.filter((l) => n(l)?.gt(0) && unknown.has(l.product_id)).map((l) => l.product_id)).size;
       toast("success", r.status === "short" ? t("اتسجل. الإدارة هتشوف الفرق.")
         : uncounted ? tf("استلمتها. لسه ما اتجردش في الفرع: {items}. الكمية هتبان بعد الجرد.", { items: items(uncounted) }) : t("استلمتها. بقت في رصيد الفرع."));
-      navigate(tenantTo(HOME));
+      navigate(tenantTo(uncounted && r.status !== "short" ? `${HOME}/${x.id}` : HOME)); // where it can be counted
     },
     onError: (e: Error) => {
       toast("error", isUnreachable(e) ? t("مفيش نت. الأرقام اللي كتبتها هنا، وتقدر تستلم لما النت يرجع.") : e.message);

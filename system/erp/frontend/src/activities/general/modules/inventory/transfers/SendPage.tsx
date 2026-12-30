@@ -8,19 +8,16 @@ import { Button } from "@/components/kit/button";
 import { Input } from "@/components/kit/input";
 import { useToast } from "@/components/ui";
 import { api } from "@/lib/api";
-import { D, latinDigits } from "@/lib/format";
+import { D } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { useBranch } from "@app/components/AppShell";
-import { TwoReadings } from "@app/components/TwoReadings";
 import { newLocalId } from "@app/lib/offline";
-import { readQuantity, readsTwoWays } from "@app/lib/quantity";
 import { useTenantNav } from "@app/lib/tenant";
-import { unbroken } from "@app/lib/unbroken";
-import { saveCount } from "../api";
-import { Box, Failed, FOOT, GoTo, Head, Notice, PAD, PAGE, Panel, TAP, Waiting } from "../stocktake/parts";
+import { Failed, FOOT, GoTo, Head, Notice, PAD, PAGE, Panel, TAP, Waiting } from "../stocktake/parts";
 import { type Ask, type Branch, fulfil, HOME, send, TOUCHED, useAsks, useBranches, useStock, useTransfer, wanted } from "./api";
 import { amount, Goods, type Item, type Product, useGoods } from "./Goods";
+import { HowMany } from "./HowMany";
 import { Alert, FIELD, PICK, Pick, QUIET, useOnce } from "./parts";
 import { useWords } from "./words";
 
@@ -136,29 +133,7 @@ function Form({ branches, start }: { branches: Branch[]; start: Start }) {
           : target.others_receive ? <>{button("ابعتها", false, "main")}{button("وصلت خلاص", true, "outline")}</>
             : <>{button("انقلها دلوقتي", true, "main")}{button("هتوصل بعدين", false, "quiet")}</>}
       </div>
-      {counting && <HowMany product={counting} place={source} onClose={() => setCounting(null)} onSaved={() => { setCounting(null); for (const k of TOUCHED) void qc.invalidateQueries({ queryKey: [k] }); }} />}
+      {counting && <HowMany product={counting} place={source} hint={t("عِدّه قبل ما تطلّع منه.")} onClose={() => setCounting(null)} onSaved={() => { setCounting(null); for (const k of TOUCHED) void qc.invalidateQueries({ queryKey: [k] }); }} />}
     </div>
-  );
-}
-
-/** The branch's first count of a product, asked for before any of it leaves. */
-function HowMany({ product, place: at, onClose, onSaved }: { product: Product; place: Branch; onClose: () => void; onSaved: () => void }) {
-  const { t, tf, name, place } = useWords();
-  const { toast } = useToast();
-  const [qty, setQty] = useState("");
-  const n = readQuantity(qty, product.unit);
-  const save = useMutation({
-    mutationFn: () => saveCount({ warehouse_id: at.id, note: null, items: [{ product_id: product.id, qty: n!.toString() }] }),
-    onSuccess: (r) => { if (r.items[0]?.status === "needs_approval") toast("error", t("العدد ده محتاج موافقة المدير.")); onSaved(); },
-    onError: (e: Error) => toast("error", e.message),
-  });
-  const ok = n !== null && n.gte(0) && !save.isPending;
-  return (
-    <Box title={unbroken(name(product))} onClose={onClose} foot={<Button className={cn(TAP, "flex-1")} disabled={!ok} onClick={() => save.mutate()}>{t("سجّل")}</Button>}>
-      <label className="grid gap-1.5 font-medium"><span>{tf("فيه كام دلوقتي في {place}؟", { place: place(at) })}</span>
-        <Input className={FIELD} dir="ltr" inputMode="decimal" autoComplete="off" value={qty} onChange={(e) => setQty(latinDigits(e.target.value))} onKeyDown={(e) => { if (e.key === "Enter" && ok) save.mutate(); }} /></label>
-      {readsTwoWays(qty, product.unit) && <TwoReadings typed={qty} unit={product.unit} onPick={setQty} className="mt-2" />}
-      <p className="mt-2 text-[14px] text-muted-foreground">{t("عِدّه قبل ما تطلّع منه.")}</p>
-    </Box>
   );
 }
