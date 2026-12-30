@@ -9,7 +9,8 @@ on:
     branches: [master, main]
     tags: ['v*']
     # No paths filter: the release guard (deploy/server/verify-release.sh) wants the four
-    # required checks green on the exact master commit it ships, docs-only merges included.
+    # required checks green on the exact master commit it ships, docs-only merges included. A run
+    # started by hand on a release's branch stands for master's when both hold the same files (green-tree.sh).
   schedule:
     - cron: '17 3 * * 1'   # weekly Monday 03:17 UTC (private-repo minutes; was nightly)
   workflow_dispatch:
