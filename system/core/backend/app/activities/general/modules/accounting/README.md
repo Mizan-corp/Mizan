@@ -350,7 +350,7 @@ typed in `system/erp/frontend/src/activities/general/modules/accounting/api.ts`.
   whole ledger's, `difference` = operational − ledger and `matches` says whether they agree.
 - **Reconciliation** (a check; it changes nothing): receivables vs Σ `customers.balance`, payables vs Σ
   `suppliers.balance`, each safe/bank and each wallet vs its money account, inventory vs Σ on-hand
-  quantity × average cost (`products.avg_cost`, else `cost_price`; difference under 1.00 is rounding), with what
+  quantity × average cost (`products.avg_cost`, else `cost_price`; below zero too; difference under 1.00 is rounding), with what
   left for a repair or a website order that has no invoice yet (`reports.goods_out`),
   customer deposits vs the money still held with no bill,
   and up to 50 customers/suppliers whose own balance differs. Cashier drawers are not compared: a
@@ -376,7 +376,7 @@ missing part):
 | safes, banks, wallets | its money account (created if needed) | | |
 | drawers | each branch's drawer: the open shifts' initial amount + cash sales and deposits − returns, expenses, withdrawals, revenue delivery (wallet rows excluded, cancelled rows excluded), and what a closed shift left there if no later one opened on it (`services/drawers.py`) | | branch |
 | customer_deposits | | customer deposits: the money held with no bill yet | |
-| inventory | inventory: Σ on-hand quantity × average cost per branch, with what left for a repair or a website order not invoiced yet (a product with no cost is skipped and listed in `skipped_no_cost`) | | branch |
+| inventory | inventory: Σ on-hand quantity × average cost per branch, less what it sold below zero, with what left for a repair or a website order not invoiced yet (a product with no cost is skipped and listed in `skipped_no_cost`) | | branch |
 | equity | opening balance equity (role `opening_equity`) when credits exceed debits | the same when debits exceed credits | |
 
 Rules: the date can't be in the future, must be on or before the first existing entry of the workspace

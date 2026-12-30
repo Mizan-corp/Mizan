@@ -196,9 +196,9 @@ async def test_what_leaves_beyond_the_record_lowers_no_value(env):
         pid = await _add(env, c, "سكر", opening_qty="20", opening_warehouse_id=str(env["a"]))
         start = (await _worth(c, env))[0]
 
-        async def worth(more):
+        async def worth(more, books=None):
             now = await _worth(c, env)
-            assert [v - start for v in now] == [more] * 3, (now, start)
+            assert [v - start for v in now] == [more, more, more if books is None else books], (now, start)
 
         await _sell(env, c, pid, 3, "b")  # nothing recorded: worth nothing, never less
         await worth(0)
@@ -221,7 +221,7 @@ async def test_what_leaves_beyond_the_record_lowers_no_value(env):
             await stock.apply_movement(s, product_id=uuid.UUID(pid), warehouse_id=env["b"], movement_type=MovementType.sale, qty=D(10), allow_negative=True)
             await stock.forget(s, uuid.UUID(pid))
             await s.commit()
-        await worth(-540)  # B's 7, and not the 3 below
+        await worth(-540, books=-720)  # B's 7, and not the 3 below: the books hold those too, as the next count starts from the record
         await _arrive(env, pid, MovementType.purchase, 5, "b")
         await worth(-420)
         await _count(env, c, {pid: 4}, branch="b")

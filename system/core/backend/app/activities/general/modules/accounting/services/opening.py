@@ -8,8 +8,8 @@ date. It is built from the balances the screens already keep:
 - each safe, bank, wallet: its money account, debit for the balance;
 - each branch's cashier drawer: the cash expected in its open shifts (initial amount plus the cash
   movements) and what its closed ones left there (drawers.py), debit;
-- the stock: Σ on-hand quantity × average cost, per branch, debit inventory (a product with no cost
-  is skipped and listed);
+- the stock: Σ on-hand quantity × average cost, per branch, debit inventory, less what a branch sold below zero
+  (a product with no cost is skipped and listed);
 - money taken before there is a bill (sales/services/held.py): customer deposits, credit for what is still held;
 - the difference goes to opening balance equity (role `opening_equity`).
 
@@ -206,7 +206,7 @@ async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
                                warehouse_id=wh, operational=ZERO, ledger=ledger))
     no_cost = [{"product_id": r.id, "name": r.name, "code": r.code, "qty": float(r.qty)} for r in (await db.execute(text(f"""
         SELECT p.id, p.name, p.code, SUM(sb.qty) AS qty FROM {reports.HELD} sb JOIN products p ON p.id = sb.product_id
-        WHERE p.tenant_id = :t AND COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) = 0
+        WHERE p.tenant_id = :t AND sb.qty > 0 AND COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) = 0
         GROUP BY p.id, p.name, p.code ORDER BY p.name
     """), {"t": tenant_id})).all()]
 
