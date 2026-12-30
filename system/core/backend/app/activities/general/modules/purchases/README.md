@@ -54,6 +54,21 @@ the whole account in one query so every page is right. `page_size` 1–500 (100 
   `supplier_transactions(supplier_id)`, `purchase_price_history(product_id)`,
   `purchase_orders(supplier_id)`, declared in the models and made by v101 where missing.
 
+## An amount a module owes someone (`owed.py`)
+A doctor's share of a visit, a technician's of a repair, a courier's fee. The module's own route decides who may; the
+docstrings are the contract. In short:
+- **`owe`** raises what we owe a person for one record of the module: one line per record, held by the database. The
+  same call again gets the first line back; other figures are a 409. Below zero lowers it (a return, under a record id
+  of its own), down to him owing us.
+- **An expense of its own day and branch,** once, the same with accounting on or off, under a category the module
+  declares by a fixed key (`finance/services/categories.py`). The shop may rename it, stop it or give it an account.
+- **A closed month** doesn't refuse it: the line goes on the first open day after it and says which day it is for. With
+  no open day up to today it is refused, as any other money is.
+- **No money moves.** He is paid like a supplier (`POST /suppliers/{id}/transactions`).
+- **`save_person`** makes the supplier record behind him (`type` `person`). Buying never offers him: he is in no order,
+  Excel file, export or app's list, and his record is edited by his module only. `GET /suppliers?people=true` (and
+  `/summary`) shows him to `finance` and `accounting:view`; whoever only buys gets a 403 there and a 404 on his account.
+
 ## Order lifecycle (PUR-4, phase C)
 `draft` → `partial` (some arrived) → `received`; a draft can also be `cancelled`.
 - **Draft:** `PUT /purchases/{id}` changes supplier (`clear_supplier` for a cash purchase), branch

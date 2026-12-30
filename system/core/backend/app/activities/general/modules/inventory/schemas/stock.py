@@ -19,6 +19,7 @@ class StockMovementCreate(BaseModel):
     # Batch tracking (pharmacies, ADR-006 phase 4): which batch the stock comes in as.
     batch_number: str | None = Field(None, max_length=64)
     expiry_date: date | None = None
+    client_id: uuid.UUID | None = None  # or the Idempotency-Key header
 
     @field_validator('note')
     def note_required_for_damage(cls, v, info):
@@ -109,3 +110,4 @@ class TransferRequest(BaseModel):
     to_warehouse_id: uuid.UUID
     qty: Decimal = Field(..., gt=0, le=Decimal("999999999"))
     note: str | None = Field(None, max_length=1000)
+    client_id: uuid.UUID | None = None  # or the Idempotency-Key header

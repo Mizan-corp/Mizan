@@ -30,6 +30,8 @@ AUDITED = {
     "user.position": Action("المسمى الوظيفي[ لـ {record}| لمستخدم]", "[{record}’s|A user’s] job title", shows="position", changes=True),
     "user.change_work": Action("تغيير شغل وصلاحيات[ {record}| موظف]", "Changed what [{record}|a staff member] does",
                                shows="role|added|removed|branches|position|manager|other_roles"),
+    "user.give_every_branch": Action("إضافة كل الفروع[ لـ {record}| لموظف]", "Gave [{record}|a staff member] all branches"),
+    "user.take_every_branch": Action("سحب كل الفروع[ من {record}| من موظف]", "Took all branches from [{record}|a staff member]"),
     "user.switch_role": Action("تبديل الدور اللي شغال بيه", "Switched the role they work in", routine=True),
     "role.create": Action("إضافة دور[ «{record}»]", "Added a role[ “{record}”]", shows="added"),
     "role.update": Action("تعديل دور[ «{record}»]", "Changed a role[ “{record}”]", shows="added|removed"),

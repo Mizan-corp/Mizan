@@ -13,8 +13,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Info, Upload, XCircle } from "lucide-react";
 import { Button, ErrorBox, Modal, Select, Spinner } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
+import { useWriteOnce } from "@app/lib/writeOnce";
 import {
   type DecimalMark,
+  type ImportAsNew,
   type ImportMapping,
   type ImportMode,
   type ImportNumbers,
@@ -33,6 +35,7 @@ import {
   unanswered,
 } from "./importApi";
 import { NumberQuestions } from "./NumberQuestions";
+import { SameNames } from "./SameNames";
 import { HISTORY_KEY, ImportHistory, UndoThisImport } from "./UndoImport";
 
 const SHOWN_ISSUES = 200;
@@ -63,23 +66,28 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
   const [mapping, setMapping] = useState<ImportMapping | undefined>(undefined);
   const [options, setOptions] = useState<ImportOptions | undefined>(undefined);
   const [numbers, setNumbers] = useState<ImportNumbers>({});
+  const [asNew, setAsNew] = useState<ImportAsNew>({});
   const [mode, setMode] = useState<ImportMode>("all");
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [templateError, setTemplateError] = useState<string | null>(null);
 
   const check = useMutation({
-    mutationFn: ({ file: sheet, ...settings }: { file: File; mapping?: ImportMapping; options?: ImportOptions; numbers?: ImportNumbers }) =>
+    mutationFn: ({ file: sheet, ...settings }: { file: File; mapping?: ImportMapping; options?: ImportOptions; numbers?: ImportNumbers; as_new?: ImportAsNew }) =>
       previewImport(path, sheet, settings),
     onSuccess: (p) => {
       setPreview(p);
+      setResult(null); // what a refused run said was before this
       setMapping(p.mapping);
       setOptions(p.options);
     },
   });
   const qc = useQueryClient();
-  const run = useMutation({
-    mutationFn: () => runImport(path, file!, { mapping, options, numbers, mode }),
+  const run = useWriteOnce({
+    mutationFn: (_: void, once) => {
+      const settings = { mapping, options, numbers, as_new: asNew, mode };
+      return runImport(path, file!, settings, once.idFor(settings));
+    },
     onSuccess: (r) => {
       setResult(r);
       if (r.committed) {
@@ -94,6 +102,7 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
     setMapping(undefined);
     setOptions(undefined);
     setNumbers({});
+    setAsNew({});
     setMode("all");
     setPreview(null);
     setResult(null);
@@ -108,26 +117,32 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
     if (!f) return;
     setFile(f);
     setNumbers({});
+    setAsNew({});
     setResult(null);
     check.mutate({ file: f });
   }
   function remap(key: string, value: string) {
     const next = { ...(mapping ?? {}), [key]: value === "" ? null : Number(value) };
     setMapping(next);
-    // The answer was about the column it read before.
+    // The answers were about the columns it read before.
     const { [key]: _, ...rest } = numbers;
     setNumbers(rest);
+    setAsNew({});
     check.mutate({ file: file!, mapping: next, options, numbers: rest });
   }
   function reoption(key: string, value: string | boolean) {
     const next = { ...(options ?? {}), [key]: value };
     setOptions(next);
-    check.mutate({ file: file!, mapping, options: next, numbers });
+    check.mutate({ file: file!, mapping, options: next, numbers, as_new: asNew });
   }
   function answer(key: string, mark: DecimalMark) {
     const next = { ...numbers, [key]: mark };
     setNumbers(next);
-    check.mutate({ file: file!, mapping, options, numbers: next });
+    check.mutate({ file: file!, mapping, options, numbers: next, as_new: asNew });
+  }
+  function sayNew(next: ImportAsNew) {
+    setAsNew(next);
+    check.mutate({ file: file!, mapping, options, numbers, as_new: next });
   }
   const msg = (m: { message: string; message_en: string }) => (en ? m.message_en : m.message);
 
@@ -178,7 +193,7 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
             busy={check.isPending} running={run.isPending} fileName={file?.name ?? preview.file_name} entity={entity}
             failed={result && !result.committed ? result : null}
             runError={run.isError ? (run.error as Error).message : check.isError ? (check.error as Error).message : null}
-            numbers={numbers} onRemap={remap} onOption={reoption} onAnswer={answer} onMode={setMode}
+            numbers={numbers} asNew={asNew} onRemap={remap} onOption={reoption} onAnswer={answer} onAsNew={sayNew} onMode={setMode}
             onRun={() => { setResult(null); run.mutate(); }}
             onChangeFile={() => { reset(); setTimeout(() => inputRef.current?.click(), 0); }}
             msg={msg}
@@ -227,10 +242,10 @@ function Issues({ issues, msg }: { issues: ImportPreview["issues"]; msg: (m: { m
 }
 
 function Review(props: {
-  preview: ImportPreview; mapping: ImportMapping; options: ImportOptions; numbers: ImportNumbers; mode: ImportMode; busy: boolean; running: boolean;
+  preview: ImportPreview; mapping: ImportMapping; options: ImportOptions; numbers: ImportNumbers; asNew: ImportAsNew; mode: ImportMode; busy: boolean; running: boolean;
   fileName: string; entity: string; failed: ImportResult | null; runError: string | null;
   onRemap: (key: string, value: string) => void; onOption: (key: string, value: string | boolean) => void;
-  onAnswer: (key: string, mark: DecimalMark) => void;
+  onAnswer: (key: string, mark: DecimalMark) => void; onAsNew: (next: ImportAsNew) => void;
   onMode: (m: ImportMode) => void; onRun: () => void; onChangeFile: () => void;
   msg: (m: { message: string; message_en: string }) => string;
 }) {
@@ -259,6 +274,8 @@ function Review(props: {
       )}
 
       <NumberQuestions questions={p.numbers ?? []} answers={props.numbers} disabled={props.busy || props.running} onAnswer={props.onAnswer} />
+
+      {!asking && <SameNames rows={shown.same_names ?? []} asNew={props.asNew} disabled={props.busy || props.running} onAnswer={props.onAsNew} />}
 
       {!asking && (
         <>

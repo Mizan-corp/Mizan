@@ -47,7 +47,8 @@ const API: Record<string, unknown> = {
   "/accounting/general-ledger/a1": { ...lines, account: { ...ref, is_group: false }, normal_side: "debit" },
   "/accounting/parties": [{ id: "c1", name: "Nasr" }],
   "/accounting/party-statement/customer/c1": { ...lines, party: { id: "c1", name: "Nasr", type: "customer" }, operational_balance: 10 },
-  "/accounting/reconciliation": { ok: false, checked_at: "2026-12-28T10:00:00Z", items: [{ key: "customers", label: "العملاء", label_en: "Customers", ledger: 10, operational: 12, difference: -2, ok: false }],
+  "/accounting/reconciliation": { ok: false, checked_at: "2026-12-28T10:00:00Z", items: [{ key: "customers", label: "العملاء", label_en: "Customers", ledger: 10, operational: 12, difference: -2, ok: false },
+    { key: "inventory", label: "المخزون", label_en: "Inventory", ledger: 60, operational: 60, difference: 0, ok: true, below_zero: 2 }],
     differences: [{ key: "customers", label: "العملاء", label_en: "Customers", ledger: 10, operational: 12, difference: -2, ok: false }], parties: [{ party_type: "customer", party_id: "c1", name: "Nasr", ledger: 10, operational: 12, difference: -2 }] },
   "/accounting/vat-report": { from: "2026-12-01", to: "2026-12-31", vat_registered: false, tax_number: "123", output: { sales: 14, returns: 0, other: 0, total: 14 }, input: { purchases: 0, returns: 0, expenses: 0, other: 0, total: 0 },
     net_payable: 14, by_month: ["2026-11", "2026-12"].map((m) => ({ month: m, output: 14, input: 0, net: 14 })), by_code: { sales: code, sale_returns: [], purchases: code, purchase_returns: [], expenses: { taxable: 1, tax: 0, documents: 1 } } },
@@ -55,9 +56,13 @@ const API: Record<string, unknown> = {
     years: [{ year: 2026, from: "2026-01-01", to: "2026-12-31", over: false, open_months: ["2026-12"], closing_entry: null }, { year: 2025, from: "2025-01-01", to: "2025-12-31", over: true, open_months: [], closing_entry: null },
       { year: 2024, from: "2024-01-01", to: "2024-12-31", over: true, open_months: [], closing_entry: { id: "e9", number: "JV-9", date: "2024-12-31" } }] },
   "/accounting/opening/preview": { date: "2026-12-28", lines: [{ section: "customers", label: "أرصدة العملاء", label_en: "Customer balances", account: { ...ref }, operational: 10, ledger: 0, debit: 10, credit: 0 },
-    { section: "equity", label: "رصيد أول المدة", label_en: "Opening balance", account: null, operational: 0, ledger: 0, debit: 0, credit: 10 }], total_debit: 10, total_credit: 10, balanced: true,
-    sections: { customers: { count: 1, debit: 10, credit: 0 } }, skipped_no_cost: [{ product_id: "p", name: "Cable", code: "C1", qty: 2 }],
-    notes: ["أرصدة الموظفين (السلف) لا تُرحَّل: لا يوجد رصيد سلف مفتوح في الموارد البشرية، وتُسترد السلف عبر مسير الرواتب."], can_post: true, blockers: [], opening_entry: null, settings: {} },
+    { section: "employees", label: "سلف الموظف — Rania", label_en: "Employee's advances — Rania", account: { ...ref }, operational: 5, ledger: 0, debit: 5, credit: 0 },
+    { section: "salaries", label: "مرتب لسه ماتصرفش — Rania", label_en: "Salary not paid yet — Rania", account: { ...ref }, operational: 7, ledger: 0, debit: 0, credit: 7 },
+    { section: "equity", label: "رصيد أول المدة", label_en: "Opening balance", account: null, operational: 0, ledger: 0, debit: 0, credit: 8 }], total_debit: 15, total_credit: 15, balanced: true,
+    sections: { customers: { count: 1, debit: 10, credit: 0 }, employees: { count: 1, debit: 5, credit: 0 }, salaries: { count: 1, debit: 0, credit: 7 } }, skipped_no_cost: [{ product_id: "p", name: "Cable", code: "C1", qty: 2 }],
+    notes: [], can_post: true, blockers: [], opening_entry: null, settings: {},
+    taken_out: { count: 3, total: 90, rows: [{ shift_id: "s1", branch: "Main", closed_at: "2026-12-27T20:00:00Z", who: "Rania", received: true, amount: 70 },
+      { shift_id: "s2", branch: "Main", closed_at: "2026-12-26T20:00:00Z", who: "Ahmed", received: false, amount: 20 }] } },
 };
 vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: { get: async (path: string) => API[path] ?? {} } }));
 vi.mock("@/stores/auth", () => ({ useAuth: Object.assign((pick: (s: unknown) => unknown) => pick(STATE), { getState: () => STATE }) }));
@@ -87,6 +92,7 @@ describe("the accounting screens in English", () => {
   ])("the %s report", async (tab, text) => {
     show(<ReportsPage />, `/accounting/reports?tab=${tab}`);
     await screen.findAllByText(text);
+    expect(screen.queryAllByText("2 products are below zero until they are counted")).toHaveLength(tab === "reconciliation" ? 1 : 0);
     noArabic();
   });
 
@@ -102,6 +108,19 @@ describe("the accounting screens in English", () => {
     await screen.findByText("Entry JV-1");
     fireEvent.click(await screen.findByRole("button", { name: /Reverse the entry/ }));
     await screen.findByRole("button", { name: "Reverse it" });
+    noArabic();
+  });
+
+  it("what the opening entry asks about, and what it doesn't count", async () => {
+    show(<OpeningPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Preview the entry" }));
+    await screen.findByText("90.00 EGP was taken out of the drawers when shifts closed. Where is it now?");
+    expect(screen.getByText(/If the owner took it or it was spent, leave it as it is/)).toBeTruthy();
+    expect(screen.getByText("Received by Rania")).toBeTruthy();
+    expect(screen.getByText("Shift closed by Ahmed")).toBeTruthy();
+    expect(screen.getByText(/^The last 2 closings\. The others are older\. Closings stay on this list/)).toBeTruthy();
+    expect(screen.getByText("Cash on delivery the courier still has")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Enter them with a manual journal entry" }).getAttribute("href")).toMatch(/\/accounting\/journal$/);
     noArabic();
   });
 

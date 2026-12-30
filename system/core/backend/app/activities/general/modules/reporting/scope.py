@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BusinessError, ForbiddenError, NotFoundError
 from app.platform.permissions.branches import COMPANY_FIGURES, Branches as Scope, readable
-from app.platform.tenancy.clock import TZ, TZ_NAME, day_start, today  # noqa: F401  (re-exported)
+from app.platform.tenancy.clock import TZ, TZ_NAME, day_start, today, week_start  # noqa: F401  (re-exported)
 from app.platform.tenancy.context import current_tenant_id
 
 FINANCE = COMPANY_FIGURES  # profit, cost, debts, cash flow, stock at cost, the company overview

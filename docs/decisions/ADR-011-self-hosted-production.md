@@ -134,3 +134,13 @@ changed on the hosts (`deploy/failover/README.md`, "Install").
 Automatic promotion comes back only when the standby side serves the current release as part of
 every release and the public DNS reaches it when homie is gone; the rented VM is where that is
 expected to happen.
+
+### No standby; an hourly dump off the machine (2026-12-30)
+k3s and `pg-bridge` were removed from homie, and docker on latitude was wiped with the standby in it. The
+section above that keeps the standby is therefore history: latitude can't be promoted, by hand or by
+itself, and the nightly dump in R2 was all that left the machine, so a dead disk could lose a day.
+
+Until there is a standby again, `backup-offsite.sh --hourly` dumps the database every hour, encrypted, and
+keeps two days on homie and in R2, apart from the nightly and pre-release dumps, which are kept as before.
+A dead disk then loses up to an hour. Uploads and mail aren't covered by it. What to do when homie fails:
+`deploy/failover/README.md`.

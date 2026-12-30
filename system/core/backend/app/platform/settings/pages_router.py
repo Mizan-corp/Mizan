@@ -101,6 +101,7 @@ class SettingOut(BaseModel):
     options: list[OptionOut] | None = None
     min: int | float | None = None
     max: int | float | None = None
+    whole: bool | None = None
     unit: str | None = None
     unit_en: str | None = None
     placeholder: str | None = None

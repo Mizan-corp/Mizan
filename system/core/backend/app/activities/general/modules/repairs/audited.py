@@ -11,11 +11,13 @@ _CUSTOMER = Action("تصحيح اسم أو رقم العميل في الصيان
 RECORDS = {"repair_ticket": Record("repair_tickets", "tracking_code")}
 DETAILS = {
     "branch": Detail("الفرع", "Branch"),
+    "warranty_until": Detail("الضمان لحد", "Warranty until"),
     "agreed_price": Detail("المتفق عليه", "Agreed price", money=True),
 }
 AUDITED = {
     "repair_ticket.correct_customer": _CUSTOMER,
     "repair_ticket.change_branch": Action("تغيير فرع جهاز صيانة[ {record}]", "Changed a repair device’s branch[ {record}]", shows="branch", changes=True),
+    "repair_ticket.change_warranty": Action("تغيير ضمان جهاز اتصلّح[ {record}]", "Changed a repaired device’s warranty[ {record}]", shows="warranty_until", changes=True),
     "repair_ticket.hand_over_unbilled": Action(*_NO_INVOICE, shows="agreed_price", named=True, reason="unbilled_reason", look=_UNBILLED),
     # Beside its invoice of 0.00, which is a day's routine and says neither that it was free nor why.
     "repair_ticket.free_repair": Action("تسجيل صيانة مجانية[ {record}]", "Recorded a free repair[ {record}]", shows="agreed_price",

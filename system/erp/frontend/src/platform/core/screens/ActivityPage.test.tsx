@@ -105,7 +105,7 @@ describe("«مين عمل إيه»", () => {
     expect(within(sheet).getByRole("columnheader", { name: "Was" })).toBeTruthy();
     expect(within(sheet).getByRole("row", { name: /Notes/ }).textContent).toBe("NotesChanged");
     expect(within(sheet).getByText("Season sale")).toBeTruthy();
-    expect(within(sheet).getByRole("button", { name: /Open the product/ }).getAttribute("href")).toContain("/products?open=7");
+    expect(within(sheet).getByRole("link", { name: /Open the product/ }).getAttribute("href")).toContain("/products?open=7");
   });
 
   it("says an old value isn’t there", async () => {

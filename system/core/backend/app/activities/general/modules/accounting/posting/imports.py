@@ -6,10 +6,12 @@
 - `import.undoing`: the entries the import's opening stock and balances posted are reversed
   (posting.reverse: the same lines swapped, dated today), so the books return to where they were;
   never a loss or a write-off. Documents that posted nothing (before the books started) reverse
-  nothing.
+  nothing. Opening stock that had no cost, and took one later (`costed_later`), is in an entry it shares with everything
+  else its product did without one: only what it put there comes out (posting/inventory.first_cost_shares).
 """
-from app.activities.general.modules.accounting.posting.common import tenant_of
-from app.activities.general.modules.accounting.services.posting import active_source, reverse_source
+from app.activities.general.modules.accounting.posting import inventory
+from app.activities.general.modules.accounting.posting.common import role, tenant_of
+from app.activities.general.modules.accounting.services.posting import active_source, cr, dr, post, reverse_source, today
 from app.core.exceptions import ConflictError
 
 OPENING_AFTER = ("القيد الافتتاحي للحسابات اتعمل بعد الاستيراد ده وفيه أرصدته — "
@@ -23,8 +25,13 @@ async def on_import_undo_check(db, *, since, **_) -> None:
         raise ConflictError(OPENING_AFTER)
 
 
-async def on_import_undoing(db, *, entries, user_id=None, **_) -> None:
+async def on_import_undoing(db, *, entries, costed_later=(), file_name="", user_id=None, **_) -> None:
     tid = tenant_of()
+    memo = "تراجع عن استيراد من ملف" + (f" «{file_name}»" if file_name else "")
     for source_type, source_id, event in entries:
-        await reverse_source(db, tid, source_type, source_id, event, user_id=user_id,
-                             memo="تراجع عن استيراد من ملف")
+        await reverse_source(db, tid, source_type, source_id, event, user_id=user_id, memo=memo)
+    for mv in await inventory.first_cost_shares(db, tid, [m.id for m in costed_later]) if costed_later else []:
+        if mv.opened:  # before the opening entry, the shared one didn't take in what is on hand
+            await post(db, tid, "stock_movement", mv.id, "cost_undone", today(),
+                       [dr(await role(db, tid, "opening_equity"), mv.value), cr(await role(db, tid, "inventory"), mv.value)],
+                       memo=memo, warehouse_id=mv.warehouse_id, user_id=user_id)

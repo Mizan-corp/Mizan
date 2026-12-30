@@ -5,10 +5,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const world = vi.hoisted(() => ({ shift: { data: { id: "s" }, isPending: false, isError: false } as Record<string, unknown>, must: false, buyerFrom: null as string | null }));
+const world = vi.hoisted(() => ({ shift: { data: { id: "s" }, isPending: false, isError: false } as Record<string, unknown>, must: false, buyerFrom: null as string | null, wallets: [] as Record<string, unknown>[] }));
 vi.mock("@app/lib/connection", () => ({
   REMEMBERED: {}, useConnection: (pick: (s: { reachable: boolean }) => unknown) => pick({ reachable: true }), isReachable: () => true, deviceKey: (k: string) => k,
-  remembered: async (path: string) => (path === "/wallets" ? [{ id: "v", name: "فودافون" }, { id: "i", name: "إنستاباي" }]
+  remembered: async (path: string) => (path === "/wallets" ? world.wallets
     : [{ id: "m", name: "مكتبة أحمد", phone: "0100 555 0177", balance: "50.00", credit_limit: "500.00" }, { id: "n", name: "نهى", phone: null, balance: "-20.00", credit_limit: null }]),
 }));
 vi.mock("../api", () => ({ useCurrentShift: () => world.shift, useDiscountLimit: () => "50", usePosSettings: () => ({ requireActiveShift: world.must, buyerDetailsFrom: world.buyerFrom }) }));
@@ -35,7 +35,7 @@ const received = () => screen.getByLabelText("استلمت") as HTMLInputElement
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const confirm = () => screen.getByRole("button", { name: /^(تم الدفع|سجّل على الحساب|التحويل وصل|اختار العميل)/ }) as HTMLButtonElement;
 
-beforeEach(() => { world.shift = { data: { id: "s" }, isPending: false, isError: false }; world.must = false; world.buyerFrom = null; save.mockResolvedValue({ id: "x", number: "INV-1" }); });
+beforeEach(() => { world.wallets = [{ id: "v", name: "فودافون" }, { id: "i", name: "إنستاباي" }]; world.shift = { data: { id: "s" }, isPending: false, isError: false }; world.must = false; world.buyerFrom = null; save.mockResolvedValue({ id: "x", number: "INV-1" }); });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("cash", () => {
@@ -158,6 +158,27 @@ it("split: pressing a way's name takes what the others leave", async () => {
   await press("كاش");
   await press(/^تم الدفع/);
   expect(save.mock.calls[0][0].parts).toEqual([{ method: "cash", amount: "170.00", received: "170.00" }, { method: "wallet", amount: "100.00", wallet_id: "v" }]);
+});
+
+describe("a wallet", () => {
+  it("offers the branch's and the company's; the only one is already chosen", async () => {
+    const [of, other] = [{ warehouse_id: "w", branch: "مدينة نصر" }, { warehouse_id: "w2", branch: "المعادي" }];
+    world.wallets = [{ id: "c", name: "الشركة", warehouse_id: null }, { id: "a", name: "المعادي", ...other }, { id: "b", name: "مدينة نصر", ...of }];
+    show(bill());
+    await press("محفظة", "radio");
+    expect((await screen.findAllByRole("radio", { name: /الشركة|المعادي|مدينة نصر/ })).map((r) => r.textContent)).toEqual(["مدينة نصر", "الشركة"]);
+    cleanup();
+    world.wallets = [{ id: "a", name: "المعادي", ...other }, { id: "b", name: "مدينة نصر", ...of }];
+    show(bill());
+    await press("محفظة", "radio");
+    await press(/^التحويل وصل/);
+    expect(save.mock.calls[0][0].parts).toEqual([{ method: "wallet", amount: "270.00", wallet_id: "b" }]);
+    cleanup();
+    world.wallets = [{ id: "a", name: "المعادي", ...other }];
+    show(bill());
+    await press("محفظة", "radio");
+    expect(await screen.findByText("مفيش محفظة للفرع ده. ضيفها من «الخزن والمحافظ».")).toBeTruthy();
+  });
 });
 
 describe("when something goes wrong", () => {

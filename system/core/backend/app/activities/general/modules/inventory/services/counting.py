@@ -4,6 +4,8 @@ What is found is compared with what is recorded, line by line:
 
 - The first count of a product in a branch makes its balance known. What is found beyond the record was
   there all along: opening stock at its cost, never a gain.
+- So does the first count of a balance the shop only said it had (imported, typed as opening stock, or the examples'):
+  what is missing of that was never there. Only what is missing beyond it is a shortage (stock.Opening).
 - A later count is an adjustment: a surplus or a shortage.
 
 Whoever works with stock counts. A line that changes a number the books already hold (a later count that
@@ -32,14 +34,15 @@ SAVED, NEEDS_APPROVAL, ALREADY_COUNTED = "saved", "needs_approval", "already_cou
 
 
 async def count(db: AsyncSession, data: CountIn, user, *, ref_type: str = "count", ref_id: uuid.UUID | None = None,
-                counted_at: dict[uuid.UUID, datetime] | None = None) -> list[dict]:
+                counted_at: dict[uuid.UUID, datetime] | None = None, openings: dict[uuid.UUID, stock.Opening] | None = None) -> list[dict]:
     """Save a count, in the order sent; the caller checks access to the branch and commits. A mistake in
     the list (an unknown product, a service, one twice) refuses all of it before anything is saved.
 
     Each `qty` is what is on hand now. For a document that posts a count made earlier (a stocktake's
     approval): `ref_type` and `ref_id` go on its movements (left out, they share an id of their own), and `counted_at` says when each product was
     counted, so a sale made offline is placed before or after that and not the approval (stock.missed_by_count).
-    Its `qty` is what was counted plus `moved_since`."""
+    Its `qty` is what was counted plus `moved_since`. `openings`: for more of a count already posted, what is left of the
+    opening stock it put right (looked up when None)."""
     warehouse = (await db.execute(select(Warehouse).where(Warehouse.id == data.warehouse_id))).scalar_one_or_none()
     if warehouse is None:
         raise NotFoundError("المخزن غير موجود")
@@ -54,6 +57,9 @@ async def count(db: AsyncSession, data: CountIn, user, *, ref_type: str = "count
     for here in products.values():
         if here.kind == stock.SERVICE:
             raise BusinessError(stock.no_stock(here.name))
+
+    if openings is None:
+        openings = await stock.never_counted_openings(db, data.warehouse_id, ids)
 
     may_approve = can(user, APPROVE)
     out, history, differences, saved = [], [], [], {}
@@ -74,16 +80,18 @@ async def count(db: AsyncSession, data: CountIn, user, *, ref_type: str = "count
             history.append(("count_refused", line.product_id, said,
                             f"جرد «{here.name}» محتاج اعتماد: المسجل {stock._qty_text(recorded)} والموجود {stock._qty_text(found)}"))
             continue
-        if difference:
-            up = MovementType.opening_stock if first else MovementType.adjustment_in
+        # Nothing recorded, or a number the shop only said: opening stock. Otherwise a surplus or a shortage.
+        opening = stock.Opening(abs(difference)) if first else openings.get(line.product_id)
+        up = MovementType.adjustment_in if difference > 0 else MovementType.adjustment_out
+        for kind, qty, right in opening.shares(difference) if opening else [(up, abs(difference), False)] if difference else []:
             differences.append(stock.Difference(
-                line.product_id, up if difference > 0 else MovementType.adjustment_out, abs(difference),
-                line.unit_cost if difference > 0 else None, data.note or ("أول جرد" if first else "جرد"),
-                {k: getattr(line, k) for k in ("batch_number", "expiry_date") if getattr(line, k)} or None, first=first and difference < 0))
+                line.product_id, kind, qty, line.unit_cost if difference > 0 else None, data.note or ("أول جرد" if opening else "جرد"),
+                {k: getattr(line, k) for k in ("batch_number", "expiry_date") if getattr(line, k)} or None,
+                first=right and kind == MovementType.adjustment_out))
         saved[line.product_id] = (counted_at or {}).get(line.product_id)
         history.append(("count", line.product_id, said, f"{'أول جرد' if first else 'جرد'} «{here.name}»: {stock._qty_text(found)}"))
     await stock.apply_differences(db, data.warehouse_id, differences, created_by=user.id, ref_type=ref_type, ref_id=ref_id or uuid.uuid4())
-    await stock.mark_counted(db, data.warehouse_id, saved)
+    await stock.mark_counted(db, data.warehouse_id, saved, first=[p for p in saved if p in openings])
     await audit_log_many(db, "stock", history, user.id, user.full_name, branch_id=data.warehouse_id)
     return out
 

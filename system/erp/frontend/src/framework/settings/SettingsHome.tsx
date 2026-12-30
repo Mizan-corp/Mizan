@@ -121,7 +121,7 @@ function Found({ answer, found, text, onAll, ref }: { answer: SettingsAnswer; fo
 
 /** What the shop has to finish before it works well, while there is any. */
 function ToFinish({ answer }: { answer: SettingsAnswer }) {
-  const { t, en } = useErpText();
+  const { t, en, named } = useErpText();
   const tx = useDeclared();
   const { tenantTo } = useTenantNav();
   const qc = useQueryClient(), key = useSettingsKey();
@@ -138,7 +138,7 @@ function ToFinish({ answer }: { answer: SettingsAnswer }) {
     onSuccess: (_, said) => {
       answered.current = said.none;
       void qc.invalidateQueries({ queryKey: key });
-      if (said.none) toast.success(t("تمام، مش هنسأل عنه تاني."), { action: { label: t("رجّعه"), onClick: () => none.mutate({ ...said, none: false }) } });
+      if (said.none) toast.success(t("تمام، مش هنسأل عنه تاني."), { action: { label: named("رجّعه", "Undo"), onClick: () => none.mutate({ ...said, none: false }) } });
     },
     onError: (e) => toast.error((e as Error).message || t("ماتحفظش. جرّب تاني.")),
   });

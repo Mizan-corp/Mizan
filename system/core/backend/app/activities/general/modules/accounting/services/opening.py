@@ -7,9 +7,9 @@ date. It is built from the balances the screens already keep:
 - each supplier with a balance: payables (party: the supplier), credit when we owe them;
 - each safe, bank, wallet: its money account, debit for the balance;
 - each branch's cashier drawer: the cash expected in its open shifts (initial amount plus the cash
-  movements), debit;
-- the stock: Σ on-hand quantity × average cost, per branch, debit inventory (a product with no cost
-  is skipped and listed);
+  movements) and what its closed ones left there (drawers.py), debit;
+- the stock: Σ on-hand quantity × average cost, per branch, debit inventory, less what a branch sold below zero
+  (a product with no cost is skipped and listed);
 - money taken before there is a bill (sales/services/held.py): customer deposits, credit for what is still held;
 - the difference goes to opening balance equity (role `opening_equity`).
 
@@ -18,8 +18,14 @@ or party. On a ledger that is still empty (the normal case) that is the balance 
 were already posted since the module was turned on, the entry only adds what is missing, so
 ledger and operational balances agree after it. Past documents are never re-posted.
 
-Employee advances are not carried: HR keeps no open-advance balance (each month's advances are
-recovered through that month's payroll).
+What staff still owe of their advances is carried, per employee: the advances no approved month has taken
+back (what a month's pay couldn't cover goes on as an advance of the next), not cancelled and not settled
+outside the payroll. The salary that recovers one credits the employee's account, so without it that account
+would go below zero. What a salary is to be deducted for a shift's shortage is no advance: the drawer was
+short of it already, and the salary that takes it back posts it as less of a shortage.
+
+So is what the shop still owes staff: the net of every month approved and not paid yet, which paying it debits.
+One of those opened again after this entry has none of its own to reverse (posting/payroll.py).
 
 It is posted through `posting.post` as source `opening`, event `opening`: the same call twice
 returns the same entry, and a second opening is refused while one is in force. It is reversed only by
@@ -33,7 +39,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.accounting.services import chart as chart_service
-from app.activities.general.modules.accounting.services import posting, reports
+from app.activities.general.modules.accounting.services import drawers, posting, reports
 from app.activities.general.modules.accounting.services import settings as acc_settings
 from app.activities.general.modules.accounting.services.posting import dr, cr
 from app.core.exceptions import BusinessError
@@ -41,7 +47,6 @@ from app.core.exceptions import BusinessError
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
 SOURCE = "opening"
-NOTES = ["أرصدة الموظفين (السلف) لا تُرحَّل: لا يوجد رصيد سلف مفتوح في الموارد البشرية، وتُسترد السلف عبر مسير الرواتب."]
 
 
 def _q(v) -> Decimal:
@@ -112,6 +117,29 @@ async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
                                    account=_account(acc), debit_side=sign > 0, party_type=party_type, party_id=r.id,
                                    operational=_q(r.operational), ledger=_q(r.ledger)))
 
+    # What staff still owe of their advances, and what they are still owed of approved months: a month is paid whole, at what it
+    # was approved for (its net, after what it deducted and took back). A line written by hand on either account may name nobody.
+    for section, acc, sign, label, label_en, owed in (
+            ("employees", role("employee_advances"), 1, "سلف الموظف", "Employee's advances", """
+                SELECT employee_id, SUM(amount) AS bal FROM hr_advances
+                 WHERE tenant_id = :t AND status <> 'cancelled' AND collected_in_period_id IS NULL AND settled_in_period_id IS NULL
+                   AND COALESCE(record_type, '') NOT IN ('مكافأة', 'bonus', 'خصم', 'deduction') GROUP BY employee_id"""),
+            ("salaries", role("salaries_payable"), -1, "مرتب لسه ماتصرفش", "Salary not paid yet", """
+                SELECT e.employee_id, SUM(e.net_salary) AS bal FROM hr_payroll_entries e JOIN hr_payroll_periods p ON p.id = e.period_id AND p.tenant_id = :t
+                 WHERE e.tenant_id = :t AND p.status = 'approved' AND e.net_salary > 0 GROUP BY e.employee_id""")):
+        rows = (await db.execute(text(f"""
+            WITH led AS (SELECT party_id, SUM(debit - credit) * :sign AS bal FROM acc_lines WHERE tenant_id = :t AND account_id = :acc GROUP BY party_id),
+                 owed AS ({owed})
+            SELECT COALESCE(owed.employee_id, led.party_id) AS id, e.name, COALESCE(owed.bal, 0) AS operational, COALESCE(led.bal, 0) AS ledger
+              FROM owed FULL JOIN led ON led.party_id = owed.employee_id
+              LEFT JOIN hr_employees e ON e.tenant_id = :t AND e.id = COALESCE(owed.employee_id, led.party_id)
+             WHERE COALESCE(owed.bal, 0) <> COALESCE(led.bal, 0) ORDER BY e.name, 1
+        """), {"t": tenant_id, "acc": acc["id"], "sign": sign})).all()  # noqa: S608
+        for r in rows:
+            lines.append(_item(section, f"{label} — {r.name or 'من غير اسم'}", f"{label_en} — {r.name or 'no name'}",
+                               _q(r.operational) - _q(r.ledger), account=_account(acc), debit_side=sign > 0,
+                               party_type="employee" if r.id else None, party_id=r.id, operational=_q(r.operational), ledger=_q(r.ledger)))
+
     ledger_by_account = {a: _q(d) - _q(c) for a, (d, c) in (await reports.account_sums(db, tenant_id)).items()}
 
     # Money taken before there is a bill: what is in the drawers and wallets below isn't all the shop's.
@@ -138,27 +166,17 @@ async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
                                account=_account(chart.by_id[r.account_id]) if r.account_id else None,
                                operational=_q(r.balance), ledger=ledger))
 
-    # Each branch's cashier drawer: the cash the open shifts should hold now.
-    drawers = (await db.execute(text("""
-        SELECT s.warehouse_id, w.name AS warehouse, SUM(s.initial_amount + COALESCE(t.net, 0)) AS cash
-        FROM shifts s LEFT JOIN warehouses w ON w.id = s.warehouse_id
-        LEFT JOIN (
-            SELECT shift_id, SUM(CASE WHEN type::text IN ('sale', 'deposit') THEN amount ELSE -amount END) AS net
-            FROM drawer_transactions WHERE tenant_id = :t AND cancelled_at IS NULL AND COALESCE(payment_method, 'cash') <> 'wallet'
-            GROUP BY shift_id) t ON t.shift_id = s.id
-        WHERE s.tenant_id = :t AND s.status::text = 'open' AND s.warehouse_id IS NOT NULL
-        GROUP BY s.warehouse_id, w.name ORDER BY w.name
-    """), {"t": tenant_id})).all()
-    for r in drawers:
+    # Each branch's cashier drawers: what the open shifts should hold now, and what the closed ones left.
+    for warehouse_id, (warehouse, cash) in (await drawers.cash(db, tenant_id)).items():
         row = (await db.execute(text(
             "SELECT account_id FROM acc_money_accounts WHERE tenant_id = :t AND kind = 'drawer' AND ref_id = :r"),
-            {"t": tenant_id, "r": r.warehouse_id})).scalar_one_or_none()
+            {"t": tenant_id, "r": warehouse_id})).scalar_one_or_none()
         ledger = ledger_by_account.get(row, ZERO)
-        delta = _q(r.cash) - ledger
+        delta = _q(cash) - ledger
         if delta:
-            lines.append(_item("drawers", f"درج كاشير — {r.warehouse or ''}".strip(" —"), f"Cashier drawer — {r.warehouse or ''}".strip(" —"),
-                               delta, ref={"kind": "drawer", "id": r.warehouse_id}, warehouse_id=r.warehouse_id,
-                               account=_account(chart.by_id[row]) if row else None, operational=_q(r.cash), ledger=ledger))
+            lines.append(_item("drawers", f"درج كاشير — {warehouse or ''}".strip(" —"), f"Cashier drawer — {warehouse or ''}".strip(" —"),
+                               delta, ref={"kind": "drawer", "id": warehouse_id}, warehouse_id=warehouse_id,
+                               account=_account(chart.by_id[row]) if row else None, operational=_q(cash), ledger=ledger))
 
     # Stock at average cost, per branch: on its shelves, on the way to another branch, and what left for a repair or an
     # order that has no invoice yet. And the products that have stock but no cost.
@@ -188,7 +206,7 @@ async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
                                warehouse_id=wh, operational=ZERO, ledger=ledger))
     no_cost = [{"product_id": r.id, "name": r.name, "code": r.code, "qty": float(r.qty)} for r in (await db.execute(text(f"""
         SELECT p.id, p.name, p.code, SUM(sb.qty) AS qty FROM {reports.HELD} sb JOIN products p ON p.id = sb.product_id
-        WHERE p.tenant_id = :t AND COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) = 0
+        WHERE p.tenant_id = :t AND sb.qty > 0 AND COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) = 0
         GROUP BY p.id, p.name, p.code ORDER BY p.name
     """), {"t": tenant_id})).all()]
 
@@ -211,13 +229,13 @@ async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
             "equity": {"debit": float(max(-plug, ZERO)), "credit": float(max(plug, ZERO))},
             "sections": {k: {"count": v["count"], "debit": float(v["debit"]), "credit": float(v["credit"])}
                          for k, v in sections.items()},
-            "skipped_no_cost": no_cost, "notes": NOTES}
+            "skipped_no_cost": no_cost, "notes": []}
 
 
 async def preview(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
     why, existing = await blockers(db, tenant_id, on)
     out = await plan(db, tenant_id, on)
-    return {**out, "can_post": not why, "blockers": why, "opening_entry": existing,
+    return {**out, "taken_out": await drawers.taken_out(db, tenant_id), "can_post": not why, "blockers": why, "opening_entry": existing,
             "settings": await acc_settings.get(db, tenant_id)}
 
 
