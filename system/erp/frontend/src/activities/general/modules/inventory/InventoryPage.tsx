@@ -580,18 +580,18 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
                     </TableCell>
 
                     {/* Unit Cost */}
-                    <TableCell className="num p-3 font-medium text-foreground">
-                      {r.unitCost === null ? "—" : moneyEGP(r.unitCost)}
+                    <TableCell className="p-3 font-medium text-foreground">
+                      <span className="num">{r.unitCost === null ? "—" : moneyEGP(r.unitCost)}</span>
                     </TableCell>
 
                     {/* Unit Retail */}
-                    <TableCell className="num p-3 font-semibold text-primary">
-                      {moneyEGP(r.unitRetail)}
+                    <TableCell className="p-3 font-semibold text-primary">
+                      <span className="num">{moneyEGP(r.unitRetail)}</span>
                     </TableCell>
 
                     {/* Total Valuation */}
-                    <TableCell className="num p-3 font-bold text-foreground">
-                      {r.totalValuation === null ? "—" : moneyEGP(r.totalValuation)}
+                    <TableCell className="p-3 font-bold text-foreground">
+                      <span className="num">{r.totalValuation === null ? "—" : moneyEGP(r.totalValuation)}</span>
                     </TableCell>
 
                     {/* Stock Status Badge */}
