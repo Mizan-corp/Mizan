@@ -8,6 +8,7 @@ addErpStrings({
   // Nothing in the list
   "لا توجد منتجات مطابقة للبحث": "No product matches the search",
   "تأكد من رقم الباركود أو ابحث باسم المنتج": "Check the barcode, or search by name",
+  "فيه أصناف تاني، اكتب أكتر من الاسم": "There are more products. Type more of the name",
   "لا توجد أصناف للبيع بعد": "Nothing to sell yet",
   "أضف أول صنف بسعره، وسيظهر هنا.": "Add your first product with its price and it shows here.",
   "اطلب من المدير إضافة الأصناف، وستظهر هنا.": "Ask the manager to add products, and they show here.",
@@ -162,7 +163,7 @@ addErpStrings({
   // The trial or the plan ended
   "البيع متوقف": "Selling has stopped",
   "يفتح لوحده هنا بعد التجديد.": "It opens here by itself after the renewal.",
-  "اقفل الوردية": "Close the shift",
+  "اقفل الوردية": "Close the shift", "افتح وردية عشان تتبعت": "Open a shift to send them",
   "على هذا الجهاز فواتير محفوظة لم تُرسل ({n}). لا تُحذف، وما بيع منها قبل الانتهاء يُرسل وحده.":
     "Invoices on this device aren’t sent yet ({n}). They are kept, and those sold before the end are sent by themselves.",
   "على هذا الجهاز فواتير تُرسل بعد تجديد الاشتراك ({n})، ونقديتها {cash} غير محسوبة في المتوقع.":
