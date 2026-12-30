@@ -63,6 +63,7 @@ export const EDIT_STRINGS:Record<string,string>={
  'اختار وبعدين «أضف القسم». الكلام والصور بتغيّرهم بعدين من على الصفحة.':'Choose, then “Add the section”. You change its words and pictures on the page afterwards.',
  'أضف القسم':'Add the section','أي منتجات':'Which products','الأحدث':'Newest','أختار بنفسي':'I pick them','اختار لحد {n} منتجات':'Pick up to {n} products',
  'عدد المنتجات':'How many products','أي فئة':'Which category','القسم بياخد منتجات الفئة اللي في الموقع دلوقتي.':'The section takes the category’s products that are on the site now.',
+ 'القسم بيعرض أحدث 3، وبيتحدّث لوحده مع كل جديد.':'The section shows the newest 3, and keeps itself up to date.',
  'الفئات اللي تظهر':'Categories to show','كل فئة ليها زرار بيفتح صفحتها بمنتجاتها.':'Each category gets a button that opens its page with its products.',
  'زرار «اطلب خدمة»':'“Request a service” button','بيفتح صفحة الخدمات وطلب الخدمة':'Opens the services page and its request form',
  'الخدمات وأسعارها بتتعدّل من الدعم الفني، وتظهر هنا لوحدها.':'Services and their prices are edited in Help Desk and appear here by themselves.',

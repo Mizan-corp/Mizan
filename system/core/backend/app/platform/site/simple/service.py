@@ -96,6 +96,8 @@ class Snapshot:
     services_off: bool = False  # «مش عايز أعرضها» (hide_services)
     # An active module has records customers follow on the site (framework/tracking.py: repairs).
     has_tracking: bool = False
+    # What its modules bring to the site and has something to show: [(address, (Arabic, English))].
+    module_pages: list = field(default_factory=list)
     country: str | None = None  # whose phone rule the shop's number follows
 
     @property
@@ -114,6 +116,7 @@ async def load_snapshot(db: AsyncSession, *, lock: bool = False) -> Snapshot:
     from app.framework.hooks import workspace_activity
     from app.framework.tracking import trackers
     from app.platform.settings.branding import get_workspace_logo
+    from app.platform.site.module_pages import to_link
     tid = current_tenant_id.get()
     if tid is None:
         raise HTTPException(409, "Workspace context required")
@@ -153,6 +156,7 @@ async def load_snapshot(db: AsyncSession, *, lock: bool = False) -> Snapshot:
         store_name=(rows["store_name"].value if "store_name" in rows else "") or "",
         store_phone=(rows["store_phone"].value if "store_phone" in rows else "") or "",
         workspace_logo=await get_workspace_logo(db) or "", has_tracking=bool(await trackers(db)),
+        module_pages=await to_link(db, modules),
         country=await workspace_country(db), services_off=SERVICES_OFF_KEY in rows and rows[SERVICES_OFF_KEY].value == "true")
     if snap.has_inventory:
         from app.activities.general.modules.inventory.models.product import Category, Product

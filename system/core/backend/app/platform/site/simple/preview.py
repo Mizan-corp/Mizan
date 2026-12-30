@@ -36,7 +36,7 @@ class PreviewIn(BaseModel):
     tree: dict | None = None
 
 
-async def _preview_categories(db, ctx, theme):
+async def shop_categories(db, ctx, theme):
     """The shop's categories for the storefront bar and footer, as the visitor route passes them."""
     from sqlalchemy import select
     from app.platform.site.models import SitePage
@@ -149,13 +149,15 @@ async def preview_page(data: PreviewIn, db: AsyncSession = Depends(get_db), _=De
     from app.platform.site.simple.menu import preview_settings
     # The menu and page bottom as the owner left them in the Simple Studio (Phase 3 draft).
     theme = await preview_settings(db)
+    from app.platform.site.module_pages import strips
     out["products"] = card_products(resolved)
     out["html"] = render_document(resolved, meta, theme if isinstance(theme, dict) else None, lang=lang,
                                   device=data.device, page_path=getattr(page, "slug", None),
                                   is_home=bool(getattr(page, "is_home", False)),
+                                  module_strips=await strips(db, resolved, ctx),
                                   # A product page drawn with a sample product, as visitors get it.
                                   route_kind="p" if "p" in service.route_references(tree) and service.route_references(tree)["p"]
                                   and getattr(ctx, "route_item", None) else None,
-                                  categories=await _preview_categories(db, ctx, theme),
+                                  categories=await shop_categories(db, ctx, theme),
                                   category_photos=await category_card_photos(db, resolved, ctx))
     return out

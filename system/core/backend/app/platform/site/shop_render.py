@@ -696,11 +696,10 @@ def _listing_seo(data: dict, items: list) -> None:
 # ---------------------------------------------------------------- the product page (B10)
 
 def _crumbs(lang: str, trail: list[tuple[str, str | None]]) -> str:
+    """The way to the product, down to its category: its own name is the heading below."""
     rows = []
-    for i, (label, href) in enumerate(trail):
-        if i == len(trail) - 1:
-            rows.append(f'<li><span aria-current="page" dir="auto">{name_html(label, lang)}</span></li>')
-        elif href:
+    for label, href in trail[:-1]:
+        if href:
             rows.append(f'<li><a href="{R._esc(href)}" dir="auto">{R._esc(label)}</a></li>')
         else:
             rows.append(f'<li><span dir="auto">{R._esc(label)}</span></li>')

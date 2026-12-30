@@ -431,7 +431,10 @@ def view(snap, languages: list[str]) -> dict:
         "footer": {"lines": lines, "links": _links_view(footer_links), "groups": groups, "follows": follows},
         "parked": {k: _links_view(parked.get(k)) for k in ("header", "bar", "footer")},
         "pages": [{"id": str(p.id), "slug": p.slug, "titles": p.titles or {}, "status": p.status,
-                   "is_home": bool(p.is_home)} for p in snap.pages if p.status != "archived"],
+                   "is_home": bool(p.is_home)} for p in snap.pages if p.status != "archived"]
+        # What a module brings can be linked like a page of the shop's own, which wins its address.
+        + [{"id": address, "slug": address, "titles": {"ar": ar, "en": en}, "status": "published", "is_home": False}
+           for address, (ar, en) in snap.module_pages if address not in {p.slug for p in snap.pages if p.status != "archived"}],
         "categories": [{"id": str(cid), "name": name} for cid, name in snap.categories],
         "whatsapp": kit.whatsapp_digits(answers.get("whatsapp") if isinstance(answers, dict) else None)
         or kit.whatsapp_digits(snap.store_phone),

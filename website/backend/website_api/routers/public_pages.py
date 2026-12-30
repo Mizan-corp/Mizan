@@ -27,7 +27,7 @@ from html import escape as html_escape
 from urllib.parse import parse_qsl, quote, urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -40,7 +40,9 @@ from app.framework.activation import get_active_modules
 from app.framework.storefront_runtime import (SourceContext, SourceUnavailable, ProjectionInvalid,
                                               RouteRecordUnavailable)
 from app.platform.settings import countries
-from app.platform.site.addresses import Addresses, clean_path, is_clean
+from app.platform.site import module_pages
+from app.platform.site.addresses import Addresses, clean_path, encoded, is_clean
+from app.platform.site.lang_switch import title_languages
 from app.platform.site.outside_links import allowed_embed, allowed_outside, markup_images_off_site
 from app.platform.site.visitor_session import read_visitor
 from app.platform.tenancy.context import bind_tenant, bound_tenant_id, current_tenant_id
@@ -604,20 +606,11 @@ async def _section_notice(db: AsyncSession, request: Request, tid, row, front, s
     return HTMLResponse(html, status_code=status, headers={**_SECTION_HEADERS, **(headers or {})})
 
 
-async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Request, *, wording: dict = _PAGE_NOTICE,
-                          status: int = 404, headers: dict | None = None, icon: str = "Search",
-                          back_to: tuple | None = None) -> HTMLResponse:
-    """A site address no published page answers on: the site's own not-found page. The other
-    arguments make it another notice of the site: a form over its limit (limits.py), with
-    `back_to` (labels, page path) as its first link when the site serves that page.
-
-    Only for a site that is live here (enabled activations for this host and slug, an
-    active workspace, and on a per-workspace host the workspace's own slug, exactly as
-    _activation keys it) and has a published page among them. That page decides the
-    languages and the theme snapshot the notice wears: the home page when there is one,
-    so the 404 looks like the site's front door. Unknown, draft and archived pages answer
-    alike. Anything else - an unknown site - stays the generic 404.
-    """
+async def _front(db: AsyncSession, host: str, slug: str):
+    """(workspace, the front page's activation, the front page, every page's activation) of a site that is live
+    here: enabled activations for this host and slug, an active workspace, on a per-workspace host its own slug, as
+    _activation keys it, and a published page among them. The front page is the home page when there is one. Anything
+    else is an unknown site: the generic 404. The workspace stays bound; the caller unbinds it."""
     by_tenant_slug = _workspace_label(host) is not None
     await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
     try:
@@ -636,27 +629,47 @@ async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Reque
         raise _not_found()
     await refuse_if_closed(db, rows[0])
     tid = next(iter(tenants))
-    themes = {r.page_path: r.activation_theme for r in rows}
+    await bind_tenant(db, tid)
+    page = (await db.execute(text(
+        "SELECT slug, COALESCE(published_titles, titles) AS titles,"
+        " COALESCE(published_tree->>'schema', '') = '2' AS sections, is_home FROM site_pages"
+        " WHERE tenant_id = :t AND status = 'published' AND published_tree IS NOT NULL"
+        " AND slug = ANY(:paths) ORDER BY is_home DESC, slug LIMIT 1"
+    ), {"t": tid, "paths": [r.page_path for r in rows]})).first()
+    if page is None:
+        raise _not_found()
+    return tid, next(r for r in rows if r.page_path == page.slug), page, rows
+
+
+async def _no_page_of_its_own(db: AsyncSession, host: str, slug: str, request: Request, address: str) -> Response:
+    """An address none of the shop's own pages answers: a page one of its modules brings, or the site's not-found page."""
+    from .public_module_pages import respond
+    return await respond(db, request, host, slug, address) or await _site_not_found(db, host, slug, request)
+
+
+async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Request, *, wording: dict = _PAGE_NOTICE,
+                          status: int = 404, headers: dict | None = None, icon: str = "Search",
+                          back_to: tuple | None = None) -> HTMLResponse:
+    """A site address no published page answers on: the site's own not-found page. The other
+    arguments make it another notice of the site: a form over its limit (limits.py), with
+    `back_to` (labels, page path) as its first link when the site serves that page.
+
+    Only for a site that is live here (_front). Its front page decides the languages and
+    the theme snapshot the notice wears. Unknown, draft and archived pages answer alike.
+    """
     try:
-        await bind_tenant(db, tid)
-        page = (await db.execute(text(
-            "SELECT slug, COALESCE(published_titles, titles) AS titles,"
-            " COALESCE(published_tree->>'schema', '') = '2' AS sections, is_home FROM site_pages"
-            " WHERE tenant_id = :t AND status = 'published' AND published_tree IS NOT NULL"
-            " AND slug = ANY(:paths) ORDER BY is_home DESC, slug LIMIT 1"
-        ), {"t": tid, "paths": list(themes)})).first()
-        if page is None:
-            raise _not_found()
+        tid, row, page, rows = await _front(db, host, slug)
+        paths = {r.page_path for r in rows}
         if page.sections is True:
-            return await _section_notice(db, request, tid, next(r for r in rows if r.page_path == page.slug), page, slug,
+            return await _section_notice(db, request, tid, row, page, slug,
                                          wording=None if wording is _PAGE_NOTICE else wording, status=status,
-                                         headers=headers, icon=icon, back_to=back_to if back_to and back_to[1] in themes else None)
-        theme = themes.get(page.slug)
+                                         headers=headers, icon=icon, back_to=back_to if back_to and back_to[1] in paths else None)
+        theme = row.activation_theme
         if isinstance(theme, dict):
-            theme = _with_details(theme, _shown_details(next(r for r in rows if r.page_path == page.slug)))
+            theme = _with_details(theme, _shown_details(row))
         home = bool(page.is_home)
         links = [(_PAGE_NOTICE_HOME, "/")] if home else []
-        if back_to is not None and back_to[1] in themes:
+        if back_to is not None and back_to[1] in paths:
             links.insert(0, (back_to[0], f"/{back_to[1]}"))
         clean = is_clean(request)
         site = Addresses(slug, _page_language(page.titles or {}, None), prefixed=clean)
@@ -1003,11 +1016,8 @@ def _page_language(titles, lang_override: str | None) -> str:
     """The language a page serves: the workspace default, or a requested one it carries.
     The renderer and the services read both use this, so the offerings a visitor sees are
     in the same language as the page around them."""
-    languages = [k for k in (titles or {}).keys() if isinstance(k, str) and k] or ["en"]
-    default_lang = "ar" if "ar" in languages else languages[0]
-    if isinstance(lang_override, str) and lang_override in languages:
-        return lang_override
-    return default_lang
+    languages = title_languages(titles)
+    return lang_override if isinstance(lang_override, str) and lang_override in languages else languages[0]
 
 
 async def _page_languages(db: AsyncSession, page) -> tuple[str, ...]:
@@ -1018,8 +1028,7 @@ async def _page_languages(db: AsyncSession, page) -> tuple[str, ...]:
     titles = page.titles if isinstance(page.titles, dict) else {}
     if is_schema2(page.published_tree):
         return await site_languages(db) or tuple(k for k in titles if isinstance(k, str)) or ("ar",)
-    default = _page_language(titles, None)
-    return (default, *(k for k in titles if isinstance(k, str) and k and k != default))
+    return title_languages(titles)
 
 
 _LISTING_KEYS = frozenset({"q", "cat", "brand", "min", "max", "stock", "p", "sort"})
@@ -1260,7 +1269,9 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
     home_slug = getattr(page, "home_slug", None)
     # The widths of the photos on the page: the logo, the products' and the cart's.
     from app.platform.site.assemble import media_facts, media_files
-    photos = await media_facts(db, tenant_id, media_files(settings_value, shop, cart_data, category_photos))
+    module_strips = await module_pages.strips(db, resolved, ctx)
+    photos = await media_facts(db, tenant_id, media_files(settings_value, shop, cart_data, category_photos,
+                                                          module_pages.strip_photos(module_strips)))
     with readable_categories(category_segments):
         return render_document(resolved, meta, settings_value if isinstance(settings_value, dict) else None,
                                lang=lang, link_base=link_base, form_action_base=form_action_base,
@@ -1272,7 +1283,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                                cart_count=cart_count, categories=categories,
                                route_kind=route_kind if route_item is not None else None, shop=shop,
                                country=country, photos=photos, category_photos=category_photos,
-                               form_field=form_field, form_typed=form_typed)
+                               form_field=form_field, form_typed=form_typed, module_strips=module_strips)
 
 
 _ORDER_TOKEN_RE = re.compile(r"[0-9a-f]{32}")
@@ -1534,10 +1545,10 @@ async def public_unknown(slug: str, rest: str, request: Request, db: AsyncSessio
         query = url.query if url is not None else ""
         return RedirectResponse(f"/site/{slug}/{quote(trimmed, safe='/')}" + (f"?{query}" if query else ""),
                                 status_code=307)
-    return await _unknown_address(slug, request, db)
+    return await _unknown_address(slug, request, db, rest)
 
 
-async def _unknown_address(slug: str, request: Request, db: AsyncSession) -> HTMLResponse:
+async def _unknown_address(slug: str, request: Request, db: AsyncSession, address: str = "") -> Response:
     """An address no visitor route serves, behind the same host gate and rate limit."""
     host = _public_host(request)
     _workspace_gate(host, slug)
@@ -1545,7 +1556,7 @@ async def _unknown_address(slug: str, request: Request, db: AsyncSession) -> HTM
         raise _not_found()
     if not await _page_rate_ok(request, host):
         raise _slow_down()
-    return await _site_not_found(db, host, slug, request)
+    return await _no_page_of_its_own(db, host, slug, request, address)
 
 
 def wants_json(request: Request) -> bool:
@@ -1562,10 +1573,11 @@ def _cart_said(request: Request) -> str | None:
 
 async def section_page(db: AsyncSession, request: Request, row, page, slug: str, page_path: str, *, lang: str | None,
                        canonical_host: str | None = None, at_root: bool = False, indexable: bool = False,
-                       forms: dict | None = None, tried=None) -> str:
+                       forms: dict | None = None, address: str | None = None, made=None, tried=None) -> str:
     """A page built from sections as this visitor gets it: a view, a form that came back with something to
-    correct (public_forms.py) or the site's not-found page. `row`: its activation; `page`: the page; `tried`: the
-    try-out it is part of (website_api/tryout.py)."""
+    correct (public_forms.py), the site's not-found page, or one a module brings (public_module_pages.py), which
+    has its own `address`. `row`: its activation; `page`: the page; `tried`: the try-out it is part of
+    (website_api/tryout.py)."""
     from app.platform.site.assemble import public_html
     from app.platform.site.render import _whatsapp_href
     from app.platform.site.shop_details import contacts
@@ -1573,7 +1585,7 @@ async def section_page(db: AsyncSession, request: Request, row, page, slug: str,
     host = _public_host(request)
     clean = is_clean(request)
     base = Addresses(slug, _page_language(page.titles or {}, None), prefixed=clean).root
-    path = (base or "/") if at_root else f"{base}/{page_path}"
+    path = (base or "/") if at_root else encoded(f"{base}/{address or page_path}")
     details = _shown_details(row)
     theme = row.activation_theme if isinstance(row.activation_theme, dict) else {}
     return await public_html(
@@ -1583,7 +1595,7 @@ async def section_page(db: AsyncSession, request: Request, row, page, slug: str,
         served=await _served_paths(db, host, slug, row.tid), allow_data=bool(row.allow_data), indexable=indexable,
         here=_here(request), prefixed=clean, form_base=f"/forms/{slug}/{page_path}", cart_base=f"/cart/{slug}/{page_path}",
         cart_said=_cart_said(request),
-        country=getattr(row, "country", None), forms=forms, tried=tried,
+        country=getattr(row, "country", None), forms=forms, made=made, tried=tried,
         counts={"cart": await _cart_quantity(db, (getattr(request, "cookies", None) or {}).get("mizan_cart"))})
 
 
@@ -1621,7 +1633,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
     if row is None or row.tstatus != "active":
         # Unknown, draft and archived pages of a live site all get the site's own
         # not-found page; a site that is not live here gets the generic 404.
-        return await _site_not_found(db, host, slug, request)
+        return await _no_page_of_its_own(db, host, slug, request, page_path)
 
     try:
         await bind_tenant(db, row.tid)
@@ -1632,7 +1644,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             " FROM site_pages WHERE tenant_id = :t AND slug = :p AND status = 'published' AND published_tree IS NOT NULL"
         ), {"p": page_path, "t": row.tid})).first()
         if page is None:
-            return await _site_not_found(db, host, slug, request)
+            return await _no_page_of_its_own(db, host, slug, request, page_path)
         from website_api.tryout import in_new_look, tried_site
         tried = await tried_site(db, request, row, host, slug)
         page = in_new_look(tried, request, page, page_path)
