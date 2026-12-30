@@ -1,0 +1,36 @@
+{
+  "pages": [
+    {
+      "id": "data",
+      "group": "advanced",
+      "order": 60,
+      "icon": "ArrowDownToLine",
+      "title": "بياناتك",
+      "title_en": "Your data",
+      "intro": "بياناتك ملكك: نزّلها وقت ما تحب.",
+      "intro_en": "Your data is yours: download it whenever you like."
+    }
+  ],
+  "sections": [
+    {
+      "page": "data",
+      "id": "all",
+      "order": 10,
+      "permission": "admin",
+      "title": "نزّل بياناتك",
+      "title_en": "Download your data",
+      "view": "exports.files",
+      "words": "تنزيل بيانات نسخة احتياطية باك اب تصدير اكسل اكسيل نقل عملاء اصناف فواتير موردين مصروفات export backup excel download copy data"
+    },
+    {
+      "page": "data",
+      "id": "sample",
+      "order": 20,
+      "permission": "settings",
+      "title": "البيانات التجريبية",
+      "title_en": "Sample data",
+      "view": "exports.sample",
+      "words": "عينة تجريبي تجريبية مسح حذف امسح داتا sample demo data remove delete"
+    }
+  ]
+}

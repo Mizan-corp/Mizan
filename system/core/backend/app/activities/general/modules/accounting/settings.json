@@ -1,0 +1,25 @@
+{
+  "sections": [
+    {
+      "page": "notifications",
+      "id": "work",
+      "permission": "settings",
+      "settings": [
+        {
+          "key": "told_books",
+          "type": "notice",
+          "order": 50,
+          "label": "فروق بين الدفاتر والأرصدة",
+          "label_en": "The books and the balances differ",
+          "help": "بنراجعها كل ليلة.",
+          "help_en": "We check every night.",
+          "told": "accounting:view",
+          "words": "محاسبة دفاتر فروق قيود books ledger accounting difference",
+          "read_by": [
+            "core/backend/app/activities/general/modules/accounting/services/nightly.py"
+          ]
+        }
+      ]
+    }
+  ]
+}

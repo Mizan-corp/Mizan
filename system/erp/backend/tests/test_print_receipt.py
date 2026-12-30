@@ -247,3 +247,11 @@ async def test_either_number_finds_the_sale():
         for typed, found in (("T-4F2A-91C7", 1), ("t4f2a91c7", 1), (" 4f2a-91c7 ", 1), ("T-4F2A-91C8", 0), ("T-4F2A", 0)):
             r = await c.get("/sales/page", params={"search": typed}, headers=env["headers"])
             assert (r.status_code, [x["id"] for x in r.json()["items"]]) == (200, [str(env["sale"])] * found), typed
+
+
+async def test_a_unit_with_a_number_in_it_is_not_read_with_the_count():
+    from app.platform.printing import receipt, sheet
+    own, kilo = (sheet.Line(name="مياه", qty=30, price=96, unit=u) for u in ("كرتونة 24", "كجم"))
+    assert "30</bdi> × <bdi>كرتونة 24</bdi> بسعر " in receipt.items([own], "ar")
+    assert "30</bdi> × <bdi>كرتونة 24</bdi> at " in receipt.items([own], "en")
+    assert "30</bdi> كجم × " in receipt.items([kilo], "ar") and "30</bdi> kg × " in receipt.items([kilo], "en")

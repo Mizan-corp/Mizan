@@ -132,7 +132,7 @@ export default function PatientsTab() {
                   <>
                     <div className="text-xs font-medium text-foreground">{pat.insurance_provider}</div>
                     <div className="text-[11px] text-muted-foreground">
-                      تحمل المريض: <span className="num font-semibold">{pat.copay_percent}%</span> {pat.insurance_policy_no !== "N/A" && `(${pat.insurance_policy_no})`}
+                      التأمين بيدفع: <span className="num font-semibold">{pat.copay_percent}%</span> {pat.insurance_policy_no !== "N/A" && `(${pat.insurance_policy_no})`}
                     </div>
                   </>
                 ) : (

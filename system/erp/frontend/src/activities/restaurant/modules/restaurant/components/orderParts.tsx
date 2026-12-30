@@ -95,8 +95,12 @@ export function Stale({ said, now }: { said: string; now: string }) {
   );
 }
 
+/** The order stands beside its list or its menu. */
+export const wide = () => window.matchMedia("(min-width: 64rem)").matches;
+
 export const mainButton = "flex min-h-14 w-full items-center justify-center gap-3 rounded-xl px-5 text-lg font-bold outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:bg-secondary disabled:text-muted-foreground lg:min-h-16 lg:text-xl";
 export const filled = "bg-primary text-primary-foreground hover:bg-primary-hover";
+export const outlined = "border-2 border-primary bg-card text-primary hover:bg-primary/6";
 
 export function Tabs({ label, children }: { label: string; children: ReactNode }) {
   return <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto [scrollbar-width:none]">{children}</div>;

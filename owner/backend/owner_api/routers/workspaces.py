@@ -14,6 +14,7 @@ from app.platform.billing.plans import get_plan
 from app.catalog import canonical_activity
 from app.catalog.sectors import NOT_OFFERED, OFFERED, SECTORS
 from app.db.base import get_db
+from app.framework import sizes
 from app.platform.billing.models import BillingInvoice
 from app.platform.auth.models.owner import OwnerAccount
 from app.activities.general.modules.sales.models.sale import Sale
@@ -95,13 +96,13 @@ def summary(
 @router.get("")
 async def list_workspaces(db: AsyncSession = Depends(get_db), owner: OwnerAccount = Depends(get_current_owner)):
     """The owner's workspaces, and the activities a new workspace or an activity change can pick
-    (`offered`, PLAN E1-08)."""
+    (`offered`, PLAN E1-08), with what to ask for each (`sizes`)."""
     tenants = (await db.execute(
         select(Tenant).where(Tenant.owner_account_id == owner.id).order_by(Tenant.created_at)
     )).scalars().all()
     ids = [t.id for t in tenants]
     if not ids:
-        return {"items": [], "offered": OFFERED}
+        return {"items": [], "offered": OFFERED, "sizes": sizes.asked(OFFERED)}
     users = dict((await db.execute(
         select(User.tenant_id, func.count(User.id)).where(User.tenant_id.in_(ids), User.is_active.is_(True)).group_by(User.tenant_id)
     )).all())
@@ -120,13 +121,15 @@ async def list_workspaces(db: AsyncSession = Depends(get_db), owner: OwnerAccoun
         summary(t, users=users.get(t.id, 0), last_sale=last_sale.get(t.id), until=until.get(t.id),
                 lic=lics.get(t.id), installs=installs.get(t.id))
         for t in tenants
-    ], "offered": OFFERED}
+    ], "offered": OFFERED, "sizes": sizes.asked(OFFERED)}
 
 
 class NewWorkspace(BaseModel):
     name: str = Field(min_length=2, max_length=128)
     sector: str
     scale: Literal["small", "medium", "large"] = "small"
+    # One of the activity's sizes, where it has them (`sizes` in the list above).
+    size: str | None = Field(default=None, max_length=32)
     demo_data: bool = False
     # cloud_saas: in the browser; desktop: one computer; lan: a server on the local network.
     mode: Literal["cloud_saas", "desktop", "lan"] = "cloud_saas"
@@ -151,7 +154,7 @@ async def new_workspace(data: NewWorkspace, db: AsyncSession = Depends(get_db), 
     # The owner signs in to the new workspace with the same name and password.
     # Single-device/LAN: only registered here; the installer creates it on site.
     tenant, _ = await create_workspace(
-        db, name=data.name, sector=data.sector, scale=data.scale, demo_data=data.demo_data, owner=owner,
+        db, name=data.name, sector=data.sector, scale=data.scale, size=data.size, demo_data=data.demo_data, owner=owner,
         admin_username=owner.login, admin_full_name=owner.full_name, admin_password_hash=owner.password_hash,
         deployment_mode=data.mode,
     )

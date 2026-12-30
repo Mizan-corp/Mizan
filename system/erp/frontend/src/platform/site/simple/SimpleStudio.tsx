@@ -139,6 +139,7 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
  if(view==='publish')return <ShellActions.Provider value={actions}><Publish client={publishApi} initial={pub.state} name={shopName(state)}
   key={pubKey} onBack={()=>setView('ready')} onFix={(fix:SimpleFix)=>{
    if(fix.screen==='products'){setPicker(fix.filter);return}
+   if(fix.screen==='edit'){setFresh(null);setEditPage(fix.page_id);setEditScreen('page');setView('edit');scrollTo?.(0,0);return}
    setBack('publish');setFresh(null);setView(fix.screen==='answers'?'wizard':fix.screen);scrollTo?.(0,0);
   }}
   onPublished={r=>{pub.setState(r);setState(s=>({...s,live:s.live||r.live}));client.state().then(setState).catch(()=>{})}}

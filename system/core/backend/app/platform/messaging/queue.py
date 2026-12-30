@@ -16,11 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.framework import samples
 from app.framework.messages import LANGS, Message, Messages, Ready, source_of, sources
+from app.platform.audit.service import log
 from app.platform.messaging import consent, providers
 from app.platform.messaging.models import OPEN, CustomerMessage
 from app.platform.settings import countries
 from app.platform.settings.branding import upsert_setting
 from app.platform.settings.models import StoreSetting
+from app.platform.settings.shop_name import shop_of
 from app.platform.tenancy.context import bound_tenant_id
 
 logger = logging.getLogger("mizan.messaging")
@@ -58,17 +60,22 @@ async def _choices(db: AsyncSession) -> dict[str, bool]:
 
 
 async def switches(db: AsyncSession) -> list[dict]:
-    """Every message that can be queued, and whether it is."""
+    """Every message that can be queued, whether it is, and how it reads to a customer."""
     chosen = await _choices(db)
-    return [{"id": m.id, "record": s.record, "name": m.name, "name_en": m.name_en, "on": chosen.get(m.id, m.on)}
+    shop = {lang: (await shop_of(db, lang))["name"] for lang in LANGS}
+    return [{"id": m.id, "record": s.record, "group": s.title, "group_en": s.title_en, "name": m.name, "name_en": m.name_en,
+             "on": chosen.get(m.id, m.on), "says": {lang: m.text(lang, {lang: {**s.sample[lang], "shop": shop[lang]}}) for lang in LANGS}}
             for s in await sources(db) for m in s.messages if m.on is not None]
 
 
-async def switch(db: AsyncSession, message_id: str, on: bool) -> bool:
+async def switch(db: AsyncSession, message_id: str, on: bool, user) -> bool:
     """Queue this message from now on, or don't. What already waits stays. False: no such message."""
-    if message_id not in {m["id"] for m in await switches(db)}:
+    now = next((m["on"] for m in await switches(db) if m["id"] == message_id), None)
+    if now is None:
         return False
     await upsert_setting(db, SETTING_KEY, json.dumps({**await _choices(db), message_id: on}))
+    if now != on:
+        await log(db, "settings", "change", user.id, user.full_name, changes={f"messaging.{message_id}": {"from": now, "to": on}})
     return True
 
 

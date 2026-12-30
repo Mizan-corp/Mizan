@@ -7,6 +7,7 @@ token shows only the public view (device, "Step N of 6", public note, update dat
 failed lookup shows the uniform not-found text. Everywhere else (Studio canvas,
 signed-in preview, exports) the same tree renders inert fields that can never post.
 """
+import re
 import unittest
 
 from app.framework.manifest import PAGE_BLOCKS, page_problems
@@ -71,6 +72,15 @@ class TrackBlockTests(unittest.TestCase):
         self.assertIn("تتبع جهازي", html)
         self.assertIn("?lang=ar", html)
 
+    def test_says_where_the_code_is_and_which_phone_it_goes_with(self):
+        for lang, where, phone in (("ar", "مكتوب على إيصال الاستلام، زي <bdi dir=\"ltr\">MNT-7K3Q9X2M</bdi>.", "الرقم اللي سبته لما سلّمت الجهاز."),
+                                   ("en", "It’s on the receipt you got, like <bdi dir=\"ltr\">MNT-7K3Q9X2M</bdi>.", "The number you left with the device.")):
+            for track in ({"post_base": POST_BASE}, {"post_base": POST_BASE, "not_found": True}):
+                html = render_page(track_tree(lang=lang), lang=lang, track=track)
+                for field, said in (("code", where), ("phone", phone)):
+                    hint = re.search(rf'name="{field}"[^>]* aria-describedby="([^"]+)"', html).group(1)
+                    self.assertIn(f'id="{hint}">{said}</p>', html)
+
     def test_custom_labels_and_escaping(self):
         html = render_page(track_tree({"title": "<b>Track</b>", "code_label": "Code <x>", "submit_label": "Go"}),
                            lang="en", track={"post_base": POST_BASE})
@@ -83,25 +93,25 @@ class TrackBlockTests(unittest.TestCase):
         self.assertIn("HP EliteBook", html)
         self.assertIn("Step 3 of 6 · Waiting for parts", html)
         self.assertIn("Part arrives Sunday", html)
-        self.assertIn("Last update: 2026-12-02", html)
+        self.assertIn("Last update: 2 December 2026", html)
         self.assertNotIn("<form", html)
         self.assertNotIn('name="code"', html)
 
     def test_the_ticket_s_code_is_next_to_the_device(self):
         # A customer with two devices tells them apart by the code they typed.
         html = render_page(track_tree(), lang="en", track={"result": view(tracking_code="MNT-7K3Q9X2M")})
-        self.assertIn('<p class="mz-track-device">HP EliteBook <span class="mz-track-code" dir="ltr">· MNT-7K3Q9X2M</span></p>',
+        self.assertIn('<p class="mz-track-device"><bdi>HP EliteBook</bdi> · <bdi class="mz-track-code" dir="ltr">MNT-7K3Q9X2M</bdi></p>',
                       html)
         # Only a code of the tracking code's shape is printed; none, or anything else, prints the device alone.
         for bad in (None, "", "MNT-<b>x</b>", "ORD-2612-0101", 7):
             html = render_page(track_tree(), lang="en", track={"result": view(tracking_code=bad)})
-            self.assertIn('<p class="mz-track-device">HP EliteBook</p>', html)
+            self.assertIn('<p class="mz-track-device"><bdi>HP EliteBook</bdi></p>', html)
             self.assertNotIn('class="mz-track-code"', html)
 
     def test_result_in_arabic(self):
         html = render_page(track_tree(lang="ar"), lang="ar", track={"post_base": POST_BASE, "result": view()})
         self.assertIn("الخطوة 3 من 6 · بانتظار قطع غيار", html)
-        self.assertIn("آخر تحديث", html)
+        self.assertIn("آخر تحديث: 2 ديسمبر 2026", html)
 
     def test_cancelled_shows_no_step_number(self):
         html = render_page(track_tree(), lang="en", track={"result": view(step_key="cancelled", step_position=None)})
@@ -110,10 +120,10 @@ class TrackBlockTests(unittest.TestCase):
 
     def test_result_values_are_escaped_and_validated(self):
         html = render_page(track_tree(), lang="en", track={"result": view(
-            device_label="<script>x</script>", public_note="<img src=x>", updated_on="not-a-date")})
+            device_label="<script>x</script>", public_note="<img src=x>", updated_on="2026-13-02")})
         self.assertNotIn("<script>", html)
         self.assertNotIn("<img", html)
-        self.assertNotIn("not-a-date", html)
+        self.assertNotIn("2026-13-02", html)
         self.assertNotIn("Last update", html)
 
     def test_unknown_step_key_or_non_dict_result_falls_back_to_the_form(self):
@@ -125,6 +135,8 @@ class TrackBlockTests(unittest.TestCase):
         from app.framework import stages as S
 
         for st in S.declared("repair_ticket", None):
+            if st["id"] not in TRACK_STEP_LABELS["ar"]:
+                continue  # newer than the ladder: the server always sends its name
             self.assertEqual((TRACK_STEP_LABELS["ar"][st["id"]], TRACK_STEP_LABELS["en"][st["id"]]),
                              (st["name"], st["name_en"]), st["id"])
 

@@ -1,7 +1,7 @@
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,61 +24,10 @@ router.include_router(pages_router)  # every settings page, declared by its owne
 router.include_router(fields_router)  # Settings › Fields, the owner's field editor (ERP-GAPS G4)
 router.include_router(stages_router)  # Settings › Stages, renaming and hiding the activity's (ERP-GAPS G3)
 
-ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
-MAX_UPLOAD_SIZE = 5 * 1024 * 1024
 
 
 class SettingsUpdate(BaseModel):
     settings: dict[str, Any] | None = None
-
-
-@router.post("/upload-cover")
-async def upload_cover(
-    file: UploadFile = File(...),
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_perm("settings")),
-):
-    """The sign-in page's cover image (files service, #114)."""
-    from app.framework import files
-
-    contents, _ = await _read_image(db, file)
-    url = await files.store(db, contents, kind="cover", filename=file.filename, content_type=file.content_type)
-    await _upsert_setting(db, "login_cover_url", url)
-    await audit_log(db, "settings", "change", current_user.id, current_user.full_name, changes={"login_cover_url": {"hidden": True}})
-    await db.commit()
-    return {"cover_url": url}
-
-
-async def _read_image(db: AsyncSession, file: UploadFile):
-    """An uploaded image, checked: type, size, storage quota, and that it really is an image."""
-    import io
-
-    from PIL import Image
-
-    from app.framework.storage import ensure_room
-
-    if file.content_type not in ALLOWED_IMAGE_TYPES:
-        raise HTTPException(400, "نوع الملف غير مدعوم. الأنواع المسموحة: JPEG, PNG, GIF, WebP")
-    contents = await file.read()
-    if len(contents) > MAX_UPLOAD_SIZE:
-        raise HTTPException(400, "حجم الملف يتجاوز 5 ميجابايت")
-    await ensure_room(db, len(contents))  # storage quota (ADR-006 D3)
-    try:
-        Image.open(io.BytesIO(contents)).verify()
-        img = Image.open(io.BytesIO(contents))
-        img.load()
-    except Exception:
-        raise HTTPException(400, "الملف ليس صورة صالحة") from None
-    return contents, img
-
-
-async def _upsert_setting(db: AsyncSession, key: str, value: Any) -> None:
-    from app.platform.settings.models import StoreSetting
-    row = (await db.execute(select(StoreSetting).where(StoreSetting.key == key))).scalar_one_or_none()
-    if row:
-        row.value = value
-    else:
-        db.add(StoreSetting(key=key, value=value))
 
 
 @router.get("/manifest.json", include_in_schema=False)

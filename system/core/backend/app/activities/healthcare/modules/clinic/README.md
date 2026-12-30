@@ -167,3 +167,12 @@ Migrations: `v79_clinic_patient_access` (tables and columns), `v79b_clinic_care_
 Appointments, visits, prescriptions, lab orders and invoices hold the branch they were made in (`warehouse_id`, `branches.py`). A booking
 or a bill with no known branch is refused; a visit, a prescription or a test never is. The bill, the medicine and the cash follow the visit's
 branch. A patient's file is every branch's, a doctor sees their own visits in any of them, and the lab's queue is whole.
+
+## Appointments
+Who is free, when, and one person for one time come from `general/scheduling`. An appointment and its booking are one record in two
+tables with one id, and so are a room and a stretch of a doctor's hours (`bookings.py`). The clinic's row keeps the patient, the
+department, the fee and the complaint.
+
+For one release the clinic's old columns of time and status are still written, in one place (`write_down`, which `listeners.py` calls), so the release before can come back
+without losing a booking. What that release writes meanwhile is brought in when it is next looked at (`catch_up`). The release after drops
+those columns, in the order written in `mizan-redesign/clinic/DESIGN.md`, section 6.

@@ -18,6 +18,7 @@ from pathlib import Path
 
 from app.activities.general.modules.inventory.storefront.catalog import ListingQuery
 from app.platform.site import render
+from app.platform.site.shop_render import category_icon
 from app.platform.site.storefront.shop import has_shop_block, shop_nodes
 
 MONEY = "mizan.money.experimental.v0"
@@ -128,6 +129,19 @@ def test_a_sold_out_card_with_no_whatsapp_says_it_once_and_has_no_button():
 def test_a_refused_add_says_the_product_has_no_price():
     assert "من غير سعر" in render._cart_notice({"error": "price"}, "ar")
     assert "no price yet" in render._cart_notice({"error": "price"}, "en")
+
+
+def test_a_category_without_a_photo_gets_the_icon_of_what_it_is_or_the_plain_box():
+    said = {"لابتوب": "Laptop", "اللابتوبات المستعملة": "Laptop", "Used laptops": "Laptop", "سَمّاعات": "Headphones", "كاميرات المراقبة": "Camera",
+            "الهواتف الذكية": "Smartphone", "شاشات كمبيوتر": "Monitor", "كتب": "BookOpen"}
+    # What a word alone would have guessed wrong, and what no icon says.
+    plain = ("شنط لابتوب", "Laptop bags", "شاشات موبايل", "Phone screens", "سماعات طبية", "بويات", "دهانات وفرش", "Paint", "قطع غيار", "", "٣")
+    assert {name: category_icon(name) for name in said} == said
+    assert {category_icon(name) for name in plain} == {"Package"}
+    tree = page(node("n_tile01", "category_tiles"))
+    items = [{"id": P1, "name": n, "count": 2, "slug": None} for n in ("بويات", "فرش", "لابتوب")]
+    tiles = doc(tree, {"blocks": {"n_tile01": {"items": items}}}).split('class="mz-cat-ic">')[1:]
+    assert [render._ICON_MARKUP[icon] in tile.split("</svg>")[0] for icon, tile in zip(("Package", "Package", "Laptop"), tiles, strict=True)] == [True] * 3
 
 
 def test_the_grid_is_two_columns_on_phones_and_four_on_desktop():
@@ -262,6 +276,9 @@ def test_the_product_page():
     html = doc(page(node("n_detl01", "product_detail")), shop, route_kind="p")
     assert "<title>لابتوب HP i7-13645HX</title>" in html
     assert "<h1" in html and "<bdi>HP i7\u201113645HX</bdi>" in html
+    way = html.split('<ol class="mz-crumbs mz-pd-crumbs">')[1].split("</ol>")[0]
+    assert way.count("<li>") == 3 and "لابتوبات" in way and "13645HX" not in way  # its name is the heading; search engines get it all:
+    assert '"position":4,"name":"لابتوب HP i7-13645HX"' in html
     assert '"@type":"Product"' in html and '"@type":"BreadcrumbList"' in html and '"availability":"https://schema.org/InStock"' in html
     assert html.count("<figure id=") == 2 and 'class="mz-pd-thumbs"' in html and "1 / 2" in html
     assert 'name="qty"' in html and 'id="mz-buy-n_detl01"' in html and 'form="mz-buy-n_detl01"' in html

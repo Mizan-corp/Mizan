@@ -22,7 +22,7 @@ export function ModuleOff({ children }: { children?: ReactNode }) {
         <EmptyContent>
           {children}
           {mayTurnOn && (
-            <Button nativeButton={false} variant={children ? "outline" : "default"} render={<TenantLink to="/modules" />} className="h-11 max-sm:w-full">
+            <Button nativeButton={false} variant={children ? "outline" : "default"} render={<TenantLink to="/settings/modules" />} className="h-11 max-sm:w-full">
               {t("الوحدات")}
             </Button>
           )}
