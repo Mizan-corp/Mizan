@@ -2,7 +2,7 @@
 // Each has its filters (a date range and a branch where the report takes them), CSV export and print.
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
+import { ListRow, ListRows, ListSummary, ResponsiveList } from "@/components/app/list";
 import { Money } from "@/components/app/shared";
 import { api } from "@/lib/api";
 import { date as fmtDate, D } from "@/lib/format";
@@ -14,7 +14,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import { ExportButtons, type Range, RangeFilters, SkeletonRows, useBranches } from "@activities/general/modules/accounting/components/shared";
 import type { Cell } from "@activities/general/modules/accounting/lib";
 import type { AgingReport, AgingSide, CashFlowReport, Overview, ProfitReport } from "../api";
-import { agingRows, BUCKET_LABEL, BUCKETS, bucketShare, cashFlowRows, flowLabel, METHOD_LABEL, MONEY_KIND, n, profitRows } from "../lib";
+import { agingRows, BUCKET_CSV, BUCKET_LABEL, BUCKETS, bucketShare, cashFlowRows, flowLabel, METHOD_LABEL, MONEY_KIND, n, profitRows } from "../lib";
 import "../reportsStrings";
 
 function useSubtitle(range: Range, single = false): string {
@@ -137,7 +137,14 @@ export function CashFlowView({ range, onRange }: { range: Range; onRange: (r: Ra
               <ExportButtons filename="cash-flow" title={t("التدفق النقدي")} subtitle={subtitle} columns={[t("البند"), t("وارد"), t("منصرف"), t("الصافي")]}
                              rows={cashFlowRows(cf, t)} />
             </div>
-            <div className={STATS}>
+            <ListSummary figures={[{ label: t("صافي التدفق"), value: <Money value={cf.net_cash_flow} currency={cur} className={D(cf.net_cash_flow).lt(0) ? "text-destructive" : ""} /> },
+                                   ...(cf.closing_balance != null ? [{ label: t("النقدية آخر المدة"), value: <Money value={cf.closing_balance} currency={cur} /> }] : [])]}
+                         notes={[
+                           cf.opening_balance != null && <>{t("النقدية أول المدة")} <Money value={cf.opening_balance} currency={cur} /></>,
+                           <>{t("إجمالي الوارد")} <Money value={cf.total_in} currency={cur} /></>,
+                           <>{t("إجمالي المنصرف")} <Money value={cf.total_out} currency={cur} /></>,
+                         ]} />
+            <div className={`${STATS} max-md:hidden`}>
               {cf.opening_balance != null && <Stat label={t("النقدية أول المدة")} value={moneyIn(cf.opening_balance, cur)} />}
               <Stat label={t("إجمالي الوارد")} value={moneyIn(cf.total_in, cur)} />
               <Stat label={t("إجمالي المنصرف")} value={moneyIn(cf.total_out, cur)} />
@@ -255,6 +262,7 @@ export function AgingView({ range, onRange }: { range: Range; onRange: (r: Range
     enabled: !!range.to,
   });
   const columns = [side === "customers" ? t("العميل") : t("المورد"), ...BUCKETS.map((b) => t(BUCKET_LABEL[b])), t("الإجمالي")];
+  const csvColumns = [columns[0], ...BUCKETS.map((b) => t(BUCKET_CSV[b])), t("الإجمالي")];
   return (
     <section className="flex flex-col gap-4">
       <RangeFilters value={range} onChange={onRange} single>
@@ -279,7 +287,7 @@ export function AgingView({ range, onRange }: { range: Range; onRange: (r: Range
                   {s.count > s.items.length ? ` ${tf("يُعرض أكبر {shown} من {count}، والإجماليات تشمل الجميع.", { shown: s.items.length, count: s.count })}` : ""}
                 </p>
                 <ExportButtons filename={`aging-${side}`} title={t(side === "customers" ? "أعمار ديون العملاء" : "أعمار ديون الموردين")}
-                               subtitle={subtitle} columns={columns} rows={agingRows(s, t)} />
+                               subtitle={subtitle} columns={csvColumns} printColumns={columns} rows={agingRows(s, t)} />
               </div>
               {side === "suppliers" && s.included === false ? (
                 <Empty text={t("ديون الموردين لا تخص فرعاً")} hint={t("اختر «كل الفروع» لعرضها")} />
@@ -287,7 +295,10 @@ export function AgingView({ range, onRange }: { range: Range; onRange: (r: Range
                 <Empty text={side === "customers" ? t("لا ديون مفتوحة على العملاء") : t("لا ديون مفتوحة للموردين")} />
               ) : (
                 <>
-                  <div className={STATS}>
+                  <ListSummary figures={[{ label: t("الإجمالي"), value: <Money value={s.totals.total} currency={cur} /> }]}
+                               notes={[tf((side === "customers" ? DEBTORS : CREDITORS)[countForm(s.count)], { n: s.count }),
+                                       ...BUCKETS.map((b) => !D(s.totals[b]).isZero() && <>{t(BUCKET_LABEL[b])}: <Money value={s.totals[b]} currency={cur} /></>)]} />
+                  <div className={`${STATS} max-md:hidden`}>
                     {BUCKETS.map((b) => (
                       <Stat key={b} label={t(BUCKET_LABEL[b])} value={moneyIn(s.totals[b], cur)} hint={tf("{percent}% من الإجمالي", { percent: bucketShare(s, b) })} />
                     ))}
@@ -382,7 +393,14 @@ export function OverviewView({ range, onRange }: { range: Range; onRange: (r: Ra
                 <ExportButtons filename="overview-branches" title={t("نظرة عامة — الفروع")} subtitle={subtitle}
                                columns={[t("الفرع"), t("الفواتير"), t("صافي المبيعات"), t("مجمل الربح"), t("منه من غير تكلفة"), t("نقدي"), t("آجل")]} rows={branchRows} />
               </div>
-              <div className={STATS}>
+              <ListSummary figures={[{ label: t("صافي المبيعات"), value: <Money value={s.total_revenue} currency={cur} /> }, { label: t("مجمل الربح"), value: <Money value={s.total_profit} currency={cur} /> }]}
+                           notes={[
+                             <>{t("متبقي على العملاء")} <Money value={s.total_customer_debt} currency={cur} /></>,
+                             <>{t("المستحق للموردين")} <Money value={s.total_supplier_debt} currency={cur} /></>,
+                             <>{t("المخزون بالتكلفة")} <Money value={s.total_stock_cost} currency={cur} /></>,
+                             <>{t("النقدية بالأدراج والخزائن")} <Money value={D(s.total_cash_in_drawers).plus(D(s.total_safes_balance)).toString()} currency={cur} /></>,
+                           ]} />
+              <div className={`${STATS} max-md:hidden`}>
                 <Stat label={t("صافي المبيعات")} value={moneyIn(s.total_revenue, cur)} />
                 <Stat label={t("مجمل الربح")} value={moneyIn(s.total_profit, cur)} hint={tf("هامش {percent}%", { percent: s.profit_margin })} />
                 <Stat label={t("المخزون بالتكلفة")} value={moneyIn(s.total_stock_cost, cur)} hint={tf("بسعر البيع {amount}", { amount: moneyIn(s.total_stock_retail, cur) })} />

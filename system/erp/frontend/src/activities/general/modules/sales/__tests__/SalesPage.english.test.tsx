@@ -104,9 +104,9 @@ describe("the line under the totals on a phone", () => {
       state.rows = ROWS;
       useI18nStore.getState().setLocale(locale);
       show();
-      const count = await screen.findByText((_, e) => e?.tagName === "BDI" && e.textContent === pieces[0]);
+      const count = await screen.findByText((_, e) => e?.tagName === "SPAN" && e.textContent === pieces[0]);
       const line = [...count.parentElement!.children].map((e) => [e.tagName, e.textContent]);
-      expect(line.map(([tag]) => tag)).toEqual(["BDI", "BDI", "BDI"]);
+      expect(line.map(([tag]) => tag)).toEqual(["SPAN", "SPAN", "SPAN"]);
       pieces.forEach((p, i) => expect(line[i][1]).toContain(p));
     });
 });

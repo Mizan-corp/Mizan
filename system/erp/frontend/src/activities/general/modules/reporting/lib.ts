@@ -23,7 +23,10 @@ export function changeText(change: number): string {
 }
 
 export const BUCKETS: Bucket[] = ["0-30", "30-60", "60-90", "90+"];
-export const BUCKET_LABEL: Record<Bucket, string> = { "0-30": "حتى 30 يوماً", "30-60": "30–60", "60-90": "60–90", "90+": "أكثر من 90" };
+/** An age in words: two numbers with a dash between them turn round beside Arabic. */
+export const BUCKET_LABEL: Record<Bucket, string> = { "0-30": "حتى 30 يوم", "30-60": "30 إلى 60 يوم", "60-90": "60 إلى 90 يوم", "90+": "أكثر من 90 يوم" };
+/** The CSV's headings, which stay as they were for whoever reads them in a sheet of their own. */
+export const BUCKET_CSV: Record<Bucket, string> = { "0-30": "حتى 30 يوماً", "30-60": "30–60", "60-90": "60–90", "90+": "أكثر من 90" };
 
 /** What moved the money, by the ledger's source (and the documents' names for the same things). */
 export const FLOW_LABEL: Record<string, string> = {

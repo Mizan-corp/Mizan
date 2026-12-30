@@ -78,6 +78,18 @@ describe("on a phone", () => {
     await screen.findByRole("columnheader", { name: "Products not counted yet" });
   });
 
+  it.each([
+    ["cashflow", /^Net flow4\.00EGP.*14\.00EGP.*10\.00EGP.*5\.00EGP.*1\.00EGP$/], ["aging", /^Total100\.00EGP.*100\.00EGP$/], ["overview", /^Net sales900\.00EGP.*360\.00EGPCustomers owe 100\.00EGP · Owed to suppliers 50\.00EGP · .*700\.00EGP.*50\.00EGP$/],
+  ])("%s: one summary instead of the tall cards", async (tab, says) => {
+    show(tab);
+    await screen.findAllByRole("list");
+    const summary = document.querySelector("dl")!.parentElement!;
+    expect(summary.textContent!.replace(/[\u2066\u2069]/g, "")).toMatch(says);
+    expect(summary.nextElementSibling!.className).toContain("max-md:hidden");
+    // Each note is one piece in the page's direction: an age ("30 to 60 days") keeps its amount.
+    for (const note of summary.querySelectorAll("p > span")) expect([note.getAttribute("dir"), note.className]).toEqual(["ltr", "inline-block"]);
+  });
+
   it("opens what makes up a customer's debt", async () => {
     show("aging");
     fireEvent.click(await screen.findByRole("button", { name: "Nasr" }));
@@ -99,9 +111,22 @@ describe("the reports page in English", () => {
     expect(screen.getByRole("tab", { name: "Day book" })).toBeTruthy(); // "دفتر اليوم" is the home's "Today"
   });
 
+  it("writes the ages in words on the page and on paper, and leaves the CSV's headings", async () => {
+    show("aging");
+    for (const age of ["Up to 30 days", "30 to 60 days", "60 to 90 days", "Over 90 days"]) await screen.findByRole("columnheader", { name: age });
+    const written: string[] = [], files: Blob[] = [];
+    vi.spyOn(window, "open").mockReturnValue({ document: { write: (html: string) => written.push(html), close() {} }, focus() {}, print() {} } as unknown as Window);
+    fireEvent.click(screen.getByRole("button", { name: "Print" }));
+    expect(written.join()).toContain("60 to 90 days");
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: (file: Blob) => { files.push(file); return "blob:x"; }, revokeObjectURL() {} }));
+    fireEvent.click(screen.getByRole("button", { name: "CSV" }));
+    const csv = await new Promise((done) => { const read = new FileReader(); read.onload = () => done(read.result); read.readAsText(files[0]); });
+    expect(csv).toContain("Up to 30 days,30–60,60–90,Over 90,");
+  });
+
   it("opens a debtor's invoices, and counts the debtors", async () => {
     show("aging");
-    expect(await screen.findByText("1 customer")).toBeTruthy();
+    expect(await screen.findAllByText("1 customer")).toHaveLength(2); // the computer's card and the phone's summary
     fireEvent.click(screen.getByRole("button", { name: "Nasr" }));
     await screen.findByText("INV-1");
     expect(screen.getByText("of 150.00 EGP")).toBeTruthy();

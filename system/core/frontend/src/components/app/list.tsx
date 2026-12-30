@@ -10,6 +10,7 @@ import { Button } from '@/components/kit/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { Spinner } from '@/components/kit/spinner'
 import { useTranslation } from '@/i18n'
+import { english } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 /** `tableFrom`: the width in px the table needs to show every column that matters. */
@@ -119,7 +120,7 @@ export function RowAction({ className, ...props }: React.ComponentProps<'button'
 }
 
 /** The numbers above a list, on a phone: the one or two that matter, and the rest as a line of text: `notes`,
- *  each a number with its word, kept apart so that no number moves to another's word in either language. */
+ *  each a number with its word, on one line and in the page's direction, so that no number moves to another's word. */
 export function ListSummary({ figures, notes }: { figures: { label: string; value: React.ReactNode }[]; notes?: React.ReactNode[] }) {
   return (
     <div className="flex flex-col gap-3 md:hidden">
@@ -131,7 +132,7 @@ export function ListSummary({ figures, notes }: { figures: { label: string; valu
           </div>
         ))}
       </dl>
-      {notes && <p className="text-[13px] text-muted-foreground">{notes.filter(Boolean).map((n, i) => <Fragment key={i}>{i > 0 && ' · '}<bdi>{n}</bdi></Fragment>)}</p>}
+      {notes && <p className="text-[13px] text-muted-foreground">{notes.filter(Boolean).map((n, i) => <Fragment key={i}>{i > 0 && ' · '}<span dir={english() ? 'ltr' : 'rtl'} className="inline-block">{n}</span></Fragment>)}</p>}
     </div>
   )
 }
