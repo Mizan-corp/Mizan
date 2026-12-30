@@ -11,27 +11,32 @@ from app.framework import fields, layouts, stages
 from app.framework.activation import get_active_modules
 from app.framework.hooks import workspace_activity
 from app.framework.screens import installed
-from app.framework.settings import Check, Refused, counted
+from app.framework.settings import Check, Refused, counted, picture
 from app.platform.settings import business_profile, countries, vat
-from app.platform.settings.branding import upsert_setting
+from app.platform.settings.branding import SIGN_IN_LOOKS, store_cover, upsert_setting
 from app.platform.settings.shop_name import shop_name, shop_of
 from app.platform.tenancy.context import bound_tenant_id
 
 
+# The sign-in page, as store_settings keeps it (system_api/routers/tenants.py tells it before anyone signs in).
+SIGN_IN = ("login_look", "login_title", "login_subtitle", "login_support_contact", "login_cover_url")
+CREDIT = "login_show_powered_by"
 DETAILS = ("logo_url", "phone", "whatsapp", "address", "address_en", "phone2", "email", "map_url", "facebook", "instagram",
            "review_url", "commercial_register")
 
 
 async def values(db: AsyncSession) -> dict[str, Any]:
     v = await vat.vat_settings(db)
-    written = await db.scalar(text("SELECT value FROM store_settings WHERE tenant_id = :t AND key = 'currency'"),
-                              {"t": bound_tenant_id()})
+    kept = dict((await db.execute(text("SELECT key, value FROM store_settings WHERE tenant_id = :t AND key = ANY(:keys)"),
+                                  {"t": bound_tenant_id(), "keys": ["currency", CREDIT, *SIGN_IN]})).tuples().all())
     symbol = countries.profile(await countries.workspace_country(db))["currency"]["symbol"]
     details, _ = await business_profile.load(db)
     ar, en = business_profile.names(details)
     return {**{key: details[key] for key in DETAILS}, "name": ar or await shop_name(db, None), "name_en": en,
             "vat_registered": v.registered, "prices_include_vat": v.prices_include_vat,
-            "tax_number": vat.format_tax_number(v.tax_number), "currency": written or symbol}
+            "tax_number": vat.format_tax_number(v.tax_number), "currency": kept.get("currency") or symbol,
+            **{key: kept.get(key) or "" for key in SIGN_IN}, CREDIT: kept.get(CREDIT) != "false",
+            "login_look": kept.get("login_look") if kept.get("login_look") in SIGN_IN_LOOKS else SIGN_IN_LOOKS[0]}
 
 
 async def save(db: AsyncSession, changes: dict[str, Any], user) -> None:
@@ -41,7 +46,12 @@ async def save(db: AsyncSession, changes: dict[str, Any], user) -> None:
         from app.platform.site.service import refresh_activation_themes
 
         await refresh_activation_themes(db, commit=False)
-    if set(changes) - set(mine):
+    page = {key: value for key, value in changes.items() if key in (CREDIT, *SIGN_IN)}
+    if page.get("login_cover_url"):
+        page["login_cover_url"] = await store_cover(db, *picture(page["login_cover_url"]))
+    for key, value in page.items():
+        await upsert_setting(db, key, value if key != CREDIT else "true" if value else "false")
+    if set(changes) - set(mine) - set(page):
         await _save_tax(db, changes, user)
 
 

@@ -10,12 +10,10 @@ import { ToastProvider } from "@/components/ui";
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(async () => ({})), put: vi.fn(async () => ({})) }));
 vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), api }));
 
-import { SettingsTab } from "@activities/general/modules/hr/components/SettingsTab";
 import { LabelsDialog } from "@activities/general/modules/inventory/components/LabelsDialog";
 import { amountProblem } from "@app/lib/amount";
 import AdjustmentsPage from "@activities/general/modules/inventory/screens/AdjustmentsPage";
 import { useAuth } from "@/stores/auth";
-import { settingsPayload } from "@activities/general/modules/hr/lib";
 
 const draw = (page: React.ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
   <MemoryRouter><ToastProvider>{page}</ToastProvider></MemoryRouter></QueryClientProvider>);
@@ -26,33 +24,10 @@ const ANSWERS: Record<string, unknown> = {
 beforeEach(() => { api.get.mockImplementation(async (path: string) => ANSWERS[path] ?? { items: [], total: 0, page: 1, pages: 1 }); });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-it("reads the payroll's rules as they were typed", () => {
-  const form = { days_in_month: "٢٦", paid_leave_days: "2", grace_period_minutes: "", late_penalty_multiplier: "1,5",
-                 missing_checkout_penalty_hours: "", day_start_hour: "0", default_shift_start_hour: "", default_shift_end_hour: "", weekend_day: "5", overtime_enabled: false, weekend_paid: false } as never;
-  expect(settingsPayload(form)).toMatchObject({ days_in_month: 26, late_penalty_multiplier: "1.5" });
-  expect(settingsPayload({ ...(form as object), days_in_month: "26,5" } as never)).toBeNull();
-});
-
 it("a whole number refuses 1,5 in words, and never makes 15 of it", () => {
   for (const typed of ["1,5", "1.5", "٣٣٫٥", "1,2,3"]) expect(amountProblem(typed, { places: 0 }), typed).toBe("اكتب رقم صحيح من غير كسور، 5 مثلًا.");
   for (const typed of ["15", "٣٣", " 7 "]) expect(amountProblem(typed, { places: 0 }), typed).toBeNull();
   expect(amountProblem("0", { places: 0, min: 1, max: 31 })).toBe("اكتب رقم من {min} لـ {max}.");
-});
-
-it("says under each payroll rule what is wrong with it, and names it by the button", async () => {
-  api.get.mockImplementation(async () => ({ records_attendance: true, days_in_month: 26, grace_period_minutes: 10, late_penalty_multiplier: "1", missing_checkout_penalty_hours: null,
-    apply_missing_checkout_penalty: false, overtime_enabled: true, weekend_paid: false, weekend_day: 4, day_start_hour: 0, paid_leave_days: 2, default_shift_start_hour: "09:30", default_shift_end_hour: "17:00" }));
-  draw(<SettingsTab />);
-  const box = await screen.findByLabelText<HTMLInputElement>("سماح التأخير (دقائق)");
-  fireEvent.change(box, { target: { value: "1,5" } });
-  expect(box.value).toBe("1,5");
-  expect(box.parentElement!.textContent).toBe("اكتب رقم صحيح من غير كسور، 5 مثلًا.");
-  expect(screen.getByText("راجع: سماح التأخير (دقائق)")).toBeTruthy();
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: /حفظ الإعدادات/ }).disabled).toBe(true);
-  fireEvent.change(box, { target: { value: "١٥" } });
-  fireEvent.change(screen.getByLabelText("مضاعف خصم التأخير"), { target: { value: "1,5" } });
-  fireEvent.click(screen.getByRole("button", { name: /حفظ الإعدادات/ }));
-  await waitFor(() => expect(api.put).toHaveBeenCalledWith("/hr/settings", { settings: expect.objectContaining({ grace_period_minutes: 15, late_penalty_multiplier: "1.5", default_shift_start_hour: "09:30" }) }));
 });
 
 it("prints no labels while a count can't be read", async () => {

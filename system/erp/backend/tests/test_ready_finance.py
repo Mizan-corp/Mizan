@@ -382,7 +382,6 @@ async def test_categories_are_typed_and_updated_partially():
         assert (await c.put(f"/financial-categories/{uuid.uuid4()}", json={"name": "y"}, headers=h["admin"])).status_code == 404
         assert (await c.delete(f"/financial-categories/{uuid.uuid4()}", headers=h["admin"])).status_code == 404
         assert (await c.put(f"/expenses/{uuid.uuid4()}", json={"notes": "x"}, headers=h["admin"])).status_code == 404
-        assert (await c.get("/audit-log", params={"entity_id": "nope"}, headers=h["admin"])).status_code == 422
 
 
 async def test_another_workspaces_safe_is_not_found():

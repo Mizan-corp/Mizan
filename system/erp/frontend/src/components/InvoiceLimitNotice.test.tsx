@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The month's invoices near the plan's: a notice on the home and plans pages for those who run the
+// The month's invoices near the plan's: a notice on the home for those who run the
 // workspace (`settings`), with the count and a way to upgrade. Sales never stop, and it says so. A
 // cashier's home never asks and never shows it.
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -17,7 +17,6 @@ window.matchMedia ??= ((query: string) => ({ matches: false, media: query, addEv
 
 import { useI18nStore } from "@/i18n";
 import { useAuth } from "@/stores/auth";
-import PricingPage from "@/features/billing/PricingPage";
 import { HomeInvoiceLimitNotice } from "./HomeInvoiceLimitNotice";
 
 const subscription = (used: number, notice: "near" | "reached" | null) => ({
@@ -47,24 +46,13 @@ describe("the invoice limit's notice", () => {
     const box = await screen.findByRole("status");
     expect(box.textContent).toContain(title);
     expect(box.textContent).toContain(body);
-    expect(screen.getByRole("link", { name: link }).getAttribute("href")).toMatch(/\/pricing$/);
-  });
-
-  it("on the plans page, on to the workspace in the owner panel", async () => {
-    mount(<PricingPage />, { used: 500, notice: "reached" });
-    expect((await screen.findByRole("status")).textContent).toContain("500 من 500");
-    expect(screen.getByRole("link", { name: "ترقية الباقة" }).getAttribute("href")).toMatch(/\/workspaces\/t1$/);
-    expect(screen.getAllByText(/لا يتوقف البيع/).length).toBeGreaterThan(0); // the plans file's rule and the FAQ
+    expect(screen.getByRole("link", { name: link }).getAttribute("href")).toMatch(/\/settings\/plan$/);
   });
 
   it("is nowhere below 80%", async () => {
     const { container } = mount(<HomeInvoiceLimitNotice />, { used: 399, notice: null });
     await waitFor(() => expect(state.get).toHaveBeenCalled());
     expect(container.textContent).toBe("");
-    cleanup();
-    mount(<PricingPage />, { used: 399, notice: null });
-    await screen.findByText(/399/);
-    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("isn't asked for by a cashier's home", async () => {

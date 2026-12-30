@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "@/lib/api";
 import { Button } from "@/components/kit/button";
@@ -11,7 +11,7 @@ import { Desk, Paper, type PaperPage, Ways } from "./Paper";
 import type { SettingsAnswer, SettingsPageInfo, SettingsSection, SettingValue } from "./types";
 
 /** What a page's settings make, drawn by their owner from what is on the page, saved or not. */
-export function Preview({ page, sections, answer, values, shown, onShow, titled }: {
+export function Preview({ page, sections, answer, values, shown, onShow, titled, view }: {
   page: SettingsPageInfo;
   /** The sections that make something. */
   sections: SettingsSection[];
@@ -23,17 +23,19 @@ export function Preview({ page, sections, answer, values, shown, onShow, titled 
   onShow: (section: string) => void;
   /** Something around it already says what it is. */
   titled?: boolean;
+  /** An owner's view, given what is on the page. */
+  view: (name: string) => ReactNode;
 }) {
   const { t, en } = useErpText();
   const tx = useDeclared();
   const { tenantTo } = useTenantNav();
   const [lang, setLang] = useState<"ar" | "en">(en ? "en" : "ar");
-  const section = sections.find((s) => s.id === shown) ?? sections[0];
+  const section = sections.find((s) => s.id === shown) ?? sections[0], own = section.preview!.view;
   const typed = useSettled(values);
   const drawn = useQuery({
     queryKey: ["settings-preview", page.id, section.id, lang, typed],
     queryFn: () => api.post<PaperPage>("/settings/preview", { section: `${page.id}/${section.id}`, lang, values: typed }),
-    placeholderData: keepPreviousData, staleTime: 0, gcTime: 0,
+    placeholderData: keepPreviousData, staleTime: 0, gcTime: 0, enabled: !own,
   });
   // What can't be saved can't be drawn either: its field says why once one saves.
   const failed = drawn.isError && !(drawn.error instanceof ApiError && drawn.error.status === 422);
@@ -54,13 +56,13 @@ export function Preview({ page, sections, answer, values, shown, onShow, titled 
         {sections.length > 1
           ? <Ways label={tx(box, "title")} value={section.id} onChange={onShow} ways={sections.map((s) => ({ value: s.id, label: tx(s.preview!, "title") }))} />
           : !titled && <p className="font-medium">{tx(section.preview!, "title")}</p>}
-        <Ways label={t("لغة المعاينة")} value={lang} onChange={setLang} ways={[{ value: "ar", label: "عربي", lang: "ar" }, { value: "en", label: "English", lang: "en" }]} />
+        {!own && <Ways label={t("لغة المعاينة")} value={lang} onChange={setLang} ways={[{ value: "ar", label: "عربي", lang: "ar" }, { value: "en", label: "English", lang: "en" }]} />}
       </div>
-      <Desk className="max-h-[calc(100dvh-13.5rem)] max-xl:max-h-[55dvh]">
+      {own ? view(own) : <Desk className="max-h-[calc(100dvh-13.5rem)] max-xl:max-h-[55dvh]">
         {last ? <Paper page={last} title={tx(section.preview!, "title")} />
           : failed ? <div className="grid min-h-60 place-items-center px-4">{again}</div>
           : <Skeleton className="h-80 w-[302px] max-w-[90%] rounded-none" />}
-      </Desk>
+      </Desk>}
       {failed && last ? <div className="mt-1">{again}</div> : (
         <p className="mt-2.5 text-[13px] leading-relaxed text-muted-foreground">
           {tx(section.preview!, "note")}{" "}

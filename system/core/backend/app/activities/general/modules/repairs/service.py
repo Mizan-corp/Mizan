@@ -4,6 +4,7 @@ from __future__ import annotations
 import secrets
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from fastapi import HTTPException
 from sqlalchemy import ColumnElement, and_, false, func, not_, or_, select
@@ -32,6 +33,8 @@ NO_DEVICE = "اكتب الجهاز"
 NO_NAME = "اكتب اسم العميل"
 BRANCH_CLOSED = "التذكرة خلصت، فمش هينفع تنقلها لفرع تاني"
 PRICE_CLOSED = "التذكرة خلصت، فمش هينفع تغيّر سعرها أو رد العميل عليه"
+INSPECTION_AGREED = "العميل وافق على كشف قبل كده. اختار الأول: يتخصم من سعر الإصلاح ولا يتدفع فوقه"
+INSPECTION_BILLED = "الكشف اتعمله فاتورة. رجّعها الأول عشان تحدد سعر الإصلاح"
 PRICE_CHANGED = "السعر اتغيّر من ساعة ما فتحت التذكرة. راجع السعر الجديد مع العميل الأول."
 PRICE_ANSWER_FIRST = "المرحلة دي بتتغيّر لما تسجّل رد العميل على السعر. سجّله من خانة «السعر» في التذكرة."
 
@@ -122,10 +125,17 @@ async def _answer(db: AsyncSession, t: RepairTicket, stages: list[dict], user) -
     return {"ok": True, "item": out(t, stages, await F.masker(db, RECORD, user), price, B.names(await B.of_shop(db)))}
 
 
-async def _page(db: AsyncSession, stages: list[dict], fields: list[dict], branches: list) -> dict:
+async def _in_use(db: AsyncSession, stages: list[dict], user) -> set[str]:
+    """The hidden stages a ticket still stands at: from before the shop hid it, or from another activity."""
+    hidden = [s["id"] for s in stages if s["hidden"]]
+    return set((await db.scalars(select(RepairTicket.stage).where(
+        RepairTicket.tenant_id == _tenant(user), RepairTicket.stage.in_(hidden)).distinct())).all()) if hidden else set()
+
+
+async def _page(db: AsyncSession, stages: list[dict], fields: list[dict], branches: list, in_use: set[str] = frozenset()) -> dict:
     country = await countries.workspace_country(db)
     return {"phone": {**phone.rules(country), "wrong": phone.uncallable(country)},
-            "stages": [{**S.stage_out(s), "notify": s["notify"]} for s in stages], "fields": fields, "label_from": await label_from(db, fields),
+            "stages": [{**S.stage_out(s), "notify": s["notify"], "in_use": s["id"] in in_use} for s in stages], "fields": fields, "label_from": await label_from(db, fields),
             "branches": B.active(branches)}
 
 
@@ -188,7 +198,7 @@ async def list_tickets(db: AsyncSession, user, *, stage: str | None, now: str | 
     prices = await P.current(db, _tenant(user), [t.id for t in rows])
     branches = await B.of_shop(db)
     names = B.names(branches)
-    return {"items": [out(t, stages, mask, prices.get(t.id), names) for t in rows], **await _page(db, stages, fields, branches)}
+    return {"items": [out(t, stages, mask, prices.get(t.id), names) for t in rows], **await _page(db, stages, fields, branches, await _in_use(db, stages, user))}
 
 
 async def ticket_detail(db: AsyncSession, ticket_id: uuid.UUID, user) -> dict:
@@ -337,9 +347,9 @@ def closed(ticket: RepairTicket, stages: list[dict]) -> bool:
     return ticket.cancelled_at is not None or (S.by_id(stages, ticket.stage) or {}).get("kind") in S.CLOSED
 
 
-async def _priced(db: AsyncSession, ticket: RepairTicket, stages: list[dict], now: str, user) -> None:
+async def _priced(db: AsyncSession, ticket: RepairTicket, stages: list[dict], now: str, purpose: str, user) -> None:
     """The ticket after its price became `now`: at that stage, when the activity's stages have one."""
-    target = await P.stage_after(db, stages, ticket.stage, now)
+    target = await P.stage_after(db, stages, ticket.stage, now, purpose)
     if target is not None:
         await S.move(db, RECORD, ticket.id, ticket.stage, target, user=user, stages=stages, follows=True)
         ticket.stage, ticket.step = target, step_of(stages, target)
@@ -347,24 +357,44 @@ async def _priced(db: AsyncSession, ticket: RepairTicket, stages: list[dict], no
 
 
 async def set_price(db: AsyncSession, ticket_id: uuid.UUID, data: PriceIn, user) -> dict:
-    """Give the repair its one total price. A different amount, or different words for what it covers, is
-    a new price the customer hasn't answered; so is the same one given again after they declined it."""
+    """Give the repair its one total price, or the inspection its own when nothing is to be repaired. A different amount,
+    use or words for what it covers is a new price the customer hasn't answered; so is the same one given again after they
+    declined it.
+
+    A repair priced after an inspection the customer agreed to says whether that inspection comes off it or is paid on top
+    (`inspection`): the shop's choice, never assumed. Either way the price is the exact total they are asked for. Back to
+    that same inspection, when the repair isn't done after all, their yes to it stands."""
     ticket = await own_ticket(db, ticket_id, user, lock=True)
     stages = await stages_of(db)
     if closed(ticket, stages):
         raise HTTPException(status_code=409, detail=PRICE_CLOSED)
-    await parts.refuse_billed(db, ticket)
     last = await _price(db, ticket)
+    if data.purpose == P.REPAIR and last is not None and last.purpose == P.INSPECTION and await parts.invoice_of(db, ticket) is not None:
+        raise HTTPException(status_code=409, detail=INSPECTION_BILLED)
+    await parts.refuse_billed(db, ticket)
     note = (data.note or "").strip() or None
     if data.clear_public_note:
         ticket.public_note = None
-    if last is not None and (last.amount, last.note) == (data.amount, note) and last.decision != "declined":
+    agreed, extra = await P.agreed_inspection(db, ticket.tenant_id, ticket.id), None
+    if data.purpose == P.REPAIR:
+        if agreed is not None and data.inspection is None:
+            raise HTTPException(status_code=409, detail=INSPECTION_AGREED)
+        if data.inspection is not None:
+            if agreed is None or agreed.id != data.inspection.price_id:
+                raise HTTPException(status_code=409, detail=PRICE_CHANGED)
+            extra = Decimal("0") if data.inspection.off else agreed.amount
+    amount = data.amount + (extra or 0)
+    if last is not None and (last.amount, last.purpose, last.inspection_amount, last.note) == (amount, data.purpose, extra, note) and last.decision != "declined":
         return await _written(db, ticket, stages, user)
-    db.add(RepairPrice(
-        tenant_id=ticket.tenant_id, ticket_id=ticket.id, number=(last.number if last else 0) + 1, amount=data.amount,
-        currency=money.default_currency(await countries.workspace_country(db)), note=note,
-        user_id=user.id, user_name=user.full_name))
-    await _priced(db, ticket, stages, P.ASKED, user)
+    price = RepairPrice(
+        tenant_id=ticket.tenant_id, ticket_id=ticket.id, number=(last.number if last else 0) + 1, amount=amount,
+        currency=money.default_currency(await countries.workspace_country(db)), purpose=data.purpose, inspection_amount=extra, note=note,
+        user_id=user.id, user_name=user.full_name)
+    if data.purpose == P.INSPECTION and agreed is not None and (agreed.amount, agreed.currency, agreed.note) == (amount, price.currency, note):
+        price.decision, price.decided_via, price.decided_at = agreed.decision, agreed.decided_via, agreed.decided_at
+        price.decided_by, price.decided_by_name = agreed.decided_by, agreed.decided_by_name
+    db.add(price)
+    await _priced(db, ticket, stages, P.ASKED, data.purpose, user)
     return await _written(db, ticket, stages, user)
 
 
@@ -373,7 +403,8 @@ def _answered(price: RepairPrice, answer: str, via: str, user=None) -> RepairPri
     amount with the new answer is a row after it."""
     if price.decision is not None:
         price = RepairPrice(tenant_id=price.tenant_id, ticket_id=price.ticket_id, number=price.number + 1, amount=price.amount,
-                            currency=price.currency, note=price.note, user_id=price.user_id, user_name=price.user_name)
+                            currency=price.currency, purpose=price.purpose, inspection_amount=price.inspection_amount,
+                            note=price.note, user_id=price.user_id, user_name=price.user_name)
     price.decision, price.decided_via, price.decided_at = answer, via, datetime.now(UTC)
     price.decided_by, price.decided_by_name = getattr(user, "id", None), getattr(user, "full_name", None)
     return price
@@ -392,7 +423,7 @@ async def answer_price(db: AsyncSession, ticket_id: uuid.UUID, data: PriceAnswer
         return await _answer(db, ticket, stages, user)
     await parts.refuse_billed(db, ticket)
     db.add(_answered(price, data.answer, data.via, user))
-    await _priced(db, ticket, stages, data.answer, user)
+    await _priced(db, ticket, stages, data.answer, price.purpose, user)
     return await _written(db, ticket, stages, user)
 
 
@@ -411,16 +442,17 @@ async def answer_from_site(db: AsyncSession, price_id: uuid.UUID, answer: str) -
     if price is None or price.id != price_id or price.decision is not None or closed(ticket, stages):
         return ticket.id, False
     _answered(price, answer, "site")
-    await _priced(db, ticket, stages, answer, None)
+    await _priced(db, ticket, stages, answer, price.purpose, None)
     await queue.offer(db, RECORD, ticket)
     amount, code = (isolated(money.format(price.amount, lang, price.currency)) for lang in ("ar", "en")), isolated(ticket.tracking_code)
     ar, en = amount
     customer, device = isolated(ticket.customer_name), isolated(ticket.device_label)
     said = answer == "approved"
+    of = ("الكشف", "inspection") if price.purpose == P.INSPECTION else ("الصيانة", "repair")
     await notify_people(
         db, "repairs:view", "repairs:manage", tenant_id=ticket.tenant_id, type="repair_price", severity="info" if said else "warning",
-        title=(f"العميل {'وافق على' if said else 'رفض'} سعر الصيانة ({code})",
-               f"The customer {'approved' if said else 'declined'} the repair price ({code})"),
+        title=(f"العميل {'وافق على' if said else 'رفض'} سعر {of[0]} ({code})",
+               f"The customer {'approved' if said else 'declined'} the {of[1]} price ({code})"),
         body=(f"{customer}: {ar} لـ {device}، من صفحة التتبع.",
               f"{customer}: {en} for {device}, on the tracking page."),
         link=f"/repairs/tickets/{ticket.id}", data={"ticket_id": str(ticket.id), "price_id": str(price.id), "answer": answer})

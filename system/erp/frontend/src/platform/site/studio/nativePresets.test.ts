@@ -54,7 +54,7 @@ it('account preset is a valid native tree with one account block',()=>{
  expect(blocks[0].content.en?.send_label).toBe('Send me a code');
  expect(blocks[0].content.en?.verify_label).toBe('Verify');
  // Interactive blocks label by type in the layers list, like cart and checkout.
- expect(readableName(blocks[0])).toBe('account');
+ expect(readableName(blocks[0])).toBe('حساب العميل');
 });
 it('services_catalog preset is a valid native tree with one catalogue block',()=>{
  const tree=toPageTree(initialProject);

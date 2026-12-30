@@ -5,8 +5,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const ROOTS = [__dirname, join(__dirname, "../../../core/frontend/src")];
-/** The clinic lane is mending its own; take the file out once that is in. */
-const WAITING = ["PayPanel.tsx"];
 
 const CALL = String.raw`(?:money|moneyIn|moneyEGP|moneyText|formatMoney|formatCurrency)\(`;
 const TYPED = [
@@ -27,6 +25,6 @@ describe("the sign of an amount", () => {
     const found = ROOTS.flatMap((root) => (readdirSync(root, { recursive: true }) as string[])
       .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
       .filter((file) => typed(readFileSync(join(root, file), "utf8"))));
-    expect(found.filter((file) => !WAITING.some((name) => file.endsWith(name)))).toEqual([]);
+    expect(found).toEqual([]);
   });
 });

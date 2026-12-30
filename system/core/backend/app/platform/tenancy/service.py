@@ -211,11 +211,12 @@ async def create_workspace(
     fonts: dict | None = None,
     features: list[str] | None = None,
     demo_data: bool = False,
+    size: str | None = None,
 ) -> tuple[Tenant, User | None]:
     """Create a workspace and its first admin. With `owner`, the workspace and
     admin are linked to that owner account. Leaves the session bound to the new
     workspace; the caller commits. It starts empty, with one branch and one safe, unless
-    `demo_data` asks for sample records.
+    `demo_data` asks for sample records. `size`: one of the activity's (framework/sizes.py), else its first.
 
     Single-device and LAN workspaces (`deployment_mode` desktop/lan) are only
     registered here, with their licence: no users and no data, because the
@@ -230,11 +231,19 @@ async def create_workspace(
     if plan not in PLANS_CONFIG:
         raise HTTPException(status_code=422, detail="Unknown plan")
 
+    from app.framework import sizes
+
+    try:
+        size = sizes.pick(sector, size)
+    except LookupError:
+        raise HTTPException(status_code=422, detail="الاختيار ده مش موجود للنشاط ده.") from None
+
     features = features or []
     # general's defaults + the activity's, plus chosen extras the activity allows (ADR-006 D2).
     from app.framework.composition import base_modules, installable
 
-    modules = canonical_modules(base_modules(sector) + [f for f in canonical_modules(features) if installable(f, sector)[0]])
+    wanted = features + [name for name, on in sizes.effect(sector, size) if on and "." not in name]
+    modules = canonical_modules(base_modules(sector) + [f for f in canonical_modules(wanted) if installable(f, sector)[0]])
     # The theme (ADR-010 D3): the one chosen at signup, else the activity's default, else Mizan's.
     from app.framework.variants import activity as activity_def
     from app.platform.themes.service import file_themes
@@ -251,6 +260,7 @@ async def create_workspace(
         sector=sector,
         business_type=sector,
         scale=scale,
+        size=size,
         palette={"name": palette, "hue": PALETTE_HUES.get(palette, PALETTE_HUES["mizan"]),
                  **({"palette": _palette_choice} if _palette_choice else {}),
                  **({"fonts": _font_choice} if _font_choice else {})},
@@ -301,6 +311,7 @@ async def create_workspace(
     from app.activities.general.modules.inventory.services.warehouses import ensure_main_branch
 
     await ensure_main_branch(db)
+    await sizes.start(db, tenant, size)
     if demo_data:
         await seed_workspace(db, tenant.id, admin.id, sector, scale, modules,
                              max_branches=get_plan_limits(plan)["max_branches"])

@@ -86,6 +86,15 @@ def test_a_start_that_fails_for_something_else_isnt_repeated(pg):
     assert len(pg.started) == 1
 
 
+def test_a_program_windows_doesnt_start_is_a_postgres_error(pg, monkeypatch):
+    def refuses(*_, **__):
+        raise OSError("[WinError 216] This version of %1 is not compatible")
+
+    monkeypatch.setattr(postgres.subprocess, "run", refuses)
+    with pytest.raises(postgres.PostgresError, match="pg_ctl.* can't run"):
+        postgres.stop(pg.cfg)
+
+
 @pytest.mark.parametrize(("saved", "asks"), [
     ("https://mizan-co-owner-api.vercel.app/api", Config.cloud_url), ("https://mizan-co-owner-api.vercel.app/api/", Config.cloud_url),
     ("http://127.0.0.1:9000/api", "http://127.0.0.1:9000/api"), (None, Config.cloud_url)])

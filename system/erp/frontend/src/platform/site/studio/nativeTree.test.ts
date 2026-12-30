@@ -71,7 +71,7 @@ describe('projection node types',()=>{
   }
  });
  it('still refuses a type it does not know',()=>{
-  const tree:PageNode={id:'n_projroot',type:'section',settings:{},content:{},children:[{id:'n_projrow0',type:'columns',settings:{desktop:{columns:1}},content:{},children:[{id:'n_projcol0',type:'column',settings:{},content:{},children:[{id:'n_proj0000',type:'gallery',settings:{},content:{}}]}]}]};
+  const tree:PageNode={id:'n_projroot',type:'section',settings:{},content:{},children:[{id:'n_projrow0',type:'columns',settings:{desktop:{columns:1}},content:{},children:[{id:'n_projcol0',type:'column',settings:{},content:{},children:[{id:'n_proj0000',type:'jukebox',settings:{},content:{}}]}]}]};
   expect(()=>assertNativeTree(tree)).toThrow();
  });
 });

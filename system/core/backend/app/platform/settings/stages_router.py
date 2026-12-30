@@ -29,7 +29,7 @@ def _labels(record: str) -> tuple[str, str]:
 
 
 async def _record(db: AsyncSession, record: str, activity_id: str | None) -> dict:
-    stages = await S.stages_for(db, record, activity_id)
+    stages = [s for s in await S.stages_for(db, record, activity_id) if s["shown"]]
     label, label_en = _labels(record)
     return {"record": record, "label": label, "label_en": label_en, "stages": stages,
             "steps": [{"name": s["name"], "name_en": s["name_en"]} for s in S.rail(stages, None)["steps"]]}
@@ -48,7 +48,7 @@ def _stage(record: str, stage_id: str, activity_id: str | None) -> dict:
     if record not in S.stage_records():
         raise HTTPException(404, "سجل غير معروف")
     stage = S.by_id(S.declared(record, activity_id), stage_id)
-    if stage is None:
+    if stage is None or not stage["shown"]:
         raise HTTPException(404, S.UNKNOWN)
     return stage
 

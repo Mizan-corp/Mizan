@@ -9,6 +9,8 @@ import {SERVICES_CONSENT_VERSION,type Role} from './simpleApi';
 export type Fix =
  | {kind:'simple';screen:'answers'|'rebuild'|'menu'|'translate'}
  | {kind:'simple';screen:'products';filter:'all'|'off'|'no_photo'}
+ /** The on-page editor, on that page. */
+ | {kind:'simple';screen:'edit';page_id:string}
  | {kind:'erp';path:string}
  | {kind:'advanced';page_id:string|null}
  /** Done right from the list (round 5: the home page's extra title card). */
@@ -57,6 +59,8 @@ export type CheckItem = {
  page?:string;
  /** title_bands: each page with the title its band will print. */
  pages?:TitleBandPage[];
+ /** sample_text: the heading of each section that still has our example words ({} when it has none). */
+ titles?:Partial<Record<'ar'|'en',string>>[];
  draft?:boolean;
  conflict?:boolean;
  unlinked?:string[];
@@ -247,6 +251,13 @@ export function itemView(i:CheckItem):ItemView{
     detail:i.draft?(i.on?t('هيبدأ لما تنشر. جوجل بياخد وقت عشان يلاقي الموقع.'):t('هيتقفل لما تنشر، وجوجل بيشيل الموقع لما يرجع يزوره.'))
      :i.on?t('جوجل يقدر يلاقي موقعك ويعرضه في نتايج البحث.'):t('لو شغّلته، جوجل يقدر يلاقي موقعك. وهو مقفول، اللي معاه اللينك بس اللي بيوصل له.'),
     action:''};
+  case 'sample_text':{
+   const ui=getUILang()==='en'?'en':'ar',other=ui==='ar'?'en':'ar';
+   const names=(i.titles??[]).map(l=>l[ui]||l[other]||'').filter(Boolean);
+   const one=n===1&&names.length===1;
+   return {tone,title:one?tf('قسم «{section}» لسه فيه كلام المثال',{section:names[0]}):countText(n,'sample_text'),
+    detail:one||!names.length?t('اكتب كلامك مكانه، أو امسح القسم'):ui==='en'?names.map(s=>`“${s}”`).join(', '):names.map(s=>`«${s}»`).join('، '),action:t('اكتب كلامك')};
+  }
   case 'contact_phone':
    if(i.ok)return {tone,title:t('فورم التواصل هيطلب رقم الموبايل'),detail:t('الخانة بتظهر للعملاء مع النشر ده'),action:''};
    return {tone,title:t('فورم التواصل مفيهوش خانة موبايل: ضيفها؟'),detail:t('من غيرها متقدرش ترد على رسايل الموقع على واتساب. الخانة اختيارية للعميل.'),action:t('ضيف خانة الموبايل')};

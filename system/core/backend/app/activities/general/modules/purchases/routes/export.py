@@ -7,14 +7,15 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.purchases.exports import PURCHASES, SUPPLIERS
 from app.activities.general.modules.purchases.routes.suppliers import supplier_filters
-from app.activities.general.modules.purchases.service import TOTAL_SQL, list_filters
+from app.activities.general.modules.purchases.service import list_filters
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.framework.sheets import PARTY, STATE, Cut, Search, download, sheet
 from app.platform.auth.models.user import User
 from app.platform.permissions.branches import readable
-from app.platform.tenancy.clock import TZ_NAME, day_bounds
+from app.platform.tenancy.clock import day_bounds
 
 router = APIRouter(tags=["purchases"])
 
@@ -33,15 +34,7 @@ async def export_purchases(from_date: date | None = None, to_date: date | None =
     if end is not None:
         where += " AND po.created_at < :end"
         params["end"] = end
-    data = await sheet(db, f"""
-        SELECT po.po_number, (po.created_at AT TIME ZONE '{TZ_NAME}')::date AS date, s.name as supplier,
-               {TOTAL_SQL} as total_cost, CAST(po.status AS text) AS status, w.name as warehouse
-        FROM purchase_orders po
-        LEFT JOIN suppliers s ON s.id = po.supplier_id
-        LEFT JOIN warehouses w ON w.id = po.warehouse_id
-        WHERE po.tenant_id = :tid AND {where}
-        ORDER BY po.created_at DESC, po.id DESC
-    """, params, "المشتريات", STATE, cut)
+    data = await sheet(db, f"{PURCHASES} AND {where} ORDER BY po.created_at DESC, po.id DESC", params, "المشتريات", STATE, cut)
     return download(data, "purchases.xlsx")
 
 
@@ -50,8 +43,5 @@ async def export_purchases(from_date: date | None = None, to_date: date | None =
 async def export_suppliers(search: Search = None, include_inactive: bool = True, inactive_with_balance: bool = False,
                            cut: Cut = False, db: AsyncSession = Depends(get_db), _: User = Depends(require_perm("purchases"))):
     where, params = supplier_filters(None, include_inactive, search, inactive_with_balance)
-    data = await sheet(db, f"""
-        SELECT name, phone, balance, is_active, extra FROM suppliers
-        WHERE tenant_id = :tid AND {where} ORDER BY name
-    """, params, "الموردون", PARTY, cut, "supplier")
+    data = await sheet(db, f"{SUPPLIERS} AND {where} ORDER BY name", params, "الموردون", PARTY, cut, "supplier")
     return download(data, "suppliers.xlsx")

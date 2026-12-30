@@ -13,7 +13,7 @@ import { Button } from "@/components/kit/button";
 import { Skeleton } from "@/components/kit/skeleton";
 import { Textarea } from "@/components/kit/textarea";
 import { Editor } from "@app/framework/settings/Editor";
-import { FIELD } from "@app/framework/settings/SettingRow";
+import { FIELD, RowsLoading } from "@app/framework/settings/SettingRow";
 import type { SettingsViewProps } from "@app/framework/settings/types";
 import { useErpText } from "@app/lib/erpStrings";
 import { optionLabel, type FieldDef, type FieldType } from "@app/lib/workspace";
@@ -41,7 +41,7 @@ export default function FieldsSettings({ path }: Pick<SettingsViewProps, "path">
   const [shown, setShown] = useState<EditorField>();
   const edit = (field?: EditorField) => { setShown(field); setOpen(true); };
 
-  if (q.isPending) return <div className="max-w-[47.5rem] space-y-4" role="status" aria-label={t("جاري التحميل")}><Skeleton className="h-10 w-80 max-w-full" /><Skeleton className="h-60 w-full rounded-lg" /></div>;
+  if (q.isPending) return <div className="space-y-4"><Skeleton className="h-10 w-80 max-w-full" /><RowsLoading /></div>;
   const { records = [], types = [] } = q.data ?? {};
   const current = records.find((r) => r.record === path) ?? records[0];
   if (!current) return <div className="max-w-[47.5rem]"><ErrorBox message={t("الخانات ماتحمّلتش.")} onRetry={() => q.refetch()} /></div>;
