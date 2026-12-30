@@ -1,6 +1,7 @@
 # ADR-023: the activity prototypes are removed
 
-**Status:** accepted (the owner, 27 Dec 2026) · **Migrations:** v175 (workspaces), v176 (tables)
+**Status:** accepted (the owner, 27 Dec 2026) · **Migrations:** v175 (workspaces), v176 (tables) ·
+**Also:** the 25 hospital prototypes, in the last section
 
 ## Context
 33 modules were activity prototypes: models, screens and 372 routes that checked no permission, for
@@ -42,3 +43,16 @@ migration that fails there puts the old version back on every update.
 - Before v176 going back is a redeploy, except for the workspaces v175 moved: `audit_log` has what each
   one was. After it, the tables come back from a backup.
 - A module may be built again under an old name: take its id out of `removed_modules` first.
+
+## The hospital prototypes went the same way
+25 modules beside the clinic (`admissions`, `emr`, `laboratory`, `radiology`, `surgery`…) were laid out as a
+hospital. Their screens showed figures nobody had measured and went first. What was left had been off since
+14 November (#127): models, routes that checked no permission, a seeder nothing called. A clinic's patients, visits,
+prescriptions, lab orders and beds are the `clinic` module's, which used none of it.
+
+- The modules are removed, with `UserFacilityAssignment`, which placed a user in a hospital facility and
+  which nothing read. Their ids, old and new, are in `removed_modules`: they were on from 7 to
+  14 November 2026, so a workspace's list may still name one and a table may hold a row.
+- **Their 30 tables stay for now** (29 `hlt_*` and `user_facility_assignments`), so going back is a redeploy.
+  They go in a later release, as v176 did it: all or none, and a single row refuses.
+- `appointments` is one of the removed ids, so the appointments module to come is named `scheduling`.

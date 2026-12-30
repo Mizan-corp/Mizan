@@ -12,7 +12,7 @@ from app.db.base import Base
 if TYPE_CHECKING:
     from app.activities.general.modules.inventory.models.warehouse import Warehouse
     from app.platform.permissions.models import (
-        UserPosition, UserRoleAssignment, UserFacilityAssignment,
+        UserPosition, UserRoleAssignment,
         UserPermissionOverride, PatientAccessAssignment
     )
 
@@ -55,6 +55,5 @@ class User(Base, TenantScoped):
     warehouses: Mapped[list["Warehouse"]] = relationship(secondary=user_warehouses, back_populates="users", lazy="selectin")
     positions: Mapped[list["UserPosition"]] = relationship("UserPosition", back_populates="user", cascade="all, delete-orphan", lazy="select")
     role_assignments: Mapped[list["UserRoleAssignment"]] = relationship("UserRoleAssignment", back_populates="user", cascade="all, delete-orphan", lazy="select")
-    facility_assignments: Mapped[list["UserFacilityAssignment"]] = relationship("UserFacilityAssignment", back_populates="user", cascade="all, delete-orphan", lazy="select")
     permission_overrides: Mapped[list["UserPermissionOverride"]] = relationship("UserPermissionOverride", foreign_keys="UserPermissionOverride.user_id", back_populates="user", cascade="all, delete-orphan", lazy="select")
     patient_assignments: Mapped[list["PatientAccessAssignment"]] = relationship("PatientAccessAssignment", back_populates="user", cascade="all, delete-orphan", lazy="select")
