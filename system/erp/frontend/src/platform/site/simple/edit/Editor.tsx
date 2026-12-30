@@ -21,7 +21,7 @@ import {dropIndex,iconRow,inChrome,injectStyle,linkOf,markAddHere,markEditable,m
 import {PhotoSheet,ProductSheet,Sheet,StarterSheet,TextSheet} from './Sheets';
 import {photoForSample,removeNode,sampleArt,starterNodes,type StarterKind} from './starter';
 import {markStarter} from './frameDoc';
-import GallerySheet from './Gallery';
+import GallerySheet from './GallerySheet';
 import ProductsScreen from './Products';
 import {createDeliveryClient} from '../deliveryModel';
 import {optionsBody,type Gallery,type SectionKind,type SectionOptions} from './gallery';

@@ -23,6 +23,7 @@ import io
 import json
 import os
 import platform as _platform
+import re
 import shutil
 import subprocess
 import sys
@@ -74,7 +75,24 @@ def build_web() -> None:
     out = PAYLOAD / "web"
     shutil.rmtree(out, ignore_errors=True)
     npx = "npx.cmd" if os.name == "nt" else "npx"
-    run([npx, "vite", "build", "--outDir", str(out), "--emptyOutDir"], cwd=ROOT / "system" / "erp" / "frontend", env=env)
+    app = ROOT / "system" / "erp" / "frontend"
+    run([npx, "vite", "build", "--outDir", str(out), "--emptyOutDir"], cwd=app, env=env)
+    # The site's editor is a page of its own with a build of its own, as in deploy/server/Dockerfile.web.
+    editor = BUILD / "web-editor"
+    run([npx, "vite", "build", "--config", "vite.preview.config.ts", "--outDir", str(editor), "--emptyOutDir"], cwd=app,
+        env={**env, "VITE_STUDIO_API": "/api"})
+    shutil.copytree(editor / "assets", out / "assets", dirs_exist_ok=True)
+    shutil.copy2(editor / "studio-preview.html", out)
+    if missing := missing_pages(out):
+        raise SystemExit(f"The app links to pages that aren't in this build: {', '.join(missing)}")
+
+
+def missing_pages(web: Path) -> list[str]:
+    """The pages the built app links to (/….html) that aren't beside it. The server answers any address it doesn't know with
+    the app itself, so a page left out of the build fails nowhere: its button opens the wrong thing."""
+    linked = {page for f in web.rglob("*") if f.suffix in (".html", ".js")
+              for page in re.findall(r"""["'`(=](/[\w./-]+\.html)\b""", f.read_text(encoding="utf-8", errors="replace"))}
+    return sorted(page for page in linked if not (web / page[1:]).is_file())
 
 
 def build_pgsql(target: str) -> None:
