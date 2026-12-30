@@ -195,6 +195,11 @@ export async function discardSale(id: string): Promise<void> {
   await refreshQueue();
 }
 
+/** What to do about sales the server refused: the till has the button that says why, and other pages say where the till is. */
+export const notRecorded = (path: string) => (/^\/pos(\/new)?\/?$/.test(path.replace(/^\/c\/[^/]+/, ""))
+  ? "فيه فواتير محفوظة ما اتسجّلتش. دوس على «ما اتسجّلتش، شوف السبب»."
+  : "فيه فواتير محفوظة ما اتسجّلتش. افتح نقطة البيع تشوف السبب وتعمل إيه.");
+
 /** Mounted once in the shell: watches the connection, and sends what is waiting when it is back, when
  * the app opens and after signing in again. */
 export function SaleSync() {
@@ -233,7 +238,7 @@ export function SaleSync() {
     useStore.setState({ last: null });
     if (last.sent) toast("success", tf("أُرسلت الفواتير المحفوظة على هذا الجهاز ({n})", { n: last.sent }));
     if (last.sent || last.finished) for (const key of CHANGED) void qc.invalidateQueries({ queryKey: [key] });
-    if (last.failed) toast("error", t("فيه فواتير محفوظة ما اتسجّلتش. افتح نقطة البيع تشوف السبب وتعمل إيه."));
+    if (last.failed) toast("error", t(notRecorded(window.location.pathname)));
     if (last.shiftError) {
       toast("error", tf(last.theirs ? "لم تُفتح الوردية التي بدأها زميلك دون اتصال: {why}" : "لم تُفتح الوردية التي بدأتها دون اتصال: {why}", { why: last.shiftError }));
     }

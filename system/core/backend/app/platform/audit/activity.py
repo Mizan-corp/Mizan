@@ -389,6 +389,8 @@ class _Row:
         value, detail = self.details.get(key), self._detail(key)
         if isinstance(value, list) and detail and detail.lines is None:
             return {"now": self.words.value(detail, value, whole=False)}
+        if detail and detail.listed[0] and value is not None:
+            return {"now": {"text": self.words.say(*detail.listed).format(n=_plain(value))}}
         return {k: v for k, v in line.items() if k in ("was", "now")}
 
     def reason(self) -> str | None:
