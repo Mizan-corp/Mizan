@@ -250,8 +250,8 @@ export function replyText(i:Answerable,reply:ReplyId,lang:Lang,shop:ShopName):st
    return `${hi} بخصوص طلبك ${ref}${svc} من موقعنا.`;
   }
   if(i.kind==='tracking'){
-   if(reply==='ready')return `${hi} جهازك ${i.device} (كود المتابعة ${ref}) جاهز، تقدر تيجي تستلمه.`;
-   return `${hi} بخصوص جهازك ${i.device} (كود المتابعة ${ref}).`;
+   if(reply==='ready')return `${hi} جهازك ${i.device} (كود التتبع ${ref}) جاهز، تقدر تيجي تستلمه.`;
+   return `${hi} بخصوص جهازك ${i.device} (كود التتبع ${ref}).`;
   }
   if(reply==='thanks')return `${hi} شكراً على رسالتك من موقعنا، وده ردنا عليك:`;
   return `${hi} وصلتنا رسالتك من موقعنا.`;

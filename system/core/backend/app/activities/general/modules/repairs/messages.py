@@ -26,8 +26,8 @@ _FOLLOW = "[ تابعه من هنا بالكود ورقم تليفونك: {link}
 _FOLLOW_EN = "[ Follow it here with the code and your phone number: {link}]"
 WORDS = (
     Message("repair.received", "استلمنا الجهاز", "We received it",
-            f"{_AR} استلمنا جهازك {{device}}، وكود التذكرة {{code}}.{_FOLLOW}",
-            f"{_EN} We received your device {{device}}. Your ticket code is {{code}}.{_FOLLOW_EN}", on=False),
+            f"{_AR} استلمنا جهازك {{device}}، وكود التتبع {{code}}.{_FOLLOW}",
+            f"{_EN} We received your device {{device}}. Your tracking code is {{code}}.{_FOLLOW_EN}", on=False, version=2),
     Message("repair.price", "موافقته على السعر", "Approve the price",
             f"{_AR} تكلفة إصلاح {_HIS}: {{amount}}[ {{inspection}}][ {{covers}}] موافق نبدأ؟ رد علينا هنا."
             "[ أو وافق من الموقع بالكود ورقم تليفونك: {link}]",

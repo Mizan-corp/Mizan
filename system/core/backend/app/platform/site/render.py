@@ -53,6 +53,11 @@ TRACK_STEP_LABELS = {
 }
 _TRACK_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _TRACK_CODE = re.compile(r"^MNT-[0-9A-HJKMNP-TV-Z]{8}$")
+# Under each box of the tracking form: where the customer has the code, and which of his numbers it goes with.
+_TRACK_HINTS = {"code": ("مكتوب على إيصال الاستلام، زي {code}.", "It’s on the receipt you got, like {code}."),
+                "phone": ("الرقم اللي سبته لما سلّمت الجهاز.", "The number you left with the device.")}
+_TRACK_EXAMPLE = '<bdi dir="ltr">MNT-7K3Q9X2M</bdi>'
+_TRACK_HINT_CSS = ".mz-track-hint{margin:6px 0 0;font-size:.875em;color:color-mix(in srgb,var(--foreground,#262321) 72%,transparent)}.mz-track-hint bdi{white-space:nowrap}"
 
 # Rich text (the text block) may use these; the html block adds EXTRA_TAGS. No inline styles,
 # no event handlers, no scripts: the runtime CSP forbids them, so the sanitizer drops them.
@@ -1990,8 +1995,10 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             field_id = f"mz-f-{node_id}-{fname}"
             label_html = f'<label class="mz-form-label" for="{_esc(field_id)}">{_esc(flabel)}</label>'
             extra = ' autocapitalize="characters" spellcheck="false" autocomplete="off"' if fname == "code" else ""
+            hint = _TRACK_HINTS[fname][0 if ar else 1].format(code=_TRACK_EXAMPLE)
             control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}"'
-                       f'{_input_type(fkind)} maxlength="{fmax}" required{extra}>')
+                       f'{_input_type(fkind)} maxlength="{fmax}" required{extra} aria-describedby="{_esc(field_id)}-hint">'
+                       f'<p class="mz-track-hint" id="{_esc(field_id)}-hint">{hint}</p>')
             parts.append(f'<div class="mz-form-field">{label_html}{control}</div>')
         submit = _esc(c.get("submit_label") or ("تتبع جهازي" if ar else "Track my device"))
         post_base = track.get("post_base") if isinstance(track, dict) else None
@@ -3225,6 +3232,10 @@ def _tab_bar(theme: dict, sf: dict, lang: str, link_base: str | None, link_lang:
     return f'<nav class="mz-tabbar" aria-label="{_esc(_ui(lang, _TABS_LABEL))}">{"".join(items)}</nav>'
 
 
+# What the kit wrote under «تتبع جهازك» before the code had one name. A site keeps the words it was built with, so they are read as today's.
+_TRACK_BAND = {"برقم التذكرة من الموقع": "بكود التتبع من الموقع", "With your ticket code on the site": "With your tracking code on the site"}
+
+
 def _trust_strip(sf: dict, lang: str) -> str:
     items = []
     for row in (sf.get("trust") or [])[:4]:
@@ -3232,6 +3243,7 @@ def _trust_strip(sf: dict, lang: str) -> str:
             continue
         title = _chrome_label(row.get("title_labels"), lang, str(row.get("title") or "")).strip()[:40]
         text = _chrome_label(row.get("text_labels"), lang, str(row.get("text") or "")).strip()[:80]
+        text = _TRACK_BAND.get(text, text)
         if not title:
             continue
         icon = row.get("icon") if row.get("icon") in _ICON_MARKUP else "Check"
@@ -3672,6 +3684,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                  + (f"<style>{CATEGORY_PHOTO_CSS}</style>" if category_photos else "")
                                  + (f"<style>{CATEGORY_ROW_CSS}</style>" if category_rows(tree) else "")
                                  + (_PAGER_CSS if pager_html(pagination, lang) else "")
+                                 + (f"<style>{_TRACK_HINT_CSS}</style>" if 'class="mz-track-hint"' in page_html else "")
                                  + (f"<style>{_TRACK_PRICE_CSS}</style>" if isinstance(track, dict) and (track.get("result") or {}).get("price") else "")
                                  + (f"<style>{_DELIVERY_CSS}</style>" if isinstance(checkout, dict) and checkout.get("delivery") else "")
                                  + (f"<style>{_UPDATES_CSS}</style>" if isinstance(checkout, dict) and checkout.get("updates") else "")

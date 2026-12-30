@@ -43,8 +43,8 @@ SETTING_KEY = "repairs.receipt"
 WORDS = {
     "title": ("استلام جهاز", "Device received"),
     "handed_over": ("تسليم جهاز", "Device handed over"),
-    "code": ("كود التذكرة", "Ticket code"),
-    "track_code": ("كود المتابعة", "Tracking code"),  # when the shop has a page to follow it on
+    # Its one name: the tracking page, the band that leads there and the messages say it too.
+    "code": ("كود التتبع", "Tracking code"),
     "customer": ("العميل", "Customer"),
     "device": ("الجهاز", "Device"),
     "fault": ("العطل", "Fault"),
@@ -212,7 +212,7 @@ def _facts(ticket: RepairTicket, fields: list[dict], en: bool, outcome: list[tup
 async def sample(db: AsyncSession, own: ReceiptSettings, lang: str) -> str:
     """The receipt with these settings, saved or not, for a made-up customer and device: to look at."""
     en = lang == "en"
-    ticket = RepairTicket(tracking_code="K7M4-29QX", customer_name="Hossam Adel" if en else "حسام عادل", customer_phone="01000000000",
+    ticket = RepairTicket(tracking_code="MNT-7K3Q9X2M", customer_name="Hossam Adel" if en else "حسام عادل", customer_phone="01000000000",
                           device_label="HP ProBook 450", fault="The screen stays dark" if en else "الشاشة مش بتنوّر", created_at=datetime.now(UTC))
     return await receipt_html(db, ticket, lang, sample_of=own)
 
@@ -239,7 +239,7 @@ async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None 
     terms = f'<p class="terms" dir="auto">{h(said)}</p>' if said else ""
     link = None if over else await tracking.page_url(db, lang)  # nothing left to follow
     page = f'<bdi class="link" dir="ltr">{h(link.removeprefix("https://"))}</bdi>' if link else ""
-    label = f"<span>{w('track_code' if link else 'code')}</span><b>{code(number)}</b>"
+    label = f"<span>{w('code')}</span><b>{code(number)}</b>"
     signs = f'<div class="signs"><p class="sign">{w(customer_sign)}</p><p class="sign">{w("shop_sign")}</p></div>'
 
     if rolled:

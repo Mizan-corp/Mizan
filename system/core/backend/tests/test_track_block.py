@@ -7,6 +7,7 @@ token shows only the public view (device, "Step N of 6", public note, update dat
 failed lookup shows the uniform not-found text. Everywhere else (Studio canvas,
 signed-in preview, exports) the same tree renders inert fields that can never post.
 """
+import re
 import unittest
 
 from app.framework.manifest import PAGE_BLOCKS, page_problems
@@ -70,6 +71,15 @@ class TrackBlockTests(unittest.TestCase):
         self.assertIn("كود التتبع", html)
         self.assertIn("تتبع جهازي", html)
         self.assertIn("?lang=ar", html)
+
+    def test_says_where_the_code_is_and_which_phone_it_goes_with(self):
+        for lang, where, phone in (("ar", "مكتوب على إيصال الاستلام، زي <bdi dir=\"ltr\">MNT-7K3Q9X2M</bdi>.", "الرقم اللي سبته لما سلّمت الجهاز."),
+                                   ("en", "It’s on the receipt you got, like <bdi dir=\"ltr\">MNT-7K3Q9X2M</bdi>.", "The number you left with the device.")):
+            for track in ({"post_base": POST_BASE}, {"post_base": POST_BASE, "not_found": True}):
+                html = render_page(track_tree(lang=lang), lang=lang, track=track)
+                for field, said in (("code", where), ("phone", phone)):
+                    hint = re.search(rf'name="{field}"[^>]* aria-describedby="([^"]+)"', html).group(1)
+                    self.assertIn(f'id="{hint}">{said}</p>', html)
 
     def test_custom_labels_and_escaping(self):
         html = render_page(track_tree({"title": "<b>Track</b>", "code_label": "Code <x>", "submit_label": "Go"}),
