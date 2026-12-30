@@ -71,7 +71,7 @@ it("says at once that a typed date has passed, and saves it", async () => {
   fireEvent.click(within(row).getByRole("button", { name: /^اكتب التاريخ/ }));
   type("رقم التشغيلة", "T-9");
   type("تاريخ الصلاحية", "2020-01-31");
-  expect(screen.getByRole("alert").textContent).toMatch(/^خلصت يوم .*2020، هتتسجّل منتهية ومش هتتباع$/);
+  expect(screen.getByRole("alert").textContent).toMatch(/^خلصت يوم .*2020\u2069، هتتسجّل منتهية ومش هتتباع$/);
   api.post.mockResolvedValue({ batch_number: "T-9", expiry_date: "2020-01-31", left: "0" });
   fireEvent.click(screen.getByRole("button", { name: "احفظ" }));
   await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
