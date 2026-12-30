@@ -410,7 +410,7 @@ async def test_invoice_paid_in_parts_is_one_sale_with_payment_lines():
         assert float(sales[0].net_total) == 300.0 and float(sales[0].paid_amount) == 300.0
         lines = (await session.execute(text(
             "SELECT method, amount FROM sale_payments WHERE sale_id = :s ORDER BY amount"), {"s": sales[0].id})).all()
-        assert [(m, float(a)) for m, a in lines] == [("cash", 100.0), ("card", 200.0)]
+        assert [(m, float(a)) for m, a in lines] == [("cash", 100.0), ("bank", 200.0)]
 
 
 @pytest.mark.asyncio
