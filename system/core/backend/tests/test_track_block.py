@@ -83,25 +83,25 @@ class TrackBlockTests(unittest.TestCase):
         self.assertIn("HP EliteBook", html)
         self.assertIn("Step 3 of 6 · Waiting for parts", html)
         self.assertIn("Part arrives Sunday", html)
-        self.assertIn("Last update: 2026-12-02", html)
+        self.assertIn("Last update: 2 December 2026", html)
         self.assertNotIn("<form", html)
         self.assertNotIn('name="code"', html)
 
     def test_the_ticket_s_code_is_next_to_the_device(self):
         # A customer with two devices tells them apart by the code they typed.
         html = render_page(track_tree(), lang="en", track={"result": view(tracking_code="MNT-7K3Q9X2M")})
-        self.assertIn('<p class="mz-track-device">HP EliteBook <span class="mz-track-code" dir="ltr">· MNT-7K3Q9X2M</span></p>',
+        self.assertIn('<p class="mz-track-device"><bdi>HP EliteBook</bdi> · <bdi class="mz-track-code" dir="ltr">MNT-7K3Q9X2M</bdi></p>',
                       html)
         # Only a code of the tracking code's shape is printed; none, or anything else, prints the device alone.
         for bad in (None, "", "MNT-<b>x</b>", "ORD-2612-0101", 7):
             html = render_page(track_tree(), lang="en", track={"result": view(tracking_code=bad)})
-            self.assertIn('<p class="mz-track-device">HP EliteBook</p>', html)
+            self.assertIn('<p class="mz-track-device"><bdi>HP EliteBook</bdi></p>', html)
             self.assertNotIn('class="mz-track-code"', html)
 
     def test_result_in_arabic(self):
         html = render_page(track_tree(lang="ar"), lang="ar", track={"post_base": POST_BASE, "result": view()})
         self.assertIn("الخطوة 3 من 6 · بانتظار قطع غيار", html)
-        self.assertIn("آخر تحديث", html)
+        self.assertIn("آخر تحديث: 2 ديسمبر 2026", html)
 
     def test_cancelled_shows_no_step_number(self):
         html = render_page(track_tree(), lang="en", track={"result": view(step_key="cancelled", step_position=None)})
@@ -110,10 +110,10 @@ class TrackBlockTests(unittest.TestCase):
 
     def test_result_values_are_escaped_and_validated(self):
         html = render_page(track_tree(), lang="en", track={"result": view(
-            device_label="<script>x</script>", public_note="<img src=x>", updated_on="not-a-date")})
+            device_label="<script>x</script>", public_note="<img src=x>", updated_on="2026-13-02")})
         self.assertNotIn("<script>", html)
         self.assertNotIn("<img", html)
-        self.assertNotIn("not-a-date", html)
+        self.assertNotIn("2026-13-02", html)
         self.assertNotIn("Last update", html)
 
     def test_unknown_step_key_or_non_dict_result_falls_back_to_the_form(self):

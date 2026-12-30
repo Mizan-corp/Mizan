@@ -1,5 +1,6 @@
 """A price for the inspection alone, when nothing is repaired: asked and answered like any price, it starts no repair, and the
 invoice, the paper, the message and the tracking page all call it what it is."""
+import json
 import re
 import uuid
 
@@ -124,6 +125,10 @@ async def test_its_invoice_and_its_paper_say_inspection_and_agree():
     [sale] = await _sql(env, "SELECT s.id, s.notes, p.name, p.name_en, p.is_active FROM sales s JOIN sale_items i ON i.sale_id = s.id JOIN products p "
                              "ON p.id = i.product_id WHERE s.tenant_id = :t AND s.from_record = :r", t=env["tenant_id"], r=uuid.UUID(desk.ticket[1:]))
     assert sale[1].startswith("كشف على لابتوب") and tuple(sale[2:]) == ("كشف", "Inspection", False)
+    # Nobody added the item it is sold as: the activity log leaves it out of «المهم».
+    [made] = await _sql(env, "SELECT details FROM audit_log WHERE tenant_id = :t AND entity_type = 'product' AND action_type = 'create' AND details LIKE :n",
+                        t=env["tenant_id"], n="%كشف%")
+    assert json.loads(made[0])["by_itself"] is True
     page = await _paper(desk)
     assert "النتيجة تم التسليم دون إصلاح" in page and re.search(r"الكشف 100 ج\.م", page) and "السعر" not in page
     assert re.search(r"Inspection 100 EGP", await _paper(desk, "en"))

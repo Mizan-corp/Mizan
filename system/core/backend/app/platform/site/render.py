@@ -908,6 +908,16 @@ _TRACK_PRICE_CSS = (".mz-track-price{margin-top:14px;padding:14px 16px;border:1p
                     ".mz-track-answer .mz-button{min-height:44px;margin:0;font:inherit;font-weight:600;border:0;cursor:pointer}")
 
 
+def _track_day(value: object, lang: str) -> str:
+    """A day in a tracking result («2026-12-29») as it is written, «29 ديسمبر 2026»; "" for anything else."""
+    from app.platform.printing.sheet import day
+
+    try:
+        return day(value, lang) if isinstance(value, str) and _TRACK_DATE.fullmatch(value) else ""
+    except ValueError:
+        return ""
+
+
 def _track_branch(result: dict, lang: str) -> str:
     """Which of the shop's branches to collect it from, when the module says (`branch`: name, address, phone)."""
     where = result.get("branch")
@@ -948,7 +958,7 @@ def _track_price(result: dict, track, lang: str) -> str:
     note = price.get("note")
     if isinstance(note, str) and note:
         parts.append(f'<p class="mz-track-covers">{_esc(note)}</p>')
-    on = price.get("on") if isinstance(price.get("on"), str) and _TRACK_DATE.fullmatch(price["on"]) else ""
+    on = _track_day(price.get("on"), lang)
     state, token = price.get("state"), result.get("answer_token")
     base = track.get("post_base") if isinstance(track, dict) else None
     if state == "approved":
@@ -1952,16 +1962,15 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                     and isinstance(total, int) and not isinstance(total, bool) and 1 <= pos <= total <= 20):
                 step_text = (f"الخطوة {pos} من {total}" if ar else f"Step {pos} of {total}") + f" · {name}"
             code = result.get("tracking_code")
-            code_html = (f' <span class="mz-track-code" dir="ltr">· {_esc(code)}</span>'
+            code_html = (f' · <bdi class="mz-track-code" dir="ltr">{_esc(code)}</bdi>'
                          if isinstance(code, str) and _TRACK_CODE.fullmatch(code) else "")
-            parts.append(f'<p class="mz-track-device">{_esc(result["device_label"])}{code_html}</p>')
+            parts.append(f'<p class="mz-track-device"><bdi>{_esc(result["device_label"])}</bdi>{code_html}</p>')
             parts.append(f'<p class="mz-track-step" role="status">{_esc(step_text)}</p>')
             parts.append(_track_branch(result, lang))
             note = result.get("public_note")
             if isinstance(note, str) and note:
                 parts.append(f'<p class="mz-track-note">{_esc(note)}</p>')
-            updated = result.get("updated_on")
-            if isinstance(updated, str) and _TRACK_DATE.fullmatch(updated):
+            if updated := _track_day(result.get("updated_on"), lang):
                 parts.append(f'<p class="mz-track-updated">{"آخر تحديث" if ar else "Last update"}: {_esc(updated)}</p>')
             parts.append(_track_price(result, track, lang))
             return '<div class="mz-form mz-track mz-track-result">' + "".join(parts) + '</div>'
