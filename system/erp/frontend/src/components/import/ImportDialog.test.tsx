@@ -218,8 +218,8 @@ describe("ImportDialog", () => {
     state.postForm.mockResolvedValue({ ...PREVIEW, same_names });
     setup();
     await upload();
-    const found = screen.getByRole("group", { name: "أصناف من غير باركود، واسمها موجود عندك (4 سطر)" });
-    const unclear = screen.getByRole("group", { name: "أسماء متكررة من غير باركود (2 سطر)" });
+    const found = screen.getByRole("group", { name: "أصناف من غير باركود، واسمها موجود عندك (4 سطور)" });
+    const unclear = screen.getByRole("group", { name: "أسماء متكررة من غير باركود (سطرين)" });
     expect(found.textContent).toContain("السطر 2: صنف 2");
     expect(found.textContent).toContain("و1 كمان");
     const [same, other] = within(found).getAllByRole<HTMLInputElement>("radio");

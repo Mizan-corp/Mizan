@@ -209,7 +209,7 @@ class ProductImporter:
     def options(self) -> list[Option]:
         return [
             Option("match_by", "نتعرف على الصنف الموجود بـ", "Find existing products by", "barcode",
-                   [{"value": "barcode", "label": "الباركود، أو الاسم لو مفيش", "label_en": "Barcode, or name if none"},
+                   [{"value": "barcode", "label": "الباركود، أو الاسم لو مفيش", "label_en": "Barcode, else name"},
                     {"value": "name", "label": "الاسم", "label_en": "Name"}]),
             Option("existing", "لو الصنف موجود", "When the product exists", "update",
                    [{"value": "update", "label": "حدّث بياناته", "label_en": "Update it"},
