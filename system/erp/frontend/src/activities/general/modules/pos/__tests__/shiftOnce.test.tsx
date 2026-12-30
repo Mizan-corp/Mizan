@@ -20,6 +20,7 @@ vi.mock("@app/lib/saleSync", async (real) => ({ ...(await real<object>()), saveP
 
 import { ToastProvider } from "@/components/ui";
 import PosPage from "../PosPage";
+import TillPage from "../screens/TillPage";
 
 const ANSWERS: Record<string, unknown> = {
   "/stock/warehouses": [{ id: "b", name: "الفرع", mine: true }], "/shifts/current": null, "/products": { items: [] },
@@ -27,14 +28,20 @@ const ANSWERS: Record<string, unknown> = {
   "/settings/workspace-profile": { activity: "retail", variants: {}, fields: { sale: [] } },
 };
 
-afterEach(() => { cleanup(); localStorage.clear(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); localStorage.clear(); });
 
-it("a shift whose answer was lost is kept with the id it went out with", async () => {
+/** The new till's page, at a counter. */
+const wide = () => vi.stubGlobal("matchMedia", (q: string) => ({ matches: /1024/.test(q), addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} }));
+
+it.each([
+  ["the till", PosPage, "تأكيد فتح الوردية والبدء"], ["the new till", TillPage, "افتح الوردية"],
+])("%s: a shift whose answer was lost is kept with the id it went out with", async (_, Page, confirm) => {
+  if (Page === TillPage) wide();
   api.get.mockImplementation(async (path: string) => ANSWERS[path] ?? null);
   api.post.mockRejectedValue(new Error("no answer"));
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><ToastProvider><PosPage /></ToastProvider></MemoryRouter></QueryClientProvider>);
-  fireEvent.click((await screen.findAllByRole("button", { name: /فتح الآن/ }))[0]!);
-  fireEvent.click(await screen.findByRole("button", { name: "تأكيد فتح الوردية والبدء" }));
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><ToastProvider><Page /></ToastProvider></MemoryRouter></QueryClientProvider>);
+  if (Page === PosPage) fireEvent.click((await screen.findAllByRole("button", { name: /فتح الآن/ }))[0]!);
+  fireEvent.click(await screen.findByRole("button", { name: confirm }));
   await waitFor(() => expect(savePendingShift).toHaveBeenCalledTimes(1));
   const [, sent] = api.post.mock.calls.find(([path]) => path === "/shifts/open")!;
   expect(sent.local_id).toMatch(/^[0-9a-f-]{36}$/);
