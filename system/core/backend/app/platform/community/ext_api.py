@@ -182,8 +182,8 @@ async def suppliers(limit: int = Limit, offset: int = Offset, inst: Installation
                     db: AsyncSession = Depends(get_db)):
     inst.need("suppliers:read")
     return await _list(db, "SELECT id, name, phone, address, balance, is_active FROM suppliers "
-                           "WHERE tenant_id = :tid ORDER BY name LIMIT :limit OFFSET :offset",
-                       "SELECT count(*) FROM suppliers WHERE tenant_id = :tid", _page(limit, offset))
+                           "WHERE tenant_id = :tid AND type <> 'person' ORDER BY name LIMIT :limit OFFSET :offset",
+                       "SELECT count(*) FROM suppliers WHERE tenant_id = :tid AND type <> 'person'", _page(limit, offset))
 
 
 @ext.get("/products")

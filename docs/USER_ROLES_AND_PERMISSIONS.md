@@ -117,9 +117,17 @@ They replaced `site.manage` (v159): a role that held it holds all five, and the 
 
 ## 1e. Branches
 
-A role says what a user does; their branches (`user_warehouses`) say where. Managers and `supervise`
-holders reach every branch. Anyone else whose role holds `pos`, `shifts`, `shifts:own`, `sales`, `inventory` or
-`operations` works only in the branches set for them, and in none until one is (#171).
+A role says what a user does; their branches (`user_warehouses`) say where, for a manager too (ADR-025). Whoever holds
+`pos`, `shifts`, `shifts:own`, `sales`, `inventory`, `operations` or a manager's right works only in the branches set for
+them, and in none until one is (#171).
+
+- **«كل الفروع»** (`users.all_branches`, one tick beside their branches): a general manager. They reach every branch, those
+  opened later too, and what is the whole company's: its accounts, the salaries, closing the months and the settings. Only the
+  owner or somebody who has it gives it or takes it, and the last who has it keeps it. The `admin` role reads «مدير عام» with
+  the tick and «مدير فرع» without it; any other role keeps its name, with «كل الفروع» beside it.
+- **A right that waits for the tick** stays in the person's role and works when the tick is given: its switch is pale until then.
+- **Money:** a branch manager runs their branch's safes, banks and wallets, and only puts money into the company's.
+- **A shop of one branch** never sees the question. When the second one opens, whoever managed the shop is ticked by itself.
 
 - **One active branch:** it is given by itself, to a new user and, when it is the workspace's first, to
   those added before it. Migration `v180_only_branch` did the same for existing users.
@@ -139,14 +147,14 @@ The plan, what is used of it, and what was paid with its receipts (Settings › 
 
 | Permission | Who holds it by default | What it allows |
 |---|---|---|
-| `sales` / `pos` | cashier, manager, admin | Sell, read sales (in the branches the user is assigned; managers and `supervise` holders: all); make, edit, delete and confirm drafts |
+| `sales` / `pos` | cashier, manager, admin | Sell, read sales (in the branches the user reaches: 1e); make, edit, delete and confirm drafts |
 | `quotations` / `sales` | cashier, manager, admin | Make, edit, delete and confirm quotations (the money into one's own drawer, a safe, a wallet or on credit) |
 | `sales:return` | cashier, manager, admin | Full and partial returns; cash is refunded from the user's **own** open shift in the sale's branch |
 | `sales:cancel` | manager, admin | Cancel a confirmed sale |
 | `sales:discount` | cashier, pharmacist, manager, admin | Take something off a line or a whole sale, up to the **role's maximum**. None for a role until the shop sets one in Settings › Staff › Roles («أقصى خصم»), except for holders of `sales:override_price`: 100% |
 | `sales:override_price` | manager, admin | Sell at another price than the product's, only while the POS setting `allow_price_override` is on |
 | `sales:negative_stock` | manager, admin | Sell more than the branch's stock while the inventory setting `prevent_negative_stock` is on |
-| `shifts` / `pos` | cashier, manager, admin (pharmacist: `pos`) | Read a drawer (current shift, summary, rows, last amount): one's own, or any in reach for managers and `supervise` holders |
+| `shifts` / `pos` | cashier, manager, admin (pharmacist: `pos`) | Read a drawer (current shift, summary, rows, last amount): one's own, or any in the branches a manager or a `supervise` holder reaches |
 | `shifts:own` | receptionist, admin | Open and close one's own shift and print its report: for whoever takes money away from the till. No rows by hand, delivery to a safe or handing over, and no one else's shift. A shop's own roles get it only when its admin grants it; the owner is told which of them take money without it |
 | `supervise` (or the manager flag with `shifts`) | manager, admin | Approve at the counter with one's password: closing a shift with a manager, revenue delivery to a safe; cancel a drawer row entered by hand (it used to rest on the manager flag alone) |
 
@@ -186,8 +194,7 @@ costs, price history, supplier prices, suggestions and a supplier's ledger need 
 added, so no role needed a migration: a workspace role that read products with none of these
 permissions (none of the standard roles) can't any more.
 
-Every write on stock also needs access to the warehouse (`verify_warehouse_access`: assigned
-warehouses, or `supervise` / managers for all). Migration `v96_ready_stock_ops` gave workspaces' own
+Every write on stock also needs access to the warehouse (`verify_warehouse_access`: section 1e). Migration `v96_ready_stock_ops` gave workspaces' own
 roles holding `inventory` the new `purchases`, and those also holding `settings` `inventory:opening`;
 none got `finance` from it. `operations:cancel` is new (a dispatch couldn't be undone before), and so
 is `operations:approve` (phase C, OPS-4: stock requests couldn't be approved before), so workspaces'

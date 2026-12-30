@@ -11,12 +11,12 @@ import type { Discount } from "../../lib";
 import { Keypad } from "../Keypad";
 import { type Part, useEdit } from "./edit";
 import { leftText } from "./left";
-import "../../tillStrings";
+import { TILL_WORDS } from "../../tillStrings";
 
 /** The chosen line's quantity, discount and price, with the keypad always at hand: what is typed is on the sale at
  * once. It holds no cursor, so a scan never lands in it. */
 export function LinePad({ till, i }: { till: Till; i: CartItem | undefined }) {
-  const words = useErpText(), { t, en } = words;
+  const words = useErpText(TILL_WORDS), { t, en } = words;
   const { was, read, parts } = useEdit(till, i ?? null);
   const [part, setPart] = useState<Part>("qty");
   const [kind, setKind] = useState<Discount["kind"]>(was?.kind ?? "percent");

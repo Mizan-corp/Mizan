@@ -9,11 +9,12 @@ import { newLocalId } from "@app/lib/offline";
 import { type Order, type OrderLine, ordersApi } from "../ordersApi";
 import { useLineWords } from "./orderParts";
 import { Stepper } from "./setupParts";
+import { ORDER_WORDS } from "../orderStrings";
 
 const WHY = ["غيّروا رأيهم", "اتأخر", "اتكتب غلط", "خلص"];
 
 export function CancelLine({ order, line, onDone, onClose }: { order: Order; line: OrderLine; onDone: () => Promise<unknown>; onClose: () => void }) {
-  const { t, tf } = useErpText();
+  const { t, tf } = useErpText(ORDER_WORDS);
   const words = useLineWords();
   const { toast } = useToast();
   const [id] = useState(newLocalId);

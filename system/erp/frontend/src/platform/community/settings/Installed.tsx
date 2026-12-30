@@ -29,6 +29,8 @@ const HEARS: Record<string, string> = {
   "sale.confirmed": "فاتورة تتأكد", "sale.returned": "حاجة ترجع", "customer.created": "عميل يتضاف", "product.updated": "صنف يتعدّل",
   "record.created": "سجل من سجلاتها يتضاف", "record.updated": "سجل من سجلاتها يتعدّل",
 };
+/** Inside a sentence, or of a delivery: said differently on other screens, so not in the shared words. */
+const OWN = { "العملاء": "customers", "الموردين": "suppliers", "الفواتير": "invoices", "الموظفين": "employees", "الفروع": "branches", "وصل": "Delivered" };
 const SENT: Record<Delivery["status"], { said: string; variant: "success" | "warning" | "destructive" }> = {
   delivered: { said: "وصل", variant: "success" }, pending: { said: "بنبعته تاني", variant: "warning" }, failed: { said: "ماوصلش", variant: "destructive" },
 };
@@ -37,7 +39,7 @@ const at = (id: string) => `/community/modules/${encodeURIComponent(id)}`;
 
 /** The add-ons from outside Mizan: what each reads and is told, and installing one from its file. */
 export default function Installed() {
-  const { t, tf, en } = useErpText();
+  const { t, tf, en } = useErpText(OWN);
   const { toast } = useToast();
   const qc = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
@@ -156,7 +158,7 @@ function Key({ of, onError }: { of: AddOn; onError: (e: unknown) => void }) {
 }
 
 function Log({ of }: { of: AddOn }) {
-  const { t, en } = useErpText();
+  const { t, en } = useErpText(OWN);
   const log = useQuery({ queryKey: ["community-deliveries", of.id], queryFn: () => api.get<{ items: Delivery[] }>(`${at(of.id)}/deliveries`) });
   if (log.isPending) return <Skeleton className="h-32 w-full" role="status" aria-label={t("جاري التحميل")} />;
   if (log.isError) return <p role="alert" className="text-sm">{t("السجل ماتحمّلش.")} <Button variant="link" className="h-11 px-1 underline md:h-9" onClick={() => void log.refetch()}>{t("جرّب تاني")}</Button></p>;

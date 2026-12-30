@@ -10,7 +10,7 @@ const INK = "#262321", PLEX = `"IBM Plex Sans Arabic", sans-serif`;
 
 /** A page of the work in the colours and the font on the page, saved or not. */
 export default function SystemPreview({ values }: SettingsViewProps) {
-  const { t, en } = useErpText();
+  const { t, en } = useErpText({ "الكاشير": "Till", "فاتورة جديدة": "New invoice" });
   const currency = useCurrency();
   const { primary, background, sidebar, accent, card } = useColoursOnPage(values);
   const files = useThemes().data?.fonts ?? [];

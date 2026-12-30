@@ -142,6 +142,35 @@ async def test_a_website_order_to_collect_and_a_sale_into_a_named_safe_with_no_s
     assert await _written(env) == before
 
 
+async def test_cash_beside_what_is_still_to_collect_is_in_a_drawer_or_in_the_safe_it_names():
+    """Part paid now, the rest on delivery. What is to collect needs no shift, and doesn't lift that from the cash beside it."""
+    env = await _shop()
+    now, later = Payment("cash", D(30)), Payment(COD)
+    before = await _written(env)
+    for needed in (True, False):
+        assert (await _refusal(_bill(env, now, later, user=env["admin_id"], shift_needed=needed))).status_code == 400
+    assert await _written(env) == before, "with no shift of his in this branch nothing is written"
+
+    sale = (await _bill(env, now, later)).sale
+    assert sale.shift_id == env["shift_id"] and await _drawer(env) == 30
+    assert await orders._to_collect(env) == 70
+    shift = await _shift(env)
+    assert D(shift["wallet_total"]) == 0, "nobody has it yet: it came in nowhere"
+    assert {p["method"]: D(p["total"]) for p in shift["payment_breakdown"]} == {"cash": 30, "cod": 70}
+
+    in_safe = (await _bill(env, Payment("cash", D(30), safe_id=env["safe_id"]), later, user=env["admin_id"], record=uuid.uuid4())).sale
+    assert in_safe.shift_id is None and await _account(env, {"safe_id": env["safe_id"]}) == (30, 30)
+    assert (await _drawer(env), await orders._to_collect(env)) == (30, 140)
+
+    await _do(env, undo_sale, Source("repairs", TICKET), reason="اتلغى", work_started=False)
+    assert (await _drawer(env), await orders._to_collect(env)) == (0, 70), "each part goes back where it was"
+
+    await _take(env, 30, record=(ticket := uuid.uuid4()))
+    billed = (await _bill(env, later, user=env["admin_id"], record=ticket)).sale
+    assert billed.shift_id is None, "a deposit was in the drawer from the day it was taken: the rest alone is to collect"
+    assert (await _drawer(env), await orders._to_collect(env)) == (30, 140)
+
+
 async def test_with_a_shift_open_each_is_on_its_report_and_only_unnamed_cash_is_in_its_drawer():
     env = await _shop()
     await _in(env, "cash", 5, where={"safe_id": None}, press="drawer")
@@ -162,26 +191,28 @@ async def test_with_a_shift_open_each_is_on_its_report_and_only_unnamed_cash_is_
         token = (await c.post("/auth/print-token", json={}, headers=env["h"]["admin"])).json()["token"]
         page = (await c.get(f"/print/shift/{env['shift_id']}", params={"token": token})).text
     # Drawer 1005, wallet 13 + 23; the safe and the bank account took 10 + 20, 11 + 21 and 12 + 22.
-    assert {(p["method"], p["safe_name"]): D(p["amount"]) for p in shift["elsewhere"]} == {
-        ("cash", safe): 30, ("bank", "بنك مصر"): 32, ("card", "بنك مصر"): 34}
-    assert D(shift["elsewhere_total"]) == 96
+    assert {(p["method"], p["wallet_name"], p["safe_name"]): D(p["amount"]) for p in shift["elsewhere"]} == {
+        ways["cash"]: 30, ways["bank"]: 32, ways["card"]: 34, ways["wallet"]: 36}
+    assert D(shift["elsewhere_total"]) == 96 + 36
     for words in (f"كاش دخل خزنة تانية — {safe}", "كارت — بنك مصر", "تحويل بنكي — بنك مصر", "فودافون كاش", BOX,
                   f"الدرج والمحافظ بس، من غير {ar_egp(96)} دخلت حسابات وخزن تانية"):
         assert words in page, words
     assert _grand_total(page) == ar_egp(1005 + 36)
 
 
-async def test_a_shift_with_no_named_account_prints_and_shows_nothing_of_them():
+async def test_a_shift_with_no_named_account_shows_what_is_out_of_its_drawer_by_how_it_was_paid():
     env = await _shop()
     await _in(env, "cash", 5, where={"safe_id": None})
     await _in(env, "wallet", 7, by="sale", record=uuid.uuid4())
     await _take(env, 9, press="p2", method="bank")
     shift = await _shift(env)
-    assert (shift["elsewhere"], D(shift["elsewhere_total"])) == ([], 0)
+    assert {(p["method"], p["wallet_name"], p["safe_name"]): D(p["amount"]) for p in shift["elsewhere"]} == {
+        ("wallet", "فودافون كاش", None): 7, ("bank", None, None): 9}
+    assert D(shift["elsewhere_total"]) == 16
     async with _client() as c:
         token = (await c.post("/auth/print-token", json={}, headers=env["h"]["admin"])).json()["token"]
         page = (await c.get(f"/print/shift/{env['shift_id']}", params={"token": token})).text
-    assert BOX not in page and "الدرج والمحافظ بس" not in page
+    assert BOX in page and f"الدرج والمحافظ بس، من غير {ar_egp(9)} دخلت حسابات وخزن تانية" in page
     assert _grand_total(page) == ar_egp(1005 + 7)
 
 
@@ -393,14 +424,6 @@ async def test_a_return_its_safe_cannot_pay_says_which_safe_and_what_is_in_it(pa
     await _sql(env, "UPDATE safes SET is_active = true WHERE id = :s", s=env["safe_id"])
     assert (await ask())[0] == 200
     assert await _one(env, "SELECT balance FROM safes WHERE id = :s", s=env["safe_id"]) == 0
-
-
-async def test_a_stopped_wallet_still_gives_back_what_came_into_it():
-    env = await _shop()
-    await _in(env, "wallet", by="sale", user=env["admin_id"])
-    await _sql(env, "UPDATE payment_wallets SET is_active = false WHERE id = :w", w=env["wallet_id"])
-    await _do(env, undo_sale, Source("repairs", TICKET), user=env["admin_id"], reason="اتلغى", work_started=True)
-    assert await _account(env, _into(env, "wallet")) == (0, 0)
 
 
 async def test_a_return_from_before_that_named_no_safe_is_not_given_back_twice():

@@ -21,7 +21,7 @@ from app.core.exceptions import ConflictError, NotFoundError
 from app.framework.activation import get_active_modules
 from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
-from app.platform.permissions.branches import changes_every_branch
+from app.platform.permissions.branches import every_branch, readable
 from app.platform.printing import papers, receipt, schemas
 from app.platform.printing.engine import Html
 from app.platform.printing.models import PrintPaper, PrintStation
@@ -50,7 +50,7 @@ _WAITING = (PrintPaper.printed_at.is_(None), PrintPaper.dropped_at.is_(None))
 
 async def _branches(db: AsyncSession, user: User) -> dict[uuid.UUID, str]:
     """The branches the user works in, by name."""
-    own = "" if changes_every_branch(user) else " AND id IN (SELECT warehouse_id FROM user_warehouses WHERE user_id = :u)"
+    own = "" if every_branch(user) else " AND id IN (SELECT warehouse_id FROM user_warehouses WHERE user_id = :u)"
     rows = await db.execute(text(f"SELECT id, name FROM warehouses WHERE tenant_id = :t AND is_active{own} ORDER BY name"),
                             {"t": bound_tenant_id()} | ({"u": user.id} if own else {}))
     return {r.id: r.name for r in rows}
@@ -219,25 +219,34 @@ async def again(db: AsyncSession, user: User, paper_id: uuid.UUID) -> None:
 
 # ── Telling the shop ────────────────────────────────────────────────────────────────────────────
 
-def _late(user: User):
+async def _managed(db: AsyncSession, user: User):
+    """The papers this user answers for whoever sent them: a manager's, in the branches they reach. None for anybody else."""
+    if not (user.is_manager or can(user, "supervise")):
+        return None
+    reach = await readable(db, user)
+    return true() if reach.everything else PrintPaper.branch_id.in_(reach.warehouses)
+
+
+def _late(user: User, managed):
     """The late papers this user is told of: their own after a minute. Whoever manages the branch gets one nobody answered, and at once
     one with nobody to tell: from the website, or whose sender's screen is off."""
     moment, told = clock.now(), PrintPaper.sent_by == user.id
-    if changes_every_branch(user):
-        told = or_(told, PrintPaper.sent_by.is_(None), PrintPaper.asked_at < moment - UNANSWERED,
-                   and_(PrintPaper.told_at.is_(None), PrintPaper.asked_at < moment - UNSEEN))
+    if managed is not None:
+        told = or_(told, and_(managed, or_(PrintPaper.sent_by.is_(None), PrintPaper.asked_at < moment - UNANSWERED,
+                                           and_(PrintPaper.told_at.is_(None), PrintPaper.asked_at < moment - UNSEEN))))
     return (PrintPaper.tenant_id == bound_tenant_id(), told, PrintPaper.asked_at < moment - LATE, PrintPaper.known_at.is_(None),
             ~PrintPaper.test, *_WAITING)
 
 
 async def late(db: AsyncSession, user: User) -> schemas.LateOut:
     """The papers that didn't come out in time, and whether any is still on its way."""
-    rows = list(await db.scalars(select(PrintPaper).where(*_late(user)).order_by(PrintPaper.asked_at).limit(50)))
+    managed = await _managed(db, user)
+    rows = list(await db.scalars(select(PrintPaper).where(*_late(user, managed)).order_by(PrintPaper.asked_at).limit(50)))
     stations = await _stations(db, list({p.branch_id for p in rows}))
-    waits = PrintPaper.sent_by == user.id if not changes_every_branch(user) else true()
+    waits = PrintPaper.sent_by == user.id if managed is None else or_(PrintPaper.sent_by == user.id, managed)
     coming = await db.scalar(select(func.count()).select_from(PrintPaper).where(
         PrintPaper.tenant_id == bound_tenant_id(), waits, PrintPaper.known_at.is_(None), ~PrintPaper.test, *_WAITING))
-    watch = changes_every_branch(user) and await db.scalar(select(PrintPaper.id).where(PrintPaper.tenant_id == bound_tenant_id(), ~PrintPaper.test).limit(1))
+    watch = managed is not None and await db.scalar(select(PrintPaper.id).where(PrintPaper.tenant_id == bound_tenant_id(), managed, ~PrintPaper.test).limit(1))
     out = schemas.LateOut(coming=coming > len(rows), watch=bool(watch), papers=[schemas.LatePaper(
         id=p.id, title=p.title, place=p.place_name, sent_at=p.sent_at, station=_state(stations.get((p.branch_id, p.place)))) for p in rows])
     if fresh := [p.id for p in rows if p.sent_by == user.id and p.told_at is None]:
@@ -252,5 +261,5 @@ def _state(station: PrintStation | None) -> str:
 
 async def known(db: AsyncSession, user: User, data: schemas.KnownIn) -> None:
     """They told the kitchen themselves: nobody else is asked, and the paper says so when it prints."""
-    await db.execute(update(PrintPaper).where(*_late(user), PrintPaper.id.in_(data.papers)).values(known_at=clock.now()))
+    await db.execute(update(PrintPaper).where(*_late(user, await _managed(db, user)), PrintPaper.id.in_(data.papers)).values(known_at=clock.now()))
     await db.commit()

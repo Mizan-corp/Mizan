@@ -6,11 +6,9 @@ addErpStrings({
   "الألوان ماتحمّلتش.": "The colours didn't load.",
   "باقي الألوان ({n})": "More colours ({n})",
   "من {who}": "by {who}",
-  "الكاشير": "Till",
   "الفواتير": "Invoices",
   "المخزون": "Stock",
   "العملاء": "Customers",
-  "فاتورة جديدة": "New invoice",
   "ميزان": "Mizan",
   // Looks developers made, from their files
   "إلغاء": "Cancel",

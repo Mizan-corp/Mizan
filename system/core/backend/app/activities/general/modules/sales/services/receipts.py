@@ -33,7 +33,7 @@ def page(p: Paper, shop: Shop, notes: tuple[str | None, str | None], width: str,
     if p.tax is not None:
         above += [(w["net"], p.total - p.tax), (w["rate"].format(rate=p.rate) if p.rate else w["vat"], p.tax)]
 
-    label, words = w["total"], notes[1]
+    label, words = w["total"], p.closing(notes[1])
     after = [(way(w["how"], m, wallet), value) for m, value, wallet in p.ways]
     if p.kind == "return":
         words = ""

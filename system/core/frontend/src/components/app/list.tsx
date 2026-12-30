@@ -52,6 +52,22 @@ export function ListRows({ label, heading, amountLabel, children }: { label: str
   )
 }
 
+/** Pieces of a line that may wrap, each kept whole and in the page's direction, with a dot between two on the same
+ *  line. Each brings its dot in the space before it, and that space is cut off where a line starts. */
+function Pieces({ of }: { of: React.ReactNode[] }) {
+  return (
+    <div className="min-w-0 overflow-x-clip">
+      <p className="-ms-3">
+        {of.filter(Boolean).map((piece, i) => (
+          <span key={i} dir={english() ? 'ltr' : 'rtl'} className="relative inline-block ps-3">
+            {i > 0 && <span className="absolute start-0 w-3 text-center">{' · '}</span>}{piece}
+          </span>
+        ))}
+      </p>
+    </div>
+  )
+}
+
 export function ListRow({
   title, openLabel, onOpen, pressed, lead, wholeName, wraps, amount, details, wholeDetails, aside,
 }: {
@@ -97,9 +113,11 @@ export function ListRow({
         {amount && <span className={cn('font-semibold', wraps ? 'min-w-0 max-w-full break-words' : 'shrink-0')}>{amount}</span>}
       </div>
       <div className="flex items-center justify-between gap-4 text-[13px] text-muted-foreground">
-        <div className={cn('min-w-0', wholeDetails === 3 ? 'line-clamp-3 break-words' : !wholeDetails && 'truncate')}>
-          {details.filter(Boolean).map((d, i) => <Fragment key={i}>{i > 0 && ' · '}{wholeDetails === true ? <span className="inline-block">{d}</span> : d}</Fragment>)}
-        </div>
+        {wholeDetails === true ? <Pieces of={details} /> : (
+          <div className={cn('min-w-0', wholeDetails ? 'line-clamp-3 break-words' : 'truncate')}>
+            {details.filter(Boolean).map((d, i) => <Fragment key={i}>{i > 0 && ' · '}{d}</Fragment>)}
+          </div>
+        )}
         {aside && <div className="shrink-0">{aside}</div>}
       </div>
     </>
@@ -132,7 +150,7 @@ export function ListSummary({ figures, notes }: { figures: { label: string; valu
           </div>
         ))}
       </dl>
-      {notes && <p className="text-[13px] text-muted-foreground">{notes.filter(Boolean).map((n, i) => <Fragment key={i}>{i > 0 && ' · '}<span dir={english() ? 'ltr' : 'rtl'} className="inline-block">{n}</span></Fragment>)}</p>}
+      {notes && <div className="text-[13px] text-muted-foreground"><Pieces of={notes} /></div>}
     </div>
   )
 }

@@ -2,7 +2,7 @@
  * fault, both notes and every stage move. It moves and cancels through the same dialogs as the list. */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowRight } from "lucide-react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ListState } from "@/components/app/shared";
 import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
@@ -19,9 +19,11 @@ import CancelDialog from "../components/CancelDialog";
 import CustomerDialog from "../components/CustomerDialog";
 import ForCustomer from "../components/ForCustomer";
 import StageDialog from "../components/StageDialog";
+import { ReturnLines } from "../components/Returns";
+import { WarrantyDialog, WarrantyLine } from "../components/Warranty";
 import TicketHistory from "../components/TicketHistory";
 import TicketPriceCard from "../components/TicketPriceCard";
-import { badgeVariant, canCancel, canChange, currentKey, extraSummary, isClosed, nextStep, ticketStageName, TOUCH, TOUCH_LINK, updatedLabel } from "../ticketView";
+import { badgeVariant, canCancel, canChange, currentKey, extraSummary, heldOf, isClosed, nextStep, ticketStageName, TOUCH, TOUCH_LINK, updatedLabel } from "../ticketView";
 import { callableNumber } from "@app/lib/phone";
 import { useStudioWords } from "@app/lib/studioWords";
 import "../repairs.css";
@@ -44,6 +46,7 @@ export default function TicketPage() {
   const can = useAuth((s) => s.can);
   const manage = can("repairs:manage");
   const { tenantTo } = useTenantNav();
+  const navigate = useNavigate();
   useStudioWords();
   const lang = useUILang();
   const api = useMemo(() => createRepairsClient({ baseUrl: API_BASE }), []);
@@ -52,7 +55,7 @@ export default function TicketPage() {
   // The server says whether there are parts and an invoice to show; without them the ticket is whole all the same.
   const billable = !!detail?.has_bill;
   const [bill, setBill] = useState<TicketBill | "failed" | null>(null);
-  const [dialog, setDialog] = useState<"stage" | "cancel" | "customer" | "branch" | null>(null);
+  const [dialog, setDialog] = useState<"stage" | "cancel" | "customer" | "branch" | "warranty" | null>(null);
 
   // `quiet`: the ticket is on the screen already (its price changed); keep it there while it is read again.
   const load = useCallback(async (quiet = false) => {
@@ -80,6 +83,8 @@ export default function TicketPage() {
   const stages = detail?.stages ?? [];
   const callable = !!ticket && (!detail?.phone || !!callableNumber(ticket.customer_phone, detail.phone));
   const canBill = !!bill && bill !== "failed" && bill.can_bill;
+  // The inspection they agreed to can be billed alone, when the repair isn't done.
+  const canBillInspection = !!bill && bill !== "failed" && !!bill.agreed_inspection && can("repairs:bill");
   const next = ticket ? nextStep(ticket, stages, !!detail?.message_waiting, can, canBill, detail?.prices) : null;
   return (
     <section dir={lang === "en" ? "ltr" : "rtl"} aria-label={t("بيانات التذكرة")} className="flex flex-col gap-4 sm:p-6">
@@ -102,9 +107,12 @@ export default function TicketPage() {
                   <span dir="ltr">{ticket.tracking_code}</span>
                   <Badge variant={badgeVariant(stages, currentKey(ticket))}>{ticketStageName(stages, currentKey(ticket), lang)}</Badge>
                 </div>
+                <WarrantyLine ticket={ticket} onChange={manage ? () => setDialog("warranty") : undefined} />
+                <ReturnLines ticket={ticket} since={detail?.came_back} />
               </div>
               {manage && canChange(ticket) && (
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {ticket.warranty && <Button type="button" className={TOUCH} variant="outline" onClick={() => navigate(tenantTo(`/repairs?again=${ticket.id}`))}>{t("الجهاز رجع")}</Button>}
                   <Button type="button" className={TOUCH} variant={next === "stage" ? "default" : "outline"} onClick={() => setDialog("stage")}>{t("تغيير المرحلة")}</Button>
                   {canCancel(ticket) && (
                     <Button type="button" className={TOUCH} variant="outline" onClick={() => setDialog("cancel")}>{t("إلغاء التذكرة")}</Button>
@@ -117,7 +125,7 @@ export default function TicketPage() {
                 <h2 className="m-0 text-xs font-semibold text-muted-foreground">{t("السعر")}</h2>
                 <TicketPriceCard ticket={ticket} prices={detail?.prices ?? []} bill={bill === "failed" ? null : bill} stages={stages} next={next} api={api} onChanged={() => void load(true)} />
               </Card>
-              {billable && bill && (bill === "failed" || bill.adds || bill.parts.length > 0 || bill.invoice || ticket.unbilled) && (
+              {billable && bill && (bill === "failed" || bill.adds || bill.parts.length > 0 || bill.invoice || ticket.unbilled || heldOf(bill).payments.length > 0) && (
                 <Card className="gap-3 p-4">
                   <h2 className="m-0 text-xs font-semibold text-muted-foreground">{t("القطع والفاتورة")}</h2>
                   {bill === "failed" ? (
@@ -169,10 +177,17 @@ export default function TicketPage() {
               <Card className="p-4"><TicketHistory ticket={ticket} stages={stages} api={api} /></Card>
             </div>
             <StageDialog ticket={dialog === "stage" ? ticket : null} stages={stages} api={api} onSaved={saved} onClose={() => setDialog(null)}
-              onInvoice={canBill && can("repairs:bill") ? () => { setDialog(null); setAddress({ invoice: "1" }, { replace: true }); } : undefined} />
+              onInvoice={(canBill && can("repairs:bill")) || canBillInspection ? () => { setDialog(null); setAddress({ invoice: "1" }, { replace: true }); } : undefined} />
+            <WarrantyDialog ticket={dialog === "warranty" ? ticket : null} handedOver={detail?.handed_over_on} api={api} onSaved={saved} onClose={() => setDialog(null)} />
             <CustomerDialog ticket={dialog === "customer" ? ticket : null} rule={detail?.phone ?? null} api={api} onSaved={saved} onClose={() => setDialog(null)} />
             <BranchDialog ticket={dialog === "branch" ? ticket : null} branches={detail?.branches ?? []} api={api} onSaved={saved} onClose={() => setDialog(null)} />
-            <CancelDialog ticket={dialog === "cancel" ? ticket : null} api={api} onSaved={saved} onClose={() => setDialog(null)} />
+            <CancelDialog ticket={dialog === "cancel" ? ticket : null} stages={stages} api={api} onSaved={saved} onClose={() => setDialog(null)}
+              onInspection={(_, done) => {
+                setDialog(null);
+                if (!done) return setAddress({ invoice: "inspection" }, { replace: true });
+                setBill(done.bill);
+                saved(done.item);
+              }} />
           </>
         )}
       </ListState>

@@ -3,14 +3,14 @@ receipt.py), in Arabic or English. It follows the ticket: the intake receipt, th
 their device stays, then, once it is handed over, the handover receipt they leave with.
 
 The intake receipt says what was taken in: the ticket's code, the customer, the device with the activity's fields
-(its condition, what came with it) and the fault, then the shop's own conditions and where to follow
+(its condition, what came with it), the fault and any money taken before an invoice, then the shop's own conditions and where to follow
 the ticket, if the shop has a page for it. A sensitive field (the device's password) is never printed,
 whoever prints. A sheet of A4 is two copies to cut apart, the customer's and the shop's, each signed by the
 other; A5 and the rolls are one copy that both sign.
 
 The handover receipt is on the same paper: the day it was handed over, what was done and its price, or how the ticket
 ended when it wasn't repaired and what the inspection cost, if the shop charged for it. The amount is the invoice's once
-there is one. It never says the price was paid.
+there is one, and the last day its warranty covers when it was given one. It never says the price was paid.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.repairs import parts, prices
+from app.activities.general.modules.repairs import parts, prices, warranty
 from app.activities.general.modules.repairs.messages import lang_of
 from app.activities.general.modules.repairs.models import RepairTicket
 from app.activities.general.modules.repairs.schemas import ReceiptSettings
@@ -52,6 +52,7 @@ WORDS = {
     "price": ("السعر", "Price"),
     "inspection": ("الكشف", "Inspection"),
     "ended": ("النتيجة", "Outcome"),
+    "held": ("مدفوع قبل الفاتورة", "Paid before the invoice"),
     "track": ("تابع جهازك بالكود ورقم تليفونك على", "Follow your device with the code and your phone number at"),
     "track_short": ("تابع جهازك:", "Follow your device:"),
     "customer_copy": ("نسخة العميل", "Customer’s copy"),
@@ -74,6 +75,7 @@ _SHEET = """.copies{background:#fff;margin:5mm auto}
 .facts{border-top:.45mm solid #111}.facts>div{display:flex;align-items:baseline;padding:1.5mm 0;border-bottom:.2mm solid #c9c9c9;break-inside:avoid}
 .facts dt{flex:none;color:#4d4d4d;font-size:9.5pt;line-height:1.35}.facts dd{flex:1;min-width:0;font-weight:600;white-space:pre-line;overflow-wrap:anywhere}
 .terms{font-size:9.5pt;white-space:pre-line;overflow-wrap:anywhere}
+.cover{margin-top:3.5mm;padding:1.8mm 3mm;border:.4mm solid #111;text-align:center;break-inside:avoid}.cover b{display:block}.cover span{font-size:9pt;color:#4d4d4d}
 .sign{border-top:.3mm solid #111;padding-top:1.5mm;text-align:center;font-size:9.5pt}
 @media print{html{background:#fff}.copies{margin:0}}
 """
@@ -103,6 +105,7 @@ _LOOK = "html{background:#fff}.copies{margin:0}"  # a sample fills its frame, as
 _ROLL = """.track{border:solid #000;border-width:.5mm 0;text-align:center;margin:2mm 0;padding:1.5mm 0}
 .track b{display:block;font-size:19pt;font-weight:700;line-height:1.35}
 .facts>div{padding:1mm 0}.facts dt{font-size:9pt}.facts dd{font-weight:600;white-space:pre-line}
+.cover{border:.4mm solid #000;margin-top:2.5mm;padding:1.5mm;text-align:center}.cover b{display:block}.cover span{font-size:9pt}
 .terms{border-top:.3mm solid #000;margin-top:2mm;padding-top:2mm;font-size:9pt;white-space:pre-line}
 .signs{display:flex;justify-content:space-between}.sign{width:47%;border-top:.3mm solid #000;padding-top:1.5mm;margin-top:13mm;text-align:center;font-size:9pt}
 """
@@ -188,7 +191,18 @@ async def _handover(db: AsyncSession, ticket: RepairTicket, lang: str) -> tuple[
     return at, [(WORDS["done"][en], price.note or ""), *charged], True
 
 
-def _facts(ticket: RepairTicket, fields: list[dict], en: bool, outcome: list[tuple[str, str]] | None = None) -> Html:
+async def _held(db: AsyncSession, ticket: RepairTicket, lang: str) -> list[tuple[str, str]]:
+    """What the customer paid before the invoice and the shop still holds, for the paper they leave the device with."""
+    total = (await parts.held_of(db, ticket)).total
+    if not total:
+        return []
+    price = (await prices.current(db, bound_tenant_id(), [ticket.id])).get(ticket.id)
+    currency = price.currency if price else money.default_currency(await countries.workspace_country(db))
+    return [(WORDS["held"][lang == "en"], money.format(total, lang, currency))]
+
+
+def _facts(ticket: RepairTicket, fields: list[dict], en: bool, outcome: list[tuple[str, str]] | None = None,
+           held: list[tuple[str, str]] | None = None) -> Html:
     """The customer, the device, the fault, then the activity's own fields, less those the device's name already says. Once
     it is handed over, only the fields that tell it from another device (its serial), then what came of it."""
     if outcome is not None:
@@ -199,7 +213,7 @@ def _facts(ticket: RepairTicket, fields: list[dict], en: bool, outcome: list[tup
            if not f["sensitive"] and f["type"] not in ("reference", "structured")]
     rows = [(WORDS["customer"][en], Html(" · ".join([f"<bdi>{h(ticket.customer_name.strip())}</bdi>"] + ([code(ticket.customer_phone)] if ticket.customer_phone else [])))),
             (WORDS["device"][en], device), (WORDS["fault"][en], ticket.fault.strip()),
-            *((label, said) for label, said in own if not {w.casefold() for w in said.split()} <= known), *(outcome or [])]
+            *((label, said) for label, said in own if not {w.casefold() for w in said.split()} <= known), *(outcome or held or [])]
     drawn = []
     for label, said in rows:
         if not said:
@@ -233,10 +247,12 @@ async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None 
     at, outcome, repaired = over or (ticket.created_at, None, True)
     title, number, customer_sign = WORDS["handed_over" if over else "title"][en], ticket.tracking_code, "collected_sign" if over else "customer_sign"
     void = WORDS["sample"][en] if sample_of else WORDS["cancelled"][en] if ticket.cancelled_at else ""
-    facts = _facts(ticket, await fields_of(db), en, outcome)
+    facts = _facts(ticket, await fields_of(db), en, outcome, None if sample_of or over else await _held(db, ticket, lang))
     # The shop's conditions speak of a repair («ضمان التصليح…»): not on the paper of a device that had none.
     said = ((en and own.terms_en) or own.terms) if repaired else ""
     terms = f'<p class="terms" dir="auto">{h(said)}</p>' if said else ""
+    until = ticket.warranty_until if over else None
+    cover = f'<p class="cover"><b>{h(warranty.on_paper(until, lang))}</b><span>{h(warranty.length(ticket.warranty_days, lang))}</span></p>' if until else ""
     link = None if over else await tracking.page_url(db, lang)  # nothing left to follow
     page = f'<bdi class="link" dir="ltr">{h(link.removeprefix("https://"))}</bdi>' if link else ""
     label = f"<span>{w('code')}</span><b>{code(number)}</b>"
@@ -246,7 +262,7 @@ async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None 
         follow = f'<footer>{qr(link, 26)}<p>{w("track_short")} {page}</p></footer>' if link else ""
         others = Html(" · ".join(f"{h(who)} {code(phone)}".strip() for who, phone in shop.contacts if phone != shop.phone))
         return roll.page(shop, title, number, roll.heading(shop, others), roll.about(title, "", (roll.moment(at, lang, zone) if at else "",), void),
-                         f'<div class="track">{label}</div>', facts, terms, signs, follow,
+                         f'<div class="track">{label}</div>', facts, cover, terms, signs, follow,
                          width=own.paper, dialog=not sample_of, css=_ROLL + (_ROLL_58 if own.paper == "58mm" else ""))
 
     def top(whose: str = "") -> Html:
@@ -255,14 +271,14 @@ async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None 
     follow = f"<p>{w('track')} {page}</p>" if link else ""
     ticket_of_customer = f'<div class="ticket"><div>{label}{follow}</div>{qr(link, 22) if link else ""}</div>'
     if own.paper == "A5":
-        body, css, fit = f"{top()}{ticket_of_customer}{facts}{terms}{signs}", _A5, ""
+        body, css, fit = f"{top()}{ticket_of_customer}{facts}{cover}{terms}{signs}", _A5, ""
     else:
         def agree(sign: str) -> str:
             return f'<div class="agree">{terms}<p class="sign">{w(sign)}</p></div>'
 
-        body = (f'<section class="copy">{top(WORDS["customer_copy"][en])}{ticket_of_customer}{facts}{agree("shop_sign")}</section>'
+        body = (f'<section class="copy">{top(WORDS["customer_copy"][en])}{ticket_of_customer}{facts}{cover}{agree("shop_sign")}</section>'
                 f'<div class="cut"><span>{w("cut")}</span></div>'
-                f'<section class="copy">{top(WORDS["shop_copy"][en])}<div class="ticket"><div>{label}</div></div>{facts}{agree(customer_sign)}</section>')
+                f'<section class="copy">{top(WORDS["shop_copy"][en])}<div class="ticket"><div>{label}</div></div>{facts}{cover}{agree(customer_sign)}</section>')
         css, fit = _A4, _FIT
     copies = f'<main class="copies">{body}</main>'
     return sheet.shell(shop, f"{title} {number}", sheet.style(shop, sheet.BASE + _SHEET + css + (_LOOK if sample_of else "")),

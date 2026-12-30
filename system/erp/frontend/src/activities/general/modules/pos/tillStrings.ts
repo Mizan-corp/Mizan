@@ -1,8 +1,16 @@
 // The new till in English: Arabic first (the key), English beside it (lib/erpStrings).
 import { addErpStrings } from "@app/lib/erpStrings";
 
+/** The till's own words for what other screens say differently: pass them to useErpText. */
+export const TILL_WORDS = {
+  "الكاشير": "Till", "الفاتورة": "The sale", "الصنف": "Item", "الكمية": "Qty", "زوّد": "One more", "المتاح {n}": "{n} in stock",
+  "صنف واحد": "1 item", "صنفين": "2 items", "{n} أصناف": "{n} items", "{n} صنف": "{n} items",
+  "خصم على الفاتورة": "Discount on the sale", "منها ضريبة القيمة المضافة": "VAT included", "سعر الجملة": "wholesale prices",
+  "امسحها": "Clear it", "عميل نقدي": "Walk-in customer", "تمام": "OK",
+};
+
 addErpStrings({
-  "الكاشير": "Till", "الرئيسية": "Home", "البيع": "Sell", "الفواتير": "Invoices", "الدرج": "Drawer", "العملاء": "Customers", "المفاتيح": "Keys",
+  "الرئيسية": "Home", "البيع": "Sell", "الفواتير": "Invoices", "الدرج": "Drawer", "العملاء": "Customers", "المفاتيح": "Keys",
   "امسح أو ابحث": "Scan or search",
   "امسح الباركود أو اكتب اسم الصنف": "Scan a barcode or type a product’s name",
   "الأصناف": "Products",
@@ -10,18 +18,18 @@ addErpStrings({
   "مفيش صنف بالكود «{code}».": "No product has the code “{code}”.",
   "الكمية {n}. امسح الصنف أو اكتب اسمه.": "Quantity {n}. Scan the product or type its name.",
   "خلصان": "Out of stock", "خلصان من الفرع ده": "Out of stock in this branch",
-  "متاح {n}": "{n} in stock", "المتاح {n}": "{n} in stock", "{left}، و{cut}": "{left}, and {cut}",
+  "متاح {n}": "{n} in stock", "{left}، و{cut}": "{left}, and {cut}",
   "مفيش منه حاجة تتباع في الفرع ده: {n}": "None of it can be sold in this branch: {n}",
   "في الفاتورة {n}": "{n} on the sale",
   "استنى البيعة تتسجّل، وبعدين امسح.": "Wait for the sale to be recorded, then scan.",
-  "الصنف": "Item", "السعر": "Price", "الكمية": "Qty", "الخصم": "Discount", "الإجمالي": "Total", "الفاتورة": "The sale",
+  "السعر": "Price", "الخصم": "Discount", "الإجمالي": "Total",
   "المتاح {n} بس": "Only {n} left", "خليها {n}": "Make it {n}",
   "سعر معدّل، الأصلي {price}": "Changed price, listed {price}", "سعر {name}": "Price of {name}",
   "السعر ده مش رقم، فسبنا سعر الصنف.": "That price isn’t a number, so the product’s own stays.",
-  "نقّص": "One less", "زوّد": "One more", "ضيف": "Add", "شيل {name}": "Remove {name}",
-  "قبل الخصم": "Before discount", "خصم على أصناف": "Line discounts", "خصم على الفاتورة": "Discount on the sale",
+  "نقّص": "One less", "ضيف": "Add", "شيل {name}": "Remove {name}",
+  "قبل الخصم": "Before discount", "خصم على أصناف": "Line discounts",
   "ضيف خصم على الفاتورة": "Add a discount on the sale", "الفاتورة كلها": "the whole sale",
-  "منها ضريبة القيمة المضافة": "VAT included", "ضريبة القيمة المضافة": "VAT",
+  "ضريبة القيمة المضافة": "VAT",
   "المطلوب": "To pay",
   "الوردية مقفولة": "The shift is closed",
   "عدّ الفكة اللي في الدرج وابدأ. الفاتورة اللي قدامك مستنياك.": "Count the float and start. The sale in front of you waits.",
@@ -40,13 +48,12 @@ addErpStrings({
   "متعلّقة": "On hold", "المتعلّقة": "On hold", "الفواتير المتعلّقة": "Sales on hold", "مفيش فواتير متعلّقة.": "Nothing on hold.",
   "امسح فاتورة الساعة {time}": "Delete the one held at {time}",
   "آخر فاتورة": "Last sale",
-  "الوردية من {time}": "shift since {time}", "مفيش وردية مفتوحة": "no open shift", "سعر الجملة": "wholesale prices",
+  "الوردية من {time}": "shift since {time}", "مفيش وردية مفتوحة": "no open shift",
   "علّق": "Hold", "المزيد": "More",
-  "صنف واحد": "1 item", "صنفين": "2 items", "{n} أصناف": "{n} items", "{n} صنف": "{n} items",
   "احفظها عرض سعر": "Save as a quotation", "ارجع لسعر التجزئة": "Back to retail prices", "بيع بسعر الجملة": "Sell at wholesale prices",
   "اطبع آخر إيصال": "Print the last receipt", "فواتير على الجهاز ده: {n}": "Sales on this device: {n}",
   "الطابعة والورق": "Printer and paper", "امسح الفاتورة": "Clear this sale",
-  "تمسح الفاتورة؟": "Clear this sale?", "كل الأصناف اللي فيها هتتشال. لو العميل راجع، علّقها أحسن.": "Every item on it goes. If the customer is coming back, hold it instead.", "امسحها": "Clear it",
+  "تمسح الفاتورة؟": "Clear this sale?", "كل الأصناف اللي فيها هتتشال. لو العميل راجع، علّقها أحسن.": "Every item on it goes. If the customer is coming back, hold it instead.",
   "مفاتيح الكيبورد": "Keyboard", "الدفع": "Paying",
   "ابحث أو امسح": "Search or scan", "اختار السطر": "Pick a line", "زوّد أو نقّص": "One more, one less", "اكتب الكمية": "Type the quantity",
   "خصم: مرة للصنف، ومرتين للفاتورة": "Discount: once for the line, twice for the sale", "شيل السطر": "Remove the line", "تجزئة أو جملة": "Retail or wholesale",
@@ -57,5 +64,6 @@ addErpStrings({
   "امسح اللي اتكتب": "Clear what was typed", "{price} لكل {unit}": "{price} per {unit}", "{price} للواحد": "{price} each",
   "اللي اتمسح ما اتضافش. اقفل النافذة المفتوحة، وامسحه تاني.": "That scan wasn’t added. Close what is open, and scan it again.",
   "تعذر فتح الطباعة التلقائية — اسمح للمتصفح بفتح النوافذ ثم اطبع من زر الطباعة": "The receipt couldn’t open by itself. Let the browser open windows, then print it from its button.",
+  "صحّح رقم الروشتة، وبعدها أكّد الدفع.": "Correct the prescription number, then confirm the payment.",
   "شيله": "Remove", "شيل الخصم": "Remove discount", "كان {was}، والخصم {off}": "Was {was}, less {off}",
 });

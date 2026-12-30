@@ -81,6 +81,25 @@ describe("a customer past the first page is sold to on account", () => {
     await press(/^سجّل على الحساب/);
     expect(await sold()).toMatchObject({ customer_id: "far", is_credit: true });
   }, 30_000);
+
+  it("part of it into his branch's wallet: another branch's isn't among the ways, and the rest is on his account", async () => {
+    ANSWERS["/wallets"] = [{ id: "d", name: "فودافون الدقي", warehouse_id: "b2", branch: "الدقي" }, { id: "v", name: "فودافون الفرع", warehouse_id: "b", branch: "الفرع" }];
+    show(<TillPage />);
+    const box = await screen.findByLabelText("امسح أو ابحث");
+    await act(async () => { fireEvent.change(box, { target: { value: "tea" } }); fireEvent.keyDown(box, { key: "Enter" }); });
+    await waitFor(() => expect(within(screen.getByRole("list", { name: "الفاتورة" })).getAllByRole("listitem")).toHaveLength(1));
+    await press("قسّم الدفع");
+    fireEvent.change(await screen.findByLabelText("فودافون الفرع"), { target: { value: "20" } });
+    expect(screen.queryByLabelText("فودافون الدقي")).toBeNull();
+    await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: "سجّل الباقي آجل" })[0]); }); // and it asks whose
+    await look("ياسر");
+    await press(/ياسر الحداد.*عليه 120/);
+    await press(/^(تم الدفع|سجّل على الحساب)/);
+    ANSWERS["/wallets"] = [];
+    const sale = await sold();
+    expect(sale).toMatchObject({ customer_id: "far" });
+    expect(sale.payments).toContainEqual(expect.objectContaining({ method: "wallet", amount: "20.00", wallet_id: "v" }));
+  }, 30_000);
 });
 
 describe("the list on the device", () => {

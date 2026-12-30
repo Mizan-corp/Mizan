@@ -19,11 +19,11 @@ import { SaleLine, TopBar, TouchSearch, TouchSheets, useTouch } from "./Phone";
 import { SaleDone } from "./SaleDone";
 import { Hits } from "./ScanBox";
 import { TillSheet } from "./TillSheet";
-import "../../tillStrings";
+import { TILL_WORDS } from "../../tillStrings";
 
 /** An upright tablet, held in two hands: the keypad under one, paying under the other, and the sale above both. */
 export function Tablet({ till }: { till: Till }) {
-  const { t } = useErpText();
+  const { t } = useErpText(TILL_WORDS);
   const { cart, total, sums, saleDiscount, discounts, ended, gate, payOpen, setPayOpen, paying, sheet, setSheet, selectedId, setSelectedId, customer } = till;
   const touch = useTouch(till), { finding, sold, closed, pay } = touch;
   const chosen = cart.find((x) => x.product.id === selectedId) ?? cart.at(-1);

@@ -1,10 +1,12 @@
 """Which branches a user reads and changes: the one rule, for every address.
 
-- Reading: a manager, `supervise` and `reports:finance` (accountants answer for the company's figures)
-  see every branch. Anyone else sees only the ones they work in (`user_warehouses`). A page may name a
-  permission of its own that opens it whole (`also`: `finance` on the finance pages).
-- Changing: a manager and `supervise` reach every branch, anyone else only their own. That holds for
-  `finance` too: a head-office accountant is put on the branches they work for (Users page).
+A role says what somebody may do, and their branches say where: the ones they work in (`user_warehouses`), or every
+one of them for the owner and for who has «كل الفروع» (`users.all_branches`), those opened later too. The mark widens
+what somebody manages (MANAGING): with it a cashier is still a cashier of their own branches.
+
+What belongs to the whole company and to no branch (COMPANY: the salaries, closing the months, the settings) is only
+for who reaches every branch. access.load_acting takes it out of what the others hold, so no address asks. A record
+that names no branch (an expense of the company) is theirs alone too. In a shop of one place everything is that place's.
 
 A list is limited with `readable()`. One record goes through `must_read` or `must_change`: in a branch the
 user doesn't read it answers like a record that doesn't exist, so its number tells nothing. One they read
@@ -19,18 +21,27 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ForbiddenError, NotFoundError
-from app.platform.permissions.access import can
 from app.platform.tenancy.context import bound_tenant_id
 
 COMPANY_FIGURES = "reports:finance"
+COMPANY = frozenset({"admin", "settings", "payroll", "payroll:approve", "payroll:pay", "accounting:close", "accounting:settings"})
+MANAGING = ("supervise", "users", "finance", COMPANY_FIGURES, *sorted(COMPANY))
+
+# The same of a row of `users u`, for a query about people. It doesn't ask what they manage: the query names the right it is about.
+EVERY_BRANCH_SQL = ("(u.all_branches OR u.owner_account_id IS NOT NULL"
+                    " OR (SELECT count(*) FROM warehouses places WHERE places.tenant_id = u.tenant_id) < 2)")
 
 
-def changes_every_branch(user) -> bool:
-    return bool(getattr(user, "is_manager", False) or can(user, "supervise"))
+def manages(permissions, is_manager: bool = False) -> bool:
+    """There is something «كل الفروع» would widen."""
+    return bool(is_manager or set(permissions) & set(MANAGING))
 
 
-def reads_every_branch(user, *also: str) -> bool:
-    return changes_every_branch(user) or can(user, COMPANY_FIGURES, *also)
+def every_branch(user) -> bool:
+    """`one_place` is access.load_acting's: whoever manages the only branch manages all there is, marked or not."""
+    if getattr(user, "owner_account_id", None) is not None:
+        return True
+    return bool((getattr(user, "all_branches", False) or getattr(user, "one_place", False)) and manages(getattr(user, "effective_permissions", ()), getattr(user, "is_manager", False)))
 
 
 @dataclass(frozen=True)
@@ -76,10 +87,10 @@ class Branches:
         return None if self.warehouses is None else [str(w) for w in self.warehouses]
 
 
-async def readable(db: AsyncSession, user, warehouse_id: uuid.UUID | None = None, *, also: tuple[str, ...] = ()) -> Branches:
+async def readable(db: AsyncSession, user, warehouse_id: uuid.UUID | None = None) -> Branches:
     """The branches a list covers: the one asked for (a 403 when the user doesn't read it), else every
     one they read."""
-    if reads_every_branch(user, *also):
+    if every_branch(user):
         return Branches(None if warehouse_id is None else (warehouse_id,))
     if warehouse_id is not None:
         from app.dependencies import verify_warehouse_access
@@ -98,25 +109,41 @@ async def several(db: AsyncSession) -> bool:
     return (await db.scalar(text("SELECT count(*) FROM warehouses WHERE tenant_id = :t AND is_active"), {"t": bound_tenant_id()}) or 0) > 1
 
 
-async def must_read(db: AsyncSession, user, *branches, missing: str, what: str = "", also: tuple[str, ...] = ()) -> None:
+async def one_place(db: AsyncSession) -> bool:
+    """The shop has never had a second branch or store: what is the company's is that place's, and nobody is asked where."""
+    return (await db.scalar(text("SELECT count(*) FROM warehouses WHERE tenant_id = :t"), {"t": bound_tenant_id()}) or 0) < 2
+
+
+async def runs_company(db: AsyncSession, user) -> bool:
+    """Decides what is the whole company's, for a page whose right is a branch manager's too: an expense of no branch, a role."""
+    return every_branch(user) or await one_place(db)
+
+
+async def must_read(db: AsyncSession, user, *branches, missing: str, what: str = "") -> None:
     """A record of these branches, for a user who reads one of them. `missing` is what the address says
     of a record that doesn't exist (`what` is must_change's: a helper may be given either)."""
-    if not (await readable(db, user, also=also)).cover(*branches):
+    if not (await readable(db, user)).cover(*branches):
         raise NotFoundError(missing)
 
 
 async def must_change(db: AsyncSession, user, branch: uuid.UUID | None, *, missing: str, what: str) -> None:
-    """A record the user is about to change: one they don't read doesn't exist for them; one they read in a
-    branch they don't work in (an accountant) is refused by name, `what` («أمر الشراء ده»)."""
+    """A record the user is about to change: one they don't read doesn't exist for them. `what` («أمر الشراء ده») is for
+    a record of several branches, one of which isn't theirs."""
     await must_read(db, user, branch, missing=missing)
     await must_work_in(db, user, branch, what=what)
+
+
+async def works_in(db: AsyncSession, user, branch: uuid.UUID | None) -> bool:
+    """This person, who may not be the one asking (a manager approving at somebody's till), works in the branch."""
+    return every_branch(user) or bool(branch and await db.scalar(
+        text("SELECT 1 FROM user_warehouses WHERE user_id = :u AND warehouse_id = :w"), {"u": user.id, "w": branch}))
 
 
 async def must_work_in(db: AsyncSession, user, *branches, what: str = "") -> None:
     """The user works in every one of `branches` (None: the company's, open to who holds the page's
     permission). The refusal says which branch and what to do: with `what` it is about a record they see,
     without it about the branch they named."""
-    if changes_every_branch(user):
+    if every_branch(user):
         return
     named = {b for b in branches if b}
     if not named:
