@@ -7,6 +7,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const state = vi.hoisted(() => ({ manage: true, price: true, setPrice: vi.fn(), answerPrice: vi.fn(), get: vi.fn(), bill: vi.fn(), correctCustomer: vi.fn(), history: vi.fn(), setStage: vi.fn(), cancel: vi.fn(), messages: vi.fn(), messageOpened: vi.fn(), print: vi.fn() }));
 vi.mock("@app/lib/documents", () => ({ printDocument: state.print }));
+vi.mock("@app/components/AppShell", () => ({ useBranch: () => ({ branchId: "b1", warehouses: [] }) }));
 vi.mock("@/stores/auth", () => ({
   useAuth: (sel: (s: { can: (p: string) => boolean }) => unknown) => sel({ can: (p) => (p === "repairs:manage" ? state.manage : p === "repairs:price" ? state.price : true) }),
 }));
@@ -289,15 +290,16 @@ describe("a repair ticket's page", () => {
     expect(save().disabled).toBe(false);
   });
 
-  it("says an inspection's invoice is best made last, and what to do once it was made", async () => {
+  it("says an inspection's invoice is made last, and what to do once it was made", async () => {
     const inspected = { ...ASKED, id: "i1", amount: "100.00", purpose: "inspection", note: null, state: "approved" };
     const bill = { parts: [], parts_total: "0.00", labour: "100.00", inspection: null, over_by: null, branch_id: null, adds: true, bills: true, can_change: true, can_bill: true, invoice: null };
-    const LAST = "الأحسن تعمل فاتورة الكشف في الآخر. لو اتعملت قبل ما تحدد سعر الإصلاح، لازم ترجّعها الأول.";
+    const LAST = "تقدر تستلم فلوس الكشف دلوقتي من غير فاتورة. فاتورته بتتعمل في الآخر.";
     state.get.mockResolvedValue({ ...withPrice(inspected), has_bill: true });
     state.bill.mockResolvedValue(bill);
     open();
-    // A repair may still follow, so its invoice isn't the button to press now.
-    expect((await screen.findByRole("button", { name: "اعمل الفاتورة" })).className).not.toMatch(/(^| )bg-primary( |$)/);
+    // A repair may still follow, so its invoice waits: the money is what is taken now (Deposits.test.tsx).
+    await screen.findByText("فاتورة الكشف بتتعمل مع تسليم الجهاز، أو لما العميل يرفض الإصلاح.");
+    expect(screen.queryByRole("button", { name: "اعمل الفاتورة" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "غيّر السعر" }));
     await screen.findByText(LAST);
     cleanup();

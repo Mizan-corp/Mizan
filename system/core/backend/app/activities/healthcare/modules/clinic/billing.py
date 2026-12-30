@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.finance.services import payments
+from app.activities.general.modules.finance.services import accounts, payments
 from app.activities.general.modules.inventory.models.product import Category, Product
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift
 from app.activities.general.modules.pos.service import own_drawer
@@ -83,6 +83,7 @@ async def pay(db: AsyncSession, user: User, inv: ClinicInvoice, amount: float, b
     Into the safe or the wallet named, else cash into the user's own open drawer in the bill's branch: with none open there it is refused.
     `branch`: the one named, for a bill from before branches were kept."""
     method = await _way(db, safe_id, wallet_id)
+    await accounts.must_reach(db, user, safe_id, wallet_id)
     # Cash goes into the drawer; what went into a bank account or a wallet is only on the shift's report, if one is open.
     in_drawer = method == "cash" and not safe_id
     shift = None if method == "cash" and safe_id else await drawer(db, user, inv, branch, needed=in_drawer)

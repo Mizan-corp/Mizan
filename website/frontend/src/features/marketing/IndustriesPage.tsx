@@ -48,8 +48,8 @@ export default function IndustriesPage() {
         "A part comes out of your stock, and the repair's invoice is made from the ticket itself",
         "Fields of your own on a product, such as a serial number",
       ],
-      limitAr: "العربون لا يُسجَّل على التذكرة بعد.",
-      limitEn: "A deposit can't be recorded on the ticket yet.",
+      limitAr: "",
+      limitEn: "",
     },
     {
       id: "retail",

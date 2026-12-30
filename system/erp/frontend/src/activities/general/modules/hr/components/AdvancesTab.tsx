@@ -14,6 +14,7 @@ import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { moneyIn, useCurrency } from "@app/lib/currency";
 import { useFeature } from "@app/lib/nav";
 import { TenantLink } from "@app/lib/tenant";
+import { useWriteOnce } from "@app/lib/writeOnce";
 import { pageCount } from "../../finance/lib";
 import { monthName, type Paged, RECORD_TYPE } from "../lib";
 import { reasonOf } from "../log";
@@ -59,9 +60,9 @@ export function AdvancesTab() {
   };
   const isAdvance = form?.record_type === "سلفة";
   const amountOk = !!form && !!readAmount(form.amount, 2)?.gt(0);
-  const create = useMutation({
-    mutationFn: (f: typeof emptyForm) =>
-      api.post("/hr/advances", {
+  const create = useWriteOnce({
+    mutationFn: (f: typeof emptyForm, once) =>
+      once.post("/hr/advances", {
         employee_id: f.employee_id, amount: readAmount(f.amount, 2)?.toFixed(2), date: f.date || undefined, note: f.note || null,
         record_type: f.record_type, ...(f.record_type === "سلفة" ? sourceFields(f.source) : {}),
       }),
@@ -140,7 +141,7 @@ export function AdvancesTab() {
             </Select>
           </div>
         </div>
-        <Button onClick={() => setForm({ ...emptyForm, employee_id: employee, record_type: cash ? "سلفة" : "خصم" })}><Plus className="size-4" /> {title}</Button>
+        <Button onClick={() => { create.reset(); setForm({ ...emptyForm, employee_id: employee, record_type: cash ? "سلفة" : "خصم" }); }}><Plus className="size-4" /> {title}</Button>
       </div>
 
       {list.isLoading ? <Rows /> : list.isError ? (

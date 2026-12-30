@@ -937,6 +937,19 @@ def _track_branch(result: dict, lang: str) -> str:
     return f'<p class="mz-track-branch">{"<br>".join(lines)}</p>'
 
 
+def _track_warranty(result: dict, lang: str) -> str:
+    """The last day a repair's warranty covers, when the module says (`warranty`: until, over)."""
+    cover = result.get("warranty")
+    until = _track_day(cover.get("until"), lang) if isinstance(cover, dict) else ""
+    if not until:
+        return ""
+    if cover.get("over"):
+        what = "انتهى ضمان الإصلاح يوم" if lang == "ar" else "The repair warranty ended on"
+    else:
+        what = "ضمان الإصلاح حتى" if lang == "ar" else "Repair warranty until"
+    return f'<p class="mz-track-warranty">{what} <b><bdi>{_esc(until)}</bdi></b></p>'
+
+
 def _track_price(result: dict, track, lang: str) -> str:
     """The price in a tracking result: what the repair costs and, while the shop waits for the answer,
     the two buttons that give it (a one-time token names this exact price: public_track.answer_price)."""
@@ -1972,6 +1985,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             parts.append(f'<p class="mz-track-device"><bdi>{_esc(result["device_label"])}</bdi>{code_html}</p>')
             parts.append(f'<p class="mz-track-step" role="status">{_esc(step_text)}</p>')
             parts.append(_track_branch(result, lang))
+            parts.append(_track_warranty(result, lang))
             note = result.get("public_note")
             if isinstance(note, str) and note:
                 parts.append(f'<p class="mz-track-note">{_esc(note)}</p>')

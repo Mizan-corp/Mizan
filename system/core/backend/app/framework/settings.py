@@ -287,6 +287,8 @@ def problem(setting: dict, value: Any) -> tuple[str, str] | None:
     if kind == "number":
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
             return "اكتب رقم.", "Write a number."
+        if setting.get("whole") and value != int(value):
+            return "اكتب رقم من غير كسور.", "Write a whole number."
         low, high = setting.get("min"), setting.get("max")
         if low is not None and value < low:
             return f"أقل حاجة {low}.", f"{low} at least."

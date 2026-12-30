@@ -1,6 +1,6 @@
 // Stocktaking in English (lib/erpStrings): Arabic first, as the key.
 import { addErpStrings, useErpText } from "@app/lib/erpStrings";
-import { D, dateTime, formatTime } from "@/lib/format";
+import { D, dateTime, formatTime, moneyEGP } from "@/lib/format";
 import { unitName } from "@app/lib/unitName";
 import type { Stocktake } from "./api";
 import type { PhoneKind } from "./phone";
@@ -134,6 +134,9 @@ addErpStrings({
   "على السيستم {n}": "{n} on the system",
   "لما تعتمد": "When you approve", "قيمة اللي عندك": "Value of what you have", "أول مرة": "First time", "ناقص": "Short", "زيادة": "Over", "صافي الفرق": "Net difference",
   "أول جرد بيبقى رصيد أول المدة، مش مكسب.": "A first count becomes your opening stock, not a gain.",
+  "أول جرد للأصناف دي، فالفرق بيظبط رصيد أول المدة ومش داخل في الأرباح.": "The first count of these products, so the difference corrects the opening stock and isn’t in the profit.",
+  "اللي بيظبط رصيد أول المدة مش داخل في الأرباح: دي أول مرة الصنف يتجرد.": "What corrects the opening stock isn’t in the profit: it is the product’s first count.",
+  "بيظبط رصيد أول المدة": "Corrects the opening stock", "{n} منهم بيظبطوا رصيد أول المدة": "{n} of them correct the opening stock",
   "ده اللي عندي": "This is what I have", "اعتمد الجرد": "Approve the count", "لسه مفيش عدّ يتراجع.": "Nothing to review yet.",
   "ده اللي عندك؟": "Is this what you have?", "تعتمد الجرد؟": "Approve the count?", "أيوه، اعتمد": "Yes, approve", "اعتمد": "Approve",
   "هيتسجل {items} بالعدد اللي عدّيتوه.": "{items} recorded with the quantities you counted.",
@@ -180,7 +183,6 @@ addErpStrings({
 });
 
 const NF = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
-const MONEY = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const PIECES = new Set(["عدد", "قطعة", "قطعه", "حبة", "وحدة"]); // as services/stock.py
 export const isPieces = (unit: string | null | undefined): boolean => PIECES.has((unit ?? "").trim());
 /** Keeps an Arabic name or a shelf code from pulling the numbers beside it out of order in English. */
@@ -198,9 +200,8 @@ export function useWords() {
   /** «3 أصناف»: a number of products, as Arabic counts them. */
   const items = (n: number): string =>
     n === 1 ? x.t("صنف واحد") : n === 2 ? x.t("صنفين") : x.tf(n % 100 >= 3 && n % 100 <= 10 ? "{n} أصناف" : "{n} صنف", { n: num(n) });
-  const money = (v: string | number): string => `${MONEY.format(Number(D(v).toDecimalPlaces(2)))} ${x.en ? "EGP" : "ج.م"}`;
   /** A value of nothing means nobody wrote a cost, not that it is worth 0. */
-  const worth = (v: string): string => (Number(v) ? money(v) : x.t("من غير تكلفة لسه"));
+  const worth = (v: string): string => (Number(v) ? moneyEGP(v) : x.t("من غير تكلفة لسه"));
   const name = (p: { name: string; name_en: string | null }): string => x.named(p.name, p.name_en);
   /** Its unit, unless it is just pieces: a bare number says that. */
   const unit = (p: { unit: string | null }): string => (p.unit && !isPieces(p.unit) ? unitName(p.unit, x.en) : "");
@@ -214,5 +215,5 @@ export function useWords() {
   const phone = (kind: PhoneKind): string => x.t(KINDS[kind] ?? "جهاز");
   /** The time, and the day too when it isn't today. */
   const when = (at: string): string => (new Date(at).toDateString() === new Date().toDateString() ? formatTime(at) : dateTime(at));
-  return { ...x, phone, when, items, money, worth, name, names, joined, shelf, title, unit };
+  return { ...x, phone, when, items, money: moneyEGP, worth, name, names, joined, shelf, title, unit };
 }

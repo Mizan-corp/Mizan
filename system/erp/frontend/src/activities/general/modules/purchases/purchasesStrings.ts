@@ -1,5 +1,5 @@
-// The suppliers and purchases pages in English (lib/erpStrings: Arabic first, the key). Their dialogs
-// and the opened order are not translated yet.
+// The suppliers and purchases pages in English (lib/erpStrings: Arabic first, the key). An opened order is in
+// orderStrings.ts.
 import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
@@ -35,6 +35,7 @@ addErpStrings({
   "لينا عنده": "They owe us",
   "خالص": "Settled",
   "موقوف": "Stopped",
+  "شخص له مستحقات": "Someone you owe",
   "كشف حساب": "Statement",
   "كشف حساب: {name}": "Statement: {name}",
   "سداد": "Pay",
@@ -49,7 +50,7 @@ addErpStrings({
   "التاريخ والوقت": "Date and time",
   "البيان / الفاتورة": "Details",
   "مستحق للمورد (+)": "Owed (+)",
-  "مسدد للمورد (−)": "Paid (−)",
+  "اتسدد أو رجع (−)": "Paid or taken back (−)",
   "الرصيد بعدها": "Balance after",
   "دفعة": "Payment",
   "مستحق": "Owed",

@@ -60,6 +60,7 @@ async def bootstrap() -> str:
             full_name="مدير النظام",
             role="admin",
             is_manager=True,
+            all_branches=True,
             password_hash=password_hash,
             owner_account_id=owner.id,
         ))

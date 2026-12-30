@@ -18,6 +18,12 @@ DETAILS = {
     "amount": Detail("المبلغ", "Amount", money=True),
     "safe": Detail("الخزنة", "Safe"),
     "invoice": Detail("الفاتورة", "Invoice"),
+    "kept_total": Detail("إجماليها، زي ما الجهاز قال", "Its total, as the device says", money=True),
+    "kept_cash": Detail("الكاش منها، زي ما الجهاز قال", "Cash in it, as the device says", money=True),
+    "kept_lines": Detail("الأصناف", "Products"),
+    "refused": Detail("ما اتسجّلتش ليه", "Why it wasn’t recorded"),
+    "kept_by": Detail("باعها", "Sold by"),
+    "sold_at": Detail("وقت البيع", "Sold at"),
 }
 AUDITED = {
     "shift.open": Action("فتح وردية", "Opened a shift", shows="initial_amount", routine=True),
@@ -32,5 +38,7 @@ AUDITED = {
     "shift.drawer_deposit": Action("إيداع في الدرج", "Put money in the drawer", shows="amount", reason="note"),
     "shift.drawer_expense": Action("مصروف من الدرج", "An expense from the drawer", shows="amount", reason="note"),
     "shift.drawer_withdrawal": Action("سحب من الدرج", "Took money out of the drawer", shows="amount", reason="note"),
+    "shift.kept_sale_deleted": Action("حذف فاتورة ما اتسجّلتش من على الجهاز", "Deleted an unrecorded sale from the device", shows="kept_total", reason="note", look=CANCELLED),
+    "shift.kept_sale_to_cart": Action("فاتورة ما اتسجّلتش ورجعت للسلة", "Put an unrecorded sale back in the cart", shows="kept_total"),
     "shift.cancel_drawer_tx": Action("إلغاء حركة درج", "Cancelled a drawer movement", shows="amount", look=CANCELLED),
 }

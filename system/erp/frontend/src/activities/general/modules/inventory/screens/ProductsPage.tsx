@@ -29,6 +29,7 @@ import { RecordFormFields, cleanExtra, missingRequired, useRecordForm, type Extr
 import { useVat, type TaxCode } from "@app/lib/vat";
 import { useErpText } from "@app/lib/erpStrings";
 import { readQuantity } from "@app/lib/quantity";
+import { useWriteOnce } from "@app/lib/writeOnce";
 import { useBranch } from "@app/components/AppShell";
 import "@activities/general/modules/inventory/inventoryStrings";
 import { type ProductRow, STOCK_KEYS, useCategories, useSubcategories } from "@activities/general/modules/inventory/api";
@@ -154,6 +155,7 @@ export default function ProductsPage() {
     setSpecsLoadedFor(null);
     setGallery([]);
     setOnSite(false);
+    save.reset();
     setEditing({});
   }
   function openEdit(p: Product) {
@@ -174,11 +176,12 @@ export default function ProductsPage() {
     setSpecsLoadedFor(null);
     setGallery([]);
     setOnSite(onSiteIds.has(p.id));
+    save.reset();
     setEditing(p);
   }
 
-  const save = useMutation({
-    mutationFn: async () => {
+  const save = useWriteOnce({
+    mutationFn: async (_: void, once) => {
       const body: Record<string, unknown> = {
         name: form.name, name_en: form.name_en.trim() || null,
         // An edit always sends the address: "" clears it (the page goes back to the name's address).
@@ -208,7 +211,7 @@ export default function ProductsPage() {
       // subcategory that belongs to a category it is no longer filed under.
       if (editing?.id && !form.category_id) body.clear_category = true;
       if (editing?.id && !form.subcategory_id) body.clear_subcategory = true;
-      const saved = editing?.id ? await api.put<Product>(`/products/${editing.id}`, body) : await api.post<Product>("/products", body);
+      const saved = editing?.id ? await api.put<Product>(`/products/${editing.id}`, body) : await once.post<Product>("/products", body);
       const id = editing?.id ?? saved.id;
       // The picture goes up once the product exists. A refused picture must not read as a
       // refused product: the product is saved either way, and the owner is told which part failed.

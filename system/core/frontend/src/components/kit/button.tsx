@@ -1,4 +1,6 @@
+import { isValidElement } from "react"
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
+import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
@@ -43,12 +45,24 @@ const buttonVariants = cva(
   }
 )
 
+type ButtonProps = ButtonPrimitive.Props & VariantProps<typeof buttonVariants>
+
+const isLink = (render: ButtonPrimitive.Props["render"]) =>
+  isValidElement<{ to?: unknown; href?: unknown }>(render) && (render.props.to ?? render.props.href) != null
+
+/** A link that looks like a button stays a link: the primitive would give it `role="button"`, and a screen reader
+ *  would not say that it opens another page. */
+function LinkButton({ render, nativeButton: _native, focusableWhenDisabled: _focusable, className, style, ...props }: Omit<ButtonProps, "variant" | "size">) {
+  return useRender({ render: render as useRender.RenderProp, props: { "data-slot": "button", className: className as string, style: style as React.CSSProperties, ...props } })
+}
+
 function Button({
   className,
   variant = "default",
   size = "default",
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+}: ButtonProps) {
+  if (!props.disabled && isLink(props.render)) return <LinkButton {...props} className={cn(buttonVariants({ variant, size, className }))} />
   return (
     <ButtonPrimitive
       data-slot="button"

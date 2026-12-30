@@ -76,11 +76,17 @@ export default function FinancePage() {
   const wallets = useQuery({ queryKey: ["wallets"], queryFn: () => api.get<WalletRow[]>("/wallets") });
   const periods = useQuery({ queryKey: ["periods"], queryFn: () => api.get<PeriodMonth[]>("/periods") });
 
-  const vaults = (safes.data ?? []).filter((s) => s.safe_type !== "person");
+  // What the company holds isn't in a branch's totals, and they say so.
+  const hidden = [...(safes.data ?? []), ...(wallets.data ?? [])].some((a) => a.theirs === false);
+  const vaults = (safes.data ?? []).filter((s) => s.safe_type !== "person" && s.theirs !== false);
+  const phones = (wallets.data ?? []).filter((w) => w.theirs !== false);
   const totalVaults = vaults.reduce((acc, s) => acc.plus(D(s.balance ?? 0)), D(0));
   const withPeople = (safes.data ?? []).filter((s) => s.safe_type === "person").reduce((acc, s) => acc.plus(D(s.balance ?? 0)), D(0));
-  const totalWallets = (wallets.data ?? []).reduce((acc, w) => acc.plus(D(w.balance ?? 0)), D(0));
+  const totalWallets = phones.reduce((acc, w) => acc.plus(D(w.balance ?? 0)), D(0));
   const totalLiquidity = totalVaults.plus(totalWallets).plus(withPeople);
+  const figure = (value: ReturnType<typeof D>, tone: string) => (safes.isPending || wallets.isPending ? <Skeleton className="h-8 w-36" />
+    : safes.isError || wallets.isError ? <p className="num text-2xl font-black text-muted">—</p>
+      : <><p className={`num text-2xl font-black ${tone}`}>{moneyIn(value, cur)}</p>{hidden && <p className="mt-1 text-[11px] text-muted">{t("من غير حسابات الشركة")}</p>}</>);
 
   const currentPeriod = periods.data?.find((p) => p.current) ?? {
     month: today().slice(0, 7),
@@ -130,6 +136,7 @@ export default function FinancePage() {
                        safes.data && <>{t("في الخزن والبنك")} <Money value={totalVaults.toString()} currency={cur} /></>,
                        wallets.data && <>{t("في المحافظ")} <Money value={totalWallets.toString()} currency={cur} /></>,
                        !withPeople.isZero() && <>{t("مع أشخاص")} <Money value={withPeople.toString()} currency={cur} /></>,
+                       hidden && t("من غير حسابات الشركة"),
                      ]} />
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-5 max-md:hidden">
           <div className="rounded-xl border border-line/60 bg-elevated/30 p-4">
@@ -139,9 +146,7 @@ export default function FinancePage() {
               </span>
               <span className="text-[11px] font-semibold">{withPeople.isZero() ? t("خزائن + محافظ") : t("خزائن + محافظ + أشخاص")}</span>
             </div>
-            <p className="num text-2xl font-black text-primary">
-              {moneyIn(totalLiquidity, cur)}
-            </p>
+            {figure(totalLiquidity, "text-primary")}
           </div>
 
           <div className="rounded-xl border border-line/60 bg-elevated/30 p-4">
@@ -149,11 +154,9 @@ export default function FinancePage() {
               <span className="flex items-center gap-1.5 font-medium">
                 <Building2 className="size-4 text-emerald-500" /> {t("في الخزن والبنك")}
               </span>
-              <span className="text-[11px] font-semibold">{tf(SAFES[countForm(vaults.length)], { n: vaults.length })}</span>
+              <span className="text-[11px] font-semibold">{!safes.isPending && tf(SAFES[countForm(vaults.length)], { n: vaults.length })}</span>
             </div>
-            <p className="num text-2xl font-black text-ink">
-              {moneyIn(totalVaults, cur)}
-            </p>
+            {figure(totalVaults, "text-ink")}
           </div>
 
           <div className="rounded-xl border border-line/60 bg-elevated/30 p-4">
@@ -161,11 +164,9 @@ export default function FinancePage() {
               <span className="flex items-center gap-1.5 font-medium">
                 <Wallet className="size-4 text-primary" /> {t("في المحافظ")}
               </span>
-              <span className="text-[11px] font-semibold">{tf(WALLETS[countForm(wallets.data?.length ?? 0)], { n: wallets.data?.length ?? 0 })}</span>
+              <span className="text-[11px] font-semibold">{!wallets.isPending && tf(WALLETS[countForm(phones.length)], { n: phones.length })}</span>
             </div>
-            <p className="num text-2xl font-black text-ink">
-              {moneyIn(totalWallets, cur)}
-            </p>
+            {figure(totalWallets, "text-ink")}
           </div>
         </div>
 

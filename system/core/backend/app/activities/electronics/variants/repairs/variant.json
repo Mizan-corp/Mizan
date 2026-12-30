@@ -142,6 +142,12 @@
       "brand",
       "model"
     ],
+    "device_fields": [
+      "device_type",
+      "brand",
+      "model",
+      "serial"
+    ],
     "price_stages": {
       "asked": "quote_sent",
       "approved": "approved",

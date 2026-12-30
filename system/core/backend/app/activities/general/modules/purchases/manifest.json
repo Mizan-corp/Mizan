@@ -10,6 +10,7 @@
   "description_en": "Purchase orders, receiving goods, supplier invoices, and what each supplier charged before.",
   "dependencies": [
     "core",
+    "finance",
     "inventory"
   ],
   "is_core": true,

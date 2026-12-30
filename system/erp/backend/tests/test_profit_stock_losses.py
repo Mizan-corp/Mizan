@@ -47,6 +47,8 @@ async def _everything(c, env) -> None:
     """All a stock can lose and gain, at a cost of 60: 1 broken and 2 short in A, 2 lost between A and B, and 3 too many in B
     of which 2 were on their way and came after. And a product B counts for the first time, once more and once less than recorded."""
     p = env["product"]
+    await _count(env, c, {p: 10})  # counted before, in both: what is found from here is a loss or a gain
+    await _count(env, c, {p: 20}, "b")
     await _sell(env, c, p, 1)
     await _damage(c, env, p, 1)
     await _count(env, c, {p: 6})

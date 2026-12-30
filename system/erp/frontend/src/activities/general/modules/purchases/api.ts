@@ -25,6 +25,7 @@ export interface PurchaseLine {
   id: string;
   product_id: string;
   product_name: string;
+  product_name_en?: string | null;
   sku: string | null;
   unit: string;
   qty_ordered: string;
@@ -39,6 +40,7 @@ export interface ReceiptLine {
   id: string;
   product_id: string;
   product_name: string;
+  product_name_en?: string | null;
   qty: string;
   unit_cost: string;
   batch_number: string | null;
@@ -99,6 +101,7 @@ export interface PurchaseDetail extends PurchaseRow {
 export interface Returnable {
   product_id: string;
   product_name: string | null;
+  product_name_en?: string | null;
   unit_cost: string;
   unit_tax?: string;
   received: string;
@@ -109,6 +112,7 @@ export interface Returnable {
 export interface Suggestion {
   id: string;
   name: string;
+  name_en?: string | null;
   sku: string | null;
   cost_price: string | null;
   reorder_point: string;

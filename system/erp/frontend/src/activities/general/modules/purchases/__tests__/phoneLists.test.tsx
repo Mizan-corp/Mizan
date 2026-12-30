@@ -49,6 +49,7 @@ describe("on a phone, in English", () => {
     const owed = await row("Nile Cables");
     expect(owed.textContent).toContain("48,250.75");
     expect(within(owed).getByRole("button", { name: "Pay Nile Cables" })).toBeTruthy();
+    expect(within(owed).getByText("Nile Cables").parentElement!.className).toContain("line-clamp-3"); // a name is never cut
     const settled = await row("Delta Lamps");
     expect(settled.textContent).toContain("Settled");
     expect(within(settled).getAllByRole("button")).toHaveLength(1);
