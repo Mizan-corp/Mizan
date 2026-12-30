@@ -48,6 +48,7 @@ jobs:
         run: |
           docker compose down -v --remove-orphans >/dev/null 2>&1 || true
           docker compose up -d --build
+          bash .github/ci/fast-db.sh
 
       - name: Restore the dependency cache
         uses: actions/cache@v4
@@ -106,6 +107,10 @@ jobs:
   ci-browser:
     name: Browser flows (#80)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -118,6 +123,7 @@ jobs:
         run: |
           docker compose down -v --remove-orphans >/dev/null 2>&1 || true
           docker compose up -d --build
+          bash .github/ci/fast-db.sh
 
       - name: Restore the dependency cache
         uses: actions/cache@v4
@@ -174,7 +180,9 @@ jobs:
           E2E_BROWSER: "1"
           E2E_API_BASE: http://localhost:8000
           E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5433/inventory_db
-        run: python -m pytest -q --no-header browser
+        run: |
+          files=$(python ../.github/ci/shard.py browser ${{ matrix.part }} 2)
+          python -m pytest -q --no-header $files
 
       - name: Debug container logs on failure
         if: failure()
