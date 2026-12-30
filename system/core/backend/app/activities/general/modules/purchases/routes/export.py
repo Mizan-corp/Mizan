@@ -11,7 +11,7 @@ from app.activities.general.modules.purchases.routes.suppliers import supplier_f
 from app.activities.general.modules.purchases.service import TOTAL_SQL, list_filters
 from app.db.base import get_db
 from app.dependencies import require_perm
-from app.framework.sheets import EXPORT_LIMIT, Search, download, sheet
+from app.framework.sheets import PARTY, STATE, Cut, Search, download, sheet
 from app.platform.auth.models.user import User
 from app.platform.permissions.branches import readable
 from app.platform.tenancy.clock import TZ_NAME, day_bounds
@@ -23,7 +23,7 @@ router = APIRouter(tags=["purchases"])
 @router.get("/export/purchases", include_in_schema=False)
 async def export_purchases(from_date: date | None = None, to_date: date | None = None, warehouse_id: uuid.UUID | None = None,
                            search: Search = None, status: Literal["draft", "partial", "received", "cancelled"] | None = None,
-                           db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("purchases"))):
+                           cut: Cut = False, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("purchases"))):
     where, params = list_filters(status, None, search)
     where += (await readable(db, user, warehouse_id)).sql("po.warehouse_id", params)
     start, end = day_bounds(from_date, to_date)
@@ -40,18 +40,18 @@ async def export_purchases(from_date: date | None = None, to_date: date | None =
         LEFT JOIN suppliers s ON s.id = po.supplier_id
         LEFT JOIN warehouses w ON w.id = po.warehouse_id
         WHERE po.tenant_id = :tid AND {where}
-        ORDER BY po.created_at DESC, po.id DESC LIMIT :lim
-    """, {**params, "lim": EXPORT_LIMIT}, "المشتريات")
+        ORDER BY po.created_at DESC, po.id DESC
+    """, params, "المشتريات", STATE, cut)
     return download(data, "purchases.xlsx")
 
 
 @router.get("/purchases/suppliers/export", response_class=StreamingResponse)
 @router.get("/export/suppliers", include_in_schema=False)
 async def export_suppliers(search: Search = None, include_inactive: bool = True, inactive_with_balance: bool = False,
-                           db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("purchases"))):
+                           cut: Cut = False, db: AsyncSession = Depends(get_db), _: User = Depends(require_perm("purchases"))):
     where, params = supplier_filters(None, include_inactive, search, inactive_with_balance)
     data = await sheet(db, f"""
         SELECT name, phone, balance, is_active, extra FROM suppliers
-        WHERE tenant_id = :tid AND {where} ORDER BY name LIMIT :lim
-    """, {**params, "lim": EXPORT_LIMIT}, "الموردون", "supplier", user)
+        WHERE tenant_id = :tid AND {where} ORDER BY name
+    """, params, "الموردون", PARTY, cut, "supplier")
     return download(data, "suppliers.xlsx")

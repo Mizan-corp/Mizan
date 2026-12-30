@@ -21,6 +21,10 @@ const definition: ModuleDefinition = {
     { path: "repairs", perm: "repairs:view", module: "repairs", component: RepairsPage },
     { path: "repairs/tickets/:ticketId", perm: "repairs:view", module: "repairs", component: TicketPage },
   ],
+  settings: {
+    "repairs.stages": lazy(() => import("./settings/Panels").then((m) => ({ default: m.RepairStages }))),
+    "repairs.device": lazy(() => import("./settings/Panels").then((m) => ({ default: m.RepairDevice }))),
+  },
 };
 
 export default definition;

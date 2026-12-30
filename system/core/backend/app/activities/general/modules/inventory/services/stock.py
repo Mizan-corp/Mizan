@@ -76,6 +76,13 @@ SERVICE = "service"
 COUNTED_BALANCES = """(SELECT sb.* FROM stock_balances sb JOIN warehouse_product_status st
                ON st.product_id = sb.product_id AND st.warehouse_id = sb.warehouse_id AND st.status = 'tracked'
              WHERE sb.tenant_id = :tid AND st.tenant_id = :tid)"""
+# What stock is valued by, as the ledger values it (accounting/services/reports.py HELD): also what is recorded
+# above zero where the branch hasn't counted the product, goods it bought or received after selling some. That is
+# no quantity to show (`counted` false): the shelf may hold more.
+VALUED_BALANCES = """(SELECT sb.product_id, sb.warehouse_id, sb.qty, st.product_id IS NOT NULL AS counted
+              FROM stock_balances sb LEFT JOIN warehouse_product_status st ON st.tenant_id = :tid
+               AND st.product_id = sb.product_id AND st.warehouse_id = sb.warehouse_id AND st.status = 'tracked'
+             WHERE sb.tenant_id = :tid AND (st.product_id IS NOT NULL OR sb.qty > 0))"""
 
 
 # ── On the way between two branches (transfers/) ────────────────────────────────────────────────
@@ -616,19 +623,20 @@ async def forget_unfounded(db: AsyncSession, product_ids) -> None:
 
 
 async def get_valuation(db: AsyncSession, warehouse_id: uuid.UUID):
-    """The branch's stock at cost and at retail, from the maintained balances of the products it counted."""
+    """The branch's stock at cost and at retail, from the maintained balances: what it hasn't counted is in by what
+    is recorded (VALUED_BALANCES). `product_count` is of the products it counted."""
     result = await db.execute(
         select(
             # At the average cost the ledger values stock at (ADR-014 D5); the listed cost only for a
             # product that never had a costed receipt.
             func.sum(StockBalance.qty * func.coalesce(func.nullif(Product.avg_cost, 0), Product.cost_price, 0)).label("cost_value"),
             func.sum(StockBalance.qty * Product.retail_price).label("retail_value"),
-            func.count(Product.id).label("product_count"),
+            func.count(WarehouseProductStatus.product_id).label("product_count"),
         )
-        .join(StockBalance, Product.id == StockBalance.product_id)
-        .join(WarehouseProductStatus, (WarehouseProductStatus.product_id == StockBalance.product_id)
-              & (WarehouseProductStatus.warehouse_id == StockBalance.warehouse_id))
-        .where(StockBalance.warehouse_id == warehouse_id, StockBalance.qty > 0, WarehouseProductStatus.status == "tracked")
+        .select_from(Product).join(StockBalance, Product.id == StockBalance.product_id)
+        .outerjoin(WarehouseProductStatus, (WarehouseProductStatus.product_id == StockBalance.product_id)
+                   & (WarehouseProductStatus.warehouse_id == StockBalance.warehouse_id) & (WarehouseProductStatus.status == "tracked"))
+        .where(StockBalance.warehouse_id == warehouse_id, StockBalance.qty > 0)
     )
     return result.one()
 
@@ -643,7 +651,7 @@ async def on_the_way_from(db: AsyncSession) -> dict[uuid.UUID, tuple[Decimal, De
 
 
 async def uncounted_products(db: AsyncSession) -> dict[uuid.UUID, int]:
-    """Per branch, how many active products it hasn't counted: what a report of its stock leaves out."""
+    """Per branch, how many active products it hasn't counted: a report of its stock has only what is recorded of them."""
     return dict((await db.execute(text("""
         SELECT w.id, COUNT(p.id) FROM warehouses w JOIN products p ON p.tenant_id = w.tenant_id AND p.is_active AND p.kind <> 'service'
         LEFT JOIN warehouse_product_status s ON s.product_id = p.id AND s.warehouse_id = w.id AND s.status = 'tracked'

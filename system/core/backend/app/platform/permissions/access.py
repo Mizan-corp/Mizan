@@ -164,6 +164,19 @@ async def load_acting(db: AsyncSession, user) -> None:
     user.effective_permissions = frozenset(await grants_of(db, acting) if acting else ())
 
 
+async def names_holding(db: AsyncSession, permission: str) -> list[str]:
+    """Who works in this workspace now and holds `permission` in any of their roles, by name."""
+    return list((await db.execute(text("""
+        SELECT u.full_name FROM users u
+        WHERE u.tenant_id = :t AND u.is_active AND EXISTS (
+          SELECT 1 FROM user_role_assignments a JOIN sys_roles r ON r.id = a.role_id
+          WHERE a.user_id = u.id AND a.is_active
+            AND (a.valid_from IS NULL OR a.valid_from <= now()) AND (a.valid_until IS NULL OR a.valid_until > now())
+            AND ((r.code = 'admin' AND r.tenant_id IS NULL) OR jsonb_exists(CAST(r.grants AS jsonb), :p)))
+        ORDER BY u.full_name, u.id
+    """), {"t": bound_tenant_id(), "p": permission})).scalars())
+
+
 async def grants_of(db: AsyncSession, role: dict) -> set[str]:
     """What acting as `role` gives in this workspace."""
     granted = set(role["grants"] or [])

@@ -78,7 +78,7 @@ function Forgot({ initial, onBack, onDone }: { initial: string; onBack: () => vo
   async function reset(e: FormEvent) {
     e.preventDefault();
     if (password !== again) {
-      setError("كلمتا المرور غير متطابقتين");
+      setError("كلمتا السر غير متطابقتين");
       return;
     }
     setBusy(true);
@@ -94,7 +94,7 @@ function Forgot({ initial, onBack, onDone }: { initial: string; onBack: () => vo
 
   return step === "ask" ? (
     <form onSubmit={ask} className="mt-6 grid gap-4">
-      <p className="text-sm text-ink-2">اكتب اسم المستخدم أو بريدك المؤكَّد، ونرسل إلى بريدك رمزًا لاختيار كلمة مرور جديدة.</p>
+      <p className="text-sm text-ink-2">اكتب اسم المستخدم أو بريدك المؤكَّد، ونرسل إلى بريدك رمزًا لاختيار كلمة سر جديدة.</p>
       <Field label="اسم المستخدم أو البريد الإلكتروني">
         <Input value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" dir="ltr" className="text-start" autoFocus required />
       </Field>
@@ -109,7 +109,7 @@ function Forgot({ initial, onBack, onDone }: { initial: string; onBack: () => vo
         <Input value={code} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))} inputMode="numeric"
                autoComplete="one-time-code" dir="ltr" className="code text-center text-lg tracking-[0.4em]" placeholder="••••••" autoFocus required />
       </Field>
-      <Field label="كلمة المرور الجديدة">
+      <Field label="كلمة السر الجديدة">
         <Input value={password} onChange={(e) => setPassword(e.target.value)} type="password" autoComplete="new-password" dir="ltr"
                className="text-start" minLength={8} required />
       </Field>
@@ -119,7 +119,7 @@ function Forgot({ initial, onBack, onDone }: { initial: string; onBack: () => vo
       </Field>
       <p className="-mt-2 text-[12px] text-mute">8 أحرف على الأقل. تتغيّر أيضًا لدخولك إلى مساحات عملك، وتنتهي جلساتك الأخرى.</p>
       {error && <ErrorNote>{error}</ErrorNote>}
-      <Button type="submit" variant="primary" size="lg" busy={busy} disabled={code.length !== 6 || password.length < 8}>غيّر كلمة المرور وادخل</Button>
+      <Button type="submit" variant="primary" size="lg" busy={busy} disabled={code.length !== 6 || password.length < 8}>غيّر كلمة السر وادخل</Button>
       <div className="flex justify-between text-sm">
         <button type="button" onClick={() => ask()} disabled={busy} className="text-wine hover:underline disabled:opacity-50">أرسل رمزًا جديدًا</button>
         <button type="button" onClick={onBack} className="text-mute hover:text-ink">العودة إلى الدخول</button>
@@ -169,7 +169,7 @@ export default function Login() {
           <MizanLogo size="md" />
         </a>
         <div className="rounded-2xl border border-line bg-card p-6 shadow-sm">
-          <h1 className="text-xl font-bold text-ink">{forgot ? "استعادة كلمة المرور" : "دخول أصحاب الأعمال"}</h1>
+          <h1 className="text-xl font-bold text-ink">{forgot ? "استعادة كلمة السر" : "دخول أصحاب الأعمال"}</h1>
           {!forgot && <p className="mt-1 text-sm text-mute">مساحات عملك واشتراكاتك وفواتيرك في مكان واحد.</p>}
 
           {forgot ? (
@@ -190,11 +190,11 @@ export default function Login() {
                 <Input value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" dir="ltr" className="text-start" autoFocus required />
               </Field>
               <div className="relative">
-                <Field label="كلمة المرور">
+                <Field label="كلمة السر">
                   <Input value={password} onChange={(e) => setPassword(e.target.value)} type={show ? "text" : "password"}
                          autoComplete="current-password" dir="ltr" className="pe-10 text-start" required />
                 </Field>
-                <button type="button" onClick={() => setShow(!show)} aria-label={show ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
+                <button type="button" onClick={() => setShow(!show)} aria-label={show ? "إخفاء كلمة السر" : "إظهار كلمة السر"}
                         className="absolute bottom-0 right-0 grid h-11 w-11 place-items-center text-mute hover:text-ink">
                   {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
@@ -202,7 +202,7 @@ export default function Login() {
               {error && <ErrorNote>{error}</ErrorNote>}
               <Button type="submit" variant="primary" size="lg" busy={busy} disabled={!login.trim() || !password}>دخول</Button>
               <button type="button" onClick={() => { setForgot(true); setError(null); }} className="text-sm text-wine hover:underline">
-                نسيت كلمة المرور؟
+                نسيت كلمة السر؟
               </button>
             </form>
           )}
