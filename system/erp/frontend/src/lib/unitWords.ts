@@ -25,6 +25,10 @@ export function inUnits(n: Decimal, typed: string, the = false): string {
   return `${the ? "الـ" : ""}${fq(n)}${unit === "عدد" ? "" : ` ${form === 2 ? UNITS[unit]!.few : unit}`}`;
 }
 
+/** All that the branch has of it is expired or on hold: it can't go on a bill. Out of stock is another matter. */
+export const nothingToSell = (left: string | number | null | undefined, p: NotForSale): boolean =>
+  left != null && D(left).lte(0) && (D(p.expired_qty).gt(0) || D(p.held_qty).gt(0));
+
 /** The same on a screen in either language: «8 علب»، "8 علبة" (a unit has no English). */
 export const quantity = (n: Decimal, unit: string, en: boolean): string =>
   (en ? `${fq(n)}${unit.trim() === "عدد" ? "" : ` ${unit}`}` : inUnits(n, unit));
