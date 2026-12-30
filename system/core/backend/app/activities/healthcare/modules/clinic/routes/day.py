@@ -108,7 +108,7 @@ async def _working(db: AsyncSession, tid: uuid.UUID, day: date) -> list[DayDocto
 
 
 def _owed(appt: ClinicAppointment, bill: ClinicInvoice | None, percent: float) -> dict:
-    fee = None if appt.consultation_fee is None else _money(appt.consultation_fee)
+    fee = None if appt.fee is None else _money(appt.fee)
     if bill:
         return {"fee": fee, "lines": [Line(what=c.get("description", ""), amount=_money(c.get("amount", 0))) for c in bill.charges],
                 "insurer": _money(bill.insurance_amount), "total": _money(bill.patient_amount), "paid": _money(bill.paid_amount), "left": _money(bill.patient_amount - bill.paid_amount)}
@@ -201,10 +201,10 @@ async def collect(appt_id: str, payload: Collect, db: AsyncSession = Depends(get
     if payload.amount > 0:
         await billing.drawer(db, user, _branched(appt, bill), payload.warehouse_id, needed=not (payload.safe_id or payload.wallet_id))
     await db.refresh(appt, with_for_update=True)
-    if appt.consultation_fee is None:
+    if appt.fee is None:
         if payload.fee is None:
             raise HTTPException(status_code=400, detail="اكتب سعر الكشف الأول.")
-        appt.consultation_fee = float(payload.fee)
+        appt.fee = float(payload.fee)
     after = None
     if payload.next:
         after = await visits.book(db, user, patient_id=appt.patient_id, appointment_date=payload.next.date, time_slot=payload.next.time,
@@ -212,7 +212,7 @@ async def collect(appt_id: str, payload: Collect, db: AsyncSession = Depends(get
                                   doctor_name=appt.doctor_name, department=appt.department, department_id=appt.department_id,
                                   warehouse_id=appt.warehouse_id, any_department=True)
     bill = await billing.existing(db, appt)
-    if bill is None and appt.consultation_fee > 0:
+    if bill is None and appt.fee > 0:
         bill = await billing.of_visit(db, user, appt)
     if payload.amount > 0:
         if bill is None:

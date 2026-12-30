@@ -872,7 +872,7 @@ async def update_appointment_status(
     appt.updated_by = current_user.full_name
 
     # Auto-billing when appointment is marked completed
-    if payload.status == "completed" and appt.consultation_fee:
+    if payload.status == "completed" and appt.fee:
         await billing.of_visit(db, current_user, appt)
 
     await audit_log(

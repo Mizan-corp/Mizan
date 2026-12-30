@@ -62,6 +62,8 @@ export interface Appointment {
   queue_number: number;
   status: AppointmentStatus;
   consultation_fee: number;
+  /** Nobody named a price yet: the fee is 0, and that isn't a free visit. */
+  fee_not_said?: boolean;
   chief_complaint: string;
 }
 

@@ -55,8 +55,8 @@ async def test_an_appointment_for_someone_with_no_file_yet_opens_one():
         tomorrow = (clock.today() + timedelta(days=1)).isoformat()
         made = await _walk_in(c, env, at={"date": tomorrow, "time": "10:00"})
         assert made.status_code == 200, made.text
-        [row] = await _sql("SELECT patient_name, appointment_date, time_slot, status, consultation_fee FROM clinic_appointments WHERE id = :i", i=made.json()["id"])
-        assert tuple(row) == ("ليلى كريم", tomorrow, "10:00", "scheduled", None)
+        [row] = await _sql("SELECT patient_name, appointment_date, time_slot, status, consultation_fee, fee_not_said FROM clinic_appointments WHERE id = :i", i=made.json()["id"])
+        assert tuple(row) == ("ليلى كريم", tomorrow, "10:00", "scheduled", 0, True)  # never empty: the release before can't read that
         # The time is taken: no second file is left behind.
         assert (await _walk_in(c, env, name="سلمى", at={"date": tomorrow, "time": "10:00"})).status_code == 409
         assert (await _sql("SELECT count(*) FROM clinic_patients WHERE tenant_id = :t", t=env["tenant_id"]))[0][0] == 1
@@ -95,14 +95,15 @@ async def test_the_payment_and_the_next_appointment_are_one_step():
             "patient_id": other, "doctor_user_id": str(env["users"]["doc_a"].id), "department": "باطنة", "appointment_date": later, "time_slot": "10:20",
             "consultation_fee": 300})).status_code == 200
         assert (await take(fee=300, amount=300, next={"date": later, "time": "10:20"})).status_code == 409
-        assert (await _sql("SELECT consultation_fee FROM clinic_appointments WHERE id = :i", i=i))[0][0] is None
+        assert tuple((await _sql("SELECT consultation_fee, fee_not_said FROM clinic_appointments WHERE id = :i", i=i))[0]) == (0, True)
         assert (await _sql("SELECT count(*) FROM clinic_invoices WHERE tenant_id = :t", t=env["tenant_id"]))[0][0] == 0
 
         part = await take(fee=300, amount=100, next={"date": later, "time": "11:00"})
         assert part.status_code == 200, part.text
         assert part.json()["left"] == "200.00"
-        [after] = await _sql("SELECT patient_name, appointment_date, time_slot, status, consultation_fee FROM clinic_appointments WHERE id = :i", i=part.json()["next_id"])
-        assert tuple(after) == ("ليلى كريم", later, "11:00", "scheduled", None)
+        assert tuple((await _sql("SELECT consultation_fee, fee_not_said FROM clinic_appointments WHERE id = :i", i=i))[0]) == (300, False)
+        [after] = await _sql("SELECT patient_name, appointment_date, time_slot, status, consultation_fee, fee_not_said FROM clinic_appointments WHERE id = :i", i=part.json()["next_id"])
+        assert tuple(after) == ("ليلى كريم", later, "11:00", "scheduled", 0, True)
         assert (await _day(c, h))["ليلى كريم"]["left"] == "200.00"
         assert (await take(amount=300)).status_code == 400  # more than what is left
         assert (await take(amount=200)).json()["left"] == "0.00"

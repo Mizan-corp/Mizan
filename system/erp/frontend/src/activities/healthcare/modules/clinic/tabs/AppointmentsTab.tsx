@@ -93,7 +93,7 @@ export default function AppointmentsTab() {
                 <div className="num block text-[11px] text-muted-foreground">{oclock(a.time_slot)}</div>
               </TableCell>
               <TableCell className="num text-xs font-bold text-foreground text-left">
-                {moneyEGP(a.consultation_fee)}
+                {a.fee_not_said ? "—" : moneyEGP(a.consultation_fee)}
               </TableCell>
               <TableCell className="text-center">
                 <Badge

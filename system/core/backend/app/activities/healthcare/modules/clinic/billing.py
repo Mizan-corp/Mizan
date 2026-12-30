@@ -40,11 +40,11 @@ async def of_visit(db: AsyncSession, user: User, appt: ClinicAppointment) -> Cli
     """The visit's bill, made now if it has none: its agreed fee, less the insurer's share."""
     if found := await existing(db, appt):
         return found
-    if appt.consultation_fee is None:
+    if appt.fee is None:
         raise HTTPException(status_code=400, detail="اكتب سعر الكشف الأول.")
     patient = (await db.execute(select(ClinicPatient).where(
         ClinicPatient.id == appt.patient_id, ClinicPatient.tenant_id == appt.tenant_id))).scalar_one_or_none()
-    percent, total = patient.copay_percent if patient else 0.0, round(appt.consultation_fee, 2)
+    percent, total = patient.copay_percent if patient else 0.0, round(appt.fee, 2)
     insurer, own = split(total, percent)
     inv = ClinicInvoice(
         tenant_id=appt.tenant_id, invoice_ref=f"INV-{uuid.uuid4().hex[:6].upper()}", patient_id=appt.patient_id, patient_name=appt.patient_name,

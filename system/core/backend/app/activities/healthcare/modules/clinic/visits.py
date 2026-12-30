@@ -107,7 +107,7 @@ async def _keep(db: AsyncSession, user: User, booking, patient: ClinicPatient, d
     appt = ClinicAppointment(
         id=str(booking.id), tenant_id=user.tenant_id, appointment_ref=f"APT-{uuid.uuid4().hex[:6].upper()}", warehouse_id=booking.warehouse_id,
         patient_id=patient.id, patient_name=patient.full_name, doctor_name=doctor_name, doctor_user_id=uuid.UUID(doctor["id"]) if doctor else None,
-        department=department, department_id=department_id, room_id=room_id, queue_number=(before or 0) + 1, consultation_fee=fee,
+        department=department, department_id=department_id, room_id=room_id, queue_number=(before or 0) + 1, fee=fee,
         chief_complaint=complaint, created_by=user.full_name)
     await bookings.write_down(db, appt, booking)
     db.add(appt)

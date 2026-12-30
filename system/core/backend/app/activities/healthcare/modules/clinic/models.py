@@ -95,7 +95,8 @@ class ClinicAppointment(TenantScoped, Base):
     time_slot: Mapped[str] = mapped_column(String(32))  # "HH:MM" (24h) since #36; older rows may hold "10:30 AM"
     queue_number: Mapped[int] = mapped_column(Integer, default=1)
     status: Mapped[str] = mapped_column(String(32), default="scheduled")  # scheduled, waiting, in_consultation, completed, cancelled, no_show
-    consultation_fee: Mapped[float | None] = mapped_column(Float)  # 0 = a free visit; None = nobody said the price yet
+    consultation_fee: Mapped[float] = mapped_column(Float)  # 0 = a free visit, or one whose price nobody said yet: `fee` tells them apart
+    fee_not_said: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     chief_complaint: Mapped[str] = mapped_column(String(256), default="")
     cancellation_reason: Mapped[str | None] = mapped_column(String(256), nullable=True)
     rescheduled_from: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -104,6 +105,15 @@ class ClinicAppointment(TenantScoped, Base):
     updated_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    @property
+    def fee(self) -> float | None:
+        """The agreed price; None while nobody said it. Kept as 0 with a mark beside it, so the release before still reads the visit."""
+        return None if self.fee_not_said else self.consultation_fee
+
+    @fee.setter
+    def fee(self, said: float | None) -> None:
+        self.consultation_fee, self.fee_not_said = said or 0.0, said is None
 
 
 class ClinicEncounter(TenantScoped, Base):
