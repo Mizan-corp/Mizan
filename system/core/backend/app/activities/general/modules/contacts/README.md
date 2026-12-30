@@ -12,6 +12,7 @@ reversing receipts need more (below).
 | Route | Who | What |
 |---|---|---|
 | `GET /customers` `?search&include_inactive&ids&limit&offset` | signed in | Customers by name (a bare list, 200 at once: the POS and every picker use it). `search`: every word of it somewhere in the name, or the number; `ids`: these only |
+| `GET /customers/known` `?phone&name` | `customers` | Who the shop has already, asked before one is added at the till: by the number, however either was written, or by the name with no number; stopped ones too. Says how the number is kept, or why nobody could call it |
 | `GET /customers/summary` `?search&include_inactive` | `customers` | The list's totals over the whole filter: count, debtors, total due, over the credit limit |
 | `POST /customers`, `PUT /customers/{id}` | `customers` | Create; change only the fields sent (the name can't be emptied; the balance never changes here) |
 | `GET /customers/{id}/account` | `customers` or `finance` | Totals of the statement: invoiced on credit, returned, paid, adjusted, balance due |

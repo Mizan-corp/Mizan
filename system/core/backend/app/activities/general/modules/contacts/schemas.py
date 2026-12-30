@@ -48,6 +48,22 @@ class CustomerUpdate(BaseModel):
         return v
 
 
+class KnownCustomer(BaseModel):
+    id: _uuid.UUID
+    name: str
+    phone: str | None
+    balance: Decimal
+    credit_limit: Decimal | None
+    is_active: bool
+
+
+class KnownCustomers(BaseModel):
+    """Who the shop has already. `phone`: the number as it is kept, or `wrong`: why nobody could call it."""
+    phone: str | None = None
+    wrong: dict[str, str] | None = None
+    customers: list[KnownCustomer] = []
+
+
 class CustomerPaymentCreate(BaseModel):
     # customer_payments.amount is Numeric(12, 2).
     amount: Amount

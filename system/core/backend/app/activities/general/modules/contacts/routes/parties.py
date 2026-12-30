@@ -13,8 +13,8 @@ from app.activities.general.modules.contacts.models.party import Customer
 from app.activities.general.modules.finance.services.access import require_finance_or_manager
 from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
-from app.activities.general.modules.contacts.schemas import (CustomerCreate, CustomerPaymentCreate, CustomerUpdate, GiveBackFrom, NeverTaken, OpenInvoice, PaymentReverse,
-                                                             SetBalanceRequest)
+from app.activities.general.modules.contacts.schemas import (CustomerCreate, CustomerPaymentCreate, CustomerUpdate, GiveBackFrom, KnownCustomers, NeverTaken, OpenInvoice,
+                                                             PaymentReverse, SetBalanceRequest)
 from app.activities.general.modules.contacts import service as contacts_service, settlements
 from app.platform.permissions.access import can
 from app.platform.tenancy.context import bound_tenant_id
@@ -110,6 +110,13 @@ async def customers_summary(search: Annotated[str | None, Query(max_length=128)]
         FROM customers c WHERE c.tenant_id = :tid AND {everyone}
     """), params)).mappings().one()
     return dict(row)
+
+
+@router.get("/customers/known", response_model=KnownCustomers)
+async def known_customers(name: Annotated[str, Query(max_length=128)] = "", phone: Annotated[str, Query(max_length=32)] = "",
+                          db: AsyncSession = Depends(get_db), _=Depends(require_perm("customers"))):
+    """Who the shop has already, asked before one more is added at the till: by the number, or by the name when none is given."""
+    return await contacts_service.known_customers(db, name, phone)
 
 
 @router.post("/customers")
