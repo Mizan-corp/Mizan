@@ -21,6 +21,7 @@ report (D6, step 6).
 | `services/ledger.py` | Reads: account tree, entries, entry detail (its `trial_balance` calls `reports.trial_balance`) |
 | `services/reports.py` | The reports of D8 and the reconciliation, from the ledger tables only |
 | `services/opening.py` | The opening entry (D10): plan, preview, post |
+| `services/drawers.py` | The cash in the drawers when the books open, and what was taken out at a closing and written in no safe |
 | `services/closing.py` | The year-end closing entry (D7) and its reversal |
 | `services/settings.py` | `acc_settings` (migration `v92_accounting_settings`): `fiscal_year_start`, `start_date` |
 | `services/journal.py` | Manual journal entries (D9): drafts, the posting rules, keeping the operational balances along; reversing manual and opening entries (D1) |
@@ -122,9 +123,12 @@ document's transaction. The modules emit generic events and never import account
 | `stock.resetting` (a warehouse's stock reset) | refuses (409) when one of its movements is posted or the opening entry is in force | | |
 | `payroll.approved` (`approve_payroll_period`) | `payroll` (id: the approval's salaries expense) / `approve` | salaries expense = what was earned; cash shortage (goes back for a shift's shortage, on its branch) | salaries payable per employee (net, party: employee); employee advances per employee (advances recovered, party: employee); cash shortage (deducted for a shift's shortage, on its branch); other income (the other deductions) |
 | `payroll.reopened` (reopening an approved, unpaid month) | `payroll` / `reverse` | the approval's entry, reversed | |
+| the same, for a month approved before the opening entry | `payroll` / `reopen` | salaries payable per employee (what the opening entry carried of it); employee advances per employee (what the month had taken back, owed again) | opening balance equity |
 | `payroll.paid` (`pay_payroll_period`) | `payroll` (id: the period) / `pay` | salaries payable per employee (party: employee) | the safe or wallet it was paid from |
 | `hr_advance.paid` (`POST /hr/advances`, kind سلفة) | `hr_advance` / `pay` | employee advances (party: employee) | the safe or wallet |
 | `hr_advance.cancelled` (`POST /hr/advances/{id}/cancel`, an advance) | `hr_advance` / `reverse` | the advance's entry, reversed | |
+| the same, for an advance given before the opening entry | `hr_advance` / `cancel` | the safe or wallet | employee advances (party: employee), up to what the opening entry or a manual one put there; opening balance equity for the rest |
+| a sale, a customer's payment, an expense, a drawer row or money taken before the bill, from before the opening entry and cancelled (or corrected) after it: it has no entry of its own to reverse (`posting/common.py` `undo`) | the document's / `cancel` | its lines the other way round, for what the opening entry counted: the safe, wallet or drawer, receivables, inventory, customer deposits | opening balance equity for the rest: sales, cost, expense, VAT, bank money with no account named, and a sale's cash that no drawer has |
 | the sample data removed (`samples.py`), once the opening entry is in force | `samples` / `remove` (`opening.follow`) | opening balance equity for the sample stock, cash and customer balances the opening entry took in | inventory, the safe or wallet, receivables (party) |
 | `clinic.invoice_paid` (`POST /clinic/invoices/{id}/pay`) | `clinic_invoice` / `revenue`, once | receivables (the patient's share not yet paid, no party); insurance receivables (the insurer's share) | sales (patient's + insurer's share) |
 | …each payment | `clinic_payment` (id: the `sale_payments` row) / `confirm` | cash: the drawer of the branch of the cashier's open shift; bank, card, wallet…: the default bank | receivables |
@@ -346,12 +350,12 @@ typed in `system/erp/frontend/src/activities/general/modules/accounting/api.ts`.
   whole ledger's, `difference` = operational − ledger and `matches` says whether they agree.
 - **Reconciliation** (a check; it changes nothing): receivables vs Σ `customers.balance`, payables vs Σ
   `suppliers.balance`, each safe/bank and each wallet vs its money account, inventory vs Σ on-hand
-  quantity × average cost (`products.avg_cost`, else `cost_price`; difference under 1.00 is rounding), with what
+  quantity × average cost (`products.avg_cost`, else `cost_price`; below zero too; difference under 1.00 is rounding), with what
   left for a repair or a website order that has no invoice yet (`reports.goods_out`),
   customer deposits vs the money still held with no bill,
   and up to 50 customers/suppliers whose own balance differs. Cashier drawers are not compared: a
   drawer's cash is the open shift's, which the ledger only learns from the opening entry. Employee
-  advances are not compared (HR keeps no open-advance balance). A workspace that never posted an
+  advances are not compared. A workspace that never posted an
   opening entry will show differences until it does.
 
 ## Opening entry (D10)
@@ -367,17 +371,21 @@ missing part):
 |---|---|---|---|
 | customers | receivables, customer balance > 0 | receivables, balance < 0 | customer |
 | suppliers | payables, balance < 0 | payables, balance > 0 | supplier |
+| employees | employee advances: what no approved month has taken back, not cancelled and not settled outside the payroll | | employee |
+| salaries | | salaries payable: the net of every month approved and not paid yet | employee |
 | safes, banks, wallets | its money account (created if needed) | | |
-| drawers | each branch's drawer: the open shifts' initial amount + cash sales and deposits − returns, expenses, withdrawals, revenue delivery (wallet rows excluded, cancelled rows excluded) | | branch |
+| drawers | each branch's drawer: the open shifts' initial amount + cash sales and deposits − returns, expenses, withdrawals, revenue delivery (wallet rows excluded, cancelled rows excluded), and what a closed shift left there if no later one opened on it (`services/drawers.py`) | | branch |
 | customer_deposits | | customer deposits: the money held with no bill yet | |
-| inventory | inventory: Σ on-hand quantity × average cost per branch, with what left for a repair or a website order not invoiced yet (a product with no cost is skipped and listed in `skipped_no_cost`) | | branch |
+| inventory | inventory: Σ on-hand quantity × average cost per branch, less what it sold below zero, with what left for a repair or a website order not invoiced yet (a product with no cost is skipped and listed in `skipped_no_cost`) | | branch |
 | equity | opening balance equity (role `opening_equity`) when credits exceed debits | the same when debits exceed credits | |
 
 Rules: the date can't be in the future, must be on or before the first existing entry of the workspace
 (opening entries themselves don't count), and its month must be open; only one opening entry may be in
 force: a second POST is refused until the first is reversed through the normal reversal, then a new one
 is built from the then-current balances (each round has its own source id, so the same call is
-idempotent). Employee advances are not carried.
+idempotent). A shop that opened its books before staff's balances were carried corrects it with a manual entry, for
+what stood that day: Dr employee advances (the employee) / Cr opening balance equity for what they owed, and Dr opening
+balance equity / Cr salaries payable (the employee) for an approved salary not paid yet.
 
 ## Year-end closing (D7)
 
