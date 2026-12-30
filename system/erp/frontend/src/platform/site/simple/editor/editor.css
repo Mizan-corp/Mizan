@@ -156,10 +156,10 @@ textarea.se-input{field-sizing:content;resize:vertical;overflow-wrap:anywhere}
 .se-version-days section:first-child h3{margin-top:0;padding-top:0;border-top:0}
 .se-version-days ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
 .se-version{width:100%;min-height:52px;padding:6px 12px;display:grid;text-align:start;border:1px solid var(--hairline);border-radius:10px;background:none;color:var(--ink)}
-.se-version:hover{border-color:var(--teal)}
-.se-version[aria-pressed=true]{border-color:var(--teal);background:var(--teal-tint)}
+.se-version:hover{border-color:var(--brand)}
+.se-version[aria-pressed=true]{border-color:var(--brand);background:var(--brand-tint)}
 .se-version span{color:var(--ink-2);font-size:13px}
-.se-version .is-live{color:var(--teal-dark);font-weight:700}
+.se-version .is-live{color:var(--brand-ink);font-weight:700}
 .se-version-shown{min-width:0;min-height:0;display:grid;gap:12px;grid-template-rows:minmax(0,1fr) auto}
 .se-version-shown .se-stage{background:var(--sand);border-radius:12px;padding:12px}
 .se-discard{border-top:1px solid var(--hairline);padding-top:12px;display:grid;gap:10px}
