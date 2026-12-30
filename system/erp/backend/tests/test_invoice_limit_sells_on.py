@@ -100,7 +100,7 @@ async def test_who_runs_the_workspace_is_told_at_80_percent_and_at_the_limit_onc
         await _sell(c, env)
         [near] = await _notices(env, "manager")
         assert (near["data"]["invoice_limit"], near["data"]["used"], near["data"]["max"]) == ("near", 4, 5)
-        assert (near["severity"], near["type"], near["link"]) == ("warning", "billing_alert", "/pricing")
+        assert (near["severity"], near["type"], near["link"]) == ("warning", "billing_alert", "/settings/plan")
         await _sell(c, env)
         _, reached = await _notices(env, "manager")
         assert (reached["data"]["invoice_limit"], reached["data"]["used"]) == ("reached", 5)

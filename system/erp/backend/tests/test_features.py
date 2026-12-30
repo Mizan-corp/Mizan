@@ -136,8 +136,8 @@ def test_a_listener_keeps_its_other_marks():
 
 # ── Ids that are merged stay ────────────────────────────────────────────────────────────────────
 
-def test_what_is_merged_keeps_its_id_and_its_default():
-    """Against the commit the change started from, as `test_structure.py` finds it."""
+def at_base(pattern: str, name: str) -> list[dict]:
+    """Every `name` file that holds the pattern, at the commit the change started from, as `test_structure.py` finds it."""
     here = Path(loader.APP_DIR)
 
     def git(*args: str) -> subprocess.CompletedProcess:
@@ -150,13 +150,13 @@ def test_what_is_merged_keeps_its_id_and_its_default():
         fetched = git("fetch", "--no-tags", "--depth=1", "origin", base)
         assert fetched.returncode == 0, fetched.stderr
         base = git("rev-parse", "FETCH_HEAD").stdout.strip()
-    named = git("grep", "-lE", '"(features|variations|retired)": *\\[', base, "--", ".")
+    named = git("grep", "-lE", pattern, base, "--", ".")
     assert named.returncode in (0, 1), named.stderr
-    before = {}
-    for line in named.stdout.splitlines():
-        if line.endswith("/manifest.json"):
-            manifest = json.loads(git("show", f"{base}:./{line.split(':', 1)[1]}").stdout)
-            before[manifest["id"]] = manifest
+    return [json.loads(git("show", f"{base}:./{line.split(':', 1)[1]}").stdout) for line in named.stdout.splitlines() if line.endswith(f"/{name}")]
+
+
+def test_what_is_merged_keeps_its_id_and_its_default():
+    before = {m["id"]: m for m in at_base('"(features|variations|retired)": *\\[', "manifest.json")}
     assert not (broken := features.broken_since(before, loader.manifest_index())), "\n".join(broken)
 
 

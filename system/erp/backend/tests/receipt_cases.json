@@ -165,5 +165,97 @@
    "owed": "0.00"
   },
   "html": "<section class=\"about\"><h1>Temporary receipt <bdi class=\"m\" dir=\"ltr\">T-4F2A-91C7</bdi></h1><p>29/12/2026, 12:00 PM · <bdi>Mona</bdi></p><p>Maadi</p><p>Customer: Omar</p><p class=\"void\">Not an invoice. Its number is given once the connection is back</p></section><ul class=\"items\"><li><b dir=\"auto\">Rice</b><p><span><bdi class=\"m\">1</bdi> pc × <bdi class=\"m\">40.00</bdi></span><em><bdi class=\"m\">40.00</bdi></em></p></li><li><b dir=\"auto\">Oil</b><p><span><bdi class=\"m\">0.5</bdi> L × <bdi class=\"m\">30.25</bdi></span><em><bdi class=\"m\">15.12</bdi></em></p></li><li><b dir=\"auto\">Tea</b><p><span><bdi class=\"m\">4</bdi> pcs × <bdi class=\"m\">10.00</bdi><i> · </i><span class=\"less\">less 10%</span></span><em><bdi class=\"m\">36.00</bdi></em></p></li><li><b dir=\"auto\">Rope</b><p><span><bdi class=\"m\">2.125</bdi> roll × <bdi class=\"m\">0.02</bdi></span><em><bdi class=\"m\">0.04</bdi></em></p></li></ul><section class=\"sums\"><div><span>Before discount</span><bdi class=\"m\">95.17</bdi></div><div><span>Discount</span><bdi class=\"m\">−4.00</bdi></div><div class=\"grand\"><span>Total</span><b><bdi class=\"m\">91.17</bdi> <small>EGP</small></b></div><div><span>Bank transfer</span><bdi class=\"m\">91.17</bdi></div></section>"
+ },
+ {
+  "name": "a unit with a number in it, and boxes",
+  "lang": "ar",
+  "number": "T-4F2A-91C7",
+  "sold": {
+   "at": "2026-12-29T10:00:00Z",
+   "seller": "",
+   "branch": "",
+   "customer": "",
+   "lines": [
+    {
+     "name": "مياه",
+     "qty": "30",
+     "unit": "كرتونة 24",
+     "price": "96",
+     "less": "0"
+    },
+    {
+     "name": "جوانتي",
+     "qty": "1",
+     "unit": "علبة",
+     "price": "45",
+     "less": "0"
+    },
+    {
+     "name": "كمامة",
+     "qty": "3",
+     "unit": "علبة",
+     "price": "20",
+     "less": "0"
+    }
+   ],
+   "less": "0.00",
+   "rounding": "0.00",
+   "vat": "0.00",
+   "total": "2985.00",
+   "ways": [
+    [
+     "cash",
+     "2985.00"
+    ]
+   ],
+   "owed": "0.00"
+  },
+  "html": "<section class=\"about\"><h1>إيصال مؤقت <bdi class=\"m\" dir=\"ltr\">T-4F2A-91C7</bdi></h1><p>29/12/2026، 12:00 م</p><p class=\"void\">مش فاتورة. رقم الفاتورة هيطلع لما النت يرجع</p></section><ul class=\"items\"><li><b dir=\"auto\">مياه</b><p><span><bdi class=\"m\">30</bdi> × <bdi>كرتونة 24</bdi> بسعر <bdi class=\"m\">96.00</bdi></span><em><bdi class=\"m\">2,880.00</bdi></em></p></li><li><b dir=\"auto\">جوانتي</b><p><span><bdi class=\"m\">1</bdi> علبة × <bdi class=\"m\">45.00</bdi></span><em><bdi class=\"m\">45.00</bdi></em></p></li><li><b dir=\"auto\">كمامة</b><p><span><bdi class=\"m\">3</bdi> علبة × <bdi class=\"m\">20.00</bdi></span><em><bdi class=\"m\">60.00</bdi></em></p></li></ul><section class=\"sums\"><div class=\"grand\"><span>الإجمالي</span><b><bdi class=\"m\">2,985.00</bdi> <small>ج.م</small></b></div><div><span>كاش</span><bdi class=\"m\">2,985.00</bdi></div></section>"
+ },
+ {
+  "name": "a unit with a number in it, and boxes, in English",
+  "lang": "en",
+  "number": "T-4F2A-91C7",
+  "sold": {
+   "at": "2026-12-29T10:00:00Z",
+   "seller": "",
+   "branch": "",
+   "customer": "",
+   "lines": [
+    {
+     "name": "Water",
+     "qty": "30",
+     "unit": "كرتونة 24",
+     "price": "96",
+     "less": "0"
+    },
+    {
+     "name": "Gloves",
+     "qty": "1",
+     "unit": "علبة",
+     "price": "45",
+     "less": "0"
+    },
+    {
+     "name": "Masks",
+     "qty": "3",
+     "unit": "علبة",
+     "price": "20",
+     "less": "0"
+    }
+   ],
+   "less": "0.00",
+   "rounding": "0.00",
+   "vat": "0.00",
+   "total": "2985.00",
+   "ways": [
+    [
+     "cash",
+     "2985.00"
+    ]
+   ],
+   "owed": "0.00"
+  },
+  "html": "<section class=\"about\"><h1>Temporary receipt <bdi class=\"m\" dir=\"ltr\">T-4F2A-91C7</bdi></h1><p>29/12/2026, 12:00 PM</p><p class=\"void\">Not an invoice. Its number is given once the connection is back</p></section><ul class=\"items\"><li><b dir=\"auto\">Water</b><p><span><bdi class=\"m\">30</bdi> × <bdi>كرتونة 24</bdi> at <bdi class=\"m\">96.00</bdi></span><em><bdi class=\"m\">2,880.00</bdi></em></p></li><li><b dir=\"auto\">Gloves</b><p><span><bdi class=\"m\">1</bdi> box × <bdi class=\"m\">45.00</bdi></span><em><bdi class=\"m\">45.00</bdi></em></p></li><li><b dir=\"auto\">Masks</b><p><span><bdi class=\"m\">3</bdi> boxes × <bdi class=\"m\">20.00</bdi></span><em><bdi class=\"m\">60.00</bdi></em></p></li></ul><section class=\"sums\"><div class=\"grand\"><span>Total</span><b><bdi class=\"m\">2,985.00</bdi> <small>EGP</small></b></div><div><span>Cash</span><bdi class=\"m\">2,985.00</bdi></div></section>"
  }
 ]

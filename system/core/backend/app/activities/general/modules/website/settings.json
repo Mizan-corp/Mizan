@@ -537,6 +537,40 @@
           "words": "موقع استوديو صفحات تصميم نشر website studio pages design publish"
         }
       ]
+    },
+    {
+      "page": "notifications",
+      "id": "site",
+      "permission": "settings",
+      "order": 10,
+      "title": "من موقعك",
+      "title_en": "From your website",
+      "settings": [
+        {
+          "key": "told_orders",
+          "type": "notice",
+          "order": 10,
+          "label": "طلب جديد",
+          "label_en": "A new order",
+          "told": "site.orders",
+          "words": "اشعار طلب جديد اوردر order notification",
+          "read_by": [
+            "core/backend/app/platform/site/arrivals.py"
+          ]
+        },
+        {
+          "key": "told_messages",
+          "type": "notice",
+          "order": 20,
+          "label": "رسالة من عميل",
+          "label_en": "A message from a customer",
+          "told": "site.messages",
+          "words": "رسالة تواصل عميل الموقع contact message",
+          "read_by": [
+            "core/backend/app/platform/site/arrivals.py"
+          ]
+        }
+      ]
     }
   ]
 }

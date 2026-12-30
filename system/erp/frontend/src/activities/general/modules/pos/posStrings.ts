@@ -3,6 +3,7 @@
 import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
+  "لسه ما اتدفعش": "Not paid yet",
   "«{name}» لسه من غير سعر، فما ينفعش يتباع. اطلب من المدير يحط له سعر، وهيتباع أول ما الاتصال يرجع.":
     "“{name}” has no price yet, so it can’t be sold. Ask your manager to set one; it sells once the connection is back.",
   // Nothing in the list
@@ -145,8 +146,8 @@ addErpStrings({
   "لسه ما اتبعتتش وهتتبعت لوحدها، ما تسجّلهاش تاني.": "It isn’t sent yet and will be sent by itself, so don’t record it again.",
   "رجّع الأصناف للسلة": "Back to the cart",
   "لم يتأكد تسجيلها، وستُرسل من جديد: {why}": "It isn’t confirmed yet and is sent again: {why}",
-  "انقطع الاتصال قبل أن يظهر رقم الفاتورة. لا تغلق الصفحة واضغط التأكيد مرة أخرى: لن تُسجَّل مرتين.":
-    "The connection dropped before the invoice number showed. Keep the page open and confirm again: it won’t be recorded twice.",
+  "النت قطع قبل ما رقم الفاتورة يظهر. ماتقفلش الصفحة ودوس «{button}» تاني: مش هتتسجّل مرتين.":
+    "The connection dropped before the invoice number showed. Keep the page open and press “{button}” again: it won’t be recorded twice.",
   "طباعة الإيصال": "Print receipt",
   "طباعة عرض السعر": "Print quotation",
   "تم تسجيل البيع بنجاح ✓": "Sale recorded ✓",
@@ -165,9 +166,9 @@ addErpStrings({
   "فهمت": "Got it",
   "السلة المفتوحة في نافذة أُغلقت وُضعت في الفواتير المعلقة": "The cart that was open in a closed window is with the held bills",
   "السلة فيها أصناف، فوُضعت البيعة المرفوضة في الفواتير المعلقة": "The cart has items, so the refused sale is with the held bills",
-  "هذا الجهاز لا يحفظ الفواتير (المساحة ممتلئة، أو نافذة خاصة).": "This device can’t keep invoices (its storage is full, or this is a private window).",
-  "لا تغلق الصفحة قبل أن يظهر رقم الفاتورة، ولا بيع إذا انقطع الاتصال.": "Don’t close the page before the invoice number shows. Selling stops if the connection is lost.",
-  "لا يوجد اتصال أيضًا، فلا بيع حتى يعود.": "There is no connection either: selling stops until it is back.",
+  "الجهاز ده مش بيحفظ الفواتير (المساحة مليانة، أو نافذة خاصة).": "This device can’t keep invoices (its storage is full, or this is a private window).",
+  "ماتقفلش الصفحة قبل ما رقم الفاتورة يظهر، ولو النت قطع البيع هيقف.": "Don’t close the page before the invoice number shows. Selling stops if the connection is lost.",
+  "والنت كمان قاطع، فالبيع واقف لحد ما يرجع.": "There is no connection either: selling stops until it is back.",
   "استئناف": "Resume",
   "آخر إيصال": "Last receipt",
   "تفريغ": "Clear",
@@ -197,9 +198,11 @@ addErpStrings({
   "اكتب خصمًا صحيحًا: مبلغ، أو نسبة حتى 100%": "Type a discount: an amount, or a percentage up to 100%",
   "الخصم أكبر من تمن الصنف: {most} ج.م": "The discount is more than the item costs: {most} EGP",
   "الخصم أكبر من الفاتورة كلها: {most} ج.م": "The discount is more than the whole sale: {most} EGP",
+  "«{name}» المتاح منه {n} بس. عدّله الأول.": "Only {n} of “{name}” left. Change it first.",
+  "«{name}» خلصان من الفرع ده. شيله الأول.": "“{name}” has run out in this branch. Remove it first.",
   "خصم «{name}» بقى أكبر من تمنه. عدّله الأول.": "The discount on “{name}” is now more than it costs. Change it first.",
   "الخصم بقى أكبر من الفاتورة كلها. عدّله الأول.": "The discount is now more than the whole sale. Change it first.",
-  "أقصى خصم لدورك {max}%: {most} هنا": "Your role’s maximum is {max}%: {most} here",
+  "أقصى خصم ليك {max}%، يعني {most} هنا": "The most you can give is {max}%, which is {most} here",
   "خصم «{name}» أكبر من أقصى خصم لدورك ({max}%)": "The discount on “{name}” is over your role’s maximum ({max}%)",
   "الخصم على الفاتورة أكبر من أقصى خصم لدورك ({max}%)": "The discount on this sale is over your role’s maximum ({max}%)",
   // Quantities

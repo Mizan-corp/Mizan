@@ -1,12 +1,14 @@
 // A dish as its panel edits it: amounts stay as typed until they are saved, and are read by readAmount.
 import { D, readAmount } from "@/lib/format";
 import { amountProblem } from "@app/lib/amount";
-import type { Dish, DishBody, Group, Menu, Section } from "./setupApi";
+import type { Choice, Dish, DishBody, Group, Menu, Section } from "./setupApi";
 
-export interface Row { key: string; id?: string; name: string; price: string }
-export interface GroupForm { key: string; id?: string; name: string; pick: "one" | "any"; rows: Row[] }
-export interface DishForm {
-  name: string; price: string; section: string; ready: boolean; sizes: Row[]; groups: GroupForm[];
+/** `name_en`: what an English screen says instead of the name; "" for none. `was`: both as they were when the panel opened. */
+interface Names { name: string; name_en: string; was?: { name: string; name_en: string } }
+export interface Row extends Names { key: string; id?: string; price: string }
+export interface GroupForm extends Names { key: string; id?: string; pick: "one" | "any"; rows: Row[] }
+export interface DishForm extends Names {
+  price: string; section: string; ready: boolean; sizes: Row[]; groups: GroupForm[];
   /** The station it goes to against its section; "" for its section's own. */
   station: string;
 }
@@ -15,18 +17,25 @@ let made = 0;
 const key = () => `n${++made}`;
 /** "45.00" → "45", "12.50" stays: a box opens with what a person would have written. */
 const plain = (price: string | null | undefined) => (price == null ? "" : D(price).isInteger() ? D(price).toFixed(0) : D(price).toFixed(2));
-export const row = (name = "", price = ""): Row => ({ key: key(), name, price });
-export const newGroup = (pick: "one" | "any", name: string): GroupForm => ({ key: key(), name, pick, rows: pick === "one" ? [row(), row()] : [row()] });
+export const row = (name = "", price = ""): Row => ({ key: key(), name, name_en: "", price });
+export const newGroup = (pick: "one" | "any", name: string): GroupForm => ({ key: key(), name, name_en: "", pick, rows: pick === "one" ? [row(), row()] : [row()] });
+
+const opened = (x: { name: string; name_en?: string | null }): Names => { const was = { name: x.name, name_en: x.name_en ?? "" }; return { ...was, was }; };
+/** The Arabic name was changed here and the English one, which said the old one, wasn't. */
+export const enBehind = (x: Names) => !!x.was && !!x.name_en.trim() && x.name_en === x.was.name_en && x.name.trim() !== x.was.name.trim();
+
+/** Anything on the dish has an English name: itself, a size, a group or an option. */
+export const anyEnglish = (f: DishForm) => [f, ...f.sizes, ...f.groups, ...f.groups.flatMap((g) => g.rows)].some((x) => !!x.name_en.trim());
 
 export const sectionName = (sections: Section[], id: string | null | undefined) => sections.find((s) => s.id === id)?.name ?? "";
 
 export function openDish(dish: Dish, menu: Menu): DishForm {
-  const rows = (choices: { id: string; name: string; price: string }[], free: string) =>
-    choices.map((c) => ({ key: c.id, id: c.id, name: c.name, price: D(c.price).isZero() ? free : plain(c.price) }));
+  const rows = (choices: Choice[], free: string) =>
+    choices.map((c) => ({ key: c.id, id: c.id, ...opened(c), price: D(c.price).isZero() ? free : plain(c.price) }));
   const groups = dish.groups.map((id) => menu.groups.find((g) => g.id === id)).filter((g): g is Group => !!g);
   return {
-    name: dish.name, price: plain(dish.price), section: sectionName(menu.sections, dish.section_id), ready: !dish.made_here,
-    sizes: rows(dish.sizes, ""), groups: groups.map((g) => ({ key: g.id, id: g.id, name: g.name, pick: g.pick, rows: rows(g.choices, "") })),
+    ...opened(dish), price: plain(dish.price), section: sectionName(menu.sections, dish.section_id), ready: !dish.made_here,
+    sizes: rows(dish.sizes, ""), groups: groups.map((g) => ({ key: g.id, id: g.id, ...opened(g), pick: g.pick, rows: rows(g.choices, "") })),
     station: dish.station_id ?? "",
   };
 }
@@ -55,10 +64,10 @@ const amount = (typed: string) => readAmount(typed, 2)?.toFixed(2) ?? null;
 
 export function dishBody(f: DishForm, branch: string, stations: boolean): DishBody {
   return {
-    name: f.name.trim(), section: f.section.trim() || null, made_here: !f.ready,
+    name: f.name.trim(), name_en: f.name_en.trim() || null, section: f.section.trim() || null, made_here: !f.ready,
     price: f.sizes.length ? null : amount(f.price),
-    sizes: f.sizes.map((s) => ({ id: s.id, name: s.name.trim(), price: amount(s.price)! })),
-    groups: f.groups.map((g) => ({ id: g.id, name: g.name.trim(), pick: g.pick, choices: g.rows.map((r) => ({ id: r.id, name: r.name.trim(), price: amount(r.price) ?? "0" })) })),
+    sizes: f.sizes.map((s) => ({ id: s.id, name: s.name.trim(), name_en: s.name_en.trim() || null, price: amount(s.price)! })),
+    groups: f.groups.map((g) => ({ id: g.id, name: g.name.trim(), name_en: g.name_en.trim() || null, pick: g.pick, choices: g.rows.map((r) => ({ id: r.id, name: r.name.trim(), name_en: r.name_en.trim() || null, price: amount(r.price) ?? "0" })) })),
     ...(stations ? { station: { branch_id: branch, station_id: f.station || null } } : {}),
   };
 }

@@ -64,12 +64,20 @@ class OpenedIn(BaseModel):
     lang: Literal["ar", "en"]
 
 
+class Said(BaseModel):
+    ar: str
+    en: str
+
+
 class SwitchOut(BaseModel):
     id: str
     record: str
+    group: str
+    group_en: str
     name: str
     name_en: str
     on: bool
+    says: Said  # with made-up values of a customer and their order or device
 
 
 class SwitchesOut(BaseModel):

@@ -88,4 +88,6 @@ async def _unfinished(db: AsyncSession) -> bool:
     return await unfinished_orders(db, bound_tenant_id(), await stages_for(db, RECORD)) > 0
 
 
-MESSAGES = Messages(record=RECORD, permission="site.orders", messages=WORDS, ready=_ready, unfinished=_unfinished)
+MESSAGES = Messages(
+    record=RECORD, permission="site.orders", messages=WORDS, ready=_ready, unfinished=_unfinished, title="رسايل طلبات الموقع", title_en="Website order messages",
+    sample={"ar": {"customer": "نهى محمد", "ref": "ORD-1042", "due": "445 ج.م"}, "en": {"customer": "Noha Mohamed", "ref": "ORD-1042", "due": "445 EGP"}})

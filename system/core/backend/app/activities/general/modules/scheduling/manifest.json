@@ -1,13 +1,15 @@
 {
   "id": "scheduling",
-  "name": "محرك الجدولة والحجوزات",
-  "name_en": "Scheduling engine",
+  "name": "المواعيد والحجوزات",
+  "name_en": "Appointments",
   "activity": "general",
   "kind": "business",
-  "status": "planned",
-  "version": "0.1.0",
-  "icon": "Blocks",
-  "description": "",
+  "status": "active",
+  "offered": false,
+  "version": "1.0.0",
+  "icon": "CalendarClock",
+  "description": "المواعيد الفاضية، والحجز، ومنع حجز نفس المعاد مرتين. بتيجي مع الوحدة اللي بتستخدمها.",
+  "description_en": "Free times, booking, and no time booked twice. It comes with the module that uses it.",
   "dependencies": [
     "core"
   ],

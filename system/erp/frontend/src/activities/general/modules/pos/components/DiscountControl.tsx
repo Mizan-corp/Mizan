@@ -58,7 +58,7 @@ export function DiscountControl({ what, name, of, value, max, onSet, onDone, onW
     const read = readDiscount(draft!.text, draft!.kind);
     if ("issue" in read) return refuse(t("اكتب خصمًا صحيحًا: مبلغ، أو نسبة حتى 100%"));
     const most = discountOf({ kind: "percent", value: max }, of);
-    if (discountOf(read.discount, of).gt(most)) return refuse(tf("أقصى خصم لدورك {max}%: {most} هنا", { max, most: money(most) }));
+    if (discountOf(read.discount, of).gt(most)) return refuse(tf("أقصى خصم ليك {max}%، يعني {most} هنا", { max, most: money(most) }));
     if (tooMuch(read.discount, of)) {
       return refuse(tf(what === WHOLE_SALE ? "الخصم أكبر من الفاتورة كلها: {most} ج.م" : "الخصم أكبر من تمن الصنف: {most} ج.م", { most: money(of) }));
     }

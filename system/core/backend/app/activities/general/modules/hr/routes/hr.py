@@ -42,7 +42,6 @@ from app.activities.general.modules.hr.services import attendance as hr_attendan
 from app.activities.general.modules.hr.services import payroll as payroll_service
 from app.activities.general.modules.hr.services import payroll_engine
 from app.activities.general.modules.hr.services import earlier_records, payslips, recalculation, shortages
-from app.activities.general.modules.hr.services.audit import audit, changes
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/hr", tags=["hr"])
@@ -155,19 +154,7 @@ async def get_hr_settings(db: AsyncSession = Depends(get_db), _=Depends(require_
 @router.put("/settings")
 async def update_hr_settings(data: HRSettingsUpdate, db: AsyncSession = Depends(get_db),
                              current_user: User = Depends(require_perm(PAYROLL))):
-    before = await payroll_service.hr_settings(db)
-    sent = data.settings.model_dump(exclude_unset=True)
-    dropped = [k for k, v in sent.items() if v is None and k in payroll_engine.MAY_BE_EMPTY]
-    if dropped:  # a deduction rule emptied: the shop has none again
-        await db.execute(text("DELETE FROM hr_settings WHERE tenant_id = :t AND key = ANY(:keys)"), {"t": bound_tenant_id(), "keys": dropped})
-    for k, v in ((k, v) for k, v in sent.items() if v is not None):
-        # Flags are stored as the engine reads them ("True"/"False").
-        await db.execute(text("INSERT INTO hr_settings (key, value) VALUES (:k,:v) ON CONFLICT (tenant_id, key) DO UPDATE SET value=EXCLUDED.value"),
-                         {'k': k, 'v': str(v)})
-    after = await payroll_service.hr_settings(db)
-    changed = changes(before, after)
-    if changed:  # they change everyone's pay
-        await audit(db, "update", "payroll_settings", None, current_user.id, "تعديل إعدادات الرواتب", changed)
+    after = await payroll_service.save_rules(db, data.settings.model_dump(exclude_unset=True), current_user)
     await db.commit()
     return after
 

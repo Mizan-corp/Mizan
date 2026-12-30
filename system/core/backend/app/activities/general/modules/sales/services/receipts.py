@@ -9,9 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.sales.services import papers
 from app.activities.general.modules.sales.services.papers import Paper, way
+from app.framework.units import UNITS
 from app.platform.printing import receipt as roll_parts
 from app.platform.printing.roll import DEFAULT_WIDTH, WIDTHS, receipt_words, roll_width, said_in
-from app.platform.printing.sheet import UNITS_EN, Html, Line, Shop, code, currency, h, shop_on_paper
+from app.platform.printing.sheet import Html, Line, Shop, code, currency, h, shop_on_paper
 from app.platform.printing.sheet import WORDS as SHEET_WORDS
 from app.platform.settings.vat import line_tax, vat_settings
 from app.platform.tenancy import clock
@@ -67,7 +68,9 @@ async def blank(db: AsyncSession, lang: str) -> dict:
     width, shop = await roll_width(db), await shop_on_paper(db, lang, black=True)
     above, below = await receipt_words(db, lang)
     w = papers.WORDS[shop.lang]
-    return {"lang": shop.lang, "width_mm": WIDTHS[width], "currency": currency(shop), "units": UNITS_EN if shop.lang == "en" else {},
+    return {"lang": shop.lang, "width_mm": WIDTHS[width], "currency": currency(shop),
+            # Read only by a till page opened before the units were in units.json; the till has its own copy of that file now.
+            "units": {u: x["en"][1] for u, x in UNITS.items() if "en" in x} if shop.lang == "en" else {},
             "words": {**{k: w[k] for k in TEMPORARY}, "off": roll_parts.LESS[shop.lang], "am": SHEET_WORDS[shop.lang]["am"], "pm": SHEET_WORDS[shop.lang]["pm"]},
             "page": roll_parts.page(shop, w["temporary"], "", roll_parts.heading(shop, above), SOLD, roll_parts.foot(below, "", width),
                                     width=width, dialog=False)}

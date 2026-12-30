@@ -91,7 +91,7 @@ async def test_a_shop_with_no_website_books_and_moves_tickets(shops):
 
         # Reading needs repairs:view; booking and moving need repairs:manage.
         one = (await c.get(path, headers=h["viewer"])).json()
-        assert (one["item"]["public_note"], len(one["stages"])) == ("بنفحصه", 7)
+        assert (one["item"]["public_note"], sum(not s["hidden"] for s in one["stages"])) == ("بنفحصه", 7)
         assert [m["to"] for m in (await c.get(f"{path}/history", headers=h["viewer"])).json()["items"]] == ["diagnosis"]
         for who, method, p, body in [("viewer", "POST", "/repairs/tickets", TICKET), ("viewer", "POST", f"{path}/cancel", {}),
                                      ("seller", "GET", "/repairs/tickets", None), ("seller", "GET", path, None)]:

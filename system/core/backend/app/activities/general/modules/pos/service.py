@@ -12,6 +12,7 @@ from app.core.exceptions import BusinessError, ForbiddenError, NotFoundError
 from app.core.ratelimit import RateLimiter
 from app.framework.events import notify
 from app.platform.audit.service import log as audit_log
+from app.activities.general.modules.pos.by_hand import undone_elsewhere
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
 from app.activities.general.modules.pos.offline import away_since, within
 from app.platform.tenancy.clock import local_date, stamp
@@ -856,8 +857,8 @@ async def delete_drawer_transaction(db: AsyncSession, tx_id: uuid.UUID, current_
     """Cancel a drawer row entered by hand (who may: cancel_movement). The row is kept and marked cancelled (ADR-014 D4), so the
     shift's totals skip it; a wallet movement it made is reversed, and a customer receipt it
     recorded is reversed by a negative receipt and the debt comes back, on the customer and on the
-    invoice it paid (contacts.service.reverse_drawer_receipt). Rows of a sale or a return
-    are changed through the sale (cancel or return), not here. Audited."""
+    invoice it paid (contacts.service.reverse_drawer_receipt). Every other row is undone where
+    it was made (by_hand.py), not here. Audited."""
     result = await db.execute(sqlt("""
         SELECT dt.*, sh.status as shift_status, sh.warehouse_id
         FROM drawer_transactions dt
@@ -873,13 +874,8 @@ async def delete_drawer_transaction(db: AsyncSession, tx_id: uuid.UUID, current_
         raise BusinessError("لا يمكن حذف معاملة من وردية مغلقة")
     if tx["cancelled_at"] is not None:
         raise BusinessError("هذه العملية ملغاة بالفعل")
-    if tx["ref_id"] is not None:
-        raise BusinessError("هذه العملية تخص فاتورة — ألغِ الفاتورة أو سجّل مرتجعاً بدلاً من حذفها")
-    if tx["held_payment_id"] is not None:
-        raise BusinessError("دي فلوس مدفوعة قبل الفاتورة. صحّحها أو ردّها من الشغل اللي اتدفعت عليه، مش من هنا")
-
-    if tx["type"] == "withdrawal" and tx.get("customer_payment_id"):
-        raise BusinessError("الفلوس دي رجعت لعميل من كشف حسابه، ودينه رجع عليه. لو رجّعها للدرج، سجّلها دفعة جديدة منه")
+    if elsewhere := undone_elsewhere(tx):
+        raise BusinessError(elsewhere)
 
     amt = Decimal(str(tx["amount"]))
     from app.activities.general.modules.finance.services.periods import is_closed

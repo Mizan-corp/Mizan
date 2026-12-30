@@ -48,6 +48,7 @@ export function useShown() {
       return setting.options!.filter((o) => picked.includes(o.value)).map((o) => tx(o, "label")).join(en ? ", " : "، ") || t("مفيش");
     }
     if (typeof value === "boolean") return t(value ? "شغّال" : "مقفول");
+    if (setting.type === "hours") return value ? String(value).replace("-", ` ${t("لـ")} `) : t("مش مكتوب");
     if (value && typeof value === "object") return en ? value.en : value.ar;
     const option = setting.options?.find((o) => o.value === value);
     return option ? tx(option, "label") : `${value ?? ""} ${tx(setting, "unit")}`.trim();

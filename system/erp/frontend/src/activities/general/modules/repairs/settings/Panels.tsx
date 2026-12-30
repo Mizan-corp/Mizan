@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { ErrorBox } from "@/components/ui";
-import { Skeleton } from "@/components/kit/skeleton";
-import { GoRow } from "@app/framework/settings/SettingRow";
+import { GoRow, RowsLoading } from "@app/framework/settings/SettingRow";
 import { useErpText } from "@app/lib/erpStrings";
 import { useFieldRecords } from "@app/platform/settings/screens/FieldsSettings";
 import { CustomerSteps, useStageRecords } from "@app/platform/settings/screens/StagesSettings";
@@ -12,8 +11,7 @@ const LINE = "max-w-[47.5rem]"; // as wide as the panels of settings above
 
 /** What there is now, and the page that changes it. */
 function Panel({ query, wrong, children, to, label }: { query: { isPending: boolean; isError: boolean; refetch: () => unknown }; wrong: string; children: ReactNode; to: string; label: string }) {
-  const { t } = useErpText();
-  if (query.isPending) return <div role="status" aria-label={t("جاري التحميل")}><Skeleton className={`h-28 w-full rounded-lg ${LINE}`} /></div>;
+  if (query.isPending) return <RowsLoading panels={[2]} />;
   if (query.isError) return <div className={LINE}><ErrorBox message={wrong} onRetry={() => void query.refetch()} /></div>;
   return (
     <div className={`overflow-hidden rounded-lg border border-border bg-card ${LINE}`}>

@@ -20,20 +20,20 @@ FRONT = SYSTEM / "erp/frontend/src"
 
 ARABIC, LATIN = re.compile(r"[\u0600-\u06FF]"), re.compile(r"[A-Za-z]")
 KEY = re.compile(r"^[a-z][a-z0-9_]*$")
-TYPES = {*SHOWN_TYPES, "link"}
+TYPES = {*SHOWN_TYPES, "notice", "link"}
 # Every key a declaration may hold: one the frame doesn't know would be ignored without a word.
 KEYS = {
     "group": {"id", "order", "folded", "title", "title_en"},
     "page": {"id", "group", "order", "icon", "title", "title_en", "intro", "intro_en", "view", "to", "permission", "words", "only", "preview", "each"},
     "section": {"page", "id", "order", "permission", "title", "title_en", "note", "note_en", "words", "advanced", "view",
-                "optional", "only", "preview", "beside", "each", "settings"},
+                "optional", "only", "preview", "beside", "each", "needs", "settings"},
     "setting": {"key", "type", "order", "default", "permission", "label", "label_en", "help", "help_en", "words", "read_by",
                 "options", "min", "max", "unit", "unit_en", "placeholder", "suggest", "ltr", "beside", "needs", "grant", "not_granted", "not_granted_en",
-                "missing", "missing_en", "to", "also_on", "now", "now_en"},
+                "missing", "missing_en", "told", "view", "to", "also_on", "now", "now_en", "only"},
     "option": {"value", "label", "label_en", "help", "help_en", "mm"},
     # What a page's settings make, shown beside it: the box is the page's, each document in it a section's.
     "preview box": {"title", "title_en", "open", "open_en", "note", "note_en", "source"},
-    "preview": {"title", "title_en", "note", "note_en"},
+    "preview": {"title", "title_en", "note", "note_en", "view"},
     # The column of switches next to a section's fields.
     "beside": {"title", "title_en", "label", "label_en", "on", "on_en", "off", "off_en"},
 }
@@ -90,12 +90,13 @@ def test_names_are_unique():
 
 def test_a_preview_is_whole():
     # Every section's document has the page's box to be in, all its words, and someone who draws it.
-    wrong = [f"{where}: {sorted(KEYS[what] - set(entry))}" for what, where, entry in _all_entries() if what.startswith("preview") and KEYS[what] - set(entry)]
+    wrong = [f"{where}: {sorted(KEYS[what] - set(entry))}" for what, where, entry in _all_entries()
+             if what.startswith("preview") and KEYS[what] - set(entry) - {"view"}]
     shows = {s["page"] for _, s in SECTIONS if "preview" in s}
     assert shows and shows == {p["id"] for _, p in PAGES if "preview" in p}
     wrong += [f"page {p['id']}: no page {p['preview']['source']}" for _, p in PAGES if "preview" in p and p["preview"]["source"] not in PAGE_OWNER]
     wrong += [f"{o.id}: {s['page']}/{s['id']} is shown by the owner that places it, in its settings.py" for o, s in SECTIONS
-              if "preview" in s and ("order" not in s or not hasattr(o.code(), "preview"))]
+              if "preview" in s and ("order" not in s or not ("view" in s["preview"] or hasattr(o.code(), "preview")))]
     assert wrong == []
 
 
@@ -131,6 +132,10 @@ def test_what_a_setting_needs_is_a_switch_or_a_choice_on_its_page():
     switches = {_name(o, s): sec["page"] for o, sec, s in SETTINGS if s["type"] == "boolean"}
     switches |= {f"{_name(o, s)}={option['value']}": sec["page"] for o, sec, s in SETTINGS if s["type"] == "choice" for option in s["options"]}
     paired = [(_name(o, s), s["needs"], sec["page"]) for o, sec, s in SETTINGS if "needs" in s]
+    paired += [(f"{sec['page']}/{sec['id']}", sec["needs"], sec["page"]) for _, sec in SECTIONS if "needs" in sec]
+    # A whole section rests on one that is always there to be changed.
+    resting = {_name(o, s) for o, sec, s in SETTINGS if "needs" in sec or "needs" in s}
+    assert not [sec["id"] for _, sec in SECTIONS if sec.get("needs", "").partition("=")[0] in resting]
     assert paired and not [name for name, needs, page in paired if needs == name or switches.get(needs) != page]
 
 
@@ -198,10 +203,19 @@ def _not_a_reader(path: Path) -> bool:
             or path.name == "settings.py" or "settings" in path.parts and FRONT in path.parents)
 
 
+def test_a_notice_goes_to_whoever_its_page_says():
+    # The page names people by a permission; the code that tells them has to ask for the same one.
+    told = [(_name(o, s), s) for o, _, s in SETTINGS if "told" in s or s["type"] == "notice"]
+    wrong = [f"{name}: only a notice, or the switch of one, is told to someone" for name, s in told if s["type"] not in ("notice", "boolean")]
+    wrong += [f"{name}: {may} isn't asked for in {s.get('read_by')}" for name, s in told for may in s.get("told", "nobody").split("|")
+              if not any(re.search(rf'"{re.escape(may)}"', (SYSTEM / f).read_text(encoding="utf-8")) for f in s.get("read_by", []))]
+    assert told and wrong == []
+
+
 def test_every_setting_has_a_reader():
     wrong = []
     for o, _, s in SETTINGS:
-        if s["type"] not in SHOWN_TYPES:
+        if s["type"] not in SHOWN_TYPES or (s["type"] == "fact" and s.get("view")):  # what its owner draws obeys nobody
             continue
         if not s.get("read_by"):
             wrong.append(f"{_name(o, s)}: say who reads it (read_by)")
@@ -263,8 +277,15 @@ def test_permissions_decide_what_is_there():
     everyone = layout(list(manifest_index()), EVERYTHING)
     assert {p["id"] for p in everyone["pages"]} == {p["id"] for _, p in PAGES if p.get("only") != "on_premise"}
     nobody = layout(list(manifest_index()), frozenset())
-    open_to_all = [p["id"] for _, p in PAGES if p.get("view") and p["permission"] is None]
-    assert [p["id"] for p in nobody["pages"]] == open_to_all and nobody["sections"] == []
+    open_to_all = {p["id"] for _, p in PAGES if p.get("view") and p["permission"] is None} | {s["page"] for _, s in SECTIONS if s["permission"] is None}
+    assert {p["id"] for p in nobody["pages"]} == open_to_all and all(s["permission"] is None for _, s in SECTIONS if any(s["id"] == x["id"] and s["page"] == x["page"] for x in nobody["sections"]))
+
+
+def test_a_page_with_nothing_to_set_isnt_there():
+    # platform/messaging has no messages of its own: its page comes with a module that has some.
+    def pages(*active):
+        return {p["id"] for p in layout(list(active), EVERYTHING)["pages"]}
+    assert "whatsapp" not in pages("sales", "pos") and "whatsapp" in pages("sales", "pos", "repairs")
 
 
 def test_two_owners_share_one_panel():
@@ -275,6 +296,15 @@ def test_two_owners_share_one_panel():
     assert shared, "no panel is shared any more: this test needs another example"
     for panel in shared:
         assert panel["order"] != frame.ORDER and [r["order"] for r in panel["settings"]] == sorted(r["order"] for r in panel["settings"])
+
+
+@pytest.mark.parametrize("module", [o.id for o in owners() if not o.always])
+def test_a_shared_panel_keeps_its_title_whichever_modules_are_off(module):
+    from app.framework.activation import with_dependencies
+
+    titles = {(s["page"], s["id"]): s.get("title") for _, s in SECTIONS if "order" in s}
+    for panel in layout(with_dependencies([module]), EVERYTHING)["sections"]:
+        assert panel["order"] != frame.ORDER and panel.get("title") == titles[panel["page"], panel["id"]], (panel["page"], panel["id"])
 
 
 # ── 5. A section has a page to sit on ─────────────────────────────────────────────────────────
@@ -304,7 +334,7 @@ def test_every_section_has_a_page_when_its_owner_is_on():
 
 def test_every_name_used_exists():
     groups, panels = {g["id"] for _, g in GROUPS}, {f"{s['page']}/{s['id']}" for _, s in SECTIONS}
-    wrong = [f"page {p['id']}: group {p.get('group')}" for _, p in PAGES if p.get("group") not in groups]
+    wrong = [f"page {p['id']}: group {p.get('group')}" for _, p in PAGES if p.get("group") not in {*groups, None if p["id"] == "me" else ""}]
     wrong += [f"{_name(o, s)}: also_on {at}" for o, _, s in SETTINGS for at in s.get("also_on", []) if at not in panels]
     gated = [(f"section {s['page']}/{s['id']}", s, True) for _, s in SECTIONS]
     gated += [(f"page {p['id']}", p, bool(p.get("view") or p.get("to"))) for _, p in PAGES]
@@ -323,7 +353,7 @@ def test_every_screen_led_to_exists():
     table = json.loads((FRONT / "framework/routeTable.baseline.json").read_text(encoding="utf-8"))
     screens = {f"/{r['path'].strip('/')}" for r in table} | {f"/settings/{p['id']}" for _, p in PAGES}
     led = [(f"page {p['id']}", p["to"]) for _, p in PAGES if p.get("to")] + [(_name(o, s), s["to"]) for o, _, s in SETTINGS if s.get("to")]
-    assert [f"{where}: {to}" for where, to in led if to not in screens] == []
+    assert [f"{where}: {to}" for where, to in led if to.partition("?")[0] not in screens] == []
     # A page is a screen of its owner's, one elsewhere, or sections: never two of them.
     assert [p["id"] for _, p in PAGES if p.get("to") and (p.get("view") or any(s["page"] == p["id"] for _, s in SECTIONS))] == []
 
@@ -345,7 +375,8 @@ def test_every_view_exists_and_is_used():
         block = re.search(r"\n  settings: \{\n([\s\S]*?)\n  \}", f.read_text(encoding="utf-8"))
         for view in re.findall(r'"([\w.-]+)": lazy\(', block.group(1)) if block else []:
             offered[view] = f.parent.name
-    used = {e["view"]: o.id for o, e in [*PAGES, *SECTIONS] if e.get("view")}
+    drawn = [*PAGES, *SECTIONS, *((o, s) for o, _, s in SETTINGS), *((o, s["preview"]) for o, s in SECTIONS if "preview" in s)]
+    used = {e["view"]: o.id for o, e in drawn if e.get("view")}
     assert offered == used  # each declared by the owner whose folder holds it
 
 

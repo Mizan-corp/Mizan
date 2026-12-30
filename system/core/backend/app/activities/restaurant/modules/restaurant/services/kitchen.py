@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.restaurant.modules.restaurant import schemas
 from app.activities.restaurant.modules.restaurant.models import RestaurantHallTable, RestaurantOrder, RestaurantOrderLine, RestaurantStation, RestaurantTicket, RestaurantTicketLine
 from app.activities.restaurant.modules.restaurant.services.branch import branch
-from app.activities.restaurant.modules.restaurant.services.orders import _settle, picked
+from app.activities.restaurant.modules.restaurant.services.orders import picked, settle
 from app.core.exceptions import ConflictError, NotFoundError
 from app.platform.auth.models.user import User
 from app.platform.permissions.branches import must_change
@@ -66,5 +66,5 @@ async def set_done(db: AsyncSession, user: User, ticket_id: uuid.UUID, done: boo
                               .where(RestaurantTicketLine.ticket_id == ticket.id, RestaurantOrderLine.state == was)):
         x.state = now
     if not order.closed_at:
-        await _settle(db, order)
+        await settle(db, order)
     await db.commit()
