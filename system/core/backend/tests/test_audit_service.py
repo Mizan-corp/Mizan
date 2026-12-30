@@ -141,6 +141,25 @@ def test_every_recorded_action_has_a_name_in_both_languages():
             assert '.' in name and action.ar and action.en, name
 
 
+def test_each_thing_done_to_a_repair_ticket_has_a_name_of_its_own():
+    """Moving a device to another branch, and handing one over with no invoice, were both read as «تصحيح اسم أو رقم العميل»:
+    they were kept under the action that had that name."""
+    from app.framework.loader import APP_DIR
+    from app.platform.audit.actions import declared
+
+    done = []
+    for path in sorted((APP_DIR / 'activities/general/modules/repairs').rglob('*.py')):
+        for call in ast.walk(ast.parse(path.read_text(encoding='utf8'))):
+            if isinstance(call, ast.Call) and getattr(call.func, 'id', getattr(call.func, 'attr', '')) in ('audit_log', 'log') and len(call.args) > 2:
+                action = call.args[2]
+                assert isinstance(action, ast.Constant), f'{path.name}:{call.lineno}: write the action out, so this can read it'
+                done.append(f'repair_ticket.{action.value}')
+    assert len(done) >= 3
+    assert not (unnamed := set(done) - set(declared())), f'declare them in repairs/audited.py: {unnamed}'
+    assert 'repair_ticket.update' not in done, 'say what was done, not that something was'
+    assert not (twice := {a for a in done if done.count(a) > 1}), f'one name for two different things: {twice}'
+
+
 def test_every_platform_part_that_names_actions_is_read():
     from app.framework.loader import PLATFORM_DIR
     from app.platform.audit.actions import by_owner

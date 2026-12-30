@@ -202,6 +202,22 @@ async def test_a_late_count_a_payment_never_taken_and_a_supplier_chosen_later(sh
         "اختيار المورد «النور» لأمر الشراء PO-9", "Chose the supplier “النور” of the purchase order PO-9", "120")
 
 
+async def test_a_repair_sent_elsewhere_or_handed_over_with_no_invoice_is_no_corrected_name(shop):  # noqa: F811
+    async def last(action, details, **asked) -> dict:
+        await _insert(shop, "repair_ticket", action, details, "MNT-1")
+        return (await _page(shop, **asked))["items"][0]
+
+    moved = await last("change_branch", {"branch": {"from": "وسط البلد", "to": "المعادي"}})
+    assert "تغيير فرع جهاز صيانة" in _plain(moved) and _change(moved) == (("وسط البلد", False), ("المعادي", False))
+    gone = await last("hand_over_unbilled", {"unbilled_reason": "دفع لصاحب المحل"}, kind="look")
+    assert "تسليم جهاز صيانة من غير فاتورة" in _plain(gone) and gone["reason"] == "دفع لصاحب المحل"
+    # Rows from when all of it was one action.
+    assert "with no invoice" in _plain(await last("update", {"invoice": {"old": None, "new": "من غير فاتورة: دفع"}}, kind="look", lang="en"))
+    for action in ("correct_customer", "update"):
+        assert "تصحيح اسم أو رقم العميل" in _plain(await last(action, {"customer_name": {"old": "منى", "new": "منى سالم"}}))
+    assert _plain(await last("update", {"something_new": "x"})).startswith("تعديل تذكرة صيانة")
+
+
 async def test_what_nobody_declared_is_never_shown(shop):  # noqa: F811
     await _insert(shop, "repair_ticket", "update", {"customer_phone": {"old": "01099988877", "new": "01055544433"}}, "R-1")
     await _insert(shop, "clinic_encounter", "create_encounter", {"encounter_ref": "ENC-1", "patient_name": "أم محمد", "icd10": "E11"},

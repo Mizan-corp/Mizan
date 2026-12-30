@@ -50,7 +50,7 @@ def make_request(**over):
         id=uuid.uuid4(), tenant_id=TID, tracking_code="MNT-0123ABCD",
         customer_name="عميل", customer_phone="01001234567", device_label="HP EliteBook",
         fault="لا يعمل", step=0, stage="received", public_note=None, internal_note="داخلي",
-        cancelled_at=None, created_at=None, updated_at=None, unbilled_at=None, extra={},
+        cancelled_at=None, created_at=None, updated_at=None, unbilled_at=None, warehouse_id=None, extra={},
     )
     for k, v in over.items():
         setattr(r, k, v)
@@ -90,6 +90,7 @@ class Workspace(unittest.IsolatedAsyncioTestCase):
 
         self.patches = [patch.object(service, "stages_of", AsyncMock(return_value=self.stages)),
                         patch.object(service, "fields_of", AsyncMock(return_value=self.fields)),
+                        patch.object(service.B, "of_shop", AsyncMock(return_value=[])),
                         patch.object(service.F, "masker", AsyncMock(return_value=mask)),
                         patch.object(service, "label_from", AsyncMock(return_value=self.label_from)),
                         patch("app.framework.events.notify", AsyncMock()),
@@ -366,10 +367,11 @@ class HistoryTests(Workspace):
         for created, older in ((since - timedelta(days=3), True), (since + timedelta(hours=1), False)):
             with patch.object(service, "own_ticket", AsyncMock(return_value=make_request(created_at=created))), \
                     patch.object(S, "history", AsyncMock(return_value=[])), \
+                    patch.object(service.B, "moves", AsyncMock(return_value=[])), \
                     patch.object(S, "history_start", AsyncMock(return_value=since)) as start, \
                     patch.object(service.countries, "workspace_time_zone", AsyncMock(return_value="Africa/Cairo")):
                 out = await api.ticket_history(uuid.uuid4(), db=AsyncMock(), user=USER)
-            self.assertEqual(out, {"items": [], "since": since.isoformat(), "older": older, "time_zone": "Africa/Cairo"})
+            self.assertEqual(out, {"items": [], "branches": [], "since": since.isoformat(), "older": older, "time_zone": "Africa/Cairo"})
             self.assertEqual(start.await_args.args[1], "repair_ticket")
 
 
