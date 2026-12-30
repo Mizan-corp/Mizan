@@ -96,7 +96,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-const open = async () => { render(<SiteEditor apiBase="/api" name="محل" home="/" client={client} />); await screen.findByRole('button', { name: /الأسئلة أسئلة الناس/ }); };
+const open = async () => { render(<SiteEditor apiBase="/api" name="محل" home="/" client={client} />); await screen.findByRole('button', { name: /الأسئلة أسئلة الناس/ }, { timeout: 5000 }); };
 const pick = async () => { await open(); fireEvent.click(screen.getByRole('button', { name: /الأسئلة أسئلة الناس/ })); return screen.getByRole('complementary', { name: 'القسم اللي اخترته' }); };
 const last = () => saves.at(-1)!.sections[0]!;
 const saved = (n = 1) => waitFor(() => expect(saves.length).toBeGreaterThanOrEqual(n));

@@ -6,7 +6,7 @@ import {t,tf} from '../simpleStrings';
 
 export const EDIT_STRINGS:Record<string,string>={
  // frame
- 'ده موقعك زي ما العميل هيشوفه. دوس على أي كلام أو صورة أو منتج عشان تغيّره. العلامات والزراير الخضرا دي ليك انت بس، والعميل مش بيشوفها. كل حاجة بتتحفظ لوحدها.':'This is your site as customers see it. Tap any text, photo or product to change it. The green marks and buttons are only for you; customers don’t see them. Everything saves by itself.',
+ 'ده موقعك زي ما العميل هيشوفه. دوس على أي كلام أو صورة أو منتج عشان تغيّره. العلامات والزراير الملوّنة دي ليك انت بس، والعميل مش بيشوفها. كل حاجة بتتحفظ لوحدها.':'This is your site as customers see it. Tap any text, photo or product to change it. The coloured marks and buttons are only for you; customers don’t see them. Everything saves by itself.',
  'فهمت':'Got it','بتعدّل النسخة':'Editing','ناقص':'missing','{n} ناقص':'{n} missing',
  'الصفحة':'Page',
  'شوفه زي العميل':'View as customer','ارجع للتعديل':'Back to editing',
