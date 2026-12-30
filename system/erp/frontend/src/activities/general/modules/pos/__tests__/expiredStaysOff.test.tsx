@@ -45,7 +45,8 @@ it("a medicine with nothing left to sell stays off the bill, tapped or scanned, 
     fireEvent.keyDown(box, { key: "Enter" });
   };
 
-  const missed = async () => within(await screen.findByRole("alert"));
+  const list = () => screen.queryAllByRole("alert").find((x) => x.tagName === "UL") ?? null; // the list under the search box
+  const missed = async () => within(await waitFor(() => { expect(list()).not.toBeNull(); return list()!; }));
 
   fireEvent.click(await screen.findByRole("button", { name: /منتهي/ }));
   await (await missed()).findByText("«منتهي» مفيش منه حاجة تتباع في الفرع ده: الـ3 علب صلاحيتها منتهية. ما اتضافش للفاتورة.");
@@ -65,5 +66,5 @@ it("a medicine with nothing left to sell stays off the bill, tapped or scanned, 
   expect((await missed()).getAllByRole("listitem")).toHaveLength(1);
   // The bill is over: nothing is left from it.
   while (lines().length) fireEvent.click(lines()[0]!);
-  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  await waitFor(() => expect(list()).toBeNull());
 }, 30_000);
