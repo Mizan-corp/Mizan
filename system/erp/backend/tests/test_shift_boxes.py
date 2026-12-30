@@ -5,11 +5,13 @@ import re
 import uuid
 from decimal import Decimal as D
 
+from app.activities.general.modules.finance.services.accounts import DRAWER
 from app.activities.general.modules.pos import service as pos_service
 from app.activities.general.modules.pos.models import DrawerTxType
-from app.activities.general.modules.sales.services.record import COD, METHODS, Payment, Source, undo_sale
+from app.activities.general.modules.sales.services.record import COD, METHODS, Line, Payment, Source, record_sale, undo_sale
+from app.activities.general.modules.sales.services.sales import partial_return_sale
 from app.platform.printing.routes import ar_egp
-from tests.test_money_before_bill import _back, _close, _correct, _do, _open_shift, _shift, _take
+from tests.test_money_before_bill import _back, _close, _correct, _do, _key, _open_shift, _shift, _take
 from tests.test_named_accounts import BOX, _bill, _grand_total, _in, _shop
 from tests.test_own_money import _post
 from tests.test_ready_finance import _client, _one, _sql, cleanup_db_connections, pytestmark  # noqa: F401
@@ -32,7 +34,7 @@ async def _page(env) -> str:
 def _table(page: str, title: str) -> dict:
     """The lines of one table of the printed report."""
     table = page[page.index(title):]
-    rows = re.findall(r"<td[^>]*>([^<]*)</td>\s*<td[^>]*>(\(?)(-?[\d,]+\.\d\d)[^<]*</td>", table[:table.index("</table>")])
+    rows = re.findall(r"<td[^>]*>([^<]*)</td>\s*<td[^>]*>\u200e?(\(?)(-?[\d,]+\.\d\d)[^<]*</td>", table[:table.index("</table>")])
     return {name: D(figure.replace(",", "")) * (-1 if out else 1) for name, out, figure in rows}
 
 
@@ -180,6 +182,77 @@ async def test_what_a_return_gave_back_is_no_longer_in_the_account_it_left():
     await _do(env, undo_sale, Source("repairs", late), reason="رجعت", work_started=True)
     assert await _one(env, "SELECT r.shift_id FROM sales r JOIN sales s ON s.id = r.return_of WHERE s.from_record = :r", r=late) == env["shift_id"]
     assert (await _shift(env))["elsewhere"] == before and len(before) == 2
+
+
+async def _in_the_wallet(env, record, qty=1, price="62"):
+    return (await _do(env, record_sale, source=Source("repairs", record), request=_key(record), lines=[Line(env["product_id"], D(qty), D(price))],
+                      payments=[Payment("wallet", wallet_id=env["wallet_id"])], branch=env["warehouse_id"])).sale
+
+
+async def _count(env, cash: int, shift_id=None) -> dict:
+    """The shift closed with so much counted in its drawer."""
+    await _sql(env, "UPDATE shifts SET closing_balance = :c WHERE id = :s", c=D(cash), s=shift_id or env["shift_id"])
+    await _close(env, shift_id)
+    return await _shift(env, shift_id)
+
+
+def _drawer_of(shift: dict) -> tuple[D, D]:
+    """The cash its drawer expects, and what it is short of or over by."""
+    return D(shift["expected_balance"]), D(shift["variance"])
+
+
+def _outside(shift: dict) -> list:
+    return [(p["wallet_name"], D(p["amount"])) for p in shift["elsewhere"]]
+
+
+async def test_part_of_a_wallets_sale_returned_in_the_same_shift():
+    env = await _shop()
+    sale = await _in_the_wallet(env, uuid.uuid4(), qty=2, price="31")
+
+    async def one(db, user):
+        return await partial_return_sale(db, sale.id, {"items": [{"product_id": env["product_id"], "qty": 1}]}, user.id, actor=user)
+    await _do(env, one)
+    shift = await _count(env, 990)
+    assert _drawer_of(shift) == (1000, -10)
+    assert _outside(shift) == [("فودافون كاش", 31)]
+    page = await _page(env)
+    assert _table(page, "المحافظ الإلكترونية") == {"فودافون كاش": 31} and _grand_total(page) == ar_egp(1031)
+
+
+async def test_a_wallets_sale_returned_in_a_later_shift_is_out_of_that_one():
+    env = await _shop()
+    first, record = env["shift_id"], uuid.uuid4()
+    await _in_the_wallet(env, record)
+    closed, paper = await _count(env, 1005), await _page(env)
+    assert _drawer_of(closed) == (1000, 5)
+    env["shift_id"] = await _open_shift(env, env["cashier_id"], "500")
+    await _do(env, undo_sale, Source("repairs", record), reason="رجعت", work_started=True)
+    second = await _count(env, 500)
+    assert _drawer_of(second) == (500, 0)
+    page = await _page(env)
+
+    env["shift_id"] = first
+    assert await _shift(env) == closed, "the first shift is as it was closed"
+    again = await _page(env)
+    for title in ("المحافظ الإلكترونية", "ملخص النقدي"):
+        assert _table(again, title) == _table(paper, title)
+    assert _grand_total(again) == _grand_total(paper) == ar_egp(1062) and _outside(closed) == [("فودافون كاش", 62)]
+
+    assert _outside(second) == [("فودافون كاش", -62)], "the money went out in the second"
+    assert _table(page, "المحافظ الإلكترونية") == {"فودافون كاش": -62} and _grand_total(page) == ar_egp(438)
+
+
+async def test_a_wallets_sale_given_back_in_cash_leaves_the_drawer_and_the_wallet_keeps_it():
+    env = await _shop()
+    await _sql(env, "UPDATE users SET is_manager = true WHERE id = :u", u=env["cashier_id"])  # may choose another place
+    record = uuid.uuid4()
+    await _in_the_wallet(env, record)
+    await _do(env, undo_sale, Source("repairs", record), reason="رجعت", work_started=True, instead={env["wallet_id"]: DRAWER})
+    shift = await _count(env, 930)
+    assert _drawer_of(shift) == (938, -8) and D(shift["returns_total"]) == 62
+    assert _outside(shift) == [("فودافون كاش", 62)]
+    page = await _page(env)
+    assert _table(page, "المحافظ الإلكترونية") == {"فودافون كاش": 62} and _grand_total(page) == ar_egp(1000)
 
 
 async def test_a_shift_paid_in_its_drawer_only_has_no_box_of_other_accounts():
