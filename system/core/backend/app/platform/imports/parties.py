@@ -122,6 +122,7 @@ class PartyImporter:
     noun = ""
     noun_en = ""
     history_sql = ""  # the ids (as :ids) that already have documents or account movements
+    file_name = ""  # the file being imported, or whose import is undone (engine.py)
 
     def __init__(self) -> None:
         self._fields: dict[str, dict] = {}
