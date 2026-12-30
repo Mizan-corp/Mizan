@@ -47,7 +47,11 @@ elif args[:1] == ["restart"]:
     if os.environ.get("STUB_HEALTHY_AFTER_RESTART") == "1":
         open(os.environ["STUB_HEALTHY"], "w").close()
 elif args[:1] == ["exec"]:
-    log.write("docker exec " + " ".join(args[1:4]) + "\\n"); log.flush()
+    log.write("docker exec " + " ".join(args[1:4] if args[2] != "nginx" else args[1:]) + "\\n"); log.flush()
+    if args[2] == "nginx":
+        if args[3:] == ["-s", "reload"] and os.environ.get("STUB_RELOAD_HELPS", "1") == "1" and os.path.exists(os.environ["STUB_STALE"]):
+            os.remove(os.environ["STUB_STALE"])
+        sys.exit(0)
     if any("pg_stat_replication" in a for a in args):
         print("1")
     else:
@@ -69,6 +73,8 @@ elif "/api/health" in url:
     print('{"status":"ok","database":"connected","migrations":"current","app_role":"usable"}'
           if healthy else '{"status":"not_ready","not_ready":["database"],"database":"timeout"}')
     sys.exit(0 if healthy else 22)
+elif url.endswith(":18000/api/version"):
+    print("502" if os.path.exists(os.environ["STUB_STALE"]) else "200", end="")
 else:
     print("200")
 """
@@ -104,6 +110,7 @@ class Guard(unittest.TestCase):
         self.bin.mkdir()
         self.log.write_text("")
         self.healthy = root / "healthy"
+        self.stale = root / "stale"   # the edge still sends to the API's old address
         for name, body in (("docker", DOCKER), ("curl", CURL), ("python3", PYTHON3), ("sleep", SLEEP)):
             _write(self.bin / name, body)
         self.sleeps = root / "sleeps"
@@ -118,7 +125,7 @@ class Guard(unittest.TestCase):
     def run_guard(self, *args: str, rounds: int = 4, **env: str) -> subprocess.CompletedProcess:
         base = {
             "PATH": f"{self.bin}:{os.environ['PATH']}", "STUB_LOG": str(self.log), "STUB_SLEEPS": str(self.sleeps),
-            "STUB_ROUNDS": str(rounds), "STUB_RESTARTS": str(self.restarts), "STUB_HEALTHY": str(self.healthy),
+            "STUB_ROUNDS": str(rounds), "STUB_RESTARTS": str(self.restarts), "STUB_HEALTHY": str(self.healthy), "STUB_STALE": str(self.stale),
             "ENV_FILE": "/nonexistent", "CF_TOKEN": "t", "CF_ACCOUNT": "a", "CF_TUNNEL": "u", "CF_KV_NAMESPACE": "k",
             "STATE_DIR": str(self.state), "INTERVAL": "0", "HEALTH_FAILS": "2", "BOOT_GRACE": "0",
             "MAIL_ENV": "/nonexistent", "ALERT_TO": "owner@example.com", "SLOT_FILE": str(self.slot),
@@ -181,6 +188,31 @@ class Guard(unittest.TestCase):
         result = self.run_guard(rounds=4, STUB_RUNNING="mizan-api-1,mizan-postgres-1")
         self.assertEqual(self.restarted(), ["docker restart mizan-api-1"], result.stderr)
         self.assertIn("docker exec mizan-api-1 python", "\n".join(self.calls()), result.stderr)
+
+    def reloads(self):
+        return [c for c in self.calls() if c == "docker exec mizan-edge-1 nginx -s reload"]
+
+    def test_the_edge_is_reloaded_when_a_ready_api_is_at_a_new_address(self):
+        self.healthy.touch(); self.stale.touch()
+        result = self.run_guard(rounds=4)
+        self.assertEqual(len(self.reloads()), 1, result.stderr)
+        self.assertEqual((self.restarted(), self.emails()), ([], []), result.stderr)
+
+    def test_the_edge_does_not_wait_for_the_boot_window(self):
+        self.healthy.touch(); self.stale.touch()
+        result = self.run_guard(rounds=2, BOOT_GRACE="600", STUB_AGE="60")
+        self.assertEqual(len(self.reloads()), 1, result.stderr)
+
+    def test_the_edge_is_left_alone_while_the_api_itself_is_not_ready(self):
+        self.stale.touch()
+        result = self.run_guard(rounds=2)
+        self.assertEqual(self.reloads(), [], result.stderr)
+
+    def test_an_edge_a_reload_does_not_help_is_told_to_a_person(self):
+        self.healthy.touch(); self.stale.touch()
+        result = self.run_guard(rounds=6, STUB_RELOAD_HELPS="0")
+        self.assertEqual(len(self.emails()), 1, result.stderr)
+        self.assertEqual(self.restarted(), [], result.stderr)
 
     def test_the_status_line_says_whether_the_api_is_ready(self):
         self.assertIn("api health: not ready", self.run_guard("--status").stdout)
