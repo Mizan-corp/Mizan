@@ -25,7 +25,7 @@ import { useOrderWords } from "../components/orderParts";
 const NOW = "2026-12-29T21:00:00+02:00";
 const dish = (id: string, name: string, more: Partial<Dish> = {}): Dish => ({ id, name, name_en: null, section_id: "s1", price: "45.00", made_here: true, sizes: [], groups: [], sold_out: false, station_id: null, image_url: null, is_demo: false, ...more });
 const line = (more: Partial<OrderLine> = {}): OrderLine => ({ id: "l1", product_id: "tea", name: "شاي", options: [], note: null, qty: "2.000", price: "20.00", state: "sent", cancel_reason: null, cancelled_by: null, ...more });
-const order = (more: Partial<Order> = {}): Order => ({ id: "o1", kind: "table", table_id: "t1", table: "1", number: 7, people: 2, call_out: null, waiter: "محمود", opened_at: "2026-12-29T20:42:00+02:00", state: "making", to_carry: false, paid: false, handed_over: false, total: "40.00", tax: "0", lines: [line()], ...more });
+const order = (more: Partial<Order> = {}): Order => ({ id: "o1", kind: "table", table_id: "t1", table: "1", number: 7, people: 2, call_out: null, waiter: "محمود", opened_at: "2026-12-29T20:42:00+02:00", state: "making", to_carry: false, paid: false, handed_over: false, total: "40.00", tax: "0", lines: [line()], before: "40.00", discount: null, bill_old: null, ...more });
 let menu: Menu;
 let orders: Order[];
 let kitchen: Kitchen;

@@ -12,6 +12,7 @@ Depends on: core, pos, sales, inventory.
 | Who prepares what | `routes/stations.py`, `services/stations.py` | Per branch. The first station makes whatever no other does, and has no row until it is saved. More of them is the feature `restaurant.stations`. |
 | Orders | `routes/orders.py`, `services/orders.py`, `services/in_use.py` | Sending what is new, carrying it, asking for the bill, cancelling. |
 | The bill | `routes/bill.py`, `services/bill.py` | What an order comes to, the paper for the table, and paying it. |
+| A discount on it | `services/orders.py` (`set_discount`, `owed`), `services/bill.py` | The till's rules (`sales/services/discounts.py`), kept on the order with who gave it and the most he could give then. |
 | The kitchen | `routes/orders.py`, `services/kitchen.py` | What each station still has to make, oldest first; «جاهز», and calling the last one back. |
 | The kitchen's paper | `papers.py`, `services/paper.py`, `services/words.py` | What a station that prints has to make, on its own paper (`platform/printing`, «Papers that print by themselves»). |
 | The old screens | `routes/prototypes.py`, `models/prototypes.py` | Recipes and waste are served until step 6 replaces them; the rest goes one release after its screens. |

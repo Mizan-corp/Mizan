@@ -37,14 +37,16 @@ export function useRecentSales(limit = 7) {
 /** The most the user's role may take off a sale, in percent; "0": no discounts. */
 export function useDiscountLimit(): string {
   const role = useAuth((s) => s.user?.acting_role?.id ?? "none");
+  const asks = useAuth((s) => s.can("sales|pos|quotations|sales:discount"));
   const q = useQuery({
+    enabled: asks,
     queryKey: ["discount-limit", role],
     queryFn: () => remembered<{ percent: string }>("/sales/discount-limit"),
     staleTime: 60_000,
     retry: false,
     ...REMEMBERED,
   });
-  return q.data?.percent ?? "0";
+  return (asks && q.data?.percent) || "0";
 }
 
 /** The till's settings (Settings › Till), with their defaults until loaded or when they can't be read.

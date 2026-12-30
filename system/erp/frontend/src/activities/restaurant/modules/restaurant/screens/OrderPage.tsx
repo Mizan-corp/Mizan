@@ -18,6 +18,7 @@ import { useTenantNav } from "@app/lib/tenant";
 import { LATE } from "@app/platform/printing/api";
 import { CallOutBox, SentCallOut } from "../components/CallOut";
 import { CancelLine } from "../components/CancelLine";
+import { BillDiscount, useGive } from "../components/BillDiscount";
 import { NextStep, useMayPay } from "../components/NextStep";
 import { OptionsSheet } from "../components/OptionsSheet";
 import { OrderMenu } from "../components/OrderMenu";
@@ -153,6 +154,7 @@ function Writing({ branch, menu, order, table, at, now, reachable, kitchen }: {
   const first = pays && !order && !table && !waiting && !send.isPending; // a new takeaway, at the counter
   const later = first && n > 0;
   const mended = wrong ? rest : draft;
+  const give = useGive(branch, order ?? null);
   const sendButton = (
     <button type="button" className={cn(mainButton, n > 0 && (first ? cn(outlined, "min-h-12 border text-base lg:min-h-12 lg:text-base") : filled))} disabled={!n || send.isPending || (wrong && !rest.lines.length)} onClick={() => go(wrong ? rest : draft)}>
       {send.isPending && <Spinner />}
@@ -160,6 +162,7 @@ function Writing({ branch, menu, order, table, at, now, reachable, kitchen }: {
     </button>
   );
   const button = (phone: boolean) => !n && order ? <>
+      {(!phone || open) && !order.paid && <BillDiscount before={order.before} discount={order.discount} old={pays ? order.bill_old : null} onGive={give} />}
       {phone && open && pays && !order.paid && <PrintBill order={order} onAsked={() => void fresh()} className="h-12" />}
       <NextStep order={order} onPay={() => setPaying(owing.ofOrder(order))} onDone={(said) => void leave(said)} />
     </> : first ? <>

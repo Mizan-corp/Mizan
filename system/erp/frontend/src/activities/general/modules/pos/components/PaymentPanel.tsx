@@ -75,8 +75,9 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
   blocked?: boolean;
   /** Why the bill can't be charged as it is: said over the button, which waits until there is no reason. */
   stop?: string | null;
-  /** Lines between the customer and the total: the till's discount on the sale. */
-  above?: ReactNode;
+  /** Lines between the customer and the total: the till's discount on the sale. A discount given there on a bill that has
+   * `setDiscount` goes through `give`: what was chosen stays, and the new total isn't asked about. */
+  above?: ReactNode | ((give: (discount: Discount | null) => Promise<void>) => ReactNode);
   onCustomer?: (id: string | null) => void;
   /** The total is written over the panel: in the title of the sheet it is in. */
   headed?: boolean;
@@ -154,7 +155,17 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
     setBusy("discount"); setError(""); setOwn(true);
     try { await bill.setDiscount!(to); setGapTaken(taken); } catch (e) { setOwn(false); setError((e as Error).message); } finally { setBusy(null); }
   };
-  useEffect(() => { if (own) { setSeen(bill.total); setOwn(false); } }, [bill.total]);
+  /** The amounts typed for the last total fitted it when a discount was given above them. */
+  const fitted = useRef(false);
+  const unfit = p.short.gt(0) || p.extra.gt(0) || p.waits === "covered";
+  const give = (to: Discount | null) => { fitted.current = !unfit; return discountTo(to, null); };
+  useEffect(() => {
+    if (!own) return;
+    setSeen(bill.total); setOwn(false);
+    if (fitted.current && unfit) change({ received: "", split: {} });
+    fitted.current = false;
+  }, [bill.total]);
+  const top = typeof above === "function" ? above(give) : above;
 
   const off = blocked || !!stop || !bill.lines.length || !!busy || moved || !gate.canPay || (!!p.waits && p.waits !== "customer");
   const label = p.waits === "customer" ? t("اختار العميل") : blocked ? t("كمّل البيانات الأول") : choice.way === "credit" ? t("سجّل على الحساب")
@@ -258,7 +269,7 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
   );
 
   const panel = (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-inherit text-base" onFocus={(e) => { if (isNumberBox(e.target)) { box.current = e.target; setTyping(true); } else if (e.target instanceof HTMLInputElement) setTyping(false); }}>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-inherit text-base" onFocus={(e) => { if (isNumberBox(e.target) && !e.target.closest("[data-discount-open]")) { box.current = e.target; setTyping(true); } else if (e.target instanceof HTMLInputElement) setTyping(false); }}>
      <div ref={scroller} className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-inherit px-1 pb-2">
       {bill.title && <h3 className="text-lg font-bold">{bill.title}</h3>}
       {headed && !columns ? (
@@ -277,7 +288,7 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
       </button>
       )}
 
-      {columns ? <div className="flex items-center justify-between gap-3">{above}{splitting}</div> : above}
+      {columns ? <div className="flex items-center justify-between gap-3">{top}{splitting}</div> : top}
       <div className="empty:hidden">
         {bill.extras?.map((x) => <p key={x.name} className="flex justify-between text-sm text-muted-foreground"><span>{x.name}</span><span className="num">{money(x.amount)}</span></p>)}
         {!headed && <p className="flex items-baseline justify-between gap-3"><span className="text-lg font-semibold">{t("المطلوب")}</span><Amount v={total} className="text-5xl leading-tight" /></p>}
