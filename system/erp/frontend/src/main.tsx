@@ -9,6 +9,7 @@ import { Toaster } from "@/components/kit/sonner";
 import { api } from "@/lib/api";
 import { takeHandedOffSession } from "@/lib/handoff";
 import { installDocumentErrorHandler } from "@app/lib/documents";
+import { hearEarlyScans } from "@app/lib/earlyScans";
 import { forgetOnUserChange, queryClient } from "@app/lib/queryClient";
 import { useAuth, type User } from "@/stores/auth";
 import "@/styles.css";
@@ -19,6 +20,7 @@ document.documentElement.classList.toggle(
 );
 
 forgetOnUserChange();
+hearEarlyScans();
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
   // From the app's base, not the page: workspace pages live under /c/<slug>/ (#115).

@@ -1,8 +1,7 @@
 // Scans made while the count is still opening: kept in order, over a reload too, until the list can say what
 // each one is.
-import { useRef, useState } from "react";
-
-interface Scan { code: string; sure: boolean }
+import { useEffect, useRef, useState } from "react";
+import { type EarlyScan as Scan, takeEarlyScans } from "@app/lib/earlyScans";
 
 function read(key: string): Scan[] {
   try {
@@ -25,9 +24,13 @@ export function useEarlyScans(stocktake: string, user: string) {
     } catch { /* a browser that keeps nothing still has them here */ }
     redraw((n) => n + 1);
   };
+  const hold = (scan: Scan) => set([...scans.current!, scan]);
+  const last = useRef(hold);
+  last.current = hold;
+  useEffect(() => takeEarlyScans((scan) => last.current(scan)), []); // those from before this page
   return {
     waiting: scans.current.length,
-    hold: (scan: Scan) => set([...scans.current!, scan]),
+    hold,
     /** Takes the first one out: it is the caller's from here. */
     next: () => {
       const [first, ...rest] = scans.current!;
