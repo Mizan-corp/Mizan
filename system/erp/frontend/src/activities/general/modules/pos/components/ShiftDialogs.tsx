@@ -39,14 +39,17 @@ export interface Shift {
 }
 
 /** Money taken before there is a bill, and given back, by method. */
-export interface HeldByMethod { method: string; wallet_name: string | null; taken: string; back: string }
+export interface HeldByMethod { method: string; wallet_name: string | null; safe_name?: string | null; taken: string; back: string }
 /** One of its payments. `corrected`: typed wrong, and another line replaced it. */
 export interface HeldLine {
-  kind: "taken" | "back" | "corrected"; method: string; wallet_name: string | null; amount: string; label: string; reason: string | null;
+  kind: "taken" | "back" | "corrected"; method: string; wallet_name: string | null; safe_name?: string | null; amount: string; label: string; reason: string | null;
   name: string | null; at: string;
 }
 
-export interface PaymentLine { method: string; wallet_name: string | null; count: number; total: string | number }
+export interface PaymentLine { method: string; wallet_name: string | null; safe_name?: string | null; count: number; total: string | number }
+
+/** What went into a safe or a bank account somebody named: not in the drawer. */
+export interface Elsewhere { method: string; safe_name: string; amount: string }
 
 export interface ShiftSummary {
   shift_id: string;
@@ -83,13 +86,24 @@ export interface ShiftSummary {
   payment_breakdown: PaymentLine[];
   held_breakdown?: HeldByMethod[];
   held_lines?: HeldLine[];
+  elsewhere?: Elsewhere[];
+  elsewhere_total?: string;
 }
 
 interface Person { id: string; full_name: string }
 interface People { approvers: Person[]; receivers: Person[] }
 interface SafeRow { id: string; name: string; safe_type: string; is_active?: boolean }
 
-const METHOD_LABEL: Record<string, string> = { cash: "نقدي", wallet: "محفظة", credit: "آجل", bank: "تحويل بنكي", cheque: "شيك", held: "مدفوع قبل كده" };
+const METHOD_LABEL: Record<string, string> = { cash: "كاش", wallet: "محفظة", credit: "آجل", bank: "تحويل بنكي", card: "كارت", cheque: "شيك", held: "مدفوع قبل كده" };
+
+/** A way of paying and the safe or bank account named with it. Cash in a safe is said so: it isn't in this drawer. */
+function wayInto(t: (key: string) => string, p: { method: string; safe_name?: string | null }): string {
+  const name = t(p.safe_name && p.method === "cash" ? "كاش دخل خزنة تانية" : METHOD_LABEL[p.method] ?? p.method);
+  return p.safe_name ? `${name} — ${p.safe_name}` : name;
+}
+
+/** Cash that went into a safe that was named isn't in the drawer, and the note under a list of payments says so. */
+const inAnotherSafe = (rows: { method: string; safe_name?: string | null }[]) => rows.some((p) => p.method === "cash" && !!p.safe_name);
 
 function usePeople(shiftId: string | null) {
   return useQuery({
@@ -130,7 +144,7 @@ export function LateSales({ s, counted }: { s: ShiftSummary; counted: boolean })
 function HeldMoney({ s }: { s: ShiftSummary }) {
   const { t, tf, lang } = useErpText();
   const lines = s.held_lines ?? [];
-  const way = (p: { method: string; wallet_name: string | null }) => p.wallet_name ?? t(METHOD_LABEL[p.method] ?? p.method);
+  const way = (p: { method: string; wallet_name: string | null; safe_name?: string | null }) => p.wallet_name ?? wayInto(t, p);
   const totals = (["taken", "back"] as const).flatMap((kind) => (s.held_breakdown ?? []).filter((p) => D(p[kind]).gt(0)).map((p) => ({ kind, way: way(p), amount: p[kind] })));
   return (
     <section aria-label={t("فلوس قبل الفاتورة")} className="rounded-lg border border-line p-2.5">
@@ -138,12 +152,15 @@ function HeldMoney({ s }: { s: ShiftSummary }) {
       <ul className="flex flex-col gap-1 text-sm">
         {totals.map((p) => (
           <li key={`${p.kind} ${p.way}`} className="flex items-center justify-between gap-2">
-            <span>{t(HELD_LABEL[p.kind])}: {p.way}</span>
+            <span>{p.kind === "back" ? tf("اترجع: {way}", { way: p.way }) : p.way}</span>
             <span className="num shrink-0 whitespace-nowrap font-semibold">{signedMoney(p.kind === "taken" ? "+" : "−", p.amount)} {pound()}</span>
           </li>
         ))}
       </ul>
-      <p className="mt-1.5 text-[11px] text-muted-foreground">{t("النقدي منه في الدرج. مش مبيعات لسه: بيتخصم من الفاتورة لما تتعمل.")}</p>
+      <p className="mt-1.5 text-[11px] text-muted-foreground">
+        {t(inAnotherSafe(s.held_breakdown ?? []) ? "النقدي منه في الدرج، إلا اللي دخل خزنة تانية. مش مبيعات لسه: بيتخصم من الفاتورة لما تتعمل."
+          : "النقدي منه في الدرج. مش مبيعات لسه: بيتخصم من الفاتورة لما تتعمل.")}
+      </p>
       <details className="group mt-1 text-sm">
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-xs font-semibold text-primary sm:min-h-8">
           {tf("كل دفعة وسببها ({n})", { n: lines.length })} <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden />
@@ -170,6 +187,24 @@ function HeldMoney({ s }: { s: ShiftSummary }) {
   );
 }
 
+/** Money of the shift that is in other safes and bank accounts, as the printed report has it. */
+function OtherAccounts({ rows }: { rows: Elsewhere[] }) {
+  const { t } = useErpText();
+  return (
+    <section aria-label={t("حسابات وخزن تانية (مش في الدرج)")} className="rounded-lg border border-line p-2.5">
+      <p className="mb-1.5 text-xs font-semibold text-muted-foreground">{t("حسابات وخزن تانية (مش في الدرج)")}</p>
+      <ul className="flex flex-col gap-1 text-sm">
+        {rows.map((p) => (
+          <li key={`${p.method} ${p.safe_name}`} className="flex items-center justify-between gap-2">
+            <span className="min-w-0 wrap-anywhere">{wayInto(t, p)}</span>
+            <span className="num shrink-0 whitespace-nowrap font-semibold">{moneyEGP(p.amount)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** Payments found never taken since: the shortage keeps its figure, and this says what of it was explained. */
 export function Corrections({ s }: { s: ShiftSummary }) {
   const { tf } = useErpText();
@@ -187,7 +222,7 @@ export function Corrections({ s }: { s: ShiftSummary }) {
 /** The figures of a shift: what came in and out of the drawer and how its sales were paid. */
 export function SummaryView({ s }: { s: ShiftSummary }) {
   const { t, tf } = useErpText();
-  const sold = s.payment_breakdown.length > 0, held = !!s.held_lines?.length;
+  const sold = s.payment_breakdown.length > 0, held = !!s.held_lines?.length, elsewhere = s.elsewhere ?? [];
   const tiles: [string, string | number, ("+" | "−")?][] = [
     [t("العهدة الافتتاحية"), s.initial_amount],
     [t("مبيعات نقدي"), s.sales_total, "+"],
@@ -217,6 +252,12 @@ export function SummaryView({ s }: { s: ShiftSummary }) {
           {D(s.rounding_total).gt(0) && <> {tf("منها خصم تقريب {amount}.", { amount: moneyEGP(s.rounding_total) })}</>}
         </p>
       )}
+      {elsewhere.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {D(s.elsewhere_total).gt(0) ? tf("المتوقع هو الدرج بس، من غير {amount} دخلت حسابات وخزن تانية.", { amount: moneyEGP(s.elsewhere_total ?? 0) })
+            : t("المتوقع هو الدرج بس، من غير الحسابات والخزن التانية.")}
+        </p>
+      )}
       {(sold || held) && (
         <div className={`grid items-start gap-3 ${sold && held ? "sm:grid-cols-2" : ""}`}>
           {sold && (
@@ -225,17 +266,21 @@ export function SummaryView({ s }: { s: ShiftSummary }) {
               <ul className="flex flex-col gap-1 text-sm">
                 {s.payment_breakdown.map((p, i) => (
                   <li key={i} className="flex items-center justify-between gap-2">
-                    <span>{t(METHOD_LABEL[p.method] ?? p.method)}{p.wallet_name ? ` — ${p.wallet_name}` : ""}
+                    <span>{wayInto(t, p)}{p.wallet_name ? ` — ${p.wallet_name}` : ""}
                       <span className="ms-1 text-xs text-muted-foreground">({p.count === 1 ? t("فاتورة واحدة") : tf("{n} فاتورة", { n: p.count })})</span>
                     </span>
-                    <span className="num font-semibold">{moneyEGP(p.total)}</span>
+                    <span className="num shrink-0 whitespace-nowrap font-semibold">{moneyEGP(p.total)}</span>
                   </li>
                 ))}
               </ul>
-              <p className="mt-1.5 text-[11px] text-muted-foreground">{t("النقدي وحده في الدرج؛ المحافظ والبنك والآجل خارجه.")}</p>
+              <p className="mt-1.5 text-[11px] text-muted-foreground">
+                {t(inAnotherSafe(s.payment_breakdown) ? "النقدي وحده في الدرج، إلا اللي دخل خزنة تانية؛ المحافظ والبنك والآجل خارجه."
+                  : "النقدي وحده في الدرج؛ المحافظ والبنك والآجل خارجه.")}
+              </p>
             </div>
           )}
           {held && <HeldMoney s={s} />}
+          {elsewhere.length > 0 && <OtherAccounts rows={elsewhere} />}
         </div>
       )}
     </div>

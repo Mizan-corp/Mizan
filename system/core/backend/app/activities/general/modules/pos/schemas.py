@@ -108,6 +108,7 @@ class DrawerTxOut(BaseModel):
 class HeldByMethod(BaseModel):
     method: str
     wallet_name: str | None = None
+    safe_name: str | None = None  # the safe or bank account it went into, when one was named
     taken: Decimal
     back: Decimal
 
@@ -116,11 +117,18 @@ class HeldLine(BaseModel):
     kind: str  # taken, back, or corrected: recorded wrong and replaced by another of the lines
     method: str
     wallet_name: str | None = None
+    safe_name: str | None = None
     amount: Decimal
     label: str
     reason: str | None = None
     name: str | None = None
     at: datetime
+
+
+class Elsewhere(BaseModel):
+    method: str
+    safe_name: str
+    amount: Decimal
 
 
 class ShortageCorrected(BaseModel):
@@ -166,6 +174,9 @@ class ShiftSummary(BaseModel):
     held_back_total: Decimal = Decimal("0")
     held_breakdown: list[HeldByMethod] = []
     held_lines: list[HeldLine] = []
+    # What went into a safe or a bank account somebody named, before a bill or with one: not in the drawer.
+    elsewhere: list[Elsewhere] = []
+    elsewhere_total: Decimal = Decimal("0")
 
 
 class LeftInDrawer(BaseModel):

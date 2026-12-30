@@ -37,7 +37,7 @@ export const FLOW_LABEL: Record<string, string> = {
 export const MONEY_KIND: Record<string, string> = { safe: "خزنة / بنك", wallet: "محفظة", drawer: "درج كاشير", default_bank: "بنك افتراضي" };
 
 export const METHOD_LABEL: Record<string, string> = {
-  cash: "نقدي", card: "بطاقة", bank: "تحويل بنكي", cheque: "شيك", wallet: "محفظة", credit: "آجل", held: "مدفوع قبل كده",
+  cash: "كاش", card: "كارت", bank: "تحويل بنكي", cheque: "شيك", wallet: "محفظة", credit: "آجل", held: "مدفوع قبل كده",
 };
 
 /** A money string as an export cell. */

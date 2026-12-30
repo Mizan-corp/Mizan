@@ -221,7 +221,7 @@ async def test_the_shift_page_adds_up():
 
     assert of(by_wallet.invoice_number) == {"خصم على الفاتورة": (Decimal("-15"), "محفظة الفرع")}
     assert of(on_credit.invoice_number) == {"خصم على الفاتورة": (Decimal("-15"), "آجل")}
-    assert of(taxed.invoice_number) == {"خصم على الفاتورة": (Decimal("-10"), "بنك"), "ضريبة القيمة المضافة": (Decimal("26.60"), "بنك")}
+    assert of(taxed.invoice_number) == {"خصم على الفاتورة": (Decimal("-10"), "تحويل بنكي"), "ضريبة القيمة المضافة": (Decimal("26.60"), "تحويل بنكي")}
     # Cash 180 and 100, by wallet 185, on credit 185, nothing for the free one, 216.60 by bank, and 70 put in.
     assert _egp(foot[1]) == Decimal("936.60")
     assert [_egp(r[6]) for r in lines if r[7] == "مرتجع"] == [Decimal("100"), Decimal("0")]  # not the price before the discount

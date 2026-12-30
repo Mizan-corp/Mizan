@@ -54,7 +54,7 @@ async def _do(env, what, *args, user=None, commit=True, **kw):
 
 
 async def _take(env, amount, press="p1", record=TICKET, **kw):
-    kw = {"method": "cash", "branch": env["warehouse_id"], "label": "عربون صيانة MNT-1", **kw}
+    kw = {"method": "cash", "branch": env["warehouse_id"], "label": "مقدم صيانة MNT-1", **kw}
     return await _do(env, held.take_payment, Source("repairs", record), D(str(amount)), request=_key(f"{press}{record}"), **kw)
 
 
@@ -114,7 +114,7 @@ async def test_a_deposit_is_in_the_drawer_and_owed_to_the_customer_not_income():
     assert (await _held(env)).total == D("300")
     drawer = (await _sql(env, "SELECT type::text AS type, amount, note, held_payment_id, customer_payment_id, ref_id FROM drawer_transactions"))
     assert [(r.type, r.amount, r.held_payment_id, r.customer_payment_id, r.ref_id) for r in drawer] == [("deposit", D("300"), paid.id, None, None)]
-    assert "عربون صيانة MNT-1" in drawer[0].note
+    assert "مقدم صيانة MNT-1" in drawer[0].note
 
     shift = await _shift(env)
     assert D(shift["expected_balance"]) == D("1300")

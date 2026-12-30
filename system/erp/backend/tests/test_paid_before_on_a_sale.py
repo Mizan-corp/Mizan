@@ -270,7 +270,7 @@ async def test_the_papers_say_what_was_paid_before():
     env = await _ws()
     wrong = await _take(env, 500, name="منى علي")
     await _correct(env, wrong.id, amount=D("300"), reason="كتبت 500 بدل 300")
-    await _take(env, 40, press="p2", method="wallet", wallet_id=env["wallet_id"], label="باقي العربون")
+    await _take(env, 40, press="p2", method="wallet", wallet_id=env["wallet_id"], label="باقي المقدم")
     sale = await _bill(env)
     await _admin_shift(env)
     await _return(env, sale.id)
@@ -283,7 +283,7 @@ async def test_the_papers_say_what_was_paid_before():
             pages[name] = r.text
     assert "مدفوع قبل كده" in pages["receipt"] and "Paid before" in pages["english"]
     assert "مدفوع قبل كده" in pages["a4"] and "مدفوع كاش" in pages["a4"]
-    for words in ("اتاخد قبل الفاتورة", "عربون صيانة MNT-1", "منى علي", "كتبت 500 بدل 300", "باقي العربون", f"مدفوع قبل كده من {sale.invoice_number}"):
+    for words in ("اتاخد قبل الفاتورة", "مقدم صيانة MNT-1", "منى علي", "كتبت 500 بدل 300", "باقي المقدم", f"مدفوع قبل كده من {sale.invoice_number}"):
         assert words in pages["shift"], words
 
 
@@ -302,7 +302,7 @@ async def test_the_receipt_for_a_payment():
         doctor = await c.get(f"/sales/held/{right.id}/receipt", params={"token": _token(env["users"]["doctor"], env["tenant_id"], scope="print")})
         assert doctor.status_code == 403
         assert (await c.get(f"/sales/held/{uuid.uuid4()}/receipt", params=token)).status_code == 404
-    for words in ("إيصال استلام مبلغ", "عربون صيانة ", "MNT-1", "منى علي", "01012345678", "300", "مدفوع كاش", "مش فاتورة", "اترجع للعميل", "100"):
+    for words in ("إيصال استلام مبلغ", "مقدم صيانة ", "MNT-1", "منى علي", "01012345678", "300", "مدفوع كاش", "مش فاتورة", "اترجع للعميل", "100"):
         assert words in ar, words
     assert "Payment receipt" in en and "not an invoice" in en and "Paid in cash" in en
     assert "ملغي" in old and "ملغي" not in ar

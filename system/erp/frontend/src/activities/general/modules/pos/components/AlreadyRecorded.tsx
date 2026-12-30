@@ -4,7 +4,7 @@ import type { PaidBy } from "../alreadyRecorded";
 import { itemCount } from "../lib";
 import "../posStrings";
 
-const WAY: Record<string, string> = { cash: "كاش", wallet: "محفظة", bank: "تحويل بنكي", cheque: "شيك", credit: "على الحساب" };
+const WAY: Record<string, string> = { cash: "كاش", wallet: "محفظة", bank: "تحويل بنكي", card: "كارت", cheque: "شيك", credit: "على الحساب" };
 
 /** The sale was recorded the first time it was confirmed, and not as it was confirmed now: what is in it, and what to do. */
 export function AlreadyRecorded({ number, items, paid, customer, missing, wallet }: {
