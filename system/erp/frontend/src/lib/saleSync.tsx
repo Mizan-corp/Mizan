@@ -223,6 +223,7 @@ async function sendLetGo(): Promise<void> {
     try {
       await api.post(LET_GO, await kvGet(k), WAIT);
     } catch (e) {
+      if (isUnreachable(e)) noteConnection(false); // so that it is told of when the connection is back
       if (!(e instanceof ApiError) || isUnreachable(e) || e.status === 401 || e.status === 429 || e.status >= 500) return; // next time
     }
     await kvDelete(k);
