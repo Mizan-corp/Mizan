@@ -92,6 +92,13 @@ describe("the revenue card", () => {
   });
 });
 
+describe("the revenue card's amount", () => {
+  it.each([["188.3", "188.30"], ["574.6", "574.60"], ["2273043.09", "2,273,043.09"], ["0", "0.00"]])("writes %s with both its decimals", (today, said) => {
+    change("ar", today, "0");
+    expect(screen.getAllByText(said).length).toBeGreaterThan(0);
+  });
+});
+
 describe("the cards' counts", () => {
   it.each([
     [0, "0 فاتورة", "0 invoices", "0 عملية بيع الشهر ده", "0 sales this month"],

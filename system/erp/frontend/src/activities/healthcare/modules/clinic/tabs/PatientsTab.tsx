@@ -63,11 +63,11 @@ export default function PatientsTab() {
       <Table>
         <TableHeader>
           <TableRow className="bg-muted/30 hover:bg-muted/30 border-b border-border/60">
-            <TableHead className="text-right">رقم الملف (MRN) والمريض</TableHead>
-            <TableHead className="text-right">الرقم القومي والتواصل</TableHead>
+            <TableHead className="text-start">رقم الملف (MRN) والمريض</TableHead>
+            <TableHead className="text-start">الرقم القومي والتواصل</TableHead>
             <TableHead className="text-center">فصيلة الدم والميلاد</TableHead>
-            <TableHead className="text-right">الحساسيات والأمراض المزمنة</TableHead>
-            <TableHead className="text-right">التأمين والتحمل</TableHead>
+            <TableHead className="text-start">الحساسيات والأمراض المزمنة</TableHead>
+            <TableHead className="text-start">التأمين والتحمل</TableHead>
             <TableHead className="text-center">إجراءات سريرية سريعة</TableHead>
           </TableRow>
         </TableHeader>

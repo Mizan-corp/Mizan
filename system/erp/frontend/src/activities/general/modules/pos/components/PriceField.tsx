@@ -8,8 +8,10 @@ const PRICE_FIELD = "pos-line-price";
 
 /** A cart line's own price. One that can't be read stays as it was typed, and the sale waits for it; an empty box
  * is the product's price again, and Escape leaves the line as it was. */
-export function PriceField({ name, value, onPrice, onClose }: {
+export function PriceField({ name, value, onPrice, onClose, className }: {
   name: string; value: string; onPrice: (price: string | undefined) => void; onClose: () => void;
+  /** The new till's box, which starts with the price selected. */
+  className?: string;
 }) {
   const { tf } = useErpText();
   const [text, setText] = useState(value);
@@ -31,7 +33,8 @@ export function PriceField({ name, value, onPrice, onClose }: {
         autoFocus
         {...wrong(PRICE_FIELD, issue)}
         data-cart-number="true"
-        className={`num w-20 rounded border bg-background px-1 py-0.5 text-[11px] font-bold text-foreground pointer-coarse:h-11 ${issue ? "border-destructive" : "border-primary/50"}`}
+        onFocus={(e) => className && e.target.select()}
+        className={`num ${className ?? "w-20 rounded border bg-background px-1 py-0.5 text-[11px] font-bold text-foreground pointer-coarse:h-11"} ${issue ? "border-destructive" : "border-primary/50"}`}
         inputMode="decimal"
         autoComplete="off"
         aria-label={tf("سعر {name}", { name })}

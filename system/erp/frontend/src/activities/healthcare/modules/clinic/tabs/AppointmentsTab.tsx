@@ -54,11 +54,11 @@ export default function AppointmentsTab() {
       <Table>
         <TableHeader>
           <TableRow className="bg-muted/30 hover:bg-muted/30 border-b border-border/60">
-            <TableHead className="text-right">رقم الموعد والدور</TableHead>
-            <TableHead className="text-right">اسم المريض والشكوى</TableHead>
-            <TableHead className="text-right">الطبيب والعيادة</TableHead>
+            <TableHead className="text-start">رقم الموعد والدور</TableHead>
+            <TableHead className="text-start">اسم المريض والشكوى</TableHead>
+            <TableHead className="text-start">الطبيب والعيادة</TableHead>
             <TableHead className="text-center">الموعد والتوقيت</TableHead>
-            <TableHead className="text-right">أتعاب الكشف</TableHead>
+            <TableHead className="text-start">أتعاب الكشف</TableHead>
             <TableHead className="text-center">حالة الدور</TableHead>
             <TableHead className="text-center">الإجراءات السريرية</TableHead>
           </TableRow>

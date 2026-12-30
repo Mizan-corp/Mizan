@@ -2,6 +2,7 @@
 // writes through Inventory's own endpoints. Pure, so the rules are tested without a browser.
 import {parsePrice,type Lang} from './editModel';
 import type {ProductBody} from './editApi';
+import {moneyText} from '../../money';
 
 export type ProductForm={name:string;name_en:string;price:string;category_id:string;on_site:boolean};
 export const NAME_MAX=256;
@@ -35,10 +36,7 @@ export function updateBody(f:ProductForm,was:ProductForm):Partial<ProductBody>{
 }
 
 export function priceLabel(price:string|number|null,lang:Lang):string{
- const n=Number(price);
- if(price===null||price===''||!Number.isFinite(n))return '';
- const v=n.toLocaleString('en-US',{maximumFractionDigits:2});
- return lang==='ar'?`${v} ج.م`:`EGP ${v}`;
+ return moneyText(price,lang);
 }
 
 export function priceInput(price:string|number|null):string{

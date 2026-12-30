@@ -1,7 +1,7 @@
 import { Printer, Pill } from "lucide-react";
 import { Button } from "@/components/kit/button";
 import { Modal } from "@/components/ui";
-import { moneyEGP, dateTime } from "@/lib/format";
+import { D, moneyEGP, dateTime } from "@/lib/format";
 import { sound } from "@/lib/sound";
 
 export interface PharmacyReceiptData {
@@ -154,7 +154,7 @@ export function PharmacyPrescriptionReceiptModal({
             {data.insurance_covered > 0 && (
               <div className="flex justify-between text-muted-foreground font-medium">
                 <span>تغطية شركة التأمين ({100 - data.copay_percentage}%):</span>
-                <span className="num font-semibold text-emerald-600 dark:text-emerald-400">-{moneyEGP(data.insurance_covered)}</span>
+                <span className="num font-semibold text-emerald-600 dark:text-emerald-400">{moneyEGP(D(data.insurance_covered).neg())}</span>
               </div>
             )}
             <div className="flex justify-between border-t border-border/80 pt-2 text-sm font-black text-foreground">

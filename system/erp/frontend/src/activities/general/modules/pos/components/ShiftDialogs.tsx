@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { api } from "@/lib/api";
-import { D, date, dateTime, money, moneyEGP } from "@/lib/format";
+import { D, date, dateTime, money, moneyEGP, pound, signedMoney } from "@/lib/format";
 import { Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
 import { unbroken } from "@app/lib/unbroken";
@@ -139,7 +139,7 @@ function HeldMoney({ s }: { s: ShiftSummary }) {
         {totals.map((p) => (
           <li key={`${p.kind} ${p.way}`} className="flex items-center justify-between gap-2">
             <span>{t(HELD_LABEL[p.kind])}: {p.way}</span>
-            <span className="num shrink-0 whitespace-nowrap font-semibold">{p.kind === "taken" ? "+" : "−"} {moneyEGP(p.amount)}</span>
+            <span className="num shrink-0 whitespace-nowrap font-semibold">{signedMoney(p.kind === "taken" ? "+" : "−", p.amount)} {pound()}</span>
           </li>
         ))}
       </ul>
@@ -160,7 +160,7 @@ function HeldMoney({ s }: { s: ShiftSummary }) {
                 <p className="num text-xs text-muted-foreground">{dateTime(line.at)}</p>
               </div>
               <span className={`num shrink-0 font-semibold ${line.kind === "corrected" ? "text-muted-foreground line-through" : ""}`}>
-                {line.kind === "back" ? "−" : "+"} {money(line.amount)}
+                {signedMoney(line.kind === "back" ? "−" : "+", line.amount)}
               </span>
             </li>
           ))}
@@ -188,7 +188,7 @@ export function Corrections({ s }: { s: ShiftSummary }) {
 export function SummaryView({ s }: { s: ShiftSummary }) {
   const { t, tf } = useErpText();
   const sold = s.payment_breakdown.length > 0, held = !!s.held_lines?.length;
-  const tiles: [string, string | number, string?][] = [
+  const tiles: [string, string | number, ("+" | "−")?][] = [
     [t("العهدة الافتتاحية"), s.initial_amount],
     [t("مبيعات نقدي"), s.sales_total, "+"],
     [t("الإيداعات"), s.deposits_total, "+"],
@@ -203,7 +203,7 @@ export function SummaryView({ s }: { s: ShiftSummary }) {
         {tiles.map(([label, value, sign]) => (
           <div key={label} className="rounded-lg border border-line p-2.5">
             <p className="text-[11px] text-muted-foreground">{label}</p>
-            <p className="num text-sm font-semibold">{sign && D(value).gt(0) ? `${sign} ` : ""}{money(value)}</p>
+            <p className="num text-sm font-semibold">{sign && D(value).gt(0) ? signedMoney(sign, value) : money(value)}</p>
           </div>
         ))}
         <div className="rounded-lg border border-primary/40 bg-primary/5 p-2.5">

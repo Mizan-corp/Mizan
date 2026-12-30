@@ -1,0 +1,205 @@
+// @vitest-environment jsdom
+// The payment panel, whoever's bill it is: what it hands to `save`, and what it does when something goes wrong.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const world = vi.hoisted(() => ({ shift: { data: { id: "s" }, isPending: false, isError: false } as Record<string, unknown>, must: false }));
+vi.mock("@app/lib/connection", () => ({
+  REMEMBERED: {},
+  remembered: async (path: string) => (path === "/wallets" ? [{ id: "v", name: "فودافون" }, { id: "i", name: "إنستاباي" }]
+    : [{ id: "m", name: "مكتبة أحمد", phone: "0100 555 0177", balance: "50.00", credit_limit: "500.00" }, { id: "n", name: "نهى", phone: null, balance: "-20.00", credit_limit: null }]),
+}));
+vi.mock("../api", () => ({ useCurrentShift: () => world.shift, useDiscountLimit: () => "50", usePosSettings: () => ({ requireActiveShift: world.must }) }));
+
+import type { Discount } from "../lib";
+import { D } from "@/lib/format";
+import { type PayBill, PaymentPanel, type Payment, type Saved } from "../components/PaymentPanel";
+import type { Choice } from "../paying";
+
+const bill = (over: Partial<PayBill> = {}): PayBill => ({
+  key: "k", warehouseId: "w", total: "270.00", lines: [{ id: "1", name: "شاي", qty: "6", amount: "270.00", off: "0" }], ...over });
+const save = vi.fn<(p: Payment) => Promise<Saved>>();
+const onSaved = vi.fn();
+const show = (b: PayBill) => {
+  const q = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const at = (x: PayBill) => <QueryClientProvider client={q}><PaymentPanel bill={x} save={save} onSaved={onSaved} /></QueryClientProvider>;
+  const view = render(at(b));
+  return { again: (x: PayBill) => view.rerender(at(x)) };
+};
+const press = async (name: string | RegExp, role = "button") => { const el = await screen.findByRole(role, { name }); await act(async () => { fireEvent.click(el); }); };
+const received = () => screen.getByLabelText("استلمت") as HTMLInputElement;
+const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
+const confirm = () => screen.getByRole("button", { name: /^(تم الدفع|سجّل على الحساب|التحويل وصل|اختار العميل)/ }) as HTMLButtonElement;
+
+beforeEach(() => { world.shift = { data: { id: "s" }, isPending: false, isError: false }; world.must = false; save.mockResolvedValue({ id: "x", number: "INV-1" }); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+describe("cash", () => {
+  it("one press for the exact amount; F2 does the same", async () => {
+    show(bill());
+    await press(/^تم الدفع/);
+    expect(save).toHaveBeenCalledWith({ parts: [{ method: "cash", amount: "270.00" }], onAccount: "0.00", rounding: "0.00", customerId: null });
+    expect(onSaved).toHaveBeenCalledWith({ id: "x", number: "INV-1" }, expect.anything());
+    await act(async () => { fireEvent.keyDown(window, { key: "F2" }); });
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("300 for 270: the change, in notes, and what was handed over goes along; Arabic digits too", async () => {
+    show(bill());
+    type(received(), "٣٠٠");
+    expect(document.body.textContent).toContain("الباقي للعميل30.00");
+    expect(document.body.textContent).toContain("20 + 10");
+    await press(/^تم الدفع/);
+    expect(save.mock.calls[0][0].parts).toEqual([{ method: "cash", amount: "270.00", received: "300.00" }]);
+  });
+
+  it("less than the bill can't be confirmed, by hand or by key", async () => {
+    show(bill());
+    type(received(), "200");
+    expect(confirm().disabled).toBe(true);
+    await act(async () => { fireEvent.keyDown(window, { key: "F2" }); });
+    expect(save).not.toHaveBeenCalled();
+  });
+});
+
+describe("credit", () => {
+  it("asks whose account, says what he will owe, and nothing is paid", async () => {
+    show(bill());
+    await press(/آجل/, "radio");
+    type(screen.getByLabelText("اسم العميل أو رقمه"), "احمد");
+    expect(screen.queryByText("نهى")).toBeNull();
+    await press(/مكتبة أحمد.*عليه 50\.00/);
+    expect(document.body.textContent).toContain("هيبقى عليه320.00");
+    await press(/^سجّل على الحساب/);
+    expect(save).toHaveBeenCalledWith({ parts: [], onAccount: "270.00", rounding: "0.00", customerId: "m" });
+  });
+
+  it("going back without choosing keeps the bill waiting for him, and money of his says «ليه»", async () => {
+    show(bill());
+    await press(/آجل/, "radio");
+    type(await screen.findByLabelText("اسم العميل أو رقمه"), "5550177");
+    await screen.findByText("مكتبة أحمد");
+    await press("ارجع");
+    await press(/^اختار العميل/);
+    expect(save).not.toHaveBeenCalled();
+    await press(/نهى.*ليه 20\.00/);
+    expect(document.body.textContent).toContain("ليه من قبل20.00");
+  });
+
+  it("over his limit: says by how much, and waits", async () => {
+    show(bill({ total: "480.00", customer: { id: "m", name: "مكتبة أحمد", balance: "50.00", credit_limit: "500.00" } }));
+    await press(/آجل/, "radio");
+    expect(screen.getByRole("alert").textContent).toContain("30.00");
+    expect(confirm().disabled).toBe(true);
+  });
+
+  it("what was handed over stays paid, and the rest goes on his account", async () => {
+    show(bill({ customer: { id: "m", name: "مكتبة أحمد", balance: "50.00" } }));
+    type(received(), "200");
+    await press("سجّل الباقي آجل");
+    await press(/^تم الدفع/);
+    expect(save.mock.calls[0][0]).toMatchObject({ parts: [{ method: "cash", amount: "200.00", received: "200.00" }], onAccount: "70.00", customerId: "m" });
+  });
+});
+
+it("closed and opened again, it is paid the way that was chosen: never cash because it was closed", async () => {
+  const heard = vi.fn();
+  const at = (start: Choice | null) => (
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><PaymentPanel bill={bill()} save={save} onSaved={onSaved} start={start} onChoice={heard} /></QueryClientProvider>
+  );
+  const first = render(at(null));
+  type(await screen.findByLabelText("استلمت"), "100");
+  await press("سجّل الباقي آجل");
+  const chosen = heard.mock.lastCall![0] as Choice;
+  expect(chosen).toMatchObject({ way: "split", split: { cash: "100" }, rest: true });
+  first.unmount();
+  render(at(chosen));
+  await press(/^اختار العميل/); await press(/مكتبة أحمد/);
+  await press(/^(تم الدفع|سجّل على الحساب)/);
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ onAccount: "170.00", customerId: "m" }));
+});
+
+it("split: pressing a way's name takes what the others leave", async () => {
+  show(bill());
+  await press("قسّم الدفع");
+  type(await screen.findByLabelText("فودافون"), "100");
+  expect(confirm().disabled).toBe(true);
+  await press("كاش");
+  await press(/^تم الدفع/);
+  expect(save.mock.calls[0][0].parts).toEqual([{ method: "cash", amount: "170.00", received: "170.00" }, { method: "wallet", amount: "100.00", wallet_id: "v" }]);
+});
+
+describe("when something goes wrong", () => {
+  it("a refusal shows its message and keeps what was typed; one press at a time", async () => {
+    let refuse: (e: Error) => void = () => undefined;
+    save.mockImplementationOnce(() => new Promise((_, no) => { refuse = no; }));
+    show(bill());
+    type(received(), "300");
+    await press(/^تم الدفع/);
+    await act(async () => { fireEvent.keyDown(window, { key: "F2" }); });
+    expect(save).toHaveBeenCalledTimes(1);
+    await act(async () => refuse(new Error("المخزون غير كافي")));
+    expect(document.body.textContent).toContain("المخزون غير كافي");
+    expect(received().value).toBe("300");
+    expect(onSaved).not.toHaveBeenCalled();
+    await press(/^تم الدفع/);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it("the bill grows on another device: says from what to what, and waits until it is seen", async () => {
+    const { again } = show(bill());
+    again(bill({ total: "330.00" }));
+    expect(screen.getByRole("alert").textContent).toContain("المطلوب كان 270.00 ج.م وبقى 330.00 ج.م.");
+    expect(confirm().disabled).toBe(true);
+    await press("تمام");
+    await press(/^تم الدفع/);
+    expect(save.mock.calls[0][0].parts[0].amount).toBe("330.00");
+  });
+
+  it("the gap as a discount: a refusal keeps what was typed; once taken, its new total isn't news, and it can be undone", async () => {
+    const asked = vi.fn();
+    function Table() {
+      const [discount, setDiscount] = useState<Discount | null>(null);
+      const q = useState(() => new QueryClient())[0];
+      return (
+        <QueryClientProvider client={q}><PaymentPanel save={save} onSaved={onSaved} bill={bill({
+          discount, total: D("270").minus(discount?.value ?? 0).toFixed(2),
+          setDiscount: async (d) => { await Promise.resolve(); if (asked.mock.calls.length === 0) { asked(); throw new Error("الفاتورة اتقفلت على جهاز تاني"); } setDiscount(d); },
+        })} /></QueryClientProvider>);
+    }
+    render(<Table />);
+    type(received(), "250");
+    await press("اعمل الفرق خصم");
+    expect(document.body.textContent).toContain("الفاتورة اتقفلت على جهاز تاني");
+    expect(received().value).toBe("250");
+    await press("اعمل الفرق خصم");
+    expect(document.body.textContent).toContain("نزّلنا الفرق 20.00 ج.م من الفاتورة.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(confirm().disabled).toBe(false);
+    await press("رجّعه");
+    expect(document.body.textContent).toContain("لسه ناقص20.00");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("no shift: cash is off and the rest goes on; required, nothing does; not known isn't closed", async () => {
+    world.shift = { data: null, isPending: false, isError: false };
+    show(bill());
+    expect((screen.getByRole("radio", { name: "كاش" }) as HTMLButtonElement).disabled).toBe(true);
+    await press("فودافون", "radio");
+    expect(confirm().disabled).toBe(false);
+    cleanup();
+    world.must = true;
+    show(bill());
+    await press("بنك", "radio");
+    expect(confirm().disabled).toBe(true);
+    expect(document.body.textContent).toContain("الوردية مقفولة");
+    cleanup();
+    world.shift = { data: undefined, isPending: false, isError: true, refetch: vi.fn() };
+    show(bill());
+    expect(document.body.textContent).toContain("مقدرناش نتأكد إن الوردية مفتوحة");
+    expect(document.body.textContent).not.toContain("الوردية مقفولة");
+    await waitFor(() => expect(confirm()).toBeTruthy());
+  });
+});
