@@ -256,6 +256,34 @@ describe("at a counter", () => {
   }, 30_000);
 });
 
+describe("on an upright tablet", () => {
+  it("«آجل» stays while a line is corrected, and nothing is written as paid", async () => {
+    await open("tablet");
+    await scan(TEA, 1);
+    await press(/^ادفع/); await press("آجل", "radio"); await press(/أحمد/);
+    await press(/شاي/); // back to the line
+    await press("2");
+    await press(/^ادفع/);
+    expect((await screen.findByRole("radio", { name: "آجل" })).getAttribute("aria-checked")).toBe("true");
+    await press(/^سجّل على الحساب/);
+    await waitFor(() => expect(sold()).toHaveLength(1));
+    expect(sold()[0]).toMatchObject({ is_credit: true, customer_id: "m", paid_amount: "0.00" });
+  }, 30_000);
+
+  it("a sale being recorded can't be held", async () => {
+    await open("tablet");
+    await screen.findByText(/الوردية من/);
+    await scan(TEA, 1);
+    api.post.mockImplementation(() => new Promise(() => {}));
+    await press(/^ادفع/); await press(/^تم الدفع/);
+    await waitFor(() => expect(sold()).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "المزيد", hidden: true }).closest("[inert]")).not.toBeNull();
+    type("", "F4");
+    expect(localStorage.getItem("mizan.held_bills")).toBeNull();
+    expect(lines()).toHaveLength(1);
+  }, 30_000);
+});
+
 describe("on a phone", () => {
   const line = () => press(/شاي/);
   it("one more scanned while its line is open is still there once that is closed", async () => {
