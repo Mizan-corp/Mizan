@@ -171,10 +171,12 @@ def offers(activity_id: str | None, granted: frozenset | set, active_modules: li
 
 def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
             granted: frozenset, active_modules: list[str], extra: dict[str, dict] | None = None,
-            activity_override: dict | None = None, without: frozenset = frozenset()) -> dict:
+            activity_override: dict | None = None, without: frozenset = frozenset(),
+            finishing: frozenset = frozenset()) -> dict:
     """The home, menu, dashboard and every available screen for a role. `extra`: community modules'
     screens this user may open, by the id an activity's menu uses ("acme.orders/order", ADR-012).
-    `without`: what this workspace doesn't have yet of what a screen can need."""
+    `without`: what this workspace doesn't have yet of what a screen can need. `finishing`: the modules that are off and
+    still bring something to a contribution point (messages.finishing)."""
     base = defaults(activity_id, role_code)
     # A published layout-studio override replaces the activity's defaults for this role, key by
     # key; the workspace's own layout still wins over both (step 7).
@@ -194,7 +196,8 @@ def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
             return None
         if s.get("needs") in without:
             return None
-        if s.get("serves") and not any(installed(m, active) and allowed(p, granted) for m, p in SERVED[s["serves"]]()):
+        if s.get("serves") and not any(
+                (m in finishing or installed(m, active)) and allowed(p, granted) for m, p in SERVED[s["serves"]]()):
             return None
         return s
 
