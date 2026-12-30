@@ -43,8 +43,8 @@ from app.activities.healthcare.modules.clinic.schemas import (
     BreakGlassReview,
     CareTeamAdd,
 )
-from app.activities.healthcare.modules.clinic import allergies
-from app.activities.healthcare.modules.clinic import branches
+from app.activities.general.modules.scheduling import service as scheduling
+from app.activities.healthcare.modules.clinic import allergies, bookings, branches
 from app.activities.healthcare.modules.clinic import scheduling as sched
 from app.activities.healthcare.modules.clinic.routes import charts as chart_routes
 from app.activities.healthcare.modules.clinic.routes import consents as consent_routes
@@ -940,7 +940,10 @@ async def delete_patient(
         {"patient_id": patient_id, "full_name": name},
         f"حذف الملف الطبي للمريض: {name}",
     )
+    visits = (await db.execute(select(ClinicAppointment.id).where(
+        ClinicAppointment.tenant_id == tenant_id, ClinicAppointment.patient_id == patient_id))).scalars().all()
     await db.delete(patient)
+    await scheduling.forget(db, [uuid.UUID(v) for v in visits if bookings.shared(v)])  # they hold the name and the phone
     await db.commit()
 
 
@@ -1013,8 +1016,10 @@ async def create_appointment(
     slot = sched.normalize_slot(payload.time_slot)
     sched.parse_date(payload.appointment_date)
     doctor_uuid = uuid.UUID(doctor["id"]) if doctor else None
-    where = await sched.resolve_booking(db, tenant_id, doctor_id=doctor_uuid, day=payload.appointment_date, slot=slot,
-                                        department_id=dep.id if dep else None, room_id=payload.room_id)
+    await bookings.catch_up(db, doctor_id=doctor_uuid, day=payload.appointment_date, room_id=payload.room_id)
+    who = await scheduling.person(db, name=doctor_name, user_id=doctor_uuid)
+    where = await bookings.where(db, tenant_id, who=who.id, doctor_id=doctor_uuid, day=payload.appointment_date, slot=slot,
+                                 department_id=dep.id if dep else None, room_id=payload.room_id)
     if where["department_id"] and (not dep or dep.id != where["department_id"]):
         dep = await sched.department(db, tenant_id, where["department_id"], active_only=False)
     if not dep and payload.department.strip():
@@ -1022,10 +1027,11 @@ async def create_appointment(
     department_name = dep.name if dep else payload.department.strip()
     if not department_name:
         raise HTTPException(status_code=400, detail="اختر القسم / العيادة")
-    await sched.check_no_overlap(db, tenant_id, day=payload.appointment_date, slot=where["slot"], minutes=where["minutes"],
-                                 doctor_id=doctor_uuid, doctor_name=doctor_name, room_id=where["room_id"])
 
     branch = await branches.said(db, current_user, payload.warehouse_id)
+    booking = await scheduling.book(
+        db, name=patient.full_name, phone=patient.phone, by=current_user.id, resource_id=who.id, warehouse_id=branch,
+        place_id=bookings.place(where), start=where["start"], minutes=where["minutes"])
     ref = f"APT-{uuid.uuid4().hex[:6].upper()}"
     q_count = await db.execute(
         select(func.count(ClinicAppointment.id)).where(
@@ -1038,6 +1044,7 @@ async def create_appointment(
     queue_no = (q_count.scalar() or 0) + 1
 
     appt = ClinicAppointment(
+        id=str(booking.id),
         tenant_id=tenant_id,
         appointment_ref=ref,
         warehouse_id=branch,
@@ -1048,14 +1055,12 @@ async def create_appointment(
         department=department_name,
         department_id=dep.id if dep else None,
         room_id=where["room_id"],
-        appointment_date=payload.appointment_date,
-        time_slot=where["slot"],
         queue_number=queue_no,
         consultation_fee=payload.consultation_fee,
         chief_complaint=payload.chief_complaint,
-        status="scheduled",
         created_by=current_user.full_name,
     )
+    await bookings.write_down(db, appt, booking)
     db.add(appt)
     if doctor:
         await access.add_to_care_team(db, tenant_id, patient.id, appt.doctor_user_id,
@@ -1093,8 +1098,13 @@ async def update_appointment_status(
         raise HTTPException(status_code=404, detail="الموعد الطبي غير موجود")
     await branches.must_change_visit(db, current_user, appt)
 
+    if payload.status not in bookings.STEP:
+        raise HTTPException(status_code=400, detail="حالة الموعد غير معروفة")
     old_status = appt.status
-    appt.status = payload.status
+    if await bookings.has_booking(db, appt):
+        await scheduling.set_status(db, uuid.UUID(appt.id), bookings.STEP[payload.status], by=current_user.id)
+    else:
+        appt.status = payload.status
     appt.updated_by = current_user.full_name
 
     # Auto-billing when appointment is marked completed
@@ -1168,6 +1178,8 @@ async def cancel_appointment(
         raise HTTPException(status_code=404, detail="الموعد الطبي غير موجود")
     await branches.must_change_visit(db, current_user, appt)
 
+    if await bookings.has_booking(db, appt):
+        await scheduling.set_status(db, uuid.UUID(appt.id), scheduling.CANCELLED, by=current_user.id, reason=payload.reason)
     appt.status = "cancelled"
     appt.cancellation_reason = payload.reason
     appt.updated_by = current_user.full_name
@@ -1205,19 +1217,14 @@ async def reschedule_appointment(
     await branches.must_change_visit(db, current_user, appt)
 
     sched.parse_date(payload.new_date)
-    where = await sched.resolve_booking(db, tenant_id, doctor_id=appt.doctor_user_id, day=payload.new_date,
-                                        slot=sched.normalize_slot(payload.new_time_slot),
-                                        department_id=appt.department_id, room_id=appt.room_id)
-    await sched.check_no_overlap(db, tenant_id, day=payload.new_date, slot=where["slot"], minutes=where["minutes"],
-                                 doctor_id=appt.doctor_user_id, doctor_name=appt.doctor_name, room_id=where["room_id"],
-                                 exclude_id=appt.id)
+    slot = sched.normalize_slot(payload.new_time_slot)
     old_slot = f"{appt.appointment_date} {appt.time_slot}"
-    appt.rescheduled_from = old_slot
-    appt.appointment_date = payload.new_date
-    appt.time_slot = where["slot"]
-    appt.room_id = where["room_id"]
-    appt.reschedule_count = (appt.reschedule_count or 0) + 1
-    appt.status = "scheduled"
+    known = await bookings.has_booking(db, appt)
+    await bookings.catch_up(db, doctor_id=appt.doctor_user_id, day=payload.new_date, room_id=appt.room_id)
+    who = await scheduling.person(db, name=appt.doctor_name, user_id=appt.doctor_user_id)
+    where = await bookings.where(db, tenant_id, who=who.id, doctor_id=appt.doctor_user_id, day=payload.new_date, slot=slot,
+                                 department_id=appt.department_id, room_id=appt.room_id)
+    await bookings.move(db, appt, known, who.id, where, current_user.id)
     appt.updated_by = current_user.full_name
     await audit_log(
         db,
