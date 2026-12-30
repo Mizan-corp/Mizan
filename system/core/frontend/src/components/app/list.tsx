@@ -74,8 +74,8 @@ export function ListRow({
   /** Written on one line with a dot between them; empty ones are left out. */
   details: React.ReactNode[]
   /** The details on as many lines as they need, each word kept with its number: for a report's amounts, where
-   *  one cut short would be a wrong number. */
-  wholeDetails?: boolean
+   *  one cut short would be a wrong number. `3`: on up to three, for ones whose end matters (a note). */
+  wholeDetails?: boolean | 3
   /** The record's status, or a `RowAction`. */
   aside?: React.ReactNode
 }) {
@@ -97,8 +97,8 @@ export function ListRow({
         {amount && <span className={cn('font-semibold', wraps ? 'min-w-0 max-w-full break-words' : 'shrink-0')}>{amount}</span>}
       </div>
       <div className="flex items-center justify-between gap-4 text-[13px] text-muted-foreground">
-        <div className={wholeDetails ? 'min-w-0' : 'min-w-0 truncate'}>
-          {details.filter(Boolean).map((d, i) => <Fragment key={i}>{i > 0 && ' · '}{wholeDetails ? <span className="inline-block">{d}</span> : d}</Fragment>)}
+        <div className={cn('min-w-0', wholeDetails === 3 ? 'line-clamp-3 break-words' : !wholeDetails && 'truncate')}>
+          {details.filter(Boolean).map((d, i) => <Fragment key={i}>{i > 0 && ' · '}{wholeDetails === true ? <span className="inline-block">{d}</span> : d}</Fragment>)}
         </div>
         {aside && <div className="shrink-0">{aside}</div>}
       </div>
