@@ -11,10 +11,10 @@ vi.mock("@/stores/auth", () => {
   const state = () => ({ user: { id: "u1", full_name: "سارة" }, tenant: null, can: (p: string) => ["pos", "shifts"].includes(p) });
   return { useAuth: Object.assign((sel?: (s: ReturnType<typeof state>) => unknown) => (sel ? sel(state()) : state()), { getState: state }) };
 });
-const now = vi.hoisted(() => ({ ended: "paid" as string | null, waiting: [] as unknown[] }));
+const now = vi.hoisted(() => ({ ended: "paid" as string | null, waiting: [] as unknown[], send: vi.fn() }));
 vi.mock("@app/lib/access", async (real) => ({ ...(await real<object>()), useAccess: () => ({ trial: false, ends_at: null, pays: false, ended: now.ended }) }));
 vi.mock("@app/lib/saleSync", async (real) => ({
-  ...(await real<object>()),
+  ...(await real<object>()), sendWaiting: now.send,
   useSaleQueue: () => ({ sending: false, mine: now.waiting, waiting: now.waiting, failed: [], others: [], unfinished: [] }),
 }));
 
@@ -58,7 +58,9 @@ describe("the shifts screen after the plan's end", () => {
     cleanup();
     now.waiting = [{ id: "1", status: "waiting", payload: { warehouse_id: "a" } }];
     mount(null);
-    await screen.findByRole("button", { name: "فتح الوردية" });
+    fireEvent.click(await screen.findByRole("button", { name: "فتح الوردية" }));
+    await waitFor(() => expect(now.send).toHaveBeenCalled()); // they go at once, not on the next round
+    expect(api.post).toHaveBeenCalledWith("/shifts/open", { warehouse_id: "a", initial_amount: "0" });
   });
 
   it("is one tap from the stopped till, only while a shift is open", () => {

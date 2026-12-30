@@ -72,12 +72,12 @@ export function availableQty(p: KeptProduct, warehouseId: string, queue: QueuedS
   return left;
 }
 
-/** As the server searches: name, code, barcode, or any of the activity's fields. */
-export function searchKept(c: Catalogue, search: string): KeptProduct[] {
+/** As the server searches: name, code, barcode, or any of the activity's fields. The first of them, and how many there are. */
+export function searchKept(c: Catalogue, search: string): { items: KeptProduct[]; total: number } {
   const q = search.trim().toLowerCase();
-  if (!q) return c.products.slice(0, PAGE);
   const hit = (v: unknown) => typeof v === "string" && v.toLowerCase().includes(q);
-  return c.products.filter((p) => hit(p.name) || hit(p.code) || hit(p.barcode) || (p.extra && hit(JSON.stringify(p.extra)))).slice(0, PAGE);
+  const found = q ? c.products.filter((p) => hit(p.name) || hit(p.code) || hit(p.barcode) || (p.extra && hit(JSON.stringify(p.extra)))) : c.products;
+  return { items: found.slice(0, PAGE), total: found.length };
 }
 
 function ean13(code: string): boolean {

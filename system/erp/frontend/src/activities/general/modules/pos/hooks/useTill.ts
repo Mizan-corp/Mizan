@@ -227,7 +227,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   const products = useQuery({
     queryKey: ["pos-products", lookFor, warehouseId, reachable ? "server" : saved.waiting.length],
     queryFn: () => orFromDevice(
-      () => api.get<{ items: Product[] }>("/products", {
+      () => api.get<{ items: Product[]; total: number }>("/products", {
         search: lookFor || undefined,
         warehouse_id: warehouseId || undefined,
         for_sale: "true",
@@ -235,7 +235,10 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
         page_size: 40,
         is_active: "true",
       }, { timeoutMs: 8000 }),
-      (c) => ({ items: searchKept(c, lookFor).map((p) => ({ ...p, current_qty: availableQty(p, warehouseId, saved.mine)?.toString() ?? null })) }),
+      (c) => {
+        const { items, total } = searchKept(c, lookFor);
+        return { items: items.map((p) => ({ ...p, current_qty: availableQty(p, warehouseId, saved.mine)?.toString() ?? null })), total };
+      },
     ),
     enabled: !!warehouseId,
     ...REMEMBERED,

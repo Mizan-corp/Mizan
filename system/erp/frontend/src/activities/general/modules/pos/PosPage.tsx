@@ -32,7 +32,7 @@ import { NoBranch } from "./components/NoBranch";
 import { SellingEnded } from "./components/SellingEnded";
 import { AccountBalance } from "./components/AccountBalance";
 import { AlreadyRecorded } from "./components/AlreadyRecorded";
-import { NoProducts } from "./components/NoProducts";
+import { MoreProducts, NoProducts } from "./components/NoProducts";
 import { PriceField } from "./components/PriceField";
 import { PriceNow } from "./components/PriceNow";
 import { QuantityField } from "./components/QuantityField";
@@ -300,7 +300,7 @@ export default function PosPage() {
             <ErrorBox message={(products.error as Error).message} onRetry={() => products.refetch()} />
           ) : !products.data!.items.length ? (
             <NoProducts searched={!!asked} />
-          ) : (
+          ) : (<>
             <Stagger className="grid grid-cols-2 gap-2.5 @sm:grid-cols-3 @xl:grid-cols-4" key={asked}>
               {products.data!.items.map((p) => {
                 const currentPrice = listedPrice(p, mode).toString();
@@ -354,7 +354,8 @@ export default function PosPage() {
                 );
               })}
             </Stagger>
-          )}
+            {asked && products.data!.total > products.data!.items.length && <MoreProducts className="py-3" />}
+          </>)}
         </div>
 
         {/* ── Mechanical Receipt Slip (The Cart) ── */}

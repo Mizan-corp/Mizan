@@ -23,7 +23,7 @@ import { useBranch } from "@app/components/AppShell";
 import { useAccess } from "@app/lib/access";
 import { useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
-import { useSaleQueue } from "@app/lib/saleSync";
+import { sendWaiting, useSaleQueue } from "@app/lib/saleSync";
 import { useModulesStore } from "@app/stores/modules";
 import { TenantLink } from "@app/lib/tenant";
 import { NoBranch } from "../components/NoBranch";
@@ -131,7 +131,10 @@ export default function ShiftsPage() {
     mutationFn: () => api.post("/shifts/open", {
       warehouse_id: wid, initial_amount: readAs(openAmount) || "0", ...(tillOff && saved && { for_saved_sales: true }),
     }),
-    onSuccess: () => { toast("success", t("فُتحت الوردية")); refresh(); },
+    onSuccess: () => {
+      toast("success", t("فُتحت الوردية")); refresh();
+      void sendWaiting(); // sales that were waiting for an open shift
+    },
   });
   const addTx = useMutation({
     mutationFn: () =>

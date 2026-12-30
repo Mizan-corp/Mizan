@@ -28,10 +28,12 @@ describe("the kept products", () => {
   ]);
 
   it("are searched as the server does", () => {
-    expect(searchKept(c, "كهرباء").map((p) => p.id)).toEqual(["a"]);
-    expect(searchKept(c, "CHEESE").map((p) => p.id)).toEqual(["b"]);
-    expect(searchKept(c, "111").map((p) => p.id)).toEqual(["a"]);
-    expect(searchKept(c, "  ").length).toBe(2);
+    expect(searchKept(c, "كهرباء").items.map((p) => p.id)).toEqual(["a"]);
+    expect(searchKept(c, "CHEESE").items.map((p) => p.id)).toEqual(["b"]);
+    expect(searchKept(c, "111").items.map((p) => p.id)).toEqual(["a"]);
+    expect(searchKept(c, "  ").items.length).toBe(2);
+    const many = { ...c, products: Array.from({ length: 41 }, (_, i) => product(`p${i}`, { name: `كابل ${i}` })) };
+    expect(searchKept(many, "كابل")).toMatchObject({ items: { length: 40 }, total: 41 });
   });
 
   it("are scanned by any of their barcodes, and by a scale label's weight or price", () => {
