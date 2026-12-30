@@ -149,6 +149,10 @@ def test_an_expense_shows_its_amount_and_status_on_the_phone(browser: Browser, w
         page.goto(workspace_url(workspace["slug"], "/finance"))
         page.get_by_role("button", name={"ar": "مصادقات وسجل المصروفات", "en": "Expenses"}[lang]).first.click()
         page.locator("main li").get_by_text(EXPENSE).first.wait_for()
+        # The page's tabs are one row, and the open one is in sight.
+        row = page.locator("main nav:has([aria-current=page])").bounding_box()
+        tab = page.locator("main nav [aria-current=page]").bounding_box()
+        assert row["height"] < 60 and tab["x"] >= 0 and tab["x"] + tab["width"] <= 390, (lang, row, tab)
         texts = ["48,250.75", {"ar": "مسودة بانتظار الاعتماد", "en": "Draft"}[lang]]
         problems = {text: why for text, why in page.evaluate(UNREADABLE, [EXPENSE, texts]).items() if why}
         assert not problems, (lang, problems)

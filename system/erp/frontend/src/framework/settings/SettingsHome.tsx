@@ -12,9 +12,9 @@ import { useTenantNav } from "@app/lib/tenant";
 import { useDeclared, useSettingsKey, useShown } from "./data";
 import { FindBox } from "./FindBox";
 import { addressOf, entriesOf, type Entry, find, offered, marked, openAt } from "./search";
-import type { SettingsAnswer } from "./types";
+import { PANEL } from "./SettingRow";
+import type { SettingsAnswer, SettingsPageInfo } from "./types";
 
-const PANEL = "overflow-hidden rounded-lg border border-border bg-card";
 const LEAD = "text-base font-semibold";
 
 /** Words worth trying in the box, the likeliest first. Only those that find something here are offered. */
@@ -183,6 +183,24 @@ function Now({ answer }: { answer: SettingsAnswer }) {
   const tx = useDeclared();
   const { tenantTo } = useTenantNav();
   const Go = en ? ChevronRight : ChevronLeft;
+  const line = (page: SettingsPageInfo) => {
+    const Icon = iconFor(page.icon), Leads = page.to ? ExternalLink : Go;
+    const now = answer.now[page.id], amiss = answer.checks.some((c) => c.page === page.id && !c.done);
+    return (
+      <li key={page.id} className="border-t border-border">
+        <Link to={tenantTo(addressOf(page))} className="group flex items-center gap-3 text-sm focus-visible:outline-2 focus-visible:outline-ring max-lg:min-h-15 max-lg:px-4 max-lg:py-2.5 max-lg:-outline-offset-2 max-lg:hover:bg-secondary/40 lg:py-2">
+          <Icon className="size-5 shrink-0 text-muted-foreground lg:hidden" aria-hidden />
+          <span className="min-w-0 flex-1 lg:flex lg:items-baseline lg:justify-between lg:gap-3">
+            <span className="block font-medium lg:shrink-0 lg:underline-offset-4 lg:group-hover:text-primary lg:group-hover:underline">{tx(page, "title")}</span>
+            {now && <span className={cn("block min-w-0 truncate text-[13px]", amiss ? "text-warning-ink" : "text-muted-foreground")}>{en ? now.en : now.ar}</span>}
+          </span>
+          <Leads className={cn("size-4 shrink-0 text-muted-foreground", !page.to && "lg:hidden", page.to && "lg:size-3.5 lg:opacity-60")} aria-hidden />
+        </Link>
+      </li>
+    );
+  };
+  // Wide, the list beside it has it at its foot.
+  const own = answer.pages.filter((p) => !p.group);
   return (
     <section aria-labelledby="set-now" className="mt-8">
       <h2 id="set-now" tabIndex={-1} className={cn("outline-none", LEAD, "mb-2.5")}>{t("متظبطة إزاي دلوقتي")}</h2>
@@ -191,26 +209,12 @@ function Now({ answer }: { answer: SettingsAnswer }) {
           <section key={group.id} aria-labelledby={`group-${group.id}`} className="break-inside-avoid max-lg:overflow-hidden max-lg:rounded-lg max-lg:border max-lg:border-border max-lg:bg-card lg:pb-4.5">
             <h3 id={`group-${group.id}`} className="text-[13px] font-medium text-muted-foreground max-lg:px-4 max-lg:py-2.5 lg:py-1">{tx(group, "title")}</h3>
             <ul>
-              {answer.pages.filter((p) => p.group === group.id).map((page) => {
-                const Icon = iconFor(page.icon), Leads = page.to ? ExternalLink : Go;
-                const now = answer.now[page.id], amiss = answer.checks.some((c) => c.page === page.id && !c.done);
-                return (
-                  <li key={page.id} className="border-t border-border">
-                    <Link to={tenantTo(addressOf(page))} className="group flex items-center gap-3 text-sm focus-visible:outline-2 focus-visible:outline-ring max-lg:min-h-15 max-lg:px-4 max-lg:py-2.5 max-lg:-outline-offset-2 max-lg:hover:bg-secondary/40 lg:py-2">
-                      <Icon className="size-5 shrink-0 text-muted-foreground lg:hidden" aria-hidden />
-                      <span className="min-w-0 flex-1 lg:flex lg:items-baseline lg:justify-between lg:gap-3">
-                        <span className="block font-medium lg:shrink-0 lg:underline-offset-4 lg:group-hover:text-primary lg:group-hover:underline">{tx(page, "title")}</span>
-                        {now && <span className={cn("block min-w-0 truncate text-[13px]", amiss ? "text-warning-ink" : "text-muted-foreground")}>{en ? now.en : now.ar}</span>}
-                      </span>
-                      <Leads className={cn("size-4 shrink-0 text-muted-foreground", !page.to && "lg:hidden", page.to && "lg:size-3.5 lg:opacity-60")} aria-hidden />
-                    </Link>
-                  </li>
-                );
-              })}
+              {answer.pages.filter((p) => p.group === group.id).map(line)}
             </ul>
           </section>
         ))}
       </div>
+      {own.length > 0 && <ul className="mt-3.5 overflow-hidden rounded-lg border border-border bg-card *:first:border-t-0 lg:hidden">{own.map(line)}</ul>}
     </section>
   );
 }

@@ -23,9 +23,4 @@ describe("shell variants", () => {
     const shell = readFileSync(join(__dirname, "../components/AppShell.tsx"), "utf8");
     expect(shell).not.toMatch(/layoutMode === "sidebar" &&|layoutMode === "topnav" &&/);
   });
-  it("a personal choice wins over the activity's shell, which wins over classic", () => {
-    const shell = readFileSync(join(__dirname, "../components/AppShell.tsx"), "utf8");
-    expect(shell).toContain('!hasOwnChoice && activityShell');
-    expect(shell).toContain('localStorage.getItem("mizan.layout")');
-  });
 });

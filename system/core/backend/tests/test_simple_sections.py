@@ -35,7 +35,7 @@ C1, C2 = str(uuid.UUID(int=101)), str(uuid.UUID(int=102))
 
 
 def facts(**extra):
-    out = {'languages': ['ar', 'en'], 'activity': 'retail', 'has_inventory': True, 'has_helpdesk': True,
+    out = {'languages': ['ar', 'en'], 'activity': 'retail', 'has_inventory': True, 'has_helpdesk': True, 'strips': {}, 'module_pages': set(),
            'whatsapp': '01012345678', 'header_whatsapp': False,
            'products': [{'id': pid, 'name': f'منتج {i}', 'name_en': f'Product {i}', 'price': '100.00', 'image_url': None,
                          'category_id': C1 if i < 5 else C2} for i, pid in enumerate(P)],

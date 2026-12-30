@@ -1,10 +1,10 @@
-"""Scheduling engine: API routes. Routes parse the request, check permissions and call service.py."""
+"""None: the modules that book people have their own routes and call service.py."""
 from fastapi import APIRouter, Depends
 
 from app.framework.activation import require_module
 
 router = APIRouter(
-    prefix="/modules/scheduling",
-    tags=["Scheduling engine"],
+    prefix="/scheduling",
+    tags=["Appointments"],
     dependencies=[Depends(require_module("scheduling"))],
 )

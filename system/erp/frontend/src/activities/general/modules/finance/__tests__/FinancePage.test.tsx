@@ -200,6 +200,30 @@ it("opens on the expense a link names, and says whose it is before anything is d
   expect(within(dialog).getByText(`${his}، فهيتسجّل تاني مصروف مسودة لحد ما ياخده.`)).toBeTruthy();
 });
 
+it("puts the movements' totals in one short summary on a phone, the period's sales and profit under them", async () => {
+  api.get.mockImplementation(async (path: string) =>
+    path === "/safes" ? [{ id: "s1", name: "الخزينة الرئيسية", balance: "5000.00", is_active: true, safe_type: "permanent", location: null },
+      { id: "p1", name: "أحمد سمير", balance: "350.00", is_active: true, safe_type: "person" }]
+      : path === "/wallets" ? [{ id: "w1", name: "فودافون كاش", balance: "750.25", is_active: true }]
+      : path === "/periods" ? [{ month: "2026-12", status: "open", current: true }]
+      : path === "/financial-ledger" ? { total_income: "12900.00", total_expense: "1850.50", net: "11049.50", categories: [] }
+      : path === "/reports/profit" ? { net_revenue: "48250.75", gross_profit: "20100.00", net_profit: "-9300.25", source: "ledger" } : []);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryRouter><ToastProvider><FinancePage /></ToastProvider></MemoryRouter></QueryClientProvider>);
+  await screen.findAllByText(/48,250\.75/);
+  const plain = (e: Element) => e.textContent!.replace(/[\u2066\u2069]/g, "");
+  const [cash, summary] = [...document.querySelectorAll("dl")].map((dl) => dl.parentElement!);
+  expect(plain(cash)).toBe("كل الفلوس المتاحة6,100.25ج.مفي الخزن والبنك 5,000.00ج.م · في المحافظ 750.25ج.م · مع أشخاص 350.00ج.م");
+  expect([...summary.querySelectorAll("dl > div")].map(plain)).toEqual(["إجمالي الوارد12,900.00ج.م", "إجمالي المنصرف1,850.50ج.م", "الصافي11,049.50ج.م"]);
+  expect(plain(summary.querySelector("p")!)).toBe("صافي إيرادات الفترة 48,250.75ج.م · مجمل الربح 20,100.00ج.م · صافي الربح -9,300.25ج.م · من القيود المحاسبية");
+  expect(screen.getByText("الشهر الحالي:").parentElement!.textContent).toMatch(/ديسمبر 2026.*مفتوح$/);
+  // The tall cards are the computer's.
+  for (const label of ["إجمالي الوارد", "مجمل الربح"]) {
+    const card = screen.getAllByText(label).find((e) => !summary.contains(e))!;
+    expect(card.closest(".grid")!.className).toContain("max-md:hidden");
+  }
+});
+
 it("shows on a phone what each movement moved and which way, for the drawers and for a safe", async () => {
   const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(358);
   const at = "2026-12-28T12:00:00Z";
@@ -268,5 +292,5 @@ it("works on the shop's own day just after midnight, and on the 1st on the new m
   const day = { from_date: "2027-01-01", to_date: "2027-01-01" };
   await waitFor(() => expect(api.get).toHaveBeenCalledWith("/financial-ledger", day));
   expect(api.get).toHaveBeenCalledWith("/reports/profit", day);
-  expect(await screen.findByText("2027-01")).toBeTruthy();
+  expect(await screen.findByText(/يناير 2027/)).toBeTruthy();
 });

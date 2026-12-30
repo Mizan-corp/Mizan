@@ -18,14 +18,13 @@ import { useLeaving } from "./leaving";
 import { Preview, useBeside } from "./Preview";
 import { usePlace } from "./place";
 import { placeOf } from "./search";
-import { AskedOf, COLUMN, GoRow, SettingRow } from "./SettingRow";
+import { AskedOf, COLUMN, GoRow, LINE, SettingRow, PANEL, RowsLoading } from "./SettingRow";
 import { SettingsHome } from "./SettingsHome";
 import type { Setting, SettingsAnswer, SettingsPageInfo, SettingsSection, SettingsViewProps, SettingValue, Work } from "./types";
 
 type Values = Record<string, SettingValue>;
-const PANEL = "overflow-hidden rounded-lg border border-border bg-card";
 // A page starts where the work's pages do, and its lines stay short enough to follow from a name to its control.
-const WIDE = "max-w-[70rem]", LINE = "max-w-[47.5rem]";
+const WIDE = "max-w-[70rem]";
 const UNSAVED = ["تغيير واحد مش محفوظ", "تغييرين مش محفوظين", "{n} تغييرات مش محفوظة", "{n} تغيير مش محفوظ"];
 /** "<owner>.<key>@<which>": the setting itself, when it is asked about each of several things. */
 const settingOf = (name: string) => name.split("@")[0];
@@ -45,15 +44,17 @@ export default function SettingsFrame() {
         <div className="mt-8 grid gap-x-10 gap-y-5 lg:grid-cols-2">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-28 w-full rounded-lg" />)}</div>
       </div>
     ) : (
-      <div className={cn(LINE, "space-y-5")} role="status" aria-label={t("جاري التحميل")}>
+      <div className={cn(LINE, "space-y-5")}>
         <h1 className="sr-only">{t("الإعدادات")}</h1>
-        <Skeleton className="h-9 w-48 max-lg:hidden" /><Skeleton className="h-5 w-72 max-w-full" /><Skeleton className="h-52 w-full rounded-lg" /><Skeleton className="h-36 w-full rounded-lg" />
+        <Skeleton className="h-9 w-48 max-lg:hidden" /><Skeleton className="h-5 w-72 max-w-full" /><RowsLoading panels={[4, 2]} />
       </div>
     );
   }
   if (settings.isError) return <div className={LINE}><h1 className="sr-only">{t("الإعدادات")}</h1><ErrorBox message={t("الإعدادات ماتحمّلتش.")} onRetry={() => settings.refetch()} /></div>;
   const { pages } = settings.data;
   if (!pages.length) return <Nothing icon={<Lock />} title={t("مفيش إعدادات تخص دورك")} text={t("اللي بيغيّر إعدادات المحل هو صاحبه أو مدير معاه الصلاحية.")} />;
+  // Whoever has no say in the shop's settings has what is their own, and no list of one line.
+  if (!id && !pages.some((p) => p.group)) return <Page page={pages[0]} answer={settings.data} path="" foot={t("إعدادات المحل مع المدير.")} />;
   if (!id) return <SettingsHome answer={settings.data} />;
   const page = pages.find((p) => p.id === id);
   if (!page) {
@@ -76,7 +77,7 @@ function Nothing({ icon, title, text, children }: { icon: React.ReactNode; title
   );
 }
 
-function Page({ page, answer, path }: { page: SettingsPageInfo; answer: SettingsAnswer; path: string }) {
+function Page({ page, answer, path, foot }: { page: SettingsPageInfo; answer: SettingsAnswer; path: string; foot?: string }) {
   const { t, tf, en } = useErpText();
   const tx = useDeclared();
   const qc = useQueryClient();
@@ -176,13 +177,17 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
 
   const values = { ...answer.values, ...draft };
   /** What a setting needs is so: a switch on, a choice made ("<name>=<value>"), and what that needs in turn. */
-  const met = ({ needs }: Setting): boolean => {
+  const met = ({ needs }: { needs?: string }): boolean => {
     const [name, value] = needs?.split("=") ?? [];
     return !name || (values[name] === (value ?? true) && (!byName.has(name) || met(byName.get(name)!)));
   };
-  // A switch rests until then; anything else isn't drawn, and is found at what it needs.
+  // A switch rests until then; anything else, and a whole section, isn't drawn, and is found at what it needs.
   const drawn = (s: Setting) => s.type === "boolean" || met(s);
-  const drawnAt = (name: string): string => { const s = byName.get(name); return !s || drawn(s) ? name : drawnAt(s.needs!.split("=")[0]); };
+  const drawnAt = (at: string): string => {
+    const s = byName.get(at), section = sections.find((x) => at === `${page.id}/${x.id}` || (s && x.settings.includes(s)));
+    const waits = section && !met(section) ? section : s && !drawn(s) ? s : null;
+    return waits ? drawnAt(waits.needs!.split("=")[0]) : at;
+  };
   const at = wanted && drawnAt(wanted);
 
   // ?at=<name> opens the page at that setting, lit for a moment.
@@ -211,11 +216,11 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
   };
   const within = usePlace();
   const toWrite = new Set(answer.checks.flatMap((c) => (c.done ? [] : c.missing ?? [])));
-  const view = (name: string) => {
+  const view = (name: string, setting?: Setting) => {
     const View = viewNamed(name);
     return View && (
-      <Suspense fallback={<Skeleton className="h-64 w-full" />}>
-        <View values={values} set={set} problems={problems} path={path} about={about} aboutHelp={aboutHelp} onWork={handOver(name)}
+      <Suspense fallback={<RowsLoading />}>
+        <View setting={setting} values={values} set={set} problems={problems} path={path} about={about} aboutHelp={aboutHelp} onWork={handOver(name)}
           onDirty={(dirty) => setBusyViews((old) => (!!old[name] === dirty ? old : { ...old, [name]: dirty }))} />
       </Suspense>
     );
@@ -226,7 +231,7 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
   const [making, setMaking] = useState(() => sections.find((s) => s.settings.some((x) => x.name === at) || `${page.id}/${s.id}` === at)?.id ?? "");
   const [looking, setLooking] = useState(false);
   const preview = makes.length > 0 && (
-    <Preview page={page} sections={makes} answer={answer} shown={making} onShow={setMaking} titled={!beside}
+    <Preview page={page} sections={makes} answer={answer} shown={making} onShow={setMaking} titled={!beside} view={view}
       values={Object.fromEntries(sections.flatMap((s) => s.settings).filter((s) => s.type !== "link" && s.type !== "fact").map((s) => [s.name, toValue(s, values[s.name])]))} />
   );
   const workIn = (e: React.FocusEvent) => {
@@ -251,15 +256,16 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
         )}
         <div className={cn(preview && beside && "grid grid-cols-[minmax(0,1fr)_23.5rem] items-start gap-7")}>
           <div className="space-y-5" onFocus={workIn}>
-            {sections.filter((s) => !s.each).map((section) => (
+            {sections.filter((s) => !s.each && met(s)).map((section) => (
               <Section key={section.id} section={section} answer={answer} view={section.view && view(section.view)} open={at === `${page.id}/${section.id}` || section.settings.some((s) => s.name === at || problems[s.name])}
                 row={(s, partner) => drawn(s) && <SettingRow key={s.name} setting={s} value={values[s.name]} onChange={(v) => set(s.name, v)} problem={problems[s.name]} lit={lit === s.name}
-                  idle={!met(s)} asked={!!answer.values[s.name] || toWrite.has(s.name)}
+                  own={s.view && view(s.view, s)} idle={!met(s)} asked={!!answer.values[s.name] || toWrite.has(s.name)}
                   beside={section.beside && { column: section.beside, setting: partner, ...(partner && { value: values[partner.name], problem: problems[partner.name], lit: lit === partner.name }), onChange: (v) => partner && set(partner.name, v) }} />} />
             ))}
           </div>
           {preview && beside && <aside aria-label={tx(page.preview!, "title")} className="sticky top-22 max-h-[calc(100dvh-7rem)]">{preview}</aside>}
         </div>
+        {foot && <p className="text-[13px] text-muted-foreground">{foot}</p>}
       </div>
       {preview && !beside && (
         <Sheet open={looking} onOpenChange={setLooking}>
@@ -302,7 +308,7 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
 
 function goTo(row: HTMLElement | null | undefined) {
   row?.scrollIntoView({ block: "center" });
-  row?.querySelector<HTMLElement>("input:not([type=file]), textarea, [role=switch], [data-control]")?.focus({ preventScroll: true });
+  row?.querySelector<HTMLElement>("input:not([type=file]), select, textarea, [role=switch], [data-control]")?.focus({ preventScroll: true });
 }
 
 function field(root: HTMLElement | null, name: string) {
@@ -343,7 +349,7 @@ function Section({ section, answer, view, row, open }: {
       )}
       {lines.map((s) => row(s, partnerOf(s.name)))}
       {elsewhere.map(({ setting, section: from, page }) => (
-        <GoRow key={setting.name} to={`${placeOf(page, from)}?at=${setting.name}`} label={tx(setting, "label")} help={tf("من صفحة «{page}»", { page: tx(page, "title") })} now={shown(setting, answer.values[setting.name])} />
+        <GoRow key={setting.name} to={`${placeOf(page, from)}?at=${setting.name}`} label={tx(setting, "label")} help={tf("من صفحة «{page}»", { page: tx(page, "title") })} now={shown(setting, answer.values[setting.name])} told={setting.told} />
       ))}
     </>
   );
@@ -354,7 +360,7 @@ function Section({ section, answer, view, row, open }: {
 
   if (section.advanced) {
     return (
-      <section data-section={here} aria-labelledby={id} className={cn(PANEL, !view && LINE)}>
+      <section data-section={here} aria-labelledby={id} className={cn(PANEL, LINE)}>
         <button type="button" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}
           className="flex min-h-14 w-full items-center justify-between gap-4 px-4 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-5">
           <span id={id} className="shrink-0 text-base font-semibold">{name}</span>
@@ -368,7 +374,7 @@ function Section({ section, answer, view, row, open }: {
     );
   }
   return (
-    <section data-section={here} aria-labelledby={title ? id : undefined} className="space-y-3 empty:hidden">
+    <section data-section={here} aria-labelledby={title ? id : undefined} className="space-y-3 empty:hidden has-[>h2:only-child]:hidden">
       {rows ? <div className={cn(PANEL, LINE)}>{title && <div className="flex items-baseline justify-between gap-6 border-b border-border px-4 pt-3.5 pb-2.5 sm:px-5">{title}{column}</div>}<div>{rows}</div></div> : title}
       {view}
     </section>

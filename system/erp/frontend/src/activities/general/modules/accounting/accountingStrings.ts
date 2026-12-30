@@ -161,6 +161,7 @@ addErpStrings({
   "كل القيود المرحّلة في الدفاتر، تلقائية من المستندات أو يدوية، ومسودات القيود اليدوية": "Every entry posted to the books, automatic from the documents or by hand, and the drafts of manual entries",
   "القيود المرحّلة": "Posted entries",
   "المسودات": "Drafts",
+  "إجراءات": "Actions",
   "كل المصادر": "All sources",
   "كل الحسابات": "All accounts",
   "لا توجد قيود": "No entries",

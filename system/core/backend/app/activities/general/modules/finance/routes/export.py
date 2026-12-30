@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.finance.exports import EXPENSES
 from app.activities.general.modules.finance.routes.expenses import expense_filters
 from app.activities.general.modules.finance.schemas.expense import ExpenseStatus
 from app.db.base import get_db
@@ -23,10 +24,5 @@ async def export_expenses(from_date: date | None = None, to_date: date | None = 
                           cut: Cut = False, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("finance"))):
     where, params = await expense_filters(db, user, search=search, status=status, warehouse_id=warehouse_id,
                                           date_from=from_date, date_to=to_date)
-    data = await sheet(db, f"""
-        SELECT e.date, e.description, e.amount, v.name as vendor, e.status, e.payment_method, e.is_recurring
-        FROM expenses e LEFT JOIN expense_vendors v ON v.id = e.vendor_id
-        WHERE e.tenant_id = :tid AND {where}
-        ORDER BY e.date DESC, e.created_at DESC
-    """, params, "المصروفات", PERIOD, cut)
+    data = await sheet(db, f"{EXPENSES} AND {where} ORDER BY e.date DESC, e.created_at DESC", params, "المصروفات", PERIOD, cut)
     return download(data, "expenses.xlsx")

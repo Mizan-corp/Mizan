@@ -1,0 +1,32 @@
+{
+  "pages": [
+    {
+      "id": "developers",
+      "group": "advanced",
+      "order": 45,
+      "icon": "Code",
+      "title": "المطورين",
+      "title_en": "Developers",
+      "intro": "إضافات من بره ميزان، وإيه اللي كل واحدة بتقدر تقراه.",
+      "intro_en": "Add-ons from outside Mizan, and what each one can read."
+    }
+  ],
+  "sections": [
+    {
+      "page": "developers",
+      "id": "installed",
+      "order": 10,
+      "permission": "community.manage",
+      "view": "community.installed",
+      "words": "مطور برمجة ربط مفتاح اضافات ملف api key webhook developer integration add-on file"
+    },
+    {
+      "page": "developers",
+      "id": "build",
+      "order": 40,
+      "permission": "community.manage",
+      "view": "community.build",
+      "words": "تعمل اضافة بنفسك مطورين شرح build your own developer docs guide sdk"
+    }
+  ]
+}

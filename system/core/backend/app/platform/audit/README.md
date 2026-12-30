@@ -20,3 +20,5 @@ The audit trail: who did what, when, in which branch, with the old and the new v
   written down: people type their password there by mistake.
 
 HR keeps its own log (`hr_audit_log`), behind the HR permission.
+
+The page is also a line in Settings, «بياناتك» (`settings.json`).

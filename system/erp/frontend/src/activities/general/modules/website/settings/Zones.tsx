@@ -3,11 +3,10 @@ import { ArrowDown, ArrowUp, Pencil, Plus } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/kit/button";
-import { Skeleton } from "@/components/kit/skeleton";
 import { Switch } from "@/components/kit/switch";
 import { ErrorBox, useToast } from "@/components/ui";
 import { Editor } from "@app/framework/settings/Editor";
-import { FIELD, SWITCH } from "@app/framework/settings/SettingRow";
+import { FIELD, SWITCH, RowsLoading } from "@app/framework/settings/SettingRow";
 import { AmountInput } from "@app/components/AmountInput";
 import { amountProblem } from "@app/lib/amount";
 import { useErpText } from "@app/lib/erpStrings";
@@ -45,7 +44,7 @@ export default function Zones() {
   const [shown, setShown] = useState<{ zone?: DeliveryZone }>({});
   const edit = (zone?: DeliveryZone) => { setShown({ zone }); setOpen(true); };
 
-  if (list.isPending) return <div role="status" aria-label={t("جاري التحميل")}><Skeleton className="h-36 w-full rounded-lg" /></div>;
+  if (list.isPending) return <RowsLoading panels={[3]} className="" />;
   if (list.isError) return <ErrorBox message={t("مناطق التوصيل ماتحمّلتش.")} onRetry={() => list.refetch()} />;
   const { zones } = list.data;
   const price = (value: string) => moneyIn(value, cur).replace(/\.00(?= |$)/, "");
