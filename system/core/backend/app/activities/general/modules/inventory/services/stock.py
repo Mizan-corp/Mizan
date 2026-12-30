@@ -124,13 +124,22 @@ async def is_counted(db: AsyncSession, product_id: uuid.UUID, warehouse_id: uuid
 
 async def not_for_sale(db: AsyncSession, product_ids: list[uuid.UUID] | None = None, warehouse_id: uuid.UUID | None = None,
                        activity_id: str | None = None) -> dict[tuple[uuid.UUID, uuid.UUID], dict[str, Decimal]] | None:
-    """What the balances count and can't be sold: {(product, branch): {"expired": 3, "held": 0}}. An activity that
+    """What the balances count and can't be sold: {(product, branch): {"expired": 3, "held": 0, "needs_date": 0}}. An activity that
     keeps batches answers (the hook `inventory.not_for_sale`), and there nobody sells past what they hold. None
     elsewhere."""
     from app.framework.hooks import emit
 
     answers = await emit("inventory.not_for_sale", db, activity_id=activity_id, product_ids=product_ids, warehouse_id=warehouse_id)
     return answers[0] if answers else None
+
+
+async def sold_undated(db: AsyncSession, product_ids: list[uuid.UUID] | None = None, warehouse_id: uuid.UUID | None = None,
+                       activity_id: str | None = None) -> dict[tuple[uuid.UUID, uuid.UUID], Decimal]:
+    """How much of what can be sold has no expiry date, where dates are kept (the hook `inventory.sold_undated`)."""
+    from app.framework.hooks import emit
+
+    answers = await emit("inventory.sold_undated", db, activity_id=activity_id, product_ids=product_ids, warehouse_id=warehouse_id)
+    return answers[0] if answers else {}
 
 
 async def for_sale_words(db: AsyncSession, product_id: uuid.UUID, warehouse_id: uuid.UUID, balance: Decimal) -> str:
@@ -370,7 +379,7 @@ async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement
     if kind in OUT_TYPES:
         missed = missed_by_count(here, happened_at)
         if missed is not None:
-            await _take_in(db, product_id, warehouse_id, missed, qty, refs)
+            await _take_in(db, product_id, warehouse_id, missed, qty, refs, missed=True)
         elif not here.counted:
             await _take_in(db, product_id, warehouse_id, MovementType.opening_stock, Decimal(str(qty)) - balance, refs)
         else:
@@ -415,9 +424,10 @@ async def put_on_sale(db: AsyncSession, goods: dict[uuid.UUID, tuple[uuid.UUID, 
     return {r.id: Decimal(str(r.unit_cost)) for r in rows.values()}
 
 
-async def _take_in(db: AsyncSession, product_id, warehouse_id, movement_type: MovementType, qty, refs: dict) -> None:
-    """Goods that were there though no number said so, recorded at the cost they are about to leave at.
-    They go in no batch: a workspace that keeps batches still sells only what is in one."""
+async def _take_in(db: AsyncSession, product_id, warehouse_id, movement_type: MovementType, qty, refs: dict, missed: bool = False) -> None:
+    """Goods that were there though no number said so, recorded at the cost they are about to leave at. Where nobody
+    counted they go in no batch: a workspace that keeps batches still sells only what is in one. Goods a count `missed`
+    go in as it would have put them, so the batches still add up to the balance."""
     if qty <= 0:
         return
     mv = StockMovement(product_id=product_id, warehouse_id=warehouse_id, movement_type=movement_type, qty=qty,
@@ -426,7 +436,10 @@ async def _take_in(db: AsyncSession, product_id, warehouse_id, movement_type: Mo
     await _update_stock_balance(db, product_id, warehouse_id, qty)
     await db.flush()
     from app.framework.events import notify
+    from app.framework.hooks import emit
 
+    if missed:
+        await emit("inventory.after_movement", db, movement=mv, inbound=True, lot=None, counted=True)
     await notify("stock.adjusted", db, movements=[mv], user_id=refs["created_by"])
 
 
@@ -521,7 +534,7 @@ async def apply_differences(db: AsyncSession, warehouse_id: uuid.UUID, lines: li
 
     activity = await workspace_activity(db)
     for line, mv in zip(lines, movements, strict=True):
-        await emit("inventory.after_movement", db, activity_id=activity, movement=mv, inbound=is_inbound(mv.movement_type), lot=line.lot)
+        await emit("inventory.after_movement", db, activity_id=activity, movement=mv, inbound=is_inbound(mv.movement_type), lot=line.lot, counted=True)
     await notify("stock.adjusted", db, movements=movements, user_id=created_by)
     return movements
 

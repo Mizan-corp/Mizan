@@ -25,6 +25,17 @@ export const REFUSALS: Record<string, string> = {
   "وحدة «{}» غير مفعلة في اشتراك المنشأة الحالي. يمكنك تفعيلها من متجر الإضافات.": "“{}” isn't turned on in this workspace. You can turn it on from the modules page.",
   "مساحة التخزين ممتلئة: لا يمكن رفع ملفات جديدة. حرّر مساحة أو رقِّ الباقة من لوحة المالك؛ البيع والعمل اليومي مستمران.": "Storage is full, so new files can't be uploaded. Free some space, or upgrade from the owner panel. Selling and daily work go on.",
 
+  // A pharmacy's batches
+  "رقم التشغيلة وتاريخ الصلاحية مطلوبان عند استلام هذا الصنف": "This product needs its batch number and expiry date before it goes into stock.",
+  "تاريخ صلاحية التشغيلة {} مطلوب": "Batch {} needs its expiry date.",
+  "التشغيلة {} مسجلة بتاريخ صلاحية {}": "Batch {} is already recorded with the expiry date {}. Check which one is right.",
+  "التشغيلة {} كلها ليها تاريخ واحد. اكتبه للكمية كلها.": "Batch {} has one expiry date. Write it for the whole quantity.",
+  "اكتب رقم التشغيلة اللي على العلبة": "Write the batch number that is on the box.",
+  "الكمية دي اتغيّرت من ساعة ما فتحت الصفحة. بصّ عليها تاني وبعدها احفظ.": "This quantity has changed since you opened the page. Look at it again, then save.",
+  "المكتوب أكتر من اللي من غير تاريخ ({})": "That is more than what has no date ({}).",
+  "المخزون غير كافي لـ {} ({}). الناقص {}. اكتبهم من صفحة الصيدلية، «التشغيلات والصلاحية».":
+    "{} can’t be dispensed yet: some of it has no batch number or expiry date. Write them on the Pharmacy page, under “Batches and expiry”.",
+
   // Permissions
   "ليس لديك صلاحية لهذه العملية": "Your account isn't allowed to do this.",
   "ليس لديك صلاحية": "Your account isn't allowed to do this.",

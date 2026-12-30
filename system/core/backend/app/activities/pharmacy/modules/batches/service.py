@@ -3,14 +3,19 @@
 receive() puts stock coming in into its batch; take() takes stock going out from the batches
 that expire first. Called by the inventory pharmacy variant's after_movement hook, so it runs
 for every stock movement of a workspace that tracks batches, in the movement's transaction.
+
+What a count finds has no batch number or date: it goes into the batch NO_BATCH, which is taken last. It is sold,
+except a controlled medicine, until write_date() says which batch it is.
 """
+import uuid
 from datetime import date
 from decimal import Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import case, func, not_, or_, select, text
+from sqlalchemy import and_, case, exists, func, not_, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.inventory.models.product import Product
 from app.activities.pharmacy.modules.batches.models import NO_BATCH, Lot, LotMovement
 from app.framework.units import stock_words
 from app.platform.permissions.branches import Branches
@@ -24,8 +29,14 @@ def _kind(movement_type) -> str:
     return str(movement_type).split(".")[-1]
 
 
+# A controlled medicine is dispensed from a known batch only: its register names it.
+_CONTROLLED = exists().where(Product.id == Lot.product_id, Product.extra["is_controlled"].astext == "true")
+_NEEDS_DATE = and_(or_(Lot.expiry_date.is_(None), Lot.batch_number == NO_BATCH), _CONTROLLED)
+WHERE_TO_WRITE = "اكتبهم من صفحة الصيدلية، «التشغيلات والصلاحية»."
+
+
 def _for_sale(today: date):
-    """The batches a sale or a transfer may take from."""
+    """The batches with stock that can leave the branch, sold or to another branch."""
     return (Lot.status == "active") & or_(Lot.expiry_date.is_(None), Lot.expiry_date >= today)
 
 
@@ -35,15 +46,16 @@ def lot_out(lot: Lot, qty: Decimal) -> dict:
             "unit_cost": float(lot.unit_cost) if lot.unit_cost is not None else None, "qty": qty}
 
 
-async def receive(db: AsyncSession, movement, lot: dict | None, required: bool) -> list[dict]:
-    """Stock coming in goes into its batch (created on first arrival)."""
+async def receive(db: AsyncSession, movement, lot: dict | None, required: bool, counted: bool = False) -> list[dict]:
+    """Stock coming in goes into its batch (created on first arrival). `counted`: found on the shelf by a count, which
+    may know neither its batch nor its date."""
     batch = (lot or {}).get("batch_number")
     expiry = (lot or {}).get("expiry_date")
     if isinstance(expiry, str):
         expiry = date.fromisoformat(expiry[:10]) if expiry else None
     kind = _kind(movement.movement_type)
     if not batch:
-        if required and kind in ("purchase", "opening_stock", "adjustment_in"):
+        if required and kind in ("purchase", "opening_stock", "adjustment_in") and not (counted and expiry is None):
             raise HTTPException(422, "رقم التشغيلة وتاريخ الصلاحية مطلوبان عند استلام هذا الصنف")
         batch = NO_BATCH
     if required and batch != NO_BATCH and expiry is None and kind in ("purchase", "opening_stock", "adjustment_in"):
@@ -77,6 +89,8 @@ async def take(db: AsyncSession, movement, lot: dict | None = None, sold_on: dat
         q = q.where(Lot.batch_number == lot["batch_number"])
     if kind in SELLABLE_OUT:
         q = q.where(_for_sale(today))
+    if kind == "sale":
+        q = q.where(not_(_NEEDS_DATE))
     lots = (await db.execute(q.order_by(Lot.expiry_date.asc().nulls_last(), Lot.received_at).with_for_update())).scalars().all()
     taken: list[dict] = []
     for row in lots:
@@ -92,24 +106,111 @@ async def take(db: AsyncSession, movement, lot: dict | None = None, sold_on: dat
         if kind in SELLABLE_OUT:
             left = Decimal(str(movement.qty)) - need
             cut = (await not_for_sale(db, [movement.product_id], movement.warehouse_id, today)).get((movement.product_id, movement.warehouse_id), {})
-            raise HTTPException(409, f"المخزون غير كافي لـ {name} ({stock_words(left, unit, cut)}). الناقص {need.normalize():f}")
+            where = f" {WHERE_TO_WRITE}" if cut.get("needs_date") else ""
+            raise HTTPException(409, f"المخزون غير كافي لـ {name} ({stock_words(left, unit, cut)}). الناقص {need.normalize():f}{'.' + where if where else ''}")
         raise HTTPException(409, f"الكمية أكبر من رصيد التشغيلات المتاح من «{name}»")
     return taken
 
 
 async def not_for_sale(db: AsyncSession, product_ids: list | None = None, warehouse_id=None, on: date | None = None) -> dict:
-    """What the branches have that `take` never sells: {(product, branch): {"expired": 3, "held": 0}}. An expired
-    batch that is quarantined too is expired."""
+    """What the branches have that `take` never sells: {(product, branch): {"expired": 3, "held": 0, "needs_date": 0}}. An
+    expired batch that is quarantined too is expired."""
     today = on or clock.today()
-    expired = Lot.expiry_date < today
-    q = (select(Lot.product_id, Lot.warehouse_id, func.sum(case((expired, Lot.qty), else_=0)), func.sum(case((expired, 0), else_=Lot.qty)))
-         .where(Lot.tenant_id == bound_tenant_id(), Lot.qty > 0, not_(_for_sale(today))).group_by(Lot.product_id, Lot.warehouse_id))
+    why = case((Lot.expiry_date < today, "expired"), (Lot.status != "active", "held"), else_="needs_date")
+    q = (select(Lot.product_id, Lot.warehouse_id, *(func.sum(case((why == each, Lot.qty), else_=0)) for each in ("expired", "held", "needs_date")))
+         .where(Lot.tenant_id == bound_tenant_id(), Lot.qty > 0, or_(not_(_for_sale(today)), _NEEDS_DATE)).group_by(Lot.product_id, Lot.warehouse_id))
     if product_ids is not None:
         q = q.where(Lot.product_id.in_(product_ids))
     if warehouse_id is not None:
         q = q.where(Lot.warehouse_id == warehouse_id)
-    return {(product, branch): {"expired": Decimal(str(out)), "held": Decimal(str(held))}
-            for product, branch, out, held in (await db.execute(q)).all()}
+    return {(product, branch): {"expired": Decimal(str(out)), "held": Decimal(str(held)), "needs_date": Decimal(str(undated))}
+            for product, branch, out, held, undated in (await db.execute(q)).all()}
+
+
+async def sold_undated(db: AsyncSession, product_ids: list | None = None, warehouse_id=None) -> dict:
+    """How much of what `take` sells has no expiry date: {(product, branch): 4}. It is what goes out last."""
+    q = (select(Lot.product_id, Lot.warehouse_id, func.sum(Lot.qty)).group_by(Lot.product_id, Lot.warehouse_id)
+         .where(Lot.tenant_id == bound_tenant_id(), Lot.qty > 0, Lot.status == "active", Lot.expiry_date.is_(None), not_(_NEEDS_DATE)))
+    if product_ids is not None:
+        q = q.where(Lot.product_id.in_(product_ids))
+    if warehouse_id is not None:
+        q = q.where(Lot.warehouse_id == warehouse_id)
+    return {(product, branch): Decimal(str(qty)) for product, branch, qty in (await db.execute(q)).all()}
+
+
+UNDATED = "l.tenant_id = :tid AND l.qty > 0 AND l.expiry_date IS NULL"
+
+
+async def undated_totals(db: AsyncSession, branches: Branches) -> dict:
+    """What no expiry figure can judge in these branches: how many medicines, and their pieces."""
+    params = {"tid": bound_tenant_id()}
+    row = (await db.execute(text(f"SELECT COUNT(DISTINCT l.product_id) AS products, COALESCE(SUM(l.qty), 0) AS pieces FROM batches_lots l "
+                                 f"WHERE {UNDATED}{branches.sql('l.warehouse_id', params)}"), params)).one()
+    return {"undated_products": row.products, "undated_pieces": row.pieces}
+
+
+async def undated(db: AsyncSession, branches: Branches, search: str = "", page: int = 1, page_size: int = 50) -> dict:
+    """The medicines in stock with no expiry date, a row for each branch, by name. `total` and `pieces` are of all of them,
+    whatever is searched for."""
+    everything = await undated_totals(db, branches)
+    params = {"tid": bound_tenant_id(), "none": NO_BATCH, "like": f"%{search.strip()}%", "n": page_size, "skip": (page - 1) * page_size}
+    rows = (await db.execute(text(f"""
+        SELECT l.id, l.product_id, p.name AS product_name, p.name_en AS product_name_en, p.barcode, p.unit, l.warehouse_id,
+               w.name AS warehouse_name, NULLIF(l.batch_number, :none) AS batch_number, l.qty, l.status,
+               COALESCE((p.extra ->> 'is_controlled')::boolean, false) AS is_controlled, COUNT(*) OVER () AS found
+          FROM batches_lots l JOIN products p ON p.id = l.product_id JOIN warehouses w ON w.id = l.warehouse_id
+         WHERE {UNDATED}{branches.sql("l.warehouse_id", params)}
+           AND (p.name ILIKE :like OR p.name_en ILIKE :like OR p.code ILIKE :like OR p.barcode ILIKE :like
+                OR EXISTS (SELECT 1 FROM product_barcodes b WHERE b.product_id = p.id AND b.barcode ILIKE :like))
+         ORDER BY p.name, w.name, l.id LIMIT :n OFFSET :skip"""), params)).mappings().all()
+    found = rows[0]["found"] if rows else 0
+    return {"items": [{k: v for k, v in r.items() if k != "found"} for r in rows], "found": found, "page": page,
+            "pages": max(1, (found + page_size - 1) // page_size), "total": everything["undated_products"], "pieces": everything["undated_pieces"]}
+
+
+async def write_date(db: AsyncSession, lot: Lot, batch_number: str, expiry_date: date, qty: Decimal | None, seen: Decimal) -> tuple[Lot, Decimal]:
+    """Says which batch goods without a date are, all of them or `qty`: they move into that batch, and what is left waits. `lot`
+    is locked, and `seen` is how much the caller was shown, so what was sold or written since is never written over. Returns
+    the batch and what is left. Stock doesn't change; the movements that brought the goods in follow them to their batch."""
+    if batch_number == NO_BATCH:
+        raise HTTPException(422, "اكتب رقم التشغيلة اللي على العلبة")
+    held = Decimal(str(lot.qty))
+    if lot.expiry_date is not None or held != seen:
+        raise HTTPException(409, "الكمية دي اتغيّرت من ساعة ما فتحت الصفحة. بصّ عليها تاني وبعدها احفظ.")
+    part = held if qty is None else qty
+    if part > held:
+        raise HTTPException(400, f"المكتوب أكتر من اللي من غير تاريخ ({held.normalize():f})")
+    same = [Lot.product_id == lot.product_id, Lot.warehouse_id == lot.warehouse_id, Lot.batch_number == batch_number]
+    into = (await db.execute(select(Lot).where(*same).with_for_update())).scalar_one_or_none()
+    if into is None:
+        into = Lot(product_id=lot.product_id, warehouse_id=lot.warehouse_id, batch_number=batch_number, expiry_date=expiry_date,
+                   qty=0, unit_cost=lot.unit_cost, status=lot.status, received_at=lot.received_at)
+        db.add(into)
+        await db.flush()
+    elif into.expiry_date and into.expiry_date != expiry_date:
+        raise HTTPException(422, f"التشغيلة {batch_number} مسجلة بتاريخ صلاحية {into.expiry_date.isoformat()}")
+    into.expiry_date = expiry_date
+    if into.id == lot.id:  # it had its number, and lacked the date
+        if part < held:
+            raise HTTPException(422, f"التشغيلة {batch_number} كلها ليها تاريخ واحد. اكتبه للكمية كلها.")
+        return into, Decimal(0)
+    into.qty, lot.qty = Decimal(str(into.qty)) + part, held - part
+    left = part
+    came = (await db.execute(select(LotMovement.movement_id, func.sum(LotMovement.qty)).where(LotMovement.lot_id == lot.id)
+                             .group_by(LotMovement.movement_id).having(func.sum(LotMovement.qty) > 0)
+                             .order_by(func.max(LotMovement.created_at).desc()))).all()
+    for movement_id, brought in came:
+        if left <= 0:
+            break
+        n = min(left, Decimal(str(brought)))
+        db.add_all([LotMovement(lot_id=lot.id, movement_id=movement_id, qty=-n), LotMovement(lot_id=into.id, movement_id=movement_id, qty=n)])
+        left -= n
+    return into, held - part
+
+
+async def locked(db: AsyncSession, lot_id: uuid.UUID) -> Lot | None:
+    """The batch as it is now, held until the caller commits."""
+    return (await db.execute(select(Lot).where(Lot.id == lot_id).with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
 
 
 async def expiring(db: AsyncSession, within_days: int, branches: Branches) -> list[dict]:

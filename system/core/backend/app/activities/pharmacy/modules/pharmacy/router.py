@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.pharmacy.modules.batches import service as batches
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.permissions.branches import readable
@@ -31,7 +32,8 @@ DRUG_SQL = """
            COALESCE((p.extra->>'requires_prescription')::boolean, false) AS requires_prescription,
            COALESCE((p.extra->>'is_controlled')::boolean, false) AS is_controlled,
            COALESCE((SELECT sum(l.qty) FROM batches_lots l WHERE l.product_id = p.id AND l.status = 'active'
-                     AND (l.expiry_date IS NULL OR l.expiry_date >= CAST(:today AS date))), 0) AS sellable_qty,
+                     AND (l.expiry_date >= CAST(:today AS date)
+                          OR l.expiry_date IS NULL AND NOT COALESCE((p.extra->>'is_controlled')::boolean, false))), 0) AS sellable_qty,
            COALESCE((SELECT sum(b.qty) FROM stock_balances b WHERE b.product_id = p.id), 0) AS stock_qty,
            (SELECT min(l.expiry_date) FROM batches_lots l WHERE l.product_id = p.id AND l.qty > 0
                 AND l.expiry_date >= CAST(:today AS date)) AS nearest_expiry
@@ -53,7 +55,8 @@ class CreateDrugRequest(BaseModel):
 
 @router.get("/summary")
 async def summary(db: AsyncSession = Depends(get_db), user=Depends(require_perm("inventory", "pos"))):
-    """The page's counts; batches and prescriptions of the branches its lists show the user."""
+    """The page's counts; batches and prescriptions of the branches its lists show the user. `undated_*`: what the
+    expired and the expiring say nothing of."""
     today = clock.today()
     params = {"tid": bound_tenant_id(), "today": today, "midnight": clock.day_start(today)}
     scope = await readable(db, user)
@@ -69,7 +72,7 @@ async def summary(db: AsyncSession = Depends(get_db), user=Depends(require_perm(
           (SELECT count(*) FROM pharmacy_prescriptions rx LEFT JOIN sales s ON s.id = rx.sale_id
                 WHERE rx.tenant_id = :tid AND rx.dispensed_at >= :midnight AND (rx.sale_id IS NULL OR (true{sold}))) AS prescriptions_today
     """), params)).mappings().one()
-    return dict(row)
+    return {**row, **await batches.undated_totals(db, scope)}
 
 
 @router.get("/drugs")

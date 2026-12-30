@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, configure, screen } from "@testing-library/react";
+import { cleanup, configure, fireEvent, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -23,4 +23,14 @@ it("counts a medicine's days from the shop's day, also just after midnight", asy
   renderWithQuery(<MemoryRouter><ToastProvider><PharmacyPage /></ToastProvider></MemoryRouter>);
   expect((await screen.findByText(/2026-12-31/)).textContent).toBe("2026-12-31 · منتهية");
   expect(screen.getByText(/2027-01-11/).textContent).toBe("2027-01-11 · 10 يوم");
+});
+
+it("says how many no expiry figure can judge, and leads to them", async () => {
+  api.get.mockImplementation(async (path: string) => (path === "/pharmacy/summary" ? { expired_batches: 1, expiring_batches: 2, undated_products: 12, undated_pieces: "145.000" }
+    : path === "/modules/batches/undated" ? { items: [], found: 0, page: 1, pages: 1, total: 0, pieces: "0" } : []));
+  renderWithQuery(<MemoryRouter><ToastProvider><PharmacyPage /></ToastProvider></MemoryRouter>);
+  expect(await screen.findByText("12 صنف (145 قطعة) من غير تاريخ صلاحية، فمش محسوبين في المنتهي ولا اللي قرّب ينتهي.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "اكتب التواريخ" }));
+  expect((await screen.findByRole("radio", { name: "من غير تاريخ" })).getAttribute("aria-checked")).toBe("true");
+  expect(await screen.findByText("كل اللي في المخزن ليه تاريخ صلاحية")).toBeTruthy();
 });

@@ -125,3 +125,12 @@ it("an accountant reads a record, and has nothing to decide or to start", async 
   expect(text()).not.toContain("ابدأ");
   expect(net.get.mock.calls.some(([path]) => String(path).endsWith("/overview"))).toBe(false);
 });
+
+it.each([[true, 1], [false, 0]])("an approved count leads a pharmacy (%s) to the medicines with no expiry date", async (batches_required, n) => {
+  show(<ReviewPage />, { "/review": review({ status: "approved", lines: [], closed_by_name: "أحمد", closed_at: NOW }), "/settings/workspace-profile": { settings: { inventory: { batches_required } } },
+    "/modules/batches/undated": { items: [], found: 12, page: 1, pages: 12, total: 12, pieces: "145" } });
+  await screen.findByText("التفاصيل");
+  await waitFor(() => expect(screen.queryAllByText("12 صنف من غير تاريخ صلاحية")).toHaveLength(n));
+  if (n) expect(screen.getByRole("link", { name: "اكتب التواريخ" }).getAttribute("href")).toContain("/pharmacy?tab=batches&show=undated");
+  else expect(net.get.mock.calls.some(([path]) => path === "/modules/batches/undated")).toBe(false);
+});
