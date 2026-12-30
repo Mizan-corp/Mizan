@@ -22,7 +22,7 @@ from app.platform.tenancy.context import bound_tenant_id
 router = APIRouter(
     prefix="/modules/batches",
     tags=["Batches and expiry (FEFO)"],
-    dependencies=[Depends(require_module("batches"))],
+    dependencies=[Depends(require_module("batches", "pharmacy"))],  # the pharmacy page shows them with this module off too
 )
 
 LOT_NOT_FOUND = "التشغيلة غير موجودة"
