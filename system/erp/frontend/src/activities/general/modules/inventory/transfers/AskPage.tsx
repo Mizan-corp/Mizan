@@ -15,7 +15,7 @@ import { useTenantNav } from "@app/lib/tenant";
 import { Failed, FOOT, Head, Notice, PAD, PAGE, Panel, TAP, Waiting } from "../stocktake/parts";
 import { askFor, type Branch, HOME, type Request, useBranches, useEnough, useRequest } from "./api";
 import { amount, Goods, useGoods } from "./Goods";
-import { FIELD, PICK, Pick } from "./parts";
+import { FIELD, PICK, Pick, useOnce } from "./parts";
 import { useWords } from "./words";
 
 /** `again`: a refused request's goods, to ask for once more. */
@@ -50,6 +50,7 @@ function Form({ branches, before }: { branches: Branch[]; before?: Request }) {
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ["operations"] }); toast("success", t("الطلب اتبعت. هيوصلك الرد هنا.")); navigate(tenantTo(HOME)); },
     onError: (e: Error) => toast("error", e.message),
   });
+  const go = useOnce(send);
   const flip = (id: string) => { setTo(id); if (id === from) setFrom(branches.find((b) => b.id !== id)!.id); };
   const pick = (value: string, list: Branch[], set: (id: string) => void) => (list.length === 1 ? <span className={cn(PICK, "flex items-center bg-muted font-normal")}>{list[0].name}</span>
     : <Pick value={value} onChange={(e) => set(e.target.value)}>{list.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Pick>);
@@ -65,7 +66,7 @@ function Form({ branches, before }: { branches: Branch[]; before?: Request }) {
         return said && <p className={cn("text-[13px]", said.enough ? "text-success-ink" : "text-warning-ink")}>{t(said.enough ? "فيه كفاية هناك" : "الموجود هناك أقل من كده")}</p>;
       }} />
       <Panel><div className={PAD}><label className="grid gap-1.5 text-sm font-medium"><span>{t("ملاحظة")}</span><Input className={FIELD} autoComplete="off" maxLength={1000} value={note} lang={lang(note)} onChange={(e) => setNote(e.target.value)} /></label></div></Panel>
-      <div className={cn(FOOT, "md:justify-end")}><Button className={cn(TAP, "flex-1 md:min-w-44 md:flex-none")} disabled={!goods.ready || send.isPending} onClick={() => send.mutate()}>{t("ابعت الطلب")}</Button></div>
+      <div className={cn(FOOT, "md:justify-end")}><Button className={cn(TAP, "flex-1 md:min-w-44 md:flex-none")} disabled={!goods.ready() || send.isPending} onClick={() => go()}>{t("ابعت الطلب")}</Button></div>
     </div>
   );
 }

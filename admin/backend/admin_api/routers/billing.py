@@ -1,6 +1,5 @@
 """Billing: invoices and revenue across all workspaces. (Upgrade requests were retired in #70:
 subscribing happens in the owner panel.)"""
-from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -14,6 +13,7 @@ from app.platform.auth.admin_session import require_admin
 from app.platform.billing.models import BillingInvoice
 from app.platform.auth.models.staff import PlatformStaff
 from app.platform.billing.services.subscriptions import activate_invoice, plan_name, revenue_breakdown
+from app.platform.tenancy import clock
 
 router = APIRouter(prefix="/admoon/billing", tags=["admin: billing"])
 
@@ -24,7 +24,7 @@ async def billing_overview(
     db: AsyncSession = Depends(get_db),
     _: PlatformStaff = Depends(require_admin),
 ):
-    month_start = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    month_start = clock.day_start(clock.today().replace(day=1))
     pending_count, pending_total = (await db.execute(
         select(func.count(BillingInvoice.id), func.coalesce(func.sum(BillingInvoice.amount_egp), 0))
         .where(BillingInvoice.status == "pending")

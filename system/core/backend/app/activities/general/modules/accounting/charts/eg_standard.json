@@ -53,6 +53,7 @@
     {"code": "529", "parent": "52", "name": "مصروفات بنكية وعمولات", "name_en": "Bank charges and fees", "type": "expense", "role": "bank_charges"},
     {"code": "53", "parent": "5", "name": "عجز النقدية", "name_en": "Cash shortage", "type": "expense", "role": "cash_shortage"},
     {"code": "54", "parent": "5", "name": "عجز وتلف المخزون", "name_en": "Inventory shortage and damage", "type": "expense", "role": "inventory_loss"},
+    {"code": "55", "parent": "5", "name": "بضاعة ضاعت في النقل", "name_en": "Goods lost in transfer", "type": "expense", "role": "transfer_loss"},
     {"code": "59", "parent": "5", "name": "مصروفات أخرى", "name_en": "Other expenses", "type": "expense", "role": "other_expenses"}
   ]
 }

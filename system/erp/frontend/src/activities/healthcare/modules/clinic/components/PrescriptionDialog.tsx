@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pill } from "lucide-react";
 import { useI18nStore } from "@/i18n";
+import { useBranch } from "@app/components/AppShell";
 import { api, ApiError } from "@/lib/api";
 import { readAmount } from "@/lib/format";
 import { Input } from "@/components/kit/input";
@@ -26,6 +27,7 @@ function allergyRefusal(err: unknown): string {
 // Issues an e-prescription to the pharmacy queue (POST /clinic/prescriptions, clinic:doctor).
 export default function PrescriptionDialog({ patient, onClose }: { patient?: PatientRef; onClose: () => void }) {
   const { run, busy } = useDialogMutation();
+  const { branchId } = useBranch();
   const me = useSignedInDoctor();
   const [form, setForm] = useState({
     doctor_user_id: me,
@@ -45,6 +47,7 @@ export default function PrescriptionDialog({ patient, onClose }: { patient?: Pat
     if (!picked || amountProblem(form.duration_days, DAYS)) return;
     const ok = await run(
       () => api.post("/clinic/prescriptions", {
+        warehouse_id: branchId,
         patient_id: picked.id,
         patient_name: picked.full_name,
         doctor_user_id: form.doctor_user_id,

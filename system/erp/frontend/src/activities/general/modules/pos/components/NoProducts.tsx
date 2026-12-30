@@ -5,6 +5,12 @@ import { useErpText } from "@app/lib/erpStrings";
 import { TenantLink } from "@app/lib/tenant";
 import "../posStrings";
 
+/** Under the products a search shows, when it found more than those. */
+export function MoreProducts({ className }: { className: string }) {
+  const { t } = useErpText();
+  return <p role="status" className={`text-center text-sm text-muted-foreground ${className}`}>{t("فيه أصناف تاني، اكتب أكتر من الاسم")}</p>;
+}
+
 /** The till's list with nothing in it: the search found nothing, or the shop has nothing to sell yet. */
 export function NoProducts({ searched }: { searched: boolean }) {
   const { t } = useErpText();

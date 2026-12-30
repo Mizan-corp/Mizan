@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useBranch } from "@app/components/AppShell";
 import { api } from "@/lib/api";
 import { D, parseNumber } from "@/lib/format";
 import { useToast } from "@/components/ui";
@@ -60,6 +61,8 @@ export function useDialogMutation() {
 /** Row actions on the clinic's lists (queue, pharmacy, ward, billing). */
 export function useClinicActions() {
   const run = useClinicMutation();
+  // For what names no branch of its own: a bed, or a record from before branches were kept.
+  const warehouse_id = useBranch().branchId;
   return {
     updateAppointmentStatus: (apptId: string, status: AppointmentStatus) =>
       run(() => api.post(`/clinic/appointments/${apptId}/status`, { status }),
@@ -69,10 +72,10 @@ export function useClinicActions() {
       run(() => api.post(`/clinic/appointments/${apptId}/bill`, {}),
         "تم إصدار فاتورة الكشف بنجاح", "تعذر إصدار الفاتورة", ["invoices"]),
     dispensePrescription: (rxId: string) =>
-      run(() => api.post(`/clinic/prescriptions/${rxId}/dispense`, {}),
+      run(() => api.post(`/clinic/prescriptions/${rxId}/dispense`, { warehouse_id }),
         "تم صرف الروشتة الطبية من الصيدلية بنجاح", "تعذر اعتماد صرف الروشتة على الخادم", ["prescriptions"]),
     dischargeBed: (bedId: string) =>
-      run(() => api.post(`/clinic/beds/${bedId}/discharge`, {}),
+      run(() => api.post(`/clinic/beds/${bedId}/discharge`, { warehouse_id }),
         "تم خروج المريض بنجاح واحتساب الفاتورة وتحويل السرير للتعقيم", "تعذر إخلاء السرير",
         ["beds", "summary", "invoices"]),
     cleanBed: (bedId: string) =>
@@ -86,7 +89,7 @@ export function useClinicActions() {
       }
       const amount = parseNumber(typed, 2)?.toNumber();
       if (amount === undefined) return Promise.resolve(false);
-      return run(() => api.post(`/clinic/invoices/${inv.id}/pay`, { amount, payment_method: "cash" }),
+      return run(() => api.post(`/clinic/invoices/${inv.id}/pay`, { amount, payment_method: "cash", warehouse_id }),
         "تم تسجيل الدفع بنجاح", "تعذر تسجيل الدفع", ["invoices"]);
     },
   };

@@ -27,6 +27,12 @@ describe("parseTenantFromLocation", () => {
     expect(res.isSubdomain).toBe(false);
   });
 
+  it("takes a page opened with no shop in its address for a page", () => {
+    for (const path of ["/accounting/reports", "/repairs/tickets/1", "/website/orders", "/audit"]) {
+      expect(parseTenantFromLocation(path, "127.0.0.1")).toEqual({ slug: null, root: "", isSubdomain: false });
+    }
+  });
+
   it("does not treat reserved root paths as tenant slugs", () => {
     const res = parseTenantFromLocation("/login", "localhost");
     expect(res.slug).toBeNull();

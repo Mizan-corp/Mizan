@@ -183,9 +183,9 @@ def require_activity(module_id: str):
     return _activity_checker
 
 
-def require_module(module_id: str):
-    """FastAPI dependency to guard endpoints requiring a specific active module."""
-    module_id = canonical_module(module_id)
+def require_module(module_id: str, *or_ids: str):
+    """FastAPI dependency to guard endpoints requiring a specific active module, or one of `or_ids` in its place."""
+    module_id, *others = map(canonical_module, (module_id, *or_ids))
 
     from app.dependencies import get_current_user
 
@@ -193,7 +193,7 @@ def require_module(module_id: str):
     # guard read the modules with no workspace bound (another workspace's, or several).
     async def _checker(db: AsyncSession = Depends(get_db), _user=Depends(get_current_user)):
         active = await get_active_modules(db)
-        if module_id not in active:
+        if module_id not in active and not any(m in active for m in others):
             index = manifest_index()
             name = index.get(module_id, {}).get("name", module_id)
             raise HTTPException(

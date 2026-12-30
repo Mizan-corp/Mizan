@@ -136,7 +136,7 @@ export const formatTime = (v: string | Date | null | undefined): string =>
   whole(v, (d, en) => d.toLocaleTimeString(en ? "en-US" : LOC, { hour: "numeric", minute: "2-digit", timeZone: ZONE }));
 
 /* Prototype-named wrappers used by the ported shadcn views */
-export const formatMoney = (v: number): string => money(v);
+export const formatMoney = (v: number | string): string => money(v);
 export const formatCurrency = (v: number | string | Decimal | null | undefined, currency: string = "USD"): string => {
   const val = Number(D(v).toDecimalPlaces(2).toFixed(2));
   try {

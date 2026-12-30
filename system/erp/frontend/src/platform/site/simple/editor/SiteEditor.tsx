@@ -6,8 +6,9 @@ import { setUILang, syncUILang, uiDir, useUILang } from '../../studio/uiStrings'
 import { LangSwitch } from '../Shell';
 import { rememberSimpleLang, simpleDefaultLang, t, tf } from '../simpleStrings';
 import { createEditorClient, type EditorClient, type EditorPage } from './api';
-import { add, change, duplicate, firstWords, move, pick, remove, type Lang, type Registry, type Section } from './document';
+import { add, change, duplicate, firstWords, move, pick, remove, type Lang, type Registry, type Section, type SiteDocument } from './document';
 import { FormContext, type Link } from './fields';
+import HistoryBox from './HistoryBox';
 import AddSection from './AddSection';
 import PagesPanel from './PagesPanel';
 import { PictureContext } from './Picture';
@@ -91,6 +92,7 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
   const [failed, setFailed] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [looking, setLooking] = useState(false);
   const [managing, setManaging] = useState(false);
   const [awaited, setAwaited] = useState<Problem | null>(null); // a missing field on another page, opened once that page is
   const [pageId, setPageId] = useState<string | null>(null); // the page on screen
@@ -102,7 +104,8 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
   const [selected, setSelected] = useState<string | null>(null);
   const [lang, setLang] = useState<Lang>('ar');
   const [shown, setShown] = useState<Shown>('both');
-  const [tab, setTab] = useState<Tab>('page');
+  const [asked, setTab] = useState<Tab>('page');
+  const tab = asked === 'form' && !selected ? 'page' : asked; // nothing chosen, nothing to edit: a phone shows the page
   const narrow = useNarrow();
   const [widths, setWidths] = useState(() => ({ start: storedWidth('start'), end: storedWidth('end') }));
   const form = useRef<HTMLElement | null>(null);
@@ -243,6 +246,7 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
         <span className="se-tools">
           <button type="button" className="mz-btn ghost" disabled={!undo} onClick={undo}>{t('تراجع')}</button>
           <button type="button" className="mz-btn ghost" disabled={!redo} onClick={redo}>{t('رجّعها')}</button>
+          <button type="button" className="mz-btn ghost" disabled={!docId || !pageId} onClick={() => setLooking(true)}>{t('النسخ القديمة')}</button>
         </span>
         {!narrow && speaks}
         <button type="button" className="mz-btn primary" onClick={() => setPublishing(true)}>{t('انشر')}</button>
@@ -328,7 +332,7 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
           {TABS.map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id} disabled={id === 'form' && !selected} onClick={() => setTab(id)}>{t(label)}</button>)}
         </div>
       )}
-      {publishing && <PublishBox client={client} address={siteAddress(address.base)} settle={draft.settle} onClose={() => setPublishing(false)}
+      {publishing && <PublishBox client={client} ui={ui} address={siteAddress(address.base)} settle={draft.settle} onClose={() => setPublishing(false)}
         page={nameOf} homeId={pages.find((p) => p.is_home)?.id ?? null}
         onHide={async (id) => { await client.hide(id, true); await loadPages(); }}
         say={(problem) => say(problem, !problem.document || problem.document.id === docId ? doc : null, types, ui)}
@@ -338,6 +342,10 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
           setAwaited(problem);
           if (problem.document && nameOf(problem.document.id)) openDocument(problem.document.id);
         }} />}
+      {looking && docId && pageId && <HistoryBox client={client} documentId={docId} pageId={pageId} name={nameOf(docId)} page={nameOf} address={address} lang={lang} shown={shown} ui={ui}
+        settle={draft.settle} onClose={() => setLooking(false)}
+        onBack={(tree) => { edit(tree as SiteDocument); setSelected(sheet ? 'theme' : null); setLooking(false); }}
+        onDiscarded={() => { setLooking(false); draft.reload(); void loadPages(); }} />}
       {adding && doc && <AddSection doc={doc} types={registry?.types ?? []} ui={ui} after={section ? says(section) || typeName(section) : ''} onClose={() => setAdding(false)}
         onAdd={(what, preset) => {
           const [next, id] = add(doc, what, preset, selected, languages);

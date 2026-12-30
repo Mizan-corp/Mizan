@@ -27,6 +27,8 @@ class HrEmployee(TenantScoped, Base):
     hire_date: Mapped[datetime | None] = mapped_column(Date, nullable=True)
     # The last day a stopped employee worked: without attendance, the month of it is paid up to there.
     left_on: Mapped[datetime | None] = mapped_column(Date, nullable=True)
+    # The shifts of their account count from this day on (services/shortages.py).
+    drawer_from: Mapped[datetime | None] = mapped_column(Date, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
     ignore_lateness: Mapped[bool | None] = mapped_column(Boolean, default=False, server_default=text("false"))
     max_lateness_before_overtime_cancellation: Mapped[int | None] = mapped_column(Integer)

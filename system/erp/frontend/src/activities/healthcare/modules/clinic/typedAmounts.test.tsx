@@ -16,7 +16,7 @@ import { useClinicActions } from "./useClinicActions";
 const DOCTORS = [{ id: "d1", full_name: "د. سارة نبيل", role: "طبيب", is_doctor: true }];
 const type = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const show = (ui: React.ReactElement) => {
-  get.mockImplementation(async (url: string) => (url === "/clinic/clinicians" ? DOCTORS : url === "/settings" ? { currency: "EGP" } : { items: [], total: 0 }));
+  get.mockImplementation(async (url: string) => (url === "/stock/warehouses" ? [] : url === "/clinic/clinicians" ? DOCTORS : url === "/settings" ? { currency: "EGP" } : { items: [], total: 0 }));
   post.mockResolvedValue({});
   renderWithQuery(ui);
 };
@@ -38,7 +38,7 @@ const pay = (answers: (string | null)[], invoice: Partial<Invoice> = { id: "i1",
 describe("an amount typed in the clinic", () => {
   it.each([["33,5", 33.5], ["٣٣٫٥", 33.5], ["1,234", 1234], ["1,234.50", 1234.5]])("a payment of %s is %d", async (typed, amount) => {
     pay([typed]);
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/invoices/i1/pay", { amount, payment_method: "cash" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/invoices/i1/pay", expect.objectContaining({ amount, payment_method: "cash" })));
   });
 
   it("a payment it can't read is asked for again with what was typed, and nothing is paid", () => {
@@ -50,7 +50,7 @@ describe("an amount typed in the clinic", () => {
 
   it("0 goes to the server, which says why it can't be paid; an empty answer pays nothing", async () => {
     pay(["0"]);
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/invoices/i1/pay", { amount: 0, payment_method: "cash" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/invoices/i1/pay", expect.objectContaining({ amount: 0, payment_method: "cash" })));
     cleanup(); post.mockReset();
     pay([""]);
     expect(post).not.toHaveBeenCalled();

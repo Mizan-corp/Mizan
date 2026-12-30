@@ -12,7 +12,7 @@ from tests.test_cancel_a_drawer_payment import BOTH, WHY, _line, _owing, _paid, 
 from tests.test_ready_finance import _client, _sql, cleanup_db_connections, pytestmark  # noqa: F401
 from tests.test_returns_in_a_closed_month import _call, _reports
 
-FIGURES = "SELECT expected_balance, closing_balance, difference, next_day_drawer, pay_to_settle, status::text FROM shifts WHERE id = :s"
+FIGURES = "SELECT expected_balance, closing_balance, difference, next_day_drawer, status::text FROM shifts WHERE id = :s"
 
 
 async def _closed(accounting: bool = False, **into) -> tuple[dict, str, str, uuid.UUID]:

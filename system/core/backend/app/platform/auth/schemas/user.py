@@ -78,6 +78,21 @@ class WorkIn(BaseModel):
     warehouse_ids: list[uuid.UUID] = Field(max_length=500)
 
 
+class PersonFile(BaseModel):
+    """What a module keeps under someone's name, in its own words: `name` and `about`, or `none` when it keeps nothing. Its
+    link opens for whoever has `permission`."""
+    title: str
+    title_en: str
+    name: str | None
+    about: str | None
+    none: str
+    none_en: str
+    action: str
+    action_en: str
+    to: str
+    permission: str
+
+
 class WorkOut(BaseModel):
     seen: str
     # Whoever asks can't change it: this is the owner, or someone who can do more than they can.
@@ -91,6 +106,7 @@ class WorkOut(BaseModel):
     is_manager: bool
     position_id: uuid.UUID | None
     warehouse_ids: list[uuid.UUID]
+    file: PersonFile | None = None
 
 
 class UserOut(BaseModel):

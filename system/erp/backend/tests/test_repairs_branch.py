@@ -9,6 +9,7 @@ from app.db.migrations import MIGRATIONS
 from tests.test_money_flows_sales import cleanup_db_connections, pytestmark  # noqa: F401
 from tests.test_record_sale import _another_user, _sql
 from tests.test_repairs_bill import DESK, Desk, _shop
+from tests.test_reporting import _auth, _client
 
 THERE = "فرع المعادي"
 
@@ -148,3 +149,23 @@ async def test_tickets_from_before_take_the_branch_only_when_it_is_sure():
     await parted.ok("POST", f"{parted.ticket}/branch", warehouse_id=str(there))
     await _migrate_again()
     assert await of(parted) == there
+
+
+async def test_what_is_done_to_a_ticket_is_read_by_the_manager_of_the_branch_its_device_is_in():
+    env = await _two()
+    for who, branch in (("manager_here", env["warehouse_id"]), ("manager_there", env["other_id"])):
+        env[who] = await _another_user(env, "audit")
+        await _works_in(env, who, branch)
+
+    async def reads(who) -> list[tuple]:
+        async with _client() as c:
+            r = await c.get("/audit/activity", params={"page_size": 100}, headers=_auth(env[who], env["tenant_id"]))
+        assert r.status_code == 200, r.text
+        return [(i["what"].split(" MNT")[0].split("\u2068")[0].strip(), i["branch"]) for i in r.json()["items"] if "صيانة" in i["what"]]
+    desk = await Desk(env).book("650")
+    await desk.ok("POST", f"{desk.ticket}/customer", customer_name="منى سالم", customer_phone="01012345678")
+    await desk.ok("POST", f"{desk.ticket}/branch", warehouse_id=str(env["other_id"]))
+    # Handed over by someone of the first branch: it is still the second one's manager who has to know.
+    await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered", unbilled_reason="دفع لصاحب المحل")
+    assert [what for what, _ in await reads("manager_here")] == ["تصحيح اسم أو رقم العميل في الصيانة"]
+    assert await reads("manager_there") == [("تسليم جهاز صيانة من غير فاتورة", THERE), ("تغيير فرع جهاز صيانة", THERE)]

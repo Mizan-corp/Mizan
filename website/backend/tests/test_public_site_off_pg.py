@@ -137,7 +137,8 @@ class SiteOffTests(shop.Shop):
             # A script gets the same answer as data.
             res = await c.post(f'/cart/{self.slug}/cart/add', data={'product': str(self.p[shop.CABLE]), 'qty': '1'},
                                headers={'accept': 'application/json'})
-            self.assertEqual((res.status_code, res.json()), (503, {'detail': 'The site is closed right now'}))
+            self.assertEqual(res.status_code, 503)
+            self.assertEqual(res.json(), {'detail': 'The site is closed right now', 'said': {'ar': CLOSED, 'en': 'The site is closed right now'}})
             self.assertEqual(await self.orders(), [])
             self.assertEqual(await self.carts(), cart)
 
@@ -158,6 +159,49 @@ class SiteOffTests(shop.Shop):
             missing = 404 if status == 200 else 503
             self.assertEqual(got, {'/': status, '/cart': status, '/nothing': missing, '/a-page': missing})
         await self.drop(other)
+
+    async def test_a_site_its_owner_closed_says_the_same_and_opens_only_for_him(self):
+        from app.platform.site import closing, passes, tryout
+
+        async def owner(value):
+            await self.sql("DELETE FROM store_settings WHERE tenant_id = :t AND key = :k", k=closing.KEY)
+            await self.sql("INSERT INTO store_settings (tenant_id, key, value) VALUES (:t, :k, :v)", k=closing.KEY, v=value)
+        await self.show_phone()
+        await owner(closing.CLOSED)
+        async with self.client() as c, self.client() as his:
+            for path in ('/', '/cart', '/nothing', '/en'):
+                res = await c.get(path, headers=A_PAGE, follow_redirects=True)
+                self.assertEqual(res.status_code, 503, path)
+                self.assertIn(f'href="tel:{PHONE}"', res.text, path)
+            res = await c.post(f'/cart/{self.slug}/cart/add', data={'product': str(self.p[shop.CABLE]), 'qty': '1'}, headers=A_PAGE)
+            self.assert_closed(res, 'a visitor adding to the cart')
+            self.assertEqual(await self.carts(), [])
+            # The try-out's link opens it in the owner's browser: to look at, and nothing can be sent from there.
+            link = passes.issue(tryout.LINK, self.t, 60)
+            self.assertEqual((await c.get(f'/_try/{passes.issue(tryout.LINK, uuid.uuid4(), 60)}', headers=A_PAGE)).status_code, 503)
+            his.cookies.set(tryout.COOKIE, passes.issue(tryout.KEPT, self.t, 60))
+            self.assertEqual((await his.get(f'/_try/{link}', headers=A_PAGE)).status_code, 303)
+            self.assertEqual((await his.get('/', headers=A_PAGE)).status_code, 200)
+            self.assertIn('موقعك مقفول للزوار', (await his.get('/', headers=A_PAGE)).text)
+            # An order or a message from there would be a real one: refused here, and the page says why.
+            for path, sent in SENT.items():
+                sent = {**sent, **({'product': str(self.p[shop.CABLE])} if 'product' in sent else {})}
+                at = path.format(slug=self.slug, page_path='cart', node_id=NODE)
+                res = await his.post(at, data=sent, headers=A_PAGE)
+                self.assertEqual(res.status_code, 503, path)
+                self.assertIn('موقعك مقفول، فمفيش حاجة اتبعتت', res.text, path)
+                self.assertIn('href="/">ارجع للتجربة', res.text, path)
+                res = await his.post(at, data=sent, headers={'accept': 'application/json'})
+                self.assertEqual(res.status_code, 503, path)
+                self.assertTrue(res.json()['said']['en'].startswith('Your site is closed, so nothing was sent.'), path)
+            self.assertEqual((await self.orders(), await self.carts()), ([], []))
+            self.assertEqual(await self.sql('SELECT id FROM site_form_submissions WHERE tenant_id = :t'), [])
+            self.assertEqual((await c.get('/', headers=A_PAGE)).status_code, 503)
+            await self.close()  # the module is off as well: then nobody sees it
+            self.assertEqual((await his.get('/', headers=A_PAGE)).status_code, 503)
+            await self.modules()
+            await owner('false')
+            self.assertEqual((await c.get('/', headers=A_PAGE)).status_code, 200)
 
     async def test_a_shop_that_never_chose_its_modules_keeps_its_site(self):
         await self.modules()

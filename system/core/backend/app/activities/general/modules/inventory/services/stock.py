@@ -124,13 +124,22 @@ async def is_counted(db: AsyncSession, product_id: uuid.UUID, warehouse_id: uuid
 
 async def not_for_sale(db: AsyncSession, product_ids: list[uuid.UUID] | None = None, warehouse_id: uuid.UUID | None = None,
                        activity_id: str | None = None) -> dict[tuple[uuid.UUID, uuid.UUID], dict[str, Decimal]] | None:
-    """What the balances count and can't be sold: {(product, branch): {"expired": 3, "held": 0}}. An activity that
+    """What the balances count and can't be sold: {(product, branch): {"expired": 3, "held": 0, "needs_date": 0}}. An activity that
     keeps batches answers (the hook `inventory.not_for_sale`), and there nobody sells past what they hold. None
     elsewhere."""
     from app.framework.hooks import emit
 
     answers = await emit("inventory.not_for_sale", db, activity_id=activity_id, product_ids=product_ids, warehouse_id=warehouse_id)
     return answers[0] if answers else None
+
+
+async def sold_undated(db: AsyncSession, product_ids: list[uuid.UUID] | None = None, warehouse_id: uuid.UUID | None = None,
+                       activity_id: str | None = None) -> dict[tuple[uuid.UUID, uuid.UUID], Decimal]:
+    """How much of what can be sold has no expiry date, where dates are kept (the hook `inventory.sold_undated`)."""
+    from app.framework.hooks import emit
+
+    answers = await emit("inventory.sold_undated", db, activity_id=activity_id, product_ids=product_ids, warehouse_id=warehouse_id)
+    return answers[0] if answers else {}
 
 
 async def for_sale_words(db: AsyncSession, product_id: uuid.UUID, warehouse_id: uuid.UUID, balance: Decimal) -> str:
@@ -250,6 +259,7 @@ ADJUSTMENT_TYPES = ("adjustment_in", "adjustment_out", "damage")
 # own permission; purchases, sales, returns and transfers only come from their documents.
 HAND_TYPES = ADJUSTMENT_TYPES
 OPENING_TYPE = "opening_stock"
+PIECES = {"عدد", "قطعة", "قطعه", "حبة", "وحدة"}  # units there is no half of
 UNCOUNTED_NOTE = "خرج من غير ما يكون محسوب في الجرد"
 # The number of the stocktake a movement `sm` came from (approving it, or adding a count that came late), so a
 # screen says its note in the reader's language. None: the note is what someone typed.
@@ -282,7 +292,7 @@ async def first_costs(db: AsyncSession, costs: dict[uuid.UUID, Decimal], user_id
         UPDATE stock_movements m SET unit_cost = v.cost
           FROM unnest(CAST(:ids AS uuid[]), CAST(:costs AS numeric[])) AS v(id, cost)
          WHERE m.tenant_id = :t AND m.product_id = v.id AND COALESCE(m.unit_cost, 0) = 0
-        RETURNING m.id, m.product_id, m.warehouse_id, m.movement_type::text AS kind, m.qty, m.sale_id, m.ref_type, m.ref_id, m.created_at"""),
+        RETURNING m.id, m.product_id, m.warehouse_id, m.movement_type::text AS kind, m.qty, m.sale_id, m.ref_type, m.ref_id, m.first_count, m.created_at"""),
         {**ids, "costs": [costs[i] for i in ids["ids"]]})).all()
     if not movements:
         return
@@ -367,10 +377,11 @@ async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement
         raise BusinessError(no_stock(here.name))
     refs = {"created_by": created_by, "ref_id": ref_id, "ref_type": ref_type, "sale_id": sale_id, "purchase_id": purchase_id,
             **({"created_at": happened_at} if happened_at is not None else {})}
+    unseen = None  # what a count missed, taken in before it leaves
     if kind in OUT_TYPES:
         missed = missed_by_count(here, happened_at)
         if missed is not None:
-            await _take_in(db, product_id, warehouse_id, missed, qty, refs)
+            unseen = await _take_in(db, product_id, warehouse_id, missed, qty, refs)
         elif not here.counted:
             await _take_in(db, product_id, warehouse_id, MovementType.opening_stock, Decimal(str(qty)) - balance, refs)
         else:
@@ -388,7 +399,7 @@ async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement
     await db.flush()
     if inbound and not here.counted:
         await _arrived(db, mv, kind, here)
-    results = await emit("inventory.after_movement", db, movement=mv, inbound=inbound, lot=lot, sold_on=sold_on)
+    results = await emit("inventory.after_movement", db, movement=mv, inbound=inbound, lot=lot, sold_on=sold_on, unseen=unseen)
     if kind in ADJUSTMENT_TYPES or kind == OPENING_TYPE:
         # Stock written up or off by hand, or opening stock: modules that follow it (the ledger,
         # ADR-014 D3) post it here (opening stock only once the ledger has its opening entry).
@@ -415,11 +426,11 @@ async def put_on_sale(db: AsyncSession, goods: dict[uuid.UUID, tuple[uuid.UUID, 
     return {r.id: Decimal(str(r.unit_cost)) for r in rows.values()}
 
 
-async def _take_in(db: AsyncSession, product_id, warehouse_id, movement_type: MovementType, qty, refs: dict) -> None:
+async def _take_in(db: AsyncSession, product_id, warehouse_id, movement_type: MovementType, qty, refs: dict) -> StockMovement | None:
     """Goods that were there though no number said so, recorded at the cost they are about to leave at.
     They go in no batch: a workspace that keeps batches still sells only what is in one."""
     if qty <= 0:
-        return
+        return None
     mv = StockMovement(product_id=product_id, warehouse_id=warehouse_id, movement_type=movement_type, qty=qty,
                        unit_cost=await _movement_cost(db, product_id, movement_type, qty, None), note=UNCOUNTED_NOTE, **refs)
     db.add(mv)
@@ -428,6 +439,7 @@ async def _take_in(db: AsyncSession, product_id, warehouse_id, movement_type: Mo
     from app.framework.events import notify
 
     await notify("stock.adjusted", db, movements=[mv], user_id=refs["created_by"])
+    return mv
 
 
 # ── Many products of one branch at once (a count) ───────────────────────────────────────────────
@@ -440,6 +452,7 @@ class Difference:
     unit_cost: Decimal | None
     note: str
     lot: dict | None = None
+    first: bool = False  # a first count that found less than was recorded
 
 
 @dataclass
@@ -505,7 +518,7 @@ async def apply_differences(db: AsyncSession, warehouse_id: uuid.UUID, lines: li
             cost = Decimal(str(line.unit_cost))
             averages[p.id] = _average_with(Decimal(str(p.on_hand)), Decimal(str(p.avg)), line.qty, cost)
         movements.append(StockMovement(id=uuid.uuid4(), product_id=p.id, warehouse_id=warehouse_id, movement_type=line.movement_type,
-                                       qty=line.qty, unit_cost=cost, note=line.note, created_by=created_by, ref_type=ref_type, ref_id=ref_id))
+                                       qty=line.qty, unit_cost=cost, note=line.note, created_by=created_by, ref_type=ref_type, ref_id=ref_id, first_count=line.first))
     db.add_all(movements)
     await db.flush()
     await db.execute(text("""
@@ -521,7 +534,7 @@ async def apply_differences(db: AsyncSession, warehouse_id: uuid.UUID, lines: li
 
     activity = await workspace_activity(db)
     for line, mv in zip(lines, movements, strict=True):
-        await emit("inventory.after_movement", db, activity_id=activity, movement=mv, inbound=is_inbound(mv.movement_type), lot=line.lot)
+        await emit("inventory.after_movement", db, activity_id=activity, movement=mv, inbound=is_inbound(mv.movement_type), lot=line.lot, counted=True)
     await notify("stock.adjusted", db, movements=movements, user_id=created_by)
     return movements
 

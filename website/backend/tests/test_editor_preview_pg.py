@@ -116,6 +116,27 @@ class EditorPreviewTests(unittest.IsolatedAsyncioTestCase):
         await self.sql("UPDATE site_pages SET draft_tree = '{\"type\": \"section\", \"children\": []}' WHERE tenant_id = :t AND slug = 'home'")
         self.assertEqual(404, (await self.client.get(self.address())).status_code, 'a page of the older kind')
 
+    async def test_an_older_version_in_its_place(self):
+        draft = json.dumps({'schema': 2, 'kind': 'page', 'template': None, 'sections': []})
+        old, before = uuid.uuid4(), uuid.uuid4()
+        await self.sql("INSERT INTO site_page_revisions (id, tenant_id, page_id, number, tree) SELECT :i, tenant_id, id, 1, draft_tree FROM site_pages"
+                       " WHERE tenant_id = :t AND id = :p", i=old, p=self.page)
+        await self.sql("INSERT INTO site_page_revisions (id, tenant_id, page_id, number, tree) VALUES (:i, :t, :p, 2, '{\"type\": \"section\"}')", i=before, p=self.page)
+        await self.sql("UPDATE site_pages SET draft_tree = CAST(:d AS jsonb) WHERE tenant_id = :t AND id = :p", d=draft, p=self.page)
+        self.assertNotIn('من المسودة', (await self.client.get(self.address())).text)
+        shown = await self.client.get(self.address(), params={'version': str(old)})
+        self.assertEqual(200, shown.status_code, shown.text[:300])
+        self.assertIn('من المسودة', shown.text)
+        other, theirs, page_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+        await self.sql("INSERT INTO tenants (id, name, slug) VALUES (:o, 'محل تاني', :s)", o=other, s=f'other-{other.hex[:8]}')
+        self.addAsyncCleanup(self.sql, "DELETE FROM tenants WHERE id = :o", o=other)
+        await self.sql("INSERT INTO site_pages (id, tenant_id, kind, slug, titles, status, draft_tree, is_home)"
+                       " VALUES (:i, :o, 'page', 'home', '{}', 'draft', CAST(:d AS jsonb), true)", i=page_id, o=other, d=draft)
+        self.addAsyncCleanup(self.sql, "DELETE FROM site_pages WHERE tenant_id = :o", o=other)
+        await self.sql("INSERT INTO site_page_revisions (id, tenant_id, page_id, number, tree) VALUES (:i, :o, :p, 1, CAST(:d AS jsonb))", i=theirs, o=other, p=page_id, d=draft)
+        for wrong in (before, uuid.uuid4(), theirs):  # `theirs`: another shop's
+            self.assertEqual(404, (await self.client.get(self.address(), params={'version': str(wrong)})).status_code)
+
     async def test_one_section_alone_as_a_picture_for_the_editor(self):
         at = self.address() + '/section'
         layout = await self.client.get(at, params={'section': 's_banner0001', 'variant': 'icon-text-buttons', 'lang': 'ar'})

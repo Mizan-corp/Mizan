@@ -246,11 +246,27 @@ async def test_a_clinic_without_treatments_is_told_to_add_one_and_then_publishes
             assert (await off(view["state_token"])).json() == {"shown": False}
             view = (await c.get("/site/simple/publish", headers=h)).json()
             line = next(i for i in view["checklist"] if i["id"] == "services")
-            assert (line["ok"], line["off"], line["page_left"], view["blocking"]) == (True, True, True, [])
+            assert (line["ok"], line["off"], line["in_menu"], view["blocking"]) == (True, True, True, [])
+            # Their page leaves the menu and comes back, and stays a page of the site all along.
+            hrefs = lambda m: [x["href"] for x in m["header"]["links"]]  # noqa: E731
+            move = lambda token, shown: c.post("/site/simple/services/menu", json={"state_token": token, "shown": shown}, headers=h)  # noqa: E731
+            before = (await c.get("/site/simple/menu", headers=h)).json()
+            assert (await move("0" * 64, False)).status_code == 409
+            assert (await move(view["state_token"], True)).status_code == 409  # nothing was taken out
+            for shown in (False, True, False):
+                assert (await move(view["state_token"], shown)).json() == {"shown": shown}
+                view = (await c.get("/site/simple/publish", headers=h)).json()
+                line = next(i for i in view["checklist"] if i["id"] == "services")
+                assert (line["in_menu"], line["taken_out"]) == (shown, not shown)
+                now = (await c.get("/site/simple/menu", headers=h)).json()
+                assert hrefs(now) == [x for x in hrefs(before) if shown or x != "/services"]
+                assert "services" in [p["slug"] for p in now["pages"]]
+            assert next(i for i in view["checklist"] if i["id"] == "menu")["unlinked"] == []
             shown = await c.post("/site/simple/services", headers=h, json={
                 "state_token": view["state_token"], "consent_version": "mizan.helpdesk-website-services.experimental.v1"})
             assert shown.status_code == 200, shown.text
             assert "off" not in next(i for i in shown.json()["checklist"] if i["id"] == "services")
+            assert hrefs((await c.get("/site/simple/menu", headers=h)).json()) == hrefs(before)  # shown again, their page too
             value = (await c.get("/site/module-settings/helpdesk", headers=h)).json()["value"]
             assert (len(value["offerings"]), value["show_description"], value["show_starting_price"]) == (1, True, True)
     finally:

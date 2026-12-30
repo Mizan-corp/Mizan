@@ -7,9 +7,10 @@ import { Input } from "@/components/kit/input";
 import { useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { newLocalId } from "@app/lib/offline";
+import { unbroken } from "@app/lib/unbroken";
 import { Box, TAP } from "../stocktake/parts";
 import { decide, type EventKind, KEYS, type Line, type Responsible, TOUCHED, type Transfer } from "./api";
-import { FIELD, InCount, Pick } from "./parts";
+import { FIELD, InCount, Pick, useOnce } from "./parts";
 import { useWords } from "./words";
 
 export function Decide({ x, line, onClose }: { x: Transfer; line: Line; onClose: () => void }) {
@@ -30,14 +31,15 @@ export function Decide({ x, line, onClose }: { x: Transfer; line: Line; onClose:
     onSuccess: () => { for (const k of TOUCHED) void qc.invalidateQueries({ queryKey: [k] }); toast("success", t("القرار اتسجل باسمك.")); onClose(); },
     onError: (e: Error) => { toast("error", e.message); void qc.invalidateQueries({ queryKey: KEYS.one(x.id) }); },
   });
+  const go = useOnce(run);
   const from = place(x.from_place), to = place(x.to_place), value = Number(line.value) > 0 && money(line.value!);
   const options: [EventKind, string, string][] = extra
     ? [["sent_more", tf("{place} بعت أكتر من المكتوب", { place: from }), tf("{n} يتنقلوا من رصيده لـ{place}.", { n, place: to })], ["miscounted", t("غلط في العد"), t("مفيش رصيد بيتغير.")]]
     : [["found", tf("وصل {place}", { place: to }), t("اتلقى بعد الاستلام. هيزيد في رصيده.")], ["stayed", tf("لسه في {place} أو رجع له", { place: from }), t("هيرجع لرصيده.")],
       ["lost", t("ضاع أو اتكسر"), value ? tf("{value} تتسجل خسارة، والقرار باسمك.", { value }) : t("تتسجل خسارة، والقرار باسمك.")]];
   return (
-    <Box title={tf(extra ? "زيادة {n} من {name}" : "ناقص {n} من {name}", { n, name: apart(name(line)) })} onClose={onClose}
-      foot={<Button className={cn(TAP, "flex-1")} disabled={run.isPending || (!!at && counted === undefined)} onClick={() => run.mutate()}>{t("سجّل القرار")}</Button>}>
+    <Box title={unbroken(tf(extra ? "زيادة {n} من {name}" : "ناقص {n} من {name}", { n, name: apart(name(line)) }))} onClose={onClose}
+      foot={<Button className={cn(TAP, "flex-1")} disabled={run.isPending || (!!at && counted === undefined)} onClick={() => go()}>{t("سجّل القرار")}</Button>}>
       <div role="radiogroup" className="overflow-hidden rounded-lg border border-line">{options.map(([value_, label, hint]) => (
         <label key={value_} className={cn("flex min-h-16 cursor-pointer items-center gap-3 border-line px-4 py-3 [&+&]:border-t", how === value_ ? "bg-background" : "hover:bg-background")}>
           <input type="radio" name="how" className="size-5 shrink-0 accent-primary" checked={how === value_} onChange={() => { setHow(value_); setCounted(undefined); }} />

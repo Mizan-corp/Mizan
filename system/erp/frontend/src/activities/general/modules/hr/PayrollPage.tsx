@@ -7,7 +7,7 @@
  */
 import { type ReactNode, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Calculator, CheckCircle2, Coins, FileText, ListChecks, LockOpen, Pencil, Send } from "lucide-react";
 import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
 import { api } from "@/lib/api";
@@ -22,6 +22,7 @@ import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { moneyIn, useCurrency } from "@app/lib/currency";
 import { ATTENDANCE_STATUS, clockOf, currentMonth, type HrSettings, PERIOD_STATUS, ruleName } from "./lib";
 import { Rows } from "./components/common";
+import { type Decision, type Shortage, Shortages, PaidNothing, StillUndecided } from "./components/Shortages";
 import { dayNote, type Say, useText } from "./strings";
 
 // A month nobody calculated yet is a draft without an id (reading it creates nothing).
@@ -40,6 +41,10 @@ interface Period {
   changed_rules: string[];
   /** Until it's approved: advances, deductions and bonuses from earlier months, and what the month does with each. */
   earlier_records: EarlierRecord[];
+  /** Until it's approved: its cashiers' shift shortages, and what was decided about each. */
+  shortages: Shortage[];
+  /** Whose net is nothing because of what is deducted for their shifts, until it's approved. */
+  paid_nothing?: string[];
   /** Who stopped working and isn't paid right in the month, which calculating it again doesn't mend. */
   leavers: Leaver[];
   /** Its books are closed: approving it is an expense of today, under this title. */
@@ -98,7 +103,8 @@ export default function PayrollPage() {
   const { L } = useText();
   const qc = useQueryClient();
   const cur = useCurrency();
-  const [month, setMonth] = useState(currentMonth());
+  const [asked] = useSearchParams(), wanted = asked.get("month") ?? ""; // a link to one month
+  const [month, setMonth] = useState(/^\d{4}-(0[1-9]|1[0-2])$/.test(wanted) ? wanted : currentMonth());
   const [paying, setPaying] = useState(false);
   const [paySource, setPaySource] = useState("");
   const [reopening, setReopening] = useState(false);
@@ -137,6 +143,11 @@ export default function PayrollPage() {
   const recheck = () => { qc.invalidateQueries({ queryKey: ["payroll-period"] }); };
   const decide = useMutation({
     mutationFn: ({ id, ...body }: { id: string; state: EarlierRecord["state"]; reason?: string }) => api.post(`/hr/payroll/period/earlier-records/${id}?month=${month}`, body),
+    onSuccess: () => invalidate(L("اتحسب من جديد", "Calculated again")),
+    onError: recheck,
+  });
+  const short = useMutation({
+    mutationFn: ({ shift_id, ...body }: Decision) => api.put(`/hr/payroll/period/shortages/${shift_id}?month=${month}`, body),
     onSuccess: () => invalidate(L("اتحسب من جديد", "Calculated again")),
     onError: recheck,
   });
@@ -192,8 +203,9 @@ export default function PayrollPage() {
   const changedRules = asking || stale || !adjustable ? [] : period.data?.changed_rules ?? [];
   const outdated = changed.length + changedRules.length > 0;
   const earlier = asking || stale ? [] : period.data?.earlier_records ?? [];
-  const busy = calc.isPending || decide.isPending || answer.isPending || submit.isPending || approve.isPending || pay.isPending || reopen.isPending;
-  const actionError = (calc.error ?? decide.error ?? answer.error ?? (outdated ? null : submit.error ?? approve.error) ?? reopen.error) as Error | null;
+  const shortages = asking || stale ? [] : period.data?.shortages ?? [];
+  const busy = calc.isPending || decide.isPending || short.isPending || answer.isPending || submit.isPending || approve.isPending || pay.isPending || reopen.isPending;
+  const actionError = (calc.error ?? decide.error ?? short.error ?? answer.error ?? (outdated ? null : submit.error ?? approve.error) ?? reopen.error) as Error | null;
   const adjustNeeds = !adjusting ? []
     : ADJUSTMENTS.filter(([k]) => amountProblem(adjusting[k], { minus: k === "drawer_variance" })).map(([, ar, en]) => L(ar, en));
 
@@ -206,7 +218,7 @@ export default function PayrollPage() {
         </div>
         <div className="flex items-center gap-2 max-md:*:h-11">
           <Input type="month" className="num w-44" value={month} aria-label={L("الشهر", "Month")}
-                 onChange={(e) => { setMonth(e.target.value); [calc, decide, submit, approve, reopen].forEach((m) => m.reset()); }} />
+                 onChange={(e) => { setMonth(e.target.value); [calc, decide, short, submit, approve, reopen].forEach((m) => m.reset()); }} />
           <Button variant="outline" disabled={!month || asking} onClick={() => printDocument("/hr/payroll/report/monthly", { month, ...receiptParams() })}>
             <FileText size={16} /> {L("تقرير المرتبات", "Payroll report")}
           </Button>
@@ -244,6 +256,7 @@ export default function PayrollPage() {
           {outdated && <ChangedSince people={changed} rules={changedRules} cur={cur} />}
           {adjustable && !asking && !stale && <WithoutShift entries={rows.filter((e) => e.not_counted)} draft={status === "draft"} />}
           {earlier.length > 0 && <EarlierRecords items={earlier} busy={busy} cur={cur} onDecide={(a, state, reason) => decide.mutate({ id: a.id, state, reason })} />}
+          {shortages.length > 0 && <Shortages items={shortages} busy={busy} cur={cur} month={month} error={short.error as Error | null} onDecide={(d, done) => short.mutate(d, { onSuccess: done })} />}
           {!asking && !stale && <Leavers people={period.data?.leavers ?? []} />}
           <div className="mt-4 max-md:[&_button]:h-11">
             {busy ? (
@@ -269,6 +282,8 @@ export default function PayrollPage() {
                   <p role="status" className="mb-3 text-sm">{L(`شهر ${month} مغلق، فالمرتبات هتتسجل مصروف بتاريخ النهارده، باسم «${period.data!.expense_title}».`,
                     `${month} is closed, so the salaries are recorded as an expense of today, named “\u2068${period.data!.expense_title}\u2069”.`)}</p>
                 )}
+                <StillUndecided items={shortages} cur={cur} month={month} />
+                <PaidNothing names={period.data!.paid_nothing ?? []} month={month} />
                 <Button onClick={() => approve.mutate()}><CheckCircle2 size={16} /> {L("اعتماد", "Approve")}</Button>
               </>
                 : <Badge tone="warning">{L("بانتظار الاعتماد من صاحب صلاحية اعتماد الرواتب", "Waiting for someone who can approve payroll")}</Badge>
