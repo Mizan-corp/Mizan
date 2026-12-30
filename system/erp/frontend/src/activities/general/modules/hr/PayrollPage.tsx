@@ -207,8 +207,8 @@ export default function PayrollPage() {
         <div className="flex items-center gap-2 max-md:*:h-11">
           <Input type="month" className="num w-44" value={month} aria-label={L("الشهر", "Month")}
                  onChange={(e) => { setMonth(e.target.value); [calc, decide, submit, approve, reopen].forEach((m) => m.reset()); }} />
-          <Button variant="outline" disabled={!month || asking} onClick={() => printDocument("/hr/payroll/report/monthly", { month })}>
-            <FileText size={16} /> {L("تقرير الشهر", "Month's report")}
+          <Button variant="outline" disabled={!month || asking} onClick={() => printDocument("/hr/payroll/report/monthly", { month, ...receiptParams() })}>
+            <FileText size={16} /> {L("تقرير المرتبات", "Payroll report")}
           </Button>
         </div>
       </div>
@@ -846,7 +846,7 @@ function BreakdownModal({ entry, onClose, currency, onAdjust, onPrint }: {
                       <td className="num p-2 text-end">{day.late_minutes || "—"}</td>
                       <td className="num p-2 text-end">{day.early_minutes || "—"}</td>
                       <td className="num p-2 text-end">{day.overtime_hours || "—"}</td>
-                      <td className="p-2 text-muted">{dayNote(day.note, en)}</td>
+                      <td className="p-2 text-muted">{dayNote(day.note, en, day.no_shift)}</td>
                     </tr>
                   );
                 })}
@@ -860,7 +860,7 @@ function BreakdownModal({ entry, onClose, currency, onAdjust, onPrint }: {
                          amount={day.status === "present" ? <span className="num">{day.no_shift && !day.work_hours ? "—" : <>{day.work_hours} {L("س", "h")}</>}</span>
                            : <span className={day.status === "absent" ? "text-destructive-ink" : "font-normal text-muted-foreground"}>{statusOf(day)}</span>}
                          details={[day.check_in && <span className="num" dir="ltr">{clockOf(day.check_in)}{day.check_out && ` – ${clockOf(day.check_out)}`}</span>,
-                                   day.note !== ATTENDANCE_STATUS[day.status]?.label && dayNote(day.note, en)]}
+                                   day.note !== ATTENDANCE_STATUS[day.status]?.label && dayNote(day.note, en, day.no_shift)]}
                          aside={dayExtras(day, L)} />
               ))}
             </ListRows>

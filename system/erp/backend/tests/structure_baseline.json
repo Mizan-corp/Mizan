@@ -371,7 +371,6 @@
   "POST /hr/advances",
   "POST /hr/advances/{}/cancel",
   "POST /hr/attendance",
-  "POST /hr/attendance/import-csv",
   "POST /hr/employees",
   "POST /hr/payroll/calculate",
   "POST /hr/payroll/period/approve",

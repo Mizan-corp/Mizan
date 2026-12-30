@@ -52,6 +52,7 @@ UNITS_EN = {"قطعة": "pcs", "علبة": "box", "كيلو": "kg", "كيلوج�
             "ياردة": "yd", "قدم": "ft"}
 INK = "#111111"
 HEIGHT_MM = 296  # of A4's 297: a sheet as tall as the page can push out an empty one
+WIDE_MM = 209  # the same, of a page on its side
 
 # START and END are the page's own sides: the PDF engine reads no logical properties. The first part, with the
 # shop's heading, is also a page's that a module lays out itself.
@@ -107,7 +108,7 @@ _NUMBERS = """@page long{@top-START{content:TITLE;font:600 10pt STACK;color:#111
 @bottom-center{content:PAGE counter(page) OF counter(pages);font:400 8.5pt STACK;color:#4d4d4d}}
 @page long:first{@top-START{content:none}}
 """
-_FIT = 'if(document.querySelector(".sheet").getBoundingClientRect().height*25.4/96<=%d)document.documentElement.className="one";' % HEIGHT_MM
+_FIT = 'if(document.querySelector(".sheet").getBoundingClientRect().height*25.4/96<=%d)document.documentElement.className="one";'
 
 
 def h(value) -> str:
@@ -364,14 +365,16 @@ def shell(shop: Shop, title: str, css: str, body: str) -> str:
             f"<title>{h(title)}</title><style>{typefaces.faces()}{css}</style></head><body>{body}</body></html>")
 
 
-def page(shop: Shop, title: str, number: str, *parts: str, many: bool = False, dialog: bool = False) -> str:
-    """The document. `many`: enough lines to set them closer; `dialog`: opens the print dialog."""
+def page(shop: Shop, title: str, number: str, *parts: str, many: bool = False, dialog: bool = False, wide: bool = False) -> str:
+    """The document. `many`: enough lines to set them closer; `dialog`: opens the print dialog; `wide`: on A4's side."""
     w, css = WORDS[shop.lang], style(shop, BASE + _CSS + _NUMBERS)
+    if wide:
+        css = css.replace("210mm", "297mm").replace(f"{HEIGHT_MM}mm", f"{WIDE_MM}mm").replace("size:A4", "size:A4 landscape")
     # The title last: it holds the shop's own words.
     for name, said in (("PAGE", f"{w['page']} "), ("OF", f" {w['of']} "), ("TITLE", " · ".join(x for x in (shop.name, title, number) if x))):
         css = css.replace(name, _css_text(said), 1)
     return shell(shop, f"{title} {number}", css,
-                 f'<main class="sheet{" dense" if many else ""}">{"".join(parts)}</main>{when_ready(_FIT, dialog=dialog)}')
+                 f'<main class="sheet{" dense" if many else ""}">{"".join(parts)}</main>{when_ready(_FIT % (WIDE_MM if wide else HEIGHT_MM), dialog=dialog)}')
 
 
 def _css_text(value: str) -> str:
