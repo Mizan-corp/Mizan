@@ -16,11 +16,13 @@ A sale that arrived after its shift closed (source 'sale', event 'shift_differen
 """
 from decimal import Decimal
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.accounting.posting.common import drawer_account, role, tenant_of
+from app.activities.general.modules.accounting.posting.common import drawer_account, role, shift_warehouse, tenant_of, undo
+from app.activities.general.modules.accounting.posting.receipts import undo_receipt
 from app.activities.general.modules.accounting.services import chart
-from app.activities.general.modules.accounting.services.posting import cr, dr, post, reverse_source, today
+from app.activities.general.modules.accounting.services.posting import cr, dr, post, today
 
 MANUAL_TYPES = ("deposit", "expense", "withdrawal")
 
@@ -34,24 +36,28 @@ def _type(tx) -> str:
     return getattr(t, "value", t)
 
 
-async def on_drawer_transaction(db: AsyncSession, *, tx, shift, user_id=None, **_) -> None:
+async def _row_lines(db: AsyncSession, tid, tx, warehouse_id) -> list:
     kind = _type(tx)
-    if kind not in MANUAL_TYPES or _v(tx, "ref_id") or _v(tx, "customer_payment_id"):
-        return
-    tid = tenant_of(shift)
     amount = Decimal(str(_v(tx, "amount") or 0))
-    if amount <= 0:
-        return
+    if kind not in MANUAL_TYPES or _v(tx, "ref_id") or _v(tx, "customer_payment_id") or amount <= 0:
+        return []
     if _v(tx, "payment_method") == "wallet" and _v(tx, "wallet_id"):
         money = await chart.money_account(db, tid, "wallet", _v(tx, "wallet_id"))
     else:
-        money = await drawer_account(db, tid, shift.warehouse_id)
+        money = await drawer_account(db, tid, warehouse_id)
     if kind == "expense" or _v(tx, "category_id"):
         counter = await chart.category_account(db, tid, _v(tx, "category_id"), "income" if kind == "deposit" else "expense")
     else:
         counter = await role(db, tid, "owner_current")
-    lines = [dr(money, amount), cr(counter, amount)] if kind == "deposit" else [dr(counter, amount), cr(money, amount)]
-    label = {"deposit": "دواخل درج", "expense": "مصروف من الدرج", "withdrawal": "مسحوبات من الدرج"}[kind]
+    return [dr(money, amount), cr(counter, amount)] if kind == "deposit" else [dr(counter, amount), cr(money, amount)]
+
+
+async def on_drawer_transaction(db: AsyncSession, *, tx, shift, user_id=None, **_) -> None:
+    tid = tenant_of(shift)
+    lines = await _row_lines(db, tid, tx, shift.warehouse_id)
+    if not lines:
+        return
+    label = {"deposit": "دواخل درج", "expense": "مصروف من الدرج", "withdrawal": "مسحوبات من الدرج"}[_type(tx)]
     note = _v(tx, "note")
     await post(db, tid, "drawer_tx", _v(tx, "id"), "confirm", today(), lines,
                memo=f"{label}{' — ' + note if note else ''}", warehouse_id=shift.warehouse_id,
@@ -61,10 +67,13 @@ async def on_drawer_transaction(db: AsyncSession, *, tx, shift, user_id=None, **
 async def on_drawer_cancelled(db: AsyncSession, *, tx, user_id=None, **_) -> None:
     tid = tenant_of(tx)
     if _v(tx, "customer_payment_id"):
-        await reverse_source(db, tid, "customer_payment", _v(tx, "customer_payment_id"), "confirm", user_id=user_id,
-                             memo="إلغاء تحصيل من الدرج")
+        paid = (await db.execute(text("SELECT * FROM customer_payments WHERE tenant_id = :t AND id = :id"),
+                                 {"t": tid, "id": _v(tx, "customer_payment_id")})).one()
+        await undo_receipt(db, paid, memo="إلغاء تحصيل من الدرج", user_id=user_id)
     else:
-        await reverse_source(db, tid, "drawer_tx", _v(tx, "id"), "confirm", user_id=user_id, memo="إلغاء حركة درج")
+        wh = await shift_warehouse(db, _v(tx, "shift_id"))
+        await undo(db, tid, "drawer_tx", _v(tx, "id"), "confirm", made_at=_v(tx, "created_at"), lines=lambda _bank: _row_lines(db, tid, tx, wh),
+                   memo="إلغاء حركة درج", warehouse_id=wh, user_id=user_id)
 
 
 async def on_revenue_delivered(db: AsyncSession, *, tx, shift, safe_id, user_id=None, **_) -> None:

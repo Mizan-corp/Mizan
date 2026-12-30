@@ -21,8 +21,8 @@ from decimal import Decimal
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.accounting.posting.common import AHEAD, role, tenant_of
-from app.activities.general.modules.accounting.services.posting import active_source, cr, dr, post, today
+from app.activities.general.modules.accounting.posting.common import AHEAD, opening_entry, role, tenant_of
+from app.activities.general.modules.accounting.services.posting import cr, dr, post, today
 from app.core.exceptions import ConflictError
 
 KINDS = {"adjustment_in": "زيادة جرد", "adjustment_out": "نقص جرد", "damage": "بضاعة تالفة",
@@ -35,11 +35,6 @@ CREDIT_ROLE = {"adjustment_in": "other_income", "opening_stock": "opening_equity
 def _written_off(mv) -> str:
     """What a write-off is posted to. A first count that found less than was recorded puts the opening stock right."""
     return "opening_equity" if mv.first_count else COUNTED.get(mv.ref_type, "inventory_loss")
-
-
-async def _opening_in_force(db: AsyncSession, tid) -> bool:
-    entry, _ = await active_source(db, tid, "opening", "opening", "opening")
-    return entry is not None
 
 
 async def on_stock_adjusted(db: AsyncSession, *, movements, user_id=None, **_) -> None:
@@ -56,7 +51,7 @@ async def on_stock_adjusted(db: AsyncSession, *, movements, user_id=None, **_) -
     tid = tenant_of(posted[0][0])
     against = {mv.id: CREDIT_ROLE.get(kind) or _written_off(mv) for mv, kind, _ in posted}
     at_opening = [p for p in posted if against[p[0].id] == "opening_equity"]
-    if at_opening and not await _opening_in_force(db, tid):
+    if at_opening and await opening_entry(db, tid) is None:
         posted = [p for p in posted if p not in at_opening]
         if not posted:
             return
@@ -85,7 +80,7 @@ async def on_cost_found(db: AsyncSession, *, costs, movements, on_hand, user_id=
     Before the ledger's opening entry the sales and write-offs come out of inventory instead: that entry
     takes the stock in at its new cost. Its source is one of the movements (event 'cost')."""
     tid = tenant_of()
-    opened, _source = await active_source(db, tid, "opening", "opening", "opening")
+    opened = await opening_entry(db, tid)
     kept_since = await db.scalar(text("SELECT MIN(created_at) FROM acc_accounts WHERE tenant_id = :t"), {"t": tid})
     invoiced = set((await db.execute(text(
         "SELECT source_id FROM acc_entries WHERE tenant_id = :t AND source_type IN ('sale', 'sale_return') AND source_id = ANY(:ids)"),
@@ -145,6 +140,6 @@ async def on_stock_resetting(db: AsyncSession, *, warehouse_id, movement_ids, **
             "AND source_id = ANY(:ids) LIMIT 1"), {"t": tid, "ids": list(movement_ids)}):
         raise ConflictError("لا يمكن تصفير مخزون هذا المخزن: بعض حركاته مُرحّلة في الدفاتر — "
                             "استخدم تسوية المخزون لتصحيح الكميات")
-    if movement_ids and await _opening_in_force(db, tid):
+    if movement_ids and await opening_entry(db, tid) is not None:
         raise ConflictError("لا يمكن تصفير مخزون هذا المخزن بعد القيد الافتتاحي للدفاتر — "
                             "استخدم تسوية المخزون لتصحيح الكميات")

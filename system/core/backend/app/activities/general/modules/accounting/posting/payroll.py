@@ -35,8 +35,8 @@ from decimal import Decimal
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.accounting.posting.common import role, source_account, tenant_of
-from app.activities.general.modules.accounting.services.posting import active_source, cr, dr, find, post, reverse_source, today
+from app.activities.general.modules.accounting.posting.common import opening_entry, role, source_account, tenant_of
+from app.activities.general.modules.accounting.services.posting import cr, dr, find, post, reverse_source, today
 from app.platform.tenancy.context import bound_tenant_id
 
 CENT = Decimal("0.01")
@@ -139,10 +139,6 @@ async def on_payroll_approved(db: AsyncSession, *, period_id, month, expense_id,
                user_id=_uid(user_id))
 
 
-async def _opening(db: AsyncSession, tid):
-    return (await active_source(db, tid, "opening", "opening", "opening"))[0]
-
-
 async def _begun_with(db: AsyncSession, tid, account_id) -> dict:
     """employee → what the books were begun with on this account (above zero: they owe it): by the opening entry, or by one
     written by hand where that left it out."""
@@ -159,7 +155,7 @@ async def on_payroll_reopened(db: AsyncSession, *, period_id, month, expense_id,
         return
     # Approved before the books opened: the opening entry carried its unpaid salaries, and left out the advances it had taken
     # back. The next approval posts both, so they go to what they were before this one.
-    opened = await _opening(db, tid)
+    opened = await opening_entry(db, tid)
     if opened is None or not await db.scalar(text("SELECT approved_at IS NULL OR approved_at < :at FROM hr_payroll_periods WHERE tenant_id = :tid AND id = :p"),
                                              {"tid": tid, "p": period_id, "at": opened.created_at}):
         return
@@ -207,7 +203,7 @@ async def on_hr_advance_cancelled(db: AsyncSession, *, advance_id, user_id=None,
         await reverse_source(db, tid, "hr_advance", advance_id, "pay", user_id=_uid(user_id), memo=memo)
         return
     # Given before the books opened, so it has no entry: its money is back, and what the books began with of it is owed no more.
-    opened = await _opening(db, tid)
+    opened = await opening_entry(db, tid)
     a = opened and (await db.execute(text("SELECT employee_id, amount, safe_id, wallet_id FROM hr_advances WHERE tenant_id = :tid AND id = :id AND created_at < :at"),
                                      {"tid": tid, "id": advance_id, "at": opened.created_at})).one_or_none()
     if not a:

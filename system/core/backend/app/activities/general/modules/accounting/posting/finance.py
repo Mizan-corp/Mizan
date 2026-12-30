@@ -25,44 +25,47 @@ from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.accounting.posting.common import drawer_account, role, shift_warehouse, tenant_of
+from app.activities.general.modules.accounting.posting.common import drawer_account, role, shift_warehouse, tenant_of, undo
 from app.activities.general.modules.accounting.services import chart
-from app.activities.general.modules.accounting.services.posting import cr, dr, post, reverse_source, today
+from app.activities.general.modules.accounting.services.posting import cr, dr, post, today
 
 
 def _is_payroll(expense: dict) -> bool:
     return expense.get("payment_method") == "payroll" or (expense.get("notes") or "").startswith("HR payroll month")
 
 
-async def on_expense_approved(db: AsyncSession, *, expense: dict, user_id=None, **_) -> None:
-    if _is_payroll(expense):
-        return  # payroll is posted with payroll (ADR-014 D12 step 3)
+async def _expense_lines(db: AsyncSession, tid, expense: dict) -> list:
     amount = Decimal(str(expense["amount"] or 0))
-    if amount <= 0:
-        return
-    tid = tenant_of(expense)
+    if amount <= 0 or _is_payroll(expense):  # payroll is posted with payroll (ADR-014 D12 step 3)
+        return []
     if expense.get("wallet_id"):
         money = await chart.money_account(db, tid, "wallet", expense["wallet_id"])
     else:
         money = await chart.money_account(db, tid, "safe", expense["safe_id"])
     account = await (role(db, tid, "cash_shortage") if expense.get("correction_id")
                      else chart.category_account(db, tid, expense.get("category_id"), "expense"))
-    on = expense.get("date") or today()
-    if isinstance(on, date) and on > today():
-        on = today()
     # Input VAT on the expense's invoice (ADR-014 D6): the category gets the amount without it.
     tax = min(Decimal(str(expense.get("tax_amount") or 0)), amount)
     lines = [dr(account, amount - tax), cr(money, amount)]
     if tax > 0:
         lines.append(dr(await role(db, tid, "vat_input"), tax))
-    await post(db, tid, "expense", expense["id"], "approve", on, lines,
+    return lines
+
+
+async def on_expense_approved(db: AsyncSession, *, expense: dict, user_id=None, **_) -> None:
+    tid = tenant_of(expense)
+    on = expense.get("date") or today()
+    if isinstance(on, date) and on > today():
+        on = today()
+    await post(db, tid, "expense", expense["id"], "approve", on, await _expense_lines(db, tid, expense),
                memo=f"مصروف: {expense.get('description') or ''}".strip(), warehouse_id=expense.get("warehouse_id"),
                user_id=user_id)
 
 
 async def on_expense_cancelled(db: AsyncSession, *, expense: dict, user_id=None, **_) -> None:
-    await reverse_source(db, tenant_of(expense), "expense", expense["id"], "approve", user_id=user_id,
-                         memo=f"إلغاء مصروف: {expense.get('description') or ''}".strip())
+    tid = tenant_of(expense)
+    await undo(db, tid, "expense", expense["id"], "approve", made_at=expense.get("created_at"), lines=lambda _bank: _expense_lines(db, tid, expense),
+               memo=f"إلغاء مصروف: {expense.get('description') or ''}".strip(), warehouse_id=expense.get("warehouse_id"), user_id=user_id)
 
 
 async def on_safe_deposited(db: AsyncSession, *, movement_id, safe_id, amount, shift_id=None, income=False, note=None,

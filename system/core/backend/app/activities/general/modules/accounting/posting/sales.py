@@ -20,8 +20,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.accounting.posting import site_orders
-from app.activities.general.modules.accounting.posting.common import payment_account, role, shift_warehouse, tenant_of
-from app.activities.general.modules.accounting.services.posting import cr, dr, post, reverse_source, today
+from app.activities.general.modules.accounting.posting.common import payment_account, role, shift_warehouse, tenant_of, undo
+from app.activities.general.modules.accounting.services.posting import cr, dr, post, today
 from app.platform.tenancy.clock import local_date
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -39,7 +39,7 @@ async def _cost(db: AsyncSession, sale_id) -> Decimal:
         {"tid": bound_tenant_id(), "id": sale_id}) or 0)).quantize(Decimal("0.01"))
 
 
-async def _money_lines(db, tid, doc, payments, *, debit: bool) -> tuple[list, Decimal]:
+async def _money_lines(db, tid, doc, payments, *, debit: bool, bank=None) -> tuple[list, Decimal]:
     wh = await shift_warehouse(db, doc.shift_id) or doc.warehouse_id
     out, total = [], Decimal("0")
     for p in payments:
@@ -51,7 +51,7 @@ async def _money_lines(db, tid, doc, payments, *, debit: bool) -> tuple[list, De
             account = await role(db, tid, "receivables")
             party = {"party_type": "customer", "party_id": doc.customer_id}
         else:
-            account = await payment_account(db, tid, p.method, safe_id=p.safe_id, wallet_id=p.wallet_id, drawer_warehouse=wh)
+            account = await payment_account(db, tid, p.method, safe_id=p.safe_id, wallet_id=p.wallet_id, drawer_warehouse=wh, bank=bank)
             party = {}
         out.append((dr if debit else cr)(account, amount, warehouse_id=doc.warehouse_id, **party))
     return out, total
@@ -62,12 +62,8 @@ def _delivery(doc) -> Decimal:
     return Decimal(str(doc.delivery_fee or 0)) - Decimal(str(doc.delivery_tax or 0))
 
 
-async def on_sale_confirmed(db: AsyncSession, *, sale, user_id=None, **_) -> None:
-    tid = tenant_of(sale)
-    await db.flush()
-    if sale.order_id:
-        await site_orders.replace_entry(db, tid, sale.order_id, user_id)
-    lines, revenue = await _money_lines(db, tid, sale, await _payments(db, sale.id), debit=True)
+async def _sale_lines(db: AsyncSession, tid, sale, bank=None) -> list:
+    lines, revenue = await _money_lines(db, tid, sale, await _payments(db, sale.id), debit=True, bank=bank)
     tax = Decimal(str(sale.tax_amount or 0))
     delivery = _delivery(sale)
     lines.append(cr(await role(db, tid, "sales"), revenue - tax - delivery))
@@ -78,9 +74,17 @@ async def on_sale_confirmed(db: AsyncSession, *, sale, user_id=None, **_) -> Non
     cost = await _cost(db, sale.id)
     if cost > 0:
         lines += [dr(await role(db, tid, "cogs"), cost), cr(await role(db, tid, "inventory"), cost)]
+    return lines
+
+
+async def on_sale_confirmed(db: AsyncSession, *, sale, user_id=None, **_) -> None:
+    tid = tenant_of(sale)
+    await db.flush()
+    if sale.order_id:
+        await site_orders.replace_entry(db, tid, sale.order_id, user_id)
     # One made without a connection is entered on the day it was made (sales/services/sold_at.py).
     on = local_date(sale.sold_offline_at) if sale.sold_offline_at else today()
-    await post(db, tid, "sale", sale.id, "confirm", on, lines, memo=f"فاتورة مبيعات {sale.invoice_number}",
+    await post(db, tid, "sale", sale.id, "confirm", on, await _sale_lines(db, tid, sale), memo=f"فاتورة مبيعات {sale.invoice_number}",
                warehouse_id=sale.warehouse_id, user_id=user_id or sale.created_by)
 
 
@@ -107,5 +111,6 @@ async def on_sale_returned(db: AsyncSession, *, sale, returned=None, user_id=Non
 
 
 async def on_sale_cancelled(db: AsyncSession, *, sale, user_id=None, **_) -> None:
-    await reverse_source(db, tenant_of(sale), "sale", sale.id, "confirm", user_id=user_id,
-                         memo=f"إلغاء فاتورة {sale.invoice_number}")
+    tid = tenant_of(sale)
+    await undo(db, tid, "sale", sale.id, "confirm", made_at=sale.created_at, lines=lambda bank: _sale_lines(db, tid, sale, bank),
+               memo=f"إلغاء فاتورة {sale.invoice_number}", warehouse_id=sale.warehouse_id, user_id=user_id)
