@@ -39,9 +39,9 @@ export default function TenantScopeLayout() {
   const tenant = useAuth((s) => s.tenant);
   const setTenant = useAuth((s) => s.setTenant);
 
-  // If path matched /:tenantSlug but it's actually a reserved platform slug, let outer routes handle it
-  if (!HOST_WORKSPACE && tenantSlug && RESERVED_ROOT_PATHS.has(tenantSlug.toLowerCase())) {
-    return <Navigate to={`/${tenantSlug}`} replace />;
+  // /:tenantSlug with a word of the app's own: no page is there, or it would have opened. After /c/ the word is a workspace's name, whatever it is.
+  if (!HOST_WORKSPACE && tenantSlug && !location.pathname.startsWith("/c/") && RESERVED_ROOT_PATHS.has(tenantSlug.toLowerCase())) {
+    return <Navigate to="/" replace />;
   }
 
   // If slug is missing or literal 'undefined'/'null', redirect to home
