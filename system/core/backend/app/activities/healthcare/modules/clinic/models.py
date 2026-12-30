@@ -82,6 +82,8 @@ class ClinicAppointment(TenantScoped, Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     appointment_ref: Mapped[str] = mapped_column(String(32), index=True)
+    # The branch it is in (branches.py). None: from before branches were kept, in a shop with several.
+    warehouse_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("warehouses.id"), nullable=True, index=True)
     patient_id: Mapped[str] = mapped_column(String(36), ForeignKey("clinic_patients.id", ondelete="CASCADE"), index=True)
     patient_name: Mapped[str] = mapped_column(String(128))
     doctor_name: Mapped[str] = mapped_column(String(128), index=True)
@@ -110,6 +112,8 @@ class ClinicEncounter(TenantScoped, Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     encounter_ref: Mapped[str] = mapped_column(String(32), index=True)
+    # The branch it is in (branches.py). None: from before branches were kept, in a shop with several.
+    warehouse_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("warehouses.id"), nullable=True, index=True)
     patient_id: Mapped[str] = mapped_column(String(36), ForeignKey("clinic_patients.id", ondelete="CASCADE"), index=True)
     patient_name: Mapped[str] = mapped_column(String(128))
     doctor_name: Mapped[str] = mapped_column(String(128))
@@ -140,6 +144,8 @@ class ClinicPrescription(TenantScoped, Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     rx_ref: Mapped[str] = mapped_column(String(32), index=True)
     encounter_ref: Mapped[str] = mapped_column(String(32), default="", index=True)
+    # The branch it is in (branches.py). None: from before branches were kept, in a shop with several.
+    warehouse_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("warehouses.id"), nullable=True, index=True)
     patient_id: Mapped[str] = mapped_column(String(36), ForeignKey("clinic_patients.id", ondelete="CASCADE"), index=True)
     patient_name: Mapped[str] = mapped_column(String(128))
     doctor_name: Mapped[str] = mapped_column(String(128))
@@ -166,6 +172,8 @@ class ClinicLabOrder(TenantScoped, Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     order_ref: Mapped[str] = mapped_column(String(32), index=True)
+    # The branch it is in (branches.py). None: from before branches were kept, in a shop with several.
+    warehouse_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("warehouses.id"), nullable=True, index=True)
     patient_id: Mapped[str] = mapped_column(String(36), ForeignKey("clinic_patients.id", ondelete="CASCADE"), index=True)
     patient_name: Mapped[str] = mapped_column(String(128))
     doctor_name: Mapped[str] = mapped_column(String(128))
@@ -216,6 +224,8 @@ class ClinicInvoice(TenantScoped, Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     invoice_ref: Mapped[str] = mapped_column(String(32), index=True)
+    # The branch it is in (branches.py). None: from before branches were kept, in a shop with several.
+    warehouse_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("warehouses.id"), nullable=True, index=True)
     patient_id: Mapped[str] = mapped_column(String(36), ForeignKey("clinic_patients.id", ondelete="CASCADE"), index=True)
     patient_name: Mapped[str] = mapped_column(String(128))
     appointment_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)

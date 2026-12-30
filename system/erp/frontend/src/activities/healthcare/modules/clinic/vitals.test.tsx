@@ -26,7 +26,7 @@ const doctors = () => screen.findByText("د. سارة", undefined, { timeout: 40
 
 const open = () => {
   useAuth.setState({ user: DOCTOR });
-  get.mockImplementation(async (url: string) => (url === "/clinic/clinicians" ? [{ id: "d1", full_name: "د. سارة", role: null, is_doctor: true }] : { items: [], total: 0 }));
+  get.mockImplementation(async (url: string) => (url === "/stock/warehouses" ? [] : url === "/clinic/clinicians" ? [{ id: "d1", full_name: "د. سارة", role: null, is_doctor: true }] : { items: [], total: 0 }));
   post.mockResolvedValue({});
   renderWithQuery(<EncounterDialog patient={PATIENT} onClose={() => undefined} />);
 };
