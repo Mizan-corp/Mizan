@@ -287,6 +287,37 @@ async def test_payslips_of_an_approved_month_show_what_was_approved():
         assert "200.00" in monthly and "4,000.00" not in monthly
 
 
+async def test_the_attendance_report_has_the_hours_the_salary_counted():
+    """A day with no check-out was left empty there, and paid to the shift's end."""
+    from app.activities.general.modules.hr.routes import hr as routes
+    from app.activities.general.modules.hr.services import payroll
+
+    ws = await _workspace()
+    db, user = await _session(ws)
+
+    async def said() -> str:
+        return (await routes.attendance_report(month=MONTH, lang="ar", db=db, _=user)).body.decode()
+
+    async with db:
+        await _attend(db, ws["emps"][0], 2)
+        await _attend(db, ws["emps"][0], 3)
+        await db.execute(text("UPDATE hr_attendance SET check_out = NULL WHERE tenant_id = :t AND work_date = '2025-02-03'"), {"t": ws["tid"]})
+        await db.commit()
+        now = await said()
+        assert "ماسجّلش انصراف، اتحسب لآخر الوردية" in now
+        await payroll.calculate_payroll_month(db, MONTH, str(user.id))
+        await payroll.submit_payroll_period(db, MONTH, str(user.id))
+        await payroll.approve_payroll_period(db, MONTH, str(user.id))
+        await db.execute(text("UPDATE hr_employees SET shift_schedule = '09:00-12:00' WHERE id = :e"), {"e": ws["emps"][0]})
+        await db.commit()
+        assert await said() == now, "an approved month's hours stay as they were paid"
+        # A shop that pays whole salaries has only what was punched.
+        await db.execute(text("UPDATE hr_payroll_periods SET status = 'draft' WHERE tenant_id = :t"), {"t": ws["tid"]})
+        await db.execute(text("INSERT INTO hr_settings (tenant_id, key, value) VALUES (:t, 'records_attendance', 'False')"), {"t": ws["tid"]})
+        await db.commit()
+        assert "ماسجّلش انصراف" in await said() and "اتحسب" not in await said()
+
+
 # ── HR-4: attendance of closed months; manual days survive a CSV import ──────────────────
 
 async def test_attendance_is_closed_with_the_month_and_manual_days_survive_imports():

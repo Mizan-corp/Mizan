@@ -107,3 +107,39 @@ it("is in English in the English system", async () => {
   await screen.findByLabelText("Last day worked");
   expect(arabic()).toBeNull();
 });
+
+it("says under the box what is wrong with a last day, and sends nothing", async () => {
+  items = [person("e2", "سارة", { is_active: false, left_on: "2025-02-14" })];
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "تعديل سارة" }));
+  const form = within(await screen.findByRole("dialog")), day = form.getByLabelText("آخر يوم شغل"), save = form.getByRole("button", { name: "حفظ" });
+  const type = (value: string) => fireEvent.change(day, { target: { value } });
+  type("");
+  expect(form.queryByRole("alert"), "not while it is being typed").toBeNull();
+  fireEvent.click(save);
+  expect(form.getByRole("alert").textContent).toBe("اكتب آخر يوم شغل. لو رجع الشغل، دوس «تفعيل» فوق.");
+  expect([document.activeElement, day.getAttribute("aria-describedby")]).toEqual([day, "emp-left-wrong"]);
+  expect(form.getByRole("button", { name: "تفعيل" })).toHaveProperty("disabled", false);
+  type("2025-01-09");
+  expect(form.getByRole("alert").textContent).toBe("آخر يوم شغل قبل تاريخ التعيين.");
+  type("2999-01-01");
+  expect(form.getByRole("alert").textContent).toBe("آخر يوم شغل مايزيدش عن آخر الشهر ده.");
+  fireEvent.click(save);
+  expect(send).not.toHaveBeenCalled();
+  type("2025-02-20");
+  expect(form.queryByRole("alert")).toBeNull();
+  fireEvent.click(save);
+  await waitFor(() => expect(send).toHaveBeenCalledWith("/hr/employees/e2", expect.objectContaining({ left_on: "2025-02-20" })));
+});
+
+it("says it when someone is being stopped too, in the reader's language", async () => {
+  useI18nStore.setState({ locale: "en" });
+  show();
+  const dialog = await stop("Stop محمد");
+  const day = dialog.getByLabelText("Last day worked");
+  fireEvent.change(day, { target: { value: "2025-01-09" } });
+  fireEvent.blur(day);
+  expect(dialog.getByRole("alert").textContent).toBe("The last day is before the start date.");
+  fireEvent.click(dialog.getByRole("button", { name: "Stop" }));
+  expect(send).not.toHaveBeenCalled();
+});
