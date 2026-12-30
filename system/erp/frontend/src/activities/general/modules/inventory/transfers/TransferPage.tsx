@@ -79,7 +79,7 @@ function One({ x, everywhere, others, here }: { x: Transfer; everywhere: boolean
               <thead><tr className="border-b border-line"><th className={HEAD}>{t("الصنف")}</th><th className={cn(HEAD, "text-end")}>{t("اتبعت")}</th><th className={cn(HEAD, "text-end")}>{t("وصل")}</th><th className={cn(HEAD, "hidden md:table-cell")}>{t("الفرق")}</th></tr></thead>
               <tbody>{x.lines.map((l) => (
                 <tr key={l.id} className="border-line [&+&]:border-t">
-                  <td className={cn(CELL, "[overflow-wrap:anywhere]")}><button type="button" className="min-h-6 text-start max-md:-my-2.5 max-md:py-2.5 font-medium underline-offset-4 hover:text-primary hover:underline" lang={lang(name(l))} onClick={() => setBox({ kind: "where", line: l })}>{unbroken(name(l))}</button>
+                  <td className={cn(CELL, "[overflow-wrap:anywhere]")}><button type="button" className="min-h-6 text-start max-md:-my-2.5 max-md:min-h-11 max-md:py-2.5 font-medium underline-offset-4 hover:text-primary hover:underline" lang={lang(name(l))} onClick={() => setBox({ kind: "where", line: l })}>{unbroken(name(l))}</button>
                     {l.batch_number && <small className="block text-[13px] text-muted-foreground">{tf("تشغيلة {n}", { n: apart(l.batch_number) })}</small>}<small className="block text-[13px] md:hidden">{rest(l)}</small></td>
                   <td className={cn(CELL, END)}>{much(l.sent, l)}</td><td className={cn(CELL, END)}>{much(D(l.arrived).plus(l.extra).toString(), { unit: "" })}</td><td className={cn(CELL, "hidden md:table-cell")}>{rest(l)}</td>
                 </tr>
