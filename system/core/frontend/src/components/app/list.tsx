@@ -50,7 +50,7 @@ export function ListRows({ label, heading, children }: { label: string; heading?
 }
 
 export function ListRow({
-  title, openLabel, onOpen, pressed, lead, wholeName, wraps, amount, details, aside,
+  title, openLabel, onOpen, pressed, lead, wholeName, wraps, amount, details, wholeDetails, aside,
 }: {
   /** Text, not in a `<bdi>` (see `words`). */
   title: React.ReactNode
@@ -70,6 +70,8 @@ export function ListRow({
   amount?: React.ReactNode
   /** Written on one line with a dot between them; empty ones are left out. */
   details: React.ReactNode[]
+  /** The details on up to three lines, for ones whose end matters (a note). */
+  wholeDetails?: boolean
   /** The record's status, or a `RowAction`. */
   aside?: React.ReactNode
 }) {
@@ -90,7 +92,7 @@ export function ListRow({
         {amount && <span className={cn('font-semibold', wraps ? 'min-w-0 max-w-full break-words' : 'shrink-0')}>{amount}</span>}
       </div>
       <div className="flex items-center justify-between gap-4 text-[13px] text-muted-foreground">
-        <div className="min-w-0 truncate">
+        <div className={wholeDetails ? 'line-clamp-3 min-w-0 break-words' : 'min-w-0 truncate'}>
           {details.filter(Boolean).map((d, i) => <Fragment key={i}>{i > 0 && ' · '}{d}</Fragment>)}
         </div>
         {aside && <div className="shrink-0">{aside}</div>}
