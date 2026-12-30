@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { moneyEGP } from "@/lib/format";
@@ -14,6 +15,8 @@ addErpStrings({
 
 /** Where a payment's money comes from or goes to (ADR-014 D4): a safe — a bank account is a safe of
  * type bank — or a payment wallet. The value is "safe:<id>", "wallet:<id>" or "" (none chosen). */
+/** What a way of paying goes into: cash into a safe, a card into a bank account. The server refuses the rest (finance/services/accounts.py). */
+export type SourceKind = "cash" | "bank" | "wallet";
 interface SafeRow { id: string; name: string; safe_type: string; balance?: string }
 interface WalletRow { id: string; name: string; balance?: string }
 
@@ -48,6 +51,7 @@ export function PaySourceSelect({
   id,
   value,
   onChange,
+  kinds,
   emptyLabel,
   className,
   people,
@@ -56,6 +60,8 @@ export function PaySourceSelect({
   id?: string;
   value: string;
   onChange: (value: string) => void;
+  /** Only these are offered; every kind when left out. A choice of another kind is let go when they change. */
+  kinds?: readonly SourceKind[];
   emptyLabel?: string;
   className?: string;
   /** Also whoever holds the shop's cash by name, for what they can spend from it. */
@@ -65,9 +71,14 @@ export function PaySourceSelect({
   const { t, lang } = useErpText();
   const safes = useSafes(people);
   const wallets = useWallets();
-  const cash = (safes.data ?? []).filter((s) => s.safe_type !== "bank" && s.safe_type !== "person");
-  const held = (safes.data ?? []).filter((s) => s.safe_type === "person" && (Number(s.balance) > 0 || value === `safe:${s.id}`));
-  const banks = (safes.data ?? []).filter((s) => s.safe_type === "bank");
+  const offered = (kind: SourceKind) => !kinds || kinds.includes(kind);
+  const cash = (safes.data ?? []).filter((s) => s.safe_type !== "bank" && s.safe_type !== "person" && offered("cash"));
+  const held = (safes.data ?? []).filter((s) => s.safe_type === "person" && offered("cash") && (Number(s.balance) > 0 || value === `safe:${s.id}`));
+  const banks = (safes.data ?? []).filter((s) => s.safe_type === "bank" && offered("bank"));
+
+  const [chosen, chosenId] = value.split(":");
+  const other = chosen === "wallet" ? !offered("wallet") : !!safes.data?.some((s) => s.id === chosenId) && ![...cash, ...held, ...banks].some((s) => s.id === chosenId);
+  useEffect(() => { if (other) onChange(""); }, [other, value, onChange]);
 
   return (
     <Select id={id} aria-describedby={describedBy} className={className} value={value} onChange={(e) => onChange(e.target.value)} disabled={safes.isLoading || wallets.isLoading}>
@@ -93,7 +104,7 @@ export function PaySourceSelect({
           ))}
         </optgroup>
       )}
-      {!!wallets.data?.length && (
+      {!!wallets.data?.length && offered("wallet") && (
         <optgroup label={t("المحافظ")}>
           {wallets.data.map((w) => (
             <option key={w.id} value={`wallet:${w.id}`} lang={lang(w.name)}>{withBalance(w.name, w.balance)}</option>
