@@ -179,6 +179,14 @@ async def test_the_pharmacys_counts_match_its_lists():
         assert [(x["expiring_batches"], x["prescriptions_today"]) for x in counts] == [(1, 1), (2, 2)]
 
 
+async def test_a_doctors_number_is_looked_for_in_every_branch():
+    async with _client() as c:
+        env, boss, people, here, there = await _shop(c)
+        theirs = next(r for r in await _ok(c.get("/pharmacy/prescriptions", headers=boss)) if r["id"] == there["rx"])
+        told = await _ok(c.get("/pharmacy/prescriptions/used", headers=people["cashier"], params={"number": theirs["rx_number"], "doctor": theirs["doctor_name"]}))
+        assert told.keys() == {"invoice_number", "at"} and told["invoice_number"] == theirs["invoice_number"]
+
+
 async def test_a_record_of_another_branch_answers_like_one_that_doesnt_exist():
     async with _client() as c:
         env, boss, people, here, there = await _shop(c)
