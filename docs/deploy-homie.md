@@ -128,6 +128,19 @@ container compose was in the middle of replacing. The guard resolves the contain
 from `/srv/mizan/active-slot` (`mizan-api-a-1` or `mizan-api-b-1`), falling back to
 `mizan-api-1` on a host that has not been cut over.
 
+A container that is running is not the same as an API that can serve. The guard also polls
+`/api/health` on the slot that serves (`127.0.0.1:18010` or `:18011`, with the API's host header;
+from inside the container on a host that has not been cut over). A slot younger than five minutes is
+booting, not wedged, and is left alone; three failed checks in a row restart it once; still not
+ready five minutes after that restart, the guard logs an alarm and emails the owner (at most once
+per six hours) and restarts nothing more. On 2026-12-30 heavy disk I/O slowed queries past the
+connection pool's timeout, every pooled connection stayed busy and the API answered 503 until
+someone restarted it, while Docker's healthcheck - `/healthz`, liveness only - kept saying the
+container was fine. The pool and statement limits that keep it from happening again are in
+`system/core/backend/app/db/base.py` and are set from the API's environment
+(`DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT`, `DB_STATEMENT_TIMEOUT_MS`,
+`DB_IDLE_IN_TRANSACTION_TIMEOUT_MS`).
+
 ## The one-time cutover to slots
 
 The host that ran the single-slot layout has to be moved once. The script is safe to run again:
