@@ -163,5 +163,5 @@ had saved, so each found the names free. Customers came out double with their op
 - **In turn.** Imports and undos of one kind wait for each other in a workspace (a lock held to the
   end of the transaction, taken before the records are read). A second file, from another tab or
   another person, then finds what the first one made, and the rules above apply to it as before.
-- **The window.** Its button is dead from the press itself, and a press after a cut connection sends
+- **The window** (`useWriteOnce`). Its button is dead from the press itself, and a press after a cut connection sends
   the same id. Another file, other choices, or the same file after a finished import get a new one.

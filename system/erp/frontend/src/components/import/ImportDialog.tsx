@@ -13,7 +13,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Info, Upload, XCircle } from "lucide-react";
 import { Button, ErrorBox, Modal, Select, Spinner } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
-import { newLocalId } from "@app/lib/offline";
+import { useWriteOnce } from "@app/lib/writeOnce";
 import {
   type DecimalMark,
   type ImportMapping,
@@ -79,19 +79,11 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
     },
   });
   const qc = useQueryClient();
-  // One id for this file with these choices, until the window is done with it: pressed again after the
-  // connection was cut, the server knows it is the same import.
-  const attempt = useRef<{ what: string; id: string } | null>(null);
-  // From the press itself: a second click comes before React has drawn the button disabled.
-  const sending = useRef(false);
-  const run = useMutation({
-    mutationFn: () => {
+  const run = useWriteOnce({
+    mutationFn: (_: void, idFor) => {
       const settings = { mapping, options, numbers, mode };
-      const what = JSON.stringify(settings);
-      if (attempt.current?.what !== what) attempt.current = { what, id: newLocalId() };
-      return runImport(path, file!, settings, attempt.current.id);
+      return runImport(path, file!, settings, idFor(settings));
     },
-    onSettled: () => { sending.current = false; },
     onSuccess: (r) => {
       setResult(r);
       if (r.committed) {
@@ -109,8 +101,6 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
     setMode("all");
     setPreview(null);
     setResult(null);
-    attempt.current = null;
-    sending.current = false;
     check.reset();
     run.reset();
   }
@@ -193,12 +183,7 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
             failed={result && !result.committed ? result : null}
             runError={run.isError ? (run.error as Error).message : check.isError ? (check.error as Error).message : null}
             numbers={numbers} onRemap={remap} onOption={reoption} onAnswer={answer} onMode={setMode}
-            onRun={() => {
-              if (sending.current) return;
-              sending.current = true;
-              setResult(null);
-              run.mutate();
-            }}
+            onRun={() => { setResult(null); run.mutate(); }}
             onChangeFile={() => { reset(); setTimeout(() => inputRef.current?.click(), 0); }}
             msg={msg}
           />
