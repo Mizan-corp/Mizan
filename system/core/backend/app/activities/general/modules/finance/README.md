@@ -19,7 +19,6 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
 | Reports | `GET /reports/ledger` (sale lines, returns and drawer movements of a range, paged; totals over the whole range), `GET /wallets/summary` (confirmed invoices per payment method), `GET /financial-ledger` (drawer movements by category) | `finance` or `reports` (`financial-ledger`: `finance`) |
 | Periods | `GET /periods`, `POST /periods/{month}/close`, `POST /periods/{month}/reopen` `{reason}` | read: `finance` or an accounting permission; close and reopen: `accounting:close` or `finance` |
 | Users' access | `GET/PUT /permissions/{user_id}` | `users` |
-| Audit log | `GET /audit-log` | `admin` |
 
 ## Rules
 

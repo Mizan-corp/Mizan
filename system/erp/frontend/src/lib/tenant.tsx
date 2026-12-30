@@ -30,6 +30,9 @@ export function signInPath(): string {
   return slug ? `/c/${slug}/login` : "/login";
 }
 
+/** Where a workspace's own people sign in. */
+export const signInAddress = (slug?: string | null) => (slug && !HOST_WORKSPACE && !IS_ON_PREMISE ? `/c/${slug}` : "/login");
+
 /** Screens of removed modules (ADR-023). An old bookmark goes home (App.tsx); it isn't a workspace's address. */
 export const REMOVED_SCREENS = [
   "school", "services", "wholesale", "logistics", "wms", "ecommerce", "law", "travel", "hospitality",

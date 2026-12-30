@@ -15,7 +15,8 @@ the owner's own folder. This file collects what is declared and names none of it
                             settings aren't declared here; what is declared says so itself ("now")
                             async checks(db) -> [Check], what a shop has to finish before it works well
                             async none(db, has_none), the answer to a Check that offers one, remembered
-  for a section with a "preview"
+  for all of it            here(active modules) -> bool, whether there is anything to set with these on
+  for a section with a "preview" that names no "view" to draw it in the app
                             async preview(db, section id, values, lang, user) -> Preview, what these values
                             would make, saved or not; `values` holds all the person may see, by full name
 
@@ -55,6 +56,7 @@ ORDER = 100  # where something that states no order goes: after what does
 NOT_SENT = ("read_by", "permission", "feature", "only", "optional", "now", "now_en")  # the declaration's own, of no use to the app
 SHOWN_TYPES = (*STORED_TYPES, "fact")  # they have a value; a "link" opens another screen
 IMAGE_MAX = 5 * 1024 * 1024
+_CLOCK = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
 _PICTURE = re.compile(r"data:(image/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})")
 
 
@@ -129,9 +131,15 @@ def owners() -> tuple[Owner, ...]:
     return (*found, *parts)
 
 
+def _has_a_use(owner: Owner, active: list[str]) -> bool:
+    """Its settings.py may say `here(active)`: whether what it sets is there at all with these modules on."""
+    here = getattr(owner.code(), "here", None)
+    return here is None or here(active)
+
+
 def _here(entry: dict) -> bool:
-    """`"only": "on_premise"`: an install in the shop itself, not the cloud."""
-    return entry.get("only") != "on_premise" or deployment.MIZAN_MODE != "cloud"
+    """`"only": "on_premise"`: an install in the shop itself; `"cloud"`: a shop on Mizan's own servers."""
+    return "only" not in entry or (entry["only"] == "cloud") == (deployment.MIZAN_MODE == "cloud")
 
 
 def _sent(entry: dict, **more) -> dict:
@@ -142,28 +150,33 @@ def _sent(entry: dict, **more) -> dict:
 def layout(active: list[str], granted: frozenset) -> dict:
     """The groups, pages and sections for someone holding `granted` in a workspace with `active` modules and
     features (a section may say it is part of one). A page with nothing on it for them isn't there."""
-    present = [o for o in owners() if o.always or installed(o.id, active)]
+    present = [o for o in owners() if (o.always or installed(o.id, active)) and _has_a_use(o, active)]
     pages = {p["id"]: p for o in present for p in o.declared.get("pages", []) if _here(p)}
     # A panel may hold nothing of its own but links to settings of other pages.
     linked = {at for o in present for section in o.declared.get("sections", []) if section["page"] in pages and allowed(section["permission"], granted)
               for s in section.get("settings", []) if allowed(s.get("permission"), granted) for at in s.get("also_on", [])}
     panels: dict[tuple[str, str], dict] = {}
+    placed: dict[tuple[str, str], dict] = {}
     for owner in present:
         for section in owner.declared.get("sections", []):
             if section["page"] not in pages or not _here(section) or not allowed(section["permission"], granted):
                 continue
             if section.get("feature") and f"{owner.id}.{section['feature']}" not in active:
                 continue
+            # Several owners may share one panel; the one that gives its "order" gives its title too, whether or not it has a row in it.
+            at = (section["page"], section["id"])
+            if "order" in section:
+                placed[at] = _sent(section)
             rows = [_sent(s, name=f"{owner.id}.{s['key']}") for s in section.get("settings", [])
-                    if allowed(s.get("permission"), granted)]
-            if not rows and not section.get("view") and not section.get("note") and f"{section['page']}/{section['id']}" not in linked:
+                    if _here(s) and allowed(s.get("permission"), granted)]
+            if not rows and not section.get("view") and not section.get("note") and "/".join(at) not in linked:
                 continue
-            # Several owners may share one panel; the one that gives its "order" gives its title too.
-            panel = panels.setdefault((section["page"], section["id"]), {"settings": []})
-            rows = sorted(panel["settings"] + rows, key=lambda s: s["order"])
-            panel.update({**(_sent(section) if "order" in section or "order" not in panel else {}), "settings": rows})
+            panel = panels.setdefault(at, {**_sent(section), "settings": []})
+            panel["settings"] = sorted(panel["settings"] + rows, key=lambda s: s["order"])
             if "beside" in section:
                 panel["beside"] = section["beside"]
+    for at in placed.keys() & panels.keys():
+        panels[at].update(placed[at])
     with_sections = {page for page, _ in panels}
     shown = [_sent(p) for p in pages.values()
              if p["id"] in with_sections or ((p.get("view") or p.get("to")) and allowed(p["permission"], granted))]
@@ -216,6 +229,12 @@ async def pages(db: AsyncSession, user) -> dict:
                     values[name] = kept[key]
                 elif shown[name]["type"] == "fact":
                     values[name] = shown[name]["default"]
+    if tellers := [s for s in shown.values() if "told" in s]:
+        from app.platform.notifications.write import names_told
+
+        names = await names_told(db, user.tenant_id, {s["told"] for s in tellers})
+        for s in tellers:
+            s["told"] = names[s["told"]]
     return {**out, "values": values}
 
 
@@ -253,7 +272,7 @@ async def home(db: AsyncSession, seen: dict) -> dict:
             if s["name"] in said:
                 lines.setdefault(panel["page"], []).append(_said(said[s["name"]], seen["values"][s["name"]]))
     group = {g["id"]: g["order"] for g in seen["groups"]}
-    place = {p["id"]: (group[p["group"]], p["order"]) for p in seen["pages"]}
+    place = {p["id"]: (group.get(p.get("group"), ORDER), p["order"]) for p in seen["pages"]}
     return {"now": {page: {"ar": " · ".join(ar for ar, _ in line if ar), "en": " · ".join(en for _, en in line if en)}
                     for page, line in lines.items() if page in place},
             "checks": [asdict(c) for c in sorted((c for c in checks if c.page in place), key=lambda c: place[c.page])]}
@@ -285,6 +304,11 @@ def problem(setting: dict, value: Any) -> tuple[str, str] | None:
         return None
     elif kind == "boolean":
         right = isinstance(value, bool)
+    elif kind == "hours":  # "10:00-18:00", past midnight too, or ""
+        ends = value.split("-") if isinstance(value, str) else []
+        if value != "" and (len(ends) != 2 or not all(_CLOCK.fullmatch(end) for end in ends) or ends[0] == ends[1]):
+            return "اكتب من الساعة كام لحد الساعة كام.", "Write when it starts and when it ends."
+        return None
     elif kind == "many":  # "fri,sat": each once, in the order they are declared
         picked = value.split(",") if isinstance(value, str) and value else []
         if len(picked) > setting.get("max", len(setting["options"])):
@@ -308,7 +332,7 @@ async def preview(db: AsyncSession, user, section: str, typed: dict[str, Any], l
     Saves nothing. A section the person can't see, or one without a preview, is a KeyError."""
     seen = await pages(db, user)
     page, _, sid = section.partition("/")
-    if not any(s["page"] == page and s["id"] == sid and s.get("preview") for s in seen["sections"]):
+    if not any(s["page"] == page and s["id"] == sid and s.get("preview") and "view" not in s["preview"] for s in seen["sections"]):
         raise KeyError(section)
     declared = {s["name"]: s for panel in seen["sections"] if panel["page"] == page for s in panel["settings"] if s["type"] in STORED_TYPES}
     typed = {n: v for n, v in typed.items() if n not in declared or v != seen["values"].get(n)}

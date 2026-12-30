@@ -69,7 +69,8 @@ span.si-mark { border: 0; background: var(--si-button); color: var(--si-on-butto
 /* 2: the shop's name is the page */
 .si-name { display: grid; grid-template: auto 1fr auto / minmax(0, 1fr) 440px; gap: 40px 80px; padding: 56px 96px; }
 .si-name header { grid-column: 1 / -1; display: flex; align-items: center; }
-.si-big { --stacked: 0; align-self: center; min-width: 0; font-size: 80px; font-weight: 700; line-height: 1.2; text-wrap: balance; }
+/* Its size is measured the moment it is set: the tiny transition that reduced motion gives everything would answer with the old one. */
+.si-big { --stacked: 0; transition: none !important; align-self: center; min-width: 0; font-size: 80px; font-weight: 700; line-height: 1.2; text-wrap: balance; }
 .si-name main { align-self: center; min-width: 0; }
 .si-name .si-foot { grid-column: 1 / -1; }
 

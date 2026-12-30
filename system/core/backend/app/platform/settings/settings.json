@@ -63,7 +63,16 @@
       "title": "الشكل وصفحة الدخول",
       "title_en": "Look and sign-in page",
       "intro": "شكل ميزان عند كل اللي في المحل، والصفحة اللي الموظفين بيدخلوا منها.",
-      "intro_en": "How Mizan looks to everyone in the shop, and the page staff sign in from."
+      "intro_en": "How Mizan looks to everyone in the shop, and the page staff sign in from.",
+      "preview": {
+        "title": "الشكل",
+        "title_en": "The look",
+        "open": "شوف الشكل",
+        "open_en": "See how it looks",
+        "note": "اسم المحل واللوجو من",
+        "note_en": "The shop's name and logo come from",
+        "source": "shop"
+      }
     },
     {
       "id": "tax",
@@ -215,6 +224,9 @@
           "words": "واتس اب محادثة chat",
           "read_by": [
             "core/backend/app/platform/settings/business_profile.py"
+          ],
+          "also_on": [
+            "whatsapp/where"
           ]
         },
         {
@@ -375,10 +387,147 @@
       "id": "sign_in",
       "order": 30,
       "permission": "settings",
-      "view": "settings.sign-in",
-      "title": "صفحة الدخول",
-      "title_en": "Sign-in page",
-      "words": "شكل شاشة الدخول تسجيل دخول لوجين اسمك كارت لون ترحيب غلاف صورة مساعدة login sign in look names card colour welcome cover picture help"
+      "title": "صفحة دخول الموظفين",
+      "title_en": "Staff sign-in page",
+      "preview": {
+        "title": "صفحة الدخول",
+        "title_en": "Sign-in page",
+        "note": "الموظفين في الصورة هم اللي دخلوا من الجهاز ده.",
+        "note_en": "The people in the picture are those who signed in on this device.",
+        "view": "settings.sign_in"
+      },
+      "settings": [
+        {
+          "key": "login_link",
+          "type": "fact",
+          "view": "settings.sign_in_link",
+          "only": "cloud",
+          "default": "",
+          "order": 10,
+          "label": "لينك الدخول",
+          "label_en": "Sign-in link",
+          "help": "ابعته لكل موظف جديد.",
+          "help_en": "Send it to each new person.",
+          "words": "رابط لينك دخول عنوان موظف جديد sign in link url address login staff"
+        },
+        {
+          "key": "login_look",
+          "type": "choice",
+          "view": "settings.sign_in_looks",
+          "default": "people",
+          "order": 20,
+          "label": "شكل شاشة الدخول",
+          "label_en": "How the sign-in screen looks",
+          "words": "شكل شاشة الدخول لوجين اسمك كارت لون sign in login look names card",
+          "options": [
+            {
+              "value": "people",
+              "label": "اختار اسمك",
+              "label_en": "Choose your name",
+              "help": "كل واحد يدوس على اسمه ويكتب كلمة السر. مناسب لجهاز بيشتغل عليه كذا حد.",
+              "help_en": "Each person taps their name and types their password. Good for a device several people use."
+            },
+            {
+              "value": "big_name",
+              "label": "اسم المحل كبير",
+              "label_en": "The shop's name, large",
+              "help": "اسم المحل مالي الصفحة، وجنبه خانات الدخول.",
+              "help_en": "The shop's name fills the page, with the sign-in fields beside it."
+            },
+            {
+              "value": "card",
+              "label": "كارت على لون أو صورة",
+              "label_en": "A card on a colour or picture",
+              "help": "خانات الدخول في كارت، ووراه صورة المحل أو لونه.",
+              "help_en": "The sign-in fields on a card, with the shop's picture or colour behind it."
+            }
+          ],
+          "read_by": [
+            "erp/backend/system_api/routers/tenants.py"
+          ]
+        },
+        {
+          "key": "login_cover_url",
+          "type": "image",
+          "default": "",
+          "order": 30,
+          "needs": "settings.login_look=card",
+          "label": "صورة الخلفية",
+          "label_en": "Background picture",
+          "help": "من غير صورة، الخلفية بتبقى بلون النظام.",
+          "help_en": "Without one, the background is the system's colour.",
+          "words": "غلاف خلفية صورة cover background picture",
+          "read_by": [
+            "erp/backend/system_api/routers/tenants.py"
+          ]
+        },
+        {
+          "key": "login_title",
+          "type": "text",
+          "default": "",
+          "order": 40,
+          "max": 80,
+          "label": "الترحيب في صفحة الدخول",
+          "label_en": "Welcome line on the sign-in page",
+          "help": "بيظهر فوق خانات الدخول.",
+          "help_en": "Shown above the sign-in fields.",
+          "words": "تسجيل دخول لوجين ترحيب login sign in welcome",
+          "read_by": [
+            "erp/backend/system_api/routers/tenants.py"
+          ]
+        },
+        {
+          "key": "login_support_contact",
+          "type": "text",
+          "default": "",
+          "order": 50,
+          "max": 120,
+          "label": "رقم المساعدة تحت الدخول",
+          "label_en": "Help line under the sign-in form",
+          "help": "للموظف اللي نسي كلمة السر.",
+          "help_en": "For someone who forgot their password.",
+          "words": "دعم مساعدة نسيت كلمة السر support help password",
+          "read_by": [
+            "erp/backend/system_api/routers/tenants.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "look",
+      "id": "sign_in_more",
+      "order": 40,
+      "permission": "settings",
+      "advanced": true,
+      "title": "متقدّم",
+      "title_en": "Advanced",
+      "settings": [
+        {
+          "key": "login_subtitle",
+          "type": "text",
+          "default": "",
+          "order": 10,
+          "max": 160,
+          "label": "سطر تاني تحت الترحيب",
+          "label_en": "A second line under the welcome",
+          "words": "سطر وصف دخول subtitle sign in",
+          "read_by": [
+            "erp/backend/system_api/routers/tenants.py"
+          ]
+        },
+        {
+          "key": "login_show_powered_by",
+          "type": "boolean",
+          "default": true,
+          "order": 20,
+          "label": "اكتب «يعمل على ميزان» تحت الصفحة",
+          "label_en": "Write “Runs on Mizan” at the foot of the page",
+          "words": "ميزان علامة powered by mizan credit",
+          "read_by": [
+            "erp/backend/system_api/routers/tenants.py"
+          ]
+        }
+      ]
     },
     {
       "page": "tax",

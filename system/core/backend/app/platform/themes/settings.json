@@ -5,10 +5,86 @@
       "id": "theme",
       "order": 10,
       "permission": "themes.manage",
-      "view": "themes.look",
-      "title": "ألوان النظام وخطه",
-      "title_en": "The system's colours and font",
-      "words": "الوان ثيم قالب مظهر خط لون قائمة theme colour color font appearance menu"
+      "preview": {
+        "title": "النظام",
+        "title_en": "The system",
+        "note": "الأرقام في الصورة مثال.",
+        "note_en": "The numbers in the picture are examples.",
+        "view": "themes.system"
+      },
+      "settings": [
+        {
+          "key": "theme",
+          "type": "text",
+          "view": "themes.colours",
+          "default": "mizan",
+          "order": 10,
+          "label": "ألوان النظام",
+          "label_en": "The system's colours",
+          "help": "لكل اللي في المحل، والموقع لو لابس شكل المحل.",
+          "help_en": "For everyone in the shop, and the website if it wears the shop's look.",
+          "words": "الوان ثيم قالب مظهر شكل لون theme colour color palette appearance",
+          "read_by": [
+            "core/backend/app/platform/themes/service.py"
+          ]
+        },
+        {
+          "key": "font",
+          "type": "choice",
+          "default": "mizan",
+          "order": 20,
+          "label": "الخط",
+          "label_en": "Font",
+          "words": "خط كتابة font typeface cairo tajawal almarai",
+          "options": [
+            {
+              "value": "mizan",
+              "label": "خط ميزان",
+              "label_en": "Mizan's"
+            },
+            {
+              "value": "Cairo",
+              "label": "خط Cairo",
+              "label_en": "Cairo"
+            },
+            {
+              "value": "Tajawal",
+              "label": "خط Tajawal",
+              "label_en": "Tajawal"
+            },
+            {
+              "value": "Almarai",
+              "label": "خط Almarai",
+              "label_en": "Almarai"
+            }
+          ],
+          "read_by": [
+            "core/backend/app/platform/themes/service.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "look",
+      "id": "saved",
+      "order": 90,
+      "permission": "themes.manage",
+      "advanced": true,
+      "title": "أشكال محفوظة",
+      "title_en": "Saved looks",
+      "view": "themes.saved",
+      "words": "هوية محفوظة شكل قديم ارجع profile saved look branding"
+    },
+    {
+      "page": "developers",
+      "id": "themes",
+      "order": 30,
+      "permission": "themes.manage",
+      "advanced": true,
+      "view": "themes.from_file",
+      "title": "أشكال وألوان من مطورين",
+      "title_en": "Looks made by developers",
+      "words": "مظهر ثيم من ملف theme from a file mzm"
     }
   ]
 }

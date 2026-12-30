@@ -134,6 +134,24 @@ export const REFUSALS: Record<string, string> = {
   "الوردية ما زالت مفتوحة، ويُدخل العدّ عند إغلاقها": "This shift is still open. Its count is entered when it closes.",
   "عدّ هذه الوردية مسجَّل بالفعل": "This shift's count is already recorded.",
 
+  // Employees, their advances and the money these are paid from
+  "الموظف غير موجود": "This employee isn't here any more.",
+  "الموظف موقوف": "This employee is stopped.",
+  "كود الموظف مستخدم لموظف آخر": "Another employee has this code.",
+  "اكتب آخر يوم شغل": "Write the last day of work.",
+  "آخر يوم شغل بيتكتب للموظف الموقوف بس": "Only a stopped employee has a last day of work.",
+  "آخر يوم شغل قبل تاريخ التعيين": "The last day of work is before the start date.",
+  "آخر يوم شغل مايزيدش عن آخر الشهر ده": "The last day of work can't be after the end of this month.",
+  "حدد الخزنة أو المحفظة التي تُصرف منها السلفة": "Choose the safe or wallet the advance is paid from.",
+  "اختر خزنة أو محفظة واحدة فقط": "Choose one safe or one wallet.",
+  "المحفظة موقوفة": "This wallet is stopped.",
+  "رصيد الخزنة غير كافٍ ({} ج.م)": "There isn't enough in this safe: it holds {} EGP.",
+  "السجل غير موجود": "This record isn't here any more.",
+  "هذا السجل ملغى بالفعل": "This record is already cancelled.",
+  "سلفة مرحّلة من رواتب شهر سابق: لا تُلغى إلا بإعادة فتح ذلك الشهر": "This advance was carried over from an earlier month. Reopen that month to cancel it.",
+  "السجل ده اتحسب في رواتب شهر {}": "This record is already counted in the salaries of {}.",
+  "السجل ده متعلّم إنه اتسوّى قبل كده: {}": "This record is marked as settled earlier.",
+
   // Repairs
   "التذكرة غير موجودة": "There is no such ticket.",
   "التذكرة اتلغت، فمالهاش فاتورة": "This ticket was cancelled, so it has no invoice.",

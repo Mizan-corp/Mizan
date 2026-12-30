@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections import Counter
 from datetime import timedelta
 
 from sqlalchemy import text
@@ -24,6 +25,7 @@ from app.platform.notifications.models.notification import Notification
 Words = tuple[str, str | None]
 # How long the workspace isn't told the same thing again.
 ALERT_AGAIN_AFTER = timedelta(hours=20)
+NAMED = 4  # how many of an audience are named; the rest are counted
 _DIRECTION_MARKS = re.compile("[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 
 
@@ -52,6 +54,23 @@ async def people(db: AsyncSession, tenant_id: uuid.UUID, *permissions: str) -> l
               AND (a.valid_from IS NULL OR a.valid_from <= now()) AND (a.valid_until IS NULL OR a.valid_until > now())
               AND r.grants ?| CAST(:p AS text[])))
     """), {"t": tenant_id, "p": list(permissions)})).scalars().all())
+
+
+async def names_told(db: AsyncSession, tenant_id: uuid.UUID, audiences: set[str]) -> dict[str, dict[str, str]]:
+    """Who each audience is (a permission, or `a|b`: any of them), in words for a person to read: the same people
+    `people` tells, by first name unless two share it, and the first few of many."""
+    found = {audience: set(await people(db, tenant_id, *audience.split("|"))) for audience in sorted(audiences)}
+    everyone = (await db.execute(text("SELECT id, full_name FROM users WHERE tenant_id = :t ORDER BY owner_account_id IS NULL, full_name"),
+                                 {"t": tenant_id})).all()
+    first = {u.id: (u.full_name.split() or [""])[0] for u in everyone}
+    shared = {name for name, n in Counter(first.values()).items() if n > 1}
+    out = {}
+    for audience, ids in found.items():
+        names = [isolated(u.full_name if first[u.id] in shared else first[u.id]) for u in everyone if u.id in ids]
+        more = len(names) - NAMED
+        out[audience] = {"ar": "، ".join(names[:NAMED]) + (f" و{more} كمان" if more > 0 else ""),
+                         "en": ", ".join(names[:NAMED]) + (f" and {more} more" if more > 0 else "")}
+    return out
 
 
 async def notify_people(db: AsyncSession, *permissions: str, tenant_id: uuid.UUID, title: Words, body: Words,

@@ -70,6 +70,7 @@ OPEN = {
     "clinic/router.py:dispense_prescription": "the clinic's prescriptions name no branch",
     "community/ext_api.py:sales": "an installed app, with a key of its own and the permissions the owner gave it: no user",
     "billing/router.py:get_my_subscription": COUNT,
+    "billing/router.py:plan_page": COUNT,
     "notifications/router.py:generate_system_alerts": COUNT,
     "site/orders.py:update_order_status": WEBSITE,
     "sales/routes/orders.py:orders_without_invoice": ORDER_SALE,

@@ -7,12 +7,11 @@ import { appUrl } from "@/lib/urls";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { Button, buttonVariants } from "@/components/kit/button";
-import { Skeleton } from "@/components/kit/skeleton";
 import { Spinner } from "@/components/kit/spinner";
 import { ErrorBox, useToast } from "@/components/ui";
 import { Editor } from "@app/framework/settings/Editor";
 import { useWithin } from "@app/framework/settings/place";
-import { EDGE, FIELD } from "@app/framework/settings/SettingRow";
+import { EDGE, FIELD, RowsLoading } from "@app/framework/settings/SettingRow";
 import type { SettingsViewProps } from "@app/framework/settings/types";
 import { IS_ON_PREMISE } from "@app/lib/deployment";
 import { useErpText } from "@app/lib/erpStrings";
@@ -29,11 +28,11 @@ import { after, changes, type Draft, everywhere, mayGive, type Person, type Pers
 /** One person: where they work, as what, what they may do, their password, and stopping them. `alone`: on a
  * page of its own, with the list one step back. */
 export function PersonPage({ person, shop, about, onWork, alone }: { person: Person; shop: Shop; alone: boolean } & Pick<SettingsViewProps, "about" | "onWork">) {
-  const { t, tf } = useErpText();
+  const { tf } = useErpText();
   const work = useQuery({ queryKey: ["user-work", person.id], queryFn: () => api.get<Work>(`/users/${person.id}/work`) });
   useWithin(alone ? person.full_name : undefined, STAFF);
 
-  if (work.isPending) return <div role="status" aria-label={t("جاري التحميل")} className="max-w-[47.5rem] space-y-5 lg:max-w-none"><Skeleton className="h-32 w-full rounded-lg" /><Skeleton className="h-20 w-full rounded-lg" /><Skeleton className="h-72 w-full rounded-lg" /></div>;
+  if (work.isPending) return <RowsLoading panels={[1, 4]} className="max-w-[47.5rem] lg:max-w-none" />;
   if (work.isError) return <div className="max-w-[47.5rem]"><ErrorBox message={tf("بيانات {name} ماتحمّلتش.", { name: `\u2068${person.full_name}\u2069` })} onRetry={() => work.refetch()} /></div>;
   return <PersonWork person={person} shop={shop} now={work.data} about={about} onWork={onWork} />;
 }
