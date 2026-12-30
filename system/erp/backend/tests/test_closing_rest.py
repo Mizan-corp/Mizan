@@ -1,8 +1,12 @@
 """Closing a shift that leaves less than was counted: where the rest went (pos/rest.py)."""
+import asyncio
 import re
 import uuid
 from decimal import Decimal as D
 
+import pytest
+
+from app.activities.general.modules.pos import service
 from tests.test_ready_sales_pos import PASSWORD, _client, _env, _grant, _sql, cleanup_db_connections, pytestmark  # noqa: F401
 from tests.test_reporting import _token
 
@@ -162,3 +166,40 @@ async def test_a_shift_closed_before_it_was_asked_stays_as_it_was():
     await _sql(env, "UPDATE shifts SET deposit_amount = NULL WHERE id = :s", s=env["shift"])
     assert (await _get(env, f"/shifts/{env['shift']}/summary"))["rest"] is None
     assert "المعدود" not in await _paper(env)
+
+
+@pytest.mark.parametrize("managers", [(True, True), (True, False), (False, True), (False, False)])
+async def test_closed_twice_at_the_same_moment(monkeypatch, managers):
+    """Both have found the shift open before either closes it, each with its own count and its own place for the cash. One closes
+    it, whole; the other is told, and nothing of it stays."""
+    env, both = await _env(), asyncio.Barrier(2)
+    for name in ("verify_approver", "close_shift"):  # after the route has read the shift, before its lock
+        async def together(*args, real=getattr(service, name)):
+            await both.wait()
+            return await real(*args)
+        monkeypatch.setattr(service, name, together)
+    name = (await _names(env))[env["manager"]]
+    ways = [("90", {"to": "safe", "id": str(env["safe"])}, "safe", "في"), ("80", {"to": "person", "id": str(env["manager"])}, "person", "مع")]
+    total = "SELECT COALESCE(SUM(balance), 0) AS n FROM safes WHERE tenant_id = :t"
+    before = (await _sql(env, total, t=env["tid"]))[0].n, await _safe(env)
+
+    async def close(manager, counted, rest):
+        body = {"closing_balance": counted, "next_day_drawer": "0", "rest": rest, **({"manager_id": str(env["manager"]), "manager_password": PASSWORD} if manager else {})}
+        async with _client() as c:
+            return await c.post(f"/shifts/{env['shift']}/close{'-with-manager' if manager else ''}", json=body, headers=env["h"]["cashier"])
+
+    said = await asyncio.wait_for(asyncio.gather(*(close(m, counted, rest) for m, (counted, rest, *_) in zip(managers, ways, strict=True))), 60)
+    assert sorted(r.status_code for r in said) == [200, 400], [r.text for r in said]
+    assert "مغلقة بالفعل" in next(r.text for r in said if r.status_code == 400)
+    counted, _, to, word = ways[[r.status_code for r in said].index(200)]
+    where = name if to == "person" else (await _sql(env, "SELECT name FROM safes WHERE id = :i AND tenant_id = :t", i=env["safe"], t=env["tid"]))[0].name
+
+    kept = await _sql(env, "SELECT amount FROM safe_deposits WHERE tenant_id = :t AND shift_id = :s", t=env["tid"], s=env["shift"])
+    assert [d.amount for d in kept] == [D(counted)]
+    assert (await _sql(env, total, t=env["tid"]))[0].n - before[0] == D(counted) and await _safe(env) - before[1] == (D(counted) if to == "safe" else 0)
+    shift, = await _sql(env, "SELECT closing_balance, deposit_amount, next_day_drawer FROM shifts WHERE id = :s AND tenant_id = :t", s=env["shift"], t=env["tid"])
+    assert tuple(shift) == (D(counted), D(counted), 0) and await _rest(env) == (0, D(counted), to, where)
+    paper = await _paper(env)
+    assert f"المعدود {counted}.00" in paper and f"الباقي، {word} {where} {counted}.00" in paper
+    rows = await _sql(env, "SELECT action_type FROM audit_log WHERE tenant_id = :t AND entity_id = :s AND action_type IN ('close', 'close_with_manager')", t=env["tid"], s=env["shift"])
+    assert len(rows) == 1

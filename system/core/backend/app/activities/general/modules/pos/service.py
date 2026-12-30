@@ -107,10 +107,16 @@ async def own_drawer(db: AsyncSession, user_id: uuid.UUID, warehouse_id: uuid.UU
     return shift
 
 
+def locked(shift_id: uuid.UUID):
+    """The shift under its lock, as it is now. A route has often read it already, and without `populate_existing` that copy is
+    the answer: one closed while this waited would still be open in it, and be closed again."""
+    return select(Shift).where(Shift.id == shift_id).with_for_update().execution_options(populate_existing=True)
+
+
 async def close_shift(db: AsyncSession, shift_id: uuid.UUID, closing_balance: Decimal, next_day_drawer: Decimal | None, notes: str | None, closed_by: uuid.UUID,
                       rest: RestTo | None = None) -> dict:
     """Close a shift: compute summary, store expected_balance + difference. `rest`: where what isn't left in the drawer went (rest.py)."""
-    result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
+    result = await db.execute(locked(shift_id))
     shift = result.scalar_one_or_none()
     if not shift:
         raise NotFoundError(SHIFT_NOT_FOUND)
@@ -238,7 +244,7 @@ async def close_shift_with_manager(db: AsyncSession, shift_id: uuid.UUID, data, 
     keep = data.closing_balance if data.rest and data.rest.to == "drawer" else _next_day_drawer(data.closing_balance, data.next_day_drawer)
     mgr = await verify_approver(db, data.manager_id, data.manager_password, actor)
 
-    result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
+    result = await db.execute(locked(shift_id))
     shift = result.scalar_one_or_none()
     if not shift:
         raise NotFoundError(SHIFT_NOT_FOUND)
@@ -508,7 +514,7 @@ async def transfer_drawer(db: AsyncSession, shift_id: uuid.UUID, to_user_id: uui
     from app.platform.archive.models import ArchivedDocument, DocType
     from app.platform.auth.models.user import User
 
-    result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
+    result = await db.execute(locked(shift_id))
     shift = result.scalar_one_or_none()
     if not shift:
         raise NotFoundError(SHIFT_NOT_FOUND)
@@ -629,7 +635,7 @@ async def add_transaction(db: AsyncSession, shift_id: uuid.UUID, tx_type: Drawer
     payment_method = payment_method or "cash"
     if payment_method not in ("cash", "wallet"):
         raise BusinessError("طريقة الدفع في الدرج نقدي أو محفظة فقط")
-    result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
+    result = await db.execute(locked(shift_id))
     shift = result.scalar_one_or_none()
     if not shift:
         raise NotFoundError(SHIFT_NOT_FOUND)
@@ -726,7 +732,7 @@ async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_
     current_user = await _actor(db, current_user)
     mgr = await verify_approver(db, data.manager_id, data.manager_password, current_user)
 
-    result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
+    result = await db.execute(locked(shift_id))
     shift = result.scalar_one_or_none()
     if not shift:
         raise NotFoundError(SHIFT_NOT_FOUND)
@@ -804,7 +810,7 @@ async def drawer_to_give_from(db: AsyncSession, shift_id: uuid.UUID, user) -> Sh
     """An open drawer of a branch the user works in, locked: it can't be closed until the money has left it."""
     from app.platform.permissions.branches import must_change
 
-    shift = await db.scalar(select(Shift).where(Shift.id == shift_id).with_for_update())
+    shift = await db.scalar(locked(shift_id))
     if shift is None:
         raise NotFoundError(SHIFT_NOT_FOUND)
     await must_change(db, user, shift.warehouse_id, missing=SHIFT_NOT_FOUND, what="الوردية دي")
