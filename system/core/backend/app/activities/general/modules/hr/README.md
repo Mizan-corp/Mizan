@@ -114,13 +114,35 @@ closed books can't be reopened, so its salaries would be stuck. The page says wh
 A record counts once: in the first month approved that ends after its date, whatever month that is
 (`hr_advances.collected_in_period_id`, emptied when the month is reopened). So one can be given in a month already
 approved or paid, and it can't be cancelled once counted. A deduction or a bonus of a month nobody ran stays that
-month's: only one recorded after its month was approved (a till shortage at the end of a shift, say) goes to the
+month's: only one recorded after its month was approved goes to the
 next. Those from earlier months are listed before the approval
 (`earlier_records` of the period), and each can be left out of this month or marked as settled outside the payroll,
 with a reason (`services/earlier_records.py`). Settling moves no cash and posts nothing: in the ledger the employee
 still owes a settled advance until an accountant's entry. The slip lists the records its pay was calculated from, each with its date.
-A shift's shortage or surplus keeps its shift (`hr_advances.shift_id`): a payment of that shift found later to have never been
-taken gives back only what was deducted for it and still stands (`pos/never_taken.py`).
+
+## A shift's shortage (`services/shortages.py`)
+
+It never comes off a salary by itself, and a surplus touches no pay. The payroll page lists each shortage of the month's cashiers
+(`shortages` of the period) and whoever prepares the payroll deducts it, part of it or nothing: `PUT /hr/payroll/period/shortages/{shift_id}`
+`{amount, shortage}` (`shortage`: as it was on their screen; 409 when it changed), which calculates that pay again. Nobody decides on
+their own shift's, but the owner.
+
+- **Whose:** the employee whose sign-in account closed it (`hr_employees.user_id`, one line on their form; `GET /hr/employees/accounts`), from the first day
+  of the month being prepared when the account was linked (`drawer_from`). Linking someone never brings older ones.
+- **Where it is kept:** the shortage is the shift's, asked of pos each time ("shifts.short"). `hr_shift_shortages` keeps the answers, by shift, and a
+  deduction is a record of `hr_advances` that names its shift, cancelled only from the payroll page. One nobody decided has no row: it follows the
+  shift, and waits for the next month when a month is approved without it. The page says so before the approval.
+- **A pay that doesn't cover it** (`uncovered`): the month's salary has only what the pay covers (`payroll._covered`), so the table, the slip and the
+  reports add up before the approval too, and the line says what is left for the next month. Lateness and the other deductions come first, then the
+  shifts' shortages, the last shift giving way first, then the advances; the line says so when there are any. The approval makes the answer and its
+  record about that much, and the next month asks about the rest. Opening the month again puts it back.
+- **Nothing left to pay** because of them (`paid_nothing`): the approve step says whose, and goes on.
+- **By hand** (`PUT /hr/payroll/{id}`) the deductions don't go below what is deducted for shifts, nor the bonuses below what goes back.
+- **It changes later** (a sale that arrived late, a payment found never taken: `listeners.py`): in a month still open the deduction is taken off and the line asks
+  again. After an approved month, what was added asks in the next one, and what was deducted beyond the shortage that is left goes back with the
+  next salary, or as a draft expense to someone who left (`finance` README). Opening that month again undoes what no salary took yet.
+- **Said** on the slip and in the advances tab with its day, the time when the cashier had two that day, and the branch in a shop with several.
+- **On the staff page**, an account says whose payroll file it is ("person.file", `answers.py`).
 
 ## Advances, deductions, bonuses (`hr_advances`)
 

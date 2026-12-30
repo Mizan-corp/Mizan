@@ -19,6 +19,9 @@ export interface Employee {
   /** The last day a stopped employee worked; null when nobody wrote it. */
   left_on: string | null;
   is_active: boolean;
+  /** Their sign-in account, and from which day its shifts' shortages are asked about. */
+  user_id: string | null;
+  drawer_from: string | null;
   ignore_lateness: boolean | null;
   max_lateness_before_overtime_cancellation: number | null;
 }

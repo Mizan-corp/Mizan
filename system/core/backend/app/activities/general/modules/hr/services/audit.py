@@ -6,6 +6,8 @@ What is logged (`action_type` / `entity_type`):
 - attendance: a day saved by hand (create / update, before → after), a CSV import (import);
 - advances, deductions and bonuses: create, cancel, carry (advances.py, payroll.py); an advance from an earlier
   month: leave_out, settle, collect (earlier_records.py);
+- a shift's shortage (`shortage`): deduct, keep (nothing of it), reopen_shortage (it changed, so it is asked again), give_back,
+  carry (what the approved month's pay didn't cover waits for the next);
 - payroll entries: update (an entry's adjustments);
 - the payroll settings (`payroll_settings`): update (before → after);
 - payroll months (`payroll_period`, entity_id = the month): calculate, submit, approve, pay, reopen.

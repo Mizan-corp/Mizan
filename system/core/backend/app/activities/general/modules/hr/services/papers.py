@@ -11,6 +11,7 @@ from itertools import groupby
 from app.activities.general.modules.hr.services import full_salary, slip
 from app.activities.general.modules.hr.services.day_notes import NO_REASON, missed_punch, note_of, status_word
 from app.activities.general.modules.hr.services.slip import cents, days_of, hours_of, minutes_of, month_name
+from app.activities.general.modules.hr.services.shift_words import AR_WEEKDAYS, EN_WEEKDAYS
 from app.platform.printing import sheet
 from app.platform.printing.amount_words import in_words
 from app.platform.printing.sheet import Html, Shop, amount, h, quantity, text
@@ -41,8 +42,6 @@ WORDS = {
            "all_hours": "Total hours", "by_hand": "By hand", "day_off": "Weekly day off", "min": "{n} min", "hr": "{n} h",
            "half": "a missed punch on {days}", "on_days_off": "{days} worked on the weekly day off", "none_attended": "No attendance is recorded in this month."},
 }
-AR_WEEKDAYS = ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
-EN_WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 # A long title goes under a shop's name that leaves it no room.
 _CSS = """<style>.top{flex-wrap:wrap;row-gap:3mm}.brand{flex:1 1 auto;margin-END:8mm}.brand p{width:0;min-width:100%}.doc{margin-START:auto}.doc h1{font-size:24pt}.month{font-size:14pt;color:#111}.none{padding:4mm 0;color:#4d4d4d}.said{margin-top:4mm;color:#4d4d4d;font-size:9.5pt}
 .sheet .roll>*>tr>td.n,.sheet .roll>*>tr>th.n{padding-START:3mm}.roll td.n{font-size:var(--n)}.roll th.n{font-size:min(9pt,var(--n))}.roll .ix{min-width:6mm}.roll .nm{min-width:62mm}.roll.many .nm{min-width:46mm}.roll.many th{white-space:normal;vertical-align:bottom}.roll .nm small{color:#4d4d4d}.roll .nm b+small{display:inline;margin-START:2mm}.roll .net{font-weight:700}.roll .muted{color:#4d4d4d}
