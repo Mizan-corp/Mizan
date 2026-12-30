@@ -77,7 +77,7 @@ async def test_the_last_piece_sold_on_two_tills_is_two_sales():
     assert await _balance(env) == -1
     assert [await _cash(env, s) for s in ("shift", "shift2")] == [d + 100 for d in drawers]
     async with _client() as c:
-        r = await c.get("/reports/profit", params={"date_from": today().isoformat(), "date_to": today().isoformat()}, headers=env["h"]["manager"])
+        r = await c.get("/reports/profit", params={"from_date": today().isoformat(), "to_date": today().isoformat()}, headers=env["h"]["manager"])
     profit = r.json()
     assert [D(str(profit[k])) for k in ("net_revenue", "total_cogs", "gross_profit")] == [200, 120, 80], profit  # 40 on each: neither is free
 
