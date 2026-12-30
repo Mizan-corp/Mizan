@@ -128,11 +128,11 @@ export default function PharmacyPage() {
         ))}
       </div>
 
-      {!!s?.undated_products && (
+      {!!s?.undated_products && !(tab === "batches" && params.get("show") === "undated") && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-card p-3 text-sm">
           <p className="flex min-w-0 flex-1 basis-64 items-start gap-2"><CalendarX2 size={18} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden />
             {tf("{items} ({pieces}) من غير تاريخ صلاحية، فمش محسوبين في المنتهي ولا اللي قرّب ينتهي.", { items: items(s.undated_products), pieces: pieces(s.undated_pieces) })}</p>
-          {!(tab === "batches" && params.get("show") === "undated") && <Button variant="outline" className="h-11 max-sm:w-full" onClick={() => setTab("batches", "undated")}>{t("اكتب التواريخ")}</Button>}
+          <Button variant="outline" className="h-11 max-sm:w-full" onClick={() => setTab("batches", "undated")}>{t("اكتب التواريخ")}</Button>
         </div>
       )}
 
@@ -152,7 +152,7 @@ export default function PharmacyPage() {
 
       {tab === "formulary" && <Formulary />}
       {tab !== "formulary" && <BranchNote />}
-      {tab === "batches" && <Batches show={SHOWS.find(([k]) => k === params.get("show"))?.[0] ?? "attention"} setShow={(show) => setTab("batches", show)} />}
+      {tab === "batches" && <Batches show={SHOWS.find(([k]) => k === params.get("show"))?.[0] ?? "attention"} branch={params.get("branch")} setShow={(show) => setTab("batches", show)} />}
       {tab === "prescriptions" && <Prescriptions />}
       {tab === "controlled" && <Controlled />}
     </div>
@@ -287,7 +287,7 @@ function Formulary() {
 /** Batches come in with their purchase order's receipt (batch number and expiry per line), so the
  * supplier is owed them and the ledger holds their value; opening stock is entered on the inventory
  * screen. The batch receipt that used to be here did neither. */
-function Batches({ show, setShow }: { show: Show; setShow: (show: Show) => void }) {
+function Batches({ show, branch, setShow }: { show: Show; branch: string | null; setShow: (show: Show) => void }) {
   const { t } = useErpText();
   const qc = useQueryClient();
   const isSample = useIsSample("batches_lots");
@@ -318,7 +318,7 @@ function Batches({ show, setShow }: { show: Show; setShow: (show: Show) => void 
       {show !== "undated" && <p className="text-xs text-muted-foreground">
         {t("اللي من مورد بيدخل باستلام أمر الشراء، برقم التشغيلة وتاريخ الصلاحية لكل صنف. واللي على الرف بيدخل بالجرد، وتاريخه يتكتب بعدها في «من غير تاريخ».")}
       </p>}
-      {show === "undated" ? <UndatedList mayWrite={can("inventory")} /> : lots.isLoading ? <TableSkeleton /> : lots.isError ? (
+      {show === "undated" ? <UndatedList mayWrite={can("inventory")} branch={branch} onAll={() => setShow("undated")} /> : lots.isLoading ? <TableSkeleton /> : lots.isError ? (
         <ErrorBox message={(lots.error as Error).message} onRetry={() => lots.refetch()} />
       ) : !rows.length ? (
         <Empty text={t(show === "attention" ? "لا توجد تشغيلات منتهية أو قريبة الانتهاء" : "لا توجد تشغيلات")} />

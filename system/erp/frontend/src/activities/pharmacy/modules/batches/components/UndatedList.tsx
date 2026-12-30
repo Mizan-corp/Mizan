@@ -71,13 +71,14 @@ function DateForm({ lot, onDone, onCancel }: { lot: UndatedLot; onDone: (left: s
   );
 }
 
-export function UndatedList({ mayWrite }: { mayWrite: boolean }) {
-  const { t, tf, en, named } = useAmounts();
+/** `branch`: one branch's list, as the stocktake's page leads to it; `onAll` opens every branch's. */
+export function UndatedList({ mayWrite, branch, onAll }: { mayWrite: boolean; branch?: string | null; onAll?: () => void }) {
+  const { t, tf, en, named, items, pieces } = useAmounts();
   const isSample = useIsSample("batches_lots");
   const [typed, setTyped] = useState(""), [search, setSearch] = useState(""), [page, setPage] = useState(1);
   const [open, setOpen] = useState<string | null>(null);
   const box = useRef<HTMLInputElement>(null);
-  const list = useUndated({ search, page }), r = list.data;
+  const list = useUndated({ warehouseId: branch, search, page }), r = list.data;
 
   useEffect(() => {
     const at = setTimeout(() => { setSearch(typed.trim()); setPage(1); }, 300);
@@ -90,9 +91,14 @@ export function UndatedList({ mayWrite }: { mayWrite: boolean }) {
 
   if (list.isError) return <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />;
   if (!r) return <div className="flex flex-col gap-2" aria-busy="true">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-14 w-full" />)}</div>;
-  if (!r.total) return <Empty text={t("كل اللي في المخزن ليه تاريخ صلاحية")} />;
+  const all = branch && onAll && <Button variant="outline" className="h-11 shrink-0" onClick={() => { setPage(1); onAll(); }}>{t("كل الفروع")}</Button>;
+  if (!r.total) return <div className="flex flex-col items-center gap-3"><Empty text={t("كل اللي في المخزن ليه تاريخ صلاحية")} />{all}</div>;
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-semibold">{tf(branch ? "{items} ({pieces}) في الفرع من غير تاريخ صلاحية" : "{items} ({pieces}) من غير تاريخ صلاحية", { items: items(r.total), pieces: pieces(r.pieces) })}</h2>
+        {all}
+      </div>
       <p className="text-sm text-muted-foreground">{t("بيتباعوا عادي بعد اللي ليه تاريخ، والكاشير بيتقال له يبص على العلبة. المراقب مش بيتصرف قبل ما تكتبهم.")}</p>
       <form className="relative max-w-md" role="search" onSubmit={(e) => { e.preventDefault(); setSearch(typed.trim()); setPage(1); }}>
         <Search className="pointer-events-none absolute start-3 top-1/2 size-4.5 -translate-y-1/2 text-muted-foreground" aria-hidden />

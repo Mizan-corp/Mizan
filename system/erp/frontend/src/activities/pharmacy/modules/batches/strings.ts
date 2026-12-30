@@ -7,7 +7,10 @@ addErpStrings({
   // How many have no date
   "صنف واحد": "1 product", "صنفين": "2 products", "{n} أصناف": "{n} products", "{n} صنف": "{n} products",
   "قطعة واحدة": "1 piece", "قطعتين": "2 pieces", "{n} قطع": "{n} pieces", "{n} قطعة": "{n} pieces",
-  "{items} من غير تاريخ صلاحية": "{items} with no expiry date",
+  "{items} في الفرع من غير تاريخ صلاحية": "{items} in the branch with no expiry date",
+  "{items} ({pieces}) من غير تاريخ صلاحية": "{items} ({pieces}) with no expiry date",
+  "{items} ({pieces}) في الفرع من غير تاريخ صلاحية": "{items} ({pieces}) in the branch with no expiry date",
+  "كل الفروع": "All branches",
   "{items} ({pieces}) من غير تاريخ صلاحية، فمش محسوبين في المنتهي ولا اللي قرّب ينتهي.": "{items} ({pieces}) have no expiry date, so they aren’t counted as expired or expiring.",
   "اكتب التواريخ": "Write the dates",
   "الجرد بيسجّل العدد من غير تاريخ. اكتب رقم التشغيلة والتاريخ من على العلبة.": "A count records how many there are, without dates. Copy the batch number and date from the box.",

@@ -38,6 +38,7 @@ afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
 
 it.each(TILLS)("%s: the line asks to look at the box once those with a date are used up, and a controlled one stays off", async (_, Page, box, media) => {
   vi.stubGlobal("matchMedia", (q: string) => ({ matches: media.matches && /1024/.test(q), addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} }));
+  Element.prototype.scrollIntoView = () => {}; // jsdom has none
   api.get.mockImplementation(async (path: string) => {
     const scanned = path.startsWith("/pos/scan/") && PRODUCTS.find((p) => path.endsWith(p.id));
     return scanned ? { product: scanned, qty: "1", available: scanned.current_qty } : ANSWERS[path] ?? null;

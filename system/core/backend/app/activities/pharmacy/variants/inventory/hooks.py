@@ -14,7 +14,7 @@ async def after_movement(db, activity_id=None, movement=None, inbound=False, lot
     if inbound:
         required = bool(variants.setting("inventory", "batches_required", activity_id, False))
         return await service.receive(db, movement, lot, required, counted=counted)
-    return await service.take(db, movement, lot, sold_on, unseen)
+    return await service.take(db, movement, lot, sold_on, unseen, counted)
 
 
 async def not_for_sale(db, activity_id=None, product_ids=None, warehouse_id=None, **_):

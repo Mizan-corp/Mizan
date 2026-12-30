@@ -130,7 +130,7 @@ it.each([[true, 1], [false, 0]])("an approved count leads a pharmacy (%s) to the
   show(<ReviewPage />, { "/review": review({ status: "approved", lines: [], closed_by_name: "أحمد", closed_at: NOW }), "/settings/workspace-profile": { settings: { inventory: { batches_required } } },
     "/pharmacy/batches/undated": { items: [], found: 12, page: 1, pages: 12, total: 12, pieces: "145" } });
   await screen.findByText("التفاصيل");
-  await waitFor(() => expect(screen.queryAllByText("12 صنف من غير تاريخ صلاحية")).toHaveLength(n));
-  if (n) expect(screen.getByRole("link", { name: "اكتب التواريخ" }).getAttribute("href")).toContain("/pharmacy?tab=batches&show=undated");
+  await waitFor(() => expect(screen.queryAllByText("12 صنف في الفرع من غير تاريخ صلاحية")).toHaveLength(n));
+  if (n) expect(screen.getByRole("link", { name: "اكتب التواريخ" }).getAttribute("href")).toMatch(/\/pharmacy\?tab=batches&show=undated&branch=.+/);
   else expect(net.get.mock.calls.some(([path]) => path === "/pharmacy/batches/undated")).toBe(false);
 });

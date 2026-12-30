@@ -110,6 +110,50 @@ async def test_a_stocktake_that_was_stuck_at_its_approval_gets_through(monkeypat
     assert (await _undated(env, page_size=1))["total"] == 2
 
 
+async def _approve(env, **found) -> dict:
+    """A stocktake of the branch that found these, approved."""
+    url, now = "/inventory/stocktakes", datetime.now(UTC).isoformat()
+    st = (await _call(env, "POST", url, 201, json={"warehouse_id": str(env["warehouse_id"]), "scope": "all"}))["id"]
+    await _call(env, "POST", f"{url}/{st}/entries", json={"sent_at": now, "products": [], "entries": [
+        {"id": str(uuid.uuid4()), "product_id": p, "op": "set", "qty": str(q), "counted_at": now} for p, q in found.items()]})
+    seen = (await _call(env, "GET", f"{url}/{st}/review"))["version"]
+    return await _call(env, "POST", f"{url}/{st}/approve", json={"version": seen, "without_phones": True})
+
+
+async def test_a_stocktake_that_finds_less_than_the_batches_say_is_approved():
+    """The balance is 50 and the batches hold 44, as an older sale could leave them: 48 are missing."""
+    env = await _pharmacy(**PLAIN)
+    drug = str(env["product_id"])
+    await _sql(env, "UPDATE batches_lots SET qty = 44 WHERE tenant_id = :t AND product_id = :p", t=env["tenant_id"], p=env["product_id"])
+    assert (await _approve(env, **{drug: 2}))["status"] == "approved"
+    assert (await _balance(env, drug), await _shelf(env, drug)) == (2, {"B-1": 2})
+    await _sell(env, drug, 2)  # what the count found is there to sell
+    # None in the batches at all.
+    await _sql(env, "UPDATE stock_balances SET qty = 9 WHERE tenant_id = :t AND product_id = :p", t=env["tenant_id"], p=env["product_id"])
+    assert (await _approve(env, **{drug: 4}))["status"] == "approved"
+    assert (await _balance(env, drug), await _shelf(env, drug)) == (4, {})
+
+
+async def test_what_a_count_missed_and_the_next_finds_goes_back_to_its_batches():
+    env = await _pharmacy(**PLAIN)
+    drug = str(env["product_id"])
+    await _count(env, **{drug: 57})  # 50 of B-1 and 7 with no date
+    await _sql(env, "INSERT INTO batches_lots (id, tenant_id, product_id, warehouse_id, batch_number, expiry_date, qty, status) "
+                    "VALUES (gen_random_uuid(), :t, :p, :w, 'OLD', :e, 5, 'active')",
+               t=env["tenant_id"], p=env["product_id"], w=env["warehouse_id"], e=clock.today() - timedelta(days=9))
+    await _sql(env, "UPDATE stock_balances SET qty = 62 WHERE tenant_id = :t AND product_id = :p", t=env["tenant_id"], p=env["product_id"])
+    await _approve(env, **{drug: 56})  # the 5 that expired, set aside, and one more
+    assert await _shelf(env, drug) == {"B-1": 49, "—": 7}
+    await _approve(env, **{drug: 59})  # 3 of them are found: they are taken for the expired ones first
+    assert await _shelf(env, drug) == {"OLD": 3, "B-1": 49, "—": 7}
+    await _count(env, **{drug: 64})  # the 2 expired left, the one of B-1, and 2 nobody knew of
+    assert (await _balance(env, drug), await _shelf(env, drug)) == (64, {"OLD": 5, "B-1": 50, "—": 9})
+    said = (await _sell(env, drug, 60, 409))["detail"]
+    assert "5" in said and "صلاحيتها منتهية" in said, said
+    await _sell(env, drug, 59)
+    assert await _shelf(env, drug) == {"OLD": 5}
+
+
 async def test_what_is_delivered_or_typed_in_still_needs_its_batch_and_date():
     env = await _pharmacy(**PLAIN)
     new = await _medicine(env)

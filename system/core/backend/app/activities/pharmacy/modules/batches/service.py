@@ -4,8 +4,9 @@ receive() puts stock coming in into its batch; take() takes stock going out from
 that expire first. Called by the inventory pharmacy variant's after_movement hook, so it runs
 for every stock movement of a workspace that tracks batches, in the movement's transaction.
 
-What a count finds has no batch number or date: it goes into the batch NO_BATCH, which is taken last. It is sold,
-except a controlled medicine, until write_date() says which batch it is.
+What a count finds goes back to the batches the count before took it from, and the rest, which has no batch number or
+date, into the batch NO_BATCH, which is taken last. It is sold, except a controlled medicine, until write_date() says
+which batch it is.
 """
 import uuid
 from datetime import date
@@ -23,6 +24,7 @@ from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
 SELLABLE_OUT = ("sale", "transfer_out")  # these never take expired or quarantined stock
+COUNTS = ("count", "stocktake", "stocktake_late")  # the ref_type of what a count changed (inventory/services/counting.count)
 
 
 def _kind(movement_type) -> str:
@@ -46,6 +48,33 @@ def lot_out(lot: Lot, qty: Decimal) -> dict:
             "unit_cost": float(lot.unit_cost) if lot.unit_cost is not None else None, "qty": qty}
 
 
+async def _put_back(db: AsyncSession, movement) -> list[dict]:
+    """What the last count that found too little took from the batches goes back to each of them, up to what it took: the goods
+    were there. The soonest to expire first, as they were taken, so what had expired never comes back as goods with no date."""
+    took = (await db.execute(text("""
+        WITH last AS (SELECT id, created_at FROM stock_movements WHERE tenant_id = :t AND product_id = :p AND warehouse_id = :w
+                         AND movement_type = 'adjustment_out' AND ref_type = ANY(:counts) ORDER BY created_at DESC, id DESC LIMIT 1)
+        SELECT x.lot_id, -SUM(x.qty) AS qty FROM last JOIN stock_movements m ON m.tenant_id = :t AND m.product_id = :p AND m.warehouse_id = :w
+               AND (m.id = last.id OR m.created_at >= last.created_at AND m.movement_type <> 'adjustment_out' AND m.ref_type = ANY(:counts))
+          JOIN batches_lot_movements x ON x.movement_id = m.id
+         WHERE x.lot_id IN (SELECT y.lot_id FROM batches_lot_movements y WHERE y.movement_id = last.id)
+         GROUP BY x.lot_id HAVING SUM(x.qty) < 0"""),
+        {"t": bound_tenant_id(), "p": movement.product_id, "w": movement.warehouse_id, "counts": list(COUNTS)})).all()
+    owed, left, back = dict(took), Decimal(str(movement.qty)), []
+    if not owed:
+        return back
+    for row in (await db.execute(select(Lot).where(Lot.id.in_(owed)).order_by(Lot.expiry_date.asc().nulls_last(), Lot.received_at)
+                                 .with_for_update())).scalars().all():
+        part = min(left, Decimal(str(owed[row.id])))
+        if part <= 0:
+            break
+        row.qty = Decimal(str(row.qty)) + part
+        db.add(LotMovement(lot_id=row.id, movement_id=movement.id, qty=part))
+        back.append(lot_out(row, part))
+        left -= part
+    return back
+
+
 async def receive(db: AsyncSession, movement, lot: dict | None, required: bool, counted: bool = False) -> list[dict]:
     """Stock coming in goes into its batch (created on first arrival). `counted`: found on the shelf by a count, which
     may know neither its batch nor its date."""
@@ -53,10 +82,15 @@ async def receive(db: AsyncSession, movement, lot: dict | None, required: bool, 
     expiry = (lot or {}).get("expiry_date")
     if isinstance(expiry, str):
         expiry = date.fromisoformat(expiry[:10]) if expiry else None
-    kind = _kind(movement.movement_type)
+    kind, qty, back = _kind(movement.movement_type), Decimal(str(movement.qty)), []
     if not batch:
         if required and kind in ("purchase", "opening_stock", "adjustment_in") and not (counted and expiry is None):
             raise HTTPException(422, "رقم التشغيلة وتاريخ الصلاحية مطلوبان عند استلام هذا الصنف")
+        if counted and expiry is None:
+            back = await _put_back(db, movement)
+            qty -= sum(x["qty"] for x in back)
+            if not qty:
+                return back
         batch = NO_BATCH
     if required and batch != NO_BATCH and expiry is None and kind in ("purchase", "opening_stock", "adjustment_in"):
         raise HTTPException(422, f"تاريخ صلاحية التشغيلة {batch} مطلوب")
@@ -72,18 +106,28 @@ async def receive(db: AsyncSession, movement, lot: dict | None, required: bool, 
         raise HTTPException(422, f"التشغيلة {batch} مسجلة بتاريخ صلاحية {row.expiry_date.isoformat()}")
     elif expiry and not row.expiry_date:
         row.expiry_date = expiry
-    row.qty = (row.qty or 0) + Decimal(str(movement.qty))
-    db.add(LotMovement(lot_id=row.id, movement_id=movement.id, qty=Decimal(str(movement.qty))))
-    return [lot_out(row, Decimal(str(movement.qty)))]
+    row.qty = (row.qty or 0) + qty
+    db.add(LotMovement(lot_id=row.id, movement_id=movement.id, qty=qty))
+    return [*back, lot_out(row, qty)]
 
 
-async def take(db: AsyncSession, movement, lot: dict | None = None, sold_on: date | None = None, unseen=None) -> list[dict]:
+async def _balance(db: AsyncSession, movement) -> Decimal:
+    """What the branch has of the product now, with this movement."""
+    return Decimal(str(await db.scalar(text("SELECT qty FROM stock_balances WHERE tenant_id = :t AND product_id = :p AND warehouse_id = :w"),
+                                       {"t": bound_tenant_id(), "p": movement.product_id, "w": movement.warehouse_id}) or 0))
+
+
+async def take(db: AsyncSession, movement, lot: dict | None = None, sold_on: date | None = None, unseen=None,
+               counted: bool = False) -> list[dict]:
     """Stock going out, first expiry first out. Sales and transfers skip expired and quarantined
     batches; a disposal (adjustment out) takes the named batch, or expired stock first. What has expired is judged
     today, or on `sold_on`: the day a till without a connection sold it.
 
     With `unseen`, the goods left before a count that didn't see them, so the batches lack them already: what is taken goes
-    back (that movement brings it in), and what the batches no longer hold is of no known batch."""
+    back (that movement brings it in), and what the batches no longer hold is of no known batch.
+
+    `counted`: a count found less. It is never refused: where the batches hold less than the balance did, they give up only
+    what the count didn't find."""
     kind = _kind(movement.movement_type)
     need = Decimal(str(movement.qty))
     today = sold_on or clock.today()
@@ -95,6 +139,10 @@ async def take(db: AsyncSession, movement, lot: dict | None = None, sold_on: dat
     if kind == "sale":
         q = q.where(not_(_NEEDS_DATE))
     lots = (await db.execute(q.order_by(Lot.expiry_date.asc().nulls_last(), Lot.received_at).with_for_update())).scalars().all()
+    if counted:
+        held = sum((Decimal(str(row.qty)) for row in lots), Decimal(0))
+        found = Decimal(0) if lot and lot.get("batch_number") else await _balance(db, movement)
+        need = min(need, max(held - found, Decimal(0)))
     taken: list[dict] = []
     for row in lots:
         if need <= 0:
