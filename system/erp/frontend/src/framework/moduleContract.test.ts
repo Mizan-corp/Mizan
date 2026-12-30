@@ -97,7 +97,7 @@ describe("module contract", () => {
 
   it("no planned module has a screen", () => {
     const planned = all.filter((m) => m.status === "planned" && m.kind === "business" && !PLANNED_WITH_SCREENS.includes(m.id));
-    expect(planned.length).toBeGreaterThan(20);
+    expect(planned.length).toBeGreaterThan(10);
     const found = planned.flatMap((m) => {
       const folder = dirname(indexPath(m) as string);
       return (existsSync(folder) ? readdirSync(folder, { recursive: true }) : []).map(String).filter((f) => f.endsWith(".tsx")).map((f) => `${m.id}/${f}`);

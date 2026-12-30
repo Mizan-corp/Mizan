@@ -35,33 +35,45 @@ async def _clean_extra(db: AsyncSession, extra: dict | None, current: dict | Non
     return await clean_extra(db, "customer", extra, await workspace_activity(db), current=current)
 
 
+_MARKS = "+-./()"
+
+
 def customer_filters(search: str | None, include_inactive: bool, inactive_with_balance: bool = False) -> tuple[str, dict]:
-    """The list's filter. `inactive_with_balance`: only stopped customers whose account is not
-    settled (what the list's «أرصدة على حسابات موقوفة» line opens)."""
+    """The list's filter. `search`: every word of it somewhere in the name, or the number. `inactive_with_balance`:
+    only stopped customers whose account is not settled (what the list's «أرصدة على حسابات موقوفة» line opens)."""
     params: dict = {"tid": bound_tenant_id()}
     if inactive_with_balance:
         where_parts = ["NOT c.is_active", "c.balance <> 0"]
     else:
         where_parts = ["1=1"] if include_inactive else ["c.is_active"]
-    if search:
-        where_parts.append("(c.name ILIKE :search OR c.phone ILIKE :search)")
-        params["search"] = f"%{search}%"
+    one_way, other = contacts_service.EITHER
+    if words := (search or "").lower().translate(str.maketrans(one_way, other)).split():
+        params |= {f"word{i}": w for i, w in enumerate(words)}
+        named = " AND ".join(f"strpos(translate(lower(c.name), '{one_way}', '{other}'), :word{i}) > 0" for i in range(len(words)))
+        # A number without its spaces and marks, and past ten digits without the country's code.
+        params["number"] = "".join(words).translate(str.maketrans("", "", _MARKS))
+        if params["number"].isdecimal():
+            params["number"] = params["number"][-10:]
+        where_parts.append(f"(({named}) OR (:number <> '' AND"
+                           f" strpos(translate(lower(c.phone), '{one_way} {_MARKS}', '{other}'), :number) > 0))")
     return " AND ".join(where_parts), params
 
 
 # ── Customers ────────────────────────────────────────────────────────────────
 @router.get("/customers")
 async def list_customers(search: Annotated[str | None, Query(max_length=128)] = None, include_inactive: bool = False,
-                         inactive_with_balance: bool = False,
+                         inactive_with_balance: bool = False, ids: Annotated[list[uuid.UUID] | None, Query(max_length=50)] = None,
                          limit: int = Query(200, ge=1, le=1000), offset: int = Query(0, ge=0),
                          db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
-    """Customers by name (the POS and every picker use it; a bare list, paged by limit/offset).
+    """Customers by name (the POS and every picker use it; a bare list, paged by limit/offset). `ids`: these only.
     The totals of the same filter are at /customers/summary. Balances, credit limits and the rest go
     to who works with customers (`customers`, `sales`, `pos`, `finance`, `reports`); anyone else signed
     in gets the picker's fields only."""
     from app.platform.permissions.access import can
 
     where, params = customer_filters(search, include_inactive, inactive_with_balance)
+    if ids is not None:
+        where, params["ids"] = f"{where} AND c.id = ANY(:ids)", ids
     rows = await db.execute(text(f"""
         SELECT c.*, c.balance AS balance_due
         FROM customers c

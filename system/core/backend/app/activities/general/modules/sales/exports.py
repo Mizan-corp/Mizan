@@ -1,5 +1,6 @@
 """The invoices and what is on them among the files of the workspace's data (platform/exports), and in the page's
 own download."""
+from app.framework.sheets import WALK_IN
 from app.platform.exports.files import File
 from app.platform.tenancy.clock import TZ_NAME
 
@@ -11,7 +12,7 @@ _STATUS = """CASE WHEN s.status::text = 'cancelled' THEN 'ملغاة' WHEN s.sta
                     WHEN s.is_credit AND s.net_total - COALESCE(s.paid_amount, 0) > 0 THEN 'متبقي'
                     WHEN s.payment_method = 'cod' THEN 'مكتملة' ELSE 'مدفوع' END"""
 SALES = f"""
-    SELECT s.invoice_number, (s.created_at AT TIME ZONE '{TZ_NAME}')::date AS date, COALESCE(c.name, o.customer_name, s.buyer_name) as customer,
+    SELECT s.invoice_number, (s.created_at AT TIME ZONE '{TZ_NAME}')::date AS date, COALESCE(c.name, o.customer_name, s.buyer_name, '{WALK_IN}') as customer,
            s.total, s.discount_amount, s.net_total, COALESCE(s.tax_amount, 0) AS tax_amount, s.delivery_fee,
            s.source, o.order_number, s.paid_amount, s.is_credit,
            s.payment_method, u.full_name as cashier, {_STATUS} AS status, w.name as warehouse, s.extra

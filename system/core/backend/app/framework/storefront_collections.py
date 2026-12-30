@@ -52,6 +52,17 @@ def collection_problems(value) -> list[str]:
 
 
 @dataclass(frozen=True)
+class LeftOut:
+    """For records their owner puts on the site himself: which ones he hasn't, and the one press that puts them all there.
+    Nothing goes there by itself."""
+    perm: str  # who may press
+    # What he reads, or None when nothing is left out: {"line","detail"}, each {"ar","en"}, and `agree`, the wording he
+    # agrees to by pressing when he never did.
+    look: Callable[[SourceContext],Awaitable[dict|None]]
+    show: Callable[[SourceContext,str|None],Awaitable[int]]  # how many show now; writes, and leaves the commit to the caller
+
+
+@dataclass(frozen=True)
 class CollectionProvider:
     contract: dict
     read: Callable[[SourceContext,int],Awaitable[list[dict]]]
@@ -64,6 +75,7 @@ class CollectionProvider:
     # What the site's editor calls it, each {"ar","en"}: `name` (the records), `first` (which ones come by themselves) and,
     # when each record has an address of its own, `link` (one of them, as where a link leads).
     says: dict | None = None
+    left_out: LeftOut | None = None
 
 
 @dataclass(frozen=True)
@@ -93,7 +105,7 @@ class CollectionRuntime:
                 raise ValueError('Invalid trusted collection provider.')
             key=(c['module'],c['source'])
             if key in self._providers:raise ValueError('Duplicate collection source.')
-            self._providers[key]=CollectionProvider(deepcopy(c),provider.read,provider.platform_core,provider.pick,provider.find,provider.says)
+            self._providers[key]=CollectionProvider(deepcopy(c),provider.read,provider.platform_core,provider.pick,provider.find,provider.says,provider.left_out)
 
     def discover(self,context:SourceContext) -> list[dict]:
         if not isinstance(context,SourceContext):raise SourceUnavailable('Explicit source context required.')
@@ -146,6 +158,10 @@ class CollectionRuntime:
         """The sources an owner may show or link to, as the editor names them."""
         return [{'source':f'{module}.{source}',**p.says} for (module,source),p in self._providers.items()
                 if p.says and (p.platform_core or module in active_modules)]
+
+    def left_out(self,context:SourceContext,module:str,source:str) -> LeftOut|None:
+        self.declaration(context,module,source)
+        return self._providers[(module,source)].left_out
 
     async def named(self,context:SourceContext,module:str,source:str,words:str) -> tuple[ItemContext,...]:
         """The items an owner may choose from: the source's first ones, or those with `words` in their name."""

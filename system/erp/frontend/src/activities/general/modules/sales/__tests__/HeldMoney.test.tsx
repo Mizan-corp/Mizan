@@ -78,4 +78,29 @@ describe("money paid with no invoice yet", () => {
     fireEvent.click(screen.getByRole("button", { name: "مرتجع كامل" }));
     expect(await screen.findByText(/والمدفوع قبل كده يبقى محفوظًا للعميل/)).toBeTruthy();
   });
+
+  it("a return says before it is made that the cash comes out of the drawer, or of the safe it went into", async () => {
+    for (const [locale, open, words] of [["ar", "مرتجع كامل", /أو من الخزنة لو كان دخلها/], ["en", "Return all", /or from the safe if it went into one/]] as const) {
+      await show(<SalesPage />, locale);
+      fireEvent.click(await screen.findByText("INV-000012"));
+      fireEvent.click(await screen.findByRole("button", { name: open }));
+      expect(await screen.findByText(words)).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it("an invoice paid into a named account names it, and one paid in the drawer says the way alone", async () => {
+    const paid = (...paid_by: unknown[]) => Object.assign(SALE, { paid_by });
+    paid({ method: "card", safe_name: "بنك مصر", wallet_name: null, amount: "700.00" }, { method: "wallet", safe_name: null, wallet_name: "محفظة المحل", amount: "300.00" });
+    await show(<SalesPage />);
+    fireEvent.click(await screen.findByText("INV-000012"));
+    const card = await screen.findByText(/كارت —/);
+    expect(card.parentElement!.textContent).toMatch(/كارت — بنك مصر 700.00 ج.م · محفظة — محفظة المحل 300.00 ج.م/);
+    cleanup();
+    paid({ method: "cash", safe_name: null, wallet_name: null, amount: "1000.00" });
+    await show(<SalesPage />);
+    fireEvent.click(await screen.findByText("INV-000012"));
+    const said = await screen.findByText(/كاش/, { selector: "p" });
+    expect(said.textContent).not.toContain("—");
+  });
 });

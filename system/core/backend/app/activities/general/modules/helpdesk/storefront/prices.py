@@ -6,6 +6,7 @@ from app.activities.general.modules.helpdesk.models import HelpdeskOffering
 from app.framework.storefront_collections import CollectionProvider
 from app.framework.storefront_values import money_value
 
+from .left_out import left_out
 from .provider import offered, shown_kind
 
 CONTRACT = {"schema": "mizan.collection.experimental.v0", "module": "helpdesk", "source": "service_prices", "key": "item_key",
@@ -31,7 +32,7 @@ def price_provider(db) -> CollectionProvider:
         return await read(context, len(keys), frozenset(keys))
 
     return CollectionProvider(CONTRACT, read, pick=pick, says={"name": {"ar": "الخدمات", "en": "Services"},
-                                                              "first": {"ar": "كل الخدمات", "en": "Every service"}})
+                                                              "first": {"ar": "كل الخدمات", "en": "Every service"}}, left_out=left_out(db))
 
 
 def _drawn(row, policy, context) -> dict:

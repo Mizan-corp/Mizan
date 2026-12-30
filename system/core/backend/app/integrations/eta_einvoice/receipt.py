@@ -85,6 +85,10 @@ class Made:
     total: Decimal
 
 
+# The authority's codes (sdk.invoicing.eta.gov.eg/codes/payment-methods): V is its only one for a card, O is any other way.
+PAYMENTS = {"cash": "C", "card": "V"}
+
+
 def _five(v: Decimal) -> Decimal:
     return v.quantize(_FIVE, ROUND_HALF_UP)
 
@@ -155,7 +159,7 @@ def _content(doc: Document) -> dict:
         "netAmount": sum((x["netSale"] for x in lines), Decimal("0")),
         "totalAmount": sum((x["total"] for x in lines), Decimal("0")),
         "taxTotals": [{"taxType": "T1", "amount": sum((x.tax for x in doc.lines), Decimal("0"))}],
-        "paymentMethod": "C" if doc.payment == "cash" else "O",
+        "paymentMethod": PAYMENTS.get(doc.payment, "O"),
     }
 
 

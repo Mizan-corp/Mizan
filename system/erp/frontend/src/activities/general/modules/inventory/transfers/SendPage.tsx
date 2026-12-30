@@ -8,19 +8,17 @@ import { Button } from "@/components/kit/button";
 import { Input } from "@/components/kit/input";
 import { useToast } from "@/components/ui";
 import { api } from "@/lib/api";
-import { D, latinDigits } from "@/lib/format";
+import { D } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { useBranch } from "@app/components/AppShell";
-import { TwoReadings } from "@app/components/TwoReadings";
 import { newLocalId } from "@app/lib/offline";
-import { readQuantity, readsTwoWays } from "@app/lib/quantity";
 import { useTenantNav } from "@app/lib/tenant";
-import { saveCount } from "../api";
-import { Box, Failed, FOOT, GoTo, Head, Notice, PAD, PAGE, Panel, TAP, Waiting } from "../stocktake/parts";
+import { Failed, FOOT, GoTo, Head, Notice, PAD, PAGE, Panel, TAP, Waiting } from "../stocktake/parts";
 import { type Ask, type Branch, fulfil, HOME, send, TOUCHED, useAsks, useBranches, useStock, useTransfer, wanted } from "./api";
 import { amount, Goods, type Item, type Product, useGoods } from "./Goods";
-import { Alert, FIELD, PICK, Pick, QUIET } from "./parts";
+import { HowMany } from "./HowMany";
+import { Alert, FIELD, PICK, Pick, QUIET, useOnce } from "./parts";
 import { useWords } from "./words";
 
 interface Start { from: string; to: string; items: Item[]; ask: Ask | null }
@@ -80,7 +78,8 @@ function Form({ branches, start }: { branches: Branch[]; start: Start }) {
   const sources = start.ask ? [source] : branches.filter((b) => b.mine), targets = start.ask ? [target] : branches.filter((b) => b.id !== from);
   const fixed = (b: Branch) => <span className={cn(PICK, "flex items-center bg-muted font-normal")}>{b.name}</span>;
   const over = (i: Item) => { const s = of(i.product.id), n = amount(i); return !!s && (n ? n.gt(s.free) : !s.counted); };
-  const ready = goods.ready && items.every((i) => of(i.product.id) && !over(i));
+  const free = (id: string) => of(id)?.free;
+  const ready = goods.ready(free) && items.every((i) => of(i.product.id) && !over(i));
 
   const run = useMutation({
     mutationFn: (arrived: boolean) => {
@@ -94,10 +93,11 @@ function Form({ branches, start }: { branches: Branch[]; start: Start }) {
     },
     onError: (e: Error) => { toast("error", e.message); void stock.refetch(); if (start.ask) void qc.invalidateQueries({ queryKey: ["operations"] }); },
   });
+  const go = useOnce(run);
 
   const have = (p: Product) => { const s = of(p.id); return s ? (s.counted ? tf("المتاح {n}", { n: much(s.free, p) }) : t("لسه ما اتجردش هنا")) : "…"; };
   const button = (label: string, arrived: boolean, look: "main" | "outline" | "quiet") => (
-    <Button variant={look === "main" ? "default" : "outline"} disabled={!ready || run.isPending} onClick={() => run.mutate(arrived)}
+    <Button variant={look === "main" ? "default" : "outline"} disabled={!ready || run.isPending} onClick={() => go(arrived)}
       className={cn(look === "quiet" ? cn(QUIET, "border-transparent bg-transparent") : TAP, "flex-1 md:flex-none", look === "main" && "md:min-w-44")}>{t(label)}</Button>
   );
   const flip = (id: string) => { setFrom(id); if (id === to) setTo(branches.find((b) => b.id !== id)!.id); };
@@ -113,7 +113,7 @@ function Form({ branches, start }: { branches: Branch[]; start: Start }) {
             : <Pick value={to} onChange={(e) => setTo(e.target.value)}>{targets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Pick>}</label>
       </div></Panel>
       {!target.mine && !target.others_receive && <Alert>{t("محدش في الفرع ده يقدر يأكد الاستلام. اللي بيدير الفرعين يقدر.")}</Alert>}
-      <Goods of={goods} title={t("البضاعة")} have={have} bad={over} under={(i, set) => {
+      <Goods of={goods} title={t("البضاعة")} have={have} free={free} bad={over} under={(i, set) => {
         const s = of(i.product.id);
         return s && over(i) && (
           <p className="mt-1 text-[14px] text-destructive-ink">
@@ -133,29 +133,7 @@ function Form({ branches, start }: { branches: Branch[]; start: Start }) {
           : target.others_receive ? <>{button("ابعتها", false, "main")}{button("وصلت خلاص", true, "outline")}</>
             : <>{button("انقلها دلوقتي", true, "main")}{button("هتوصل بعدين", false, "quiet")}</>}
       </div>
-      {counting && <HowMany product={counting} place={source} onClose={() => setCounting(null)} onSaved={() => { setCounting(null); for (const k of TOUCHED) void qc.invalidateQueries({ queryKey: [k] }); }} />}
+      {counting && <HowMany product={counting} place={source} hint={t("عِدّه قبل ما تطلّع منه.")} onClose={() => setCounting(null)} onSaved={() => { setCounting(null); for (const k of TOUCHED) void qc.invalidateQueries({ queryKey: [k] }); }} />}
     </div>
-  );
-}
-
-/** The branch's first count of a product, asked for before any of it leaves. */
-function HowMany({ product, place: at, onClose, onSaved }: { product: Product; place: Branch; onClose: () => void; onSaved: () => void }) {
-  const { t, tf, name, place } = useWords();
-  const { toast } = useToast();
-  const [qty, setQty] = useState("");
-  const n = readQuantity(qty, product.unit);
-  const save = useMutation({
-    mutationFn: () => saveCount({ warehouse_id: at.id, note: null, items: [{ product_id: product.id, qty: n!.toString() }] }),
-    onSuccess: (r) => { if (r.items[0]?.status === "needs_approval") toast("error", t("العدد ده محتاج موافقة المدير.")); onSaved(); },
-    onError: (e: Error) => toast("error", e.message),
-  });
-  const ok = n !== null && n.gte(0) && !save.isPending;
-  return (
-    <Box title={name(product)} onClose={onClose} foot={<Button className={cn(TAP, "flex-1")} disabled={!ok} onClick={() => save.mutate()}>{t("سجّل")}</Button>}>
-      <label className="grid gap-1.5 font-medium"><span>{tf("فيه كام دلوقتي في {place}؟", { place: place(at) })}</span>
-        <Input className={FIELD} dir="ltr" inputMode="decimal" autoComplete="off" value={qty} onChange={(e) => setQty(latinDigits(e.target.value))} onKeyDown={(e) => { if (e.key === "Enter" && ok) save.mutate(); }} /></label>
-      {readsTwoWays(qty, product.unit) && <TwoReadings typed={qty} unit={product.unit} onPick={setQty} className="mt-2" />}
-      <p className="mt-2 text-[14px] text-muted-foreground">{t("عِدّه قبل ما تطلّع منه.")}</p>
-    </Box>
   );
 }

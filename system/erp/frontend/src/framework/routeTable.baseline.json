@@ -424,5 +424,11 @@
     "perm": null,
     "module": null,
     "component": "CommunityEntityPage"
+  },
+  {
+    "path": "print",
+    "perm": "",
+    "module": null,
+    "component": "StationPage"
   }
 ]

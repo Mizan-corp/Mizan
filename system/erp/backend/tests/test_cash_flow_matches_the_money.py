@@ -12,6 +12,7 @@ import pytest
 from sqlalchemy import text
 
 import app as backend
+from app.activities.general.modules.finance.services import safes
 from app.activities.general.modules.hr.routes import hr
 from app.activities.general.modules.hr.schemas import AdvanceCreate
 from app.activities.general.modules.hr.services import payroll
@@ -136,7 +137,7 @@ async def _steps(shop: Shop):
         await s.flush()
         bill = clinic.ClinicInvoice(id=str(uuid.uuid4()), tenant_id=env["tenant_id"], invoice_ref="CI-1", patient_id=patient.id,
                                     patient_name="مريض", charges=[{"description": "كشف", "amount": 200}], total=200.0, insurance_amount=0.0,
-                                    patient_amount=200.0, paid_amount=0.0, status="pending")
+                                    patient_amount=200.0, paid_amount=0.0, status="pending", warehouse_id=env["warehouse_id"])
         s.add(bill)
         await s.commit()
     user = await shop.user()
@@ -149,16 +150,16 @@ async def _steps(shop: Shop):
     async def hold(act, *args, **kw):
         return await do(act, *args, user=await shop.user(), request=uuid.uuid4(), **kw)
 
-    for way in ({"method": "cash"}, {"method": "wallet", "wallet_id": env["wallet_id"]}):
+    for way in ({"method": "cash"}, {"method": "wallet", "wallet_id": env["wallet_id"]}, {"method": "cash", "safe_id": env["safe_id"]}):
         ticket, at = record.Source("repairs", uuid.uuid4()), {"branch": env["warehouse_id"]}
-        paid = await hold(held.take_payment, ticket, D(60), label="عربون", **at, **way)
+        paid = await hold(held.take_payment, ticket, D(60), label="مقدم", **at, **way)
         yield "money taken before the bill"
         await hold(held.correct_payment, ticket, paid.id, reason="40, not 60", amount=D(40), **way)
         yield "a wrong one corrected"
         await hold(held.give_back, ticket, D(15), reason="too much", work_started=False, **at)
         yield "some of it given back"
         await hold(record.record_sale, source=ticket, lines=[record.Line(env["product_id"], D(1), D(100))],
-                   payments=[record.Payment("cash", D(75))], **at)
+                   payments=[record.Payment("cash", D(75), safe_id=way.get("safe_id"))], **at)
         yield "the rest used by its bill"
 
     mine = await _shift(env)
@@ -262,9 +263,15 @@ async def _steps(shop: Shop):
         await bind_tenant(s, env["tenant_id"])
         should = D(str((await pos.compute_summary(s, uuid.UUID(mine)))["expected_balance"]))
     async with _client() as c:
-        r = await c.post(f"/shifts/{mine}/close", headers=h, json={"closing_balance": str(should - 7), "next_day_drawer": str(should - 7)})
+        r = await c.post(f"/shifts/{mine}/close", headers=h, json={"closing_balance": str(should - 7), "next_day_drawer": str(should - 37)})
     assert r.status_code == 200, r.text
-    yield "a drawer closed short"
+    closed = SimpleNamespace(id=uuid.UUID(mine), tenant_id=env["tenant_id"], warehouse_id=env["warehouse2_id"])
+    holder = (await do(safes.hold, closed, D("30"), env["users"]["accountant"], await shop.user()))["safe_id"]
+    yield "a drawer closed short, and some of its cash with somebody by name"
+    await _post(env, f"/safes/{holder}/move", to_safe_id=safe, amount="10")
+    yield "some of it put in the safe"
+    await do(safes.settle_held, closed, env["users"]["accountant"], D("12"), "shortage", await shop.user())
+    yield "a shortage made of what somebody was said to have"
     await _sql(env, "INSERT INTO user_warehouses (user_id, warehouse_id) VALUES (:u, :w)", u=env["users"]["accountant"], w=env["warehouse2_id"])
     await _post(env, f"/customers/payments/{never['id']}/reverse", "accountant", never_taken=True, reason="nobody took it")  # not whose shift it was
     yield "a payment in it that nobody took, corrected"
