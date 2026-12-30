@@ -7,7 +7,7 @@ from playwright.sync_api import Page, Route, expect
 from test_till_offline import shop  # noqa: F401  (a fixture)
 from test_till_scanning import _scan, goods  # noqa: F401  (a fixture)
 
-KEPT = "اللي مسحته محفوظ، وهيتعدّ أول ما القايمة تفتح: {n}"
+KEPT = "الباركودات اللي قريتها محفوظة، وهتتعدّ أول ما القايمة تفتح: {n}"
 
 
 def test_scans_from_the_first_moment_after_a_reload_are_all_counted(page: Page, shop, goods):  # noqa: F811

@@ -26,7 +26,7 @@ function slow() {
 }
 const reader = (code: string) => { for (const key of [...code, "Enter"]) fireEvent.keyDown(document.body, { key }); };
 const counted = () => useQueue.getState().entries.map((e) => [e.product_id, e.op, e.qty]);
-const kept = (n: number) => screen.findByText(`اللي مسحته محفوظ، وهيتعدّ أول ما القايمة تفتح: ${n}`);
+const kept = (n: number) => screen.findByText(`الباركودات اللي قريتها محفوظة، وهتتعدّ أول ما القايمة تفتح: ${n}`);
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -43,7 +43,7 @@ it("counts every early scan once the list is here, and says it kept them", async
   expect(counted()).toEqual([]);
   await list.open();
   await waitFor(() => expect(counted()).toEqual([["p1", "add", "1"], ["p2", "add", "1"], ["p1", "add", "1"]]));
-  expect(screen.queryByText(/اللي مسحته محفوظ/)).toBeNull();
+  expect(screen.queryByText(/الباركودات اللي قريتها/)).toBeNull();
 });
 
 it("asks the name of a barcode nobody knows before it goes on to the next", async () => {

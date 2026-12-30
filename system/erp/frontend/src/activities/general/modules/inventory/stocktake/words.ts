@@ -59,7 +59,7 @@ addErpStrings({
   "زوّد واحد": "One more", "نقّص واحد": "One less", "اكتب العدد": "Type the number",
   "كل اللي عدّيته منه": "All you counted of it", "الرقم ده بيحل محل اللي مسحته. ينفع كسور، زي 2.5.": "This replaces what you scanned. Fractions work, like 2.5.",
   "الباركود ما اتقراش كله. امسحه تاني.": "The barcode wasn't read in full. Scan it again.",
-  "اللي مسحته محفوظ، وهيتعدّ أول ما القايمة تفتح: {n}": "Your scans are kept, and are counted when the list opens: {n}",
+  "الباركودات اللي قريتها محفوظة، وهتتعدّ أول ما القايمة تفتح: {n}": "Your scans are kept, and are counted when the list opens: {n}",
   "الجرد ده اتقفل، والباركود {code} مش عليه.": "This count is closed, and barcode {code} isn't in it.",
   "ده باركود، مش عدد.": "That’s a barcode, not a number.", "ده باركود، مش اسم.": "That’s a barcode, not a name.", "اكتب عدد، زي 12 أو 2.5.": "Type a number, like 12 or 2.5.",
   "بتعدّه من الأول. العد القديم اتلغى.": "Counting it afresh. The old count is dropped.",

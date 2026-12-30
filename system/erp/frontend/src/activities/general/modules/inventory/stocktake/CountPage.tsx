@@ -134,7 +134,7 @@ export default function CountPage() {
     }
   };
 
-  const kept = early.waiting > 0 && <Alert>{tf("اللي مسحته محفوظ، وهيتعدّ أول ما القايمة تفتح: {n}", { n: num(early.waiting) })}</Alert>;
+  const kept = early.waiting > 0 && <Alert>{tf("الباركودات اللي قريتها محفوظة، وهتتعدّ أول ما القايمة تفتح: {n}", { n: num(early.waiting) })}</Alert>;
   if (c.query.isError && !c.query.data) return <div className="grid gap-4">{kept}<Failed back="/inventory/stocktakes" title={t("الجرد ما فتحش")} message={(c.query.error as Error).message} onRetry={() => { void c.query.refetch(); void stocktake.refetch(); }} /></div>;
   if (!c.query.data || !s) return <div className="grid gap-4">{kept}<Waiting boxes={["h-12", "h-56", "h-64"]} /></div>;
   if (closed) return (
