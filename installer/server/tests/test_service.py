@@ -50,3 +50,19 @@ def test_another_install_s_service_is_left_alone(tmp_path, systemctl):
     service.uninstall(second)
     assert systemctl == []
     assert service._unit_path(user=True).read_text(encoding="utf-8") == unit
+
+
+@pytest.mark.parametrize("state, stops", [("running", True), ("auto-restart", True), ("dead", False)])
+def test_holding_it_calls_off_a_start_systemd_has_pending(tmp_path, systemctl, monkeypatch, state, stops):
+    mine = make(tmp_path / "mine")
+    service.install(mine)
+    systemctl.clear()
+
+    def answer(*args, user):
+        systemctl.append(args)
+        done = {"is-active": 0 if state == "running" else 3}.get(args[0], 0)
+        return service.subprocess.CompletedProcess(args, done, state if args[0] == "show" else "", "")
+
+    monkeypatch.setattr(service, "_systemctl", answer)
+    assert service.hold(mine) is stops
+    assert (("stop", "mizan") in systemctl) is stops
