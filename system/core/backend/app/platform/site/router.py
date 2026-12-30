@@ -342,6 +342,9 @@ router.include_router(tryout_router)
 # The editor's preview of a draft, on the site's own host.
 from .preview import preview_router
 router.include_router(preview_router)
+# A page's older versions.
+from .history import history_router
+router.include_router(history_router)
 
 from .records import records_router
 router.include_router(records_router)

@@ -66,6 +66,10 @@ const PAGE = (): SiteDocument => ({
 
 let stored: SiteDocument, saves: SiteDocument[], token: number;
 let client: EditorClient;
+const VERSIONS = [
+  { id: 'v1', kind: 'draft', at: '2026-12-29T13:40:00Z', by: null, live: false }, { id: 'v2', kind: 'published', at: '2026-12-29T12:05:00Z', by: 'سارة', live: true },
+  { id: 'v3', kind: 'published', at: '2026-12-20T09:00:00Z', by: 'سارة', live: false },
+];
 beforeEach(() => {
   syncUILang('ar');
   localStorage.clear();
@@ -92,10 +96,13 @@ beforeEach(() => {
     showLeftOut: vi.fn(async () => ({ shown: 3 })),
     check: vi.fn(async () => ({ documents: [{ id: 'home' }], first_shown: [], problems: [], search_engines: false })),
     publish: vi.fn(async () => ({ result: 'published' as const, documents: [] })),
+    versions: vi.fn(async () => VERSIONS), keepVersion: vi.fn(async () => null), discard: vi.fn(async () => ({ documents: ['home'] })),
+    version: vi.fn(async () => ({ ...PAGE(), sections: PAGE().sections.map((s) => ({ ...s, content: { ...s.content, title: { ar: 'أسئلة زمان' } } })) })),
     preview: async () => ({ base: 'https://shop-c.example/_preview/pass', minutes: 60 }),
   } as unknown as EditorClient;
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+const dialogs = HTMLDialogElement.prototype as { showModal?: () => void }; // jsdom has none, so a dialog in it stays closed
+afterEach(() => { delete dialogs.showModal; cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const open = async () => { render(<SiteEditor apiBase="/api" name="محل" home="/" client={client} />); await screen.findByRole('button', { name: /الأسئلة أسئلة الناس/ }, { timeout: 5000 }); };
 const pick = async () => { await open(); fireEvent.click(screen.getByRole('button', { name: /الأسئلة أسئلة الناس/ })); return screen.getByRole('complementary', { name: 'القسم اللي اخترته' }); };
@@ -479,6 +486,45 @@ describe('the section editor', () => {
     fireEvent.click(within(dialog).getByText('انشر'));
     await waitFor(() => expect(client.publish).toHaveBeenLastCalledWith(['home']));
     expect(await screen.findByText('الناس شايفة آخر نسخة من موقعك دلوقتي.')).toBeTruthy();
+  });
+
+  it('shows an older version as it was, and brings it back as an edit that can be undone', async () => {
+    dialogs.showModal = function (this: HTMLDialogElement) { this.open = true; };
+    await open();
+    fireEvent.click(document.querySelector('.se-layer')!);
+    expect(document.querySelector('.se-panes.on-form')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'النسخ القديمة' }));
+    const list = await screen.findByRole('dialog', { name: 'النسخ القديمة: الرئيسية' });
+    const live = await within(list).findByRole('button', { name: /المنشور دلوقتي · سارة/ });
+    expect(live.getAttribute('aria-pressed')).toBe('false');
+    expect(within(list).getAllByRole('heading', { level: 3 })).toHaveLength(2);
+    fireEvent.click(within(list).getByRole('button', { name: /اتنشرت/ }));
+    expect([...list.querySelectorAll('iframe')].map((f) => new URL(f.src).searchParams.get('version'))).toEqual(['v3', 'v3']);
+    fireEvent.click(within(list).getByRole('button', { name: 'رجّع النسخة دي' }));
+    await saved();
+    expect(client.version).toHaveBeenCalledWith('home', 'v3');
+    expect(client.keepVersion).toHaveBeenCalledWith('home');
+    expect(last().content.title).toEqual({ ar: 'أسئلة زمان' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.querySelector('.se-panes.on-page')).toBeTruthy(); // a phone shows the page that came back
+    fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    await saved(2);
+    expect(last().content.title).toMatchObject({ ar: 'أسئلة الناس' });
+  });
+
+  it('puts the whole site back to what is published after naming what would go', async () => {
+    dialogs.showModal = function (this: HTMLDialogElement) { this.open = true; };
+    client.versions = vi.fn(async () => []);
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'النسخ القديمة' }));
+    const list = await screen.findByRole('dialog', { name: /النسخ القديمة/ });
+    await within(list).findByText(/لسه مفيش نسخ قديمة/);
+    fireEvent.click(within(list).getByRole('button', { name: 'رجّع الموقع كله زي ما هو منشور' }));
+    await within(list).findByText('التعديلات اللي ما اتنشرتش هتتشال من: الرئيسية. وهتفضل موجودة في النسخ القديمة.');
+    expect(client.discard).not.toHaveBeenCalled();
+    fireEvent.click(within(list).getByRole('button', { name: 'رجّع الموقع' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(client.discard).toHaveBeenCalledTimes(1);
   });
 
   it('is one screen at a time on a phone: the page, its sections, then the fields of the chosen one', async () => {

@@ -59,4 +59,11 @@ export const EDITOR_STRINGS: Record<string, string> = {
   'صفحة اتشالت': 'A page that was removed', 'صفحة في الموقع': 'A page of the site', 'الرئيسية': 'Home', 'المتجر': 'Shop', 'السلة': 'Cart', 'إتمام الطلب': 'Checkout', 'الخدمات': 'Services', 'الحجز': 'Booking',
   'المتابعة': 'Tracking', 'حسابي': 'Account', 'البحث': 'Search', 'المحفوظات': 'Saved', 'المقارنة': 'Compare', 'المقالات': 'Articles', 'واتساب المحل': 'The shop’s WhatsApp', 'رقم المحل': 'The shop’s phone',
   'إيميل المحل': 'The shop’s email', 'مكان المحل على الخريطة': 'The shop on the map', 'قسم في الصفحة': 'A section of the page', 'منتج أو خدمة': 'A product or a service',
+  'النسخ القديمة': 'Older versions', 'النسخ القديمة: {name}': 'Older versions: {name}', 'المنشور دلوقتي': 'Published now', 'اتنشرت': 'Published', 'مسودة': 'Draft',
+  'بنفتح النسخ…': 'Opening the versions…', 'ما نفعش. جرّب تاني، واللي كتبته محفوظ.': 'That didn’t work. Try again; what you wrote is saved.',
+  'لسه مفيش نسخ قديمة. كل مرة تنشر هتلاقي نسخة هنا، ومعاها المسودات وانت بتعدّل.': 'No older versions yet. You will find one here each time you publish, and the drafts you kept while editing.',
+  'رجّع النسخة دي': 'Restore this version', 'بترجع في المسودة بس. الزوار هيشوفوها لما تنشر.': 'It comes back as a draft only. Visitors see it when you publish.',
+  'رجّع الموقع كله زي ما هو منشور': 'Put the whole site back to what is published', 'مفيش تعديلات مش منشورة.': 'There are no unpublished changes.',
+  'التعديلات اللي ما اتنشرتش هتتشال من: {names}. وهتفضل موجودة في النسخ القديمة.': 'Unpublished changes will be taken out of: {names}. They stay in the older versions.',
+  'رجّع الموقع': 'Put the site back', 'سيبه زي ما هو': 'Leave it as it is',
 };

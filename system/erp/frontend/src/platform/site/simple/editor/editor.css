@@ -150,6 +150,20 @@ textarea.se-input{field-sizing:content;resize:vertical;overflow-wrap:anywhere}
 .se-more summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}
 .se-more[open]{padding-bottom:12px;display:grid;gap:12px}
 
+.se-history{height:88vh;grid-template-rows:auto minmax(0,1fr) auto}
+.se-versions{min-height:0;display:grid;gap:20px;grid-template-columns:minmax(220px,280px) minmax(0,1fr)}
+.se-version-days{overflow-y:auto;display:grid;align-content:start;gap:4px}
+.se-version-days section:first-child h3{margin-top:0;padding-top:0;border-top:0}
+.se-version-days ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.se-version{width:100%;min-height:52px;padding:6px 12px;display:grid;text-align:start;border:1px solid var(--hairline);border-radius:10px;background:none;color:var(--ink)}
+.se-version:hover{border-color:var(--teal)}
+.se-version[aria-pressed=true]{border-color:var(--teal);background:var(--teal-tint)}
+.se-version span{color:var(--ink-2);font-size:13px}
+.se-version .is-live{color:var(--teal-dark);font-weight:700}
+.se-version-shown{min-width:0;min-height:0;display:grid;gap:12px;grid-template-rows:minmax(0,1fr) auto}
+.se-version-shown .se-stage{background:var(--sand);border-radius:12px;padding:12px}
+.se-discard{border-top:1px solid var(--hairline);padding-top:12px;display:grid;gap:10px}
+.se-discard .se-text-button{justify-self:start}
 .se-app .sm-seg button,.se-note .mz-btn{min-height:44px}
 .se-view{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:center}
 @media (max-width:1023px){
@@ -161,6 +175,10 @@ textarea.se-input{field-sizing:content;resize:vertical;overflow-wrap:anywhere}
   .se-panes>*{grid-area:1/1;visibility:hidden}
   .se-panes{grid-template:minmax(0,1fr)/minmax(0,1fr)}
   .se-divider{display:none}
+  .se-history{height:auto;max-height:92vh;grid-template-rows:none;grid-auto-rows:max-content} /* the box scrolls; its rows never shrink */
+  .se-versions{grid-template-columns:minmax(0,1fr)}
+  .se-version-days{max-height:26vh}
+  .se-version-shown{grid-template-rows:36vh auto}
   .on-page>.se-middle,.on-list>nav,.on-form>aside{visibility:visible}
   .se-middle{padding:8px 0 0;gap:8px}
   .se-tabs{flex:none;display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);border-top:1px solid var(--hairline);padding-bottom:env(safe-area-inset-bottom)}
