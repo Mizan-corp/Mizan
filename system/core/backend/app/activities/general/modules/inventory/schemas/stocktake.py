@@ -267,6 +267,7 @@ class ReviewLine(BaseModel):
     counted: Decimal
     expected: Decimal | None
     difference: Decimal | None
+    to_opening: Decimal  # how much of the difference puts right opening stock nobody had counted: no loss, no gain
     on_hand: Decimal
     unit_cost: Decimal
     value: Decimal
