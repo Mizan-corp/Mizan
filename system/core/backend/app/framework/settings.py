@@ -112,7 +112,7 @@ class Owner:
     id: str
     folder: Path
     module: bool  # a part of the platform has no manifest, and no store of its own for settings
-    always: bool  # a module can be off; a core one and the platform's parts can't
+    always: bool  # a module can be off; a core one and the platform's, which no shop's list names, can't
     declared: dict[str, Any]
 
     def code(self) -> ModuleType | None:
@@ -124,7 +124,7 @@ class Owner:
 @lru_cache(maxsize=1)
 def owners() -> tuple[Owner, ...]:
     """Everyone who declares settings: modules, then the parts of the platform that are no module."""
-    found = [Owner(mid, Path(m["_dir"]), True, bool(m.get("is_core")), declared) for mid, m in manifest_index().items()
+    found = [Owner(mid, Path(m["_dir"]), True, bool(m.get("is_core")) or m["kind"] == "platform", declared) for mid, m in manifest_index().items()
              if (declared := declared_settings(Path(m["_dir"])))]
     parts = [Owner(f.parent.name, f.parent, False, True, declared_settings(f.parent))
              for f in sorted(PLATFORM_DIR.glob("*/settings.json")) if not (f.parent / "manifest.json").exists()]

@@ -27,11 +27,12 @@ async def test_the_page_says_until_when_and_what_was_paid():
     old, new = await _pay(env, amount=1500, months=0, days_ago=90), await _pay(env, amount=2697)
     await _pay(env, amount=0)               # a free period
     await _pay(env, amount=899, status="void")
+    await _sql(env, "INSERT INTO storage_usage (tenant_id, measured_at, total_bytes, by_module) VALUES (:t, now(), 5452595, '{}')", t=env["tid"])
     async with _client() as c:
         h = env["h"]["manager"]
         page = (await c.get("/billing/plan", headers=h)).json()
         assert (page["plan"], page["ended"], page["limits"]["max_users"]) == ("pro", None, 15)
-        assert page["days_left"] in (48, 49) and page["used"]["max_users"] >= 1 and page["used"]["max_storage_mb"] > 0
+        assert page["days_left"] in (48, 49) and page["used"]["max_users"] >= 1 and page["used"]["max_storage_mb"] == 5.2
         assert [(p["ref"], p["months"], p["amount_egp"]) for p in page["paid"]] == [(new, 3, 2697), (old, 0, 1500)]
         settings = (await c.get("/settings/pages", headers=h)).json()
         assert settings["now"]["plan"]["ar"].startswith("المحترفين · لحد ")
