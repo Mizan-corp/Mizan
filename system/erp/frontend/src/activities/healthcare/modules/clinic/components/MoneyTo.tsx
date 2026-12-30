@@ -12,7 +12,7 @@ import { useSay } from "../day/words";
 export function useMoneyTo(warehouse_id: string | null | undefined) {
   const [picked, setPicked] = useState("");
   const [other, setOther] = useState(false);
-  const only = useOnlySource(warehouse_id);
+  const only = useOnlySource(warehouse_id, undefined, true);
   const { data: drawer, isError } = useQuery({
     queryKey: ["clinic-drawer", warehouse_id ?? ""],
     queryFn: () => api.get<{ branch: string; open: boolean }>("/clinic/drawer", { warehouse_id: warehouse_id || undefined }),
@@ -55,7 +55,7 @@ export default function MoneyTo({ id, to }: { id: string; to: ReturnType<typeof 
           : L("اختار الحساب البنكي أو المحفظة أو الخزنة اللي استلمت المبلغ", "Pick the bank account, the wallet or the safe that took the money")}
         {to.closed && canOpen ? <>{L("، أو ", ", or ")}<TenantLink to="/shifts" className="font-semibold underline underline-offset-4">{L("افتح وردية", "open a shift")}</TenantLink>.</> : "."}
       </p>
-      <PaySourceSelect id={id} branch={to.warehouse_id} emptyLabel={L("— اختار الخزنة أو البنك أو المحفظة —", "— Choose the safe, bank or wallet —")}
+      <PaySourceSelect into id={id} branch={to.warehouse_id} emptyLabel={L("— اختار الخزنة أو البنك أو المحفظة —", "— Choose the safe, bank or wallet —")}
         className="mt-2 h-11 w-full" value={to.source} onChange={to.setPicked} aria-describedby={`${id}-why`} />
       {!to.closed && <Button type="button" variant="ghost" className="-mx-3 mt-1 h-11 text-primary" onClick={() => to.setOther(false)}>{L("كاش في الدرج", "Cash in the drawer")}</Button>}
     </div>

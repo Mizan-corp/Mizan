@@ -21,7 +21,7 @@ import ForCustomer from "../components/ForCustomer";
 import StageDialog from "../components/StageDialog";
 import TicketHistory from "../components/TicketHistory";
 import TicketPriceCard from "../components/TicketPriceCard";
-import { badgeVariant, canCancel, canChange, currentKey, extraSummary, isClosed, nextStep, ticketStageName, TOUCH, TOUCH_LINK, updatedLabel } from "../ticketView";
+import { badgeVariant, canCancel, canChange, currentKey, extraSummary, heldOf, isClosed, nextStep, ticketStageName, TOUCH, TOUCH_LINK, updatedLabel } from "../ticketView";
 import { callableNumber } from "@app/lib/phone";
 import { useStudioWords } from "@app/lib/studioWords";
 import "../repairs.css";
@@ -80,6 +80,8 @@ export default function TicketPage() {
   const stages = detail?.stages ?? [];
   const callable = !!ticket && (!detail?.phone || !!callableNumber(ticket.customer_phone, detail.phone));
   const canBill = !!bill && bill !== "failed" && bill.can_bill;
+  // The inspection they agreed to can be billed alone, when the repair isn't done.
+  const canBillInspection = !!bill && bill !== "failed" && !!bill.agreed_inspection && can("repairs:bill");
   const next = ticket ? nextStep(ticket, stages, !!detail?.message_waiting, can, canBill, detail?.prices) : null;
   return (
     <section dir={lang === "en" ? "ltr" : "rtl"} aria-label={t("بيانات التذكرة")} className="flex flex-col gap-4 sm:p-6">
@@ -117,7 +119,7 @@ export default function TicketPage() {
                 <h2 className="m-0 text-xs font-semibold text-muted-foreground">{t("السعر")}</h2>
                 <TicketPriceCard ticket={ticket} prices={detail?.prices ?? []} bill={bill === "failed" ? null : bill} stages={stages} next={next} api={api} onChanged={() => void load(true)} />
               </Card>
-              {billable && bill && (bill === "failed" || bill.adds || bill.parts.length > 0 || bill.invoice || ticket.unbilled) && (
+              {billable && bill && (bill === "failed" || bill.adds || bill.parts.length > 0 || bill.invoice || ticket.unbilled || heldOf(bill).payments.length > 0) && (
                 <Card className="gap-3 p-4">
                   <h2 className="m-0 text-xs font-semibold text-muted-foreground">{t("القطع والفاتورة")}</h2>
                   {bill === "failed" ? (
@@ -169,10 +171,16 @@ export default function TicketPage() {
               <Card className="p-4"><TicketHistory ticket={ticket} stages={stages} api={api} /></Card>
             </div>
             <StageDialog ticket={dialog === "stage" ? ticket : null} stages={stages} api={api} onSaved={saved} onClose={() => setDialog(null)}
-              onInvoice={canBill && can("repairs:bill") ? () => { setDialog(null); setAddress({ invoice: "1" }, { replace: true }); } : undefined} />
+              onInvoice={(canBill && can("repairs:bill")) || canBillInspection ? () => { setDialog(null); setAddress({ invoice: "1" }, { replace: true }); } : undefined} />
             <CustomerDialog ticket={dialog === "customer" ? ticket : null} rule={detail?.phone ?? null} api={api} onSaved={saved} onClose={() => setDialog(null)} />
             <BranchDialog ticket={dialog === "branch" ? ticket : null} branches={detail?.branches ?? []} api={api} onSaved={saved} onClose={() => setDialog(null)} />
-            <CancelDialog ticket={dialog === "cancel" ? ticket : null} api={api} onSaved={saved} onClose={() => setDialog(null)} />
+            <CancelDialog ticket={dialog === "cancel" ? ticket : null} stages={stages} api={api} onSaved={saved} onClose={() => setDialog(null)}
+              onInspection={(_, done) => {
+                setDialog(null);
+                if (!done) return setAddress({ invoice: "inspection" }, { replace: true });
+                setBill(done.bill);
+                saved(done.item);
+              }} />
           </>
         )}
       </ListState>

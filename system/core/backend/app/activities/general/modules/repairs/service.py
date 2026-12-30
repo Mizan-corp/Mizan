@@ -312,12 +312,12 @@ async def move_ticket(db: AsyncSession, ticket_id: uuid.UUID, data: StageMoveIn,
 
 
 async def to_stage(db: AsyncSession, ticket: RepairTicket, stages: list[dict], stage: str, user, *, unbilled_reason: str | None = None,
-                   **notes) -> None:
+                   held_known: bool = False, **notes) -> None:
     """Move a locked ticket, by S.check_move's rules. It doesn't close over parts nobody paid for, nor without the
     invoice of an agreed price unless they said why, which the ticket and the activity log keep (parts.py)."""
     to = await S.move(db, RECORD, ticket.id, ticket.stage, stage, user=user, stages=stages, **notes)
     if to["kind"] in S.CLOSED:
-        await parts.check_closing(db, ticket, to["kind"])
+        await parts.check_closing(db, ticket, to["kind"], held_known=held_known)
     parts.gone_unbilled(ticket)
     if to["kind"] == "done" and await parts.check_billed(db, ticket, price := await _price(db, ticket), unbilled_reason):
         parts.gone_unbilled(ticket, unbilled_reason, user)
@@ -331,7 +331,8 @@ async def to_stage(db: AsyncSession, ticket: RepairTicket, stages: list[dict], s
 
 
 async def cancel_ticket(db: AsyncSession, ticket_id: uuid.UUID, data: CancelIn | None, user) -> dict:
-    """Cancel a ticket; a second cancel changes nothing."""
+    """Cancel a ticket; a second cancel changes nothing. With money held for it they say what becomes of it (`data.held`);
+    deposits.py gives it back."""
     ticket = await own_ticket(db, ticket_id, user, lock=True)
     stages = await stages_of(db)
     if ticket.cancelled_at is not None:
@@ -339,7 +340,8 @@ async def cancel_ticket(db: AsyncSession, ticket_id: uuid.UUID, data: CancelIn |
     target = next((s["id"] for s in stages if s["kind"] == "cancelled"), None)
     if target is None:
         raise HTTPException(status_code=409, detail=NO_CANCEL)
-    await to_stage(db, ticket, stages, target, user, internal_note=data.internal_note if data else None)
+    await to_stage(db, ticket, stages, target, user, internal_note=data.internal_note if data else None,
+                   held_known=bool(data and data.held))
     return await _written(db, ticket, stages, user)
 
 
@@ -391,11 +393,29 @@ async def set_price(db: AsyncSession, ticket_id: uuid.UUID, data: PriceIn, user)
         currency=money.default_currency(await countries.workspace_country(db)), purpose=data.purpose, inspection_amount=extra, note=note,
         user_id=user.id, user_name=user.full_name)
     if data.purpose == P.INSPECTION and agreed is not None and (agreed.amount, agreed.currency, agreed.note) == (amount, price.currency, note):
-        price.decision, price.decided_via, price.decided_at = agreed.decision, agreed.decided_via, agreed.decided_at
-        price.decided_by, price.decided_by_name = agreed.decided_by, agreed.decided_by_name
+        _keep_yes(price, agreed)
     db.add(price)
     await _priced(db, ticket, stages, P.ASKED, data.purpose, user)
     return await _written(db, ticket, stages, user)
+
+
+def _keep_yes(price: RepairPrice, agreed: RepairPrice) -> None:
+    price.decision, price.decided_via, price.decided_at = agreed.decision, agreed.decided_via, agreed.decided_at
+    price.decided_by, price.decided_by_name = agreed.decided_by, agreed.decided_by_name
+
+
+async def inspection_after_all(db: AsyncSession, ticket: RepairTicket, user) -> RepairPrice | None:
+    """The repair isn't done: the inspection its customer agreed to pay for is the ticket's price again, with their yes to
+    it. None when they agreed to none. Nobody sets a price here, so it asks for no permission to."""
+    agreed, last = await P.agreed_inspection(db, ticket.tenant_id, ticket.id), await _price(db, ticket)
+    if agreed is None or agreed.id == last.id:
+        return agreed
+    price = RepairPrice(tenant_id=ticket.tenant_id, ticket_id=ticket.id, number=last.number + 1, amount=agreed.amount, currency=agreed.currency,
+                        purpose=agreed.purpose, note=agreed.note, user_id=user.id, user_name=user.full_name)
+    _keep_yes(price, agreed)
+    db.add(price)
+    await db.flush()
+    return price
 
 
 def _answered(price: RepairPrice, answer: str, via: str, user=None) -> RepairPrice:

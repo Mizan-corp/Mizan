@@ -13,7 +13,7 @@ import TicketHistory from "./TicketHistory";
 const inView = (line: HTMLElement | null) => line?.scrollIntoView?.({ block: "nearest" });
 
 /** Move a ticket to another stage and/or change its two notes, with its history below. Open while
- * `ticket` is set. Handing it over with no invoice of the price its customer agreed to is asked about first, and
+ * `ticket` is set. It isn't handed over with money held for it and no invoice. Handing it over with no invoice of the price its customer agreed to is asked about first, and
  * takes a reason; `onInvoice` is there for who may make one. */
 export default function StageDialog({ ticket, stages, api, onSaved, onClose, onInvoice }: {
   ticket: Ticket | null; stages: Stage[]; api: RepairsClient; onSaved: (ticket: Ticket) => void; onClose: () => void; onInvoice?: (ticket: Ticket) => void;
@@ -27,6 +27,7 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
   const [stepBusy, setStepBusy] = useState(false);
   const [stepError, setStepError] = useState("");
   const [unbilled, setUnbilled] = useState("");
+  const [held, setHeld] = useState(false);
   const [reason, setReason] = useState("");
   const [pressed, setPressed] = useState(false);
   const missing = unbilled !== "" && reason.trim().length < 3;
@@ -37,6 +38,7 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
     setPublicNote(ticket.public_note ?? "");
     setInternalNote(ticket.internal_note ?? "");
     setStepError("");
+    setHeld(false);
     setUnbilled("");
     setReason("");
     setPressed(false);
@@ -48,6 +50,7 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
     if (missing) return setPressed(true);
     setStepBusy(true);
     setStepError("");
+    setHeld(false);
     try {
       const out = await api.setStage(ticket.id, {
         stage: stepValue,
@@ -59,7 +62,10 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
       onClose();
     } catch (err) {
       if (err instanceof RepairsError && err.code === "not_billed") setUnbilled(err.message);
-      else setStepError(err instanceof Error && err.message ? err.message : t("تعذر حفظ المرحلة"));
+      else {
+        setHeld(err instanceof RepairsError && err.code === "money_held");
+        setStepError(err instanceof Error && err.message ? err.message : t("تعذر حفظ المرحلة"));
+      }
     } finally {
       setStepBusy(false);
     }
@@ -169,6 +175,7 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
             {ticket && <TicketHistory ticket={ticket} stages={stages} api={api} />}
           </div>
           {stepError && <p role="alert" className="m-0 text-sm text-destructive-ink">{stepError}</p>}
+          {held && ticket && onInvoice && <Button type="button" className={`${TOUCH} self-start`} onClick={() => onInvoice(ticket)}>{t("اعمل الفاتورة")}</Button>}
           {unbilled ? (
             <DialogFooter>
               <Button type="button" className={TOUCH} variant="outline" onClick={() => { setUnbilled(""); setStepError(""); }}>{t("رجوع")}</Button>

@@ -13,7 +13,7 @@ import { moneyText } from "@app/platform/site/money";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
 import type { PriceAnswer, PricePurpose, RepairsClient, Ticket, TicketBill, TicketPrice } from "../api";
-import { agreedInspection, forInspection, INSPECTION_LAST, isClosed, PRICE_STATE, priceText, repairPart, repairRefused, sum, type Step, typedAmount, TOUCH, TOUCH_LINK } from "../ticketView";
+import { agreedInspection, forInspection, heldOf, isClosed, PRICE_STATE, priceText, repairPart, repairRefused, settle, sum, type Step, typedAmount, TOUCH, TOUCH_LINK } from "../ticketView";
 
 const VIA: Record<NonNullable<TicketPrice["answered_via"]>, string> = {
   counter: "في المحل",
@@ -98,28 +98,28 @@ export default function TicketPriceCard({ ticket, prices, bill, stages, next, ap
           </ul>
         </details>
       )}
-      <PriceDialog open={pricing} ticket={ticket} prices={prices} bills={!!bill?.bills} api={api} onClose={() => setPricing(false)} onChanged={onChanged} />
+      <PriceDialog open={pricing} ticket={ticket} prices={prices} bill={bill} api={api} onClose={() => setPricing(false)} onChanged={onChanged} />
       <AnswerDialog answer={answer} ticket={ticket} api={api} onClose={() => setAnswer(null)} onChanged={onChanged} />
     </div>
   );
 }
 
 /** Give the repair a price, or another one. */
-export function PriceDialog({ open, ticket, prices, bills, api, onClose, onChanged }: {
-  open: boolean; ticket: Ticket; prices: TicketPrice[]; /** The shop makes invoices here. */ bills: boolean; api: RepairsClient; onClose: () => void; onChanged: () => void;
+export function PriceDialog({ open, ticket, prices, bill, api, onClose, onChanged }: {
+  open: boolean; ticket: Ticket; prices: TicketPrice[]; bill: TicketBill | null; api: RepairsClient; onClose: () => void; onChanged: () => void;
 }) {
   const lang = useUILang();
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent dir={lang === "en" ? "ltr" : "rtl"} className="text-start sm:max-w-md">
-        <PriceForm ticket={ticket} prices={prices} bills={bills} api={api} onClose={onClose} onChanged={onChanged} />
+        <PriceForm ticket={ticket} prices={prices} bill={bill} api={api} onClose={onClose} onChanged={onChanged} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function PriceForm({ ticket, prices, bills, api, onClose, onChanged }: {
-  ticket: Ticket; prices: TicketPrice[]; bills: boolean; api: RepairsClient; onClose: () => void; onChanged: () => void;
+function PriceForm({ ticket, prices, bill, api, onClose, onChanged }: {
+  ticket: Ticket; prices: TicketPrice[]; bill: TicketBill | null; api: RepairsClient; onClose: () => void; onChanged: () => void;
 }) {
   const lang = useUILang();
   const price = ticket.price;
@@ -143,7 +143,10 @@ function PriceForm({ ticket, prices, bills, api, onClose, onChanged }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const amount = typedAmount(typed);
-  const money = (value: string) => moneyText(value, lang, agreed?.currency);
+  const money = (value: string) => moneyText(value, lang, price?.currency);
+  // Less than what they paid already: said now, before they are asked to agree to it.
+  const held = bill ? heldOf(bill).total : "0";
+  const over = amount && Number(held) > 0 ? settle(asks && off === false ? sum(amount, agreed.amount) : amount, held).over : null;
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -172,7 +175,7 @@ function PriceForm({ ticket, prices, bills, api, onClose, onChanged }: {
         <span id="repair-price-for">{t("السعر ده مقابل إيه؟")}</span>
         <Choices labelledBy="repair-price-for" picked={purpose} onPick={(p) => p && setPurpose(p)}
           options={[{ id: "repair", name: t("الإصلاح") }, { id: "inspection", name: t("الكشف بس") }]} />
-        {inspection && bills && !repairRefused(prices) && <p className="m-0 text-xs text-muted-foreground">{t(INSPECTION_LAST)}</p>}
+        {inspection && bill?.adds && !repairRefused(prices) && <p className="m-0 text-xs text-muted-foreground">{t("تقدر تستلم فلوس الكشف دلوقتي من غير فاتورة. فاتورته بتتعمل في الآخر.")}</p>}
       </div>
       <div className="flex flex-col gap-1.5 text-sm">
         <label htmlFor="repair-price">{t("المبلغ")}</label>
@@ -202,6 +205,11 @@ function PriceForm({ ticket, prices, bills, api, onClose, onChanged }: {
       {price?.state === "approved" && !(forInspection(price) && !inspection) && (
         <p className="m-0 text-sm text-warning-ink">
           {tf("العميل وافق على {amount}. لو غيّرت المبلغ أو اللي بيشمله، موافقته دي بتسقط ولازم تسأله تاني.", { amount: priceText(price, lang) })}
+        </p>
+      )}
+      {over && (
+        <p role="status" className="m-0 text-sm text-warning-ink">
+          {tf("العميل دافع {held} قبل الفاتورة، يعني أكتر من السعر ده. هيبقى له {over}، وهتختار مع الفاتورة ترجع له ولا تتحط على حسابه.", { held: money(held), over: money(over) })}
         </p>
       )}
       {error && <p role="alert" className="m-0 text-sm text-destructive-ink">{error}</p>}

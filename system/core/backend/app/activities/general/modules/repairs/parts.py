@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.inventory.services import ahead
 from app.activities.general.modules.repairs.models import RepairPart, RepairTicket
+from app.activities.general.modules.sales.services import held
 from app.activities.general.modules.sales.services import record as sales
 from app.activities.general.modules.sales.services.discounts import cents
 from app.framework import features
@@ -21,6 +22,10 @@ FEATURE = "repairs.parts_invoice"
 STILL_ON = "فيه قطع على التذكرة لسه من غير فاتورة. اعمل الفاتورة، أو شيل القطع اللي ما اتركبتش عشان ترجع المخزون."
 NOT_BILLED = "العميل وافق على السعر ولسه مفيش فاتورة للجهاز ده. من غيرها فلوسه مش هتبان في الدرج ولا في المبيعات."
 NOT_BILLED_EN = "The customer agreed to the price and this device has no invoice yet. Without one, its money shows neither in the drawer nor in the sales."
+HELD_CANCEL = "فيه فلوس مدفوعة قبل الفاتورة على التذكرة دي. اختار الأول: ترجع للعميل دلوقتي، ولا لسه ما استلمهاش."
+HELD_CANCEL_EN = "There is money paid before the invoice on this ticket. Choose first: it is given back now, or the customer hasn’t collected it yet."
+HELD_DONE = "فيه فلوس مدفوعة قبل الفاتورة على التذكرة دي. اعمل الفاتورة عشان تتخصم منها، أو رجّعها للعميل الأول."
+HELD_DONE_EN = "There is money paid before the invoice on this ticket. Make the invoice so it comes off it, or give it back first."
 BILLED = "التذكرة دي ليها فاتورة ({number}). لو فيها غلط اعملها مرتجع من المبيعات الأول."
 
 
@@ -28,16 +33,22 @@ async def is_on(db: AsyncSession) -> bool:
     return (await features.of_workspace(db)).has(FEATURE)
 
 
-async def may_bill(db: AsyncSession, on: list[RepairPart]) -> bool:
-    """Off, the parts already on a ticket (`on`) can still be billed, so none is stuck there; not once the shop has no
-    sales to bill in: then they only come off."""
+async def held_of(db: AsyncSession, ticket: RepairTicket) -> held.Held:
+    """What was paid for the ticket before an invoice (deposits.py), and what is left of it."""
+    return (await held.held_for(db, source(ticket).module, [ticket.id]))[ticket.id]
+
+
+async def may_bill(db: AsyncSession, on: list[RepairPart], paid: Decimal) -> bool:
+    """Off, the parts already on a ticket (`on`) and the money already taken for it (`paid`) can still be billed, so none is
+    stuck there; not once the shop has no sales to bill in: then the parts only come off, and the money goes back."""
     now = await features.of_workspace(db)
-    return now.has(FEATURE) or (bool(on) and now.modules.issuperset(features.declared().feature(FEATURE).needs))
+    return now.has(FEATURE) or (bool(on or paid) and now.modules.issuperset(features.declared().feature(FEATURE).needs))
 
 
 async def shown(db: AsyncSession, ticket: RepairTicket) -> bool:
     """The ticket has something to say of parts and invoice: the feature is on, or something was done while it was."""
-    return await is_on(db) or bool(ticket.unbilled_reason or await on_ticket(db, ticket)) or await invoice_of(db, ticket) is not None
+    return (await is_on(db) or bool(ticket.unbilled_reason or await on_ticket(db, ticket) or (await held_of(db, ticket)).payments)
+            or await invoice_of(db, ticket) is not None)
 
 
 async def on_ticket(db: AsyncSession, ticket: RepairTicket) -> list[RepairPart]:
@@ -99,10 +110,22 @@ async def check_billed(db: AsyncSession, ticket: RepairTicket, price, reason: st
     return True
 
 
-async def check_closing(db: AsyncSession, ticket: RepairTicket, kind: str) -> None:
-    """A ticket doesn't close over parts nobody paid for, nor is it cancelled over its invoice."""
+class MoneyHeld(HTTPException):
+    """The ticket would end with money held for it that nobody spoke of. Asked, as NotBilled is: the caller says what
+    becomes of it, or bills it."""
+
+    def __init__(self, kind: str):
+        detail, self.en = (HELD_CANCEL, HELD_CANCEL_EN) if kind == "cancelled" else (HELD_DONE, HELD_DONE_EN)
+        super().__init__(status_code=409, detail=detail)
+
+
+async def check_closing(db: AsyncSession, ticket: RepairTicket, kind: str, *, held_known: bool = False) -> None:
+    """A ticket doesn't close over parts nobody paid for, nor is it cancelled over its invoice. Money held for it is billed,
+    given back or, on a ticket that is cancelled, known to be still here (`held_known`); what its invoice left of it stays."""
     if kind == "cancelled":
         await refuse_billed(db, ticket)
     parts = await on_ticket(db, ticket)
     if {p.movement_id for p in parts if p.movement_id} - await taken(db, parts):
         raise HTTPException(status_code=409, detail=STILL_ON)
+    if not held_known and await invoice_of(db, ticket) is None and (await held_of(db, ticket)).total:
+        raise MoneyHeld(kind)

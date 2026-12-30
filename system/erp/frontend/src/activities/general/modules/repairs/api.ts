@@ -149,13 +149,37 @@ export type TicketInvoice = {
   number: string;
   total: string;
   paid: string;
+  /** How much of it was held for the ticket before the invoice. */
+  paid_before?: string;
   returned: string;
   /** How far it took the customer past his credit limit. */
   over_credit_limit: string | null;
   at: string;
 };
 
-/** The ticket's parts and invoice. */
+/** One payment taken before the invoice; `left`: what no invoice used and nobody gave back. */
+export type HeldPayment = {
+  id: string;
+  amount: string;
+  left: string;
+  method: "cash" | "wallet" | "bank" | "card";
+  /** The wallet or bank account it went into, when one was named; `safe_id`: the bank account's. */
+  place: string | null;
+  safe_id: string | null;
+  at: string;
+  by: string | null;
+  by_id: string | null;
+};
+export type HeldMoney = {
+  total: string;
+  /** Of the price, still to be paid; null with no price to count from, or once it is billed. */
+  left: string | null;
+  /** How far `total` goes past the price. */
+  over: string | null;
+  payments: HeldPayment[];
+};
+
+/** The ticket's parts and invoice, and what was paid before it. */
 export type TicketBill = {
   parts: TicketPart[];
   parts_total: string;
@@ -173,20 +197,35 @@ export type TicketBill = {
   can_change: boolean;
   can_bill: boolean;
   invoice: TicketInvoice | null;
+  /** These three aren't there from a server before money could be taken first. */
+  held?: HeldMoney;
+  takes_deposit?: boolean;
+  /** Can be billed alone when the repair isn't done. */
+  agreed_inspection?: { id: string; amount: string } | null;
 };
 
-export type PayMethod = "cash" | "wallet" | "bank" | "credit";
+export type PayMethod = "cash" | "wallet" | "bank" | "card" | "credit";
+/** The account the money goes into: a wallet, or the bank account of a transfer or a card. Cash is in the drawer. */
+export type PaidInto = { wallet_id: string | null; safe_id: string | null };
 export type InvoiceDraft = {
   /** Made for one press of the button: the same request again answers with what the first one recorded. */
   request_id: string;
   price_id: string | null;
+  /** `price_id` is the inspection they agreed to: the repair isn't done. */
+  inspection_only?: true;
   free_reason: string | null;
   warehouse_id: string | null;
   customer_id: string | null;
-  payments: { method: PayMethod; wallet_id: string | null }[];
+  payments: ({ method: PayMethod } & PaidInto)[];
   /** Hand the device over too: the stage it moves to. */
   stage: string | null;
+  /** What it leaves of the money held: given back, or on `customer_id`'s account. Left out, it stays held. */
+  rest?: "back" | "account";
 };
+
+/** Money taken before the invoice: made for one press of the button, as an invoice's request is. */
+export type DepositDraft = { request_id: string; amount: string; method: HeldPayment["method"] } & PaidInto;
+export type DepositResult = { payment_id: string; bill: TicketBill };
 
 export type StageChange = {
   stage: string;
@@ -209,7 +248,7 @@ export type BilledResult = WriteResult & {
   bill: TicketBill;
   /** This same request was answered before: `payments` are what it recorded then. */
   already_recorded: boolean;
-  payments: { method: PayMethod | "card" | "held"; amount: string; wallet_id: string | null }[];
+  payments: { method: PayMethod | "held"; amount: string; wallet_id: string | null }[];
 };
 
 /** `code`: which refusal it is, when the screen does something about it. */
@@ -263,9 +302,9 @@ export function createRepairsClient({ baseUrl }: { baseUrl: string }) {
       request<WriteResult>(baseUrl, "POST", "/repairs/tickets", draft),
     setStage: (ticketId: string, change: StageChange) =>
       request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/stage`, change),
-    cancel: (ticketId: string, internalNote?: string | null) =>
-      request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/cancel`,
-        internalNote ? { internal_note: internalNote } : {}),
+    /** `held`: what becomes of money held for it, `back` from the shift open in `warehouse_id` now. */
+    cancel: (ticketId: string, cancel: { internal_note?: string; held?: "back" | "later"; request_id?: string; warehouse_id?: string | null } = {}) =>
+      request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/cancel`, cancel),
     history: (ticketId: string) =>
       request<TicketHistory>(baseUrl, "GET", `/repairs/tickets/${ticketId}/history`),
     setPrice: (ticketId: string, price: { amount: string; purpose: PricePurpose; inspection: { price_id: string; off: boolean } | null; note: string | null; clear_public_note: boolean }) =>
@@ -294,6 +333,12 @@ export function createRepairsClient({ baseUrl }: { baseUrl: string }) {
       request<TicketBill>(baseUrl, "POST", `/repairs/tickets/${ticketId}/parts/${partId}/remove`),
     invoice: (ticketId: string, draft: InvoiceDraft) =>
       request<BilledResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/invoice`, draft),
+    takeDeposit: (ticketId: string, draft: DepositDraft & { warehouse_id: string | null }) =>
+      request<DepositResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/deposits`, draft),
+    correctDeposit: (ticketId: string, paymentId: string, draft: DepositDraft & { reason: string }) =>
+      request<DepositResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/deposits/${paymentId}/correct`, draft),
+    giveBack: (ticketId: string, back: { request_id: string; amount: string; warehouse_id: string | null; reason: string }) =>
+      request<TicketBill>(baseUrl, "POST", `/repairs/tickets/${ticketId}/deposits/give-back`, back),
     receiptSettings: () => request<ReceiptSettings>(baseUrl, "GET", "/repairs/settings/receipt"),
     saveReceiptSettings: (settings: ReceiptSettings) =>
       request<ReceiptSettings>(baseUrl, "PUT", "/repairs/settings/receipt", settings),

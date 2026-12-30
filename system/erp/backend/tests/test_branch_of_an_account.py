@@ -7,7 +7,10 @@ from decimal import Decimal as D
 
 import pytest
 
+from app.activities.general.modules.finance.services.accounts import Place
+from app.core.exceptions import Refusal
 from app.platform.tenancy import clock
+from tests.test_money_before_bill import _back, _open_shift, _take
 from tests.test_ready_finance import _client, _one, _sql, cleanup_db_connections, pytestmark  # noqa: F401
 from tests.test_returns_in_a_closed_month import _shop
 from tests.test_route_security_sweep import _user
@@ -126,6 +129,54 @@ async def test_no_form_takes_another_branchs_account():
             r = await c.post(path, headers=env["h"]["clerk"], json=body)
         assert r.status_code < 300, f"{path}: {r.text}"
     await call(env, "POST", f"/customers/{customer}/payments", "accountant", json={"amount": "10", "safe_id": env["there"]})
+
+
+async def test_a_return_comes_out_of_an_account_its_person_runs():
+    """Sold into the company's safe, which can't give it back now. A branch's accountant picks one of the branch's; what the
+    company's holds and putting it right are the general manager's."""
+    env = await shop()
+    here, main = str(env["warehouse_id"]), str(env["safe_id"])
+    env["h"]["payer"] = await _user(env["tenant_id"], "payer", [*CLERK, "finance", "sales:return"])
+    payer = (await call(env, "GET", "/auth/me", "payer"))["id"]
+    await call(env, "PUT", f"/users/{payer}/warehouses", json={"warehouse_ids": [here]})
+    lines = {"warehouse_id": here, "items": [{"product_id": str(env["product_id"]), "qty": "1", "unit_price": "100"}]}
+    sale = (await call(env, "POST", "/sales/quotations", "payer", json=lines))["id"]
+    await call(env, "POST", f"/sales/{sale}/confirm-quotation", "payer", json={"destination": "safe", "safe_id": main})
+    for safe, holds in ((main, 47), (env["here"], 500), (env["there"], 500)):
+        await _sql(env, "UPDATE safes SET balance = :b WHERE id = :i", b=holds, i=uuid.UUID(safe))
+
+    told = await call(env, "POST", f"/sales/{sale}/return", "payer", status=400, json={})
+    assert told["code"] == "account_short" and "47" not in told["detail"] + told["detail_en"] and "اطلب من المدير" in told["detail"]
+    told = await call(env, "POST", f"/sales/{sale}/return", status=400, json={})
+    assert "47.00" in told["detail"] and "حوّل الفرق الأول" in told["detail"]
+    places = {p["id"]: p["balance"] for p in (await call(env, "GET", f"/sales/{sale}/return-from", "payer"))["accounts"]}
+    assert places.keys() == {env["here"], env["here_wallet"]} and D(places[env["here"]]) == 500
+    assert {main, env["here"], env["there"]} <= {p["id"] for p in (await call(env, "GET", f"/sales/{sale}/return-from"))["accounts"]}
+
+    def out_of(method: str, **where) -> dict:
+        return {"instead": [{"account": main, "method": method, **where}]}
+
+    for body, code in ((out_of("wallet", wallet_id=str(env["wallet_id"])), "account_company"), (out_of("cash", safe_id=env["there"]), "account_elsewhere")):
+        assert (await call(env, "POST", f"/sales/{sale}/return", "payer", status=403, json=body))["code"] == code
+    await call(env, "POST", f"/sales/{sale}/return", "payer", json=out_of("cash", safe_id=env["here"]))
+    assert [await _one(env, "SELECT balance FROM safes WHERE id = :i", i=uuid.UUID(s)) for s in (main, env["here"], env["there"])] == [47, 400, 500]
+
+
+async def test_money_held_for_a_record_is_given_back_out_of_an_account_its_person_runs():
+    env = await shop()
+    here = env["warehouse_id"]
+    await _user(env["tenant_id"], "payer", [*CLERK, "finance", "sales:return"])
+    payer = await _one(env, "SELECT id FROM users WHERE tenant_id = :t ORDER BY created_at DESC LIMIT 1", t=env["tenant_id"])
+    await call(env, "PUT", f"/users/{payer}/warehouses", json={"warehouse_ids": [str(here)]})
+    await _open_shift(env, payer)
+    await _take(env, 60, safe_id=env["safe_id"], user=payer)
+    await _sql(env, "UPDATE safes SET balance = 500 WHERE id = :i", i=uuid.UUID(env["here"]))
+    for to, code in ((Place("wallet", wallet_id=env["wallet_id"]), "account_company"), (Place("cash", uuid.UUID(env["there"])), "account_elsewhere")):
+        with pytest.raises(Refusal) as refused:
+            await _back(env, user=payer, to=to)
+        assert refused.value.code == code
+    await _back(env, user=payer, to=Place("cash", uuid.UUID(env["here"])))
+    assert await _one(env, "SELECT balance FROM safes WHERE id = :i", i=uuid.UUID(env["here"])) == 440
 
 
 async def test_an_entry_moves_only_the_money_its_writer_may():

@@ -3,7 +3,7 @@ receipt.py), in Arabic or English. It follows the ticket: the intake receipt, th
 their device stays, then, once it is handed over, the handover receipt they leave with.
 
 The intake receipt says what was taken in: the ticket's code, the customer, the device with the activity's fields
-(its condition, what came with it) and the fault, then the shop's own conditions and where to follow
+(its condition, what came with it), the fault and any money taken before an invoice, then the shop's own conditions and where to follow
 the ticket, if the shop has a page for it. A sensitive field (the device's password) is never printed,
 whoever prints. A sheet of A4 is two copies to cut apart, the customer's and the shop's, each signed by the
 other; A5 and the rolls are one copy that both sign.
@@ -52,6 +52,7 @@ WORDS = {
     "price": ("السعر", "Price"),
     "inspection": ("الكشف", "Inspection"),
     "ended": ("النتيجة", "Outcome"),
+    "held": ("مدفوع قبل الفاتورة", "Paid before the invoice"),
     "track": ("تابع جهازك بالكود ورقم تليفونك على", "Follow your device with the code and your phone number at"),
     "track_short": ("تابع جهازك:", "Follow your device:"),
     "customer_copy": ("نسخة العميل", "Customer’s copy"),
@@ -188,7 +189,18 @@ async def _handover(db: AsyncSession, ticket: RepairTicket, lang: str) -> tuple[
     return at, [(WORDS["done"][en], price.note or ""), *charged], True
 
 
-def _facts(ticket: RepairTicket, fields: list[dict], en: bool, outcome: list[tuple[str, str]] | None = None) -> Html:
+async def _held(db: AsyncSession, ticket: RepairTicket, lang: str) -> list[tuple[str, str]]:
+    """What the customer paid before the invoice and the shop still holds, for the paper they leave the device with."""
+    total = (await parts.held_of(db, ticket)).total
+    if not total:
+        return []
+    price = (await prices.current(db, bound_tenant_id(), [ticket.id])).get(ticket.id)
+    currency = price.currency if price else money.default_currency(await countries.workspace_country(db))
+    return [(WORDS["held"][lang == "en"], money.format(total, lang, currency))]
+
+
+def _facts(ticket: RepairTicket, fields: list[dict], en: bool, outcome: list[tuple[str, str]] | None = None,
+           held: list[tuple[str, str]] | None = None) -> Html:
     """The customer, the device, the fault, then the activity's own fields, less those the device's name already says. Once
     it is handed over, only the fields that tell it from another device (its serial), then what came of it."""
     if outcome is not None:
@@ -199,7 +211,7 @@ def _facts(ticket: RepairTicket, fields: list[dict], en: bool, outcome: list[tup
            if not f["sensitive"] and f["type"] not in ("reference", "structured")]
     rows = [(WORDS["customer"][en], Html(" · ".join([f"<bdi>{h(ticket.customer_name.strip())}</bdi>"] + ([code(ticket.customer_phone)] if ticket.customer_phone else [])))),
             (WORDS["device"][en], device), (WORDS["fault"][en], ticket.fault.strip()),
-            *((label, said) for label, said in own if not {w.casefold() for w in said.split()} <= known), *(outcome or [])]
+            *((label, said) for label, said in own if not {w.casefold() for w in said.split()} <= known), *(outcome or held or [])]
     drawn = []
     for label, said in rows:
         if not said:
@@ -233,7 +245,7 @@ async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None 
     at, outcome, repaired = over or (ticket.created_at, None, True)
     title, number, customer_sign = WORDS["handed_over" if over else "title"][en], ticket.tracking_code, "collected_sign" if over else "customer_sign"
     void = WORDS["sample"][en] if sample_of else WORDS["cancelled"][en] if ticket.cancelled_at else ""
-    facts = _facts(ticket, await fields_of(db), en, outcome)
+    facts = _facts(ticket, await fields_of(db), en, outcome, None if sample_of or over else await _held(db, ticket, lang))
     # The shop's conditions speak of a repair («ضمان التصليح…»): not on the paper of a device that had none.
     said = ((en and own.terms_en) or own.terms) if repaired else ""
     terms = f'<p class="terms" dir="auto">{h(said)}</p>' if said else ""

@@ -44,13 +44,23 @@ const useSafes = (branch?: string | null, people?: boolean) =>
 const useWallets = (branch?: string | null) =>
   useQuery({ queryKey: ["wallets", ...asked(branch)], queryFn: () => api.get<Account[]>("/wallets", sent(branch)), placeholderData: keepPreviousData });
 
-/** The one place the shop keeps money in (of `kinds`), so that nobody is asked to choose from a single choice; "" when there are more or none.
- * `into`: money comes into it, and isn't paid from it. */
+/** The accounts (of `kinds`) a form of this branch offers, as values; undefined until they are here, and `failed` when they can't be.
+ * `into`: money comes into them, and isn't paid from them. */
+export function useSources(branch?: string | null, kinds?: readonly SourceKind[], into?: boolean): { values?: string[]; failed: boolean } {
+  const safes = useSafes(branch), wallets = useWallets(branch);
+  const theirs = <T extends Account>(rows: T[] | undefined) => (into ? rows : toPayFrom(rows));
+  const inSafes = !kinds || kinds.some((k) => k !== "wallet"), inWallets = isOf(kinds, "wallet"); // the other list isn't waited for
+  const listed = inSafes ? theirs(safesOf(safes.data, kinds)) : [], phones = inWallets ? theirs(wallets.data) : [];
+  return {
+    values: listed && phones && [...listed.map((s) => `safe:${s.id}`), ...phones.map((w) => `wallet:${w.id}`)],
+    failed: (inSafes && safes.isError) || (inWallets && wallets.isError),
+  };
+}
+
+/** The one place the shop keeps money in (of `kinds`), so that nobody is asked to choose from a single choice; "" when there are more or none. */
 export function useOnlySource(branch?: string | null, kinds?: readonly SourceKind[], into?: boolean): string {
-  const listed = safesOf(useSafes(branch).data, kinds), phones = useWallets(branch).data?.filter(() => isOf(kinds, "wallet"));
-  const safes = into ? listed : toPayFrom(listed), wallets = into ? phones : toPayFrom(phones);
-  if (!safes || !wallets || safes.length + wallets.length !== 1) return "";
-  return safes[0] ? `safe:${safes[0].id}` : `wallet:${wallets[0].id}`;
+  const { values } = useSources(branch, kinds, into);
+  return values?.length === 1 ? values[0] : "";
 }
 
 /** What the chosen safe or wallet holds; undefined when none is chosen or the user may not see it. */
