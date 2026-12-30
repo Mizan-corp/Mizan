@@ -77,7 +77,7 @@ async def put(db: AsyncSession, shift, amount: Decimal, rest: RestTo | None, use
             raise BusinessError("اختار المالك أو مدير من الفرع ده، أو اقفل من غير ما تختار")
         await finance.hold(db, shift, amount, holder.id, user, "باقي الدرج عند قفل الوردية")
         if holder.id not in (user.id, manager and manager.id):
-            await _tell(db, shift, [holder.id], user, amount, None)
+            await _tell_holder(db, shift, holder, user, amount)
         return {"rest": str(amount), "rest_to": holder.full_name}
     safe = (await db.execute(text(f"{SAFES} AND id = :id"), {"t": bound_tenant_id(), "id": rest.id})).one_or_none()  # noqa: S608
     if safe is None:
@@ -89,17 +89,29 @@ async def put(db: AsyncSession, shift, amount: Decimal, rest: RestTo | None, use
         from app.activities.general.modules.inventory.transfers.messages import who_holds
 
         there, bosses = await who_holds(db, shift.warehouse_id, user, "supervise")
-        await _tell(db, shift, [*bosses, *there], user, amount, safe.name)
+        await _tell_managers(db, shift, [*bosses, *there], user, amount, safe.name)
     return {"rest": str(amount), "rest_to": safe.name}
 
 
-async def _tell(db: AsyncSession, shift, who: list, user, amount: Decimal, safe: str | None) -> None:
-    """The one named, that he was; or, for a safe somebody put money in alone, who manages there."""
-    branch = await db.scalar(text("SELECT name FROM warehouses WHERE tenant_id = :t AND id = :w"), {"t": shift.tenant_id, "w": shift.warehouse_id})
-    by, at, sum_ = isolated(user.full_name), isolated(branch), f"{amount:,.2f}"
-    title = ("فلوس من الدرج باسمك", "Drawer cash in your name") if safe is None else ("باقي الدرج اتحط في الخزنة", "The rest of the drawer went to a safe")
-    body = ((f"{by} قفل ورديته في {at} وقال إن {sum_} ج.م من الدرج معاك.", f"{by} closed a shift at {at} and said you have EGP {sum_} of its drawer.") if safe is None else
-            (f"{by} قفل ورديته في {at} لوحده وقال إنه حط {sum_} ج.م في {isolated(safe)}.", f"{by} closed a shift at {at} alone and said EGP {sum_} went to {isolated(safe)}."))
+async def _tell_holder(db: AsyncSession, shift, holder, user, amount: Decimal) -> None:
+    """The one named, that he was."""
+    by, at, sum_ = isolated(user.full_name), isolated(await _branch(db, shift)), f"{amount:,.2f}"
+    _tell(db, shift, [holder.id], user, ("فلوس من الدرج باسمك", "Drawer cash in your name"),
+          (f"{by} قفل ورديته في {at} وقال إن {sum_} ج.م من الدرج معاك.", f"{by} closed a shift at {at} and said you have EGP {sum_} of its drawer."))
+
+
+async def _tell_managers(db: AsyncSession, shift, who: list, user, amount: Decimal, safe: str) -> None:
+    """Who manages there, of cash somebody put in a safe alone."""
+    by, at, sum_, into = isolated(user.full_name), isolated(await _branch(db, shift)), f"{amount:,.2f}", isolated(safe)
+    _tell(db, shift, who, user, ("باقي الدرج اتحط في الخزنة", "The rest of the drawer went to a safe"),
+          (f"{by} قفل ورديته في {at} لوحده وقال إنه حط {sum_} ج.م في {into}.", f"{by} closed a shift at {at} alone and said EGP {sum_} went to {into}."))
+
+
+async def _branch(db: AsyncSession, shift) -> str | None:
+    return await db.scalar(text("SELECT name FROM warehouses WHERE tenant_id = :t AND id = :w"), {"t": shift.tenant_id, "w": shift.warehouse_id})
+
+
+def _tell(db: AsyncSession, shift, who: list, user, title: tuple[str, str], body: tuple[str, str]) -> None:
     for user_id in dict.fromkeys(who):
         if user_id != user.id:
             add_notification(db, tenant_id=shift.tenant_id, user_id=user_id, type=NOTICE, severity="info", title=title, body=body, link="/shifts",
