@@ -161,6 +161,15 @@ A partial return names the line (`line_id`), so two lines of one product are eac
 `product_id` alone is taken from whichever of its lines have some left. The return's line keeps the line it takes back
 (`sale_items.return_of_item_id`; empty on older returns, which count on the product's lines in order).
 
+Each share goes back out of the safe, bank account or wallet it went into. When that one is stopped or holds less, the
+refusal names it (`account_stopped`, `account_short`; `about`: the account and the amount) and the person picks
+another place from `GET /sales/{id}/return-from`: `instead` on both returns and on `undo_sale`, by the account's id.
+The drawer it can name is that of his own open shift, never below what is in it. Who makes returns may pick when the
+account can't pay; while it can, another place takes `finance`. The return's payment keeps both (`sale_payments.of_*`:
+the payment it is a refund of), so the next return of the sale counts right, and the return’s page and the activity
+page say both; its paper, the customer’s, says only the way the invoice was paid when it differs. A sale that can't be
+cancelled for this is returned instead: cancelling takes the money back out of where it is.
+
 A return is dated today, whatever month the sale is of. A sale of a closed month is returned, never cancelled
 (nor its website order taken back a step): cancelling would change that month's reports. While this month is
 closed, all three are refused.

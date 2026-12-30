@@ -188,4 +188,26 @@ addErpStrings({
   "قال كده {name}، {when}": "Said by {name}, {when}",
   "رجّعه للقايمة": "Put it back",
   "رجّع الطلب {number} للقايمة": "Put order {number} back on the list",
+  "الخزائن": "Safes",
+  "الحسابات البنكية": "Bank accounts",
+  "المحافظ": "Wallets",
+  "جارٍ التحميل…": "Loading…",
+  "رجوع": "Back",
+  "{name}: {amount}": "{name}: {amount}",
+  "{name}: {amount}، مش كفاية": "{name}: {amount}, not enough",
+  "{name}، مش كفاية": "{name}, not enough",
+  "مفيش مكان تاني تطلع منه الفلوس دلوقتي. افتح وردية في فرع الفاتورة، أو كلّم المدير.":
+    "There is no other place for the money to come out of now. Open a shift in the invoice’s branch, or ask a manager.",
+  "مفيش مكان تاني فيه {amount} دلوقتي. حوّل فلوس لخزنة أو حساب الأول، وبعدين سجّل المرتجع.":
+    "No other place has {amount} now. Move money into a safe or an account first, then record the return.",
+  "مفيش مكان تاني فيه كفاية للمرتجع ده دلوقتي. اطلب من المدير يحوّل فلوس لخزنة أو حساب، وبعدين سجّل المرتجع.":
+    "No other place has enough for this return now. Ask a manager to move money into a safe or an account, then record the return.",
+  "المرتجع يطلع منين؟": "Where does the return come out of?",
+  "مفيش مكان تاني تطلع منه الفلوس دلوقتي. افتح وردية في فرع الفاتورة، أو شغّل خزنة أو محفظة.": "There is no other place for the money to come out of now. Open a shift in the invoice’s branch, or turn on a safe or a wallet.",
+  "المكان اللي هتطلع منه *": "The place it comes out of *",
+  "اختار المكان": "Choose the place",
+  "درج ورديتك": "Your shift’s drawer",
+  "هيطلع منه {amount} لمرتجع الفاتورة {number}. المرتجع بيقول الفلوس دخلت فين وطلعت منين.": "{amount} comes out of it, for the return of invoice {number}. The return says where the money went in and where it came out.",
+  "درج الوردية": "the shift’s drawer",
+  "بدل": "instead of",
 });

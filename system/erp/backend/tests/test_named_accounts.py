@@ -395,14 +395,6 @@ async def test_a_return_its_safe_cannot_pay_says_which_safe_and_what_is_in_it(pa
     assert await _one(env, "SELECT balance FROM safes WHERE id = :s", s=env["safe_id"]) == 0
 
 
-async def test_a_stopped_wallet_still_gives_back_what_came_into_it():
-    env = await _shop()
-    await _in(env, "wallet", by="sale", user=env["admin_id"])
-    await _sql(env, "UPDATE payment_wallets SET is_active = false WHERE id = :w", w=env["wallet_id"])
-    await _do(env, undo_sale, Source("repairs", TICKET), user=env["admin_id"], reason="اتلغى", work_started=True)
-    assert await _account(env, _into(env, "wallet")) == (0, 0)
-
-
 async def test_a_return_from_before_that_named_no_safe_is_not_given_back_twice():
     env = await _ws(accounting=True)
     quote = await _post(env, "/sales/quotations", warehouse_id=str(env["warehouse_id"]), customer_id=str(env["customer_id"]),
