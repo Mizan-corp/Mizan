@@ -141,9 +141,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { locale, t, tf } = useErpText();
   // The name the owner wrote, in this shell's language, ahead of the tenant record.
   const brand = businessName(tenant?.login_config, tenant?.name, locale === "ar");
-  const { activePreset, presets } = useModulesStore();
   const { tenantTo, isPathActive } = useTenantNav();
-  const currentPreset = presets.find((p) => p.id === activePreset);
   // In the trial's last week the banner says when it ends, instead of the card here.
   const access = useAccess();
   const tenantTrialEnds = access?.trial && access.ends_at ? dayMonth(access.ends_at) : "";
@@ -168,15 +166,11 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
         <div className="flex flex-col leading-tight min-w-0">
           <div className="flex items-center gap-1.5">
             <span className="font-bold truncate max-w-[125px]">{brand || t("مساحة العمل")}</span>
-            {sectorBadge ? (
+            {sectorBadge && (
               <span className="rounded-full bg-chip px-2 py-0.5 text-[12px] font-bold text-chip-foreground shrink-0">
                 {t(sectorBadge.split(" ")[0])}
               </span>
-            ) : currentPreset ? (
-              <span className="rounded-full bg-chip px-2 py-0.5 text-[12px] font-bold text-chip-foreground shrink-0">
-                {t(currentPreset.name.split(" ")[0])}
-              </span>
-            ) : null}
+            )}
           </div>
           <span className="truncate text-xs text-sidebar-foreground/60">{tenant?.slug ? (HOST_WORKSPACE ? window.location.host : `/${tenant.slug}`) : t("مساحة العمل")}</span>
         </div>

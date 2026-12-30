@@ -1,7 +1,7 @@
 {
   "id": "purchases",
-  "name": "المشتريات وإدارة الموردين",
-  "name_en": "Purchases & Procurement",
+  "name": "المشتريات",
+  "name_en": "Purchases",
   "activity": "general",
   "kind": "business",
   "version": "3.0.0",

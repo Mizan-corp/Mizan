@@ -218,20 +218,17 @@ async def of_workspace(db: AsyncSession) -> Choices:
 
 
 def forget(db: AsyncSession) -> None:
-    """What was read of the workspace's choices in this transaction: rows were just written."""
+    """The workspace's modules or rows changed in this transaction: read them again."""
     db.info.pop(_HELD, None)
 
 
 async def left_by(db: AsyncSession, name: str, place: uuid.UUID | None = None) -> list[dict]:
     """The work turning the feature off would leave unfinished, each {"text", "text_en"}: `open_work_of(db, feature, branch)`
-    in its module's open_work.py. Only for one that declares it can, and without that answer it can't be turned off."""
+    in its module's open_work.py. Only for one that declares it can."""
     feature = declared().feature(name)
     if not feature.open_work:
         return []
-    dotted = code_in(module_dirs()[feature.module], "open_work")
-    if not dotted or not (of := getattr(importlib.import_module(dotted), "open_work_of", None)):
-        raise NotImplementedError(f"{name} can leave work unfinished, and its module's open_work.py has no open_work_of(db, feature, branch)")
-    return await of(db, name.partition(".")[2], place)
+    return await importlib.import_module(code_in(module_dirs()[feature.module], "open_work")).open_work_of(db, name.partition(".")[2], place)
 
 
 async def turn(db: AsyncSession, name: str, on: bool, user, place: uuid.UUID | None = None, *, logged: bool = False) -> bool:
@@ -240,6 +237,7 @@ async def turn(db: AsyncSession, name: str, on: bool, user, place: uuid.UUID | N
     caller writes it in the audit trail itself. Then `feature.turned` (name, on, was, place, user) is announced in the same
     transaction: its module may put right what follows, or refuse. The caller commits."""
     from app.framework.events import ModuleOff, notify
+    from app.framework.shape import finish
     from app.platform.audit.service import log
 
     feature, tenant = declared().feature(name), bound_tenant_id()
@@ -251,7 +249,7 @@ async def turn(db: AsyncSession, name: str, on: bool, user, place: uuid.UUID | N
         if not await db.scalar(text("SELECT 1 FROM warehouses WHERE tenant_id = :t AND id = :b"), {"t": tenant, "b": place}):
             raise Refusal(404, "الفرع ده مابقاش موجود", "This branch is no longer there")
     if not on and (left := await left_by(db, name, place)):
-        raise Refusal(409, f"خلّص ده الأول: {'، '.join(w['text'] for w in left)}", f"Finish this first: {', '.join(w['text_en'] for w in left)}")
+        raise Refusal(409, *finish(left))
 
     # Of two who switch it at once the second waits here for the first, so `was` and `changed_at` are what happened.
     row = {"t": tenant, "n": name, "p": place or tenant, "v": "on" if on else "off", "by": user.id}
@@ -360,6 +358,8 @@ def problems() -> list[str]:
 
     for name, one in features.items():
         needs(name, one.get("needs", ()), one.get("per") == "branch")
+        if one.get("open_work") is True and not _lists_open_work(name.partition(".")[0]):
+            found.append(f"{name}: can leave work unfinished, and its module's open_work.py has no open_work_of(db, feature, branch)")
         if _circle(name, features):
             found.append(f"{name}: needs itself, through what it needs")
 
@@ -434,6 +434,11 @@ def _circle(start: str, features: dict[str, dict]) -> bool:
             seen.add(name)
             todo += features.get(name, {}).get("needs", ())
     return False
+
+
+def _lists_open_work(module: str) -> bool:
+    dotted = module in module_dirs() and code_in(module_dirs()[module], "open_work")
+    return bool(dotted) and hasattr(importlib.import_module(dotted), "open_work_of")
 
 
 def broken_since(before: dict[str, dict], now: dict[str, dict]) -> list[str]:

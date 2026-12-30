@@ -32,8 +32,8 @@ export default function IndustriesPage() {
       titleEn: "Computer, electronics and repair shops",
       taglineAr: "تبيع الجهاز، وتستلم جهازًا للتصليح، ويطلب زبون من الموقع في نفس اليوم.",
       taglineEn: "Sell a laptop, take one in for repair and get a website order, all in one day.",
-      descAr: "تسجّل بنشاط التجزئة، وأصنافك بمواصفاتها وصورها على الكاشير والموقع. وتذاكر الصيانة قسم تضيفه بعدها من شاشة «الوحدات»: كود لكل جهاز، وإيصال استلام، ورسالة واتساب مكتوبة ترسلها من رقم محلك.",
-      descEn: "You sign up as a retail shop, with your products, their specs and their photos at the till and on the site. Repair tickets are a section you then add from the “Modules” screen: a code for each device, an intake receipt, and a written WhatsApp message you send from your shop's number.",
+      descAr: "تسجّل بنشاط التجزئة، وأصنافك بمواصفاتها وصورها على الكاشير والموقع. وتذاكر الصيانة قسم تضيفه بعدها من صفحة «شكل الشغل»: كود لكل جهاز، وإيصال استلام، ورسالة واتساب مكتوبة ترسلها من رقم محلك.",
+      descEn: "You sign up as a retail shop, with your products, their specs and their photos at the till and on the site. Repair tickets are a section you then add from the “How you work” page: a code for each device, an intake receipt, and a written WhatsApp message you send from your shop's number.",
       featuresAr: [
         "المعالج والرامات والتخزين في جدول مواصفات على صفحة الصنف",
         "العميل يتابع جهازه من موقعك بالكود ورقمه",

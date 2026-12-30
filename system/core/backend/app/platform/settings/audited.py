@@ -2,6 +2,8 @@
 from functools import lru_cache
 
 from app.framework.features import declared
+from app.framework.loader import manifest_index
+from app.framework.shape import called
 from app.platform.audit.actions import SETTINGS, Action, Detail
 
 KIND = SETTINGS
@@ -21,6 +23,8 @@ def detail_of(key: str) -> Detail | None:
     code>` (framework/settings.py): whose it is, the page says itself."""
     if feature := declared().features.get(key):  # a part of a module's work, turned on or off (framework/features.py)
         return Detail(feature.label, feature.label_en, words=_ON_OR_OFF)
+    if key in manifest_index():
+        return Detail(*called(key), words=_ON_OR_OFF)
     if not (setting := _declared().get(key.partition("@")[0])) or not setting.get("label"):
         return None
     choices = {str(o["value"]): (str(o["label"]), str(o.get("label_en") or o["label"])) for o in setting.get("options", [])}

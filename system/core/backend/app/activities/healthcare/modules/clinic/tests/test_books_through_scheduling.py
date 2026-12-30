@@ -153,7 +153,9 @@ async def _deleted(env, how: str) -> None:
         await s.flush()
         if how == "turned off":
             await bind_tenant(s, tenant.id)
-            await composition.uninstall(s, tenant, "clinic", "delete", None)
+            await composition.turn_off(s, tenant, "clinic", None)
+            await s.flush()
+            await composition.delete_left(s, tenant, "clinic", None)
             await s.commit()
         else:
             change = activity_change.ActivityChange(tenant_id=tenant.id, from_activity="healthcare", to_activity="retail", data_mode="delete", status="requested")

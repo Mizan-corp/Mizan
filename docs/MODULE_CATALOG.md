@@ -15,25 +15,25 @@ Turns on: `core`, `contacts`, `inventory`, `operations`, `sales`, `purchases`, `
 
 | Module | Name | Status | What it does |
 |---|---|---|---|
-| `accounting` | Accounting (double-entry ledger) | **active** | القيود بتتسجّل لوحدها من البيع والشراء والخزنة والمصروفات والمرتبات، ومعاها القيود اليدوية وميزان المراجعة وقائمة الدخل والميزانية… |
+| `accounting` | Accounting | **active** | القيود بتتسجّل لوحدها من البيع والشراء والخزنة والمصروفات والمرتبات، ومعاها القيود اليدوية وميزان المراجعة وقائمة الدخل والميزانية… |
 | `assets` | Asset management | *planned* |  |
-| `contacts` | Contacts & Partners | **active** | العملاء والموردين: كشف حساب لكل واحد، اللي ليه واللي عليه، وحد البيع بالآجل. |
+| `contacts` | Customers and suppliers | **active** | العملاء والموردين: كشف حساب لكل واحد، اللي ليه واللي عليه، وحد البيع بالآجل. |
 | `customer_portal` | Customer portal | *planned* |  |
 | `documents` | Document management | *planned* |  |
-| `finance` | Finance & Treasury | **active** | الخزن والحسابات البنكية والمحافظ، والمصروفات واعتمادها، وحركة الفلوس كل يوم، وإقفال الشهر. |
-| `helpdesk` | Help Desk | **active** | قايمة الخدمات اللي بتقدّمها، وطلبات الخدمة اللي بتيجي من عملائك. |
-| `hr` | Human Resources & Payroll | **active** | بيانات الموظفين والحضور والانصراف، ومرتبات كل شهر، والسلف والخصومات. |
-| `inventory` | Inventory & Supply | **active** | منتجاتك وكمياتها في كل فرع ومخزن، والجرد والتسويات. |
+| `finance` | Cash and expenses | **active** | الخزن والحسابات البنكية والمحافظ، والمصروفات واعتمادها، وحركة الفلوس كل يوم، وإقفال الشهر. |
+| `helpdesk` | Services | **active** | قايمة الخدمات اللي بتقدّمها، وطلبات الخدمة اللي بتيجي من عملائك. |
+| `hr` | Staff and salaries | **active** | بيانات الموظفين والحضور والانصراف، ومرتبات كل شهر، والسلف والخصومات. |
+| `inventory` | Stock | **active** | منتجاتك وكمياتها في كل فرع ومخزن، والجرد والتسويات. |
 | `loyalty` | Loyalty rewards | *planned* |  |
-| `operations` | Stock Operations | **active** | التحويل بين الفروع والمخازن، وطلبات النواقص واعتمادها وصرفها. |
-| `pos` | Point of Sale (POS) | **active** | البيع السريع بالباركود أو باللمس، وفتح الوردية وتسليم الدرج. |
+| `operations` | Stock requests and log | **active** | التحويل بين الفروع والمخازن، وطلبات النواقص واعتمادها وصرفها. |
+| `pos` | Till | **active** | البيع السريع بالباركود أو باللمس، وفتح الوردية وتسليم الدرج. |
 | `pricing` | Pricing engine | *planned* |  |
 | `projects` | Project management | *planned* |  |
-| `purchases` | Purchases & Procurement | **active** | طلبات الشراء واستلام البضاعة وفواتير الموردين، وأسعار كل مورد قبل كده. |
+| `purchases` | Purchases | **active** | طلبات الشراء واستلام البضاعة وفواتير الموردين، وأسعار كل مورد قبل كده. |
 | `quality` | Quality management | *planned* |  |
 | `repairs` | Repairs | **active** | استلام أجهزة العملاء للصيانة ومتابعتها بمراحل نشاطك لحد التسليم، بكود لكل تذكرة. يشتغل لوحده من غير موقع، ولو عندك موقع العميل يتابع… |
 | `reporting` | Reports | **active** | المبيعات والأرباح والمخزون وحركة الفلوس والديون، وكل واحد بيشوف فروعه بس. |
-| `sales` | Sales & Invoicing | **active** | الفواتير وعروض الأسعار والمرتجعات، ومين دفع ومين لسه عليه. |
+| `sales` | Sales | **active** | الفواتير وعروض الأسعار والمرتجعات، ومين دفع ومين لسه عليه. |
 | `scheduling` | Appointments | **active** | المواعيد الفاضية، والحجز، ومنع حجز نفس المعاد مرتين. بتيجي مع الوحدة اللي بتستخدمها. |
 | `storefront` | Tenant Storefront & Omnichannel Ordering | *planned* | موقع إلكتروني ومتجر لكل منشأة مع مصمم صفحات وقوالب (ADR-015). النسخة السابقة متوقفة حتى إعادة البناء. |
 | `subscription_billing` | Subscription billing | *planned* |  |
@@ -67,7 +67,7 @@ Turns on: `clinic`, `scheduling`, `pharmacy`, `finance`, `inventory`, `hr`.
 
 | Module | Name | Status | What it does |
 |---|---|---|---|
-| `clinic` | Healthcare & Clinic/Hospital ERP | **active** | ملفات المرضى، والمواعيد والكشف، والروشتات، والتحاليل، والتأمين. |
+| `clinic` | Clinic | **active** | ملفات المرضى، والمواعيد والكشف، والروشتات، والتحاليل، والتأمين. |
 
 ## Pharmacy (`pharmacy`, health)
 
@@ -77,11 +77,11 @@ Turns on: `pharmacy`, `batches`, `inventory`, `pos`, `finance`. Adapts: `invento
 
 | Module | Name | Status | What it does |
 |---|---|---|---|
-| `batches` | Batches and expiry (FEFO) | **active** | رقم التشغيلة وتاريخ الصلاحية لكل صنف في كل فرع: البيع من الأقرب انتهاءً، والمنتهي والمحجوز مبيتباعش، وتعرف كل تشغيلة راحت فين. |
+| `batches` | Batches and expiry dates | **active** | رقم التشغيلة وتاريخ الصلاحية لكل صنف في كل فرع: البيع من الأقرب انتهاءً، والمنتهي والمحجوز مبيتباعش، وتعرف كل تشغيلة راحت فين. |
 | `drug_interactions` | Drug interaction checking | *planned* |  |
 | `drug_master` | Drug master | *planned* |  |
 | `insurance_claims` | Insurance claims | *planned* |  |
-| `pharmacy` | Pharmacy & Medication Dispensing | **active** | أدويتك بالاسم التجاري والعلمي وبدايل كل دواء، وكل روشتة متسجّلة مع بيعتها، وسجل الأدوية المراقبة باسم المريض والدكتور. |
+| `pharmacy` | Pharmacy | **active** | أدويتك بالاسم التجاري والعلمي وبدايل كل دواء، وكل روشتة متسجّلة مع بيعتها، وسجل الأدوية المراقبة باسم المريض والدكتور. |
 | `prescriptions` | Prescriptions | *planned* |  |
 | `recalls` | Recalled and quarantined medication | *planned* |  |
 
@@ -94,10 +94,10 @@ Turns on: `restaurant`, `pos`, `inventory`, `finance`. Adapts: `pos`.
 | Module | Name | Status | What it does |
 |---|---|---|---|
 | `delivery` | Delivery platforms | *planned* |  |
-| `kitchen_display` | Kitchen Display System | **active** | الطلبات على شاشة المطبخ والبار أول ما تتسجّل، بالترتيب ووقت التحضير. |
+| `kitchen_display` | Kitchen display | **active** | الطلبات على شاشة المطبخ والبار أول ما تتسجّل، بالترتيب ووقت التحضير. |
 | `menu` | Menu and modifiers | *planned* |  |
 | `recipes` | Recipes and ingredient BOM | *planned* |  |
-| `restaurant` | Restaurant & Dining Hall | **active** | خريطة الصالة والطاولات والحجز، وحساب كل طاولة وهي شغّالة. |
+| `restaurant` | Restaurant | **active** | خريطة الصالة والطاولات والحجز، وحساب كل طاولة وهي شغّالة. |
 | `tables` | Table management and floor plan | *planned* |  |
 | `waste` | Food waste and spoilage | *planned* |  |
 
@@ -128,7 +128,7 @@ Turns on: `pos`, `inventory`, `sales`, `finance`, `hr`. Adapts: `pos`.
 | `eta_einvoice` | Tax authority e-receipts |  |
 | `fawry` | Fawry payments |  |
 | `instapay` | InstaPay payments |  |
-| `pos_hardware` | Receipt printer | طابعة إيصالات المحل: ورق 80 مم أو 58 مم من الإعدادات أو من الكاشير (F10)، والكلام اللي على الإيصال من الإعدادات. |
+| `pos_hardware` | Receipt printer | طابعة صغيرة للإيصالات، ورق 80 أو 58 مم. |
 | `webhooks` | Integration engine and webhooks |  |
 | `whatsapp_gateway` | WhatsApp Business | ربط رقم المحل على واتساب للأعمال عشان الإيصالات والرسايل تتبعت منه. |
 

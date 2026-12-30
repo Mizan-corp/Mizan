@@ -64,15 +64,13 @@ def all_permissions() -> list[str]:
 
 
 def area_of(permission: dict) -> dict:
-    """What a permission is listed under: its area, or its module by the name the menu gives it."""
+    """What a permission is listed under: its area, or its module."""
     from app.framework.loader import manifest_index
 
     if (area := permission.get("area")) in AREAS:
         return {"id": area, "name": AREAS[area][0], "name_en": AREAS[area][1]}
     module = manifest_index().get(permission["module"]) or permission["of"]
-    menu = next((s["group"] for s in module.get("screens", []) if isinstance(s.get("group"), dict)), {})
-    name = menu.get("label") or module["name"]
-    return {"id": f"module:{permission['module']}", "name": name, "name_en": menu.get("label_en") or module.get("name_en") or name}
+    return {"id": f"module:{permission['module']}", "name": module["name"], "name_en": module.get("name_en") or module["name"]}
 
 
 def area_order(area_id: str) -> int:

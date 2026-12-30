@@ -22,7 +22,7 @@ export default function WebsiteOff() {
   const left = useQuery({
     queryKey: [...WAITING, "unfinished"], queryFn: () => api.get<{ n: number }>("/site/orders/unfinished"), enabled: can("site.orders"), retry: false,
   }).data?.n ?? 0;
-  const toggleModule = useModulesStore((s) => s.toggleModule);
+  const turnOnModule = useModulesStore((s) => s.turnOn);
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +31,7 @@ export default function WebsiteOff() {
     setBusy(true);
     setError(null);
     try {
-      await toggleModule("website", true); // the route shows the website itself from here on
+      await turnOnModule("website"); // the route shows the website itself from here on
       void qc.invalidateQueries({ queryKey: ["role-screens"] });
     } catch (e) {
       setError(e instanceof ApiError ? e.message : L("مقدرناش نشغّل الموقع. جرّب تاني.", "We couldn't turn the website on. Try again."));

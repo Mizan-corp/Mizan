@@ -1,7 +1,7 @@
 {
   "id": "accounting",
-  "name": "المحاسبة العامة (القيود المزدوجة)",
-  "name_en": "Accounting (double-entry ledger)",
+  "name": "المحاسبة",
+  "name_en": "Accounting",
   "activity": "general",
   "kind": "business",
   "status": "active",

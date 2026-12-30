@@ -23,7 +23,7 @@ import { ShiftsOff, TillOff } from "../components/TillOff";
 import { ToastProvider } from "@/components/ui";
 import { useModulesStore } from "@app/stores/modules";
 
-const OFF = "الوحدة دي مقفولة";
+const OFF = "الجزء ده مقفول";
 const SAVED = { id: "1", status: "waiting", payload: { warehouse_id: "a", local_id: "l1" }, summary: { cash: "50", lines: [] } };
 const shift = { id: "s1", cashier_id: "u1", warehouse_id: "a", status: "open", initial_amount: "100", started_at: "2026-12-28T08:00:00Z" };
 const summary = { ...Object.fromEntries(["sales", "returns", "expenses", "deposits", "withdrawals", "revenue_delivery", "discounts"].map((k) => [`${k}_total`, "0"])),

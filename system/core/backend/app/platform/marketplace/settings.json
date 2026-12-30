@@ -1,17 +1,17 @@
 {
   "pages": [
     {
-      "id": "modules",
-      "group": "advanced",
-      "order": 50,
+      "id": "work",
+      "group": "shop",
+      "order": 15,
       "icon": "Blocks",
       "permission": "settings",
-      "view": "marketplace.modules",
-      "title": "الوحدات",
-      "title_en": "Modules",
-      "intro": "شغّل اللي محتاجه بس. كل وحدة بتضيف شاشاتها وإعداداتها.",
-      "intro_en": "Turn on only what you need. Each module brings its screens and settings.",
-      "words": "وحدات موديول اضافات تطبيقات تشغيل قفل تثبيت محاسبة modules app add-ons addons plugins install turn on off accounting"
+      "view": "marketplace.shape",
+      "title": "شكل الشغل",
+      "title_en": "How you work",
+      "intro": "شغّل اللي محتاجه واقفل الباقي. اللي بتقفله بيستخبى بس، ولما تشغّله تاني بتلاقي كل اللي سجّلته مكانه.",
+      "intro_en": "Turn on what you need and turn off the rest. What you turn off is only hidden: turn it on again and everything you recorded is where it was.",
+      "words": "وحدات موديول اضافات تطبيقات تشغيل قفل تثبيت محاسبة حضور سلف modules app add-ons addons plugins install turn on off accounting features"
     }
   ],
   "sections": [
@@ -22,6 +22,16 @@
       "permission": "community.manage|themes.manage",
       "view": "marketplace.store",
       "words": "متجر اضافات مطورين تثبيت store marketplace add-ons install"
+    },
+    {
+      "page": "data",
+      "id": "left",
+      "order": 30,
+      "permission": "settings",
+      "title": "بيانات الأجزاء المقفولة",
+      "title_en": "Data of the parts that are off",
+      "view": "marketplace.left",
+      "words": "مسح بيانات وحدة مقفولة delete data module off"
     }
   ]
 }

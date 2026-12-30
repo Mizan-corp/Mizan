@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import text
 
 from app.db.base import AsyncSessionLocal
+from app.framework import composition, features, shape
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 from tests.test_route_security_sweep import _client, _user, _workspace
 
@@ -329,3 +330,23 @@ async def test_a_waiter_and_the_kitchen_have_roles_of_their_own(shop):
             await db.commit()
         # A shop without the restaurant isn't offered them, but whoever holds one still shows.
         assert offered(await c.get("/authz/access/roles", headers=shop["h"])) == {"waiter"}
+
+
+async def test_an_open_order_stops_closing_what_it_is_on(open_shop):
+    async def stops(name: str) -> list[tuple]:
+        async with AsyncSessionLocal() as s:
+            await bind_tenant(s, open_shop["id"])
+            work = await composition.open_work(s, [name]) if "." not in name else await features.left_by(s, name)
+            if "." in name:
+                left = (await shape.play(s, [shape.Press(name, False)])).unfinished
+                assert (left.work if left else []) == work
+            return [(w["names"], w["text"], w["text_en"]) for w in work]
+
+    assert [await stops(f"restaurant{f}") for f in ("", ".tables", ".stations")] == [[], [], []]
+    async with _client() as c:
+        await _send(c, open_shop, {"product_id": open_shop["tea"], "qty": 1}, table=1)
+        gone = await _send(c, open_shop, {"product_id": open_shop["tea"], "qty": 1}, {"product_id": open_shop["kofta"], "qty": 1}, table=None, call_out="منى")
+    assert await stops("restaurant.tables") == [(["2", "فرع المعادي"], "ترابيزة مفتوحة من {at}", "Table open since {at}")]
+    assert await stops("restaurant.stations") == [(["البار", "فرع المعادي"], "طلبين لسه بيتجهّزوا", "2 orders still being made")]  # not the kitchen's: it stays
+    [(names, ar, en)] = await stops("restaurant")
+    assert names == ["منى", "فرع المعادي"] and (ar, en) == (f"طلب {gone['number']} مفتوح من {{at}}", f"Order {gone['number']} open since {{at}}")
