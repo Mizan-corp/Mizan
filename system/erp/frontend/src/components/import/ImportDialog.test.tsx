@@ -76,6 +76,7 @@ afterEach(() => {
   state.postForm.mockReset();
   state.download.mockReset();
   state.locale = "ar";
+  vi.useRealTimers();
 });
 
 describe("ImportDialog", () => {
@@ -136,6 +137,7 @@ describe("ImportDialog", () => {
   });
 
   it("a double click imports once, and a press after a cut connection asks for the same import", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     const good = { ...PREVIEW, counts: { rows: 2, create: 2, update: 0, skip: 0, errors: 0, warnings: 0 }, issues: [], error_file: null };
     const done = { ...base, committed: true, mode: "all", counts: { rows: 2, created: 2, updated: 0, skipped: 0, errors: 0, warnings: 0 }, issues: [], error_file: null };
     const sent = () => state.postForm.mock.calls.filter(([path]) => path === "/products/import/run").map(([, form]) => (form as FormData).get("client_id"));
@@ -162,6 +164,7 @@ describe("ImportDialog", () => {
     // So is the same file, wanted again once the window is done with the first.
     state.postForm.mockResolvedValueOnce(good).mockResolvedValueOnce(done);
     await upload();
+    vi.setSystemTime(Date.now() + 5000);
     fireEvent.click(button());
     await screen.findByText("خلص الاستيراد");
     const [first, again, chosen, wanted] = sent();

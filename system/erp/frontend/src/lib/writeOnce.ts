@@ -22,8 +22,9 @@ const DOUBLE_CLICK_MS = 500;
 type Options<T, V> = Omit<UseMutationOptions<T, Error, V>, "mutationFn"> & { mutationFn: (vars: V, once: Once) => Promise<T> };
 type Write<T, V> = Pick<UseMutationResult<T, Error, V>, "mutate" | "reset" | "isPending" | "isError" | "isSuccess" | "error" | "data" | "variables">;
 
-/** `useMutation` for a write that must not happen twice. `mutate` is dead from the press itself until the answer.
- *  Call `reset` when the window opens or closes: what is typed in it after that is another write. */
+/** `useMutation` for a write that must not happen twice. `mutate` is dead from the press itself until the answer, and
+ *  for a moment after a good one: the window may still be on its way out. Call `reset` when the window opens or
+ *  closes: what is typed in it after that is another write. */
 export function useWriteOnce<T, V = void>({ mutationFn, ...options }: Options<T, V>): Write<T, V> {
   const attempt = useRef<{ what: string; id: string } | null>(null);
   const sending = useRef(false);
@@ -59,7 +60,6 @@ export function useWriteOnce<T, V = void>({ mutationFn, ...options }: Options<T,
     reset: () => {
       attempt.current = null;
       sending.current = false;
-      done.current = null;
       reset();
     },
   };
