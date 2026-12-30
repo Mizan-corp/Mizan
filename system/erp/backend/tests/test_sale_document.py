@@ -353,13 +353,15 @@ def test_the_last_line_the_total_and_the_foot_share_a_page():
 
 @pytest.mark.parametrize("unit, qty, arabic, english", [
     ("قطعة", 20, "قطعة", "pcs"), ("قطعة", 1, "قطعة", "pc"), ("Piece", 3, "قطعة", "pcs"), ("كيلو", "0.333", "كيلو", "kg"), ("م2", 4, "م2", "m²"),
+    ("علبة", 3, "علبة", "boxes"), ("كرتونة", 1, "كرتونة", "carton"),
     ("كرتونة 24", 2, "كرتونة 24", "كرتونة 24"), ("عدد", 2, "", ""), ("", 2, "", "")])
 def test_our_own_units_are_in_the_papers_language_and_the_shops_as_typed(unit, qty, arabic, english):
     line = sheet.Line(name="س", qty=qty, price=1, unit=unit)
     assert (sheet.unit(line, "ar"), sheet.unit(line, "en")) == (arabic, english)
     for lang, said in (("ar", arabic), ("en", english)):
-        assert ">" + said + "<" in sheet.lines([line], lang) if said else "<small>" not in sheet.lines([line], lang)
-        assert f"{qty}</bdi> {said}".rstrip() in receipt.items([line], lang)
+        shown = "× <bdi>كرتونة 24</bdi>" if said == "كرتونة 24" else said  # the shop's own number isn't read with the count
+        assert "<small>" + shown + "<" in sheet.lines([line], lang) if said else "<small>" not in sheet.lines([line], lang)
+        assert f"{qty}</bdi> {shown}".rstrip() in receipt.items([line], lang)
 
 
 @database

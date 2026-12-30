@@ -1006,6 +1006,10 @@ PAGE_BLOCKS = {
     "category_tiles": {"version": 1, "category": "basic",
                        "settings": {"visible": "bool", "limit": _count(3, 12)},
                        "content": {"title": ("text", 120), "more_label": ("text", 40), "more_href": "href"}},
+    # The newest few of the pages a module brings (framework/public_pages.py). `pages` is their address.
+    "module_strip": {"version": 1, "category": "basic",
+                     "settings": {"visible": "bool", "pages": "string", "limit": _count(2, 6)},
+                     "content": {"title": ("text", 120)}},
     # The home page's opening (ADR-020 Phase 2): a dark band with a line above the heading, the
     # heading, a lead, two calls to action and up to four feature cards (an icon, a title, a line
     # and an optional link each).

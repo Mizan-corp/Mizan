@@ -1,0 +1,82 @@
+{
+  "pages": [
+    {
+      "id": "plan",
+      "group": "money",
+      "order": 20,
+      "icon": "CreditCard",
+      "only": "cloud",
+      "title": "الباقة والدفع",
+      "title_en": "Plan and payments",
+      "intro": "باقتك مع ميزان: لحد إمتى، ومستعمل منها قد إيه.",
+      "intro_en": "Your plan with Mizan: until when, and how much of it you use."
+    }
+  ],
+  "sections": [
+    {
+      "page": "plan",
+      "id": "now",
+      "order": 10,
+      "permission": "settings",
+      "view": "billing.plan",
+      "words": "اشتراك باقة دفع تجديد ترقية سعر الباقة تجربة مجانية plan subscription renew pay upgrade price trial"
+    },
+    {
+      "page": "plan",
+      "id": "use",
+      "order": 20,
+      "permission": "settings",
+      "title": "استهلاكك",
+      "title_en": "What you use",
+      "view": "billing.use",
+      "words": "استهلاك حد الفواتير الموظفين الفروع مساحة تخزين usage limit invoices storage space"
+    },
+    {
+      "page": "plan",
+      "id": "paid",
+      "order": 30,
+      "permission": "settings",
+      "title": "اللي دفعته لميزان",
+      "title_en": "What you paid Mizan",
+      "view": "billing.paid",
+      "words": "ايصال دفع فاتورة ميزان اشتراك receipt invoice mizan payment"
+    },
+    {
+      "page": "notifications",
+      "id": "mizan",
+      "permission": "settings",
+      "order": 30,
+      "only": "cloud",
+      "title": "من ميزان",
+      "title_en": "From Mizan",
+      "settings": [
+        {
+          "key": "told_end",
+          "type": "notice",
+          "order": 10,
+          "label": "الباقة قرّبت تخلص",
+          "label_en": "Your plan is about to end",
+          "told": "settings",
+          "words": "باقة اشتراك تذكير تجديد plan subscription reminder renew",
+          "read_by": [
+            "core/backend/app/platform/billing/services/end_notice.py",
+            "core/backend/app/platform/billing/services/invoice_notice.py"
+          ]
+        },
+        {
+          "key": "told_limits",
+          "type": "notice",
+          "order": 20,
+          "label": "الفواتير أو المساحة قرّبت من الحد",
+          "label_en": "Invoices or storage near the limit",
+          "told": "settings",
+          "words": "فواتير مساحة تخزين حد الباقة invoices storage limit",
+          "read_by": [
+            "core/backend/app/platform/billing/services/invoice_notice.py",
+            "core/backend/app/framework/storage.py"
+          ]
+        }
+      ]
+    }
+  ]
+}

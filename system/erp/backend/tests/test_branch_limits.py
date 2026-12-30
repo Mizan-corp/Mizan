@@ -115,6 +115,7 @@ ONE = [
     ("storekeeper", "GET", "/purchases/{bought}", None, 200),
     ("storekeeper", "GET", "/purchases/{bought}/returns", None, 200),
     ("storekeeper", "POST", "/purchases/{bought}/upload-invoice", "file", 200),
+    ("storekeeper", "DELETE", "/purchases/{bought}/invoice-image", None, 204),
     ("storekeeper", "PUT", "/purchases/{draft}", {"notes": "x"}, 200),
     ("storekeeper", "POST", "/purchases/{draft}/cancel", None, 200),
     ("storekeeper", "GET", "/archive/{paper}", None, 200),

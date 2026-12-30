@@ -36,5 +36,4 @@ Docker images install it from the repo root build context.
   session handoff (`handoff.ts`) and theme packs (`theme.ts`: applies a workspace's theme).
 - `stores/`: auth (applies the workspace's theme) and UI (device choices: dark mode, layout,
   density). `i18n/`, `styles.css` (design tokens, Mizan's default values).
-- `features/billing/PricingPage.tsx`: used by the website (marketing layout) and the system
-  app (in-app upgrades).
+- `features/billing/PricingPage.tsx`: the website's plans page. A workspace's own plan is a page of its settings.

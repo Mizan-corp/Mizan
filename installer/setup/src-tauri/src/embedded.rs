@@ -87,16 +87,26 @@ impl Seek for Section {
 }
 
 /// Unpack the payload into `dest`, reporting (done, total) files.
+/// VERSION is written last: a folder that has one is a whole program.
 pub fn extract(emb: &Embedded, dest: &Path, mut progress: impl FnMut(usize, usize)) -> Result<(), String> {
     fs::create_dir_all(dest).map_err(|e| e.to_string())?;
+    let version = dest.join("VERSION");
+    if version.exists() {
+        fs::remove_file(&version).map_err(|e| format!("{}: {e}", version.display()))?;
+    }
     if let Some((start, len)) = emb.payload {
         let file = File::open(&emb.exe).map_err(|e| e.to_string())?;
         let mut zip = zip::ZipArchive::new(Section { file, start, len, pos: 0 }).map_err(|e| format!("payload: {e}"))?;
         let total = zip.len();
+        let mut last = Vec::new();
         for i in 0..total {
             let mut entry = zip.by_index(i).map_err(|e| e.to_string())?;
             let Some(rel) = entry.enclosed_name() else { continue };
             let out = dest.join(rel);
+            if out == version {
+                entry.read_to_end(&mut last).map_err(|e| e.to_string())?;
+                continue;
+            }
             if entry.is_dir() {
                 fs::create_dir_all(&out).map_err(|e| e.to_string())?;
             } else {
@@ -115,13 +125,15 @@ pub fn extract(emb: &Embedded, dest: &Path, mut progress: impl FnMut(usize, usiz
                 progress(i + 1, total);
             }
         }
-        return Ok(());
+        progress(total, total);
+        return fs::write(&version, last).map_err(|e| format!("{}: {e}", version.display()));
     }
     // Development: copy an unpacked payload folder.
     let src = std::env::var("MIZAN_PAYLOAD_DIR").map(PathBuf::from).map_err(|_| {
         "This setup has no payload (development build without MIZAN_PAYLOAD_DIR).".to_string()
     })?;
-    let files: Vec<PathBuf> = walk(&src);
+    let mut files: Vec<PathBuf> = walk(&src);
+    files.sort_by_key(|f| *f == src.join("VERSION"));
     let total = files.len();
     for (i, f) in files.iter().enumerate() {
         let rel = f.strip_prefix(&src).unwrap();

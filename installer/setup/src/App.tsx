@@ -31,8 +31,9 @@ import {
   setupInfo,
   type Summary,
 } from "./api";
+import { reason, UNKNOWN } from "./reasons";
 
-type Step = "welcome" | "licence" | "account" | "options" | "install" | "done";
+type Step = "found" | "welcome" | "licence" | "account" | "options" | "install" | "done";
 const STEPS: { id: Step; label: string }[] = [
   { id: "welcome", label: "مرحبًا" },
   { id: "licence", label: "الترخيص" },
@@ -41,6 +42,15 @@ const STEPS: { id: Step; label: string }[] = [
   { id: "install", label: "التثبيت" },
   { id: "done", label: "جاهز" },
 ];
+
+/** On a computer that already has Mizan. */
+const UPDATE_STEPS: typeof STEPS = [
+  { id: "found", label: "الموجود الآن" },
+  { id: "install", label: "التحديث" },
+  { id: "done", label: "جاهز" },
+];
+
+const newer = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true }) > 0;
 
 const dateFmt = new Intl.DateTimeFormat("ar-EG-u-nu-latn", { day: "numeric", month: "long", year: "numeric" });
 const MODE = {
@@ -103,15 +113,15 @@ function ErrorBox({ children }: { children: ReactNode }) {
   return (
     <div role="alert" className="mt-4 flex items-start gap-2.5 rounded-xl bg-bad/10 px-4 py-3 text-sm text-bad">
       <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-      <span className="leading-relaxed">{children}</span>
+      <span dir="auto" className="leading-relaxed">{children}</span>
     </div>
   );
 }
 
 // ─── Side panel ────────────────────────────────────────────────────────────
 
-function Side({ step, info, licence }: { step: Step; info: SetupInfo | null; licence: Licence | null }) {
-  const at = STEPS.findIndex((s) => s.id === step);
+function Side({ steps, step, info, licence }: { steps: typeof STEPS; step: Step; info: SetupInfo | null; licence: Licence | null }) {
+  const at = steps.findIndex((s) => s.id === step);
   return (
     <aside className="arcs flex w-[250px] shrink-0 flex-col bg-merlot px-6 py-7 text-paper">
       <div className="flex items-center gap-3">
@@ -123,7 +133,7 @@ function Side({ step, info, licence }: { step: Step; info: SetupInfo | null; lic
       </div>
 
       <ol className="mt-10 grid gap-1">
-        {STEPS.map((s, i) => {
+        {steps.map((s, i) => {
           const state = i < at ? "done" : i === at ? "current" : "todo";
           return (
             <li key={s.id} className={cx("flex items-center gap-3 rounded-lg px-2 py-2 text-sm", state === "current" && "bg-white/8")}>
@@ -152,6 +162,53 @@ function Side({ step, info, licence }: { step: Step; info: SetupInfo | null; lic
 }
 
 // ─── Screens ───────────────────────────────────────────────────────────────
+
+function Found({ info, version }: { info: SetupInfo; version: string }) {
+  const lan = info.installed?.mode === "lan";
+  if (newer(version, info.version)) {
+    return (
+      <div className="slide-in">
+        <Title sub={`المثبّت هنا ${version}، وبرنامج التثبيت هذا يحمل ${info.version}. أغلق هذه النافذة، ولن يتغيّر شيء.`}>على هذا الجهاز إصدار أحدث من ميزان</Title>
+      </div>
+    );
+  }
+  return (
+    <div className="slide-in">
+      <Title
+        sub={
+          version === info.version
+            ? `الإصدار ${version}، ${info.running ? "وهو يعمل الآن" : "وهو متوقف الآن"}. سنعيد تركيب ملفاته، وتبقى بياناتك وحساباتك وإعداداتك كما هي.`
+            : `الإصدار ${version}، ${info.running ? "وهو يعمل الآن" : "وهو متوقف الآن"}. سنضع مكانه الإصدار ${info.version}، وتبقى بياناتك وحساباتك وإعداداتك كما هي.`
+        }
+      >
+        ميزان مثبّت على هذا الجهاز
+      </Title>
+      <ol className="grid max-w-lg gap-3 text-[15px] text-ink-2">
+        {[
+          info.running ? "نوقف ميزان ونأخذ نسخة احتياطية من بياناتك" : "نأخذ نسخة احتياطية من بياناتك",
+          `نركّب الإصدار ${info.version} ونحدّث قاعدة البيانات`,
+          "نشغّل ميزان من جديد، بعد دقائق قليلة",
+        ].map((t, i) => (
+          <li key={t} className="flex items-center gap-3">
+            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-wine/8 text-[12px] font-bold text-wine">{i + 1}</span>
+            {t}
+          </li>
+        ))}
+      </ol>
+      <p className="mt-6 flex max-w-lg items-start gap-2.5 text-[14px] leading-relaxed text-ink-2">
+        <ShieldCheck className="mt-1 size-4 shrink-0 text-ok" />
+        إن تعذّرت أي خطوة، يعود الإصدار الحالي كما كان ببياناته كلها.
+      </p>
+      {info.running && (
+        <p className="mt-4 max-w-lg rounded-xl bg-warn/12 px-4 py-3 text-[14px] leading-relaxed text-ink-2">
+          {lan
+            ? "أنهِ البيع الجاري على أجهزة الكاشير أولًا، فهي تتوقف حتى يعود ميزان إلى العمل."
+            : "أنهِ البيع الجاري أولًا، فنافذة ميزان تُغلق أثناء التحديث."}
+        </p>
+      )}
+    </div>
+  );
+}
 
 function Welcome({ slide, licence }: { slide: number; licence: Licence | null }) {
   const lan = licence?.mode === "lan";
@@ -397,7 +454,20 @@ const STAGES: { id: string; label: string; lan?: boolean; desktop?: boolean }[] 
   { id: "shortcuts", label: "اختصار سطح المكتب", desktop: true },
 ];
 
+const UPDATE_STAGES: typeof STAGES = [
+  { id: "extract", label: "نسخ ملفات الإصدار الجديد" },
+  { id: "check", label: "التحقق من هذا الجهاز" },
+  { id: "backup", label: "إيقاف ميزان وأخذ نسخة احتياطية" },
+  { id: "replace", label: "تركيب الإصدار الجديد" },
+  { id: "database", label: "تحديث قاعدة البيانات" },
+  { id: "start", label: "تشغيل ميزان" },
+  { id: "shortcuts", label: "اختصار سطح المكتب", desktop: true },
+];
+
 function InstallStep({
+  updating,
+  kept,
+  forSupport,
   mode,
   states,
   extract,
@@ -405,6 +475,10 @@ function InstallStep({
   onRetry,
   log,
 }: {
+  updating: boolean;
+  kept: string | null;
+  /** The data wasn't put back: support comes before another try. */
+  forSupport: boolean;
   mode: "desktop" | "lan";
   states: Record<string, string>;
   extract: number;
@@ -412,13 +486,29 @@ function InstallStep({
   onRetry: () => void;
   log: string[];
 }) {
-  const stages = STAGES.filter((s) => (s.lan ? mode === "lan" : s.desktop ? mode === "desktop" : true));
+  const stages = (updating ? UPDATE_STAGES : STAGES).filter((s) => (s.lan ? mode === "lan" : s.desktop ? mode === "desktop" : true));
   const finished = stages.filter((s) => ["done", "skipped"].includes(states[s.id])).length;
   const pct = Math.round(((finished + (states.extract === "progress" ? extract : 0)) / stages.length) * 100);
   const [showLog, setShowLog] = useState(false);
+  const retry = (
+    <Button key="retry" variant={forSupport ? "secondary" : "primary"} onClick={onRetry}>
+      <RefreshCcw /> حاول مرة أخرى
+    </Button>
+  );
+  const copy = (
+    <Button key="copy" variant={forSupport ? "primary" : "secondary"} onClick={() => navigator.clipboard.writeText(log.join("\n"))}>
+      <Copy /> انسخ التفاصيل للدعم
+    </Button>
+  );
   return (
     <div className="slide-in">
-      <Title sub={error ? undefined : "لا تغلق هذه النافذة. يستغرق دقيقة أو اثنتين."}>{error ? "تعذّر إكمال التثبيت" : "جاري التثبيت…"}</Title>
+      {updating ? (
+        <Title sub={!error ? "لا تغلق هذه النافذة، ولا تطفئ الجهاز. يستغرق دقائق قليلة." : kept ? `الإصدار ${kept} على هذا الجهاز كما كان، ببياناته كلها.` : undefined}>
+          {error ? "لم يكتمل التحديث" : "جاري تحديث ميزان…"}
+        </Title>
+      ) : (
+        <Title sub={error ? undefined : "لا تغلق هذه النافذة. يستغرق دقيقة أو اثنتين."}>{error ? "تعذّر إكمال التثبيت" : "جاري التثبيت…"}</Title>
+      )}
       <div className="mb-6 h-2 max-w-lg overflow-hidden rounded-full bg-sand">
         <div className={cx("h-full rounded-full transition-all duration-500", error ? "bg-bad" : "bg-wine")} style={{ width: `${Math.max(pct, 3)}%` }} />
       </div>
@@ -452,12 +542,7 @@ function InstallStep({
         <>
           <ErrorBox>{error}</ErrorBox>
           <div className="mt-4 flex gap-2">
-            <Button onClick={onRetry}>
-              <RefreshCcw /> حاول مرة أخرى
-            </Button>
-            <Button variant="secondary" onClick={() => navigator.clipboard.writeText(log.join("\n"))}>
-              <Copy /> انسخ التفاصيل للدعم
-            </Button>
+            {forSupport ? [copy, retry] : [retry, copy]}
             <Button variant="ghost" onClick={() => setShowLog(!showLog)}>
               التفاصيل
             </Button>
@@ -517,6 +602,32 @@ function DoneStep({ summary }: { summary: Summary }) {
   );
 }
 
+/** The same, on a computer that already had Mizan. */
+function UpdatedStep({ summary }: { summary: Summary }) {
+  return (
+    <div className="slide-in">
+      <div className="mb-5 grid size-14 place-items-center rounded-2xl bg-ok/12">
+        <Check className="size-7 text-ok" strokeWidth={2.4} />
+      </div>
+      <Title sub="ادخل بالحساب نفسه وكلمة السر نفسها. بياناتك وإعداداتك كما كانت.">
+        {summary.updated_from === summary.version ? `أُعيد تركيب ميزان ${summary.version}` : `ميزان الآن بالإصدار ${summary.version}`}
+      </Title>
+      {summary.mode === "lan" && (
+        <p className="max-w-lg text-[15px] leading-8 text-ink-2">أجهزة الكاشير والمكاتب تفتح ميزان بالعنوان نفسه، بلا أي خطوة عليها.</p>
+      )}
+      <p className="mt-6 text-[13px] text-mute">
+        البيانات والنسخ الاحتياطية في: <span className="code">{summary.data_dir}</span>
+      </p>
+    </div>
+  );
+}
+
+/** The step an error stopped at: the one it names, or whichever was running. */
+function failedAt(states: Record<string, string>, step?: string): Record<string, string> {
+  const at = Object.entries(states).map(([id, st]) => [id, st === "running" || st === "progress" ? "error" : st]);
+  return { ...Object.fromEntries(at), ...(step && step !== "install" ? { [step]: "error" } : {}) };
+}
+
 // ─── The wizard ────────────────────────────────────────────────────────────
 
 export default function App() {
@@ -537,11 +648,19 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [log, setLog] = useState<string[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [updating, setUpdating] = useState(false);
+  const [unfinished, setUnfinished] = useState(false);
+  const [kept, setKept] = useState<string | null>(null);
+  const [forSupport, setForSupport] = useState(false);
 
   useEffect(() => {
     setupInfo().then((i) => {
       setInfo(i);
       setDir(i.install_dir);
+      if (i.installed && i.installed_version) {
+        setUpdating(true);
+        setStep("found");
+      }
       if (i.found && i.licence) {
         setKey(i.found.key);
         setLicence(i.licence);
@@ -553,37 +672,58 @@ export default function App() {
   }, []);
 
   const canNext = useMemo(() => {
+    if (step === "found") return !!info?.installed_version && !newer(info.installed_version, info.version);
     if (step === "licence") return !!licence && !!key;
     if (step === "account") return username.trim().length >= 3 && password.length >= 8 && password === confirm;
     if (step === "options") return dir.trim().length > 2 && (licence?.mode !== "lan" || (Number(port) > 0 && Number(port) < 65536));
     return true;
-  }, [step, licence, key, username, password, confirm, dir, port]);
+  }, [step, info, licence, key, username, password, confirm, dir, port]);
 
   async function install() {
-    if (!licence || !key) return;
+    if (!updating && (!licence || !key)) return;
     setStep("install");
     setStates({});
+    setExtract(0);
     setError(null);
+    setKept(null);
+    setForSupport(false);
     setLog([]);
-    const options: InstallOptions = {
-      licence: key,
-      admin_password: password,
-      admin_username: username.trim(),
-      install_dir: dir.trim(),
-      port: licence.mode === "lan" ? Number(port) : undefined,
-      demo,
-    };
+    const options: InstallOptions = updating
+      ? { licence: key ?? "", admin_password: "", install_dir: dir.trim(), demo: false }
+      : {
+          licence: key!,
+          admin_password: password,
+          admin_username: username.trim(),
+          install_dir: dir.trim(),
+          port: licence!.mode === "lan" ? Number(port) : undefined,
+          demo,
+        };
     try {
       const s = await runInstall(options, (p: Progress) => {
         setLog((l) => [...l, JSON.stringify(p)]);
         if (p.step === "extract" && p.status === "progress" && p.total) setExtract((p.done ?? 0) / p.total);
-        setStates((st) => ({ ...st, [p.step]: p.status }));
-        if (p.status === "error") setError(p.message ?? "حدث خطأ");
+        if (p.kept) setKept(p.kept);
+        if (p.status !== "error") setStates((st) => ({ ...st, [p.step]: p.status }));
+        else {
+          setStates((st) => failedAt(st, p.step));
+          if (p.why === "not_restored") setForSupport(true);
+          if (p.message !== "unfinished") setError((said) => (said && said !== UNKNOWN ? said : reason(p)));
+        }
       });
       setSummary(s);
       setStep("done");
     } catch (e) {
-      setError(String(e instanceof Error ? e.message : e));
+      const said = String(e instanceof Error ? e.message : e);
+      if (updating && said === "unfinished") {
+        // What is here never got as far as a shop: set it up as on a new computer.
+        setUpdating(false);
+        setUnfinished(true);
+        setStep("licence");
+      } else {
+        setLog((l) => (l.some((line) => line.includes(JSON.stringify(said).slice(1, -1))) ? l : [...l, said]));
+        setStates((st) => failedAt(st));
+        setError((shown) => shown ?? UNKNOWN);
+      }
     }
   }
 
@@ -601,7 +741,7 @@ export default function App() {
       else setStep("licence");
     } else if (step === "licence") setStep("account");
     else if (step === "account") setStep("options");
-    else if (step === "options") void install();
+    else if (step === "options" || step === "found") void install();
   };
 
   if (!info) {
@@ -614,11 +754,15 @@ export default function App() {
 
   return (
     <div className="flex h-full">
-      <Side step={step} info={info} licence={licence} />
+      <Side steps={updating ? UPDATE_STEPS : STEPS} step={step} info={info} licence={licence} />
       <main className="flex min-w-0 flex-1 flex-col">
         <div className="flex-1 overflow-y-auto px-11 pb-6 pt-10">
           {!info.has_payload && (
             <div className="mb-5 rounded-xl bg-warn/12 px-4 py-2.5 text-[13px] text-ink-2">نسخة تطوير بدون ملفات البرنامج: التثبيت سيفشل.</div>
+          )}
+          {step === "found" && info.installed_version && <Found info={info} version={info.installed_version} />}
+          {unfinished && step === "licence" && (
+            <div className="mb-5 rounded-xl bg-warn/12 px-4 py-2.5 text-[13px] text-ink-2">بدأ تثبيت ميزان على هذا الجهاز من قبل ولم يكتمل. نثبّته الآن من البداية.</div>
           )}
           {step === "welcome" && <Welcome slide={slide} licence={licence} />}
           {step === "licence" && (
@@ -639,10 +783,20 @@ export default function App() {
             />
           )}
           {step === "options" && licence && <OptionsStep licence={licence} dir={dir} setDir={setDir} port={port} setPort={setPort} />}
-          {step === "install" && licence && (
-            <InstallStep mode={licence.mode} states={states} extract={extract} error={error} onRetry={() => setStep("options")} log={log} />
+          {step === "install" && (
+            <InstallStep
+              updating={updating}
+              kept={kept}
+              forSupport={forSupport}
+              mode={(updating ? info.installed?.mode : licence?.mode) ?? "desktop"}
+              states={states}
+              extract={extract}
+              error={error}
+              onRetry={() => (updating ? void install() : setStep("options"))}
+              log={log}
+            />
           )}
-          {step === "done" && summary && <DoneStep summary={summary} />}
+          {step === "done" && summary && (summary.updated_from ? <UpdatedStep summary={summary} /> : <DoneStep summary={summary} />)}
         </div>
 
         <footer className="flex items-center justify-between gap-3 border-t border-line bg-paper/80 px-11 py-4">
@@ -663,11 +817,19 @@ export default function App() {
               </Button>
             </>
           ) : step === "install" ? (
-            <span className="text-[13px] text-mute">{error ? "" : "جاري التثبيت…"}</span>
+            <span className="text-[13px] text-mute">{error ? "" : updating ? "جاري التحديث…" : "جاري التثبيت…"}</span>
+          ) : step === "found" && !canNext ? (
+            <Button variant="secondary" onClick={() => window.close()}>
+              إغلاق
+            </Button>
           ) : (
             <>
               <Button onClick={next} disabled={!canNext}>
-                {step === "options" ? (
+                {step === "found" ? (
+                  <>
+                    <RefreshCcw /> حدّث ميزان
+                  </>
+                ) : step === "options" ? (
                   <>
                     <ShieldCheck /> ثبّت الآن
                   </>
@@ -677,7 +839,7 @@ export default function App() {
                   </>
                 )}
               </Button>
-              {(step !== "welcome" || slide > 0) && (
+              {step !== "found" && (step !== "welcome" || slide > 0) && (
                 <Button variant="ghost" onClick={back}>
                   <ArrowRight /> السابق
                 </Button>

@@ -3,6 +3,7 @@
 import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
+  "لسه ما اتدفعش": "Not paid yet",
   "«{name}» لسه من غير سعر، فما ينفعش يتباع. اطلب من المدير يحط له سعر، وهيتباع أول ما الاتصال يرجع.":
     "“{name}” has no price yet, so it can’t be sold. Ask your manager to set one; it sells once the connection is back.",
   // Nothing in the list
@@ -78,9 +79,11 @@ addErpStrings({
   "الفواتير بتتحفظ على الجهاز ده، وهتتبعت لوحدها لما النت يرجع.": "Invoices are saved on this device and sent by themselves when the connection is back.",
   "الأسعار والمخزون زي ما كانوا الساعة {time}.": "Prices and stock are as of {time}.",
   "محفوظة على الجهاز، هتتبعت لوحدها: {n}": "Saved, will be sent: {n}",
-  "لم تُقبل وتحتاج مراجعة: {n}": "Refused, need a look: {n}",
+  "ما اتسجّلتش، شوف السبب: {n}": "Not recorded, see why: {n}",
   "تُرسل عندما يدخل {name} بحسابه على هذا الجهاز": "Sent when {name} signs in on this device",
-  "لم يقبلها الخادم": "The server refused it",
+  "ما اتسجّلتش": "Not recorded",
+  "صلّح السبب ده وبعدها دوس «إعادة الإرسال». لو محتاج صلاحية مش عندك، نادي المدير قبل ما تحذفها.":
+    "Put that right, then press “Send again”. If it needs a permission you don’t have, call the manager before you delete it.",
   "تنتظر وردية مفتوحة: افتح وردية لتُرسل فيها": "Waiting for an open shift: open one and it is sent into it",
   "محفوظة على الجهاز ده، وهتتبعت لما النت يرجع": "Saved on this device, sent when the connection is back",
   "محفوظة على الجهاز، ولم تُرسل بعد": "Saved on this device, not sent yet",
@@ -133,8 +136,8 @@ addErpStrings({
   "لسه ما اتبعتتش وهتتبعت لوحدها، ما تسجّلهاش تاني.": "It isn’t sent yet and will be sent by itself, so don’t record it again.",
   "رجّع الأصناف للسلة": "Back to the cart",
   "لم يتأكد تسجيلها، وستُرسل من جديد: {why}": "It isn’t confirmed yet and is sent again: {why}",
-  "انقطع الاتصال قبل أن يظهر رقم الفاتورة. لا تغلق الصفحة واضغط التأكيد مرة أخرى: لن تُسجَّل مرتين.":
-    "The connection dropped before the invoice number showed. Keep the page open and confirm again: it won’t be recorded twice.",
+  "النت قطع قبل ما رقم الفاتورة يظهر. ماتقفلش الصفحة ودوس «{button}» تاني: مش هتتسجّل مرتين.":
+    "The connection dropped before the invoice number showed. Keep the page open and press “{button}” again: it won’t be recorded twice.",
   "طباعة الإيصال": "Print receipt",
   "طباعة عرض السعر": "Print quotation",
   "تم تسجيل البيع بنجاح ✓": "Sale recorded ✓",
@@ -153,9 +156,9 @@ addErpStrings({
   "فهمت": "Got it",
   "السلة المفتوحة في نافذة أُغلقت وُضعت في الفواتير المعلقة": "The cart that was open in a closed window is with the held bills",
   "السلة فيها أصناف، فوُضعت البيعة المرفوضة في الفواتير المعلقة": "The cart has items, so the refused sale is with the held bills",
-  "هذا الجهاز لا يحفظ الفواتير (المساحة ممتلئة، أو نافذة خاصة).": "This device can’t keep invoices (its storage is full, or this is a private window).",
-  "لا تغلق الصفحة قبل أن يظهر رقم الفاتورة، ولا بيع إذا انقطع الاتصال.": "Don’t close the page before the invoice number shows. Selling stops if the connection is lost.",
-  "لا يوجد اتصال أيضًا، فلا بيع حتى يعود.": "There is no connection either: selling stops until it is back.",
+  "الجهاز ده مش بيحفظ الفواتير (المساحة مليانة، أو نافذة خاصة).": "This device can’t keep invoices (its storage is full, or this is a private window).",
+  "ماتقفلش الصفحة قبل ما رقم الفاتورة يظهر، ولو النت قطع البيع هيقف.": "Don’t close the page before the invoice number shows. Selling stops if the connection is lost.",
+  "والنت كمان قاطع، فالبيع واقف لحد ما يرجع.": "There is no connection either: selling stops until it is back.",
   "استئناف": "Resume",
   "آخر إيصال": "Last receipt",
   "تفريغ": "Clear",
@@ -185,9 +188,11 @@ addErpStrings({
   "اكتب خصمًا صحيحًا: مبلغ، أو نسبة حتى 100%": "Type a discount: an amount, or a percentage up to 100%",
   "الخصم أكبر من تمن الصنف: {most} ج.م": "The discount is more than the item costs: {most} EGP",
   "الخصم أكبر من الفاتورة كلها: {most} ج.م": "The discount is more than the whole sale: {most} EGP",
+  "«{name}» المتاح منه {n} بس. عدّله الأول.": "Only {n} of “{name}” left. Change it first.",
+  "«{name}» خلصان من الفرع ده. شيله الأول.": "“{name}” has run out in this branch. Remove it first.",
   "خصم «{name}» بقى أكبر من تمنه. عدّله الأول.": "The discount on “{name}” is now more than it costs. Change it first.",
   "الخصم بقى أكبر من الفاتورة كلها. عدّله الأول.": "The discount is now more than the whole sale. Change it first.",
-  "أقصى خصم لدورك {max}%: {most} هنا": "Your role’s maximum is {max}%: {most} here",
+  "أقصى خصم ليك {max}%، يعني {most} هنا": "The most you can give is {max}%, which is {most} here",
   "خصم «{name}» أكبر من أقصى خصم لدورك ({max}%)": "The discount on “{name}” is over your role’s maximum ({max}%)",
   "الخصم على الفاتورة أكبر من أقصى خصم لدورك ({max}%)": "The discount on this sale is over your role’s maximum ({max}%)",
   // Quantities
@@ -204,6 +209,6 @@ addErpStrings({
     "Invoices on this device aren’t sent yet ({n}), {cash} in cash. Send them first, or it shows as a surplus in the drawer.",
   "على هذا الجهاز فواتير لم تُرسل بعد ({n})، ونقديتها {cash} غير محسوبة في المتوقع.":
     "Invoices on this device aren’t sent yet ({n}), and their cash, {cash}, isn’t in the expected amount.",
-  "على هذا الجهاز فواتير لم يقبلها الخادم ({n})، ونقديتها {cash} غير محسوبة في المتوقع. راجعها من نقطة البيع قبل الإغلاق.":
+  "على الجهاز ده فواتير ما اتسجّلتش ({n})، ونقديتها {cash} غير محسوبة في المتوقع. راجعها من نقطة البيع قبل الإغلاق.":
     "Invoices on this device were refused ({n}), and their cash, {cash}, isn’t in the expected amount. Look at them in the point of sale before closing.",
 });

@@ -32,9 +32,9 @@ from app.core.exceptions import BusinessError, ConflictError, NotFoundError, Ref
 from app.framework.events import notify
 from app.activities.general.modules.finance.services.periods import is_closed
 from app.activities.general.modules.hr.services import full_salary, recalculation
-from app.activities.general.modules.hr.services.audit import audit
+from app.activities.general.modules.hr.services.audit import audit, changes
+from app.activities.general.modules.hr.services.payroll_engine import ANSWERS, MAY_BE_EMPTY, effective_settings
 from app.activities.general.modules.hr.services.payroll_engine import calculate_payroll as calc_engine
-from app.activities.general.modules.hr.services.payroll_engine import ANSWERS, effective_settings
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -116,6 +116,23 @@ async def load_hr_settings(db: AsyncSession) -> dict:
 async def hr_settings(db: AsyncSession) -> dict:
     """Every HR setting, typed, the defaults filled in (HR-12)."""
     return effective_settings(await load_hr_settings(db))
+
+
+async def save_rules(db: AsyncSession, sent: dict, user) -> dict:
+    """Keep the rules in `sent` and answer with all of them; it doesn't commit. A null takes a deduction rule or the
+    default shift away, and changes nothing else."""
+    before = await hr_settings(db)
+    dropped = [k for k, v in sent.items() if v is None and k in MAY_BE_EMPTY]
+    if dropped:
+        await db.execute(text("DELETE FROM hr_settings WHERE tenant_id = :t AND key = ANY(:keys)"), {"t": bound_tenant_id(), "keys": dropped})
+    for k, v in ((k, v) for k, v in sent.items() if v is not None):
+        # Flags are stored as the engine reads them ("True"/"False").
+        await db.execute(text("INSERT INTO hr_settings (key, value) VALUES (:k,:v) ON CONFLICT (tenant_id, key) DO UPDATE SET value=EXCLUDED.value"),
+                         {"k": k, "v": str(v)})
+    after = await hr_settings(db)
+    if changed := changes(before, after):  # they change everyone's pay
+        await audit(db, "update", "payroll_settings", None, user.id, "تعديل إعدادات الرواتب", changed)
+    return after
 
 
 ASK_FIRST = "قول الأول: المحل بيسجّل حضور الموظفين ولا لأ؟ المرتبات بتتحسب على أساسها."

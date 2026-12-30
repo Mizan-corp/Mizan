@@ -73,6 +73,14 @@ export default function PurchaseOrderPage() {
     onError: (e) => toast("error", (e as Error).message),
   });
 
+  const [clearing, setClearing] = useState(false);
+  const clear = useMutation({
+    mutationFn: () => api.del(`/purchases/${id}/invoice-image`),
+    onSuccess: () => { toast("success", t("اتمسحت الصورة")); qc.invalidateQueries({ queryKey: ["purchases", "detail", id] }); },
+    onError: (e) => toast("error", (e as Error).message),
+    onSettled: () => setClearing(false),
+  });
+
   if (order.isLoading) return <div className="flex flex-col gap-3"><Skeleton className="h-16 w-full" /><Skeleton className="h-64 w-full" /></div>;
   if (order.isError || !po) {
     return (
@@ -137,6 +145,11 @@ export default function PurchaseOrderPage() {
         {canBuy && (
           <Button variant="outline" size="sm" disabled={upload.isPending} onClick={() => invoiceInput.current?.click()}>
             <FileUp className="size-4" /> {po.invoice_image_url ? "استبدال" : "رفع صورة أو PDF"}
+          </Button>
+        )}
+        {canBuy && po.invoice_image_url && (
+          <Button variant="outline" size="sm" disabled={clear.isPending} onClick={() => setClearing(true)}>
+            <Trash2 className="size-4" /> {t("امسح الصورة")}
           </Button>
         )}
       </div>
@@ -257,6 +270,14 @@ export default function PurchaseOrderPage() {
           : confirm === "cancel" ? "يبقى الأمر في السجل ملغياً ولا يمكن استلامه."
           : "يصبح الأمر مستلماً بما وصل فقط؛ لا يُستلم الباقي بعد ذلك (سجّل أمراً جديداً إن وصل). لا يُرحَّل شيء جديد."}
         confirmLabel={confirm === "delete" ? "حذف" : confirm === "cancel" ? "إلغاء الأمر" : "إغلاق"}
+      />
+      <ConfirmDialog
+        open={clearing}
+        onClose={() => setClearing(false)}
+        onConfirm={() => clear.mutate()}
+        title={t("تمسح صورة فاتورة المورد؟")}
+        message={t("الصورة هتتمسح ومش هترجع. أمر الشراء وحساب المورد زي ما هما.")}
+        confirmLabel={t("امسح الصورة")}
       />
       <LabelsDialog items={labels} onClose={() => setLabels(null)} />
     </div>

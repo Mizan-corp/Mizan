@@ -157,7 +157,8 @@ class Config:
         else:
             os.chmod(path, 0o600)
         # What the Mizan app window needs, without secrets: readable by everyone.
-        public = {"mode": self.mode, "http_port": self.http_port, "tls": self.tls, "data_dir": self.data_dir}
+        public = {"mode": self.mode, "http_port": self.http_port, "tls": self.tls, "data_dir": self.data_dir,
+                  "install_dir": self.install_dir}
         (self.data / "app.json").write_text(json.dumps(public), encoding="utf-8")
         return path
 

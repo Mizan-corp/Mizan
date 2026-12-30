@@ -33,6 +33,7 @@ AUDITED = {
     "purchase.close": Action("قفل أمر الشراء[ {record}] من غير الباقي", "Closed the purchase order[ {record}] without the rest", reason="reason"),
     "purchase.cancel": Action("إلغاء أمر الشراء[ {record}]", "Cancelled the purchase order[ {record}]", reason="reason", look=CANCELLED),
     "purchase.delete": Action("حذف مسودة أمر الشراء[ {record}]", "Deleted the draft purchase order[ {record}]"),
+    "purchase.delete_invoice": Action("مسح صورة فاتورة المورد من أمر الشراء[ {record}]", "Deleted the supplier's invoice from the purchase order[ {record}]"),
     "purchase.supplier": Action("اختيار المورد[ «{supplier}»] لأمر الشراء[ {record}]", "Chose the supplier[ “{supplier}”] of the purchase order[ {record}]", shows="amount"),
     "supplier.create": Action("إضافة مورد[: {record}]", "Added a supplier[: {record}]", routine=True),
     "supplier.update": Action("تعديل بيانات مورد[: {record}]", "Changed a supplier[: {record}]", changes=True),

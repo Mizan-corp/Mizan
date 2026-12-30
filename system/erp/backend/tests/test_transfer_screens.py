@@ -45,7 +45,7 @@ async def test_who_receives_and_who_decides_get_one_message_for_each_event(env):
 
 async def test_the_note_that_goes_with_the_goods(env):
     async with _client() as c:
-        mouse = await _add(env, c, "ماوس <b>", name_en="Mouse", cost_price="77.77")
+        mouse = await _add(env, c, "ماوس <b>", name_en="Mouse", cost_price="77.77", unit="كرتونة 24")
         await _count(env, c, {mouse: 9})
         t = await _send(c, env, {mouse: 4}, carrier="سيد السواق")
 
@@ -59,6 +59,8 @@ async def test_the_note_that_goes_with_the_goods(env):
             assert all(x in page.text for x in (t["number"], "ماوس &lt;b&gt;", "سيد السواق", "إذن تحويل بضاعة", "اتبعت", "وصل"))
         assert "Mouse" in en.text and "Transfer note" in en.text and "Arrived" in en.text
         assert "@page" in roll.text and "80mm" in roll.text and "80mm" not in ar.text
+        # The number in the shop's own unit isn't read with the count.
+        assert all('4</bdi> <small>× <bdi>كرتونة 24</bdi></small>' in page.text for page in (ar, en, roll))
         # A driver carries it: no cost and no price on any of them.
         assert not any(x in page.text for page in (ar, en, roll) for x in ("77.77", "100.00"))
         # Of neither branch, it doesn't exist; without the permission, it is refused.

@@ -130,4 +130,7 @@ async def _ready(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, Read
         RepairTicket.tenant_id == bound_tenant_id(), RepairTicket.id.in_(ids)))).scalars()))
 
 
-MESSAGES = Messages(record=RECORD, permission="repairs:view", messages=WORDS, ready=_ready)
+MESSAGES = Messages(
+    record=RECORD, permission="repairs:view", messages=WORDS, ready=_ready, title="رسايل الصيانة", title_en="Repair messages",
+    sample={"ar": {"customer": "أحمد فتحي", "device": "Samsung A54", "code": "R-1042", "amount": "850 ج.م.", "covers": "شامل قطع الغيار."},
+            "en": {"customer": "Ahmed Fathy", "device": "Samsung A54", "code": "R-1042", "amount": "850 EGP.", "covers": "Parts included."}})

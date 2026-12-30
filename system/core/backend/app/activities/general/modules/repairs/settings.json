@@ -157,6 +157,25 @@
       "title_en": "The device's details on a ticket",
       "view": "repairs.device",
       "words": "خانات بيانات الجهاز ماركة موديل سيريال باسورد device details brand model serial imei password fields"
+    },
+    {
+      "page": "notifications",
+      "id": "work",
+      "permission": "settings",
+      "settings": [
+        {
+          "key": "told_price",
+          "type": "notice",
+          "order": 20,
+          "label": "العميل رد على سعر الإصلاح",
+          "label_en": "A customer answered a repair price",
+          "told": "repairs:view|repairs:manage",
+          "words": "سعر الاصلاح موافقة العميل رفض repair price approval answer",
+          "read_by": [
+            "core/backend/app/activities/general/modules/repairs/service.py"
+          ]
+        }
+      ]
     }
   ]
 }

@@ -263,12 +263,12 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
     "form": {
         "success_message": ("شكرًا لك. سنتواصل معك قريبًا.", "Thank you."),  # service_request success_message below
         "name_label": ("الاسم", "Name"),  # service_request name_label
-        "email_label": ("البريد الإلكتروني", "Email"),  # PublicStorefrontPage.tsx: البريد الإلكتروني
+        "email_label": ("البريد الإلكتروني", "Email"),
         "phone_label": ("رقم الموبايل", "Phone"),  # the form block's Arabic default since #390
         # A form with a phone field takes either the phone or the email (round-7 trial wording).
         "contact_needed": ("اكتب رقم موبايلك أو إيميلك", "Enter your phone number or email"),
         "message_label": ("الرسالة", "Message"),  # notifications/emails.py: «هذه الرسالة»
-        "submit_label": ("إرسال", "Send"),  # PublicStorefrontPage.tsx: «إرسال نسخة من الطلب»
+        "submit_label": ("إرسال", "Send"),
     },
     "account": {
         "phone_label": ("رقم الهاتف", "Phone number"),  # maintenance_track phone_label
@@ -302,7 +302,7 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
         "label": ("", "Save for later"),  # gap: no Arabic source yet
     },
     "account_wishlist": {
-        "remove_label": ("إزالة", "Remove"),  # PublicStorefrontPage.tsx: إزالة
+        "remove_label": ("إزالة", "Remove"),
         "signin_text": ("", "Sign in to see your saved items."),  # gap: no Arabic source yet
         "empty_text": ("", "You have not saved anything yet."),  # gap: no Arabic source yet
     },
@@ -315,16 +315,16 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
         "empty_message": ("السلة فارغة.", "Your cart is empty."),  # translations.ts pos.empty_cart: «السلة فارغة — ...»
         "qty_label": ("الكمية", "Quantity"),  # as on the invoice
         "update_label": ("تحديث", "Update"),  # ErrorBoundary.tsx: «تحديث الصفحة»
-        "remove_label": ("إزالة", "Remove"),  # PublicStorefrontPage.tsx: إزالة
-        "checkout_link": ("متابعة إتمام الطلب", "Proceed to checkout"),  # PublicStorefrontPage.tsx: «متابعة إتمام الطلب (Checkout)»
+        "remove_label": ("إزالة", "Remove"),
+        "checkout_link": ("متابعة إتمام الطلب", "Proceed to checkout"),
     },
     "add_to_cart": {
         "added_message": ("تمت الإضافة إلى السلة.", "Added to your cart."),  # EntityPage.tsx «تمت الإضافة» + السلة (the header's cart label)
         "view_cart": ("عرض السلة", "View cart"),  # «عرض الفروع» (branches) pattern + السلة
     },
     "checkout": {
-        "success_message": ("تم استلام طلبك بنجاح!", "Thank you! We will call you to confirm your order."),  # PublicStorefrontPage.tsx: «تم استلام طلبك بنجاح!»
-        "order_label": ("رقم الطلب", "Order number"),  # PublicStorefrontPage.tsx: «رقم الطلب المرجعي»
+        "success_message": ("تم استلام طلبك بنجاح!", "Thank you! We will call you to confirm your order."),
+        "order_label": ("رقم الطلب", "Order number"),
         # A confirmation address without its order (sf5 trial): true for whoever opens it.
         "unconfirmed_message": ("لو طلبت من المحل، هنكلمك على رقمك نأكد الطلب.",  # shop_render next_1: «هنكلمك نأكد الطلب والعنوان.»
                                 "If you ordered from this shop, we will call you on your number to confirm it."),
@@ -332,7 +332,7 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
         "phone_label": ("رقم الهاتف", "Phone"),  # maintenance_track phone_label
         "address_label": ("العنوان", "Address"),  # contacts manifest: العنوان
         "notes_label": ("ملاحظات", "Notes"),  # as on the invoice
-        "submit_label": ("تأكيد الطلب", "Place order"),  # PublicStorefrontPage.tsx: «تأكيد الطلب الآن»
+        "submit_label": ("تأكيد الطلب", "Place order"),
     },
 }
 
@@ -2011,6 +2011,9 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                     + f'<button class="mz-button mz-button-primary mz-form-submit" type="submit">{submit}</button></form>')
         return ('<div class="mz-form mz-form-inert mz-track">' + "".join(parts)
                 + f'<button class="mz-button mz-button-primary mz-form-submit" type="button" disabled>{submit}</button></div>')
+    if ntype == "module_strip":
+        from app.platform.site.module_pages import strip_html
+        return strip_html(node, c, lang)
     if ntype == "page_band":
         return _page_band_html(s, c, lang, link_lang)
     if ntype in _SHOP_TYPES:
@@ -2050,11 +2053,13 @@ def _page_band_html(s: dict, c: dict, lang: str, link_lang: str | None) -> str:
     if s.get("size") == "compact":
         classes.append("mz-band-compact")
     crumbs = ""
-    home = ctx.get("home_href")
+    # Under another page (a guide), the way ends at that one: the heading right below says this page's title.
+    home, crumb = ctx.get("home_href"), ctx.get("crumb")
     if s.get("crumbs") is not False and isinstance(home, str) and home and not ctx.get("is_home"):
         crumbs = (f'<nav aria-label="{_esc(_ui(lang, _CRUMBS_LABEL))}"><ol class="mz-crumbs">'
                   f'<li><a href="{_esc(home)}">{_esc(_ui(lang, _HOME_LABEL))}</a></li>'
-                  f'<li><span aria-current="page" dir="auto">{_esc(title)}</span></li></ol></nav>')
+                  + (f'<li><a href="{_esc(_site_link(crumb[1], ctx.get("link_base"), ctx.get("link_lang")))}">{_esc(crumb[0])}</a></li>'
+                     if crumb else f'<li><span aria-current="page" dir="auto">{_esc(title)}</span></li>') + '</ol></nav>')
     photo = plate = ""
     image = _safe_src(c.get("image"))
     if title == ctx.get("route_title"):
@@ -2388,7 +2393,7 @@ _BASE_CSS += (".mz-cart{display:flex;flex-direction:column;gap:12px;max-width:64
               ".mz-cart-update,.mz-cart-removebtn{border:0;cursor:pointer;font:inherit;padding:6px 12px}"
               ".mz-cart-removebtn{background:transparent;color:color-mix(in srgb,var(--foreground,#262321) 65%,transparent)}"
               ".mz-cart-inert .mz-cart-qtysample{opacity:.7}")
-_BASE_CSS += ".mz-form{display:flex;flex-direction:column;gap:14px;max-width:520px;margin:0 0 24px}.mz-form-center{margin-inline:auto;text-align:center}.mz-form-center .mz-form-field{text-align:start}.mz-form-title{font-size:clamp(21px,2.2vw,27px);font-weight:750;margin:0}.mz-form-field{display:flex;flex-direction:column;gap:6px}.mz-form-label{font-size:14px;font-weight:600}.mz-form-input{width:100%;padding:10px 12px;border:1px solid color-mix(in srgb,var(--foreground,#262321) 22%,transparent);border-radius:var(--radius,8px);background:var(--card,#fff);color:inherit;font:inherit;font-size:15px}textarea.mz-form-input{resize:vertical}.mz-form-hp{display:none}.mz-form-inline{max-width:none;flex-direction:row;flex-wrap:wrap;align-items:flex-end}.mz-form-inline .mz-form-title,.mz-form-inline .mz-form-success{flex:1 1 100%}.mz-form-inline .mz-form-field{flex:1 1 220px}.mz-form-inline .mz-form-submit{align-self:auto}.mz-form-success{padding:10px 14px;border-radius:var(--radius,8px);background:color-mix(in srgb,var(--primary,#651E2C) 12%,transparent);font-size:15px}.mz-form-submit{align-self:flex-start;border:0;cursor:pointer;font:inherit}.mz-form-center .mz-form-submit{align-self:center}.mz-form-inert .mz-form-input{pointer-events:none;opacity:.7}.mz-form-inert .mz-form-submit{opacity:.6;cursor:default}"
+_BASE_CSS += ".mz-form{display:flex;flex-direction:column;gap:14px;max-width:520px;margin:0 0 24px}.mz-form-center{margin-inline:auto;text-align:center}.mz-form-center .mz-form-field{text-align:start}.mz-form-title{font-size:clamp(21px,2.2vw,27px);font-weight:750;margin:0}.mz-form-field{display:flex;flex-direction:column;gap:6px}.mz-form-label{font-size:14px;font-weight:600}.mz-form-input{width:100%;padding:10px 12px;border:1px solid color-mix(in srgb,var(--foreground,#262321) 22%,transparent);border-radius:var(--radius,8px);background:var(--card,#fff);color:inherit;font:inherit;font-size:15px}select.mz-form-input{min-height:46px;padding-block:0}textarea.mz-form-input{resize:vertical}.mz-form-hp{display:none}.mz-form-inline{max-width:none;flex-direction:row;flex-wrap:wrap;align-items:flex-end}.mz-form-inline .mz-form-title,.mz-form-inline .mz-form-success{flex:1 1 100%}.mz-form-inline .mz-form-field{flex:1 1 220px}.mz-form-inline .mz-form-submit{align-self:auto}.mz-form-success{padding:10px 14px;border-radius:var(--radius,8px);background:color-mix(in srgb,var(--primary,#651E2C) 12%,transparent);font-size:15px}.mz-form-submit{align-self:flex-start;border:0;cursor:pointer;font:inherit}.mz-form-center .mz-form-submit{align-self:center}.mz-form-inert .mz-form-input{pointer-events:none;opacity:.7}.mz-form-inert .mz-form-submit{opacity:.6;cursor:default}"
 _BASE_CSS += ".mz-addcart{display:inline-block;margin:0 0 24px;margin-inline-end:12px}.mz-addcart .mz-button{margin:0}.mz-addcart-inert .mz-addcart-submit{opacity:.6;cursor:default}"
 _BASE_CSS += ".mz-checkout{max-width:520px}.mz-checkout-orderno{font-weight:650;margin:10px 0 0}"
 _BASE_CSS += (".mz-cart .mz-cart-checkout{align-self:flex-start;margin:8px 0 0}"
@@ -3505,14 +3510,17 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                     categories: list | None = None, route_kind: str | None = None,
                     shop: dict | None = None, country: str | None = None,
                     photos: dict | None = None, category_photos: dict | None = None,
-                    form_field: str | None = None, form_typed: dict | None = None) -> str:
+                    form_field: str | None = None, form_typed: dict | None = None,
+                    module_page: str | None = None, module_strips: dict | None = None) -> str:
     """A full HTML document: SEO head (title and description per language, canonical, hreflang,
     Open Graph) plus the rendered page. `meta`: {"canonical": url, "titles": {lang: …},
     "descriptions": {lang: …}, "languages": [codes]}. `link_base`: when the page is served
     under a mounted site path (e.g. \"/site/studio\"), root-relative theme links are prefixed
     with it so site navigation resolves for visitors. `pagination`: {"page": n, "pages": m,
     "prev": url, "next": url} for a paged listing; it adds rel=prev/next and marks the page
-    in the document title, never in the canonical.
+    in the document title, never in the canonical. `module_page`: drawn after the tree, a page a
+    module brings (module_pages.py), and `meta["image"]` its photo for a shared link; `module_strips`: what the
+    strips of such pages show (module_pages.strips).
     Storefront (ADR-020): `page_path` is the page's own path (marks the current tab and bar
     link), `is_home` says it is the home page, `cart_count` is the visitor's cart quantity for
     the badges, and `notice` makes an empty_state the page's main heading (404 pages).
@@ -3588,6 +3596,10 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
         head.append(f'<meta property="og:title" content="{_esc(title)}">')
     if description:
         head.append(f'<meta property="og:description" content="{_esc(description)}">')
+    image = _safe_src(meta.get("image"))
+    if image:
+        origin = "/".join(canonical.split("/", 3)[:3]) if canonical else ""
+        head.append(f'<meta property="og:image" content="{_esc(origin + image if image.startswith("/") else image)}">')
 
     locale = None
     if canonical and len(languages) > 1 and lang in languages:
@@ -3626,6 +3638,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                 "storefront": sf is not None, "lang": lang, "link_base": link_base, "link_lang": link_lang,
                 "photos": photos or {}, "category_photos": category_photos or {},
                 "form_field": form_field, "form_typed": form_typed or {},
+                "crumb": meta.get("crumb"), "module_strips": module_strips or {},
                 "whatsapp": _whatsapp_href(theme) if sf is not None and isinstance(theme, dict) else None,
                 "phone": _phone_href(theme) if sf is not None and isinstance(theme, dict) else None,
                 # A preview (no link base) still draws the crumbs, pointing at the site root.
@@ -3653,7 +3666,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                 cart=cart, cart_add_base=cart_add_base,
                                 checkout=checkout, track=track, account=account,
                                 services=services, link_lang=link_lang,
-                                form_error=form_error) + pager_html(pagination, lang)
+                                form_error=form_error) + pager_html(pagination, lang) + (module_page or "")
     finally:
         _PAGE_CTX.reset(ctx_token)
     if isinstance(shop, dict):
@@ -3676,11 +3689,13 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
     # base stylesheet and the theme, and over the desktop token the body carries as a class.
     device_css = _device_override_css(tree)
     from app.platform.site.photos import PICTURE_CSS
+    from app.platform.site import module_pages
     return _DOCUMENT.render(language=lang, direction=direction,
                             head="\n".join(head) + "<style>" + _BASE_CSS + "</style>" + _theme_style(theme)
                                  + (_storefront_style(theme) if sf is not None or uses_storefront_blocks(tree) else "")
                                  + (f"<style>{SHOP_CSS}</style>" if uses_shop_css(tree, sf is not None) else "")
                                  + (f"<style>{PICTURE_CSS}</style>" if photos else "")
+                                 + (f"<style>{module_pages.CSS}</style>" if module_page or module_strips else "")
                                  + (f"<style>{CATEGORY_PHOTO_CSS}</style>" if category_photos else "")
                                  + (f"<style>{CATEGORY_ROW_CSS}</style>" if category_rows(tree) else "")
                                  + (_PAGER_CSS if pager_html(pagination, lang) else "")

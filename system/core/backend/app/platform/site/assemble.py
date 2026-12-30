@@ -133,6 +133,7 @@ UI = {
     "out_of_5": {"ar": "التقييم {value} من 5", "en": "Rated {value} out of 5"},
 }
 _TAG = re.compile(r"<[^>]*>")
+_ARABIC, _LATIN = re.compile(r"[\u0600-\u06FF]"), re.compile(r"[A-Za-z]")
 _HEADING = re.compile(r"<(h[34])>")
 _SPACE = re.compile(r"\s+")
 DESCRIPTION_MAX = 160
@@ -164,13 +165,18 @@ def _page(context) -> "PageRender":
 
 
 @pass_context
-def _tx(context, value):
-    return _page(context).text(value)
+def _tx(context, value, own=False):
+    return _page(context).text(value, own)
 
 
 @pass_context
-def _rich(context, value, anchors=None):
-    return _page(context).rich(value, anchors)
+def _rich(context, value, anchors=None, own=False):
+    return _page(context).rich(value, anchors, own)
+
+
+@pass_context
+def _said_in(context, value):
+    return _page(context).said_in(value)
 
 
 @pass_context
@@ -184,8 +190,8 @@ def _filled(context, value):
 
 
 @pass_context
-def _shown(context, value):
-    return _page(context).shown(value)
+def _shown(context, value, own=False):
+    return _page(context).shown(value, own)
 
 
 @pass_context
@@ -243,6 +249,8 @@ def environment() -> SandboxedEnvironment:
                                trim_blocks=True, lstrip_blocks=True, auto_reload=False)
     env.filters.update(tx=_tx, rich=_rich, plain=_plain)
     env.filters["filled"] = _filled
+    env.filters["said_in"] = _said_in
+    env.filters["direction"] = direction
     env.tests["shown"] = _shown
     env.globals.update(resolve=_resolve, ui=_ui, money=_money, media_file=_media_file, focal=_focal,
                        image=_image, stars=_stars, icon=icon, menu=_page_call("menu"), brand=_page_call("brand"),
@@ -270,6 +278,15 @@ def _stylesheet(t: SectionType) -> str | None:
 
 
 # ---- One page's render ----------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Made:
+    """What a page nobody saved says of itself: one a module brings (module_sections.py)."""
+    languages: tuple[str, ...]  # the ones it has an address in, its first one first
+    above: tuple[tuple[Mapping[str, str], str], ...] = ()  # the pages over it in the breadcrumbs: (name, address)
+    description: str = ""
+    photo: str | None = None  # an upload, for a shared link
+
 
 @dataclass
 class PageRender:
@@ -325,6 +342,7 @@ class PageRender:
     cart_said: str | None = None
     country: str | None = None
     forms: Mapping[str, form_posts.State] = field(default_factory=dict)
+    made: Made | None = None
     # The origin of the editor that shows this page as a preview (preview.py): the page tells it what was pressed.
     editor: str | None = None
     draft: str = ""  # which drafts that preview was drawn from, so it can tell what was saved since
@@ -336,8 +354,9 @@ class PageRender:
         return self.languages[0]
 
     # Copy ------------------------------------------------------------------------------------
-    def pick(self, value, rich: bool = False) -> tuple[str, str | None] | None:
-        """(copy, the language it is in when it is a fallback) for this page, or None."""
+    def pick(self, value, rich: bool = False, own: bool = False) -> tuple[str, str | None] | None:
+        """(copy, the language it is in when it is a fallback) for this page, or None. `own`: somebody's own words
+        (content that is enough in `one_language`), shown on every page in whichever of the site's languages they are."""
         if isinstance(value, str):  # provider rows are already in the page's language
             return (value, None) if value.strip() else None
 
@@ -349,21 +368,31 @@ class PageRender:
             return None
         if has(self.lang):
             return value[self.lang], None
-        if self.lang != self.default and has(self.default):
-            return value[self.default], self.default
+        for other in self.languages if own else (self.default,):
+            if other != self.lang and has(other):
+                return value[other], other
         return None
 
-    def shown(self, value) -> bool:
-        return self.pick(value, rich=True) is not None
+    def shown(self, value, own: bool = False) -> bool:
+        return self.pick(value, rich=True, own=own) is not None
 
-    def text(self, value) -> Markup:
-        found = self.pick(value)
+    def text(self, value, own: bool = False) -> Markup:
+        found = self.pick(value, own=own)
         if found is None:
             return Markup("")
         copy, other = found
-        if other is None:
+        if other is None or own:
             return escape(copy)
         return Markup('<span lang="{}" dir="{}">{}</span>').format(other, direction(other), copy)
+
+    def said_in(self, value) -> str:
+        """The language somebody's own words are in, by their letters: a shop may type a customer's Arabic in either box.
+        The template puts it on what holds them (`own` copy comes bare), so a whole card reads their way."""
+        found = self.pick(value, rich=True, own=True)
+        copy = _TAG.sub("", found[0]) if found else ""
+        if _ARABIC.search(copy):
+            return "ar"
+        return "en" if _LATIN.search(copy) else (found[1] if found and found[1] else self.lang)
 
     def filled(self, value) -> Markup:
         """A line whose words may hold {year} and {shop.name} (content kind `token_text`)."""
@@ -377,10 +406,10 @@ class PageRender:
         found = self.pick(value)
         return found[0] if found else ""
 
-    def rich(self, value, anchors: str | None = None) -> Markup:
+    def rich(self, value, anchors: str | None = None, own: bool = False) -> Markup:
         """Written copy, cleaned. `anchors`: an id prefix that gives the headings inside ids
         (`<prefix>-1`, `-2`, …), for a table of contents or a link to a part of the text."""
-        found = self.pick(value, rich=True)
+        found = self.pick(value, rich=True, own=own)
         if found is None:
             return Markup("")
         cleaned = self._clean(found[0])
@@ -388,7 +417,7 @@ class PageRender:
             numbers = iter(range(1, 1000))
             cleaned = _HEADING.sub(lambda m: f'<{m[1]} id="{escape(anchors)}-{next(numbers)}">', cleaned)
         markup = Markup(cleaned)
-        if found[1] is None:
+        if found[1] is None or own:
             return markup
         return Markup('<div lang="{}" dir="{}">{}</div>').format(found[1], direction(found[1]), markup)
 
@@ -494,7 +523,7 @@ class PageRender:
         if kind == "record":
             found = self.record_href(to.get("source"), to.get("id")) if self.record_href else None
             return (found, False) if found else None
-        if kind == "path":  # only in a page nobody saved (tryout.py): the validator knows no such link
+        if kind == "path":  # only in a page nobody saved (Made, tryout.py): the validator knows no such link
             return self.internal(to["path"]), False
         if kind == "anchor":
             return ("#" + to["section"], False) if isinstance(to.get("section"), str) else None
@@ -620,6 +649,8 @@ class PageRender:
 
     def parent(self) -> str:
         """Where "back" leads from a page with nothing behind it."""
+        if self.made and self.made.above:
+            return self.internal(self.made.above[-1][1])
         for template in PARENTS.get(self.place, ()):
             target = self.href({"kind": "template", "template": template})
             if target:
@@ -627,7 +658,8 @@ class PageRender:
         return self.home or self.internal("/")
 
     def crumbs(self) -> list[dict]:
-        """The way to this page: home, the pages above it that this site has, and the page itself."""
+        """The way to this page: home and the pages above it that this site has. The page itself is there only
+        when nothing but home is above it: a longer way ends at its parent, the heading right below says the rest."""
         if self.place == "home":
             return []
         above, place = [], self.place
@@ -636,8 +668,10 @@ class PageRender:
             if place is None:
                 break
             above.insert(0, {"label": self.ui(f"crumb_{place}"), "href": self.href({"kind": "template", "template": place})[0]})
+        if self.made:
+            above += [{"label": self.text(name), "href": self.internal(path)} for name, path in self.made.above]
         first = [{"label": self.ui("home"), "href": self.home}] if self.home else []
-        return [*first, *above, {"label": self.title, "href": None}]
+        return [*first, *(above or [{"label": self.title, "href": None}])]
 
     def lit_tab(self, tabs) -> str | None:
         """The id of the tab lit on this page: the shell's own choice, else the tab that leads here, else
@@ -928,7 +962,7 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
     head = []
     from .render import INDEX_ROBOTS
     head.append(Markup('<meta name="robots" content="{}">\n').format(INDEX_ROBOTS if indexable else "noindex"))
-    description = _description(sections, page)
+    description = (page.made.description if page.made else "") or _description(sections, page)
     if description:
         head.append(Markup('<meta name="description" content="{}">\n').format(description))
     if canonical:
@@ -949,6 +983,9 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
                 .format(full_title))
     if description:
         head.append(Markup('<meta property="og:description" content="{}">\n').format(description))
+    if canonical and page.made and page.media_file({"file": page.made.photo}):
+        host = "{0.scheme}://{0.netloc}".format(urlsplit(canonical))
+        head.append(Markup('<meta property="og:image" content="{}">\n').format(host + page.made.photo))
     if site_name:
         head.append(Markup('<meta property="og:site_name" content="{}">\n').format(site_name))
     # Critical CSS stays inline: the font faces, so the fonts start loading with the page.
@@ -1115,7 +1152,7 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
                       counts: Mapping[str, int] | None = None, details: Mapping | None = None,
                       form_base: str | None = None, cart_base: str | None = None, cart_said: str | None = None,
                       country: str | None = None,
-                      forms: Mapping[str, form_posts.State] | None = None, tried=None, rows=None,
+                      forms: Mapping[str, form_posts.State] | None = None, made: Made | None = None, tried=None, rows=None,
                       editor: str | None = None) -> str:
     """A published schema-2 page for an anonymous visitor: the site document, the groups and the
     page map as published, the page drawn in the requested language when the site has it.
@@ -1124,8 +1161,9 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
     wears (the groups: the categories in the header) may, on a page that reads none itself; as the page when not said.
     `counts`: the visitor's own numbers for the header's badges ({"cart": 2}). `details`: what the
     shop shows of its business profile, where the site has none of its own. `form_base`, `cart_base`, `cart_said`, `country` and
-    `forms`: see PageRender. `tried`: the site document and groups of a try-out (tryout.Tried), which nobody saved.
-    `rows` and `editor`: the site's documents as their drafts have them, for the editor's preview (preview.py)."""
+    `forms`: see PageRender. `made`: the page is one nobody saved. `tried`: the site document and groups of a try-out
+    (tryout.Tried), which nobody saved either. `rows` and `editor`: the site's documents as their drafts have them, for the
+    editor's preview (preview.py)."""
     from sqlalchemy import text
 
     from app.framework.activation import get_active_modules
@@ -1145,14 +1183,14 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
     home_slug = next((r.slug for r in rows if r.kind == "page" and r.is_home), None)
     has_home = home_slug in served
     titles = page_row.titles if isinstance(page_row.titles, dict) else {}
-    languages = languages_of(site) or tuple(k for k in titles if isinstance(k, str)) or ("ar",)
+    languages = made.languages if made else languages_of(site) or tuple(k for k in titles if isinstance(k, str)) or ("ar",)
     chosen = lang if lang in languages else languages[0]
     types = registry().available(await get_active_modules(db))
     page = PageRender(lang=chosen, languages=languages, link_base=link_base, path=path, here=here, pages=pages,
                       served=frozenset(served), contacts=dict(contacts or {}), prefixed=prefixed, details=details,
                       counts=dict(counts or {}), form_base=form_base, cart_base=cart_base, cart_said=cart_said,
                       country=country, editor=editor, draft=_mark(rows) if editor else "",
-                      forms=dict(forms or {}),
+                      forms=dict(forms or {}), made=made,
                       place=place_of(page_row.slug, page_row.slug == home_slug))
     doc = page_row.published_tree
     readers = [*((doc,) if allow_data else ()), *((site, *groups.values()) if (allow_data if allow_frame_data is None else allow_frame_data) else ())]

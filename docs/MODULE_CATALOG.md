@@ -34,7 +34,7 @@ Turns on: `core`, `contacts`, `inventory`, `operations`, `sales`, `purchases`, `
 | `repairs` | Repairs | **active** | استلام أجهزة العملاء للصيانة ومتابعتها بمراحل نشاطك لحد التسليم، بكود لكل تذكرة. يشتغل لوحده من غير موقع، ولو عندك موقع العميل يتابع… |
 | `reporting` | Reports | **active** | المبيعات والأرباح والمخزون وحركة الفلوس والديون، وكل واحد بيشوف فروعه بس. |
 | `sales` | Sales & Invoicing | **active** | الفواتير وعروض الأسعار والمرتجعات، ومين دفع ومين لسه عليه. |
-| `scheduling` | Scheduling engine | *planned* |  |
+| `scheduling` | Appointments | **active** | المواعيد الفاضية، والحجز، ومنع حجز نفس المعاد مرتين. بتيجي مع الوحدة اللي بتستخدمها. |
 | `storefront` | Tenant Storefront & Omnichannel Ordering | *planned* | موقع إلكتروني ومتجر لكل منشأة مع مصمم صفحات وقوالب (ADR-015). النسخة السابقة متوقفة حتى إعادة البناء. |
 | `subscription_billing` | Subscription billing | *planned* |  |
 | `supplier_portal` | Supplier portal | *planned* |  |
@@ -45,7 +45,7 @@ Turns on: `core`, `contacts`, `inventory`, `operations`, `sales`, `purchases`, `
 
 ملفات المرضى ومواعيد الكشف، والعلاجات وأسعارها، وموقع للعيادة
 
-Turns on: `clinic`, `helpdesk`, `finance`, `hr`, `website`, `site`. Adapts: `clinic`, `helpdesk`.
+Turns on: `clinic`, `scheduling`, `helpdesk`, `finance`, `hr`, `website`, `site`. Adapts: `clinic`, `helpdesk`.
 
 ## Repair & electronics shop (`electronics`, commerce)
 
@@ -63,7 +63,7 @@ Turns on: `pos`, `inventory`, `sales`, `purchases`, `finance`, `hr`, `website`, 
 
 ملفات مرضى، حجز مواعيد، روشتات، وفواتير تأمين طبي
 
-Turns on: `clinic`, `pharmacy`, `finance`, `inventory`, `hr`.
+Turns on: `clinic`, `scheduling`, `pharmacy`, `finance`, `inventory`, `hr`.
 
 | Module | Name | Status | What it does |
 |---|---|---|---|

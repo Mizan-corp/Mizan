@@ -1,0 +1,55 @@
+{
+  "name": {
+    "ar": "قالوا عننا",
+    "en": "What customers say"
+  },
+  "variant": "cards",
+  "example": [
+    "items.*.quote",
+    "items.*.name"
+  ],
+  "content": {
+    "title": {
+      "ar": "قالوا عننا",
+      "en": "What customers say"
+    },
+    "items": [
+      {
+        "id": "i_said01",
+        "quote": {
+          "ar": "<p>اكتب هنا كلام العميل زي ما قاله.</p>",
+          "en": "<p>Write the customer’s words here, as they said them.</p>"
+        },
+        "name": {
+          "ar": "اسم العميل الأول",
+          "en": "The customer’s first name"
+        }
+      },
+      {
+        "id": "i_said02",
+        "quote": {
+          "ar": "<p>اكتب هنا كلام العميل زي ما قاله.</p>",
+          "en": "<p>Write the customer’s words here, as they said them.</p>"
+        },
+        "name": {
+          "ar": "اسم العميل الأول",
+          "en": "The customer’s first name"
+        }
+      },
+      {
+        "id": "i_said03",
+        "quote": {
+          "ar": "<p>اكتب هنا كلام العميل زي ما قاله.</p>",
+          "en": "<p>Write the customer’s words here, as they said them.</p>"
+        },
+        "name": {
+          "ar": "اسم العميل الأول",
+          "en": "The customer’s first name"
+        }
+      }
+    ]
+  },
+  "settings": {
+    "columns": 3
+  }
+}

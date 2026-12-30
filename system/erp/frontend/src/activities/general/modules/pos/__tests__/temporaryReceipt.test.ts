@@ -8,17 +8,15 @@ import { type BlankReceipt, type Sold, soldFrom, soldParts, temporaryNumber } fr
 const CASES = JSON.parse(readFileSync(join(__dirname, "../../../../../../../backend/tests/receipt_cases.json"), "utf8")) as
   { name: string; lang: "ar" | "en"; number: string; sold: Sold; html: string }[];
 const PAPERS = readFileSync(join(__dirname, "../../../../../../../../core/backend/app/activities/general/modules/sales/services/papers.py"), "utf8");
-const SHEET = readFileSync(join(__dirname, "../../../../../../../../core/backend/app/platform/printing/sheet.py"), "utf8");
 
 /** The words as the server sends them, read from where it keeps them. */
 function blank(lang: "ar" | "en"): BlankReceipt {
   const part = lang === "ar" ? PAPERS.slice(PAPERS.indexOf('"ar": {'), PAPERS.indexOf('"en": {')) : PAPERS.slice(PAPERS.indexOf('"en": {'));
   const word = (key: string) => new RegExp(`"${key}": "([^"]*)"`).exec(part)![1];
   const how = JSON.parse(/"how": (\{[^}]*\{wallet\}[^}]*\})/.exec(part)![1]) as Record<string, string>;
-  const units = JSON.parse(/UNITS_EN = (\{[\s\S]*?\})/.exec(SHEET)![1]) as Record<string, string>;
   const said = Object.fromEntries(["temporary", "temporary_void", "gross", "subtotal", "less", "rounding", "vat", "total", "owed_by", "owed", "customer"].map((k) => [k, word(k)]));
   return {
-    lang, width_mm: 80, currency: lang === "ar" ? "ج.م" : "EGP", units: lang === "en" ? units : {}, page: "<!--sold-->",
+    lang, width_mm: 80, currency: lang === "ar" ? "ج.م" : "EGP", page: "<!--sold-->",
     words: { ...said, how, off: lang === "ar" ? "خصم" : "less", am: lang === "ar" ? "ص" : "AM", pm: lang === "ar" ? "م" : "PM" } as BlankReceipt["words"],
   };
 }

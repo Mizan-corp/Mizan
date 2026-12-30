@@ -19,7 +19,9 @@ export interface Order {
   state: "making" | "ready" | "made" | "bill" | "cancelled";
   /** There is something to say reached them. */
   to_carry: boolean;
-  paid: boolean; handed_over: boolean; total: string; lines: OrderLine[];
+  paid: boolean; handed_over: boolean;
+  /** What they pay. `tax`: the part VAT adds to the prices, when they don't include it. */
+  total: string; tax: string; lines: OrderLine[];
 }
 /** `now`: the server's clock when it answered, so what was kept says how old it is. */
 export interface Orders { now: string; orders: Order[] }
@@ -32,6 +34,10 @@ export interface SendBody {
   id: string; branch_id: string; table_id: string | null; people: number | null; call_out: string | null; samples: boolean;
   lines: { id: string; product_id: string; qty: string; options: string[]; note: string | null; price: string }[];
 }
+interface PaidBy { method: string; amount: string; wallet_id?: string | null }
+export interface PayBody { request_id: string; total: string; payments: PaidBy[]; customer_id: string | null; send?: SendBody }
+/** `already_recorded`: this payment had been recorded before, whatever it says now. */
+export interface Paid { order: Order; sale_id: string; invoice_number: string; total: string; already_recorded: boolean; payments: PaidBy[] }
 
 export const liveKeys = {
   orders: (branch: string) => ["restaurant", "orders", branch] as const,
@@ -40,6 +46,8 @@ export const liveKeys = {
 
 export const ordersApi = {
   send: (body: SendBody) => api.post<Order>("/restaurant/orders/send", body, { timeoutMs: 15_000 }),
+  price: (body: SendBody) => api.post<{ total: string; tax: string }>("/restaurant/orders/price", body),
+  pay: (id: string, body: PayBody) => api.post<Paid>(`/restaurant/orders/${id}/pay`, body, { timeoutMs: 20_000 }),
   handOver: (id: string) => api.post<Order>(`/restaurant/orders/${id}/handed-over`),
   askBill: (id: string) => api.put<Order>(`/restaurant/orders/${id}/bill`, { asked: true }),
   callOut: (id: string, call_out: string | null) => api.put<Order>(`/restaurant/orders/${id}/call-out`, { call_out }),

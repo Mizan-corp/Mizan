@@ -42,6 +42,7 @@ class RestaurantOrder(TenantScoped, Base):
     waiter_id: Mapped[uuid.UUID | None] = _id("users.id", "SET NULL", nullable=True)
     opened_at: Mapped[datetime] = _when(nullable=False, server_default=func.now())
     bill_asked_at: Mapped[datetime | None] = _when(nullable=True)
+    bill_printed: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     handed_over_at: Mapped[datetime | None] = _when(nullable=True)
     paid_at: Mapped[datetime | None] = _when(nullable=True)
     cancelled_at: Mapped[datetime | None] = _when(nullable=True)
