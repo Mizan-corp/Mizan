@@ -8,6 +8,7 @@ none, everything is one transaction with one commit, a refusal anywhere rolls ev
 and names the page, and a second press publishes nothing. The real-SQL version of the press
 is test_simple_publish_pg.py.
 """
+import json
 import os
 import sys
 import unittest
@@ -286,6 +287,64 @@ class Checklist(Base):
         items = await self.items([page('home'), services], modules=('helpdesk',))
         self.assertEqual((items['services']['level'], items['services']['ok']), ('must', False))
         self.assertNotIn('products', items)
+
+    def test_the_owner_can_leave_his_services_off_the_site_and_publish(self):
+        owner = SimpleNamespace(effective_permissions=frozenset(('helpdesk:manage', 'settings')))
+        for catalogue, services, fix in ((True, 2, 'services'), (True, 0, '/helpdesk'), (False, 2, '/settings/services')):
+            snap = snapshot([page('home')], modules=('helpdesk',))
+            snap.helpdesk_catalog_on, snap.offerings = catalogue, [uuid.uuid4() for _ in range(services)]
+            item = pub._services_item(snap, owner)
+            self.assertEqual((item['level'], item['ok'], item['may_hide']), ('must', False, True))
+            snap.services_off = True
+            item = pub._services_item(snap, owner)
+            self.assertEqual((item['level'], item['ok'], item['off'], item['page_left']), ('can_wait', True, True, False))
+            self.assertIn(fix, item['fix'].values(), 'he can still change his mind')
+            snap.pages.append(page('services'))
+            self.assertTrue(pub._services_item(snap, owner)['page_left'])
+        # Once some show, what he said before no longer counts.
+        snap.helpdesk_catalog_on, on = True, uuid.uuid4()
+        snap.offerings = [on]
+        snap.h_row = SimpleNamespace(value=json.dumps({'schema': 'mizan.helpdesk-website-services.experimental.v1', 'offerings': [str(on)],
+                                                       'show_description': True, 'show_starting_price': True}))
+        self.assertNotIn('off', pub._services_item(snap, owner))
+
+    async def test_prices_and_photos_are_spoken_of_only_with_a_product_on_the_site(self):
+        from app.activities.general.modules.inventory.storefront import cards, simple as switches
+        gone = str(uuid.uuid4())
+        records = SimpleNamespace(publication={'products': [gone]}, recorded_schema=next(iter(cards.LINKED)),
+                                  policy={'products': [], 'show_price': True, 'show_image': True, 'currency': 'EGP'})
+        with patch.object(switches, 'load_records', AsyncMock(return_value=records)), \
+             patch.object(switches, 'active_filing', AsyncMock(return_value={})):
+            items = await pub._products_item(AsyncMock(), snapshot([page('home')]))
+        self.assertEqual([(i['id'], i['reason']) for i in items], [('products', 'none_on_site')])
+
+    def test_services_stop_the_publish_only_where_this_user_can_answer(self):
+        agreed = SimpleNamespace(value=json.dumps({'schema': 'mizan.helpdesk-website-services.experimental.v1', 'offerings': [],
+                                                   'show_description': True, 'show_starting_price': True}))
+        owner, designer = (SimpleNamespace(effective_permissions=frozenset(p)) for p in (('helpdesk:manage', 'settings'), ('site.design',)))
+
+        def line(user, *, modules=('helpdesk',), catalogue=True, services=1, row=None):
+            snap = snapshot([page('home')], modules=modules)
+            snap.helpdesk_catalog_on, snap.offerings, snap.h_row = catalogue, [uuid.uuid4() for _ in range(services)], row
+            item = pub._services_item(snap, user)
+            return item['level'], (item['fix'] or {}).get('path') or (item['fix'] or {}).get('action'), item['agree']
+        # Built without services: the same tap as for a site built before them, and it asks for his word first.
+        self.assertEqual(line(owner), ('must', 'services', True))
+        self.assertEqual(line(owner, row=agreed), ('must', 'services', False))
+        self.assertEqual(line(owner, row=SimpleNamespace(value='{')), ('must', 'services', True))
+        # Some show and some were added later: one line that stops nothing, and nothing goes there by itself.
+        snap = snapshot([page('home')], modules=('helpdesk',))
+        snap.helpdesk_catalog_on, snap.offerings = True, [uuid.uuid4() for _ in range(3)]
+        snap.h_row = SimpleNamespace(value=json.dumps({**json.loads(agreed.value), 'offerings': [str(snap.offerings[0])]}))
+        some = pub._services_item(snap, owner)
+        self.assertEqual([some[k] for k in ('level', 'ok', 'count', 'left', 'agree')] + [some['fix']['action']], ['can_wait', False, 1, 2, False, 'services'])
+        self.assertIsNone(pub._services_item(snap, designer)['fix'])
+        self.assertEqual(line(owner, services=0)[:2], ('must', '/helpdesk'))
+        self.assertEqual(line(owner, catalogue=False)[:2], ('must', '/settings/services'))
+        # Someone who may not touch them, and a shop whose module is off, are told and not stopped.
+        for ask in ({}, {'services': 0}, {'catalogue': False}):
+            self.assertEqual(line(designer, **ask)[:2], ('can_wait', None))
+        self.assertEqual(line(owner, modules=())[:2], ('can_wait', '/modules'))
 
 
 class Press(Base):

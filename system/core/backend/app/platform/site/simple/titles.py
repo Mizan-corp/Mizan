@@ -127,7 +127,7 @@ async def drop_home_title(db, body: HomeTitleIn, user) -> dict:
     await audit.log(db, "site_simple_home_title", "remove", user.id, getattr(user, "full_name", None),
                     changes={"page": page.slug, "node": body.node_id, "title": found["title"]})
     await db.commit()
-    return await publish.publish_view(db)
+    return await publish.publish_view(db, user)
 
 
 # --- Title cards become title bands (ADR-020 D9) --------------------------------------
@@ -248,4 +248,4 @@ async def title_bands(db, body: TitleBandsIn, user) -> dict:
     await audit.log(db, "site_simple_title_bands", "replace", user.id, getattr(user, "full_name", None),
                     changes={"pages": done})
     await db.commit()
-    return await publish.publish_view(db)
+    return await publish.publish_view(db, user)
