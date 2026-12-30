@@ -103,7 +103,7 @@ describe("a ticket's parts and invoice", () => {
   });
 
   it("puts it on an account only for a customer of the shop, and on a wallet only when one is chosen", async () => {
-    erp.get.mockImplementation(async (path: string) => (path === "/wallets" ? [{ id: "w1", name: "فودافون كاش" }] : [{ id: "c1", name: "منى سالم", phone: "01012345678" }]));
+    erp.get.mockImplementation(async (path: string) => (path === "/wallets" ? [{ id: "w1", name: "فودافون كاش" }, { id: "w2", name: "أورنج كاش" }] : [{ id: "c1", name: "منى سالم", phone: "01012345678" }]));
     calls.invoice.mockResolvedValue({ already_recorded: true, payments: [{ method: "cash", amount: "1850.00", wallet_id: null }] });
     open();
     fireEvent.click(button("اعمل الفاتورة"));

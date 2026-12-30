@@ -41,6 +41,15 @@ async def shop(accounting: bool = False, given: bool = True) -> dict:
     return env
 
 
+async def _branch_accountant(env) -> uuid.UUID:
+    """`payer`: the first branch's accountant, who returns too."""
+    env["h"]["payer"] = await _user(env["tenant_id"], "payer", [*CLERK, "finance", "sales:return"])
+    payer = (await call(env, "GET", "/auth/me", "payer"))["id"]
+    await _sql(env, "UPDATE users SET all_branches = false WHERE id = :u", u=uuid.UUID(payer))
+    await call(env, "PUT", f"/users/{payer}/warehouses", json={"warehouse_ids": [str(env["warehouse_id"])]})
+    return uuid.UUID(payer)
+
+
 async def test_the_branch_is_written_with_the_account_and_its_change_is_in_the_log():
     env = await shop()
     here, there = str(env["warehouse_id"]), str(env["warehouse2_id"])
@@ -136,9 +145,7 @@ async def test_a_return_comes_out_of_an_account_its_person_runs():
     company's holds and putting it right are the general manager's."""
     env = await shop()
     here, main = str(env["warehouse_id"]), str(env["safe_id"])
-    env["h"]["payer"] = await _user(env["tenant_id"], "payer", [*CLERK, "finance", "sales:return"])
-    payer = (await call(env, "GET", "/auth/me", "payer"))["id"]
-    await call(env, "PUT", f"/users/{payer}/warehouses", json={"warehouse_ids": [here]})
+    await _branch_accountant(env)
     lines = {"warehouse_id": here, "items": [{"product_id": str(env["product_id"]), "qty": "1", "unit_price": "100"}]}
     sale = (await call(env, "POST", "/sales/quotations", "payer", json=lines))["id"]
     await call(env, "POST", f"/sales/{sale}/confirm-quotation", "payer", json={"destination": "safe", "safe_id": main})
@@ -164,10 +171,7 @@ async def test_a_return_comes_out_of_an_account_its_person_runs():
 
 async def test_money_held_for_a_record_is_given_back_out_of_an_account_its_person_runs():
     env = await shop()
-    here = env["warehouse_id"]
-    await _user(env["tenant_id"], "payer", [*CLERK, "finance", "sales:return"])
-    payer = await _one(env, "SELECT id FROM users WHERE tenant_id = :t ORDER BY created_at DESC LIMIT 1", t=env["tenant_id"])
-    await call(env, "PUT", f"/users/{payer}/warehouses", json={"warehouse_ids": [str(here)]})
+    payer = await _branch_accountant(env)
     await _open_shift(env, payer)
     await _take(env, 60, safe_id=env["safe_id"], user=payer)
     await _sql(env, "UPDATE safes SET balance = 500 WHERE id = :i", i=uuid.UUID(env["here"]))

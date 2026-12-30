@@ -175,6 +175,7 @@ async def test_the_first_page_says_how_each_is_set_and_what_is_still_to_finish()
     async with _client() as c:
         await _modules(env, "inventory", "pos", "sales")
         await _exec(env, "DELETE FROM store_settings WHERE tenant_id = :t AND key IN ('store_phone', 'store_address')", t=env["tenant_id"])
+        await _exec(env, "UPDATE users SET all_branches = false WHERE tenant_id = :t AND full_name = 'accountant'", t=env["tenant_id"])  # who has them all needs none
         first = await _pages(c, env)
         await _exec(env, "UPDATE sys_roles SET grants = grants || '[\"users\"]' WHERE tenant_id = :t AND code LIKE 'manager%'", t=env["tenant_id"])
         with_people = await _pages(c, env)
