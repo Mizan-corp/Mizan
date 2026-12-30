@@ -11,10 +11,10 @@ vi.mock("@/stores/auth", () => {
   const state = () => ({ user: { id: "boss", is_manager: false }, can: (p: string) => me.can.includes(p) });
   return { useAuth: Object.assign((sel: (s: ReturnType<typeof state>) => unknown) => sel(state()), { getState: state }) };
 });
-const queue = vi.hoisted(() => ({ others: [] as unknown[], failed: [] as unknown[], sendWaiting: vi.fn(), sendInNewShift: vi.fn() }));
+const queue = vi.hoisted(() => ({ others: [] as unknown[], failed: [] as unknown[], discardSale: vi.fn(), sendWaiting: vi.fn(), sendInNewShift: vi.fn() }));
 vi.mock("@app/lib/saleSync", () => ({
   useSaleQueue: () => ({ sending: false, mine: [], waiting: [], failed: queue.failed, others: queue.others, unfinished: [] }),
-  sendWaiting: queue.sendWaiting, sendInNewShift: queue.sendInNewShift, useDeviceKeeps: () => true, retrySale: vi.fn(), discardSale: vi.fn(),
+  sendWaiting: queue.sendWaiting, sendInNewShift: queue.sendInNewShift, useDeviceKeeps: () => true, retrySale: vi.fn(), discardSale: queue.discardSale,
 }));
 
 import { SavedSalesChips, SavedSalesDialog, UnsentNotice } from "../components/SavedSales";
@@ -78,4 +78,22 @@ it("a sale that wasn't recorded says why and what to do, and never speaks of a s
   expect(screen.getByText("السبب: سعر «شاحن» اتغيّر")).toBeTruthy();
   expect(screen.getByText(/صلّح السبب ده وبعدها دوس «إعادة الإرسال»/)).toBeTruthy();
   expect(document.body.textContent).not.toContain("الخادم");
+});
+
+it("deleting one asks why first, and a scan into the box deletes nothing", async () => {
+  queue.others = [];
+  queue.failed = [{ ...sale("9", "boss", "المدير"), status: "failed", error: "تجاوز حد الائتمان" }];
+  queue.discardSale.mockResolvedValue(null);
+  show(<SavedSalesDialog open onClose={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "حذفها من الجهاز" }));
+  const why = await screen.findByLabelText("بتحذفها ليه؟");
+  const press = () => screen.getByRole("button", { name: "حذفها من الجهاز" }) as HTMLButtonElement;
+  expect(press().disabled).toBe(true);
+  fireEvent.change(why, { target: { value: "6221033101234" } });
+  fireEvent.keyDown(why, { key: "Enter" });
+  expect(queue.discardSale).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "العميل رجّع الحاجة" }));
+  fireEvent.click(press());
+  await waitFor(() => expect(queue.discardSale).toHaveBeenCalledWith(queue.failed[0], "العميل رجّع الحاجة"));
+  await waitFor(() => expect(screen.queryByLabelText("بتحذفها ليه؟")).toBeNull());
 });

@@ -1,10 +1,10 @@
 // Sales saved on this device: the notice that there is no connection, the counts in the till's
 // ribbon, and the list with what each one waits for or why it was refused.
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { CloudOff, CloudUpload, Printer, TriangleAlert } from "lucide-react";
 import { Money } from "@/components/app/shared";
-import { Button, ConfirmDialog, Modal, Spinner } from "@/components/ui";
+import { Button, Input, Modal, Spinner, useToast } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
 import { D, dateTime, formatTime, moneyEGP, qty } from "@/lib/format";
@@ -88,6 +88,49 @@ export function useStoppedSellers(): { id: string; full_name: string }[] {
     retry: false,
   });
   return may && ids.length ? stopped.data ?? [] : [];
+}
+
+const WHY = ["العميل رجّع الحاجة", "سجّلتها من جديد", "كانت تجربة"];
+
+/** Deleting one whose money may be in the drawer: why, for whoever looks at that drawer later. Enter alone doesn't
+ * delete, as a scan into the box ends with it. */
+function DeleteSale({ sale, onClose }: { sale: QueuedSale; onClose: () => void }) {
+  const { t, tf } = useErpText();
+  const { toast } = useToast();
+  const reachable = useConnection((s) => s.reachable);
+  const [why, setWhy] = useState("");
+  const del = useMutation({
+    mutationFn: () => discardSale(sale, why.trim()),
+    onSuccess: (number) => {
+      if (number) toast("success", tf("البيعة دي طلعت متسجّلة برقم {number}، فاتشالت من الجهاز بس.", { number }));
+      onClose();
+    },
+    onError: (e) => toast("error", (e as Error).message),
+  });
+  return (
+    <Modal open onClose={onClose} title={t("حذف فاتورة ما اتسجّلتش")}>
+      <div className="flex flex-col gap-4 text-sm leading-6">
+        {sale.summary && <p className="flex items-center justify-between gap-3"><bdi className="num text-muted-foreground">{temporaryNumber(sale.id)}</bdi><Money value={Number(sale.summary.total)} className="text-base font-bold" /></p>}
+        <p>{t("مش هتبان في المبيعات ولا الدرج ولا المخزون. احذفها بس لو لغيت البيع أو سجّلته من جديد.")}</p>
+        <div className="flex flex-col gap-2">
+          <span id="delete-why" className="font-semibold">{t("بتحذفها ليه؟")}</span>
+          <div className="flex flex-wrap gap-2">
+            {WHY.map((w) => (
+              <button key={w} type="button" aria-pressed={why === t(w)} onClick={() => setWhy(t(w))}
+                className={`min-h-11 rounded-lg border px-3 font-medium ${why === t(w) ? "border-primary bg-primary/8 text-primary" : "border-input hover:border-primary/50"}`}>{t(w)}</button>
+            ))}
+          </div>
+          <Input aria-labelledby="delete-why" dir="auto" className="h-11" maxLength={200} value={why} placeholder={t("أو اكتب السبب")} onChange={(e) => setWhy(e.target.value)} />
+        </div>
+        <p className="text-[13px] text-muted-foreground">{t("هيتكتب باسمك في «مين عمل إيه» بالمبلغ والسبب، وصاحب المحل ومدير الفرع هيوصلهم خبر.")}</p>
+        {!reachable && <p role="alert" className="text-[13px] font-medium text-warning-ink">{t("الحذف محتاج نت. استنى لما يرجع.")}</p>}
+        <div className="flex gap-2">
+          <Button variant="danger" className="h-11 flex-1" disabled={why.trim().length < 2 || !reachable || del.isPending} onClick={() => del.mutate()}>{del.isPending ? <Spinner /> : t("حذفها من الجهاز")}</Button>
+          <Button variant="ghost" className="h-11" onClick={onClose}>{t("رجوع")}</Button>
+        </div>
+      </div>
+    </Modal>
+  );
 }
 
 /** `mine`: the reader's to send, theirs or a stopped colleague's. */
@@ -180,14 +223,7 @@ export function SavedSalesDialog({ open, onClose }: { open: boolean; onClose: ()
           })}
         </div>
       </Modal>
-      <ConfirmDialog
-        open={!!discarding}
-        onClose={() => setDiscarding(null)}
-        onConfirm={() => { if (discarding) void discardSale(discarding.id); setDiscarding(null); }}
-        title={t("حذف فاتورة لم تُسجَّل")}
-        message={t("لن تظهر هذه البيعة في المبيعات أو الدرج أو المخزون. احذفها فقط إذا ألغيت البيع أو سجّلته من جديد.")}
-        confirmLabel={t("حذفها من الجهاز")}
-      />
+      {discarding && <DeleteSale sale={discarding} onClose={() => setDiscarding(null)} />}
     </>
   );
 }
