@@ -228,6 +228,8 @@ describe("receiving", () => {
     expect(screen.getByText("اكتب وصل كام. لو موصلش حاجة، اكتب صفر.")).toBeTruthy();
     fireEvent.change(box, { target: { value: "1.5" } });
     expect(document.body.textContent).toMatch(/ماوس.*بيتعد بالواحدة/);
+    expect(box.getAttribute("aria-invalid")).toBe("true");
+    expect(document.body.textContent).not.toContain("ناقص"); // a number that is refused is no shortage
   });
   it("asks whether the rest is coming when less came", async () => {
     show("/inventory/transfers/t1/receive");
