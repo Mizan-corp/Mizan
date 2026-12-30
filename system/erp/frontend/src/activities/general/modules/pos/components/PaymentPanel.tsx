@@ -22,7 +22,7 @@ import { Name } from "./Name";
 import { TillSheet } from "./till/TillSheet";
 import { CustomerPick, Standing } from "./CustomerPick";
 import { type PayCustomer, useCustomers } from "../customers";
-import "../payStrings";
+import { PAY_WORDS } from "../payStrings";
 
 /** What is being paid for, whoever made it: the till's cart, a table, a visit. Amounts as the server sends them. */
 export interface PayBill {
@@ -94,7 +94,7 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
   start?: Choice | null;
   onChoice?: (choice: Choice) => void;
 }) {
-  const { t, tf } = useErpText();
+  const { t, tf } = useErpText(PAY_WORDS);
   const keys = useHasKeys();
   const listed = useQuery({ queryKey: ["pos-wallets"], queryFn: () => remembered<Account[]>("/wallets"), ...REMEMBERED }).data;
   const wallets = useMemo(() => ofBranch(listed, bill.warehouseId), [listed, bill.warehouseId]);
