@@ -63,10 +63,10 @@ reversing receipts need more (below).
   unless the shop turned `strict_safe_balance` off. The ledger gets an entry of its own, not a reversing one. One paid by wallet goes
   back out of its wallet. 
 - **A payment nobody took** (`never_taken`, `pos/never_taken.py`), found out after its shift was closed: the money was
-  missing at the count, so the closing wrote a shortage and may have charged the cashier. No money moves; today the customer owes it again, the
-  shortage goes down by it (more than the shortage is a surplus, said before it is confirmed), and the cashier gets back what the shift
-  charged him and still stands: in the first salary not approved yet, or, once he left, as a draft expense in his name
-  (`finance` README). The closed shift keeps its figures, an approved salary and a closed month aren't touched. Refused, with the way out: a
+  missing at the count, so the closing wrote a shortage, and it may have been deducted from the cashier. No money moves; today the customer owes it again, the
+  shortage goes down by it (more than the shortage is a surplus, said before it is confirmed), and what was deducted from the
+  cashier for it comes off a month still open, or goes back in the first salary not approved yet or, once he left, as a draft expense in his name
+  (hr's README). The closed shift keeps its figures, an approved salary and a closed month aren't touched. Refused, with the way out: a
   shift with no shortage, one nobody counted, the shift's own cashier unless he is the owner, and whoever doesn't work in its branch.
 - **Write-offs**: setting a balance records the difference (`customer_adjustments`, ADR-014 D4),
   posted to the ledger; lowering it writes off debt, so a cashier holding only `customers` can't.

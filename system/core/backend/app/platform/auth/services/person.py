@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import Refusal
+from app.framework.questions import ask
 from app.platform.auth.schemas.user import WorkIn, WorkOut
 from app.platform.auth.services.branches import set_branches
 from app.platform.permissions import access, positions, rights
@@ -45,7 +46,7 @@ async def work_of(db: AsyncSession, by, user) -> WorkOut:
         "is_manager": bool(user.is_manager), "position_id": position, "warehouse_ids": branches,
     }
     seen = hashlib.sha256(json.dumps(out, default=str, sort_keys=True).encode()).hexdigest()[:16]
-    return WorkOut(**out, seen=seen, locked=locked)
+    return WorkOut(**out, seen=seen, locked=locked, file=await ask(db, "person.file", user_id=user.id))
 
 
 async def save_work(db: AsyncSession, by, user, wanted: WorkIn) -> None:

@@ -12,11 +12,13 @@ from app.activities.general.modules.sales.services import sales as sales_service
 from app.db.base import AsyncSessionLocal
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import bind_tenant
+from tests.shortage_steps import approved, decide, hired, lines, net
 from tests.test_accounting_ledger import _sale
 from tests.test_cancel_a_drawer_payment import BOTH, _owing, _paid, _shift
 from tests.test_payment_never_taken import _counted, _never
 from tests.test_ready_finance import _sql, _ws, cleanup_db_connections, pytestmark  # noqa: F401
 from tests.test_returns_in_a_closed_month import _call, _last_month
+from tests.test_shift_shortage import _hr_on
 
 LINE = "عجز الورديات"
 
@@ -55,46 +57,44 @@ async def _close(env, shift, amount, who=None) -> None:
         await pos_service.close_shift(s, shift, D(amount), None, None, who or env["cashier_id"])
 
 
-async def _salaries(env, month: str) -> None:
-    for path, how in (("calculate", {"json": {"month": month}}), ("period/submit", {"params": {"month": month}}), ("period/approve", {"params": {"month": month}})):
-        r = await _call(env, "POST", f"/hr/payroll/{path}", **how)
-        assert r.status_code == 200, r.text
-
-
 @BOTH
-async def test_a_shortage_charged_to_a_salary_and_corrected_a_month_later_leaves_the_same_net(accounting):
-    """120 short and 70 of it off a salary of 4,000 in one month; in the next, 80 of it turns out to be a payment nobody took."""
+async def test_a_shortage_charged_to_a_salary_and_corrected_a_month_later_is_the_same_on_every_line(accounting):
+    """120 short and 70 of it off a salary of 4,000 in one month; in the next, 80 of it turns out to be a payment nobody took, so
+    40 was short and 30 goes back."""
     env, customer = await _owing(accounting)
     env["books"], t = accounting, env["tenant_id"]
-    await _sql(env, "INSERT INTO hr_employees (name, monthly_salary, user_id) VALUES ('رانيا سمير', 4000, :u)", u=env["users"]["admin"])
-    await _call(env, "PUT", "/hr/settings", json={"settings": {"records_attendance": False}})
+    if not accounting:
+        await _hr_on(env)
+    await hired(env, salary=4000)
     shift = await _shift(env)
     payment, _ = [await _paid(env, customer, amount=a) for a in ("80", "40")]
     first, last = _last_month()
+    await _sql(env, "UPDATE hr_employees SET drawer_from = :d WHERE tenant_id = :t", d=first, t=t)
     noon = clock.day_start(first) + timedelta(hours=12)  # the shift, which the books start with, and then the salary
     with _on(noon):
         await _counted(env, shift, "0")
-    await _sql(env, "DELETE FROM hr_advances WHERE tenant_id = :t", t=t)
-    await _sql(env, "INSERT INTO hr_advances (employee_id, amount, date, record_type, status, shift_id, note) "
-                    "SELECT id, 70, :d, 'خصم', 'approved', :s, 'عجز وردية' FROM hr_employees WHERE tenant_id = :t", t=t, d=first, s=shift)
-    with _on(clock.day_start(last) + timedelta(hours=12)):
-        await _salaries(env, f"{first:%Y-%m}")
     await _sql(env, "UPDATE shifts SET started_at = :a, closed_at = :a WHERE tenant_id = :t AND id = :s", a=noon, t=t, s=shift)
+    before, month = f"{first:%Y-%m}", clock.today().replace(day=1)
+    await lines(env, before)
+    await decide(env, shift, 70, 120, month=before)
+    with _on(clock.day_start(last) + timedelta(hours=12)):
+        await approved(env, before)
     p = await _profit(env, first, last)
-    assert D(p["net_profit"]) == -4050 and _short(p) is not None and p["gross_profit"] == "0.00"
+    assert (D(p["net_profit"]), _short(p), D(p["total_expenses"]), D(p["other_income"]), p["gross_profit"]) == (-4050, 50, 4050, 0, "0.00")
 
     r = await _never(env, payment)
     assert r.status_code == 200, r.text
-    back = (await _sql(env, "SELECT COALESCE(SUM(amount), 0) AS v FROM hr_advances WHERE tenant_id = :t AND record_type = 'مكافأة' AND status <> 'cancelled'", t=t))[0].v
     today = clock.today()
-    p = await _profit(env, today.replace(day=1), today)
+    p = await _profit(env, month, today)
     assert D(p["net_profit"]) == 80 and _short(p) == -80, "a month with a correction and nothing else keeps the line, below zero"
-    await _salaries(env, f"{today:%Y-%m}")
-    p = await _profit(env, today.replace(day=1), today)
-    assert D(p["net_profit"]) == 80 - 4000 - D(str(back)) and back > 0
-    behind = await _behind(env, today.replace(day=1), today)
-    assert [(x["kind"], x["value"], x["shift_id"]) for x in behind["items"]] == [("never_taken", "-80.00", str(shift))] and behind["items"][0]["ref"]
-    assert [(x["kind"], x["value"]) for x in (await _behind(env, first, last))["items"]] == [("closed", "120.00")]
+    await lines(env)
+    await approved(env)
+    assert await net(env) == 4030
+    p = await _profit(env, month, today)
+    assert (D(p["net_profit"]), _short(p), D(p["total_expenses"]), D(p["other_income"])) == (-3950, -50, 3950, 0)
+    behind = await _behind(env, month, today)
+    assert {(x["kind"], x["value"], x["shift_id"]) for x in behind["items"]} == {("never_taken", "-80.00", str(shift)), ("salary", "30.00", None)}
+    assert behind["total_value"] == "-50.00"
 
 
 @BOTH

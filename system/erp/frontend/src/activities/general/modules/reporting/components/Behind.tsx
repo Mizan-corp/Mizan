@@ -4,27 +4,29 @@ import { Link } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Button, Modal } from "@/components/ui";
 import { api } from "@/lib/api";
-import { D, dateTime, qty } from "@/lib/format";
+import { D, date, dateTime, qty } from "@/lib/format";
 import { moneyIn, useCurrency } from "@app/lib/currency";
 import { useErpText } from "@app/lib/erpStrings";
+import { monthLabel } from "@app/lib/months";
 import { useTenantNav } from "@app/lib/tenant";
 import { unitName } from "@app/lib/unitName";
 import { useAuth } from "@/stores/auth";
 import type { Range } from "@activities/general/modules/accounting/components/shared";
-import type { BehindPage, ProfitReport, ShiftBehind, StockBehind as Movement, StockLine } from "../api";
+import type { BehindPage, OwnLine, ProfitReport, ShiftBehind, StockBehind as Movement, StockLine } from "../api";
+import { behindAmount } from "../lib";
 import { Loading } from "./FinanceReports";
 
 interface Opened { title: string; amount: string; source: ProfitReport["source"]; range: Range; onClose: () => void }
 
 function Behind<T extends { id: string }>({ title, amount, source, range, onClose, path, line, empty, differs, row }: Opened & {
-  path: string; line?: StockLine; empty: string; differs: string; row: (x: T) => ReactNode;
+  path: string; line: OwnLine; empty: string; differs: string; row: (x: T) => ReactNode;
 }) {
   const { t, tf } = useErpText();
   const cur = useCurrency();
   const [page, setPage] = useState(1);
   const q = useQuery({
     queryKey: ["rep-profit-behind", path, line, range, page],
-    queryFn: () => api.get<BehindPage<T>>(path, { line, from_date: range.from, to_date: range.to, warehouse_id: range.warehouse_id || undefined, page }),
+    queryFn: () => api.get<BehindPage<T>>(path, { line: line === "shift_shortage" ? undefined : line, from_date: range.from, to_date: range.to, warehouse_id: range.warehouse_id || undefined, page }),
     placeholderData: keepPreviousData,
   });
   return (
@@ -32,15 +34,15 @@ function Behind<T extends { id: string }>({ title, amount, source, range, onClos
       <Loading query={q} empty={(d) => !d.total} emptyText={empty}>
         {(d) => (
           <div className="flex flex-col gap-3">
-            {source === "ledger" && !D(amount).abs().eq(D(d.total_value).abs()) && (
+            {source === "ledger" && !D(amount).eq(behindAmount(line, d.total_value)) && (
               <p role="status" className="rounded-xl bg-elevated px-4 py-2.5 text-xs">
-                {tf(differs, { books: moneyIn(D(amount).abs().toFixed(2), cur), here: moneyIn(D(d.total_value).abs().toFixed(2), cur) })}
+                {tf(differs, { books: moneyIn(amount, cur), here: moneyIn(behindAmount(line, d.total_value), cur) })}
               </p>
             )}
             <ul className="divide-y divide-line">{d.items.map((x) => <li key={x.id} className="flex items-start justify-between gap-3 py-3">{row(x)}</li>)}</ul>
             <div className="flex items-center justify-between gap-3 border-t border-line pt-3 font-black">
               <span>{t("الإجمالي")}</span>
-              <span className="num">{moneyIn(d.total_value, cur)}</span>
+              <span className="num">{moneyIn(behindAmount(line, d.total_value), cur)}</span>
             </div>
             {d.pages > 1 && (
               <div className="flex items-center justify-between gap-3">
@@ -84,7 +86,7 @@ export function StockBehind({ line, ...opened }: Opened & { line: StockLine }) {
           <div className="shrink-0 text-end">
             {m.value == null
               ? <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">{t("من غير تكلفة")}</p>
-              : <p className="num font-semibold">{moneyIn(m.value, cur)}</p>}
+              : <p className="num font-semibold">{moneyIn(behindAmount(line, m.value), cur)}</p>}
             <p className="mt-1 text-xs text-muted"><bdi className="num" dir="ltr">{D(m.qty).gt(0) ? "+" : ""}{qty(m.qty)}</bdi> <bdi>{unitName(m.unit, en)}</bdi></p>
           </div>
         </>;
@@ -94,20 +96,27 @@ export function StockBehind({ line, ...opened }: Opened & { line: StockLine }) {
 
 const WHY: Record<ShiftBehind["kind"], string> = {
   closed: "عجز الدرج وقت العد", late_sale: "الفاتورة {ref} وصلت بعد إغلاق الوردية", never_taken: "دفعة من {ref} طلعت ما اتاخدتش", owed: "رجع لـ {ref} من خصم العجز",
+  salary: "عجز اتخصم من المرتبات",
 };
 
 export function ShiftsBehind(opened: Opened) {
-  const { t, tf } = useErpText();
+  const { t, tf, locale } = useErpText();
   const cur = useCurrency();
+  const what = (x: ShiftBehind) => {
+    if (x.kind === "salary") return tf("مرتبات {month}", { month: monthLabel(x.ref ?? "", locale) });
+    return x.cashier ? tf("وردية {who}", { who: `\u2068${x.cashier}\u2069` }) : t("وردية");
+  };
+  // Salaries and what is owed back are recorded on a day, with no time of it.
+  const when = (x: ShiftBehind) => (x.kind === "salary" || x.kind === "owed" ? date : dateTime)(x.at);
   return (
-    <Behind<ShiftBehind> {...opened} path="/reports/profit/shifts" empty={t("مفيش عجز ورديات في الفترة دي")}
-      differs="الدفاتر فيها {books} والورديات دي {here}. الفرق قيد اتكتب بالإيد، أو عجز اتخصم من مرتب." row={(x) => <>
+    <Behind<ShiftBehind> {...opened} path="/reports/profit/shifts" line="shift_shortage" empty={t("مفيش عجز ورديات في الفترة دي")}
+      differs="الدفاتر فيها {books} والورديات دي {here}. الفرق قيد اتكتب بالإيد، أو مرتبات شهر اتفتحت بعد اعتمادها." row={(x) => <>
         <div className="min-w-0">
-          <p className="break-words font-semibold">{x.cashier ? tf("وردية {who}", { who: `\u2068${x.cashier}\u2069` }) : t("وردية")}</p>
-          <p className="mt-1 text-xs text-muted">{tf(WHY[x.kind], { ref: `\u2068${x.ref ?? ""}\u2069` })}<Facts of={[x.branch, dateTime(x.at)]} /></p>
+          <p className="break-words font-semibold">{what(x)}</p>
+          <p className="mt-1 text-xs text-muted">{tf(x.kind === "salary" && D(x.value).gt(0) ? "رجع في المرتبات من خصم العجز" : WHY[x.kind], { ref: `\u2068${x.ref ?? ""}\u2069` })}<Facts of={[x.branch, when(x)]} /></p>
           {x.kind !== "closed" && x.closed_at && <p className="mt-1 text-xs text-muted">{tf("الوردية اتقفلت {when}", { when: dateTime(x.closed_at) })}</p>}
         </div>
-        <p className="num shrink-0 font-semibold">{moneyIn(x.value, cur)}</p>
+        <p className="num shrink-0 font-semibold">{moneyIn(behindAmount("shift_shortage", x.value), cur)}</p>
       </>} />
   );
 }

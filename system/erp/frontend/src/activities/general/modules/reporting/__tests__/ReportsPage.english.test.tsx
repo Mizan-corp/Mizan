@@ -33,11 +33,13 @@ const API: Record<string, unknown> = {
       note: "ضاع أو اتكسر في التحويل", by_name: "Ahmed", transfer_id: "t1", transfer_number: "TR-7", stocktake_id: null, stocktake_number: null },
     { id: "m2", at: "2026-12-19T10:00:00Z", product_id: "p2", name: "Case", name_en: null, unit: "قطعة", branch: "Main branch", kind: "damage", ref_type: null, qty: "-1.000", value: null,
       note: "dropped", by_name: null, transfer_id: null, transfer_number: null, stocktake_id: null, stocktake_number: null }] },
-  "/reports/profit/shifts": { total: 4, total_value: "70.00", page: 1, pages: 1, items: [
+  "/reports/profit/shifts": { total: 6, total_value: "30.00", page: 1, pages: 1, items: [
     { id: "s1", shift_id: "s", kind: "closed", at: "2026-12-19T18:00:00Z", value: "120.00", ref: null, branch: "Main branch", cashier: "Karim", started_at: "2026-12-19T08:00:00Z", closed_at: "2026-12-19T18:00:00Z" },
     { id: "s2", shift_id: "s", kind: "late_sale", at: "2026-12-20T10:00:00Z", value: "20.00", ref: "INV-9", branch: "Main branch", cashier: "Karim", started_at: "2026-12-19T08:00:00Z", closed_at: "2026-12-19T18:00:00Z" },
     { id: "s3", shift_id: "s", kind: "never_taken", at: "2026-12-21T10:00:00Z", value: "-80.00", ref: "Hany", branch: "Main branch", cashier: "Karim", started_at: "2026-12-19T08:00:00Z", closed_at: "2026-12-19T18:00:00Z" },
-    { id: "s4", shift_id: null, kind: "owed", at: "2026-12-22T00:00:00Z", value: "10.00", ref: "Samir", branch: null, cashier: null, started_at: null, closed_at: null }] },
+    { id: "s4", shift_id: null, kind: "owed", at: "2026-12-22T00:00:00Z", value: "10.00", ref: "Samir", branch: null, cashier: null, started_at: null, closed_at: null },
+    { id: "s5", shift_id: null, kind: "salary", at: "2026-12-22T00:00:00Z", value: "-70.00", ref: "2026-11", branch: "Main branch", cashier: null, started_at: null, closed_at: null },
+    { id: "s6", shift_id: null, kind: "salary", at: "2026-12-22T00:00:00Z", value: "30.00", ref: "2026-10", branch: "Main branch", cashier: null, started_at: null, closed_at: null }] },
   "/reports/cash-flow": { from_date: "2026-12-01", to_date: "2026-12-28", source: "operations", ledger_start: null, lines: Object.keys(FLOW_LABEL).map((key) => ({ key, in: "5.00", out: "1.00", net: "4.00" })),
     total_in: "5.00", total_out: "1.00", net_cash_flow: "4.00", opening_balance: "10.00", closing_balance: "14.00", sales_by_method: { cash: "5.00", credit: "1.00", wallet: "1.00" },
     accounts: [{ code: "1101", name: "خزنة — الرئيسية", name_en: "Safe — Main", kind: "safe", opening: "10.00", in: "5.00", out: "1.00", closing: "14.00" }] },
@@ -142,7 +144,7 @@ describe("the reports page in English", () => {
     fireEvent.click(screen.getByRole("button", { name: "Goods lost in transfer" }));
     expect((await screen.findByRole("link", { name: "Transfer TR-7" })).getAttribute("href")).toContain("/inventory/transfers/t1");
     expect([screen.getByText("No cost"), screen.getByText("dropped"), screen.getByText("Damaged")]).toHaveLength(3);
-    expect(screen.getByText(/The books have 20\.00 EGP and these movements 15\.00 EGP/)).toBeTruthy();
+    expect(screen.getByRole("dialog").textContent!.replace(/[\u2066-\u2069]/g, "")).toMatch(/The books have -20\.00 EGP and these movements -15\.00 EGP/);
     noArabic();
   });
 
@@ -150,10 +152,42 @@ describe("the reports page in English", () => {
     show("profit");
     fireEvent.click(await screen.findByRole("button", { name: "Shift shortages" }));
     await screen.findByText(/Drawer short when counted/);
-    const said = screen.getByRole("dialog").textContent!.replace(/[\u2068\u2069]/g, "");
-    for (const words of ["Karim’s shift", "Invoice INV-9 arrived after the shift closed", "A payment from Hany was never taken", "Given back to Samir from the shortage deduction"]) expect(said).toContain(words);
-    expect(said).toMatch(/The books have 50\.00 EGP and these shifts 70\.00 EGP/);
+    const said = screen.getByRole("dialog").textContent!.replace(/[\u2066-\u2069]/g, "");
+    for (const words of ["Karim’s shift", "Invoice INV-9 arrived after the shift closed", "A payment from Hany was never taken", "Given back to Samir from the shortage deduction",
+      "Salaries of November 2026", "Shortage deducted from the salaries", "Salaries of October 2026", "Given back in the salaries from the shortage deduction"]) expect(said).toContain(words);
+    expect(said).toMatch(/Shortage deducted from the salaries · Main branch · 22 Dec 2026(?!,)/);
+    expect(said).toMatch(/The books have -50\.00 EGP and these shifts -30\.00 EGP/);
     noArabic();
+  });
+
+  // [what the server adds to the line, what the list shows]: a cost is below zero, as in the report.
+  it.each([
+    ["shift_shortage", "Shift shortages", "expense", [["40.00", "-40.00"], ["30.00", "-30.00"], ["-80.00", "80.00"], ["-10.00", "10.00"]], "-20.00", "20.00"],
+    ["shift_shortage", "Shift shortages", "expense", [["40.00", "-40.00"], ["-10.00", "10.00"]], "30.00", "-30.00"],
+    ["loss", "Inventory shortage and damage", "expense", [["15.00", "-15.00"], ["5.00", "-5.00"]], "20.00", "-20.00"],
+    ["transfer_loss", "Goods lost in transfer", "expense", [["15.00", "-15.00"]], "15.00", "-15.00"],
+    ["surplus", "Stock found over the record", "income", [["15.00", "15.00"], ["-5.00", "-5.00"]], "10.00", "10.00"],
+  ])("what is behind a line ends with the line's own number: %s", async (opens, label, side, items, total, shown) => {
+    const path = opens === "shift_shortage" ? "/reports/profit/shifts" : "/reports/profit/stock";
+    const was = { ...API };
+    const [row] = (API[path] as { items: object[] }).items;
+    API[path] = { total: items.length, total_value: total, page: 1, pages: 1, items: items.map(([value], i) => ({ ...row, id: `x${i}`, value })) };
+    API["/reports/profit"] = { ...(API["/reports/profit"] as object), other_income: "10.00", stock_surplus: side === "income" ? { amount: total, without_cost: 0 } : null,
+      expenses_detail: side === "expense" ? [{ note: "عجز", note_en: label, amount: total, opens, without_cost: 0 }] : [] };
+    try {
+      show("profit");
+      const open = await screen.findByRole("button", { name: label });
+      const plain = (el: Element) => el.textContent!.replace(/[\u2066-\u2069]/g, "");
+      expect(plain(open.closest("tr")!.lastElementChild!)).toBe(`${shown} EGP`);
+      fireEvent.click(open);
+      const dialog = await screen.findByRole("dialog");
+      await within(dialog).findByText("Total");
+      const amounts = [...dialog.querySelectorAll("p.num, span.num")].map(plain);
+      expect(amounts).toEqual([...items.map(([, seen]) => `${seen} EGP`), `${shown} EGP`]);
+      expect(within(dialog).queryByRole("status")).toBeNull(); // the books and the list are one number
+    } finally {
+      Object.assign(API, was);
+    }
   });
 
   it("opens a debtor's invoices, and counts the debtors", async () => {
