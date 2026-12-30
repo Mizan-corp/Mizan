@@ -142,6 +142,10 @@ container was fine. The pool and statement limits that keep it from happening ag
 (`DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT`, `DB_STATEMENT_TIMEOUT_MS`,
 `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS`).
 
+A restarted container can come back at another address while nginx keeps the old one: the API is ready
+and the public path answers 502. When the API is ready and the edge answers 502 or 504 for it, the
+guard reloads nginx, and emails when three reloads did not help.
+
 ## The one-time cutover to slots
 
 The host that ran the single-slot layout has to be moved once. The script is safe to run again:

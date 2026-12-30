@@ -24,6 +24,8 @@
 #   - still not ready a BOOT_GRACE after that restart: alarm (journald and the owner's mailbox, at
 #     most once per ALERT_EVERY) and restart nothing more. A restart loop would take the site down
 #     for good; past this point the decision is a person's.
+#   - the API ready but the edge answering 502 or 504 for it (nginx still holds the address the
+#     container had before a restart): reload nginx, and alarm when three reloads didn't help.
 #
 # Runs as root under systemd (mizan-guard.service). Settings: /etc/mizan-failover.env.
 #   mizan-guard.sh --status   what the guard sees now, changes nothing
@@ -53,6 +55,9 @@ API=https://api.cloudflare.com/client/v4
 BOOT_GRACE=${BOOT_GRACE:-300}
 HEALTH_FAILS=${HEALTH_FAILS:-3}
 HEALTH_TIMEOUT=${HEALTH_TIMEOUT:-10}
+# The edge (nginx) and the loopback port it publishes for the API (deploy/server/compose.yaml).
+EDGE=${EDGE:-mizan-edge-1}
+EDGE_PORT=${EDGE_PORT:-18000}
 # The alarm email reads the SMTP settings mizan-cron.sh already uses (mizan.env).
 MAIL_ENV=${MAIL_ENV:-$ROOT/mizan.env}
 ALERT_TO=${ALERT_TO:-ammar0xf@gmail.com}
@@ -180,6 +185,23 @@ fence_for_good() {
   done
 }
 
+# A restarted container can come back at another address, and nginx keeps the one it looked up when it
+# last loaded: the API is ready and the public path answers 502 until nginx loads again (14:31 on
+# 2026-12-30). Called only when the serving slot itself is ready, whoever restarted it.
+edge_follows() {
+  local code
+  [ -n "$(api_port)" ] || return 0
+  code=$(curl -s -o /dev/null -m "$HEALTH_TIMEOUT" -w '%{http_code}' -H "Host: api.allmizan.live" "http://127.0.0.1:$EDGE_PORT/api/version" 2>/dev/null)
+  case "$code" in 502|504) ;; *) EDGE_FAILS_N=0; return 0 ;; esac
+  EDGE_FAILS_N=$(( EDGE_FAILS_N + 1 ))
+  if docker exec "$EDGE" nginx -t >/dev/null 2>&1 && docker exec "$EDGE" nginx -s reload >/dev/null 2>&1; then
+    log "the API is ready but the edge answered $code: nginx reloaded"
+  else
+    log "the API is ready but the edge answered $code, and nginx could not be reloaded"
+  fi
+  [ "$EDGE_FAILS_N" -lt 3 ] || alarm "the API is ready but the edge ($EDGE) still answers $code after nginx was reloaded."
+}
+
 # One health check of the serving container. Called only when it is running and no release holds
 # the lock; may restart it once per incident, then alarm (see the header).
 watch_health() {
@@ -188,6 +210,7 @@ watch_health() {
   if [ -n "$age" ] && [ "$age" -lt "$BOOT_GRACE" ]; then
     HEALTH_FAILS_N=0
     [ "$BOOTED" = "$app" ] || { BOOTED=$app; log "API ($app) started ${age}s ago: health is not judged for ${BOOT_GRACE}s"; }
+    api_health "$app" && edge_follows
     return 0
   fi
   if api_health "$app"; then
@@ -197,6 +220,7 @@ watch_health() {
       rm -f "$RESTARTED" "$ALERTED"
       log "API ($app) is ready again after the guard restarted it"
     fi
+    edge_follows
     return 0
   fi
   BOOTED=
@@ -228,6 +252,7 @@ fi
 LOST_SINCE=; CONFIRM_SINCE=; NEED_CONFIRM=1   # a fresh start (boot) proves nothing yet
 START_FAILED=   # the slot we could not start, so the log says it once and not every 15 s
 HEALTH_FAILS_N=0   # consecutive failed health checks of the serving slot
+EDGE_FAILS_N=0     # consecutive times the edge had no way to a ready API
 BOOTED=            # the container whose boot window was already reported
 log "guard started"
 while true; do
