@@ -250,6 +250,7 @@ describe("receiving", () => {
     expect(document.body.textContent).toMatch(/ماوس.*بيتعد بالواحدة/);
     expect(box.getAttribute("aria-invalid")).toBe("true");
     expect(document.body.textContent).not.toContain("ناقص"); // a number that is refused is no shortage
+  });
   it("says which goods the branch hasn't counted, instead of saying they are in its stock", async () => {
     one = transfer({ lines: [line(), line({ id: "l2", product_id: "p2", known_there: false })] });
     show("/inventory/transfers/t1/receive");
