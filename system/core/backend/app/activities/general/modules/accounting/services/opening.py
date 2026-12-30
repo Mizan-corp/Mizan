@@ -7,7 +7,7 @@ date. It is built from the balances the screens already keep:
 - each supplier with a balance: payables (party: the supplier), credit when we owe them;
 - each safe, bank, wallet: its money account, debit for the balance;
 - each branch's cashier drawer: the cash expected in its open shifts (initial amount plus the cash
-  movements), debit;
+  movements) and what its closed ones left there (drawers.py), debit;
 - the stock: Σ on-hand quantity × average cost, per branch, debit inventory (a product with no cost
   is skipped and listed);
 - money taken before there is a bill (sales/services/held.py): customer deposits, credit for what is still held;
@@ -39,7 +39,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.accounting.services import chart as chart_service
-from app.activities.general.modules.accounting.services import posting, reports
+from app.activities.general.modules.accounting.services import drawers, posting, reports
 from app.activities.general.modules.accounting.services import settings as acc_settings
 from app.activities.general.modules.accounting.services.posting import dr, cr
 from app.core.exceptions import BusinessError
@@ -166,27 +166,17 @@ async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
                                account=_account(chart.by_id[r.account_id]) if r.account_id else None,
                                operational=_q(r.balance), ledger=ledger))
 
-    # Each branch's cashier drawer: the cash the open shifts should hold now.
-    drawers = (await db.execute(text("""
-        SELECT s.warehouse_id, w.name AS warehouse, SUM(s.initial_amount + COALESCE(t.net, 0)) AS cash
-        FROM shifts s LEFT JOIN warehouses w ON w.id = s.warehouse_id
-        LEFT JOIN (
-            SELECT shift_id, SUM(CASE WHEN type::text IN ('sale', 'deposit') THEN amount ELSE -amount END) AS net
-            FROM drawer_transactions WHERE tenant_id = :t AND cancelled_at IS NULL AND COALESCE(payment_method, 'cash') <> 'wallet'
-            GROUP BY shift_id) t ON t.shift_id = s.id
-        WHERE s.tenant_id = :t AND s.status::text = 'open' AND s.warehouse_id IS NOT NULL
-        GROUP BY s.warehouse_id, w.name ORDER BY w.name
-    """), {"t": tenant_id})).all()
-    for r in drawers:
+    # Each branch's cashier drawers: what the open shifts should hold now, and what the closed ones left.
+    for warehouse_id, (warehouse, cash) in (await drawers.cash(db, tenant_id)).items():
         row = (await db.execute(text(
             "SELECT account_id FROM acc_money_accounts WHERE tenant_id = :t AND kind = 'drawer' AND ref_id = :r"),
-            {"t": tenant_id, "r": r.warehouse_id})).scalar_one_or_none()
+            {"t": tenant_id, "r": warehouse_id})).scalar_one_or_none()
         ledger = ledger_by_account.get(row, ZERO)
-        delta = _q(r.cash) - ledger
+        delta = _q(cash) - ledger
         if delta:
-            lines.append(_item("drawers", f"درج كاشير — {r.warehouse or ''}".strip(" —"), f"Cashier drawer — {r.warehouse or ''}".strip(" —"),
-                               delta, ref={"kind": "drawer", "id": r.warehouse_id}, warehouse_id=r.warehouse_id,
-                               account=_account(chart.by_id[row]) if row else None, operational=_q(r.cash), ledger=ledger))
+            lines.append(_item("drawers", f"درج كاشير — {warehouse or ''}".strip(" —"), f"Cashier drawer — {warehouse or ''}".strip(" —"),
+                               delta, ref={"kind": "drawer", "id": warehouse_id}, warehouse_id=warehouse_id,
+                               account=_account(chart.by_id[row]) if row else None, operational=_q(cash), ledger=ledger))
 
     # Stock at average cost, per branch: on its shelves, on the way to another branch, and what left for a repair or an
     # order that has no invoice yet. And the products that have stock but no cost.
@@ -245,7 +235,7 @@ async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
 async def preview(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
     why, existing = await blockers(db, tenant_id, on)
     out = await plan(db, tenant_id, on)
-    return {**out, "can_post": not why, "blockers": why, "opening_entry": existing,
+    return {**out, "taken_out": await drawers.taken_out(db, tenant_id), "can_post": not why, "blockers": why, "opening_entry": existing,
             "settings": await acc_settings.get(db, tenant_id)}
 
 

@@ -59,7 +59,9 @@ const API: Record<string, unknown> = {
     { section: "salaries", label: "مرتب لسه ماتصرفش — Rania", label_en: "Salary not paid yet — Rania", account: { ...ref }, operational: 7, ledger: 0, debit: 0, credit: 7 },
     { section: "equity", label: "رصيد أول المدة", label_en: "Opening balance", account: null, operational: 0, ledger: 0, debit: 0, credit: 8 }], total_debit: 15, total_credit: 15, balanced: true,
     sections: { customers: { count: 1, debit: 10, credit: 0 }, employees: { count: 1, debit: 5, credit: 0 }, salaries: { count: 1, debit: 0, credit: 7 } }, skipped_no_cost: [{ product_id: "p", name: "Cable", code: "C1", qty: 2 }],
-    notes: [], can_post: true, blockers: [], opening_entry: null, settings: {} },
+    notes: [], can_post: true, blockers: [], opening_entry: null, settings: {},
+    taken_out: { count: 3, total: 90, rows: [{ shift_id: "s1", branch: "Main", closed_at: "2026-12-27T20:00:00Z", who: "Rania", received: true, amount: 70 },
+      { shift_id: "s2", branch: "Main", closed_at: "2026-12-26T20:00:00Z", who: "Ahmed", received: false, amount: 20 }] } },
 };
 vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: { get: async (path: string) => API[path] ?? {} } }));
 vi.mock("@/stores/auth", () => ({ useAuth: Object.assign((pick: (s: unknown) => unknown) => pick(STATE), { getState: () => STATE }) }));
@@ -104,6 +106,19 @@ describe("the accounting screens in English", () => {
     await screen.findByText("Entry JV-1");
     fireEvent.click(await screen.findByRole("button", { name: /Reverse the entry/ }));
     await screen.findByRole("button", { name: "Reverse it" });
+    noArabic();
+  });
+
+  it("what the opening entry asks about, and what it doesn't count", async () => {
+    show(<OpeningPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Preview the entry" }));
+    await screen.findByText("90.00 EGP was taken out of the drawers when shifts closed. Where is it now?");
+    expect(screen.getByText(/If the owner took it or it was spent, leave it as it is/)).toBeTruthy();
+    expect(screen.getByText("Received by Rania")).toBeTruthy();
+    expect(screen.getByText("Shift closed by Ahmed")).toBeTruthy();
+    expect(screen.getByText(/^The last 2 closings\. The others are older\. Closings stay on this list/)).toBeTruthy();
+    expect(screen.getByText("Cash on delivery the courier still has")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Enter them with a manual journal entry" }).getAttribute("href")).toMatch(/\/accounting\/journal$/);
     noArabic();
   });
 

@@ -21,6 +21,7 @@ report (D6, step 6).
 | `services/ledger.py` | Reads: account tree, entries, entry detail (its `trial_balance` calls `reports.trial_balance`) |
 | `services/reports.py` | The reports of D8 and the reconciliation, from the ledger tables only |
 | `services/opening.py` | The opening entry (D10): plan, preview, post |
+| `services/drawers.py` | The cash in the drawers when the books open, and what was taken out at a closing and written in no safe |
 | `services/closing.py` | The year-end closing entry (D7) and its reversal |
 | `services/settings.py` | `acc_settings` (migration `v92_accounting_settings`): `fiscal_year_start`, `start_date` |
 | `services/journal.py` | Manual journal entries (D9): drafts, the posting rules, keeping the operational balances along; reversing manual and opening entries (D1) |
@@ -372,7 +373,7 @@ missing part):
 | employees | employee advances: what no approved month has taken back, not cancelled and not settled outside the payroll | | employee |
 | salaries | | salaries payable: the net of every month approved and not paid yet | employee |
 | safes, banks, wallets | its money account (created if needed) | | |
-| drawers | each branch's drawer: the open shifts' initial amount + cash sales and deposits − returns, expenses, withdrawals, revenue delivery (wallet rows excluded, cancelled rows excluded) | | branch |
+| drawers | each branch's drawer: the open shifts' initial amount + cash sales and deposits − returns, expenses, withdrawals, revenue delivery (wallet rows excluded, cancelled rows excluded), and what a closed shift left there if no later one opened on it (`services/drawers.py`) | | branch |
 | customer_deposits | | customer deposits: the money held with no bill yet | |
 | inventory | inventory: Σ on-hand quantity × average cost per branch, with what left for a repair or a website order not invoiced yet (a product with no cost is skipped and listed in `skipped_no_cost`) | | branch |
 | equity | opening balance equity (role `opening_equity`) when credits exceed debits | the same when debits exceed credits | |
