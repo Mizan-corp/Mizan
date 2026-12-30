@@ -1,20 +1,22 @@
 """Posting rules for payroll and HR advances (ADR-014 D3, step 3). Employees are the lines' parties.
 
 Payroll approved (source 'payroll', id: the approval's salaries expense, event 'approve'), one entry
-for the month from its payroll entries, dated today. Per employee: net = the entry's net salary;
-withheld = gross - net (gross = base + overtime + bonus payment + bonus; never below zero);
-recovered = the advances deducted (less what the month's pay couldn't cover and was carried to the
-next month as an open advance, `advances_carried`, HR-9), up to what was withheld; the rest of the
-withheld amount is deductions, lateness and absence. Of it, what was deducted for a shift's shortage
-isn't income: its closing posted the whole shortage as a loss, and this much of it was got back. What goes
-back to a cashier, as less of it was short, is that loss again and not a salary. A carried advance stays in employee advances
-and is recovered by the month that deducts it.
-    Dr salaries expense                       (net + withheld, all employees, less what goes back)
+for the month from its payroll entries, dated today, split per employee by `whole_salaries`:
+- earned: what the days worked came to, less lateness and leaving early, plus overtime, extra days and
+  bonuses. A day nobody worked (absence, unpaid leave, before joining or after leaving) is no salary, so
+  it is neither an expense nor income;
+- withheld = earned - net: what was earned and not paid out. Recovered = the advances in it (less what the
+  month's pay couldn't cover and was carried to the next month as an open advance, `advances_carried`,
+  HR-9); the rest is the deductions. Of these, what was deducted for a shift's shortage isn't income: its closing
+  posted the whole shortage as a loss, and this much of it was got back.
+What goes back to a cashier, as less of it was short, is that loss again and not a salary. A carried advance
+stays in employee advances and is recovered by the month that deducts it.
+    Dr salaries expense                       (earned, all employees, less what goes back)
     Dr cash shortage (the shift's branch)     (goes back for a shift's shortage)
     Cr salaries payable (party: employee)     (net)
     Cr employee advances (party: employee)    (advances recovered)
     Cr cash shortage (the shift's branch)     (deducted for a shift's shortage)
-    Cr other income                           (the other deductions, lateness, absence)
+    Cr other income                           (the other deductions)
 Reopening an approved, unpaid month: the reversing entry of the approval ('payroll.reopened').
 Payroll paid (source 'payroll', id: the period, event 'pay'): Dr salaries payable (party: employee,
 their net) / Cr the safe or wallet it was paid from.
@@ -23,6 +25,8 @@ Cr the safe or wallet; cancelling it ('hr_advance.cancelled') reverses that entr
 themselves: they enter the ledger through payroll.
 """
 import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 from sqlalchemy import text
@@ -43,28 +47,64 @@ def _uid(user_id):
     return uuid.UUID(str(user_id)) if user_id else None
 
 
-async def _entries(db: AsyncSession, period_id) -> list:
-    """The month's entries. One paid without attendance (no days counted) earned its base_pay: what a
-    joiner's salary is short of is days before the job, not pay withheld."""
+async def _entries(db: AsyncSession, period_ids: Sequence) -> list:
+    """The months' entries, each with what was `earned`. One calculated before the pay of the days worked was kept (`base_pay`)
+    doesn't say what its lateness and absence came to: it counts from the full salary, and they are among what was withheld."""
     return (await db.execute(text("""
-        SELECT employee_id, CASE WHEN working_days IS NULL THEN COALESCE(base_pay, base_salary) ELSE base_salary END
-               AS base_salary, overtime_pay, bonus_payment, bonus, deductions, advances, advances_carried, net_salary
-        FROM hr_payroll_entries WHERE tenant_id = :tid AND period_id = :p ORDER BY employee_id
-    """), {"tid": bound_tenant_id(), "p": period_id})).all()
+        SELECT period_id, employee_id, net_salary, deductions, bonus, advances, advances_carried,
+               GREATEST(COALESCE(base_pay - COALESCE(lateness_deduction, 0), base_salary) + COALESCE(overtime_pay, 0) + COALESCE(bonus_payment, 0)
+                        + COALESCE(bonus, 0) + GREATEST(COALESCE(drawer_variance, 0), 0), 0) AS earned
+        FROM hr_payroll_entries WHERE tenant_id = :tid AND period_id = ANY(:p) ORDER BY period_id, employee_id
+    """), {"tid": bound_tenant_id(), "p": list(period_ids)})).all()
 
 
-async def _for_shortages(db: AsyncSession, period_id) -> dict:
-    """What the month's pay counted of what was decided about shifts' shortages: employee → [(the shift's branch, amount)],
+async def _for_shortages(db: AsyncSession, period_ids: Sequence) -> dict:
+    """What a month's pay counted of what was decided about shifts' shortages: (month, employee) → [(the shift's branch, amount)],
     below zero where it goes back to them. The approval wrote only what the pay covers (hr/services/shortages.py)."""
     counted: dict = {}
     for r in (await db.execute(text("""
-        SELECT sh.employee_id, s.warehouse_id, sum(CASE WHEN sh.deducted > 0 THEN a.amount ELSE -a.amount END) AS amount
+        SELECT a.collected_in_period_id AS period_id, sh.employee_id, s.warehouse_id, sum(CASE WHEN sh.deducted > 0 THEN a.amount ELSE -a.amount END) AS amount
           FROM hr_shift_shortages sh JOIN hr_advances a ON a.id = sh.advance_id AND a.tenant_id = :tid JOIN shifts s ON s.id = sh.shift_id AND s.tenant_id = :tid
-         WHERE sh.tenant_id = :tid AND a.collected_in_period_id = :p AND a.status <> 'cancelled'
-         GROUP BY sh.employee_id, s.warehouse_id, sh.deducted > 0 ORDER BY sh.employee_id, s.warehouse_id, sh.deducted > 0
-    """), {"tid": bound_tenant_id(), "p": period_id})).all():
-        counted.setdefault(r.employee_id, []).append((r.warehouse_id, _d(r.amount)))
+         WHERE sh.tenant_id = :tid AND a.collected_in_period_id = ANY(:p) AND a.status <> 'cancelled'
+         GROUP BY 1, sh.employee_id, s.warehouse_id, sh.deducted > 0 ORDER BY 1, sh.employee_id, s.warehouse_id, sh.deducted > 0
+    """), {"tid": bound_tenant_id(), "p": list(period_ids)})).all():
+        counted.setdefault((r.period_id, r.employee_id), []).append((r.warehouse_id, _d(r.amount)))
     return counted
+
+
+@dataclass
+class Salary:
+    """What one employee's month is to the profit. The expense is all that was earned, what wasn't paid out of it too."""
+    period_id: uuid.UUID
+    employee_id: uuid.UUID
+    net: Decimal
+    recovered: Decimal  # of advances
+    other: Decimal  # the deductions that are for no shift: other income
+    expense: Decimal
+    shortages: list[tuple[uuid.UUID, Decimal]] = field(default_factory=list)  # (the shift's branch, off its shortage; below zero: back to them)
+
+
+async def whole_salaries(db: AsyncSession, period_ids: Sequence) -> list[Salary]:
+    """The salaries of these approved months, split once for the entry below and for the profit report of a shop without
+    books (reporting/service.py), so the two can't differ."""
+    if not period_ids:
+        return []
+    decided, out = await _for_shortages(db, period_ids), []
+    for e in await _entries(db, period_ids):
+        net = _d(e.net_salary)
+        withheld = max(Decimal("0"), _d(e.earned) - net)
+        recovered = min(_d(e.advances) - _d(e.advances_carried), withheld)
+        s = Salary(e.period_id, e.employee_id, net, recovered, other=withheld - recovered, expense=net + withheld)
+        taken, given = min(s.other, _d(e.deductions)), _d(e.bonus)  # never more than the entry itself deducts, or gives
+        for branch, amount in decided.get((e.period_id, e.employee_id), []):
+            got = max(min(amount, taken), -given)
+            if got > 0:
+                taken, s.other = taken - got, s.other - got
+            else:
+                given, s.expense = given + got, s.expense + got
+            s.shortages.append((branch, got))
+        out.append(s)
+    return out
 
 
 async def on_payroll_approved(db: AsyncSession, *, period_id, month, expense_id, user_id=None, **_) -> None:
@@ -72,29 +112,17 @@ async def on_payroll_approved(db: AsyncSession, *, period_id, month, expense_id,
     salaries_payable = await role(db, tid, "salaries_payable")
     advances_account = await role(db, tid, "employee_advances")
     expense = total_other = Decimal("0")
-    shortages, by_branch = await _for_shortages(db, period_id), {}
+    by_branch: dict = {}
     lines = []
-    for e in await _entries(db, period_id):
-        net = _d(e.net_salary)
-        gross = _d(e.base_salary) + _d(e.overtime_pay) + _d(e.bonus_payment) + _d(e.bonus)
-        withheld = max(Decimal("0"), gross - net)
-        recovered = min(_d(e.advances) - _d(e.advances_carried), withheld)
-        party = {"party_type": "employee", "party_id": e.employee_id}
-        expense += net + withheld
-        left = withheld - recovered
-        taken, given = min(left, _d(e.deductions)), _d(e.bonus)  # never more than the entry itself deducts, or gives
-        for branch, amount in shortages.get(e.employee_id, []):
-            got = max(min(amount, taken), -given)
-            if got > 0:
-                taken, left = taken - got, left - got
-            else:
-                given, expense = given + got, expense + got
+    for s in await whole_salaries(db, [period_id]):
+        party = {"party_type": "employee", "party_id": s.employee_id}
+        expense, total_other = expense + s.expense, total_other + s.other
+        for branch, got in s.shortages:
             by_branch[branch] = by_branch.get(branch, Decimal("0")) + got
-        total_other += left
-        if net > 0:
-            lines.append(cr(salaries_payable, net, **party))
-        if recovered > 0:
-            lines.append(cr(advances_account, recovered, **party))
+        if s.net > 0:
+            lines.append(cr(salaries_payable, s.net, **party))
+        if s.recovered > 0:
+            lines.append(cr(advances_account, s.recovered, **party))
     if expense <= 0 and not any(by_branch.values()):
         return
     if expense > 0:
@@ -117,7 +145,7 @@ async def on_payroll_paid(db: AsyncSession, *, period_id, month, safe_id=None, w
     tid = tenant_of()
     salaries_payable = await role(db, tid, "salaries_payable")
     lines, total = [], Decimal("0")
-    for e in await _entries(db, period_id):
+    for e in await _entries(db, [period_id]):
         net = _d(e.net_salary)
         if net > 0:
             total += net

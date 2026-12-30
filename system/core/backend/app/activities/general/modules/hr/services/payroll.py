@@ -573,10 +573,10 @@ async def approve_payroll_period(db: AsyncSession, month: str, current_user_id: 
         {"tid": bound_tenant_id(), "n": marker},
     )).scalar_one_or_none()
     # A month whose nets are all zero still has something for the ledger when salaries were earned
-    # (an advance recovered from them, an absence withheld): its expense (of 0) keys that entry.
+    # (an advance recovered from them, a deduction): its expense (of 0) keys that entry.
     earned = total > 0 or bool(await db.scalar(text("""
         SELECT EXISTS (SELECT 1 FROM hr_payroll_entries
-                       WHERE tenant_id = :tid AND period_id = :p AND COALESCE(base_salary, 0) + COALESCE(overtime_pay, 0)
+                       WHERE tenant_id = :tid AND period_id = :p AND COALESCE(base_pay, base_salary, 0) + COALESCE(overtime_pay, 0)
                              + COALESCE(bonus_payment, 0) + COALESCE(bonus, 0) > 0)
     """), {"tid": bound_tenant_id(), "p": period["id"]}))
     if expense_id is None and earned:

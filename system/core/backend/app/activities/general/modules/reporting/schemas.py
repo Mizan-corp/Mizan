@@ -31,7 +31,7 @@ class StockBehind(BaseModel):
 
 class ShiftBehind(BaseModel):
     """What a shift adds to the shortage line of the profit report (`value`, below zero where it was corrected), and why
-    (`kind`: closed, late_sale, never_taken, owed). `ref`: the invoice, the customer, or who is owed."""
+    (`kind`: closed, late_sale, never_taken, owed, salary). `ref`: the invoice, the customer, who is owed, or the salaries' month."""
     id: uuid.UUID
     shift_id: uuid.UUID | None
     kind: str
