@@ -147,6 +147,7 @@ class ShiftSummary(BaseModel):
     deposits_total: Decimal = Decimal("0")
     withdrawals_total: Decimal = Decimal("0")
     revenue_delivery_total: Decimal = Decimal("0")
+    held_cash: Decimal | None = None  # taken before there is a bill, less what was given back; None: neither
     # Taken off the shift's sales: already out of the sales and of the cash expected.
     discounts_total: Decimal = Decimal("0")
     rounding_total: Decimal = Decimal("0")  # part of discounts_total

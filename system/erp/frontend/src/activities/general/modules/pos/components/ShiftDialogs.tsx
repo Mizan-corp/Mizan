@@ -60,6 +60,8 @@ export interface ShiftSummary {
   deposits_total: string;
   withdrawals_total: string;
   revenue_delivery_total: string;
+  /** Taken before there was a bill, less what was given back (below zero when an earlier shift took it); nothing when there was neither. */
+  held_cash?: string | null;
   discounts_total?: string;
   rounding_total?: string;
   /** Sales made before it closed that arrived after, and their cash: already in the expected and the variance. */
@@ -94,7 +96,7 @@ interface Person { id: string; full_name: string }
 interface People { approvers: Person[]; receivers: Person[] }
 interface SafeRow { id: string; name: string; safe_type: string; is_active?: boolean }
 
-const METHOD_LABEL: Record<string, string> = { cash: "كاش", wallet: "محفظة", credit: "آجل", bank: "تحويل بنكي", card: "كارت", cheque: "شيك", held: "مدفوع قبل كده", cod: "عند الاستلام" };
+const METHOD_LABEL: Record<string, string> = { cash: "كاش", wallet: "محفظة", credit: "آجل", bank: "تحويل بنكي", card: "كارت", cheque: "شيك", held: "مدفوع قبل كده", cod: "عند الاستلام، لسه ما اتحصّلش" };
 
 /** A way of paying and the safe or bank account named with it. Cash in a safe is said so: it isn't in this drawer. */
 function wayInto(t: (key: string) => string, p: { method: string; safe_name?: string | null }): string {
@@ -223,9 +225,12 @@ export function Corrections({ s }: { s: ShiftSummary }) {
 export function SummaryView({ s }: { s: ShiftSummary }) {
   const { t, tf } = useErpText();
   const sold = s.payment_breakdown.length > 0, held = !!s.held_lines?.length, elsewhere = s.elsewhere ?? [];
+  // They add up to the cash expected: whoever counts the drawer adds them.
+  const before = s.held_cash ?? null;
   const tiles: [string, string | number, ("+" | "−")?][] = [
     [t("العهدة الافتتاحية"), s.initial_amount],
     [t("مبيعات نقدي"), s.sales_total, "+"],
+    ...(before === null ? [] : [[t("كاش قبل الفاتورة"), before, "+"] as [string, string, "+"]]),
     [t("الإيداعات"), s.deposits_total, "+"],
     [t("المرتجعات"), s.returns_total, "−"],
     [t("المصروفات"), s.expenses_total, "−"],
@@ -238,10 +243,10 @@ export function SummaryView({ s }: { s: ShiftSummary }) {
         {tiles.map(([label, value, sign]) => (
           <div key={label} className="rounded-lg border border-line p-2.5">
             <p className="text-[11px] text-muted-foreground">{label}</p>
-            <p className="num text-sm font-semibold">{sign && D(value).gt(0) ? signedMoney(sign, value) : money(value)}</p>
+            <p className="num text-sm font-semibold">{sign && !D(value).isZero() ? signedMoney(sign, value) : money(value)}</p>
           </div>
         ))}
-        <div className="rounded-lg border border-primary/40 bg-primary/5 p-2.5">
+        <div className={`rounded-lg border border-primary/40 bg-primary/5 p-2.5 ${before === null ? "" : "col-span-full"}`}>
           <p className="text-[11px] font-semibold text-primary">{t("النقدية المتوقعة في الدرج")}</p>
           <p className="num text-base font-bold">{moneyEGP(s.expected_balance)}</p>
         </div>

@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy import text as sqlt
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -357,11 +357,11 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
     live = (DrawerTransaction.shift_id == shift_id, DrawerTransaction.cancelled_at.is_(None))
     tx_count = await db.execute(select(func.count()).where(*live))
 
-    # Aggregate the shift's drawer transactions by type (for display totals); cancelled rows don't count. What was
-    # taken before a bill has lines of its own below.
+    # The drawer's cash by type, for the boxes: with the opening cash and the box of what was taken before a bill they add up
+    # to `expected` below. A wallet's row isn't in the drawer; cancelled ones don't count.
     rows = await db.execute(
         select(DrawerTransaction.type, func.sum(DrawerTransaction.amount).label("total"))
-        .where(*live, DrawerTransaction.held_payment_id.is_(None))
+        .where(*live, DrawerTransaction.held_payment_id.is_(None), func.coalesce(DrawerTransaction.payment_method, "cash") != "wallet")
         .group_by(DrawerTransaction.type)
     )
     totals: dict[str, Decimal] = {}
@@ -375,6 +375,10 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
     deposits         = totals.get("deposit", Decimal("0"))
     withdrawals      = totals.get("withdrawal", Decimal("0"))
     revenue_delivery = totals.get("revenue_delivery", Decimal("0"))
+    # Taken before a bill, less what was given back: None when the shift's drawer had neither.
+    held_cash = await db.scalar(
+        select(func.sum(case((DrawerTransaction.type == DrawerTxType.withdrawal, -DrawerTransaction.amount), else_=DrawerTransaction.amount)))
+        .where(*live, DrawerTransaction.held_payment_id.is_not(None)))
 
     # How the shift's sales were paid, from their payment lines (POS-6): a split payment counts
     # each part under its own method (it used to count the whole sale under the first one). Sales
@@ -516,6 +520,7 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
         "deposits_total": deposits,
         "withdrawals_total": withdrawals,
         "revenue_delivery_total": revenue_delivery,
+        "held_cash": held_cash,
         "discounts_total": Decimal(str(discounts)),
         "rounding_total": Decimal(str(rounding)),
         "expected_balance": expected,

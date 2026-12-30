@@ -46,6 +46,16 @@ const row = (id: string, type: string, held: string | null) => ({
   id, type, amount: "300", ref_id: null, note: "Repair MNT-0007", category_id: null, payment_method: "cash", wallet_id: null,
   created_at: "2026-12-28T10:01:00Z", cancelled_at: null, held_payment_id: held,
 });
+/** A shift with something in every box. */
+const EVERY = {
+  sales_total: "440", held_cash: "250", deposits_total: "25", returns_total: "90", expenses_total: "40", withdrawals_total: "15",
+  revenue_delivery_total: "300", initial_amount: "1000", expected_balance: "1270",
+};
+/** The boxes as they are read, each figure with its sign; the last is the cash expected. */
+const boxes = (root: HTMLElement) => [...within(root).getByText(/^(العهدة الافتتاحية|Opening cash)$/).closest("div")!.parentElement!.children].map((box) => {
+  const [name, figure] = [...box.querySelectorAll("p")].map((p) => p.textContent!);
+  return [name, Number(figure.replace(/[^\d.−]/g, "").replace("−", "-").match(/-?\d+\.\d\d/)![0])] as const;
+});
 let summary: object;
 let rows: object[];
 let branches: { id: string; name: string; mine: boolean }[];
@@ -219,11 +229,33 @@ describe("the shifts screen", () => {
     expect(screen.getByText("مدفوع قبل كده")).toBeTruthy();
   });
 
-  it.each([["ar", "عند الاستلام"], ["en", "Cash on delivery"]] as const)("names what is still to be collected beside the cash (%s)", async (lang, words) => {
+  it.each([["ar", "عند الاستلام، لسه ما اتحصّلش"], ["en", "On delivery, not collected yet"]] as const)("names what is still to be collected beside the cash (%s)", async (lang, words) => {
     shift = SHIFT;
     summary = { ...SUMMARY, payment_breakdown: [{ method: "cash", wallet_name: null, count: 1, total: "30.00" }, { method: "cod", wallet_name: null, count: 1, total: "70.00" }] };
     await mount(lang);
     expect((await screen.findByText(words, { exact: false })).closest("li")!.textContent).toContain("70.00");
+  });
+
+  it.each([["ar", "كاش قبل الفاتورة", "إغلاق الوردية"], ["en", "Cash before an invoice", "Close the shift"]] as const)("has boxes that add up to the cash expected, on the page and in the closing window (%s)", async (lang, name, close) => {
+    shift = SHIFT;
+    for (const [held, expected] of [["250", "1270"], ["-150", "870"], ["0", "1020"]]) {
+      summary = { ...SUMMARY, ...EVERY, held_cash: held, expected_balance: expected };
+      await mount(lang);
+      await screen.findByText(name);
+      const page = boxes(document.body);
+      fireEvent.click(screen.getByRole("button", { name: close }));
+      for (const all of [page, boxes(await screen.findByRole("dialog"))]) {
+        const said = all.pop()!;
+        expect(all.find(([box]) => box === name)![1]).toBe(Number(held));
+        expect(all.reduce((sum, [, amount]) => sum + amount, 0)).toBe(Number(expected));
+        expect(said[1]).toBe(Number(expected));
+      }
+      cleanup();
+    }
+    summary = SUMMARY;
+    await mount(lang);
+    await screen.findByText(lang === "ar" ? "النقدية المتوقعة في الدرج" : "Cash expected in the drawer");
+    expect(screen.queryByText(name)).toBeNull();
   });
 
   it("says what went into other safes and accounts, and that the drawer is without it", async () => {
