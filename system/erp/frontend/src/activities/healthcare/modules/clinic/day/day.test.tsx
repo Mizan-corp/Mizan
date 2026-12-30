@@ -38,7 +38,7 @@ beforeEach(() => {
     : url === "/clinic/day" ? { date: "2026-12-28", now: NOW, waits: rows.every((r) => r.waits), doctors: [{ user_id: "d1", name: "د. سارة نبيل" }, { user_id: "d2", name: "د. مي فؤاد" }], rows }
       : url === "/clinic/schedule/slots" ? { has_roster: true, slots: ["10:00", "10:20"].map((time, i) => ({ time, minutes: 20, available: i === 1, department_id: "", room_id: null, room_name: null })) }
         : url === "/clinic/patients" ? { items: [{ id: "p9", full_name: "ليلى كريم", phone: "01001234567" }], total: 1, page: 1, pages: 1 }
-          : url === "/clinic/drawer" ? drawer : url === "/safes" ? [{ id: "s1", name: "الخزنة الرئيسية", safe_type: "permanent" }, { id: "s2", name: "بنك مصر", safe_type: "bank" }]
+          : url === "/clinic/drawer" ? drawer : url === "/safes" ? [{ id: "s1", name: "الخزنة الرئيسية", safe_type: "permanent" }, { id: "s2", name: "بنك مصر", safe_type: "bank", theirs: false /* the company's: it takes a branch's money */ }]
             : url === "/wallets" ? [{ id: "w1", name: "فودافون كاش" }] : url === "/settings" ? { currency: "ج.م" } : []));
   post.mockResolvedValue({ left: "0.00", next_id: null });
 });

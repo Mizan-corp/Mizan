@@ -69,7 +69,7 @@ async def test_the_shops_own_money_is_never_profit(accounting):
         await _post(env, path, **body)
         await after(name)
         before = await _profit(env)
-    await _sql(env, "UPDATE users SET is_manager = true WHERE id = :u", u=env["users"]["cashier"])
+    await _sql(env, "UPDATE users SET is_manager = true, all_branches = true WHERE id = :u", u=env["users"]["cashier"])
     cash = (await _get(env, f"/shifts/{shift}/summary"))["expected_balance"]
     assert D(str(cash)) == D("20500")
     await _post(env, f"/shifts/{shift}/transfer", to_user_id=cashier, amount=str(cash))

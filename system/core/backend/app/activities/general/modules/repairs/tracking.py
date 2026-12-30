@@ -44,7 +44,7 @@ def public_view(stages: list[dict], stage: str, cancelled: bool, device_label: s
         "step_key": "cancelled" if cancelled else (shown["id"] if shown else stage),
         "step_name": shown["name"] if shown else None, "step_name_en": shown["name_en"] if shown else None,
         "step_position": None if cancelled else position, "step_total": len(rail["steps"]),
-        "public_note": public_note or None, "price": None, "branch": None,
+        "public_note": public_note or None, "price": None, "branch": None, "warranty": None,
         "updated_on": clock.local_date(updated_at).isoformat() if updated_at else None,
     }
 
@@ -53,7 +53,7 @@ async def visitor_view(db: AsyncSession, ticket_id: uuid.UUID) -> dict | None:
     # Only what a visitor may read is read: never the name, the phone or the internal note.
     t = (await db.execute(select(
         RepairTicket.tracking_code, RepairTicket.stage, RepairTicket.cancelled_at, RepairTicket.device_label,
-        RepairTicket.public_note, RepairTicket.updated_at, RepairTicket.created_at, RepairTicket.warehouse_id,
+        RepairTicket.public_note, RepairTicket.updated_at, RepairTicket.created_at, RepairTicket.warehouse_id, RepairTicket.warranty_until,
     ).where(RepairTicket.tenant_id == bound_tenant_id(), RepairTicket.id == ticket_id))).first()
     if t is None:
         return None
@@ -62,6 +62,8 @@ async def visitor_view(db: AsyncSession, ticket_id: uuid.UUID) -> dict | None:
                        t.updated_at or t.created_at, t.tracking_code)
     if view["step_key"] == "ready":  # before that it may be in a workshop, where nobody should come for it
         view["branch"] = (await B.to_collect(db)).get(t.warehouse_id)
+    if t.warranty_until:
+        view["warranty"] = {"until": t.warranty_until.isoformat(), "over": t.warranty_until < clock.today()}
     price = (await P.current(db, bound_tenant_id(), [ticket_id])).get(ticket_id)
     # A price nobody answered before the ticket closed asks nothing any more.
     if price is not None and not (P.state(price) == P.ASKED and closed(t, stages)):

@@ -7,11 +7,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import BusinessError
+from app.core.exceptions import BusinessError, Refusal
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.audit.service import log as audit_log
 from app.platform.auth.models.user import User
+from app.platform.permissions.branches import runs_company
 from app.activities.general.modules.finance.services import periods as periods_service
 from app.activities.general.modules.finance.services.periods import current_month  # noqa: F401  (used by accounting)
 
@@ -19,6 +20,14 @@ router = APIRouter(prefix="/periods", tags=["periods"])
 
 READ_PERMS = ("finance", "accounting:view", "accounting:close", "accounting:settings")
 CLOSE_PERMS = ("accounting:close", "finance")
+
+
+async def _closer(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(*CLOSE_PERMS))) -> User:
+    """A month closes for every branch at once, so `finance` in some branches isn't enough."""
+    if not await runs_company(db, user):
+        raise Refusal(403, "الشهر بيتقفل ويتفتح على الشركة كلها، فده للمدير العام.",
+                      "A month closes and reopens for the whole company, so this is the general manager's.")
+    return user
 
 
 @router.get("")
@@ -35,7 +44,7 @@ def _check_month(month: str) -> None:
 
 @router.post("/{month}/close")
 async def close_period(month: str, db: AsyncSession = Depends(get_db),
-                       current_user: User = Depends(require_perm(*CLOSE_PERMS))):
+                       current_user: User = Depends(_closer)):
     """Close a past month, and every earlier one that is still open with it."""
     _check_month(month)
     if month >= periods_service.current_month():
@@ -65,7 +74,7 @@ class ReopenRequest(BaseModel):
 
 @router.post("/{month}/reopen")
 async def reopen_period(month: str, data: ReopenRequest, db: AsyncSession = Depends(get_db),
-                        current_user: User = Depends(require_perm(*CLOSE_PERMS))):
+                        current_user: User = Depends(_closer)):
     """Reopen a closed month, with a reason, logged. Later closed months are reopened first, so
     the closed months always run back from the latest one without gaps."""
     _check_month(month)

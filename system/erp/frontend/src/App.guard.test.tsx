@@ -47,9 +47,9 @@ describe("a module's screen", () => {
   it("links to the modules only for whoever may turn one on", async () => {
     act(() => useAuth.setState({ user: { id: "u1", permissions: ["settings"] } } as never));
     useModulesStore.setState({ isLoaded: true });
-    expect((await screen.findByRole("button", { name: "شكل الشغل" })).getAttribute("href")).toContain("/settings/work");
+    expect((await screen.findByRole("link", { name: "شكل الشغل" })).getAttribute("href")).toContain("/settings/work");
     act(() => useAuth.setState({ user: { id: "u2", permissions: ["pos"] } } as never));
-    expect(screen.queryByRole("button", { name: "الوحدات" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "شكل الشغل" })).toBeNull();
     expect(screen.getByText("اطلب من صاحب المحل يشغّله.")).toBeTruthy();
   });
 

@@ -1,13 +1,14 @@
 import uuid
 
-from fastapi import APIRouter, Body, Depends, Query
+from fastapi import APIRouter, Body, Depends, Header, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_open_period, require_perm, verify_warehouse_access
+from app.framework import idempotency
 from app.platform.auth.models.user import User, user_warehouses
-from app.platform.permissions.branches import changes_every_branch, readable, reads_every_branch
+from app.platform.permissions.branches import every_branch, readable
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.activities.general.modules.inventory.schemas.stock import CountIn, CountOut, StockMovementCreate, StockMovementOut, TransferRequest, UncountedPage
 from app.activities.general.modules.inventory.schemas.transfer import SendIn, SendLine
@@ -43,11 +44,11 @@ async def list_warehouses(include_inactive: bool = False, db: AsyncSession = Dep
     if not include_inactive:
         q = q.where(Warehouse.is_active)
     result = await db.execute(q)
-    everywhere, reads_all = changes_every_branch(current_user), reads_every_branch(current_user)
+    everywhere = every_branch(current_user)
     assigned = set() if everywhere else set((await db.execute(
         select(user_warehouses.c.warehouse_id).where(user_warehouses.c.user_id == current_user.id))).scalars().all())
     return [{"id": str(w.id), "code": w.code, "name": w.name, "warehouse_type": w.warehouse_type, "is_active": w.is_active,
-             "is_demo": w.is_demo, "mine": everywhere or w.id in assigned, "seen": reads_all or w.id in assigned}
+             "is_demo": w.is_demo, "mine": everywhere or w.id in assigned, "seen": everywhere or w.id in assigned}
             for w in result.scalars().all()]
 
 
@@ -197,14 +198,21 @@ async def _check_hand_movement(db: AsyncSession, user: User, item: StockMovement
 
 
 @router.post("/movements", response_model=StockMovementOut)
-async def add_movement(data: StockMovementCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory")), _=Depends(require_open_period)):
+async def add_movement(data: StockMovementCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory")), _=Depends(require_open_period),
+                       idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
     """A stock adjustment, damage or (with `inventory:opening`) opening stock, entered by hand."""
     await _check_hand_movement(db, current_user, data)
+    key = idempotency.key_of(idempotency_key, data.client_id)
+    if (first := await idempotency.claim(db, "stock.movement", key, data.model_dump(exclude={"client_id"}), current_user.id)) is not None:
+        return first
     mv = await stock_service.record_movement(db, data, current_user.id)
     await stock_service.record_adjustment(db, current_user, mv, "حركة مخزون يدوية")
-    await db.commit()
+    await db.flush()
     await db.refresh(mv)
-    return mv
+    result = StockMovementOut.model_validate(mv)
+    await idempotency.remember(db, "stock.movement", key, result)
+    await db.commit()
+    return result
 
 
 @router.delete("/movements", status_code=204)
@@ -254,7 +262,7 @@ async def list_movements(
         LEFT JOIN products p ON p.id = sm.product_id
         LEFT JOIN warehouses w ON w.id = sm.warehouse_id
         WHERE sm.tenant_id = :tid AND {where_sql}
-        ORDER BY sm.created_at DESC, sm.id DESC LIMIT :limit OFFSET :offset
+        ORDER BY sm.created_at DESC, sm.id LIMIT :limit OFFSET :offset
     """), params)
     items = [dict(r._mapping) for r in rows.fetchall()]
     return {"items": items, "total": total, "page": page, "size": page_size, "pages": pages}
@@ -279,17 +287,23 @@ async def bulk_adjustment(data: list[StockMovementCreate], db: AsyncSession = De
 
 
 @router.post("/transfer")
-async def transfer(data: TransferRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory"))):
+async def transfer(data: TransferRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory")),
+                   idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
     """Move stock between two different warehouses, both of which the user works in."""
     from fastapi import HTTPException
     if data.from_warehouse_id == data.to_warehouse_id:
         raise HTTPException(400, "لا يمكن التحويل من المخزن إلى نفسه — اختر مخزناً آخر للوجهة")
     await verify_warehouse_access(db, current_user, data.from_warehouse_id)
     await verify_warehouse_access(db, current_user, data.to_warehouse_id)
+    key = idempotency.key_of(idempotency_key, data.client_id)
+    if (first := await idempotency.claim(db, "stock.transfer", key, data.model_dump(exclude={"client_id"}), current_user.id)) is not None:
+        return first
     moved = await transfers.send(db, SendIn(from_warehouse_id=data.from_warehouse_id, to_warehouse_id=data.to_warehouse_id, note=data.note,
                                             items=[SendLine(product_id=data.product_id, qty=data.qty)], arrived=True), current_user)
+    result = {"detail": "تم التحويل", "ref_id": str(moved.id)}
+    await idempotency.remember(db, "stock.transfer", key, result)
     await db.commit()
-    return {"detail": "تم التحويل", "ref_id": str(moved.id)}
+    return result
 
 
 @router.get("/low-stock")

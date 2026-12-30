@@ -127,7 +127,7 @@ export default function PurchasesPage() {
             {list.data.items.map((po) => {
               const supplier = po.supplier_name ?? t("نقدي");
               return (
-                <ListRow key={po.id} title={<span lang={lang(supplier)}>{supplier}</span>} openLabel={`${supplier} · ${po.po_number}`} onOpen={() => open(po.id)}
+                <ListRow key={po.id} wholeName title={<span lang={lang(supplier)}>{supplier}</span>} openLabel={`${supplier} · ${po.po_number}`} onOpen={() => open(po.id)}
                          amount={po.total != null && <Money value={Number(po.total)} className={po.status === "cancelled" ? "text-muted-foreground" : ""} />}
                          details={[<Num value={po.po_number} />, <Num value={date(po.created_at)} />]}
                          aside={<span className={INK[po.status]}>{t(STATUS[po.status]?.label ?? po.status)}</span>} />

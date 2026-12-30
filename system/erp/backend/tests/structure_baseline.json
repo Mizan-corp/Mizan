@@ -593,7 +593,6 @@
   "activities/general/modules/finance/models/__init__.py -> purchases",
   "activities/general/modules/finance/routes/periods.py -> accounting",
   "activities/general/modules/pos/offline.py -> sales",
-  "activities/general/modules/purchases/service.py -> finance",
   "activities/general/modules/reporting/routes/admin_overview.py -> inventory",
   "activities/general/modules/reporting/service.py -> accounting",
   "activities/healthcare/modules/clinic/billing.py -> pos",

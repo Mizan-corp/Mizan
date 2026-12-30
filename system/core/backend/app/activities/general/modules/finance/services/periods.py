@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.tenancy.clock import TZ_NAME, current_month
+from app.platform.tenancy.context import bound_tenant_id
 
 # The first month of each kind of finance activity, in the workspace's time zone.
 FIRST_ACTIVITY = f"""
@@ -55,6 +56,16 @@ async def closed_through(db: AsyncSession, tenant_id: uuid.UUID) -> str:
 async def is_closed(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> bool:
     """Whether the month of that day is closed."""
     return on.strftime("%Y-%m") <= await closed_through(db, tenant_id)
+
+
+async def first_open_day(db: AsyncSession, on: date) -> date | None:
+    """`on`, or the first day after it whose month isn't closed (None: this month is closed too)."""
+    closed = set((await db.execute(text("SELECT month FROM accounting_periods WHERE tenant_id = :t AND status = 'closed' AND month >= :m"),
+                                   {"t": bound_tenant_id(), "m": on.strftime("%Y-%m")})).scalars())
+    for month in months_between(on.strftime("%Y-%m"), current_month()):
+        if month not in closed:
+            return max(on, date.fromisoformat(f"{month}-01"))
+    return None
 
 
 def previous(month: str) -> str:

@@ -9,18 +9,17 @@ import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.pos.models import Shift, ShiftStatus
-from app.activities.general.modules.pos.service import can_approve, compute_summary
+from app.activities.general.modules.pos.service import can_approve, compute_summary, locked
 from app.core.exceptions import BusinessError, ForbiddenError, NotFoundError
 from app.framework.events import notify
 from app.platform.audit.service import log as audit_log
 
 
 async def enter_count(db: AsyncSession, shift_id: uuid.UUID, counted: Decimal, user) -> Shift:
-    shift = await db.scalar(select(Shift).where(Shift.id == shift_id).with_for_update())
+    shift = await db.scalar(locked(shift_id))
     if shift is None:
         raise NotFoundError("الوردية غير موجودة")
     if not can_approve(user):

@@ -58,7 +58,7 @@ export function Paying({ till, beside = false, onBack, onCharged }: { till: Till
       onSaved={() => undefined /* SaleDone says it, from the till's own state */}
     >
       {shiftMissing && till.canOpenShift && <button type="button" onClick={() => setOpening(true)} className="min-h-11 self-start font-semibold text-primary hover:underline">{t("افتح وردية")}</button>}
-      {till.pharmacy && <PrescriptionPanel fields={till.profile.data?.fields.sale ?? []} value={till.rx} onChange={till.setRx} needs={till.rxNeeds} />}
+      {till.pharmacy && <PrescriptionPanel fields={till.profile.data?.fields.sale ?? []} value={till.rx} onChange={till.setRx} needs={till.rxNeeds} asked={till.rxAsked} />}
     </PaymentPanel>
   );
 }

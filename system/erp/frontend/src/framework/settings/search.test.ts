@@ -33,7 +33,7 @@ describe("search in the settings", () => {
     ["ضريبه القيمه", "settings.vat_registered"], ["vat", "settings.vat_registered"], ["عملة", "settings.currency"],
     ["موظف", "staff"], ["باسورد", "staff"], ["password", "staff"], ["فرع", "branches"], ["warehouse", "branches"], ["موديول", "work"],
     ["الوان", "themes.theme"], ["ألوان", "themes.theme"],
-    ["ريسيت", "sales.header_note"], ["سياسة الاسترجاع", "sales.footer_note"], ["returns policy", "website.returns"], ["شروط الصيانة", "repairs.terms"], ["warranty", "website.warranty"], ["توصيل", "delivery/zones"], ["شحن", "delivery/zones"], ["delivery", "delivery"], ["استلام من المحل", "website.pickup"], ["الجمعة", "website.closed_days"], ["a5", "repairs.paper"],
+    ["ريسيت", "sales.header_note"], ["سياسة الاسترجاع", "sales.footer_note"], ["returns policy", "website.returns"], ["شروط الصيانة", "repairs.terms"], ["warranty", "website.warranty"], ["ضمان", "website.warranty"], ["ضمان التصليح", "repairs.warranty_days"], ["توصيل", "delivery/zones"], ["شحن", "delivery/zones"], ["delivery", "delivery"], ["استلام من المحل", "website.pickup"], ["الجمعة", "website.closed_days"], ["a5", "repairs.paper"],
     ["المخزون", "stock"], ["till", "till"], ["receipts", "receipts"],
   ])("«%s» finds %s first", (text, id) => expect(first(text)).toBe(id));
 

@@ -36,7 +36,7 @@ async def ws():
         db.add(Tenant(id=tid, name=f"Money {tid.hex[:6]}", slug=f"money-{tid.hex[:8]}", status="active"))
         await db.flush()
         db.add(User(id=uid, tenant_id=tid, username=f"money_{tid.hex[:8]}", full_name="محاسب", role="admin",
-                    password_hash="x", is_active=True))
+                    password_hash="x", is_active=True, is_manager=True, all_branches=True))
         await db.commit()
     async with AsyncSessionLocal() as db:
         await bind_tenant(db, tid)

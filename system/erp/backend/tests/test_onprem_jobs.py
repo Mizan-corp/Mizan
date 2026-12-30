@@ -199,7 +199,7 @@ async def test_a_digest_that_runs_late_is_of_the_day_it_was_due_for(monkeypatch)
 
     days = []
 
-    async def day_sales(db, tenant_id, day):
+    async def day_sales(db, tenant_id, day, *branches):
         days.append(day.isoformat())
         raise RuntimeError("enough")
 

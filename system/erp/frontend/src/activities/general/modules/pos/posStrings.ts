@@ -104,9 +104,19 @@ addErpStrings({
   "محفوظة على الجهاز، وتُرسل بعد تجديد الاشتراك": "Saved on this device, sent once the subscription is renewed",
   "إرسال الآن": "Send now",
   "هتتبعت لما النت يرجع": "Sent when the connection is back",
-  "حذف فاتورة لم تُسجَّل": "Delete an invoice that wasn’t recorded",
-  "لن تظهر هذه البيعة في المبيعات أو الدرج أو المخزون. احذفها فقط إذا ألغيت البيع أو سجّلته من جديد.":
-    "This sale won’t show in sales, the drawer or stock. Delete it only if you undid the sale or recorded it again.",
+  "حذف فاتورة ما اتسجّلتش": "Delete an invoice that wasn’t recorded",
+  "مش هتبان في المبيعات ولا الدرج ولا المخزون. احذفها بس لو لغيت البيع أو سجّلته من جديد.":
+    "It won’t show in sales, the drawer or stock. Delete it only if you undid the sale or recorded it again.",
+  "بتحذفها ليه؟": "Why are you deleting it?",
+  "العميل رجّع الحاجة": "The customer gave the goods back",
+  "سجّلتها من جديد": "I recorded it again",
+  "كانت تجربة": "It was a test",
+  "أو اكتب السبب": "Or write the reason",
+  "رجوع": "Back",
+  "هيتكتب باسمك في «مين عمل إيه» بالمبلغ والسبب، وصاحب المحل ومدير الفرع هيوصلهم خبر.":
+    "It is written in “Who did what” under your name, with the amount and the reason, and the owner and the branch manager are told.",
+  "الحذف محتاج نت. استنى لما يرجع.": "Deleting needs a connection. Wait until it is back.",
+  "البيعة دي طلعت متسجّلة برقم {number}، فاتشالت من الجهاز بس.": "This sale had been recorded after all, as {number}. It was only taken off this device.",
   "لا يوجد اتصال، ولم تُحفظ أصناف هذا الفرع على الجهاز بعد. تُحفظ أول مرة تفتح فيها نقطة البيع وأنت متصل.":
     "No connection, and this branch’s products aren’t on this device yet. They are saved the first time you open the point of sale online.",
   "المخزون غير كافي لـ {name} (حسب آخر مزامنة: {available})": "Not enough stock of {name} (as of the last sync, {available})",

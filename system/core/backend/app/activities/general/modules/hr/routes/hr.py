@@ -5,13 +5,14 @@ import uuid
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Path, Query, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import get_print_user, require_open_period, require_perm
+from app.framework import idempotency
 from app.framework.features import must_have, require_feature
 from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
@@ -389,7 +390,10 @@ async def pay_payroll_period(
     current_user: User = Depends(require_perm(PAY)),
 ):
     """Pay the approved month from a safe (or bank account) or wallet."""
+    from app.activities.general.modules.finance.services import accounts
+
     data = data or PayrollPay()
+    await accounts.must_run(db, current_user, data.safe_id, data.wallet_id)
     total = await payroll_service.pay_payroll_period(db, month, str(current_user.id),
                                                      safe_id=data.safe_id, wallet_id=data.wallet_id)
     return {"detail": "paid", "total": total}
@@ -461,12 +465,17 @@ async def list_advances(employee_id: uuid.UUID | None = None, month: OptionalMon
 
 
 @router.post("/advances")
-async def add_advance(data: AdvanceCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm(PAYROLL))):
+async def add_advance(data: AdvanceCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm(PAYROLL)),
+                      idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
     """An advance (سلفة) is cash paid to the employee now, from a safe or wallet, and deducted from
     the month's salary. A deduction (خصم) or bonus (مكافأة) only changes the salary: no cash moves."""
-    advance_id = await advances_service.add_record(db, data, current_user)
+    key = idempotency.key_of(idempotency_key, data.client_id)
+    if (first := await idempotency.claim(db, "hr.advance", key, data.model_dump(exclude={"client_id"}), current_user.id)) is not None:
+        return first
+    result = {"detail": "saved", "id": str(await advances_service.add_record(db, data, current_user))}
+    await idempotency.remember(db, "hr.advance", key, result)
     await db.commit()
-    return {"detail": "saved", "id": str(advance_id)}
+    return result
 
 
 @router.post("/advances/{advance_id}/cancel")

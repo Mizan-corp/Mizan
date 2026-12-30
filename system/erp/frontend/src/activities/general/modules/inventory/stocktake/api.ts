@@ -35,7 +35,10 @@ export interface CountedProduct {
   /** The system's number: null when hidden (`shows_recorded` is false) or never counted in this branch. */
   recorded: string | null;
 }
-export interface Products { now?: string; shows_recorded: boolean; products: CountedProduct[] }
+export interface Products { now?: string; shows_recorded: boolean; products: CountedProduct[];
+  /** This device's last entries that are in these numbers, for one it still holds: its answer was lost, or the page closed before it. */
+  has?: string[];
+}
 export interface NewProduct { id: string; name: string; barcode: string | null; same_as: string | null }
 export interface Entry { id: string; product_id: string; op: "add" | "set"; qty: string; round: number; counted_at: string;
   /** Of a typed number: what the person's other phones showed then. It replaces the rest. */
@@ -49,7 +52,9 @@ export type Ask = "slip" | "two_people" | "sold_while_counting" | "sold_more_tha
 export interface Line {
   product_id: string; name: string; name_en: string | null; unit: string; shelf_number: string | null;
   status: "first" | "difference" | "same" | "none_left" | "look" | "skipped"; ask: Ask | null; first: boolean;
-  counted: string; expected: string | null; difference: string | null; on_hand: string; unit_cost: string; value: string;
+  counted: string; expected: string | null; difference: string | null;
+  /** How much of the difference corrects opening stock nobody had counted: not in the profit. */
+  to_opening: string; on_hand: string; unit_cost: string; value: string;
   needs_price: boolean; needs_cost: boolean; sold_soon_after: boolean; by_person: Record<string, string>; last_at: string | null;
   /** Where it was counted apart, for «two_people»: a person and their phone, or all of a person's phones (`kind` null). */
   parts: { user_id: string; kind: PhoneKind | null; qty: string }[];

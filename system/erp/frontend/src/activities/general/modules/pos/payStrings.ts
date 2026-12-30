@@ -26,6 +26,7 @@ addErpStrings({
   "رجّعه": "Undo",
   "دوس على اسم الطريقة تاخد الباقي كله.": "Press a method’s name and it takes the rest.",
   "اختار المحفظة": "Choose the wallet",
+  "مفيش محفظة للفرع ده. ضيفها من «الخزن والمحافظ».": "No wallet for this branch. Add one in “Safes and wallets”.",
   "مفيش محافظ متسجّلة. ضيفها من «الخزن والمحافظ».": "No wallets yet. Add them in “Safes and wallets”.",
   "استنى رسالة التحويل قبل ما تأكد.": "Wait for the transfer message, then confirm.",
   "الفلوس تدخل حساب البنك، مش الدرج.": "Goes to the bank account, not the drawer.",

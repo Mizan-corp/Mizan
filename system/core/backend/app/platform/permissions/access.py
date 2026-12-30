@@ -150,16 +150,23 @@ async def roles_of(db: AsyncSession, user_id) -> list[dict]:
 
 
 async def load_acting(db: AsyncSession, user) -> None:
-    """Set user.acting_role, user.assigned_roles and user.effective_permissions for this request."""
+    """Set user.acting_role, user.assigned_roles and user.effective_permissions for this request, and `role_permissions`:
+    all the acting role holds, before what is the whole company's is left out for who works in some branches only."""
     # Standard roles hold every permission modules declare (admin) or their defaults; sync them
     # before the first check in this process, so a newly declared permission (e.g. `designer`)
     # reaches them at once rather than after something else happens to sync. Once per process.
+    from app.platform.permissions import branches
+
     await ensure_standard_roles()
     roles = await roles_of(db, user.id)
     acting = next((r for r in roles if r["id"] == getattr(user, "active_role_id", None)), roles[0] if roles else None)
     user.assigned_roles = roles
     user.acting_role = acting
-    user.effective_permissions = frozenset(await grants_of(db, acting) if acting else ())
+    user.role_permissions = user.effective_permissions = frozenset(await grants_of(db, acting) if acting else ())
+    if branches.manages(user.effective_permissions, bool(user.is_manager)) and not branches.every_branch(user):
+        user.one_place = await branches.one_place(db)
+        if not user.one_place:
+            user.effective_permissions -= branches.COMPANY
 
 
 async def names_holding(db: AsyncSession, permission: str) -> list[str]:
@@ -185,6 +192,11 @@ async def grants_of(db: AsyncSession, role: dict) -> set[str]:
 
         granted |= {p["id"] for p in await workspace_permissions(db)}
     return granted
+
+
+def role_holds(user) -> frozenset[str]:
+    """All the acting role holds: what somebody may give, who works in some branches only too."""
+    return getattr(user, "role_permissions", None) or getattr(user, "effective_permissions", None) or frozenset()
 
 
 def can(user, *perms: str) -> bool:
@@ -269,7 +281,7 @@ async def switch_role(db: AsyncSession, user, role_id: uuid.UUID) -> dict:
 
 def ensure_within(user, permissions) -> None:
     """No privilege escalation: you can only grant what your acting role holds."""
-    beyond = set(permissions) - set(getattr(user, "effective_permissions", frozenset()))
+    beyond = set(permissions) - role_holds(user)
     if beyond:
         named = [p for p in declared_permissions() if p["id"] in beyond] or [{"name": p, "name_en": p} for p in sorted(beyond)]
         raise Refusal(403, f"ماينفعش تدّي حاجة دورك نفسه مش معاه: {'، '.join(p['name'] for p in named)}",
