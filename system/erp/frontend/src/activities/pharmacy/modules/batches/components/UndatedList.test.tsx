@@ -23,7 +23,7 @@ const type = (label: string | RegExp, value: string) => fireEvent.change(screen.
 beforeEach(() => {
   stock = [lot("a", "أوجمنتين", "10.000"), lot("b", "ترامادول", "6.000", { is_controlled: true })];
   api.get.mockImplementation(async (path: string, params: { search?: string } = {}) => {
-    if (path !== "/pharmacy/batches/undated") return {};
+    if (path !== "/modules/batches/undated") return {};
     const items = stock.filter((l) => l.product_name.includes(params.search ?? ""));
     return { items, found: items.length, page: 1, pages: 1, total: stock.length, pieces: "16.000" };
   });
@@ -49,7 +49,7 @@ it("a scanned box opens its own form, and what is on it is written for some of t
   api.post.mockImplementation(async () => { stock = [{ ...stock[0]!, qty: "6.000" }, stock[1]!]; return { batch_number: "A-1", expiry_date: "2030-05-31", left: "6.000" }; });
   fireEvent.click(screen.getByRole("button", { name: "احفظ" }));
   await screen.findByText(/فاضل 6 علب من غير تاريخ/);
-  expect(api.post).toHaveBeenCalledWith("/pharmacy/batches/a/date", { batch_number: "A-1", expiry_date: "2030-05-31", qty: "4", seen: "10.000" });
+  expect(api.post).toHaveBeenCalledWith("/modules/batches/a/date", { batch_number: "A-1", expiry_date: "2030-05-31", qty: "4", seen: "10.000" });
 
   // The form stays for the rest, empty; its quantity is what is left.
   await waitFor(() => expect((screen.getByLabelText("الكمية من التشغيلة دي") as HTMLInputElement).placeholder).toBe("6"));
@@ -58,7 +58,7 @@ it("a scanned box opens its own form, and what is on it is written for some of t
   type("تاريخ الصلاحية", "2031-01-31");
   api.post.mockImplementation(async () => { stock = [stock[1]!]; return { batch_number: "A-2", expiry_date: "2031-01-31", left: "0" }; });
   fireEvent.click(screen.getByRole("button", { name: "احفظ" }));
-  await waitFor(() => expect(api.post).toHaveBeenLastCalledWith("/pharmacy/batches/a/date", { batch_number: "A-2", expiry_date: "2031-01-31", qty: "6", seen: "6.000" }));
+  await waitFor(() => expect(api.post).toHaveBeenLastCalledWith("/modules/batches/a/date", { batch_number: "A-2", expiry_date: "2031-01-31", qty: "6", seen: "6.000" }));
   // Ready for the next box.
   await waitFor(() => expect(screen.queryByLabelText("رقم التشغيلة")).toBeNull());
   const box = screen.getByLabelText("امسح العلبة أو ابحث بالاسم") as HTMLInputElement;

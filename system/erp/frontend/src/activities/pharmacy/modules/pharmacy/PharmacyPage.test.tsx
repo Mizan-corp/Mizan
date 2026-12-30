@@ -27,7 +27,7 @@ it("counts a medicine's days from the shop's day, also just after midnight", asy
 
 it("shows one branch's medicines with no date when it is led to them, then every branch's", async () => {
   api.get.mockImplementation(async (path: string, params: { warehouse_id?: string } = {}) => (path === "/pharmacy/summary" ? { undated_products: 15, undated_pieces: "160.000" }
-    : path === "/pharmacy/batches/undated" ? { items: [], found: 0, page: 1, pages: 1, ...(params.warehouse_id === "w1" ? { total: 12, pieces: "145" } : { total: 15, pieces: "160" }) } : []));
+    : path === "/modules/batches/undated" ? { items: [], found: 0, page: 1, pages: 1, ...(params.warehouse_id === "w1" ? { total: 12, pieces: "145" } : { total: 15, pieces: "160" }) } : []));
   renderWithQuery(<MemoryRouter initialEntries={["/pharmacy?tab=batches&show=undated&branch=w1"]}><ToastProvider><PharmacyPage /></ToastProvider></MemoryRouter>);
   expect(await screen.findByRole("heading", { name: "12 صنف (145 قطعة) في الفرع من غير تاريخ صلاحية" })).toBeTruthy();
   expect(document.body.textContent).not.toContain("15 صنف"); // one number at a time
@@ -38,7 +38,7 @@ it("shows one branch's medicines with no date when it is led to them, then every
 
 it("says how many no expiry figure can judge, and leads to them", async () => {
   api.get.mockImplementation(async (path: string) => (path === "/pharmacy/summary" ? { expired_batches: 1, expiring_batches: 2, undated_products: 12, undated_pieces: "145.000" }
-    : path === "/pharmacy/batches/undated" ? { items: [], found: 0, page: 1, pages: 1, total: 0, pieces: "0" } : []));
+    : path === "/modules/batches/undated" ? { items: [], found: 0, page: 1, pages: 1, total: 0, pieces: "0" } : []));
   renderWithQuery(<MemoryRouter><ToastProvider><PharmacyPage /></ToastProvider></MemoryRouter>);
   expect(await screen.findByText("12 صنف (145 قطعة) من غير تاريخ صلاحية، فمش محسوبين في المنتهي ولا اللي قرّب ينتهي.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "اكتب التواريخ" }));

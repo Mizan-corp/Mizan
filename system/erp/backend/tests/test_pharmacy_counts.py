@@ -54,12 +54,12 @@ async def _sell(env, product, qty, expect=200, **more):
 
 
 async def _undated(env, **params) -> dict:
-    return await _call(env, "GET", "/pharmacy/batches/undated", params=params)
+    return await _call(env, "GET", "/modules/batches/undated", params=params)
 
 
 async def _write(env, row, expect=200, **said):
     body = {"batch_number": "N-1", "expiry_date": LATER.isoformat(), "seen": row["qty"], **said}
-    return await _call(env, "POST", f"/pharmacy/batches/{row['id']}/date", expect, json=body)
+    return await _call(env, "POST", f"/modules/batches/{row['id']}/date", expect, json=body)
 
 
 async def test_what_a_count_finds_is_in_stock_and_is_sold():
@@ -288,10 +288,10 @@ async def test_only_who_works_with_the_branchs_stock_writes_a_date():
         await _grant(s, cashier.id, env["tenant_id"], "cashier")
         await s.commit()
         theirs = _headers(cashier.id, env["tenant_id"])
-    await _call(env, "POST", f"/pharmacy/batches/{row['id']}/date", 403, h=theirs,
+    await _call(env, "POST", f"/modules/batches/{row['id']}/date", 403, h=theirs,
                 json={"batch_number": "N-1", "expiry_date": LATER.isoformat(), "seen": row["qty"]})
     other = await _pharmacy(**PLAIN)
-    await _call(other, "POST", f"/pharmacy/batches/{row['id']}/date", 404,
+    await _call(other, "POST", f"/modules/batches/{row['id']}/date", 404,
                 json={"batch_number": "N-1", "expiry_date": LATER.isoformat(), "seen": row["qty"]})
     assert await _shelf(env, new) == {"—": 5}
 

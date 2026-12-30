@@ -200,34 +200,26 @@ async def sold_undated(db: AsyncSession, product_ids: list | None = None, wareho
     return {(product, branch): Decimal(str(qty)) for product, branch, qty in (await db.execute(q)).all()}
 
 
-UNDATED = "l.tenant_id = :tid AND l.qty > 0 AND l.expiry_date IS NULL"
-
-
-async def undated_totals(db: AsyncSession, branches: Branches) -> dict:
-    """What no expiry figure can judge in these branches: how many medicines, and their pieces."""
-    params = {"tid": bound_tenant_id()}
-    row = (await db.execute(text(f"SELECT COUNT(DISTINCT l.product_id) AS products, COALESCE(SUM(l.qty), 0) AS pieces FROM batches_lots l "
-                                 f"WHERE {UNDATED}{branches.sql('l.warehouse_id', params)}"), params)).one()
-    return {"undated_products": row.products, "undated_pieces": row.pieces}
-
-
 async def undated(db: AsyncSession, branches: Branches, search: str = "", page: int = 1, page_size: int = 50) -> dict:
     """The medicines in stock with no expiry date, a row for each branch, by name. `total` and `pieces` are of all of them,
     whatever is searched for."""
-    everything = await undated_totals(db, branches)
+    params = {"tid": bound_tenant_id()}
+    everything = (await db.execute(text(f"""
+        SELECT COUNT(DISTINCT product_id) AS products, COALESCE(SUM(qty), 0) AS pieces
+          FROM batches_lots WHERE tenant_id = :tid AND qty > 0 AND expiry_date IS NULL{branches.sql("warehouse_id", params)}"""), params)).one()
     params = {"tid": bound_tenant_id(), "none": NO_BATCH, "like": f"%{search.strip()}%", "n": page_size, "skip": (page - 1) * page_size}
     rows = (await db.execute(text(f"""
         SELECT l.id, l.product_id, p.name AS product_name, p.name_en AS product_name_en, p.barcode, p.unit, l.warehouse_id,
                w.name AS warehouse_name, NULLIF(l.batch_number, :none) AS batch_number, l.qty, l.status,
                COALESCE((p.extra ->> 'is_controlled')::boolean, false) AS is_controlled, COUNT(*) OVER () AS found
           FROM batches_lots l JOIN products p ON p.id = l.product_id JOIN warehouses w ON w.id = l.warehouse_id
-         WHERE {UNDATED}{branches.sql("l.warehouse_id", params)}
+         WHERE l.tenant_id = :tid AND l.qty > 0 AND l.expiry_date IS NULL{branches.sql("l.warehouse_id", params)}
            AND (p.name ILIKE :like OR p.name_en ILIKE :like OR p.code ILIKE :like OR p.barcode ILIKE :like
                 OR EXISTS (SELECT 1 FROM product_barcodes b WHERE b.product_id = p.id AND b.barcode ILIKE :like))
          ORDER BY p.name, w.name, l.id LIMIT :n OFFSET :skip"""), params)).mappings().all()
     found = rows[0]["found"] if rows else 0
     return {"items": [{k: v for k, v in r.items() if k != "found"} for r in rows], "found": found, "page": page,
-            "pages": max(1, (found + page_size - 1) // page_size), "total": everything["undated_products"], "pieces": everything["undated_pieces"]}
+            "pages": max(1, (found + page_size - 1) // page_size), "total": everything.products, "pieces": everything.pieces}
 
 
 async def write_date(db: AsyncSession, lot: Lot, batch_number: str, expiry_date: date, qty: Decimal | None, seen: Decimal) -> tuple[Lot, Decimal]:
