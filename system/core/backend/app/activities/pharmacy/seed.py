@@ -67,8 +67,9 @@ async def seed(db, ctx) -> None:
 
     from app.activities.pharmacy.modules.batches.models import Lot
     from app.framework import samples
+    from app.platform.tenancy import clock
 
-    today = ctx.now.date()
+    today = clock.local_date(ctx.now)
     for product in ctx.products:
         product.extra = {**(product.extra or {}), **drug_extra(product.name)}
     await db.flush()

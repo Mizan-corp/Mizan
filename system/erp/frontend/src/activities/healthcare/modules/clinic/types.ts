@@ -47,6 +47,8 @@ export type AppointmentStatus = "scheduled" | "waiting" | "in_consultation" | "c
 export interface Appointment {
   id: string;
   appointment_ref: string;
+  /** The branch it is in; null = booked before branches were kept. */
+  warehouse_id?: string | null;
   patient_id: string;
   patient_name: string;
   doctor_name: string;

@@ -25,17 +25,23 @@ from app.framework.demo import seed_workspace
 
 
 # A workspace's URL name is also its subdomain (<slug>.allmizan.live, ADR-008): a DNS label that
-# isn't one of the platform's own names.
+# isn't one of the platform's own names. For new names and renames only: a workspace that has one
+# keeps it, so what opens an address (the ERP's lib/tenant.tsx) doesn't follow this list. The words
+# of the ERP's own pages ("gym", "sales") are free: after /c/ a name is always a workspace's.
 RESERVED_SLUGS = frozenset({
     "www", "dev", "api", "owner-api", "web-api", "admin-api", "app", "admin", "owner", "mail", "docs", "status", "help", "support", "blog",
     "static", "assets", "cdn", "c", "login", "signup", "store", "storefront", "billing", "account",
+    # Looked for by mail programs, mail servers and name servers.
+    "autodiscover", "autoconfig", "mta-sts", "smtp", "imap", "webmail", "postmaster", "ns1", "ns2",
+    # Kept for hosts of ours, or would pass for Mizan itself.
+    "control", "sandbox", "sites", "mizan", "allmizan", "panel", "auth", "security", "accounts", "pay", "payments",
 })
 SLUG_LABEL = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,46}[a-z0-9])$")
 
 # (English, Arabic): the admin panel shows English, the owner panel Arabic.
 SLUG_INVALID = ("The URL name must be 3–48 lowercase letters, digits or hyphens, not starting or ending with a hyphen",
                 "الرابط من 3 إلى 48 حرفًا إنجليزيًا صغيرًا أو رقمًا أو شرطة (-)، ولا يبدأ أو ينتهي بشرطة.")
-SLUG_RESERVED = ("This URL name is reserved; choose another", "هذا الاسم محجوز لميزان؛ اختر غيره.")
+SLUG_RESERVED = ("That name is reserved. Choose another.", "الاسم ده محجوز. اختار اسم تاني.")
 SLUG_TAKEN = ("Another workspace already uses this URL name", "هذا الرابط مستخدم لمساحة عمل أخرى. اختر غيره.")
 SLUG_SITE_HOST = ("This URL name is reserved for shop sites; choose another",
                   "هذا الاسم محجوز لمواقع المتاجر؛ اختر غيره.")

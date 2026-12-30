@@ -7,6 +7,7 @@ import { FileText, ShieldAlert } from "lucide-react";
 import { Input } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
 import type { FieldDef } from "@app/lib/workspace";
+import { D } from "@/lib/format";
 import "./strings";
 
 export interface DrugProduct {
@@ -52,6 +53,13 @@ export function DrugInfo({ product, compact = false }: { product: DrugProduct; c
       ) : null}
     </span>
   );
+}
+
+/** On a bill's line, once it takes goods nobody wrote the expiry date of: those with a date go out first. */
+export function UndatedNote({ product: p, qty }: { product: { current_qty?: string | number | null; undated_qty?: string | number | null }; qty: string }) {
+  const { t } = useErpText();
+  if (p.current_qty == null || !D(p.undated_qty).gt(0) || D(qty).lte(D(p.current_qty).minus(D(p.undated_qty)))) return null;
+  return <span className="block text-[12px] leading-snug text-muted-foreground">{t("تاريخ الصلاحية مش متسجّل، بص عليه على العلبة")}</span>;
 }
 
 /** The prescription inputs (the workspace's sale fields), shown when the cart needs them. */

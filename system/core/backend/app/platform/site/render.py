@@ -908,6 +908,20 @@ _TRACK_PRICE_CSS = (".mz-track-price{margin-top:14px;padding:14px 16px;border:1p
                     ".mz-track-answer .mz-button{min-height:44px;margin:0;font:inherit;font-weight:600;border:0;cursor:pointer}")
 
 
+def _track_branch(result: dict, lang: str) -> str:
+    """Which of the shop's branches to collect it from, when the module says (`branch`: name, address, phone)."""
+    where = result.get("branch")
+    name, address, phone = ((where.get(k) or "") if isinstance(where, dict) else "" for k in ("name", "address", "phone"))
+    if not name:
+        return ""
+    lines = [f'<b>{"الاستلام من" if lang == "ar" else "Collect it from"}: <bdi>{_esc(name)}</bdi></b>']
+    if address:
+        lines.append(f"<bdi>{_esc(address)}</bdi>")
+    if dial := re.sub(r"[^0-9+]", "", phone):
+        lines.append(f'<a href="tel:{dial}"><bdi dir="ltr">{_esc(phone)}</bdi></a>')
+    return f'<p class="mz-track-branch">{"<br>".join(lines)}</p>'
+
+
 def _track_price(result: dict, track, lang: str) -> str:
     """The price in a tracking result: what the repair costs and, while the shop waits for the answer,
     the two buttons that give it (a one-time token names this exact price: public_track.answer_price)."""
@@ -1936,6 +1950,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                          if isinstance(code, str) and _TRACK_CODE.fullmatch(code) else "")
             parts.append(f'<p class="mz-track-device">{_esc(result["device_label"])}{code_html}</p>')
             parts.append(f'<p class="mz-track-step" role="status">{_esc(step_text)}</p>')
+            parts.append(_track_branch(result, lang))
             note = result.get("public_note")
             if isinstance(note, str) and note:
                 parts.append(f'<p class="mz-track-note">{_esc(note)}</p>')

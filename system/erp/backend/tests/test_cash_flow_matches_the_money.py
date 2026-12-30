@@ -137,7 +137,7 @@ async def _steps(shop: Shop):
         await s.flush()
         bill = clinic.ClinicInvoice(id=str(uuid.uuid4()), tenant_id=env["tenant_id"], invoice_ref="CI-1", patient_id=patient.id,
                                     patient_name="مريض", charges=[{"description": "كشف", "amount": 200}], total=200.0, insurance_amount=0.0,
-                                    patient_amount=200.0, paid_amount=0.0, status="pending")
+                                    patient_amount=200.0, paid_amount=0.0, status="pending", warehouse_id=env["warehouse_id"])
         s.add(bill)
         await s.commit()
     user = await shop.user()

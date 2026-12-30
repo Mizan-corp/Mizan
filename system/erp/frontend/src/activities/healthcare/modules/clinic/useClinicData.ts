@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useBranch } from "@app/components/AppShell";
 import { api } from "@/lib/api";
 import type { ClinicPerms } from "./permissions";
 import type { Appointment, Bed, Claim, ClinicSummary, Encounter, Invoice, LabOrder, Page, Patient, Prescription } from "./types";
@@ -29,19 +30,21 @@ export const CLINIC_KEYS = {
 } as const;
 
 /** Every list the clinic screen shows. Patients and appointments are searched and paged on the
- *  server (#39); billing lists load only for clinic:billing (#131). */
+ *  server (#39); billing lists load only for clinic:billing (#131). Visits, prescriptions and bills are those of
+ *  the branch picked in the header; patients and their files are every branch's. */
 export function useClinicData(
   perms: ClinicPerms,
   { search, patients: patientsPaging, appointments: appointmentsPaging }: { search: string; patients: Paging; appointments: Paging },
 ) {
+  const warehouse_id = useBranch().branchId ?? undefined;
   const summaryQuery = useQuery<ClinicSummary>({
-    queryKey: CLINIC_KEYS.summary,
-    queryFn: () => api.get("/clinic/summary"),
+    queryKey: [...CLINIC_KEYS.summary, warehouse_id],
+    queryFn: () => api.get("/clinic/summary", { warehouse_id }),
   });
   const appointmentsQuery = useQuery<Page<Appointment>>({
-    queryKey: [...CLINIC_KEYS.appointments, search, appointmentsPaging.page, appointmentsPaging.pageSize],
+    queryKey: [...CLINIC_KEYS.appointments, warehouse_id, search, appointmentsPaging.page, appointmentsPaging.pageSize],
     queryFn: () => api.get("/clinic/appointments", {
-      search: search || undefined, page: appointmentsPaging.page, page_size: appointmentsPaging.pageSize,
+      search: search || undefined, page: appointmentsPaging.page, page_size: appointmentsPaging.pageSize, warehouse_id,
     }),
     placeholderData: keepPreviousData,
   });
@@ -57,8 +60,8 @@ export function useClinicData(
     queryFn: () => api.get("/clinic/encounters"),
   });
   const prescriptionsQuery = useQuery<Prescription[]>({
-    queryKey: CLINIC_KEYS.prescriptions,
-    queryFn: () => api.get("/clinic/prescriptions"),
+    queryKey: [...CLINIC_KEYS.prescriptions, warehouse_id],
+    queryFn: () => api.get("/clinic/prescriptions", { warehouse_id }),
   });
   const labOrdersQuery = useQuery<LabOrder[]>({
     queryKey: CLINIC_KEYS.labs,
@@ -69,8 +72,8 @@ export function useClinicData(
     queryFn: () => api.get("/clinic/beds"),
   });
   const invoicesQuery = useQuery<Invoice[]>({
-    queryKey: CLINIC_KEYS.invoices,
-    queryFn: () => api.get("/clinic/invoices"),
+    queryKey: [...CLINIC_KEYS.invoices, warehouse_id],
+    queryFn: () => api.get("/clinic/invoices", { warehouse_id }),
     enabled: perms.billing,
   });
   const claimsQuery = useQuery<Claim[]>({

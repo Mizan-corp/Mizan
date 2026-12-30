@@ -131,8 +131,8 @@ async def create_consent(
                                                        content_type="image/png", owner_id=consent.id)
     db.add(consent)
     await audit_log(db, "clinic_consent", "sign", current_user.id, current_user.full_name, None,
-                    {"consent_ref": consent.consent_ref, "patient_id": patient.id, "kind": consent.kind},
-                    f"توقيع نموذج موافقة ({KINDS_AR[consent.kind]}) للمريض {patient.full_name}: {consent.title}")
+                    {"consent_ref": consent.consent_ref, "patient_id": patient.id},
+                    f"توقيع الموافقة {consent.consent_ref} للمريض {patient.full_name}")
     await db.commit()
     return _out(consent)
 
@@ -151,7 +151,7 @@ async def revoke_consent(
         raise HTTPException(status_code=409, detail="تم سحب هذه الموافقة بالفعل")
     c.revoked_at, c.revoked_by, c.revoke_reason = datetime.now(UTC), current_user.id, payload.reason.strip()
     await audit_log(db, "clinic_consent", "revoke", current_user.id, current_user.full_name, None,
-                    {"consent_ref": c.consent_ref, "reason": c.revoke_reason}, f"سحب الموافقة {c.consent_ref}")
+                    {"consent_ref": c.consent_ref}, f"سحب الموافقة {c.consent_ref}")
     await db.commit()
     return _out(c)
 

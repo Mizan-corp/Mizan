@@ -25,6 +25,7 @@ from app.platform.tenancy.clock import TZ
 
 COSTS = "reports:finance"
 EXPORT_LIMIT = 50000
+WALK_IN = "عميل نقدي"  # a sale to no one by name, as the sales page and the printed invoice say it
 
 
 class Said(NamedTuple):

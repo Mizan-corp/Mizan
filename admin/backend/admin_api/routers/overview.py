@@ -40,14 +40,13 @@ async def overview(db: AsyncSession = Depends(get_db), _: PlatformStaff = Depend
     ))).one()
 
     # Signups per week for the last WEEKS weeks (oldest first, empty weeks included).
-    week = func.date_trunc("week", Tenant.created_at)
-    since = (now - timedelta(weeks=WEEKS - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
-    since -= timedelta(days=since.weekday())
+    week = func.date_trunc("week", func.timezone(clock.TZ_NAME, Tenant.created_at))
+    today = clock.today()
+    since = today - timedelta(weeks=WEEKS - 1, days=today.weekday())
     by_week = {w.date(): n for w, n in (await db.execute(
-        select(week, func.count()).where(Tenant.created_at >= since).group_by(week)
+        select(week, func.count()).where(Tenant.created_at >= clock.day_start(since)).group_by(week)
     )).all()}
-    signups = [{"week": (since + timedelta(weeks=i)).date().isoformat(),
-                "count": by_week.get((since + timedelta(weeks=i)).date(), 0)} for i in range(WEEKS)]
+    signups = [{"week": (since + timedelta(weeks=i)).isoformat(), "count": by_week.get(since + timedelta(weeks=i), 0)} for i in range(WEEKS)]
 
     # Needs attention, most urgent first.
     attention: list[dict] = []

@@ -8,6 +8,7 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.repairs import branch as B
 from app.activities.general.modules.repairs import prices as P
 from app.activities.general.modules.repairs.models import RepairTicket
 from app.activities.general.modules.repairs.service import LADDER, RECORD, answer_from_site, closed, stages_of
@@ -43,7 +44,7 @@ def public_view(stages: list[dict], stage: str, cancelled: bool, device_label: s
         "step_key": "cancelled" if cancelled else (shown["id"] if shown else stage),
         "step_name": shown["name"] if shown else None, "step_name_en": shown["name_en"] if shown else None,
         "step_position": None if cancelled else position, "step_total": len(rail["steps"]),
-        "public_note": public_note or None, "price": None,
+        "public_note": public_note or None, "price": None, "branch": None,
         "updated_on": clock.local_date(updated_at).isoformat() if updated_at else None,
     }
 
@@ -52,13 +53,15 @@ async def visitor_view(db: AsyncSession, ticket_id: uuid.UUID) -> dict | None:
     # Only what a visitor may read is read: never the name, the phone or the internal note.
     t = (await db.execute(select(
         RepairTicket.tracking_code, RepairTicket.stage, RepairTicket.cancelled_at, RepairTicket.device_label,
-        RepairTicket.public_note, RepairTicket.updated_at, RepairTicket.created_at,
+        RepairTicket.public_note, RepairTicket.updated_at, RepairTicket.created_at, RepairTicket.warehouse_id,
     ).where(RepairTicket.tenant_id == bound_tenant_id(), RepairTicket.id == ticket_id))).first()
     if t is None:
         return None
     stages = await stages_of(db)
     view = public_view(stages, t.stage, t.cancelled_at is not None, t.device_label, t.public_note,
                        t.updated_at or t.created_at, t.tracking_code)
+    if view["step_key"] == "ready":  # before that it may be in a workshop, where nobody should come for it
+        view["branch"] = (await B.to_collect(db)).get(t.warehouse_id)
     price = (await P.current(db, bound_tenant_id(), [ticket_id])).get(ticket_id)
     # A price nobody answered before the ticket closed asks nothing any more.
     if price is not None and not (P.state(price) == P.ASKED and closed(t, stages)):

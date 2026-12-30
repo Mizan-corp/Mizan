@@ -16,7 +16,7 @@
   destination no longer holds it. Both warehouses must be the user's. The document stays, marked
   `cancelled` (who, when, reason), and the cancel is audited. One that someone received there can't be cancelled (409).
 - `GET /operations/?doc_type&page&page_size` (≤ 200): `{items, total, page, pages}`, newest first;
-  each item has its `status` (`done`, `pending`, `cancelled`).
+  each item has its `status`: a request's, or its transfer's (`done` when all of it arrived).
 
 ## Stock requests (OPS-4, phase C)
 `pending` → `approved` → `fulfilled`, or `cancelled`:
@@ -37,8 +37,8 @@
 - `POST /operations/stock-requests/enough`: whether a branch has enough of each product, for who may read that branch,
   and nothing for anyone else. Never a quantity.
 - Every step is audited (`stock_request`: create, approve, fulfil, cancel). `GET /operations/` takes
-  `status` (`pending`, `approved`, `fulfilled`, `cancelled`, `done`). Screen: the «الطلبات» tab of
-  `/operations`.
+  `status` (`pending`, `approved`, `fulfilled`, `cancelled`, `done`). Screens: asking and answering are on the
+  transfers page (`/inventory/transfers`); `/operations` is the log of both.
 
 ## Retries (OPS-5)
 A dispatch or stock request sent again with the same `Idempotency-Key` header or `client_id` in the

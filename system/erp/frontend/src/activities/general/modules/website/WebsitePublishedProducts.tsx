@@ -1,7 +1,7 @@
 /**
  * The products the site shows, once: how many, their first names, and the way to choose them. Read-only
- * by design (user decision 2026-11-25): the switch is on the product itself, or in the Studio for a
- * workspace that hasn't the simple one.
+ * by design (user decision 2026-11-25): the switch is on the product itself, in the list of products, or in
+ * the Studio for a workspace that hasn't the simple one.
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -60,7 +60,7 @@ export default function WebsitePublishedProducts({ apiBase }: { apiBase: string 
   const status = listStatus(query);
   const choose = "h-11 px-4 md:h-9 md:px-3";
   const button = data && (data.simple ? (
-    <Link to={tenantTo("/inventory")} className={cn(buttonVariants({ variant: "outline" }), choose)}>{t("اختار المنتجات")}</Link>
+    <Link to={tenantTo("/products")} className={cn(buttonVariants({ variant: "outline" }), choose)}>{t("اختار المنتجات")}</Link>
   ) : (
     <Button type="button" variant="outline" className={choose} onClick={() => openStudio()}>{t("اختار المنتجات")}</Button>
   ));

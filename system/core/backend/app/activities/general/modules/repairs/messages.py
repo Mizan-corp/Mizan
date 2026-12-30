@@ -8,6 +8,7 @@ from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.repairs import branch as B
 from app.activities.general.modules.repairs import prices as P
 from app.activities.general.modules.repairs.models import RepairTicket
 from app.activities.general.modules.repairs.service import RECORD, closed, stages_of
@@ -35,8 +36,9 @@ WORDS = (
     Message("repair.update", "وصل لفين", "Where it is now",
             f"{_AR} {_HIS} دلوقتي: {{stage}}[ {{note}}]{_FOLLOW}", f"{_EN} {_ITS} is now: {{stage}}[ {{note}}]{_FOLLOW_EN}"),
     Message("repair.ready", "الجهاز جاهز", "Device is ready",
-            f"{_AR} {_HIS} جاهز، تقدر تيجي تستلمه.", f"{_EN} {_ITS} is ready. You can come and pick it up.",
-            on=True, lasts=timedelta(days=7)),
+            f"{_AR} {_HIS} جاهز، تقدر تيجي تستلمه[ من {{branch}}].[ العنوان: {{address}}.][ تليفون الفرع: {{branch_phone}}.]",
+            f"{_EN} {_ITS} is ready. You can come and pick it up[ from {{branch}}].[ Address: {{address}}.][ The branch’s phone: {{branch_phone}}.]",
+            on=True, lasts=timedelta(days=7), version=2),
     Message("repair.delivered", "شكراً بعد التسليم", "Thanks, after handover",
             f"{_AR} {_HIS} اتسلّم. شكراً إنك اخترتنا، ولو احتجت أي حاجة كلمنا هنا.",
             f"{_EN} {_ITS} has been handed over. Thank you for choosing us. If you need anything, message us here."),
@@ -64,7 +66,8 @@ def suggested(stages: list[dict], stage: str) -> tuple[str, dict | None]:
     return f"repair.{shown['id'] if shown['id'] in ('ready', 'delivered') else 'update'}", shown
 
 
-def values(ticket: RepairTicket, shop: str, stage: dict | None, price, link: str | None, lang: str) -> dict[str, str | None]:
+def values(ticket: RepairTicket, shop: str, stage: dict | None, price, link: str | None, lang: str,
+           collect: dict[str, str]) -> dict[str, str | None]:
     named = (lang == "en" and (stage or {}).get("name_en")) or (stage or {}).get("name") or "-"
     note, covers = (ticket.public_note or "").strip(), (price.note or "").strip() if price else ""
     return {
@@ -72,7 +75,9 @@ def values(ticket: RepairTicket, shop: str, stage: dict | None, price, link: str
         "code": ticket.tracking_code, "stage": _sentence(named), "note": note and _sentence(note), "link": link,
         # The exact amount the customer is asked to approve, and what it covers.
         "amount": _sentence(money.format(price.amount, lang, price.currency)) if price else None,
-        "covers": covers and _sentence(covers)}
+        "covers": covers and _sentence(covers),
+        # The branch to come to, in a shop of several (branch.py). A full stop follows each in the words.
+        "branch": collect.get("name"), "address": collect.get("address", "").rstrip(". "), "branch_phone": collect.get("phone")}
 
 
 async def ready_of(db: AsyncSession, tickets: list[RepairTicket]) -> dict[uuid.UUID, Ready]:
@@ -80,6 +85,9 @@ async def ready_of(db: AsyncSession, tickets: list[RepairTicket]) -> dict[uuid.U
     prices = await P.current(db, bound_tenant_id(), [t.id for t in tickets])
     shop = {lang: (await shop_of(db, lang))["name"] for lang in LANGS}
     links = {lang: await tracking.page_url(db, lang) for lang in LANGS}
+    collect = await B.to_collect(db)
+    # A device sent to another branch after it was ready: the message is offered again, once for each time it was moved.
+    moved = await B.moved_since_ready(db, RECORD, [t.id for t in tickets if suggested(stages, t.stage)[0] == "repair.ready"] if collect else [])
 
     def one(ticket: RepairTicket) -> Ready:
         fits, stage = suggested(stages, ticket.stage)
@@ -89,8 +97,8 @@ async def ready_of(db: AsyncSession, tickets: list[RepairTicket]) -> dict[uuid.U
         says = (*(["repair.price"] if asked else []), fits, *([] if fits == "repair.general" else ["repair.received"]), "repair.general")
         return Ready(
             customer=ticket.customer_name, phone=ticket.customer_phone, lang=lang_of(ticket), ref=ticket.tracking_code,
-            link=f"/repairs/tickets/{ticket.id}", says=tuple(dict.fromkeys(says)), about=str(price.id) if asked else "",
-            values={lang: values(ticket, shop[lang], stage, price, links[lang], lang) for lang in LANGS})
+            link=f"/repairs/tickets/{ticket.id}", says=tuple(dict.fromkeys(says)), about=str(price.id) if asked else moved.get(ticket.id, ""),
+            values={lang: values(ticket, shop[lang], stage, price, links[lang], lang, collect.get(ticket.warehouse_id, {})) for lang in LANGS})
 
     return {t.id: one(t) for t in tickets}
 

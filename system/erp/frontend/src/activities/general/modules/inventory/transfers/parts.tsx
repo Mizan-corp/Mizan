@@ -1,9 +1,12 @@
 // The pieces the transfers' screens share; the panels, the head and the boxes are the stocktake's.
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useRef } from "react";
+import type Decimal from "decimal.js";
 import { ArrowLeft, ArrowRight, ChevronDown } from "lucide-react";
 import { buttonVariants } from "@/components/kit/button";
+import { D } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { TAP } from "../stocktake/parts";
+import { isPieces } from "../stocktake/words";
 import type { Place, Status as State } from "./api";
 import { STATUS, useWords } from "./words";
 
@@ -16,9 +19,10 @@ export function Status({ of }: { of: State }) {
 }
 
 const ASKED = { pending: "مستني الموافقة", approved: "بيتجهّز", fulfilled: "اتبعت لك", cancelled: "اتلغى", refused: "اترفض" };
-export function Asked({ of }: { of: keyof typeof ASKED }) {
+/** `mine`: whoever reads it asked for the goods, so they were sent to them. */
+export function Asked({ of, mine }: { of: keyof typeof ASKED; mine: boolean }) {
   const { t } = useWords();
-  return <span className={cn("shrink-0 rounded-md px-2 py-1 text-xs font-medium", of === "refused" || of === "cancelled" ? "bg-muted text-muted-foreground" : "bg-chip text-chip-foreground")}>{t(ASKED[of])}</span>;
+  return <span className={cn("shrink-0 rounded-md px-2 py-1 text-xs font-medium", of === "refused" || of === "cancelled" ? "bg-muted text-muted-foreground" : "bg-chip text-chip-foreground")}>{t(of === "fulfilled" && !mine ? "اتبعت" : ASKED[of])}</span>;
 }
 
 export function Route({ from, to }: { from: Place; to: Place }) {
@@ -38,6 +42,16 @@ export function Card({ title, text, children }: { title: ReactNode; text: ReactN
 }
 /** A quiet action, as wide as its words. */
 export const QUIET = cn(buttonVariants({ variant: "ghost" }), TAP, "text-primary");
+
+/** One run at a time: the second of two quick taps lands before the button is drawn as off. */
+export function useOnce<A = void>(run: { mutate: (a: A, then: { onSettled: () => void }) => void }): (a: A) => void {
+  const busy = useRef(false);
+  return (a) => { if (busy.current) return; busy.current = true; run.mutate(a, { onSettled: () => { busy.current = false; } }); };
+}
+
+export const HALF = "«{name}» بيتعد بالواحدة. اكتب رقم من غير كسور.";
+/** Half of what is counted by the piece, where there is no such half: a slip. `there`: how many it is taken from. */
+export const halved = (n: Decimal | null | undefined, unit: string, there?: string): boolean => !!n && isPieces(unit) && !n.isInteger() && (there === undefined || D(there).isInteger());
 
 export const FIELD = "h-12 text-base md:h-10 md:text-sm";
 export const QTY = "h-12 w-20 text-center text-base tabular-nums md:h-10 md:w-20 md:text-sm";

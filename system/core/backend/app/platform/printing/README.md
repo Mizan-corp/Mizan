@@ -92,3 +92,6 @@ station only prints it.
 - **Not proven yet:** no real receipt printer has been seen printing without a window. Until one has, on Windows, no shop, page or guide is told that
   papers "print by themselves", and the page that explains it says that we haven't tried it.
 - Whoever holds the place's own permission may open the page, in the branches they work in. Papers are deleted after 7 days.
+- **The page** is `/print` (`system/erp/frontend/src/platform/printing`), over the whole window. The strip for late papers is in the app's shell, over any
+  screen. A screen that sends a paper invalidates `LATE` (its `api.ts`) after sending, so that a late one is told to whoever sent it. A shop that
+  prints nothing this way is asked about once, when Mizan opens.

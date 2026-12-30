@@ -15,16 +15,12 @@ from app.platform.site import passes, tryout
 from app.platform.site.addresses import is_clean
 
 from .routers import public_pages as pp
+from .site_closed import carrying, closed_for, opens
 
 router = APIRouter()
 _LANG = re.compile(rb'<html[^>]* lang="([a-z]{2})')
 _BODY = re.compile(rb"<body[^>]*>")
 _NO_STORE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
-
-
-def _opens(value: str, purpose: str, tenant_id) -> bool:
-    found = passes.read(value, purpose)
-    return found is not None and found.tenant_id == tenant_id
 
 
 @router.get("/site/{slug}/_try/{value}", include_in_schema=False)
@@ -38,9 +34,10 @@ async def open_or_leave(slug: str, value: str, request: Request, db: AsyncSessio
     if value == "off":
         back.delete_cookie(tryout.COOKIE, path="/", httponly=True, secure=secure_cookie(request), samesite="lax")
         return back
-    home = await pp._home_page_path(db, host, slug)
-    row = await pp._activation(db, host, slug, home) if home else None
-    if row is None or row.tstatus != "active" or not _opens(value, tryout.LINK, row.tid):
+    with carrying(value, tryout.LINK):  # a site its owner closed opens for him
+        home = await pp._home_page_path(db, host, slug)
+        row = await pp._activation(db, host, slug, home) if home else None
+    if row is None or row.tstatus != "active" or not opens(value, tryout.LINK, row.tid):
         # A link that ran out leads to the site itself, as every visitor sees it.
         return back
     back.set_cookie(tryout.COOKIE, passes.issue(tryout.KEPT, row.tid, tryout.COOKIE_SECONDS), max_age=tryout.COOKIE_SECONDS,
@@ -51,7 +48,7 @@ async def open_or_leave(slug: str, value: str, request: Request, db: AsyncSessio
 async def tried_site(db: AsyncSession, request: Request, row, host: str, slug: str) -> tryout.Tried | None:
     """The site this browser tries out, or None: a visitor, or a cookie of another shop. The workspace is bound."""
     cookies = getattr(request, "cookies", None) or {}
-    if tryout.COOKIE not in cookies or not _opens(cookies[tryout.COOKIE], tryout.KEPT, row.tid):
+    if tryout.COOKIE not in cookies or not opens(cookies[tryout.COOKIE], tryout.KEPT, row.tid):
         return None
     from app.platform.site.render import _whatsapp_href
     from app.platform.site.shop_details import contacts
@@ -61,7 +58,7 @@ async def tried_site(db: AsyncSession, request: Request, row, host: str, slug: s
     tried = await tryout.site_for(db, row.tid, served=await pp._served_paths(db, host, slug, row.tid), theme=theme,
                                   whatsapp=bool(contacts(details, _whatsapp_href(theme)).get("whatsapp")), details=details)
     if tried is not None:
-        request.state.tryout = {"tried": tried, "slug": None, "leave": "/_try/off" if is_clean(request) else f"/site/{slug}/_try/off"}
+        request.state.tryout = {"tried": tried, "slug": None, "closed": closed_for(row) is not None, "leave": "/_try/off" if is_clean(request) else f"/site/{slug}/_try/off"}
     return tried
 
 
@@ -107,10 +104,11 @@ class TryOutBar:
                 return
             await send(message)
 
-        await self.app(scope, receive, held)
+        with carrying(Request(scope).cookies.get(tryout.COOKIE), tryout.KEPT, sending=scope["method"] not in ("GET", "HEAD")):
+            await self.app(scope, receive, held)
 
 
 def _with_bar(page: bytes, shown: dict) -> bytes:
     lang = _LANG.search(page)
-    bar = tryout.bar(shown["tried"], lang.group(1).decode() if lang else "ar", shown["slug"], shown["leave"]).encode()
+    bar = tryout.bar(shown["tried"], lang.group(1).decode() if lang else "ar", shown["slug"], shown["leave"], shown["closed"]).encode()
     return _BODY.sub(lambda m: m.group(0) + bar, page, count=1)

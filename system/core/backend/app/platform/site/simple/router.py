@@ -118,6 +118,13 @@ async def hide_services(data: service.HideServicesIn, db: AsyncSession = Depends
     return await service.hide_services(db, data, user)
 
 
+@router.post("/services/menu", response_model=service.ServicesShown)
+async def services_in_menu(data: service.ServicesInMenuIn, db: AsyncSession = Depends(get_db),
+                           user: User = Depends(require_enabled)):
+    """«شيلها من القائمة» and «رجّعها»: the services page's links, not the page."""
+    return await service.services_in_menu(db, data, user)
+
+
 @router.post("/contact-phone")
 async def add_contact_phone(data: contact_phone.ContactPhoneIn, db: AsyncSession = Depends(get_db),
                             user: User = Depends(require_enabled)):
