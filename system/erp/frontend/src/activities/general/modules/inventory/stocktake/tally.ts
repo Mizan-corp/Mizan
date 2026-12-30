@@ -25,10 +25,12 @@ function add(p: Counted, e: Pending): Counted {
   return { ...p, counted: { ...p.counted, [e.user_id]: qty.toString() }, last_at: p.last_at && p.last_at > e.counted_at ? p.last_at : e.counted_at };
 }
 
-export function view(products: CountedProduct[], pending: Pending[], alias: Map<string, string>): Map<string, Counted> {
+/** `has`: the entries the products' numbers have already (Products.has). */
+export function view(products: CountedProduct[], pending: Pending[], alias: Map<string, string>, has: string[] = []): Map<string, Counted> {
   const out = new Map<string, Counted>(products.map((p) => [p.id, { ...p, waiting: false }]));
+  const there = new Set(has);
   for (const e of pending) {
-    if (e.refused) continue;
+    if (e.refused || there.has(e.id)) continue;
     const id = alias.get(e.product_id) ?? e.product_id;
     const p = out.get(id) ?? (e.product && (out.get(e.product.same_as ?? "") ?? blank(e.product)));
     if (p) out.set(p.id, { ...add(p, e), waiting: true });
@@ -41,14 +43,17 @@ export function withSent(data: Products, sent: Pending[], answer: Sent): Product
   const made = new Map(answer.products.map((m) => [m.id, m.product_id]));
   if (answer.late) return data;
   const out = new Map(data.products.map((p) => [p.id, p]));
+  const there = new Set(data.has);
   for (const e of sent) {
+    if (there.has(e.id)) continue;
     const id = made.get(e.product_id) ?? e.product_id;
     const p = out.get(id) ?? (e.product && { ...blank(e.product), id });
     if (!p) continue;
     const { waiting: _, ...rest } = add({ ...p, waiting: false }, e);
     out.set(id, rest);
   }
-  return { ...data, products: [...out.values()] };
+  // Kept with them: the page may close before these leave the device.
+  return { ...data, has: [...(data.has ?? []), ...sent.map((e) => e.id)].slice(-1000), products: [...out.values()] };
 }
 
 /** What was sent of each product after the count was closed: `more` on top of what was counted, or the number written. */

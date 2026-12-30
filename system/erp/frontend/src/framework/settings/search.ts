@@ -35,6 +35,7 @@ const spelling = (text: string) => text.toLowerCase().normalize("NFKD")
 /** A word with and without its article, so that «الطابعة» and «طابعة» are one, and so is «الطا» on the way there. */
 const forms = (word: string) => (word.length > 3 && word.startsWith("ال") ? [word, word.slice(2)] : [word]);
 const split = (text: string) => spelling(text).split(" ").filter(Boolean);
+const bare = (words: string[]) => words.map((word) => forms(word).at(-1)).join(" ");
 const wordsOf = (...texts: (string | undefined)[]) => split(texts.filter(Boolean).join(" ")).flatMap(forms);
 
 /** Everything that can be found, in the order of the settings' list: of two that count the same, the one higher there comes first. */
@@ -91,7 +92,9 @@ function seek(entries: Entry[], asked: string[], loose: boolean): Entry[] {
     }
     if (score) found.push([entry, score]);
   }
-  return found.sort((a, b) => b[1] - a[1]).map(([entry]) => entry);
+  // Of two that count the same, the one called exactly what was typed comes first.
+  const called = ({ title, title_en }: Entry) => Number([title, title_en].some((name) => bare(split(name)) === bare(asked)));
+  return found.sort((a, b) => b[1] - a[1] || called(b[0]) - called(a[0])).map(([entry]) => entry);
 }
 
 /** What `text` finds, the closest first; every word of it has to be somewhere in the entry. A wrong letter is

@@ -8,10 +8,10 @@ def _roles(api) -> dict:
     return {r["code"]: r for r in api.ok(api.get("/authz/access/roles"))}
 
 
-def _user(admin_api, reg, role="cashier"):
+def _user(admin_api, reg, role="cashier", **more):
     name = f"e2e_{role}_{uid('r')[-6:]}"
     u = admin_api.ok(admin_api.post("/users", json={"username": name, "full_name": "E2E " + role, "role": role,
-                                                     "password": "E2eRole9!"}), 200, 201)
+                                                     "password": "E2eRole9!", **more}), 200, 201)
     reg.add("user", u["id"])
     api = Api()
     api.login(name, "E2eRole9!")
@@ -26,7 +26,7 @@ def test_nobody_holds_star(admin_api):
 
 def test_admin_acting_as_cashier_cannot_reach_finance_or_clinical(admin_api, reg, db):
     roles = _roles(admin_api)
-    u, api = _user(admin_api, reg, "admin")
+    u, api = _user(admin_api, reg, "admin", all_branches=True)  # a safe of the whole company is a general manager's to make
     admin_api.ok(admin_api.put(f"/authz/access/users/{u['id']}/roles",
                                json={"role_ids": [roles["admin"]["id"], roles["cashier"]["id"]]}))
     safe = {"name": "E2E-SAFE-" + uid("s"), "location": "e2e"}

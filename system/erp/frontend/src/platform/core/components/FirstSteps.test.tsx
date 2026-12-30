@@ -29,20 +29,21 @@ describe("the first steps of a new shop", () => {
     expect(await screen.findByText("خلصت 1 من 4")).toBeTruthy();
     const [product, printer, sale, website] = screen.getAllByRole("listitem");
     expect(within(product).queryByRole("button")).toBeNull();
+    expect(within(product).queryByRole("link")).toBeNull();
     expect(within(printer).getByRole("button", { name: "جهّز الطابعة" })).toBeTruthy();
-    expect(within(sale).getByRole("button", { name: "افتح وردية" }).getAttribute("href")).toMatch(/\/shifts$/);
-    expect(within(website).getByRole("button").getAttribute("href")).toMatch(/\/website$/);
+    expect(within(sale).getByRole("link", { name: "افتح وردية" }).getAttribute("href")).toMatch(/\/shifts$/);
+    expect(within(website).getByRole("link").getAttribute("href")).toMatch(/\/website$/);
   });
 
   it("sends the first sale to the till once a shift is open", async () => {
     open(status([], { shift_open: true }));
-    expect((await screen.findByRole("button", { name: "ابدأ البيع" })).getAttribute("href")).toMatch(/\/pos$/);
+    expect((await screen.findByRole("link", { name: "ابدأ البيع" })).getAttribute("href")).toMatch(/\/pos$/);
   });
 
   it("asks a shop that repairs for its first device", async () => {
     open(status(["product", "printer", "sale"], { steps: [...ORDER.slice(0, 3), "repair" as const, ORDER[3]].map((id) => ({ id, done: ["product", "printer", "sale"].includes(id) })) }));
     expect(await screen.findByText("استلم أول جهاز")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "استلم جهاز" }).getAttribute("href")).toMatch(/\/repairs\?new=1$/);
+    expect(screen.getByRole("link", { name: "استلم جهاز" }).getAttribute("href")).toMatch(/\/repairs\?new=1$/);
   });
 
   it("goes away when hidden", async () => {

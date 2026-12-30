@@ -22,8 +22,8 @@ reversing receipts need more (below).
 | `POST /customers/payments/{id}/reverse` `{reason, safe_id, shift_id, never_taken}` | `finance`; in an open drawer, who approves at the counter | Undo a receipt; one whose shift was closed says where the money left from, or that nobody took it |
 | `GET /customers/payments/{id}/never-taken` | `finance` | What undoing one nobody took changes, or why it can't be (below) |
 | `GET /customers/payments/give-back-from` | `finance` | The safes and open drawers it may leave from |
-| `PUT /customers/{id}/balance` `{balance, note}` | `finance` or the manager flag | Opening balance or correction, recorded as an adjustment |
-| `POST /customers/{id}/deactivate`, `/activate`, `DELETE /customers/{id}` | `finance` or the manager flag | Stop or bring back; delete only without any transaction |
+| `PUT /customers/{id}/balance` `{balance, note}` | `finance` or the manager flag, and every branch: a customer is the whole company's | Opening balance or correction, recorded as an adjustment |
+| `POST /customers/{id}/deactivate`, `/activate`, `DELETE /customers/{id}` | as the balance | Stop or bring back; delete only without any transaction |
 
 ## Rules
 

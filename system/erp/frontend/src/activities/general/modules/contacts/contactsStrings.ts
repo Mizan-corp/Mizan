@@ -160,7 +160,7 @@ addErpStrings({
   "الرصيد الحالي:": "Current balance:",
   "تسوية رصيد — {name}": "Adjust balance: {name}",
   "حذف {name}": "Delete {name}",
-  "حقول مطلوبة: {fields}": "Required: {fields}",
+  "حقول مطلوبة: {fields}": "Required fields: {fields}",
   "، ": ", ",
   "عليهم فلوس من": "owe money, of",
   "عميل": "customers",

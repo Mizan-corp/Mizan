@@ -6,12 +6,13 @@ import { useI18nStore } from "@/i18n";
 import { useErpText } from "@app/lib/erpStrings";
 import { leftText } from "../components/till/left";
 import type { Product } from "../hooks/useTill";
+import { TILL_WORDS } from "../tillStrings";
 
 const drug = (current_qty: string | null, more: Partial<Product> = {}) =>
   ({ id: "a", name: "شراب", barcode: null, code: null, unit: "علبة", retail_price: "10", wholesale_price: "9", image_url: null, current_qty, ...more }) as Product;
 const say = (p: Product, locale: "ar" | "en" = "ar") => {
   useI18nStore.setState({ locale });
-  const { result } = renderHook(() => useErpText());
+  const { result } = renderHook(() => useErpText(TILL_WORDS));
   return ([undefined, "found", "line"] as const).map((where) => leftText(p, result.current, where).replace(/[\u2066-\u2069]/g, ""));
 };
 afterEach(() => useI18nStore.setState({ locale: "ar" }));
@@ -24,7 +25,7 @@ describe("what is left", () => {
   });
 
   it("keeps the number before a unit the shop typed, in the screen's own direction", () => {
-    const own = drug("28.000", { unit: "كرتونة 24" }), raw = (locale: "ar" | "en") => { useI18nStore.setState({ locale }); return leftText(own, renderHook(() => useErpText()).result.current); };
+    const own = drug("28.000", { unit: "كرتونة 24" }), raw = (locale: "ar" | "en") => { useI18nStore.setState({ locale }); return leftText(own, renderHook(() => useErpText(TILL_WORDS)).result.current); };
     expect(raw("en")).toBe("\u206628 × \u2068كرتونة 24\u2069\u2069 in stock");
     expect(raw("ar")).toBe("المتاح \u206728 × \u2068كرتونة 24\u2069\u2069");
   });

@@ -41,6 +41,7 @@ The canon. Code, reviews and designs are measured against these.
 - [MODULE_CATALOG.md](MODULE_CATALOG.md) — the module catalog
 - [decisions/ADR-023-activity-prototypes-removed.md](decisions/ADR-023-activity-prototypes-removed.md) — the activity prototypes are removed: what went, and where their workspaces are
 - [decisions/ADR-024-features-variations-and-sizes.md](decisions/ADR-024-features-variations-and-sizes.md) — proposed: what a shop can turn on or off inside a module, and ready-made sizes
+- [decisions/ADR-025-where-a-right-reaches.md](decisions/ADR-025-where-a-right-reaches.md) — a right says what, a person's branches say where, and «كل الفروع» is one mark for all of them
 - [modular-core-exploration.md](modular-core-exploration.md) — modular core: map and proposal
 - [module-settings-refactor.md](module-settings-refactor.md) — module-based ERP settings
 - [wasm-sandbox-design.md](wasm-sandbox-design.md) — WASM sandbox for community modules

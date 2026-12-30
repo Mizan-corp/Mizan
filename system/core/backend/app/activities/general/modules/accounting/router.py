@@ -342,7 +342,7 @@ async def post_draft(draft_id: uuid.UUID, db: AsyncSession = Depends(get_db),
     suppliers', safes' and wallets' balances follow it. Posting twice returns the same entry."""
     from app.platform.audit.service import log as audit_log
 
-    await journal.draft_to_change(db, draft_id, user)
+    await journal.draft_to_post(db, draft_id, user)
     out = await journal.post_draft(db, user.tenant_id, draft_id, user.id)
     if not out["already"]:
         await audit_log(db, "acc_entry", "post", user.id, user.full_name, out["entry"]["id"],

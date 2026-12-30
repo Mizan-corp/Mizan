@@ -64,6 +64,16 @@ class NumberQuestion(Label):
     answer: Literal["dot", "comma"] | None
 
 
+class SameName(BaseModel):
+    """A row known only by its name, which is there already or is in the file again. The person can say it is a new
+    record: `as_new` in the settings, {line: seen}, which holds only while `seen` records have the name."""
+    line: int
+    name: str
+    seen: int
+    unclear: bool  # which record it is can't be told: left out until the person says
+    as_new: bool
+
+
 class SampleRow(BaseModel):
     """`values` has the fields named by `preview_columns`."""
     line: int
@@ -105,6 +115,7 @@ class _File(BaseModel):
     limits: Limits
     problems: list[Message]
     numbers: list[NumberQuestion]
+    same_names: list[SameName] = []
     preview_columns: list[Label]
     issues: list[Issue]
     error_file: str | None  # base64 .xlsx of the rows to fix

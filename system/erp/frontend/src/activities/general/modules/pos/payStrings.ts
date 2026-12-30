@@ -1,13 +1,18 @@
 // The payment panel in English: Arabic first (the key), English beside it (lib/erpStrings).
 import { addErpStrings } from "@app/lib/erpStrings";
 
+/** Taking the money's own words for what other screens say differently: pass them to useErpText. */
+export const PAY_WORDS = {
+  "طريقة الدفع": "Payment method", "آجل": "Credit", "سجّل الباقي آجل": "Put the rest on account",
+  "اعمل الفرق خصم": "Make it a discount", "عميل نقدي": "Walk-in customer", "تمام": "OK",
+};
+
 addErpStrings({
   "المطلوب": "To pay",
   "هيدفع إزاي؟": "How are they paying?",
-  "طريقة الدفع": "Payment method",
   "قسّم الدفع": "Split",
   "ادفع بطريقة واحدة": "One method",
-  "كاش": "Cash", "محفظة": "Wallet", "بنك": "Bank", "شيك": "Cheque", "آجل": "Credit",
+  "كاش": "Cash", "محفظة": "Wallet", "بنك": "Bank", "شيك": "Cheque",
   "استلمت": "Received",
   "بالظبط": "Exact",
   "الباقي للعميل": "Change",
@@ -16,17 +21,15 @@ addErpStrings({
   "كده المبلغ كامل": "That’s the full amount",
   "زيادة عن المطلوب": "More than is due",
   "الفرق {gap} خصم تقريب": "{gap} rounded off",
-  "سجّل الباقي آجل": "Put the rest on account",
-  "اعمل الفرق خصم": "Make it a discount",
   "الخصم ده أكبر من المسموح لك ({max}%)": "That is more than your role may take off ({max}%)",
   "نزّلنا الفرق {gap} من الفاتورة.": "{gap} taken off the bill.",
   "رجّعه": "Undo",
   "دوس على اسم الطريقة تاخد الباقي كله.": "Press a method’s name and it takes the rest.",
   "اختار المحفظة": "Choose the wallet",
+  "مفيش محفظة للفرع ده. ضيفها من «الخزن والمحافظ».": "No wallet for this branch. Add one in “Safes and wallets”.",
   "مفيش محافظ متسجّلة. ضيفها من «الخزن والمحافظ».": "No wallets yet. Add them in “Safes and wallets”.",
   "استنى رسالة التحويل قبل ما تأكد.": "Wait for the transfer message, then confirm.",
   "الفلوس تدخل حساب البنك، مش الدرج.": "Goes to the bank account, not the drawer.",
-  "عميل نقدي": "Walk-in customer",
   "اختار": "Choose", "غيّر": "Change",
   "اختار العميل": "Choose the customer",
   "من غير عميل": "No customer",
@@ -55,7 +58,6 @@ addErpStrings({
   "الوردية مقفولة. افتحها الأول عشان تبيع.": "The shift is closed. Open it first to sell.",
   "مقدرناش نتأكد إن الوردية مفتوحة، فالكاش مستني.": "We couldn’t check that the shift is open, so cash waits.",
   "المطلوب كان {was} وبقى {now}.": "It was {was}, and is now {now}.",
-  "تمام": "OK",
   "تم الدفع": "Paid", "التحويل وصل": "Transfer arrived", "سجّل على الحساب": "Put on account",
   "بيانات المشتري": "The buyer’s details", "سجّل البيعة": "Record the sale", "هكمّلها بعدين": "I’ll complete it later",
   "المصلحة بتطلب اسم المشتري ورقمه القومي من {limit} ج.م وطالع.": "The tax authority asks for the buyer’s name and national ID from {limit} EGP.",

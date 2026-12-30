@@ -98,7 +98,7 @@ describe("the settings pages", () => {
     mount("/settings");
     expect((await screen.findByRole("link", { name: /صفحة light.*بيلمع · بدر/ })).getAttribute("href")).toBe("/settings/light");
     const todo = screen.getByRole("region", { name: "كمّل دول الأول" });
-    expect(within(todo).getByRole("button", { name: "كمّلها: اكتب ارتفاع البحر" }).getAttribute("href")).toBe("/settings/tides");
+    expect(within(todo).getByRole("link", { name: "كمّلها: اكتب ارتفاع البحر" }).getAttribute("href")).toBe("/settings/tides");
     expect(todo.textContent).toContain("خلصت: النور");
     cleanup();
     mount("/settings", { ...ANSWER, checks: ANSWER.checks.filter((c) => c.done) });
@@ -711,7 +711,7 @@ describe("fields with a column of switches", () => {
 
   it("opens the page at the first thing still to write", async () => {
     mount("/settings", answer({}, ["moon.motto", "moon.flag"]));
-    const link = await screen.findByRole("button", { name: /^كمّلها/ });
+    const link = await screen.findByRole("link", { name: /^كمّلها/ });
     expect(link.getAttribute("href")).toBe("/settings/light?at=moon.motto");
   });
 });

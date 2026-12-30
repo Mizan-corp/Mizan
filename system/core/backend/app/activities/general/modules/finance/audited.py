@@ -19,6 +19,7 @@ DETAILS = {
     "safe": Detail("الخزنة", "Safe"),
     "from_safe": Detail("من", "From"),
     "wallet": Detail("المحفظة", "Wallet"),
+    "branch": Detail("الفرع", "Branch"),
     "doc_number": Detail("رقم الإيصال", "Receipt number"),
     "month": Detail("الشهر", "Month"),
     "phone": Detail("التليفون", "Phone", private=True),

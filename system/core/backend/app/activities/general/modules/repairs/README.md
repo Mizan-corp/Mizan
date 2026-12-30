@@ -51,6 +51,16 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   plan's limit. The page's «القطع
   والفاتورة» card (`BillCard.tsx`) does all of this, and isn't there when the feature is off. `/repairs/tickets/{id}/invoice/print`
   is the invoice on the paper the intake receipt prints on, for whoever works on tickets.
+- **Money before the invoice** (`deposits.py`): taken, put right and given back on `repairs:manage` with `repairs:bill`
+  (`/repairs/tickets/{id}/deposits`, `…/{payment}/correct`, `…/give-back`). Sales holds it (`services/held.py`): it is in the
+  drawer of the branch where it is taken at once, wherever the device is, nobody's income, and the ticket's invoice takes it off
+  by itself, in any branch. First use: an inspection's money, which so needs no invoice before the repair is priced. Never more
+  than the price, once there is one they haven't declined. A device isn't handed over with money held and no invoice, and a ticket
+  isn't cancelled until someone says what becomes of it (`409 money_held`, then `held`: `back` or `later`); an inspection that was
+  done is billed instead (`inspection_only`), which makes it the ticket's price again with the customer's yes. What an invoice
+  leaves of it is given back, put on the customer's account (`rest`), or stays on the ticket. Whoever took it may give it back
+  alone until something was done for it: a part, the repair's stage or, for an inspection, its own. The word is «مقدم», never the
+  one that has a meaning in law, and the intake receipt says what was paid.
 - **What it needs.** Tickets need only `core`. Parts and invoice are the feature `repairs.parts_invoice` (ADR-024), which
   needs `inventory` and `sales`: on wherever a shop has both, and there is nothing to see of it in a shop that has only repairs.
   It is new and starts on; `why_on` in the manifest says why. Off, no part is put on a ticket, one without parts gets no
@@ -70,6 +80,21 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   cost, if the shop charged for one. Once there is an invoice the amount is what it charged. It never says the
   price was paid: a shop with this module alone doesn't record that. The shop's conditions stay on it, except when there was
   no repair (returned unrepaired, or its price declined): they usually say what a repair's guarantee covers.
+- **Warranty** (`warranty.py`, `repair_tickets.warranty_days` and `warranty_until`): the shop's own promise on a repair, in days,
+  written when the device is handed over (`warranty_days` on `/stage` and on `/invoice` with a `stage`): null gives none, and left
+  out it is the shop's usual length, the setting `repairs.warranty_days`. That setting starts empty: then nobody is asked, though a
+  ticket's page still lets one be written. What counts is the last day it covers, that day included: 30 days from 1 March end
+  on 31 March, where the shop is. A device handed back unrepaired, one whose price was refused and one charged for an inspection
+  alone have none. Moved back a stage a ticket loses the day and keeps the length, which the next handover starts from.
+  `/warranty` puts it right later, still from the handover's day, and the audit trail keeps both days. The date is on the handover
+  receipt, in every shop, and on the repair's invoice (`printed.py`, which sales finds through `framework/printed.py`), and on the
+  tracking page. Covered doesn't mean free: whoever bills decides.
+- **A device that comes back** (`returns.py`, `repair_tickets.returned_from` and `returned_covered`): «الجهاز رجع» on a repaired ticket that
+  was handed over opens a new one with the customer and the device's own fields, those the activity names in `device_fields`; the
+  fault, the password and what came with it belong to the day and are asked again. The new ticket names the one before it and keeps
+  whether its warranty covered the device on the day it came back, whatever is done to that warranty later. Covered doesn't mean free:
+  the free repair's window has the reason written already, and still takes `repairs:price`. While a device is taken in,
+  `/repairs/tickets/earlier?phone=&serial=` finds what was repaired before, among the tickets this person may see.
 - **Messages** (`messages.py`): `/repairs/tickets/{id}/messages` writes, in Arabic and in English, what
   fits the ticket's stage as the customer sees it. The same texts wait in the shop's queue
   (`platform/messaging`). A person sends them: the screen opens WhatsApp. The

@@ -503,7 +503,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
                     </TableHead>
                   )}
                   <TableHead className="p-3 text-start">{t("الصنف / الكود")}</TableHead>
-                  <TableHead className="p-3 text-center">{t("الرصيد المتاح")}</TableHead>
+                  <TableHead className="p-3 text-center">{named("الرصيد المتاح", "In stock")}</TableHead>
                   <TableHead className="p-3 text-center">{t("حد إعادة الطلب")}</TableHead>
                   <TableHead className="p-3 text-start">{t("متوسط التكلفة")}</TableHead>
                   <TableHead className="p-3 text-start">{t("سعر البيع")}</TableHead>

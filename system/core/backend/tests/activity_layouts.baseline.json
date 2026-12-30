@@ -1008,6 +1008,7 @@
     "id": "admin",
     "items": [
      {
+      "label": "فريق العمل",
       "screen": "hr.hr"
      },
      {

@@ -59,7 +59,7 @@ addErpStrings({
   // The store of developers' add-ons
   "متجر الإضافات": "Add-on store",
   "من مطورين، وفريق ميزان راجعها.": "By developers, reviewed by Mizan's team.",
-  "النوع": "Kind",
+  "النوع": "Type",
   "أشكال": "Looks",
   "دوّر في المتجر": "Search the store",
   "المتجر ماتحمّلش.": "The store didn't load.",

@@ -27,14 +27,14 @@ addErpStrings({
   "اكتب رقم التشغيلة": "Write the batch number", "اكتب تاريخ الصلاحية": "Write the expiry date",
   "اكتب عدد من 1 لـ {n}": "Write a number from 1 to {n}", "اكتب عدد أكبر من صفر، ومش أكتر من {n}": "Write a number above zero and no more than {n}",
   "اتسجّلت التشغيلة {batch}.": "Batch {batch} is recorded.", "اتسجّلت التشغيلة {batch}. فاضل {n} من غير تاريخ.": "Batch {batch} is recorded. {n} still have no date.",
-  "اللي فات": "Previous", "اللي بعده": "Next", "صفحة {n} من {of}": "Page {n} of {of}",
+  "اللي بعده": "Next", "صفحة {n} من {of}": "Page {n} of {of}",
 });
 
 const ITEMS = ["صنف واحد", "صنفين", "{n} أصناف", "{n} صنف"], PIECES = ["قطعة واحدة", "قطعتين", "{n} قطع", "{n} قطعة"];
 
 /** «12 صنف» and «45 قطعة», in the ERP's language. */
 export function useAmounts() {
-  const words = useErpText(), { tf } = words;
+  const words = useErpText({ "اللي فات": "Previous" }), { tf } = words;
   const say = (forms: string[]) => (n: number | string) => tf(forms[Number.isInteger(Number(n)) ? countForm(Number(n)) : 3]!, { n: fq(n) });
   return { ...words, items: say(ITEMS), pieces: say(PIECES) };
 }
