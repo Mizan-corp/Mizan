@@ -388,11 +388,11 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
 async def inventory_print_report(db: AsyncSession, warehouse_id: uuid.UUID, with_cost: bool) -> dict[str, Any]:
     """Every active product that has stock, with its quantity in the branch; with `with_cost`, valued at
     its average cost (its listed cost while it has none), as the ledger values stock. One the branch hasn't
-    counted has no quantity (`qty` null), is in no total, and `summary.uncounted` says how many there are."""
+    counted has no quantity (`qty` null) and is worth what is recorded of it; `summary.uncounted` says how many there are."""
     wh = (await db.execute(text("SELECT name FROM warehouses WHERE id = :id"), {"id": warehouse_id})).scalar_one()
     rows = (await db.execute(text("""
         SELECT p.name, p.unit, COALESCE(c.name, 'بدون تصنيف') AS category, COALESCE(sc.name, '') AS subcategory,
-               CASE WHEN st.product_id IS NOT NULL THEN COALESCE(bal.qty, 0) END AS qty,
+               CASE WHEN st.product_id IS NOT NULL THEN COALESCE(bal.qty, 0) END AS qty, GREATEST(bal.qty, 0) AS recorded,
                COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) AS cost, COALESCE(p.retail_price, 0) AS retail
         FROM products p
         LEFT JOIN subcategories sc ON sc.id = p.subcategory_id
@@ -408,7 +408,7 @@ async def inventory_print_report(db: AsyncSession, warehouse_id: uuid.UUID, with
 
     items, total_cost, total_retail = [], ZERO, ZERO
     for r in rows:
-        q = D(r.qty or 0)
+        q = D((r.recorded if r.qty is None else r.qty) or 0)
         retail_value = q * D(r.retail)
         total_retail += retail_value
         item = {"category": r.category, "subcategory": r.subcategory, "name": r.name, "unit": r.unit, "qty": None if r.qty is None else qty(q),
