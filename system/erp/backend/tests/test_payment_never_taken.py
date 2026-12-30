@@ -8,35 +8,36 @@ from decimal import Decimal as D
 
 import pytest
 
-from app.db.base import engine
-from app.db.migrate import _execute_script
-from app.db.migrations import MIGRATIONS
 from app.platform.tenancy import clock
+from tests.shortage_steps import approved, decide, hired, lines, net
 from tests.test_accounting_ledger import _balances
 from tests.test_cancel_a_drawer_payment import BOTH, WHY, _line, _owing, _paid, _shift
 from tests.test_give_back_after_closing import FIGURES, _owes, _safe
-from tests.test_ready_finance import _client, _sale, _sql, cleanup_db_connections, pytestmark  # noqa: F401
+from tests.test_ready_finance import _client, _sql, cleanup_db_connections, pytestmark  # noqa: F401
 from tests.test_returns_in_a_closed_month import _call, _close, _last_month, _reports
 
 PAY = "SELECT record_type, amount, date, note, status, shift_id FROM hr_advances WHERE tenant_id = :t ORDER BY created_at, record_type"
 
 
 async def _counted(env, shift: uuid.UUID, amount: str) -> None:
-    """The drawer counted with a manager: the difference goes on the cashier's pay."""
+    """The drawer counted with a manager."""
     r = await _call(env, "POST", f"/shifts/{shift}/close-with-manager", json={
         "closing_balance": amount, "next_day_drawer": "0", "manager_id": str(env["users"]["boss"]), "manager_password": "Pass12345!"})
     assert r.status_code == 200, r.text
 
 
-async def _short(accounting: bool = False, counted: str = "0", payments: int = 1) -> tuple[dict, str, list[str], uuid.UUID]:
-    """He owed 300, each payment of 100 was recorded in the admin's drawer, and `counted` was in it at the closing:
-    (shop, customer, payments, shift)."""
+async def _short(accounting: bool = False, counted: str = "0", payments: int = 1, deduct: int = 100) -> tuple[dict, str, list[str], uuid.UUID]:
+    """He owed 300, each payment of 100 was recorded in the admin's drawer, and `counted` was in it at the closing. `deduct` of
+    the shortage was taken off this month's salary, which isn't approved yet: (shop, customer, payments, shift)."""
     env, customer = await _owing(accounting)
-    await _sql(env, "INSERT INTO hr_employees (name, monthly_salary, user_id) VALUES ('رانيا سمير', 3000, :u)", u=env["users"]["admin"])
+    await hired(env)
     shift = await _shift(env)
     env["profit"] = await _profit(env)
     paid = [await _paid(env, customer) for _ in range(payments)]
     await _counted(env, shift, counted)
+    if deduct:
+        [line] = await lines(env)
+        await decide(env, shift, deduct, line["amount"])
     return env, customer, paid, shift
 
 
@@ -65,12 +66,8 @@ async def _flow(env) -> dict:
 async def _left(env, paid: bool = True) -> None:
     """The cashier stops working here, after this month's salary took the shortage from him (`paid`) or before."""
     if paid:
-        await _call(env, "PUT", "/hr/settings", json={"settings": {"records_attendance": False}})
-        month = {"month": clock.current_month()}
-        assert (await _call(env, "POST", "/hr/payroll/calculate", json=month)).json()["total"] == 2900
-        for step in ("submit", "approve"):
-            r = await _call(env, "POST", f"/hr/payroll/period/{step}", params=month)
-            assert r.status_code == 200, r.text
+        assert await net(env) == 2900
+        await approved(env)
     await _sql(env, "UPDATE hr_employees SET is_active = false WHERE tenant_id = :t", t=env["tenant_id"])
 
 
@@ -84,7 +81,7 @@ async def _owed(env, status: str = "draft") -> list[dict]:
 def _effect(r) -> tuple:
     assert r.status_code == 200, r.text
     x = r.json()
-    return D(x["shortage"]), D(x["pays_back"]), D(x["over"]), x["refusal"]
+    return D(x["shortage"]), D(x["pays_back"]), D(x["asks_again"]), D(x["over"]), x["refusal"]
 
 
 async def _state(env, customer: str, shift) -> tuple:
@@ -96,10 +93,11 @@ async def _state(env, customer: str, shift) -> tuple:
 @BOTH
 async def test_the_debt_the_shortage_and_the_cashiers_pay_are_corrected_today(accounting):
     env, customer, (payment,), shift = await _short(accounting)
+    await approved(env)
     env["accounting"] = accounting
     figures, held, books = await _sql(env, FIGURES, s=shift), await _safe(env), await _balances() if accounting else {}
     assert await _owes(env, customer) == 200 and await _pay(env) == [("خصم", 100)] and figures[0].difference == -100
-    assert _effect(await _ask(env, payment)) == (100, 100, 0, None)
+    assert _effect(await _ask(env, payment)) == (100, 100, 0, 0, None)
 
     flow = await _flow(env)
     r = await _never(env, payment)
@@ -140,9 +138,19 @@ async def test_two_presses_at_once_correct_it_once():
     import asyncio
 
     env, customer, (payment,), shift = await _short()
+    await approved(env)
     answers = await asyncio.gather(*(_never(env, payment) for _ in range(4)))
     assert sorted(r.status_code for r in answers) == [200, 409, 409, 409]
     assert await _owes(env, customer) == 300 and await _pay(env) == [("خصم", 100), ("مكافأة", 100)]
+
+
+async def test_a_deduction_of_a_month_still_open_is_taken_off_until_it_is_decided_again():
+    env, customer, (payment,), shift = await _short(counted="0", payments=1)
+    assert await net(env) == 2900
+    assert _effect(await _ask(env, payment)) == (100, 0, 100, 0, None)
+    assert (await _never(env, payment)).status_code == 200
+    assert await _pay(env) == [] and (await _call(env, "GET", "/hr/payroll/period", params={"month": clock.current_month()})).json()["changed"]
+    assert await lines(env) == [] and await net(env) == 3000, "nothing is short any more"
 
 
 async def test_an_approved_salary_is_not_touched_and_the_next_one_takes_it():
@@ -151,16 +159,11 @@ async def test_an_approved_salary_is_not_touched_and_the_next_one_takes_it():
     from app.platform.tenancy.context import bind_tenant
 
     env, customer, (payment,), shift = await _short()
-    month = clock.current_month()
-    period = uuid.uuid4()
-    await _sql(env, "INSERT INTO hr_payroll_periods (id, month, status, approved_at) VALUES (:p, :m, 'approved', now())", p=period, m=month)
-    await _sql(env, "INSERT INTO hr_payroll_entries (period_id, employee_id, base_salary, deductions, net_salary) "
-                    "SELECT :p, id, 3000, 100, 2900 FROM hr_employees WHERE tenant_id = :t", p=period, t=env["tenant_id"])
-    await _sql(env, "UPDATE hr_advances SET collected_in_period_id = :p WHERE tenant_id = :t", p=period, t=env["tenant_id"])
+    await approved(env)
     entry = "SELECT * FROM hr_payroll_entries WHERE tenant_id = :t"
     paid = await _sql(env, entry, t=env["tenant_id"])
 
-    assert _effect(await _ask(env, payment)) == (100, 100, 0, None)
+    assert _effect(await _ask(env, payment)) == (100, 100, 0, 0, None)
     assert (await _never(env, payment)).status_code == 200
     assert await _sql(env, entry, t=env["tenant_id"]) == paid
     async with AsyncSessionLocal() as s:
@@ -175,8 +178,8 @@ async def test_a_closed_month_is_not_touched():
     at = clock.day_start(last) + timedelta(hours=12)
     with pytest.MonkeyPatch.context() as m:
         m.setattr(clock, "now", lambda: at)
-        env, customer, (payment,), shift = await _short(accounting=True)
-    for table, column in (("shifts", "closed_at"), ("hr_advances", "created_at"), ("customer_payments", "created_at"), ("drawer_transactions", "created_at")):
+        env, customer, (payment,), shift = await _short(accounting=True, deduct=0)
+    for table, column in (("shifts", "closed_at"), ("customer_payments", "created_at"), ("drawer_transactions", "created_at")):
         await _sql(env, f"UPDATE {table} SET {column} = :at WHERE tenant_id = :t AND {column} IS NOT NULL", at=at, t=env["tenant_id"])
     await _close(env, f"{last:%Y-%m}")
     entries = "SELECT id, date FROM acc_entries WHERE tenant_id = :t ORDER BY number"
@@ -189,16 +192,17 @@ async def test_a_closed_month_is_not_touched():
     assert await _sql(env, FIGURES, s=shift) == held and await _owes(env, customer) == 300
 
 
-async def test_a_deduction_a_manager_dropped_is_not_given_back_twice():
-    env, customer, (payment,), shift = await _short()
-    await _sql(env, "UPDATE hr_advances SET status = 'cancelled' WHERE tenant_id = :t", t=env["tenant_id"])
-    assert _effect(await _ask(env, payment)) == (100, 0, 0, None)
+async def test_a_shortage_nobody_deducted_gives_nothing_back():
+    env, customer, (payment,), shift = await _short(deduct=0)
+    [line] = await lines(env)
+    await decide(env, shift, 0, line["amount"])
+    assert _effect(await _ask(env, payment)) == (100, 0, 0, 0, None)
     assert (await _never(env, payment)).status_code == 200
     assert await _pay(env) == [] and await _owes(env, customer) == 300
 
 
 async def test_no_shortage_or_no_count_is_refused_with_a_way_out():
-    env, customer, (payment,), shift = await _short(counted="100")
+    env, customer, (payment,), shift = await _short(counted="100", deduct=0)
     env["accounting"] = False
     before = await _state(env, customer, shift)
     said = (await _ask(env, payment)).json()["refusal"]
@@ -213,9 +217,10 @@ async def test_no_shortage_or_no_count_is_refused_with_a_way_out():
 
 
 async def test_a_shortage_smaller_than_the_payment_says_how_much_is_left_over():
-    env, customer, (payment,), shift = await _short(accounting=True, counted="95")
+    env, customer, (payment,), shift = await _short(accounting=True, counted="95", deduct=5)
+    await approved(env)
     books = await _balances()
-    assert _effect(await _ask(env, payment)) == (5, 5, 95, None)
+    assert _effect(await _ask(env, payment)) == (5, 5, 0, 95, None)
     assert (await _never(env, payment)).status_code == 200
     now = await _balances()
     assert {k: now.get(k, 0) - books.get(k, 0) for k in {*now, *books} if now.get(k, 0) != books.get(k, 0)} == {
@@ -224,18 +229,19 @@ async def test_a_shortage_smaller_than_the_payment_says_how_much_is_left_over():
 
 
 async def test_the_second_payment_is_measured_against_what_is_left_of_the_shortage():
-    env, customer, (one, two, three), shift = await _short(accounting=True, counted="150", payments=3)
+    env, customer, (one, two, three), shift = await _short(accounting=True, counted="150", payments=3, deduct=150)
+    await approved(env)
     assert await _pay(env) == [("خصم", 150)]
-    assert _effect(await _ask(env, two)) == (150, 100, 0, None)
+    assert _effect(await _ask(env, two)) == (150, 100, 0, 0, None)
     assert (await _never(env, one)).status_code == 200
-    assert _effect(await _ask(env, two)) == (50, 50, 50, None)
+    assert _effect(await _ask(env, two)) == (50, 50, 0, 50, None)
     assert (await _never(env, two)).status_code == 200
     said = (await _ask(env, three)).json()["refusal"]
     assert "اتصحّح" in said and "«الفلوس رجعت للعميل»" in said
     assert (await _never(env, three)).status_code == 409
     assert await _pay(env) == [("خصم", 150), ("مكافأة", 100), ("مكافأة", 50)]
     now = await _balances()
-    assert (now.get("cash_shortage", 0), now.get("cash_surplus", 0)) == (0, -50)
+    assert (now.get("cash_shortage", 0), now.get("cash_surplus", 0)) == (-150, -50), "no loss, and the 150 are his until his next salary"
     corrections = (await _call(env, "GET", f"/shifts/{shift}/summary")).json()["corrections"]
     assert [D(str(x["amount"])) for x in corrections] == [100, 50]
 
@@ -252,7 +258,7 @@ async def test_who_may_and_not_the_shifts_own_cashier_unless_he_is_the_owner():
     owner = uuid.uuid4()
     await _sql(env, "INSERT INTO owner_accounts (id, login, full_name, password_hash) VALUES (:o, :e, 'صاحب المحل', 'x')", o=owner, e=f"{owner}@example.com")
     await _sql(env, "UPDATE users SET owner_account_id = :o WHERE id = :u", o=owner, u=env["users"]["admin"])
-    assert _effect(await _ask(env, payment, "admin")) == (100, 100, 0, None)
+    assert _effect(await _ask(env, payment, "admin")) == (100, 0, 100, 0, None)
     assert (await _never(env, payment, "admin")).status_code == 200
 
 
@@ -283,13 +289,13 @@ async def test_only_for_cash_in_a_drawer_that_is_closed_and_with_nowhere_to_leav
 
 @pytest.mark.parametrize("told", [True, False])
 async def test_a_shift_closed_without_a_manager_charged_nobody(told):
-    """Whoever closes alone isn't charged at the closing: only the debt and the shortage are corrected."""
+    """Nor any other, until it is decided: only the debt and the shortage are corrected."""
     env, customer = await _owing()
     if told:
-        await _sql(env, "INSERT INTO hr_employees (name, monthly_salary, user_id) VALUES ('رانيا سمير', 3000, :u)", u=env["users"]["admin"])
+        await hired(env)
     shift, payment = await _shift(env), await _paid(env, customer)
     assert (await _call(env, "POST", f"/shifts/{shift}/close", json={"closing_balance": "0"})).status_code == 200
-    assert _effect(await _ask(env, payment)) == (100, 0, 0, None)
+    assert _effect(await _ask(env, payment)) == (100, 0, 0, 0, None)
     assert (await _never(env, payment)).status_code == 200
     assert await _pay(env) == [] and await _owes(env, customer) == 300
 
@@ -311,7 +317,7 @@ async def test_a_cashier_who_left_is_owed_by_a_draft_and_the_books_end_as_if_it_
     assert (await _owes(env, customer), await _safe(env), await _pay(env)) == (300, held, pay)
     assert await _profit(env) == env["profit"] - 2900, "his salary less what was taken from him: he hasn't been handed it yet"
     books = await _balances() if accounting else {}
-    assert (sum(books.values()), books.get("cash_shortage", 0)) == (0, 0)
+    assert (sum(books.values()), books.get("cash_shortage", 0)) == (0, -100 if accounting else 0), "his until he has it"
     assert (await _never(env, payment)).status_code == 409 and len(await _owed(env)) == 1, "one for each correction"
 
     r = await _call(env, "POST", f"/expenses/{draft['id']}/approve", json={"approved": True, "safe_id": str(env["safe_id"])})
@@ -320,7 +326,7 @@ async def test_a_cashier_who_left_is_owed_by_a_draft_and_the_books_end_as_if_it_
     assert await _profit(env) == env["profit"] - 3000, "his whole salary, and nothing else"
     if accounting:
         after = await _balances()
-        assert (sum(after.values()), after["cash_shortage"], after["receivables"]) == (0, 100, books["receivables"])
+        assert (sum(after.values()), after.get("cash_shortage", 0), after["receivables"]) == (0, 0, books["receivables"])
 
 
 async def test_what_he_is_owed_keeps_its_amount_and_waits_until_he_has_it():
@@ -353,98 +359,7 @@ async def test_who_left_before_anything_was_taken_from_him_is_owed_nothing():
     env, customer, (payment,), shift = await _short()
     await _left(env, paid=False)
     asked = (await _ask(env, payment)).json()
-    assert (D(asked["pays_back"]), asked["left"], asked["refusal"]) == (0, False, None)
+    assert (D(asked["pays_back"]), D(asked["asks_again"]), asked["left"], asked["refusal"]) == (0, 100, False, None)
     r = await _never(env, payment)
     assert (r.status_code, r.json()["expense_id"]) == (200, None)
-    assert await _owed(env) == [] and await _owes(env, customer) == 300
-    assert await _pay(env) == [("خصم", 100), ("مكافأة", 100)], "the two cancel out if he comes back"
-
-
-# ── Closed before a deduction named its shift ─────────────────────────────────
-
-async def _linked(env) -> tuple[int, int]:
-    """The migration's own block over deductions that don't name their shift yet: how many of this shop's it said it linked, and left."""
-    fix, said = dict(MIGRATIONS)["hr/20261229_03_shift_of_a_record.sql"], []
-    async with engine.begin() as conn:
-        await _execute_script(conn, fix[fix.index("DO $$"):], said.append)
-    [[slug]] = await _sql(env, "SELECT slug FROM tenants WHERE id = :t", t=env["tenant_id"])
-    return next(((int(line.split()[1]), int(line.split("shift, ")[1].split()[0])) for line in said if line.strip().startswith(f"{slug}: ")), (0, 0))
-
-
-async def _as_before(env) -> None:
-    """The deductions as they were written until 30 December 2026: without their shift, and with its day in UTC."""
-    await _sql(env, """UPDATE hr_advances a SET shift_id = NULL,
-                              note = replace(a.note, to_char(s.started_at AT TIME ZONE :zone, 'YYYY-MM-DD'), to_char(s.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'))
-                         FROM shifts s WHERE a.tenant_id = :t AND s.id = a.shift_id""", t=env["tenant_id"], zone=clock.TZ_NAME)
-
-
-async def _another(env, customer: str, amount: str) -> tuple[str, uuid.UUID]:
-    """The same cashier's next shift, a moment later, short by `amount`: (payment, shift)."""
-    r = await _call(env, "POST", "/shifts/open", json={"warehouse_id": str(env["warehouse_id"]), "initial_amount": "0"})
-    assert r.status_code in (200, 201), r.text
-    shift, payment = await _shift(env), await _paid(env, customer, amount=amount)
-    await _counted(env, shift, "0")
-    return payment, shift
-
-
-async def _shifts_of_pay(env) -> list[tuple]:
-    return [(r.amount, r.shift_id) for r in await _sql(env, PAY, t=env["tenant_id"])]
-
-
-async def test_an_old_deduction_is_linked_to_the_one_shift_it_fits():
-    env, customer, (payment,), first = await _short()
-    _, second = await _another(env, customer, "40")
-    await _as_before(env)
-    assert await _linked(env) == (2, 0), "closed within a minute of each other, and the amounts tell them apart"
-    assert sorted(await _shifts_of_pay(env)) == [(40, second), (100, first)]
-    assert await _linked(env) == (0, 0), "a second run finds nothing to do"
-    assert _effect(await _ask(env, payment)) == (100, 100, 0, None)
-
-
-async def test_two_shifts_that_fit_the_same_deduction_link_nothing_and_it_says_so():
-    env, customer, (payment,), first = await _short()
-    await _another(env, customer, "100")
-    await _as_before(env)
-    assert await _linked(env) == (0, 2)
-    assert {shift for _, shift in await _shifts_of_pay(env)} == {None}
-
-    before = await _pay(env)
-    r = await _ask(env, payment)
-    assert _effect(r) == (100, 0, 0, None) and r.json()["unsure"] is True
-    assert (await _never(env, payment)).status_code == 200
-    assert await _pay(env) == before == [("خصم", 100), ("خصم", 100)], "put right by hand in payroll"
-    assert await _owes(env, customer) == 200, "what the customer owes, and the shortage, are corrected all the same"
-    assert [D(str(x["amount"])) for x in (await _call(env, "GET", f"/shifts/{first}/summary")).json()["corrections"]] == [100]
-
-
-@pytest.mark.parametrize("change", ["amount = 90", "created_at = created_at - interval '1 hour'", "note = 'فرق عجز/زيادة الدرج — وردية الفرع 2020-01-01'"])
-async def test_a_deduction_that_fits_no_shift_is_left_for_payroll(change):
-    env, _, (payment,), _ = await _short()
-    await _as_before(env)
-    await _sql(env, f"UPDATE hr_advances SET {change} WHERE tenant_id = :t", t=env["tenant_id"])
-    assert await _linked(env) == (0, 1)
-    r = await _ask(env, payment)
-    assert _effect(r) == (100, 0, 0, None) and r.json()["unsure"] is True
-
-
-async def test_a_shift_an_invoice_reached_late_is_known_by_both_its_deductions():
-    env, _, (payment,), shift = await _short()
-    sale = await _sale(env)
-    await _sql(env, "UPDATE sales SET shift_id = :s WHERE id = :i AND tenant_id = :t", s=shift, i=sale.id, t=env["tenant_id"])
-    await _sql(env, "UPDATE shifts SET difference = -140 WHERE id = :s AND tenant_id = :t", s=shift, t=env["tenant_id"])
-    await _as_before(env)
-    assert await _linked(env) == (0, 1), "the closing's 100 isn't all of the 140"
-    await _sql(env, "INSERT INTO hr_advances (employee_id, amount, note, record_type, date) SELECT employee_id, 40, note || :late, record_type, date FROM hr_advances"
-                    " WHERE tenant_id = :t", late=f"، تعديل لوصول الفاتورة {sale.invoice_number} بعد الإغلاق", t=env["tenant_id"])
-    assert await _linked(env) == (2, 0)
-    assert await _shifts_of_pay(env) == [(100, shift), (40, shift)]
-    r = await _ask(env, payment)
-    assert _effect(r) == (140, 100, 0, None) and r.json()["unsure"] is False
-
-
-async def test_a_deduction_of_that_day_a_manager_dropped_asks_for_nothing():
-    env, _, (payment,), _ = await _short()
-    await _as_before(env)
-    await _sql(env, "UPDATE hr_advances SET status = 'cancelled' WHERE tenant_id = :t", t=env["tenant_id"])
-    r = await _ask(env, payment)
-    assert _effect(r) == (100, 0, 0, None) and r.json()["unsure"] is False
+    assert await _owed(env) == [] and await _owes(env, customer) == 300 and await _pay(env) == []

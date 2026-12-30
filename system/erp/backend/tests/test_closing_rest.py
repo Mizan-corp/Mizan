@@ -68,7 +68,7 @@ async def test_a_cashier_alone_puts_the_rest_in_a_safe():
     told, = await _told(env)
     assert told.user_id == env["manager"] and "70.00" in told.body and name in told.body
     shift, = await _sql(env, "SELECT deposit_received_by, deposit_amount FROM shifts WHERE id = :s", s=env["shift"])
-    assert (shift.deposit_received_by, shift.deposit_amount) == (None, 70)  # nobody approved it: the pay goes by that
+    assert (shift.deposit_received_by, shift.deposit_amount) == (None, 70)  # nobody approved it
     paper = await _paper(env)
     assert "المعدود 90.00" in paper and "اتساب في الدرج 20.00" in paper and f"الباقي، في {name} 70.00" in paper
 

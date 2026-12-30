@@ -6,7 +6,7 @@ read the names of the safes and nothing else. With no answer the shift says that
 
 Its money is a deposit of the shift's: into the safe, or into the person's own (finance's `safes.hold`). The one made at the
 closing is told from a revenue delivery's by that one's drawer row, written with it. `shifts.deposit_received_by` stays the
-manager who approved the closing with a password: the pay goes by it (recount.py), and a name somebody picked isn't that."""
+manager who approved the closing with a password: a name somebody picked isn't that."""
 import uuid
 from decimal import Decimal
 from typing import Literal

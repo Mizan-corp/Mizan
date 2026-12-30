@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.hr.services.audit import audit, changes
 from app.activities.general.modules.hr.services.payroll import ensure_month_open, month_of, month_range
+from app.core.exceptions import Refusal
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -37,6 +38,38 @@ async def _check_shift(db: AsyncSession, shift_id: str | None) -> None:
         raise HTTPException(404, "الوردية غير موجودة")
 
 
+async def _check_account(db: AsyncSession, user_id, except_id=None) -> None:
+    """The Mizan account linked to an employee is one of the workspace's, and no other working employee's."""
+    if not user_id:
+        return
+    if not await db.scalar(text("SELECT 1 FROM users WHERE tenant_id = :t AND id = :u"), {"t": bound_tenant_id(), "u": user_id}):
+        raise Refusal(404, "الحساب ده مابقاش موجود", "This account is no longer there", field="user_id")
+    other = await db.scalar(text("SELECT name FROM hr_employees WHERE tenant_id = :t AND user_id = :u AND is_active AND id IS DISTINCT FROM :id"),
+                            {"t": bound_tenant_id(), "u": user_id, "id": except_id})
+    if other:
+        raise Refusal(409, f"الحساب ده متسجّل للموظف «{other}»", f"This account is already linked to “{other}”", field="user_id")
+
+
+async def counts_from(db: AsyncSession) -> date:
+    """From which day the shifts of an account linked today count (shortages.py): the first of last month, or of this one
+    when last month's payroll is approved."""
+    this = clock.today().replace(day=1)
+    last = (this - timedelta(days=1)).replace(day=1)
+    approved = await db.scalar(text("SELECT 1 FROM hr_payroll_periods WHERE tenant_id = :t AND month = :m AND status IN ('approved', 'paid')"),
+                               {"t": bound_tenant_id(), "m": f"{last:%Y-%m}"})
+    return this if approved else last
+
+
+async def accounts(db: AsyncSession) -> dict:
+    """The shop's Mizan accounts that can sign in or are linked to an employee, each with the working one it is linked to."""
+    rows = (await db.execute(text("""
+        SELECT u.id, u.full_name AS name, u.username, u.is_active AS active, e.id AS employee_id FROM users u
+          LEFT JOIN hr_employees e ON e.tenant_id = :t AND e.user_id = u.id AND e.is_active
+         WHERE u.tenant_id = :t AND (u.is_active OR EXISTS (SELECT 1 FROM hr_employees x WHERE x.tenant_id = :t AND x.user_id = u.id))
+         ORDER BY u.full_name, u.id"""), {"t": bound_tenant_id()})).mappings().all()
+    return {"items": rows, "counts_from": await counts_from(db)}
+
+
 def _last_day(before: dict, values: dict) -> date | None:
     """The last day worked once `values` are saved: none for whoever is active; for whoever is being stopped,
     the day sent, or today. Not before the job started, nor after this month (a mistyped year would keep
@@ -62,14 +95,15 @@ def _last_day(before: dict, values: dict) -> date | None:
 async def create_employee(db: AsyncSession, values: dict, user=None) -> dict:
     """A new employee; a code another employee of the workspace has is a 409. Audited."""
     await _check_shift(db, values.get("shift_id"))
+    await _check_account(db, values.get("user_id"))
     code = (values.get("emp_code") or "").strip() or None
     if await _code_taken(db, code):
         raise HTTPException(409, DUPLICATE_CODE)
     row = (await db.execute(text("""
-        INSERT INTO hr_employees (emp_code, user_id, name, position, monthly_salary, shift_schedule, shift_id, hire_date,
+        INSERT INTO hr_employees (emp_code, user_id, drawer_from, name, position, monthly_salary, shift_schedule, shift_id, hire_date,
                                   ignore_lateness, max_lateness_before_overtime_cancellation)
-        VALUES (:code, :uid, :name, :pos, :sal, :shift, :shift_id, :hire, :ignore, :max_late) RETURNING *
-    """), {"code": code, "uid": values.get("user_id"), "name": values["name"], "pos": values.get("position") or "",
+        VALUES (:code, :uid, :from, :name, :pos, :sal, :shift, :shift_id, :hire, :ignore, :max_late) RETURNING *
+    """), {"code": code, "uid": values.get("user_id"), "from": await counts_from(db) if values.get("user_id") else None, "name": values["name"], "pos": values.get("position") or "",
            "sal": values.get("monthly_salary") or 0, "shift": values.get("shift_schedule") or "",
            "shift_id": values.get("shift_id"), "hire": values.get("hire_date"),
            "ignore": bool(values.get("ignore_lateness")),
@@ -89,6 +123,10 @@ async def update_employee(db: AsyncSession, employee_id: uuid.UUID, values: dict
         return False
     before = await _require_employee(db, employee_id)
     await _check_shift(db, values.get("shift_id"))
+    if values.get("is_active", before["is_active"]) and {"user_id", "is_active"} & set(values):
+        await _check_account(db, values.get("user_id", before["user_id"]), employee_id)
+    if "user_id" in values and values["user_id"] != before["user_id"]:
+        values["drawer_from"] = await counts_from(db) if values["user_id"] else None
     if "name" in values and not values["name"]:
         values.pop("name")
     if {"is_active", "left_on", "hire_date"} & set(values):

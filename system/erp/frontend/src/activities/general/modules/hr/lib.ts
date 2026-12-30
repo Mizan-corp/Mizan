@@ -1,5 +1,7 @@
 // HR: labels and the screens' logic that isn't drawing (tested in __tests__/lib.test.ts).
 import { readAmount } from "@/lib/format";
+import { erpText } from "@app/lib/erpStrings";
+import { MONTHS_AR } from "@app/lib/months";
 
 export const ATTENDANCE_STATUS: Record<string, { label: string; en: string; tone: "success" | "warning" | "danger" | "muted" | "brand" }> = {
   present: { label: "حاضر", en: "Present", tone: "success" },
@@ -28,6 +30,14 @@ export const RECORD_TYPE: Record<string, { label: string; en: string; tone: "suc
 /** Python's weekday numbers (the server's): Monday 0 … Sunday 6. */
 export const WEEKDAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"];
 export const WEEKDAYS_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+/** A month by its number, 1 to 12: «نوفمبر». */
+export const monthName = (month: number, en: boolean) => erpText(en ? "en" : "ar", MONTHS_AR[month - 1]!);
+/** "2026-12" after "2026-11". */
+export function nextMonth(month: string): string {
+  const [year, m] = month.split("-").map(Number) as [number, number];
+  return m === 12 ? `${year + 1}-01` : `${year}-${String(m + 1).padStart(2, "0")}`;
+}
 
 export interface HrSettings {
   /** False: the shop records no attendance and every salary is paid whole; null: it hasn't said. */

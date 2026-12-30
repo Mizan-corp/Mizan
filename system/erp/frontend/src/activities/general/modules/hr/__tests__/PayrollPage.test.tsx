@@ -8,6 +8,7 @@ import { useI18nStore } from "@/i18n";
 import { useModulesStore } from "@app/stores/modules";
 import { EmployeesTab } from "../components/EmployeesTab";
 import { SettingsTab } from "../components/SettingsTab";
+import { currentMonth } from "../lib";
 import PayrollPage from "../PayrollPage";
 
 // Several steps each wait for the last: a busy machine needs longer than the 1 s of a wait and the 5 s of a test.
@@ -46,10 +47,10 @@ vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: 
 vi.mock("@app/lib/documents", async (original) => ({ ...(await original<object>()), printDocument: print }));
 vi.mock("@/stores/auth", () => ({ useAuth: (pick: (s: unknown) => unknown) => pick({ can: () => true, user: { is_manager: true } }) }));
 
-const show = () =>
+const show = (at = "/hr/payroll") =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ToastProvider><MemoryRouter><PayrollPage /></MemoryRouter></ToastProvider>
+      <ToastProvider><MemoryRouter initialEntries={[at]}><PayrollPage /></MemoryRouter></ToastProvider>
     </QueryClientProvider>,
   );
 const onAPhone = () => vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(358);
@@ -143,6 +144,15 @@ describe("how the month is calculated", () => {
     vi.restoreAllMocks();
   });
 
+  it("opens on the month a link names, and on this one when it names none", async () => {
+    const month = () => document.querySelector<HTMLInputElement>("input[type=month]")!.value;
+    show("/hr/payroll?month=2026-09");
+    expect(month()).toBe("2026-09");
+    cleanup();
+    show("/hr/payroll?month=2026-13");
+    expect(month()).toBe(currentMonth());
+  });
+
   it("doesn't calculate a whole salary before its month starts", async () => {
     period = { basis: "full", attendance_days: 0 };
     rows = [];
@@ -224,7 +234,7 @@ describe("employees with attendance and no shift", () => {
 
   it("opens the employee's form from the link at the shift, once", async () => {
     const mona = { id: "e1", name: "موظف 1", is_active: true, monthly_salary: "6000", shift_schedule: null, shift_id: null };
-    get.mockImplementation(async (path: string) => (path === "/hr/employees" ? { items: [mona], total: 1 }
+    get.mockImplementation(async (path: string) => (path === "/hr/employees/accounts" ? { items: [], counts_from: "2026-11-01" } : path === "/hr/employees" ? { items: [mona], total: 1 }
       : path === "/hr/settings" ? { default_shift_start_hour: null, default_shift_end_hour: null } : []));
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>

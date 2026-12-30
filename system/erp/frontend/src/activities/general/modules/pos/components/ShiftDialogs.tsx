@@ -72,9 +72,6 @@ export interface ShiftSummary {
   till_away_since?: string | null;
   /** The cashier can't sign in any more: a manager sends what their till holds, from it. */
   cashier_stopped?: boolean;
-  /** Below zero: what the cashier has to settle, as the pay of that month was already approved or paid. Above: a surplus
-   * not put on their pay, as sales of theirs may not have arrived. */
-  pay_to_settle?: string;
   /** The manager who opened it in the cashier's name. */
   opened_by_name?: string | null;
   corrections?: { amount: string; on: string; customer: string | null }[];
@@ -112,22 +109,13 @@ function refreshShift(qc: ReturnType<typeof useQueryClient>) {
 /** Sales that arrived after their shift closed changed its difference: how many, their cash, and what it was. */
 export function LateSales({ s, counted }: { s: ShiftSummary; counted: boolean }) {
   const { t, tf } = useErpText();
-  const settle = D(s.pay_to_settle);
-  const held = settle.gt(0);
-  if (!s.late_count && !held) return null;
+  if (!s.late_count) return null;
   const was = D(s.variance).plus(D(s.late_cash));
   const words = (v: Decimal) => v.isZero() ? t("مطابق") : tf(v.lt(0) ? "عجز {amount}" : "زيادة {amount}", { amount: moneyEGP(v.abs()) });
   return (
     <p className="rounded-lg border border-line bg-muted/40 p-2.5 text-xs leading-5 text-muted-foreground">
-      {!!s.late_count && tf("فواتير بيعت في هذه الوردية ووصلت بعد إغلاقها: {n}، نقديتها {cash}. حُسبت في المتوقع.", { n: s.late_count, cash: moneyEGP(s.late_cash ?? 0) })}
+      {tf("فواتير بيعت في هذه الوردية ووصلت بعد إغلاقها: {n}، نقديتها {cash}. حُسبت في المتوقع.", { n: s.late_count, cash: moneyEGP(s.late_cash ?? 0) })}
       {counted && D(s.late_cash).gt(0) && <> {tf("كان الفرق {before}، وأصبح {now}.", { before: words(was), now: words(D(s.variance)) })}</>}
-      {!settle.isZero() && (
-        <strong className="mt-1 block text-warning-ink">
-          {held
-            ? tf("أُغلقت الوردية وقد تكون لها فواتير لم تصل، فلم تُسجَّل الزيادة على مرتب الكاشير: {amount}.", { amount: moneyEGP(settle) })
-            : tf("راتب ذلك الشهر اعتُمد أو صُرف فلم يتغيّر، وعلى الكاشير {amount} للتسوية.", { amount: moneyEGP(settle.abs()) })}
-        </strong>
-      )}
     </p>
   );
 }
@@ -322,14 +310,13 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
     keep: keepIssue ? { text: keepIssue, now: true } : null,
     ...(withManager ? managerIssues(managerId, password) : { manager: null, password: null }),
   }, shift?.id);
-  const { unsent, later, refused, sends } = useUnsentSales(shift?.warehouse_id, shift?.cashier_id);
+  const { unsent, sends } = useUnsentSales(shift?.warehouse_id, shift?.cashier_id);
   const away = useTillAway(summary?.till_away_since, shift);
-  const waiting = unsent.length + later.length + refused.length > 0 || !!away;
   const close = useMutation({
     mutationFn: () => {
       const body = { closing_balance: readAs(counted), next_day_drawer: readAs(keep) || null, notes: notes.trim() || null, ...(rest.gt(0) && { rest: restTo(where) }) };
       return withManager
-        ? api.post<{ variance: number }>(`/shifts/${shift!.id}/close-with-manager`, { ...body, manager_id: managerId, manager_password: password, sales_waiting: waiting || !summary })
+        ? api.post<{ variance: number }>(`/shifts/${shift!.id}/close-with-manager`, { ...body, manager_id: managerId, manager_password: password })
         : api.post<{ variance: number }>(`/shifts/${shift!.id}/close`, body);
     },
     onSuccess: (r) => {
@@ -379,9 +366,7 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
           <>
             <ManagerFields people={people} managerId={managerId} setManagerId={setManagerId} password={password} setPassword={setPassword} idPrefix="close" said={form.said} />
             <p className="text-[11px] text-muted-foreground">
-              {t(waiting
-                ? "يُسجَّل العجز على الموظف خصمًا. أما الزيادة فلا تُسجَّل مكافأة، فقد تكون نقدية فواتير لم تصل بعد."
-                : "يُسجَّل الفرق على الموظف (خصم أو مكافأة).")}
+              {t("الفرق بيفضل على الوردية، ومابيتخصمش من مرتب حد لوحده.")}
             </p>
           </>
         )}
@@ -490,11 +475,10 @@ export function HandoverModal({ shift, expected, awaySince, stopped, onClose }: 
 
   const diff = expected !== undefined ? closeDifference(amount, expected) : null;
   const form = useIssues({ to: toUser ? null : { text: "اختار اللي هيستلم" }, amount: moneyIssue(amount, "اكتب المبلغ اللي هيستلمه. لو مفيش اكتب 0.") }, shift?.id);
-  const { unsent, later, refused, sends } = useUnsentSales(shift?.warehouse_id, shift?.cashier_id);
+  const { unsent, sends } = useUnsentSales(shift?.warehouse_id, shift?.cashier_id);
   const away = useTillAway(awaySince, shift);
-  const waiting = unsent.length + later.length + refused.length > 0 || !!away;
   const handover = useMutation({
-    mutationFn: () => api.post<Shift>(`/shifts/${shift!.id}/transfer`, { to_user_id: toUser, amount: readAs(amount), notes: notes.trim() || null, sales_waiting: waiting || expected === undefined }),
+    mutationFn: () => api.post<Shift>(`/shifts/${shift!.id}/transfer`, { to_user_id: toUser, amount: readAs(amount), notes: notes.trim() || null }),
     onSuccess: (r) => {
       toast("success", r.cashier_name ? tf("سُلِّمت العهدة إلى {name}، وأُغلقت ورديتك", { name: r.cashier_name }) : t("سُلِّمت العهدة، وأُغلقت ورديتك"));
       refreshShift(qc);
@@ -510,9 +494,7 @@ export function HandoverModal({ shift, expected, awaySince, stopped, onClose }: 
         <UnsentNotice warehouseId={shift?.warehouse_id} cashierId={shift?.cashier_id} />
         <TillAway since={away} stopped={stopped} />
         <p className="text-xs text-muted-foreground">
-          {t(waiting
-            ? "تُغلق ورديتك بالمبلغ المسلَّم وتُفتح للزميل وردية بنفس المبلغ في هذا الفرع، ويُسجَّل مستند تسليم. ويُسجَّل العجز على صاحب الوردية. أما الزيادة فلا تُسجَّل له، فقد تكون نقدية فواتير لم تصل بعد."
-            : "تُغلق ورديتك بالمبلغ المسلَّم وتُفتح للزميل وردية بنفس المبلغ في هذا الفرع، ويُسجَّل مستند تسليم والفرق على صاحب الوردية.")}
+          {t("ورديتك بتتقفل بالمبلغ اللي سلّمته، وبتتفتح لزميلك وردية بيه في الفرع ده، وبيتسجّل مستند تسليم. والفرق بيفضل على ورديتك، ومابيتخصمش من مرتبك لوحده.")}
         </p>
         <div>
           <label htmlFor="ho-user" className="mb-1 block text-xs font-semibold text-muted-foreground">{t("المستلم *")}</label>
