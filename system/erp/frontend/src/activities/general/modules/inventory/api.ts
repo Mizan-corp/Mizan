@@ -84,6 +84,7 @@ export interface MovementRow {
   id: string;
   product_id: string;
   product_name?: string | null;
+  product_name_en?: string | null;
   warehouse_id: string;
   warehouse_name?: string | null;
   movement_type: string;

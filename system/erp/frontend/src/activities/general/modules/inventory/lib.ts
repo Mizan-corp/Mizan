@@ -26,8 +26,9 @@ export function movementLabel(type: string): { label: string; inbound: boolean }
   return MOVEMENT_LABEL[type] ?? { label: type, inbound: true };
 }
 
-/** What stock.py writes on what left while the balance didn't have it (UNCOUNTED_NOTE). */
-const UNCOUNTED_NOTE = "خرج من غير ما يكون محسوب في الجرد";
+/** What the server writes by itself: on what left while the balance didn't have it (stock.py UNCOUNTED_NOTE), and
+ *  on one product counted with no reason typed (counting.py). */
+const OWN_NOTES = ["خرج من غير ما يكون محسوب في الجرد", "أول جرد", "جرد"];
 
 /** What a movement of a transfer was, by its `ref_type` (backend: inventory/transfers/service.py, operations/service.py). */
 const OF_TRANSFER: Record<string, string> = {
@@ -51,7 +52,7 @@ export function movementNote(m: { note?: string | null; ref_type?: string | null
   if (m.stocktake_number) return tf(m.ref_type === "stocktake_late" ? "جرد رقم {n} (وصل متأخر)" : "جرد رقم {n}", { n: m.stocktake_number });
   if (m.transfer_number && m.ref_type && OF_TRANSFER[m.ref_type])
     return [tf(OF_TRANSFER[m.ref_type], { n: m.transfer_number }), ofPerson(m.note ?? "", m.ref_type, tf)].filter(Boolean).join(" · ");
-  return m.note === UNCOUNTED_NOTE ? t(m.note) : m.note ?? "";
+  return m.note && OWN_NOTES.includes(m.note) ? t(m.note) : m.note ?? "";
 }
 
 /** The signed quantity of a movement: positive in, negative out. */
@@ -63,7 +64,7 @@ export function signedQty(type: string, qty: string | number): Decimal {
 /** Stock entered by hand: a count of what is on the shelf, and the movements the server takes (it refuses
  *  the others), with what each means for the books. */
 export const HAND_MOVEMENTS = [
-  { type: "count", label: "جرد", hint: "اكتب الموجود على الرف دلوقتي. أول جرد بيبقى رصيد افتتاحي بالتكلفة، واللي بعده بيعدّل الرصيد المسجل." },
+  { type: "count", label: "عدّ صنف واحد", hint: "اكتب الموجود على الرف دلوقتي. أول جرد بيبقى رصيد افتتاحي بالتكلفة، واللي بعده بيعدّل الرصيد المسجل." },
   { type: "adjustment_in", label: "تسوية بالزيادة", hint: "وُجدت كمية زائدة في الجرد: تدخل المخزن وتُسجَّل ربح تسوية." },
   { type: "adjustment_out", label: "تسوية بالنقص", hint: "عجز في الجرد: تخرج من المخزن وتُسجَّل خسارة مخزون." },
   { type: "damage", label: "تالف", hint: "بضاعة تالفة أو منتهية: تخرج من المخزن وتُسجَّل خسارة مخزون." },
