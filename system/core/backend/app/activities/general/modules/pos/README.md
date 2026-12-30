@@ -60,7 +60,8 @@ The till goes on selling when the server can't be reached (`lib/connection.ts`, 
   shortage of its closed shift today; the shift's own difference stays, and its details list each correction (`corrections`).
   What was deducted from the cashier for it is hr's to put right, and it says what that comes to before it is done.
 - **The cashier's pay:** closing a shift, with a manager or not, or handing it over, touches nobody's pay. The difference stays on the shift;
-  hr asks for the short ones ("shifts.short", `answers.py`), and whoever prepares the payroll decides (hr's README).
+  hr asks for the short ones ("shifts.short", `answers.py`), and whoever prepares the payroll decides (hr's README). Cash a closing put in
+  somebody's name and the owner made a shortage since (finance's `safes.held_shortages`) counts in it, with whose name it was in.
 - **Nobody counted it:** the nightly job closes a shift open for over 24 hours with its expected cash only: no
   counted figure, no difference, nothing in the ledger. The shift says so until a manager enters the count
   (`uncounted.py`).
