@@ -27,7 +27,7 @@ load_all_models()  # mapper configuration cascades across the full registry
 
 from app.framework import stages as S
 from app.activities.general.modules.repairs import router as api
-from app.activities.general.modules.repairs import service
+from app.activities.general.modules.repairs import service, tracking
 from app.activities.general.modules.repairs.schemas import CancelIn, StageMoveIn, TicketIn
 from app.activities.general.modules.repairs.service import LADDER, new_code
 
@@ -70,6 +70,12 @@ def db_returning(value, mode="all"):
 
 
 USER = SimpleNamespace(tenant_id=TID, id=uuid.uuid4(), full_name="صاحب المحل")
+
+
+class TrackingDayTests(unittest.TestCase):
+    def test_a_move_just_after_midnight_has_the_new_day(self):
+        moved = datetime(2026, 12, 31, 22, 30, tzinfo=timezone.utc)  # 00:30 on 1 January in Cairo
+        self.assertEqual(tracking.public_view(run(), "received", False, "iPhone 13", None, moved)["updated_on"], "2027-01-01")
 
 
 class Workspace(unittest.IsolatedAsyncioTestCase):
