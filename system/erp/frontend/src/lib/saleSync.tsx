@@ -8,7 +8,7 @@ import { api, ApiError, isUnreachable } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
 import { readAccess } from "./access";
 import { checkConnection, isReachable, noteConnection, remembered, useConnection } from "./connection";
-import { forgetAnswers, idb, KV, kvDelete, kvSet, LET_GO_KEY, SHIFT_KEY } from "./deviceStore";
+import { forgetAnswers, idb, KV, kvDelete, kvGet, kvSet, LET_GO_KEY, SHIFT_KEY } from "./deviceStore";
 import { useErpText } from "./erpStrings";
 import {
   beingSent, changeSale, getSale, listQueue, type NewSale, putSale, type QueuedSale, type RecordedSale, recordSale, removeSale, seenSale, sendSales, whenReleased,
