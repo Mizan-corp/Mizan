@@ -1,6 +1,6 @@
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import func, select, text
@@ -76,6 +76,13 @@ SERVICE = "service"
 COUNTED_BALANCES = """(SELECT sb.* FROM stock_balances sb JOIN warehouse_product_status st
                ON st.product_id = sb.product_id AND st.warehouse_id = sb.warehouse_id AND st.status = 'tracked'
              WHERE sb.tenant_id = :tid AND st.tenant_id = :tid)"""
+# What stock is valued by, as the ledger values it (accounting/services/reports.py HELD): also what is recorded
+# above zero where the branch hasn't counted the product, goods it bought or received after selling some. That is
+# no quantity to show (`counted` false): the shelf may hold more.
+VALUED_BALANCES = """(SELECT sb.product_id, sb.warehouse_id, sb.qty, st.product_id IS NOT NULL AS counted
+              FROM stock_balances sb LEFT JOIN warehouse_product_status st ON st.tenant_id = :tid
+               AND st.product_id = sb.product_id AND st.warehouse_id = sb.warehouse_id AND st.status = 'tracked'
+             WHERE sb.tenant_id = :tid AND (st.product_id IS NOT NULL OR sb.qty > 0))"""
 
 
 # ── On the way between two branches (transfers/) ────────────────────────────────────────────────
@@ -245,6 +252,12 @@ HAND_TYPES = ADJUSTMENT_TYPES
 OPENING_TYPE = "opening_stock"
 PIECES = {"عدد", "قطعة", "قطعه", "حبة", "وحدة"}  # units there is no half of
 UNCOUNTED_NOTE = "خرج من غير ما يكون محسوب في الجرد"
+# The number of the stocktake a movement `sm` came from (approving it, or adding a count that came late), so a
+# screen says its note in the reader's language. None: the note is what someone typed.
+STOCKTAKE_NUMBER = """COALESCE(
+    (SELECT s.number FROM stocktakes s WHERE sm.ref_type = 'stocktake' AND s.tenant_id = sm.tenant_id AND s.id = sm.ref_id),
+    (SELECT s.number FROM stocktake_late_decisions d JOIN stocktakes s ON s.id = d.stocktake_id AND s.tenant_id = d.tenant_id
+      WHERE sm.ref_type = 'stocktake_late' AND d.tenant_id = sm.tenant_id AND d.id = sm.ref_id)) AS stocktake_number"""
 
 
 def _average_with(on_hand: Decimal, avg: Decimal, qty, cost: Decimal) -> Decimal:
@@ -324,7 +337,8 @@ async def _movement_cost(db: AsyncSession, product_id, movement_type, qty, unit_
 async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement_type, qty, unit_cost=None,
                          unit_price=None, created_by=None, ref_id=None, ref_type=None, sale_id=None,
                          purchase_id=None, note=None, lot: dict | None = None,
-                         allow_negative: bool = False, happened_at: datetime | None = None) -> tuple[StockMovement, list]:
+                         allow_negative: bool = False, happened_at: datetime | None = None,
+                         sold_on: date | None = None) -> tuple[StockMovement, list]:
     """The one way stock changes: the movement, its balance, and the inventory variant's rules
     (batches: a pharmacy receives stock into a batch and takes it out by first expiry, ADR-006
     phase 4). `lot` carries batch details for stock coming in. Returns the movement and the
@@ -338,7 +352,8 @@ async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement
     counted, what leaves beyond the recorded balance was on the shelf: it is taken in first as opening
     stock at the same cost, so the balance never goes below zero and the ledger's inventory account
     holds only what is recorded. The same for goods that left (`happened_at`) before a count that
-    didn't see them (missed_by_count). The movement carries that time; left out, it is now.
+    didn't see them (missed_by_count). The movement carries that time; left out, it is now. `sold_on` is the day the
+    batches are judged by, when the server can prove it isn't today (pos/offline.saved_at).
 
     The movement's unit_cost is decided here (ADR-014 D5): the given cost for costed inbound
     stock (purchases, opening stock, returns at the sold line's cost, adjustments with a cost),
@@ -374,7 +389,7 @@ async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement
     await db.flush()
     if inbound and not here.counted:
         await _arrived(db, mv, kind, here)
-    results = await emit("inventory.after_movement", db, movement=mv, inbound=inbound, lot=lot)
+    results = await emit("inventory.after_movement", db, movement=mv, inbound=inbound, lot=lot, sold_on=sold_on)
     if kind in ADJUSTMENT_TYPES or kind == OPENING_TYPE:
         # Stock written up or off by hand, or opening stock: modules that follow it (the ledger,
         # ADR-014 D3) post it here (opening stock only once the ledger has its opening entry).
@@ -615,19 +630,20 @@ async def forget_unfounded(db: AsyncSession, product_ids) -> None:
 
 
 async def get_valuation(db: AsyncSession, warehouse_id: uuid.UUID):
-    """The branch's stock at cost and at retail, from the maintained balances of the products it counted."""
+    """The branch's stock at cost and at retail, from the maintained balances: what it hasn't counted is in by what
+    is recorded (VALUED_BALANCES). `product_count` is of the products it counted."""
     result = await db.execute(
         select(
             # At the average cost the ledger values stock at (ADR-014 D5); the listed cost only for a
             # product that never had a costed receipt.
             func.sum(StockBalance.qty * func.coalesce(func.nullif(Product.avg_cost, 0), Product.cost_price, 0)).label("cost_value"),
             func.sum(StockBalance.qty * Product.retail_price).label("retail_value"),
-            func.count(Product.id).label("product_count"),
+            func.count(WarehouseProductStatus.product_id).label("product_count"),
         )
-        .join(StockBalance, Product.id == StockBalance.product_id)
-        .join(WarehouseProductStatus, (WarehouseProductStatus.product_id == StockBalance.product_id)
-              & (WarehouseProductStatus.warehouse_id == StockBalance.warehouse_id))
-        .where(StockBalance.warehouse_id == warehouse_id, StockBalance.qty > 0, WarehouseProductStatus.status == "tracked")
+        .select_from(Product).join(StockBalance, Product.id == StockBalance.product_id)
+        .outerjoin(WarehouseProductStatus, (WarehouseProductStatus.product_id == StockBalance.product_id)
+                   & (WarehouseProductStatus.warehouse_id == StockBalance.warehouse_id) & (WarehouseProductStatus.status == "tracked"))
+        .where(StockBalance.warehouse_id == warehouse_id, StockBalance.qty > 0)
     )
     return result.one()
 
@@ -642,7 +658,7 @@ async def on_the_way_from(db: AsyncSession) -> dict[uuid.UUID, tuple[Decimal, De
 
 
 async def uncounted_products(db: AsyncSession) -> dict[uuid.UUID, int]:
-    """Per branch, how many active products it hasn't counted: what a report of its stock leaves out."""
+    """Per branch, how many active products it hasn't counted: a report of its stock has only what is recorded of them."""
     return dict((await db.execute(text("""
         SELECT w.id, COUNT(p.id) FROM warehouses w JOIN products p ON p.tenant_id = w.tenant_id AND p.is_active AND p.kind <> 'service'
         LEFT JOIN warehouse_product_status s ON s.product_id = p.id AND s.warehouse_id = w.id AND s.status = 'tracked'

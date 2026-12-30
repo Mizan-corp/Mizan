@@ -8,6 +8,12 @@ addErpStrings({
   "أقسام المخزون": "Inventory sections",
   "الأصناف": "Products",
   "الجرد": "Stocktake",
+  "جرد رقم {n}": "Count no. {n}",
+  "جرد رقم {n} (وصل متأخر)": "Count no. {n} (late)",
+  "خرج من غير ما يكون محسوب في الجرد": "Left the stock before it was counted",
+  "مفيش حاجة ناقصة في اللي اتجرد": "Nothing to restock among what is counted",
+  "الأصناف اللي لسه ما اتجردتش محدش يعرف باقي منها كام": "Nobody knows how many are left of the products not counted yet",
+  "لسه ما اتجردش: {n}": "Not counted yet: {n}",
   "التصنيفات": "Categories",
   "التسويات": "Adjustments", "التحويلات": "Transfers",
   "المجموعات": "Bundles",
@@ -52,7 +58,7 @@ addErpStrings({
   "خدمة": "Service",
   "أصناف اتجردت": "Products counted",
   "كل أصناف الفرع معدودة": "Everything in this branch is counted",
-  "لسه ما اتجردش ومش محسوب في القيمة: {n}": "Not counted yet, and not in the value: {n}",
+  "لسه ما اتجردش: {n}. محسوب منهم اللي اتسجل داخل بس": "Not counted yet: {n}. Only what was recorded coming in is in the value",
 
   // What a product is to the stock, on its form (ProductSwitches)
   "منتج له مخزون": "Product with stock",

@@ -23,6 +23,7 @@ from app.activities.general.modules.inventory.stocktake import devices, late, se
 from app.activities.general.modules.inventory.stocktake.tally import (
     GONE_FOR_SURE, KEEP, NONE_LEFT, SKIP, ZERO, Tally, line, looks_like_a_slip, middle_count,
 )
+from app.activities.general.modules.inventory.transfers.overview import coming
 from app.core.exceptions import BusinessError, ConflictError
 from app.platform.audit.service import log
 from app.platform.auth.models.user import User
@@ -109,12 +110,13 @@ async def _lines(db: AsyncSession, s: Stocktake, tallies: dict[uuid.UUID, Tally]
     moved = await counting.moved_since(db, s.warehouse_id, {p: t.last_at for p, t in tallies.items()}) if tallies else {}
     around = await _moved_around(db, s, tallies) if tallies else {}
     kinds = await devices.kinds(db, s.id)
+    transfers = await coming(db, s.warehouse_id, list(tallies)) if tallies else {}
     middle, out = middle_count(tallies.values()), []
     for product_id, f in facts.items():
         t, choice = tallies.get(product_id), decided.get(product_id)
         base = {"product_id": product_id, "name": f.name, "name_en": f.name_en, "code": f.code, "unit": f.unit,
                 "shelf_number": f.shelf_number, "first": not f.known, "unit_cost": f.cost, "needs_price": not f.priced,
-                "needs_cost": f.cost <= 0, "ask": None, "sold_soon_after": False, "by_person": {}, "parts": [], "last_at": None}
+                "needs_cost": f.cost <= 0, "ask": None, "sold_soon_after": False, "by_person": {}, "parts": [], "last_at": None, "coming": []}
         if t is None:
             expected = f.balance if f.known else None
             unsure = phones_out and choice != GONE_FOR_SURE
@@ -142,7 +144,10 @@ async def _lines(db: AsyncSession, s: Stocktake, tallies: dict[uuid.UUID, Tally]
         out.append({**base, "status": status, "ask": ask, "counted": t.counted, "expected": x.expected,
                     "difference": x.difference, "on_hand": x.on_hand, "sold_soon_after": bool(near and near.soon),
                     "by_person": t.by_person, "last_at": t.last_at,
-                    "parts": [{"user_id": u, "kind": kinds.get((u, d)), "qty": q} for u, d, q in t.parts]})
+                    "parts": [{"user_id": u, "kind": kinds.get((u, d)), "qty": q} for u, d, q in t.parts],
+                    # More than is recorded, or nothing to compare with: goods of a transfer that were there to be counted.
+                    "coming": [c for c in transfers.get(product_id, []) if (c["at"] > t.last_at if c["received"] else c["at"] < t.last_at)]
+                    if x.first or x.difference > 0 else []})
     return [_valued(x) for x in out]
 
 
@@ -217,7 +222,7 @@ async def _record(db: AsyncSession, s: Stocktake) -> list[dict]:
             "shelf_number": f.shelf_number, "first": x.first, "unit_cost": x.unit_cost, "status": status, "ask": None,
             "counted": x.counted, "expected": x.expected, "difference": x.difference, "on_hand": x.on_hand or ZERO,
             "needs_price": not f.priced, "needs_cost": f.cost <= 0, "sold_soon_after": False,
-            "by_person": t.by_person if t else {}, "parts": [], "last_at": t.last_at if t else None}))
+            "by_person": t.by_person if t else {}, "parts": [], "last_at": t.last_at if t else None, "coming": []}))
     return out
 
 

@@ -109,7 +109,7 @@ describe('«زي القائمة»',()=>{
   fireEvent.click(screen.getByRole('switch',{name:/زي القائمة/}));
   expect(screen.getByText('ظاهر في الموقع: 4 من 8')).toBeTruthy();
   expect(screen.getByText(/من القائمة فوق:/).textContent).toContain('الرئيسية، المتجر، تواصل معنا');
-  await waitFor(()=>expect(last('PUT','/site/simple/menu')).toBeTruthy(),{timeout:2000});
+  await waitFor(()=>expect(last('PUT','/site/simple/menu')).toBeTruthy());
   const body=last('PUT','/site/simple/menu')!.body as {footer:{follows:boolean;links:{href:string}[]}};
   expect(body.footer.follows).toBe(true);
   expect(body.footer.links.map(l=>l.href)).toEqual(['/policies']);

@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.framework import variants
-from app.framework.screens import check_layout, defaults
+from app.framework.screens import check_layout, current, defaults
 from app.platform.permissions.roles import ROLE_LABELS
 
 from app.framework import layouts
@@ -54,7 +54,7 @@ async def published_override(db: AsyncSession, activity_id: str | None, role_cod
     if not activity_id or not role_code:
         return None
     row = await _row(db, activity_id, role_code)
-    return row.published if row else None
+    return current(row.published) if row and row.published else None
 
 
 async def state(db: AsyncSession, activity_id: str, role_code: str) -> dict:
@@ -62,7 +62,7 @@ async def state(db: AsyncSession, activity_id: str, role_code: str) -> dict:
     check_activity(activity_id)
     check_role(role_code)
     row = await _row(db, activity_id, role_code)
-    draft, published = (row.draft, row.published) if row else (None, None)
+    draft, published = (saved and current(saved) for saved in ((row.draft, row.published) if row else (None, None)))
     base = defaults(activity_id, role_code)
     return {
         "defaults": base,

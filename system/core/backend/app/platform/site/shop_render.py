@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 import re
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, InvalidOperation
 from urllib.parse import quote, urlencode
 
 from app.framework import rich_text
@@ -463,14 +463,16 @@ def _filters_form(data: dict, lang: str, suffix: str, live: bool, sort_select: b
     if "price" in choices:
         pmin = format(query.price_min, "f") if query and query.price_min is not None else ""
         pmax = format(query.price_max, "f") if query and query.price_max is not None else ""
+        # In whole pounds, outwards: typed as they are, they hide no product.
+        low, high = (Decimal(price[k]).to_integral_value(way) for k, way in (("min", ROUND_FLOOR), ("max", ROUND_CEILING)))
         cur = R._esc(money.symbol(price["currency"], lang) if price.get("currency") else "")
         parts.append(f'<fieldset><legend>{R._esc(_t(lang, "price"))} <small>{cur}</small></legend><div class="mz-range">'
                      f'<label class="mz-fld"><span class="mz-hint">{R._esc(_t(lang, "from"))}</span>'
                      f'<input class="mz-in" name="min" inputmode="numeric" dir="ltr" value="{R._esc(pmin)}" '
-                     f'placeholder="{R._esc(str(int(Decimal(price["min"]))))}"{dis}></label>'
+                     f'placeholder="{low:f}"{dis}></label>'
                      f'<label class="mz-fld"><span class="mz-hint">{R._esc(_t(lang, "to"))}</span>'
                      f'<input class="mz-in" name="max" inputmode="numeric" dir="ltr" value="{R._esc(pmax)}" '
-                     f'placeholder="{R._esc(str(int(Decimal(price["max"]))))}"{dis}></label></div></fieldset>')
+                     f'placeholder="{high:f}"{dis}></label></div></fieldset>')
     for key, label, values, chosen in (
             ("brand", "brand", facets.get("brands") or [], {str(b) for b in (query.brands if query else [])}),
             ("cat", "categories", facets.get("categories") or [], {str(c) for c in (query.categories if query else [])})):

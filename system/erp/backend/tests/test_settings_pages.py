@@ -313,3 +313,43 @@ async def test_a_shop_without_an_address_says_so_once():
         await _exec(env, "INSERT INTO store_settings (id, tenant_id, key, value) VALUES (:i, :t, 'store_phone', :v)", i=uuid.uuid4(), v="01000000000")
         done = await _pages(c, env)
     assert next(x for x in done["checks"] if x["page"] == "shop")["done"] and "ناقص" not in done["now"]["shop"]["ar"]
+
+
+async def test_the_repairs_page_says_who_prices_and_leads_to_the_rest():
+    env = await _env()
+    async with _client() as c:
+        await _modules(env, "inventory", "repairs", "website")
+        got = await _pages(c, env)
+        assert got["now"]["repairs"]["en"] == "7 stages · Receipt on a roll"
+        assert got["values"]["repairs.who_prices"] == {"ar": "manager", "en": "manager"}
+        panels = {s["id"]: s for s in got["sections"] if s["page"] == "repairs"}
+        assert list(panels) == ["intake", "price", "stages", "device"]
+        # Its receipt's settings stay on the receipts page; the panel that leads to them holds none.
+        assert panels["intake"]["settings"] == []
+        assert [s["name"] for p in got["sections"] for s in p["settings"] if "repairs/intake" in (s.get("also_on") or [])] == ["repairs.paper", "repairs.terms"]
+        # Whoever is given the permission is named, whoever was stopped isn't, and a crowd is counted.
+        await _exec(env, "UPDATE sys_roles SET grants = grants || '[\"repairs:price\"]' WHERE tenant_id = :t", t=env["tenant_id"])
+        assert (await _pages(c, env))["values"]["repairs.who_prices"] == {"ar": "accountant، cashier واتنين كمان", "en": "accountant, cashier and 2 more"}
+        await _exec(env, "UPDATE users SET is_active = false WHERE tenant_id = :t AND full_name IN ('accountant', 'cashier')", t=env["tenant_id"])
+        assert (await _pages(c, env))["values"]["repairs.who_prices"]["en"] == "manager, storekeeper"
+        assert (await _put(c, env, repairs__who_prices="x")).status_code == 403
+
+
+async def test_stages_and_extra_fields_are_of_the_modules_that_are_on():
+    env = await _env()
+    h = env["h"]["manager"]
+
+    async def records(c, what) -> dict:
+        return {r["record"]: r for r in (await c.get(f"/settings/{what}", headers=h)).json()["records"]}
+
+    async with _client() as c:
+        await _modules(env, "inventory", "repairs")
+        stages = await records(c, "stages")
+        assert set(stages) == {"repair_ticket"} and "repair_ticket" in await records(c, "fields")
+        # What a customer reads: the steps they see, in order, never the cancelled one.
+        seen = [s for s in stages["repair_ticket"]["stages"] if s["public"] is not None and s["kind"] != "cancelled"]
+        assert [s["name"] for s in stages["repair_ticket"]["steps"]][0] == seen[0]["name"] and len(stages["repair_ticket"]["steps"]) == len({s["public"] for s in seen})
+        await _modules(env, "inventory", "website")
+        assert set(await records(c, "stages")) == {"website_order"}
+        assert set(await records(c, "fields")) == {"product"}
+        assert not [p for p in (await _pages(c, env))["pages"] if p["id"] == "repairs"]

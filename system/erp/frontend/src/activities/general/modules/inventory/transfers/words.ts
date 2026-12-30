@@ -50,6 +50,7 @@ addErpStrings({
   "زيادة في {items}.": "{items} over.", "الزيادة هتستنى قرار الإدارة قبل ما تتباع.": "The extra waits for a manager before it can be sold.",
   "استلمتها": "Received", "وصل كله": "All of it arrived",
   "اتسجل. الإدارة هتشوف الفرق.": "Recorded. A manager will look at the difference.", "استلمتها. بقت في رصيد الفرع.": "Received. They’re in the branch’s stock now.",
+  "استلمتها. لسه ما اتجردش في الفرع: {items}. الكمية هتبان بعد الجرد.": "Received. Not counted in this branch yet: {items}. The quantity shows after a count.",
   "مفيش نت. الأرقام اللي كتبتها هنا، وتقدر تستلم لما النت يرجع.": "No connection. The numbers you typed stay here, and you can receive once you’re back online.",
 
   // One transfer
@@ -62,6 +63,10 @@ addErpStrings({
   "رجّع البضاعة": "took the goods back", "قال إنه وصل": "said it had arrived", "رجّعه للمكان اللي طلع منه": "put it back where it came from",
   "شطبه: ضاع أو اتكسر": "wrote it off as lost or broken", "زوّده على اللي اتبعت": "added it to what was sent", "قال إن الزيادة غلط في العد": "said the extra was miscounted",
   "المسؤول: {who}": "Responsible: {who}",
+
+  // Before a count
+  "فيه بضاعة جاية للفرع ده": "Goods are on their way to this branch", "{items} من {place}": "{items} from {place}",
+  "لو وصلت، استلمها الأول. لو لسه، ما تعدّهاش.": "If they have arrived, receive them first. If not, don’t count them.", "استلمها": "Receive them",
 
   // Asking another branch
   "اطلب بضاعة": "Ask for goods", "أوامر تانية": "More actions", "هتطلب من": "Ask", "توصل لـ": "Deliver to", "محتاج إيه؟": "What do you need?", "ابعت الطلب": "Send the request",

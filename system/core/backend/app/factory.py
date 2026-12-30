@@ -237,7 +237,7 @@ def create_app(
 
     @app.exception_handler(Refusal)
     async def refused_in_both_languages(request: Request, exc: Refusal):
-        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail, "detail_en": exc.en, **({"field": exc.field} if exc.field else {})})
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail, "detail_en": exc.en, **({"field": exc.field} if exc.field else {}), **exc.more})
 
     @app.exception_handler(DBAPIError)
     async def database_refused_input(request: Request, exc: DBAPIError):

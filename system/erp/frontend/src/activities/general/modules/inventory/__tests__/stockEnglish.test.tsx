@@ -6,7 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
-import { MOVEMENT_LABEL } from "../lib";
+import { MOVEMENT_LABEL, movementNote } from "../lib";
 import InventoryPage from "../InventoryPage";
 
 const product = { id: "a", name: "ماوس", name_en: "Mouse", code: "P1", barcode: "1", unit: "عدد", retail_price: "20", cost_price: "10", avg_cost: "10" };
@@ -42,4 +42,21 @@ it.each([["with products", false], ["with none", true]])("has its English in eve
     if (String(tab).includes("movements")) await screen.findByText(empty ? "No stock movements" : "Date and time");
     expect(arabic()).toEqual([]);
   }
+});
+
+it("says that products nobody counted can't be known to be short, and opens them", async () => {
+  shop.empty = false;
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><MemoryRouter><InventoryPage /></MemoryRouter></ToastProvider></QueryClientProvider>);
+  fireEvent.click((await screen.findAllByRole("button", { name: /^Low stock/ }))[0]);
+  expect(await screen.findByText("Nothing to restock among what is counted")).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: "Not counted yet: 1" }));
+  expect(screen.getAllByRole("button", { name: /^Not counted yet/ }).some((b) => b.getAttribute("aria-pressed") === "true")).toBe(true);
+});
+
+it("says Mizan's own notes in the reader's language, and leaves what someone typed", () => {
+  const en = { t: (s: string) => `en:${s}`, tf: (s: string, v: Record<string, string | number>) => `en:${s.replace("{n}", String(v.n))}` };
+  expect(movementNote({ note: "جرد رقم 6", ref_type: "stocktake", stocktake_number: 6 }, en)).toBe("en:جرد رقم 6");
+  expect(movementNote({ note: "عدّ وصل بعد اعتماد جرد رقم 6", ref_type: "stocktake_late", stocktake_number: 6 }, en)).toBe("en:جرد رقم 6 (وصل متأخر)");
+  expect(movementNote({ note: "جرد رقم 6", ref_type: "count", stocktake_number: null }, en)).toBe("جرد رقم 6"); // typed by someone
+  expect(movementNote({ note: null }, en)).toBe("");
 });

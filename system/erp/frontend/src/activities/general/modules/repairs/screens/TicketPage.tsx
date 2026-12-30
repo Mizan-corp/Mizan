@@ -14,13 +14,14 @@ import { useUILang } from "@app/platform/site/studio/uiStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { createRepairsClient, type Ticket, type TicketBill, type TicketDetail } from "../api";
 import BillCard from "../components/BillCard";
+import { BranchDialog } from "../components/Branches";
 import CancelDialog from "../components/CancelDialog";
 import CustomerDialog from "../components/CustomerDialog";
 import ForCustomer from "../components/ForCustomer";
 import StageDialog from "../components/StageDialog";
 import TicketHistory from "../components/TicketHistory";
 import TicketPriceCard from "../components/TicketPriceCard";
-import { badgeVariant, canCancel, canChange, currentKey, extraSummary, nextStep, ticketStageName, TOUCH, TOUCH_LINK, updatedLabel } from "../ticketView";
+import { badgeVariant, canCancel, canChange, currentKey, extraSummary, isClosed, nextStep, ticketStageName, TOUCH, TOUCH_LINK, updatedLabel } from "../ticketView";
 import { callableNumber } from "@app/lib/phone";
 import { useStudioWords } from "@app/lib/studioWords";
 import "../repairs.css";
@@ -51,7 +52,7 @@ export default function TicketPage() {
   // The server says whether there are parts and an invoice to show; without them the ticket is whole all the same.
   const billable = !!detail?.has_bill;
   const [bill, setBill] = useState<TicketBill | "failed" | null>(null);
-  const [dialog, setDialog] = useState<"stage" | "cancel" | "customer" | null>(null);
+  const [dialog, setDialog] = useState<"stage" | "cancel" | "customer" | "branch" | null>(null);
 
   // `quiet`: the ticket is on the screen already (its price changed); keep it there while it is read again.
   const load = useCallback(async (quiet = false) => {
@@ -145,6 +146,16 @@ export default function TicketPage() {
                     {callable ? <a className={TOUCH_LINK} href={`tel:${ticket.customer_phone}`} dir="ltr">{ticket.customer_phone}</a>
                       : <>{ticket.customer_phone} <span className="text-destructive-ink">{t("(مش رقم كامل)")}</span></>}
                   </Line>
+                  {!!detail?.branches?.length && (
+                    <Line label={t("الفرع")}>
+                      <span dir={lang === "en" ? "ltr" : "rtl"} className="flex flex-wrap items-center gap-2">
+                        <bdi>{ticket.branch?.name ?? t("مش متسجل")}</bdi>
+                        {manage && !isClosed(ticket, stages) && (
+                          <Button type="button" className={TOUCH} variant="outline" onClick={() => setDialog("branch")}>{t(ticket.branch ? "انقله لفرع تاني" : "حدد الفرع")}</Button>
+                        )}
+                      </span>
+                    </Line>
+                  )}
                   <Line label={t("تاريخ الاستلام")}>{updatedLabel(ticket.created_at)}</Line>
                   <Line label={t("العطل")}>{ticket.fault || t("العطل مش مكتوب")}</Line>
                   {(detail?.fields ?? []).map((f) => {
@@ -160,6 +171,7 @@ export default function TicketPage() {
             <StageDialog ticket={dialog === "stage" ? ticket : null} stages={stages} api={api} onSaved={saved} onClose={() => setDialog(null)}
               onInvoice={canBill && can("repairs:bill") ? () => { setDialog(null); setAddress({ invoice: "1" }, { replace: true }); } : undefined} />
             <CustomerDialog ticket={dialog === "customer" ? ticket : null} rule={detail?.phone ?? null} api={api} onSaved={saved} onClose={() => setDialog(null)} />
+            <BranchDialog ticket={dialog === "branch" ? ticket : null} branches={detail?.branches ?? []} api={api} onSaved={saved} onClose={() => setDialog(null)} />
             <CancelDialog ticket={dialog === "cancel" ? ticket : null} api={api} onSaved={saved} onClose={() => setDialog(null)} />
           </>
         )}

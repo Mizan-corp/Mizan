@@ -37,7 +37,7 @@ async def test_zones_and_pickup_as_the_owner_keeps_them():
     h = env["h"]
     async with _client() as c:
         empty = (await c.get("/site/delivery", headers=h)).json()
-        assert empty == {"zones": [], "pickup": {"enabled": False, "address": None, "address_en": None, "show_ready": True},
+        assert empty == {"zones": [], "pickup": {"enabled": False, "place": "shop", "address": None, "address_en": None, "show_ready": True},
                          "closed_days": []}
         v = (await c.post("/site/delivery/zones", json={"name": "السويس", "name_en": "Suez", "fee": "50",
                                                         "free_above": "1000"}, headers=h)).json()
@@ -57,7 +57,7 @@ async def test_zones_and_pickup_as_the_owner_keeps_them():
         no_address = await c.put("/site/delivery/pickup", json={"enabled": True}, headers=h)
         assert no_address.status_code == 422
         v = (await c.put("/site/delivery/pickup", json={"enabled": True, "address": "شارع الجيش"}, headers=h)).json()
-        assert v["pickup"] == {"enabled": True, "address": "شارع الجيش", "address_en": None, "show_ready": True}
+        assert v["pickup"] == {"enabled": True, "place": "other", "address": "شارع الجيش", "address_en": None, "show_ready": True}
         v = (await c.delete(f"/site/delivery/zones/{ids[0]}", headers=h)).json()
         assert [z["name"] for z in v["zones"]] == ["الأربعين"]
         assert (await c.delete(f"/site/delivery/zones/{uuid.uuid4()}", headers=h)).status_code == 404
@@ -171,3 +171,81 @@ async def test_pickup_readiness_and_the_days_with_no_delivery(monkeypatch):
     async with _client() as c:
         assert (await c.put("/site/delivery/calendar", json={"closed_days": []}, headers=h)).json()["closed_days"] == []
 
+
+async def _settings(c, h, **values) -> dict:
+    """The settings page «الموقع والتوصيل», after saving `values` on it."""
+    if values:
+        r = await c.put("/settings/values", json={"values": {f"website.{k}": v for k, v in values.items()}}, headers=h)
+        if r.status_code != 200:
+            return r.json()["problems"]
+    return (await c.get("/settings/pages", headers=h)).json()
+
+
+async def test_the_settings_page_keeps_what_the_studio_keeps():
+    env = await _workspace()
+    h = env["h"]
+    async with _client() as c:
+        page = await _settings(c, h)
+        v = page["values"]
+        assert (v["website.pickup"], v["website.pickup_place"], v["website.pickup_ready"], v["website.closed_days"], v["website.warranty"]) == (
+            False, "shop", True, "", "")
+        assert page["now"]["delivery"]["en"] == "No delivery areas · No collection from the shop"
+        await c.post("/site/delivery/zones", json={"name": "السويس", "fee": "50", "free_above": "1000", "days_min": 1, "days_max": 2}, headers=h)
+        await c.put("/site/delivery/pickup", json={"enabled": True, "address": "شارع الجيش", "show_ready": False}, headers=h)
+        await c.put("/site/delivery/calendar", json={"closed_days": ["sat", "fri"]}, headers=h)
+        await c.put("/site/delivery/promises", json={"warranty": "سنة", "returns": "خلال أسبوع"}, headers=h)
+        page = await _settings(c, h)
+        v = page["values"]
+        assert (v["website.pickup"], v["website.pickup_place"], v["website.pickup_address"], v["website.pickup_ready"]) == (True, "other", "شارع الجيش", False)
+        assert (v["website.closed_days"], v["website.warranty"], v["website.returns"]) == ("sat,fri", "سنة", "خلال أسبوع")
+        assert page["now"]["delivery"]["ar"] == "منطقة توصيل واحدة · استلام من المحل"
+        # Saved here, it is what the Studio and the site read; what wasn't sent stays.
+        await _settings(c, h, closed_days="fri", warranty="سنتين", pickup_ready=True)
+        got = (await c.get("/site/delivery", headers=h)).json()
+        assert got["closed_days"] == ["fri"] and got["pickup"] == {"enabled": True, "place": "other", "address": "شارع الجيش", "address_en": None, "show_ready": True}
+        assert (await c.get("/site/delivery/promises", headers=h)).json() == {"warranty": "سنتين", "warranty_en": None, "returns": "خلال أسبوع", "returns_en": None}
+        for bad in ({"closed_days": "friday"}, {"closed_days": "sat,sun,mon,tue,wed,thu,fri"}, {"closed_days": "fri,fri"}, {"warranty": "x" * 161}):
+            assert list(await _settings(c, h, **bad)) == [f"website.{k}" for k in bad], bad
+
+
+async def test_collecting_at_the_shop_follows_the_shops_address():
+    env = await _workspace()
+    h = env["h"]
+    await _sql(env, "DELETE FROM store_settings WHERE tenant_id = :t AND key IN ('store_address', 'business_profile')", t=env["tenant_id"])
+    async with _client() as c:
+        # No address to give the customer, wherever it is meant to be.
+        assert "بيانات المحل" in (await _settings(c, h, pickup=True))["website.pickup_place"]["ar"]
+        assert (await _settings(c, h, pickup=True, pickup_place="other"))["website.pickup_address"]["en"] == "Write the address customers collect from."
+        assert (await c.get("/site/delivery", headers=h)).json()["pickup"]["enabled"] is False
+        await c.put("/settings/values", json={"values": {"settings.address": "شارع الجيش", "settings.address_en": "El Geish St"}}, headers=h)
+        await _settings(c, h, pickup=True)
+        pickup = (await c.get("/site/delivery", headers=h)).json()["pickup"]
+        assert (pickup["place"], pickup["address"], pickup["address_en"]) == ("shop", "شارع الجيش", "El Geish St")
+        await c.put("/settings/values", json={"values": {"settings.address": "شارع النيل"}}, headers=h)
+        pickup = (await c.get("/site/delivery", headers=h)).json()["pickup"]
+        assert pickup["address"] == "شارع النيل"
+        # The Studio sends back the address it was shown: still the shop's. Another one is another place.
+        assert (await c.put("/site/delivery/pickup", json=pickup, headers=h)).json()["pickup"]["place"] == "shop"
+        other = (await c.put("/site/delivery/pickup", json={**pickup, "address": "المخزن"}, headers=h)).json()["pickup"]
+        assert (other["place"], other["address"]) == ("other", "المخزن")
+
+
+async def test_the_customers_choices_are_shown_before_saving():
+    env = await _workspace()
+    h = env["h"]
+
+    async def shown(c, lang="ar", **values):
+        r = await c.post("/settings/preview", headers=h, json={"section": "delivery/zones", "lang": lang, "values": {f"website.{k}": v for k, v in values.items()}})
+        assert r.status_code == 200, r.text
+        return r.json()["html"]
+
+    async with _client() as c:
+        assert "التوصيل بنتفق عليه بعد الطلب." in await shown(c)
+        await c.post("/site/delivery/zones", json={"name": "<السويس>", "name_en": "Suez", "fee": "50", "free_above": "1000", "days_min": 1, "days_max": 2}, headers=h)
+        await c.post("/site/delivery/zones", json={"name": "الغردقة", "fee": "80", "active": False}, headers=h)
+        ar = await shown(c, pickup=True, pickup_place="other", pickup_address="شارع الجيش")
+        assert "&lt;السويس&gt;" in ar and "50 ج.م" in ar and "مجاني من 1,000 ج.م" in ar and "شارع الجيش" in ar
+        assert "الغردقة" not in ar and "<script" not in ar
+        en = await shown(c, "en", pickup=True, pickup_place="other", pickup_address="Geish St")
+        assert "Suez" in en and "EGP 50" in en and "Collect from the shop" in en and "Free" in en
+        assert (await c.get("/site/delivery", headers=h)).json()["pickup"]["enabled"] is False

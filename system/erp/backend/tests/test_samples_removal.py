@@ -20,6 +20,7 @@ from app.activities.general.modules.inventory.storefront import simple
 from app.db.base import AsyncSessionLocal
 from app.framework import demo, samples
 from app.models.registry import load_all_models
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bind_tenant, current_tenant_id, install_tenancy_events
 from app.framework.activation import set_active_modules
 from main import app
@@ -438,8 +439,8 @@ async def test_a_pharmacy_keeps_its_own_batches(made):  # noqa: F811
     tid, h = await _new(made, demo_data=True, sector="pharmacy")
     main = await _one(tid, "SELECT id FROM warehouses WHERE tenant_id = :t")
     pid, price = (await _exec(tid, """SELECT p.id, p.retail_price FROM products p JOIN batches_lots l ON l.product_id = p.id
-        WHERE p.tenant_id = :t AND l.expiry_date > CURRENT_DATE AND NOT COALESCE((p.extra ->> 'requires_prescription')::boolean, false)
-        GROUP BY p.id HAVING SUM(l.qty) > 10 ORDER BY p.code LIMIT 1"""))[0]
+        WHERE p.tenant_id = :t AND l.expiry_date > :today AND NOT COALESCE((p.extra ->> 'requires_prescription')::boolean, false)
+        GROUP BY p.id HAVING SUM(l.qty) > 10 ORDER BY p.code LIMIT 1""", today=clock.today()))[0]
     async with _client() as c:
         await _ok(c.post("/shifts/open", headers=h, json={"warehouse_id": str(main), "initial_amount": "0"}))
         await _ok(c.post("/stock/movements", headers=h, json={"product_id": str(pid), "warehouse_id": str(main), "movement_type": "opening_stock", "qty": "10",
@@ -565,7 +566,7 @@ async def test_nobody_is_written_to_from_a_sample(made):  # noqa: F811
 
 @pg
 async def test_a_clinic_keeps_the_patient_it_treated(made):  # noqa: F811
-    from app.activities.healthcare.modules.healthcare_clinic.seed import seed_clinic_records
+    from app.activities.healthcare.modules.clinic.seed import seed_clinic_records
 
     tid, h = await _new(made, sector="healthcare")
     assert not (await _rows(tid, "SELECT 1 FROM sample_records WHERE tenant_id = :t"))

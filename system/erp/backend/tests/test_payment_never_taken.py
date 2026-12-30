@@ -372,7 +372,10 @@ async def _linked(env) -> tuple[int, int]:
 
 
 async def _as_before(env) -> None:
-    await _sql(env, "UPDATE hr_advances SET shift_id = NULL WHERE tenant_id = :t", t=env["tenant_id"])
+    """The deductions as they were written until 30 December 2026: without their shift, and with its day in UTC."""
+    await _sql(env, """UPDATE hr_advances a SET shift_id = NULL,
+                              note = replace(a.note, to_char(s.started_at AT TIME ZONE :zone, 'YYYY-MM-DD'), to_char(s.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'))
+                         FROM shifts s WHERE a.tenant_id = :t AND s.id = a.shift_id""", t=env["tenant_id"], zone=clock.TZ_NAME)
 
 
 async def _another(env, customer: str, amount: str) -> tuple[str, uuid.UUID]:

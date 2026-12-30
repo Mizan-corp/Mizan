@@ -41,7 +41,7 @@ export function SettingRow({ setting, value, onChange, problem, lit, beside, idl
   const { t } = useErpText();
   const label = tx(setting, "label"), help = tx(setting, "help"), missing = asked && !value ? tx(setting, "missing") : "";
   const { type } = setting;
-  if (type === "link") return <GoRow to={setting.to!} name={setting.name} label={label} help={help} now={shown(setting, value)} away lit={lit} />;
+  if (type === "link") return <GoRow to={setting.to!} name={setting.name} label={label} help={help} now={shown(setting, value)} away={!setting.to!.startsWith("/settings/")} lit={lit} />;
 
   const described = [help && `${id}-help`, missing && `${id}-missing`, problem && `${id}-problem`].filter(Boolean).join(" ") || undefined;
   const a11y = { id, "aria-describedby": described, "aria-invalid": problem ? true : undefined } as const;
@@ -118,6 +118,12 @@ export function SettingRow({ setting, value, onChange, problem, lit, beside, idl
           className={cn("grid gap-3", short && "sm:flex sm:items-center sm:justify-between sm:gap-6")}>
           {words(false)}
           <Choices options={setting.options!} value={String(value)} onChange={onChange} short={short} />
+        </div>
+      )}
+      {type === "many" && (
+        <div role="group" aria-labelledby={`${id}-label`} aria-describedby={described} className="grid gap-3">
+          {words(false)}
+          <Several options={setting.options!} value={text} onChange={onChange} most={setting.max} />
         </div>
       )}
       {type === "fact" && (
@@ -223,6 +229,27 @@ export function Choices<T extends string>({ options, value, onChange, short }: {
           </span>
         </label>
       ))}
+    </div>
+  );
+}
+
+/** Any of a few short options, `most` of them at once: the days of the week. The value is theirs in order, "fri,sat". */
+function Several({ options, value, onChange, most = options.length }: { options: SettingOption[]; value: string; onChange: (value: string) => void; most?: number }) {
+  const tx = useDeclared();
+  const picked = value ? value.split(",") : [];
+  return (
+    <div className="flex flex-wrap gap-2">
+      {options.map((o) => {
+        const on = picked.includes(o.value), full = !on && picked.length >= most;
+        return (
+          <label key={o.value} className={cn("relative flex min-h-11 items-center rounded-lg border px-3.5 py-2 font-medium transition-colors has-focus-visible:ring-3 has-focus-visible:ring-ring/50 md:min-h-10",
+            on ? "border-primary bg-secondary/50 text-primary ring-1 ring-primary" : cn(EDGE, full ? "text-muted-foreground" : "hover:bg-secondary/50"))}>
+            <input type="checkbox" checked={on} disabled={full} className="absolute inset-0 cursor-pointer opacity-0 disabled:cursor-default"
+              onChange={() => onChange(options.map((x) => x.value).filter((v) => (v === o.value ? !on : picked.includes(v))).join(","))} />
+            {tx(o, "label")}
+          </label>
+        );
+      })}
     </div>
   );
 }

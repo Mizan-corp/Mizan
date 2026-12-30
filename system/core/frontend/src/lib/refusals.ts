@@ -2,19 +2,19 @@
 // fills in, and takes the same place in order on the right. One that isn't here shows errorWords' sentence for its status.
 export const REFUSALS: Record<string, string> = {
   // Signing in
-  "اسم المستخدم أو كلمة المرور غير صحيحة": "The username or password is wrong.",
-  "اسم الدخول أو كلمة المرور غير صحيحة": "The sign-in name or password is wrong.",
+  "اسم المستخدم أو كلمة السر غير صحيحة": "The username or password is wrong.",
+  "اسم الدخول أو كلمة السر غير صحيحة": "The sign-in name or password is wrong.",
   "اسم المنشأة أو بيانات الاعتماد غير صحيحة": "The business name or the sign-in details are wrong.",
   "دخولك متوقّف. كلّم صاحب المحل.": "Your access was stopped. Talk to the shop's owner.",
   "هذا الحساب موقوف. تواصل مع دعم ميزان.": "This account is suspended. Contact Mizan support.",
   "انتهت الجلسة، سجّل الدخول من جديد": "Your session ended. Sign in again.",
   "تم تسجيل الخروج من هذه الجلسة": "This session was signed out. Sign in again.",
-  "كلمة المرور الحالية غلط": "The current password is wrong.",
+  "كلمة السر الحالية غلط": "The current password is wrong.",
   "محاولات كثيرة جداً. حاول بعد {} ثانية": "Too many tries. Try again in {} seconds.",
 
   // Signing up
   "اسم المستخدم محجوز — اختر اسمًا آخر": "This username is taken. Choose another.",
-  "هذا البريد مسجّل لحساب آخر؛ سجّل الدخول أو استعد كلمة المرور": "This email already has an account. Sign in, or reset your password.",
+  "هذا البريد مسجّل لحساب آخر؛ سجّل الدخول أو استعد كلمة السر": "This email already has an account. Sign in, or reset your password.",
 
   // The workspace and its plan
   "تم إيقاف مساحة العمل هذه مؤقتًا من إدارة منصة ميزان. تواصل مع الدعم لإعادة تفعيلها.": "Mizan has suspended this workspace. Contact support to reactivate it.",
@@ -113,7 +113,7 @@ export const REFUSALS: Record<string, string> = {
   "المبلغ المسلَّم لا يمكن أن يكون سالباً": "The amount handed over can't be below zero.",
   "المبلغ يجب أن يكون أكبر من صفر": "The amount must be more than zero.",
   "المبلغ أكبر من النقدية المتوقعة في الدرج ({} ج.م)": "This is more than the cash expected in the drawer (EGP {}).",
-  "كلمة مرور المدير غير صحيحة": "The manager's password is wrong.",
+  "كلمة سر المدير غير صحيحة": "The manager's password is wrong.",
   "تم إيقاف اعتماد المدير مؤقتاً بعد محاولات خاطئة متكررة — حاول مرة أخرى بعد 15 دقيقة": "Manager approval is paused after several wrong tries. Try again in 15 minutes.",
   "المدير غير موجود أو لا يملك صلاحية اعتماد الورديات": "This manager isn't here any more, or can't approve shifts.",
   "المشرف غير موجود": "This supervisor isn't here any more.",
@@ -145,6 +145,8 @@ export const REFUSALS: Record<string, string> = {
   "المرحلة دي بتتغيّر لما تسجّل رد العميل على السعر. سجّله من خانة «السعر» في التذكرة.": "This stage changes when you record the customer's answer to the price. Record it under “Price” on the ticket.",
   "مراحل الصيانة هنا مفيهاش مرحلة إلغاء": "The repair stages here have no cancelled stage.",
   "اكتب الجهاز": "Write what the device is.",
+  "التذكرة خلصت، فمش هينفع تنقلها لفرع تاني": "The ticket is over, so it can't go to another branch.",
+  "الفرع ده مش موجود أو موقوف. اختار فرع تاني.": "This branch isn't there, or it was stopped. Choose another.",
   "اكتب اسم العميل": "Write the customer's name.",
   "القطعة دي مش على التذكرة": "This part isn't on the ticket.",
   "«{}» لسه من غير سعر. حط له سعر من المنتجات الأول.": "“{}” has no price yet. Give it a price in Products first.",

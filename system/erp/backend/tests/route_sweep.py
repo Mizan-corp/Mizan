@@ -7,11 +7,12 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 from fastapi.routing import APIRoute
 
 from app import dependencies as deps
+from app.platform.tenancy import clock
 
 
 def dependency_calls(dependant) -> list:
@@ -116,15 +117,15 @@ class Builder:
         if fmt == "uuid" or name == "id" or name.endswith("_id"):
             return str(uuid.uuid4())
         if fmt == "date" or name.endswith("date") or name in ("date_from", "date_to", "start", "end"):
-            return date.today().isoformat()
+            return clock.today().isoformat()
         if fmt == "date-time":
             return datetime.now(UTC).isoformat()
         if fmt == "email" or "email" in name:
             return "sweep@example.com"
         if name in ("month",) or name.endswith("_month"):
-            return date.today().strftime("%Y-%m")
+            return clock.today().strftime("%Y-%m")
         if name in ("year",):
-            return str(date.today().year)
+            return str(clock.today().year)
         if name == "time" or name.endswith("_time"):
             return "10:00"
         if "phone" in name or "mobile" in name:

@@ -237,6 +237,15 @@ class CountedPart(BaseModel):
     qty: Decimal
 
 
+class ComingGoods(BaseModel):
+    """Goods of a transfer to this branch that its balance doesn't have. `received`: someone received them since and said
+    they were in this count."""
+    transfer_id: uuid.UUID
+    number: str
+    qty: Decimal
+    received: bool
+
+
 class ReviewLine(BaseModel):
     """`expected` and `difference` are None on a first count: there was nothing to compare with."""
     product_id: uuid.UUID
@@ -260,6 +269,7 @@ class ReviewLine(BaseModel):
     by_person: dict[uuid.UUID, Decimal]
     parts: list[CountedPart]  # where it was counted apart, for «two_people»
     last_at: datetime | None
+    coming: list[ComingGoods]  # what may explain a count above the record
 
 
 class LeftProduct(BaseModel):

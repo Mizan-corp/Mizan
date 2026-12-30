@@ -8,30 +8,30 @@
       "label_en": "Clinic and patients",
       "items": [
         {
-          "screen": "healthcare_clinic.clinic",
+          "screen": "clinic.clinic",
           "label": "لوحة العيادة",
           "label_en": "Clinic dashboard"
         },
         {
-          "screen": "healthcare_clinic.clinic_appointments"
+          "screen": "clinic.clinic_appointments"
         },
         {
-          "screen": "healthcare_clinic.clinic_patients"
+          "screen": "clinic.clinic_patients"
         },
         {
-          "screen": "healthcare_clinic.clinic_emr"
+          "screen": "clinic.clinic_emr"
         },
         {
-          "screen": "healthcare_clinic.clinic_rx_labs"
+          "screen": "clinic.clinic_rx_labs"
         },
         {
-          "screen": "healthcare_clinic.clinic_labs"
+          "screen": "clinic.clinic_labs"
         },
         {
-          "screen": "healthcare_clinic.clinic_referrals"
+          "screen": "clinic.clinic_referrals"
         },
         {
-          "screen": "healthcare_clinic.clinic_scheduling"
+          "screen": "clinic.clinic_scheduling"
         }
       ]
     },
@@ -75,10 +75,10 @@
       "label_en": "Finance and billing",
       "items": [
         {
-          "screen": "healthcare_clinic.clinic_billing"
+          "screen": "clinic.clinic_billing"
         },
         {
-          "screen": "healthcare_clinic.clinic_claims"
+          "screen": "clinic.clinic_claims"
         },
         {
           "screen": "finance.customers",

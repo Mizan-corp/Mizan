@@ -18,6 +18,7 @@ from app.core.exceptions import BusinessError, ConflictError, ForbiddenError, No
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.framework.activation import require_module
+from app.framework.sheets import Cut
 from app.platform.auth.models.user import User
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -162,10 +163,11 @@ async def balance_sheet(as_of: date | None = None, warehouse_id: uuid.UUID | Non
 async def general_ledger(account_id: uuid.UUID, date_from: date | None = Query(None, alias="from"),
                          date_to: date | None = Query(None, alias="to"), warehouse_id: uuid.UUID | None = None,
                          include_closing: bool = True, page: int = Query(1, ge=1), page_size: int = Query(200, ge=1, le=1000),
+                         whole: bool = False, cut: Cut = False,
                          db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("accounting:view"))):
     warehouse_id = await _report_branch(db, user, warehouse_id)
     out = await reports.general_ledger(db, user.tenant_id, account_id, date_from, date_to, warehouse_id, include_closing,
-                                       page, page_size)
+                                       page, page_size, whole, cut)
     await db.commit()
     return out
 
@@ -174,11 +176,12 @@ async def general_ledger(account_id: uuid.UUID, date_from: date | None = Query(N
 async def party_statement(party_type: Literal["customer", "supplier", "employee"], party_id: uuid.UUID, date_from: date | None = Query(None, alias="from"),
                           date_to: date | None = Query(None, alias="to"), warehouse_id: uuid.UUID | None = None,
                           page: int = Query(1, ge=1), page_size: int = Query(200, ge=1, le=1000),
+                          whole: bool = False, cut: Cut = False,
                           db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("accounting:view"))):
     """A customer's, supplier's or employee's statement from the lines carrying them as party."""
     warehouse_id = await _report_branch(db, user, warehouse_id)
     out = await reports.party_statement(db, user.tenant_id, party_type, party_id, date_from, date_to, warehouse_id,
-                                        page, page_size)
+                                        page, page_size, whole, cut)
     await db.commit()
     return out
 

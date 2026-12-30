@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.framework import stages as S
+from app.framework.activation import get_active_modules
 from app.framework.hooks import workspace_activity
 
 router = APIRouter()
@@ -30,15 +31,17 @@ def _labels(record: str) -> tuple[str, str]:
 async def _record(db: AsyncSession, record: str, activity_id: str | None) -> dict:
     stages = await S.stages_for(db, record, activity_id)
     label, label_en = _labels(record)
-    return {"record": record, "label": label, "label_en": label_en, "stages": stages}
+    return {"record": record, "label": label, "label_en": label_en, "stages": stages,
+            "steps": [{"name": s["name"], "name_en": s["name_en"]} for s in S.rail(stages, None)["steps"]]}
 
 
 @router.get("/stages")
 async def list_stages(db: AsyncSession = Depends(get_db), _=Depends(require_perm("settings"))):
-    """Every record that moves through stages, with its stages as this workspace runs them."""
-    activity_id = await workspace_activity(db)
+    """Every record of a module that is on that moves through stages: its stages as this workspace runs
+    them, and `steps`, what a customer reads of them on the site."""
+    activity_id, active = await workspace_activity(db), await get_active_modules(db)
     return {"kinds": list(S.KINDS),
-            "records": [await _record(db, r, activity_id) for r in sorted(S.stage_records())]}
+            "records": [await _record(db, r, activity_id) for r in S.records_on(active)]}
 
 
 def _stage(record: str, stage_id: str, activity_id: str | None) -> dict:

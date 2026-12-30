@@ -295,13 +295,13 @@ export default function SignupPage() {
                 {wrongIn("phone")}
               </div>
               <p className="-mt-2 text-[11px] text-[#77716E] sm:col-span-2">
-                {isAr ? "نرسل إلى بريدك رمز تأكيد، وإيصالات الدفع، ورمز استعادة كلمة المرور إن نسيتها." : "We email you a confirmation code, payment receipts, and a reset code if you forget your password."}
+                {isAr ? "نرسل إلى بريدك رمز تأكيد، وإيصالات الدفع، ورمز استعادة كلمة السر إن نسيتها." : "We email you a confirmation code, payment receipts, and a reset code if you forget your password."}
               </p>
             </div>
 
             <div className="space-y-1.5 text-start">
               <label htmlFor="reg-password" className="text-xs font-semibold text-[#262321]">
-                {isAr ? "كلمة المرور" : "Password"}
+                {isAr ? "كلمة السر" : "Password"}
               </label>
               <div dir="ltr" className="relative">
                 <Lock className="absolute top-1/2 -translate-y-1/2 start-3.5 h-4 w-4 text-[#77716E]" />

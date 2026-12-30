@@ -26,6 +26,16 @@ export function movementLabel(type: string): { label: string; inbound: boolean }
   return MOVEMENT_LABEL[type] ?? { label: type, inbound: true };
 }
 
+/** What stock.py writes on what left while the balance didn't have it (UNCOUNTED_NOTE). */
+const UNCOUNTED_NOTE = "خرج من غير ما يكون محسوب في الجرد";
+
+/** A movement's note: Mizan's own words in the reader's language (its number first: a phone cuts the rest), and what someone typed as they typed it. */
+export function movementNote(m: { note?: string | null; ref_type?: string | null; stocktake_number?: number | null },
+  { t, tf }: { t: (s: string) => string; tf: (s: string, values: Record<string, string | number>) => string }): string {
+  if (m.stocktake_number) return tf(m.ref_type === "stocktake_late" ? "جرد رقم {n} (وصل متأخر)" : "جرد رقم {n}", { n: m.stocktake_number });
+  return m.note === UNCOUNTED_NOTE ? t(m.note) : m.note ?? "";
+}
+
 /** The signed quantity of a movement: positive in, negative out. */
 export function signedQty(type: string, qty: string | number): Decimal {
   const q = D(qty);

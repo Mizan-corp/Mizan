@@ -83,20 +83,10 @@ addStrings({
   "مفيش طلبات على الرقم ده": "No orders on this number",
 
   // Delivery
-  "بنحمّل التوصيل…": "Loading delivery…",
-  "منطقة توصيل": "Delivery area",
   "المنطقة": "Area",
-  "المصاريف": "Fee",
   "تعديل": "Edit",
-  "محافظة {region}": "{region} governorate",
-  "عدّل «{zone}»": "Edit “{zone}”",
-  "امسح «{zone}»": "Delete “{zone}”",
   "منطقة من عندك": "An area of your own",
-  "بيوصل في (أقل عدد أيام، اختياري)": "Arrives in (fewest days, optional)",
-  "لحد (أكتر عدد أيام، اختياري)": "Up to (most days, optional)",
-  "شغّالة (بتظهر للعميل وهو بيطلب)": "On (customers see it when they order)",
   "حفظ المنطقة": "Save the area",
-  "العميل يقدر يستلم من المحل من غير مصاريف توصيل": "Customers can pick up at the shop with no delivery fee",
   "حفظ الاستلام": "Save pickup",
 
   // Messages

@@ -10,8 +10,8 @@ export interface Setting {
   /** "<owner>.<key>" */
   name: string;
   key: string;
-  /** `fact` is shown and can't be changed; `link` opens the screen at `to`. */
-  type: "boolean" | "choice" | "text" | "long_text" | "image" | "number" | "fact" | "link";
+  /** `fact` is shown and can't be changed; `link` opens the screen at `to`; `many` is several of its options ("fri,sat"). */
+  type: "boolean" | "choice" | "many" | "text" | "long_text" | "image" | "number" | "fact" | "link";
   order: number;
   label: string;
   label_en: string;
@@ -32,7 +32,7 @@ export interface Setting {
   also_on?: string[];
   /** The full name of the field a switch is about: it stands beside it, in the section's column. */
   beside?: string;
-  /** The full name of the switch it does nothing without. */
+  /** The full name of the switch it does nothing without, or "<name>=<value>" of a choice. */
   needs?: string;
   /** The permission a setting asked about each thing is about, and what is said where that thing hasn't got it. */
   grant?: string;
