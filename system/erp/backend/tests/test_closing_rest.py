@@ -36,10 +36,14 @@ async def _paper(env) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", r.text))
 
 
-async def _safe(env, holder=None) -> D | None:
-    where = "holder_id = :i" if holder else "id = :i"
-    row = await _sql(env, f"SELECT balance FROM safes WHERE tenant_id = :t AND {where}", t=env["tid"], i=holder or env["safe"])
-    return row[0].balance if row else None
+async def _safe(env) -> D:
+    return (await _sql(env, "SELECT balance FROM safes WHERE tenant_id = :t AND id = :i", t=env["tid"], i=env["safe"]))[0].balance
+
+
+async def _with(env) -> tuple:
+    """Whose safe this shift's cash went into, and what is in it."""
+    row, = await _sql(env, "SELECT s.holder_id, s.balance FROM safe_deposits d JOIN safes s ON s.id = d.safe_id WHERE d.tenant_id = :t AND d.shift_id = :s", t=env["tid"], s=env["shift"])
+    return row.holder_id, row.balance
 
 
 async def _told(env) -> list:
@@ -77,7 +81,7 @@ async def test_or_with_the_manager_by_name_who_is_told():
     env = await _env()
     name = (await _names(env))[env["manager"]]
     await _close(env, {"to": "person", "id": str(env["manager"])})
-    assert await _safe(env, holder=env["manager"]) == 90 and await _rest(env) == (0, 90, "person", name)
+    assert await _with(env) == (env["manager"], 90) and await _rest(env) == (0, 90, "person", name)
     told, = await _told(env)
     assert told.user_id == env["manager"] and "90.00" in told.body
     paper = await _paper(env)
