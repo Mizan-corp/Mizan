@@ -104,7 +104,10 @@ async def test_a_deletion_waits_for_a_sending_of_that_sale_that_is_under_way():
 
 async def test_one_put_back_in_the_cart_is_an_ordinary_row():
     env = await _env()
-    await _post(env, _kept(env, to_cart=True, reason=None))
+    said = _kept(env, to_cart=True)
+    del said["reason"]  # as the device sends it
+    await _post(env, said)
+    await _post(env, said)  # the first answer was lost
     assert (len(await _rows(env)), await _rows(env, "look"), await _notices(env)) == (1, [], [])
 
 
