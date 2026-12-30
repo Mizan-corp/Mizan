@@ -25,10 +25,10 @@ describe('the blocks the advanced editor opens',()=>{
   expect(nativeSettingTypes().filter(type=>!/^[A-Z][a-z ]+$/.test(readableType(type)))).toEqual([]);
  });
 
- it('keeps a video, a map, a gallery, a space and a divider as they are',()=>{
+ it('keeps a video, a map, a gallery, a space, a divider and a module\'s newest pages as they are',()=>{
   const tree=page(node('video_embed','video',{url:'https://www.youtube.com/embed/abc'},{aspect:'16:9',width_pct:80}),node('video_embed','map00',{url:MAP}),
    node('gallery','photo',{images:[{src:'/uploads/a.jpg',alt:'المحل'},{src:'/uploads/b.jpg'}]},{mode:'slider',gap:'s'}),
-   node('spacer','space',{},{height:'m'}),node('divider','line0',{},{style:'dashed'}),node('heading','head0',{text:'زورنا'}));
+   node('spacer','space',{},{height:'m'}),node('divider','line0',{},{style:'dashed'}),node('module_strip','strip',{title:'الأدلة'},{pages:'guides',limit:3}),node('heading','head0',{text:'زورنا'}));
   expect(()=>assertNativeTree(tree)).not.toThrow();
   const next=editNativeTree(tree,{kind:'content',id:'n_head0',lang:'ar',field:'text',value:'تعالى زورنا'});
   expect(JSON.stringify(next)).toBe(JSON.stringify(tree).replace('زورنا','تعالى زورنا'));
