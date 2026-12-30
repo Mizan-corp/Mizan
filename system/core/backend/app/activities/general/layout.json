@@ -102,7 +102,9 @@
       "label": "الإدارة والنظام",
       "items": [
         {
-          "screen": "hr.hr"
+          "screen": "hr.hr",
+          "label": "فريق العمل",
+          "label_en": "Team"
         },
         {
           "screen": "hr.hr_payroll"

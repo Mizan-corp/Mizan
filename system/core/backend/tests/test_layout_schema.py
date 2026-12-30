@@ -74,6 +74,7 @@ def test_activity_layouts_resolve_exactly_as_before_the_move():
     Transfers between branches joined under the stock, and the page it left lost its old name.
     E1-06b added each label's English, label_en, beside it; test_module_registry checks those.
     «المخزون والجرد» became «المخزون»: stocktaking has a line of its own.
+    HR's «الموظفون» is named in the general menu too: it stood beside «الموظفين والصلاحيات», the sign-in accounts.
     The clinic's menu starts with reception's day.)"""
     from app.catalog import activities
     from app.framework import variants
@@ -89,6 +90,15 @@ def test_activity_layouts_resolve_exactly_as_before_the_move():
         now[str(a)] = {k: act.get(k) for k in ("home", "menu", "dashboard", "roles")}
     now = arabic_only(json.loads(json.dumps(now, sort_keys=True, ensure_ascii=False)))
     assert now == json.loads(BASELINE.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("activity", _activities())
+def test_the_people_and_their_accounts_are_told_apart_in_the_menu(activity):
+    """«الموظفون» (HR) beside «الموظفين والصلاحيات» (who signs in) read as one thing twice: a menu with both names HR's itself."""
+    for group in screens.defaults(activity, None)["menu"]:
+        items = {i["screen"]: i.get("label") for i in group["items"]}
+        if {"hr.hr", "core.users"} <= items.keys():
+            assert items["hr.hr"] and not items["hr.hr"].startswith("الموظف"), (activity, group["label"])
 
 
 def test_layout_files_are_schema_v1_and_validate():

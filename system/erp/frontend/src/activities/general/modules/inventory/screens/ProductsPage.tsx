@@ -413,7 +413,7 @@ export default function ProductsPage() {
                   <TableHead className="hidden md:table-cell">{t("التصنيف")}</TableHead>
                   <TableHead className="text-end">{t("تجزئة")}</TableHead>
                   <TableHead className="text-end">{t("جملة")}</TableHead>
-                  <TableHead className="hidden lg:table-cell text-end">{t("الرصيد")}</TableHead>
+                  <TableHead className="hidden lg:table-cell text-end">{named("الرصيد", "Stock")}</TableHead>
                   <TableHead>{t("الحالة")}</TableHead>
                   {siteState && (
                     <TableHead className="whitespace-nowrap">{L("يظهر في الموقع", "On the site")}</TableHead>

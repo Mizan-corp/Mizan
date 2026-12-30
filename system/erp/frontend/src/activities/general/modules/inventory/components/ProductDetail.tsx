@@ -78,7 +78,7 @@ export function ProductDetailModal({ productId, onClose, onEdit, site }: {
               {onEdit && <Button variant="outline" size="sm" onClick={() => onEdit(p)}><Pencil className="size-4" /> {t("تعديل")}</Button>}
               <Button variant={p.is_active ? "ghost" : "outline"} size="sm" disabled={setActive.isPending}
                       onClick={() => (p.is_active ? setConfirmStop(true) : setActive.mutate(true))}>
-                <Power className="size-4" /> {p.is_active ? t("إيقاف") : t("إعادة التفعيل")}
+                <Power className="size-4" /> {p.is_active ? named("إيقاف", "Deactivate") : t("إعادة التفعيل")}
               </Button>
             </div>
           </div>
@@ -99,7 +99,7 @@ export function ProductDetailModal({ productId, onClose, onEdit, site }: {
           <ConfirmDialog open={confirmStop} onClose={() => setConfirmStop(false)} onConfirm={() => setActive.mutate(false)}
                          title={tf("إيقاف «{name}»", { name })}
                          message={t("يختفي الصنف من البيع والشراء والبحث، ويبقى سجله وأرصدته ومستنداته كما هي. يمكن إعادة تفعيله لاحقاً.")}
-                         confirmLabel={t("إيقاف")} />
+                         confirmLabel={named("إيقاف", "Deactivate")} />
         </div>
       ) : null}
     </Modal>
