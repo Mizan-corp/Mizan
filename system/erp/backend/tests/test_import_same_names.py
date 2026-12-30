@@ -57,14 +57,20 @@ def _did(out) -> tuple:
     return c["created"], c["updated"], c["skipped"], c["errors"]
 
 
+async def _open_books(c, env):
+    r = await c.post("/accounting/opening", json={}, headers=env["h"]["accountant"])
+    assert r.status_code in (200, 201), r.text
+
+
 async def _names(env, like="%") -> int:
     return await _one(env, "SELECT count(*) FROM products WHERE is_active AND name LIKE :n", n=like)
 
 
 async def test_the_same_file_again_and_on_another_day_adds_nothing(monkeypatch):
     env = await _ws(accounting=True)
-    before = await _state(env)
     async with _client() as c:
+        await _open_books(c, env)
+        before = await _state(env)
         first = await _send(c, env, FILE, key=uuid.uuid4())
         assert first["committed"] and _did(first) == (3, 0, 0, 0) and first["same_names"] == []
         after = await _state(env)
@@ -87,13 +93,17 @@ async def test_the_same_file_again_and_on_another_day_adds_nothing(monkeypatch):
 
 @pytest.mark.parametrize("keys", [(uuid.uuid4(), uuid.uuid4()), (None, None)], ids=["two tabs", "a page from before"])
 async def test_the_same_file_from_two_tabs_at_once_is_added_once(keys):
+    """Before the books are open: the opening entry then has the stock once."""
     env = await _ws(accounting=True)
-    books = await account(env, "inventory")
     async with _client() as c:
         both = await asyncio.gather(*(_send(c, env, FILE, key=k) for k in keys))
-    assert sorted(_did(r) for r in both) == [(0, 3, 0, 0), (3, 0, 0, 0)]
-    now = await _state(env)
-    assert (now["products"], now["qty"], now["worth"], now["books"] - books) == (3, D("115"), WORTH, WORTH)
+        assert sorted(_did(r) for r in both) == [(0, 3, 0, 0), (3, 0, 0, 0)]
+        now = await _state(env)
+        assert (now["products"], now["qty"], now["worth"], now["books"]) == (3, D("115"), WORTH, 0)
+        rest = await _one(env, f"""SELECT COALESCE(SUM(b.qty * p.avg_cost), 0) FROM stock_balances b JOIN products p ON p.id = b.product_id
+                                   WHERE p.name NOT IN {OURS}""")
+        await _open_books(c, env)
+    assert await account(env, "inventory") == WORTH + D(rest)
 
 
 async def test_only_the_same_name_and_unit_without_a_barcode_is_the_same_product():
@@ -126,7 +136,7 @@ async def test_the_person_can_say_they_are_new_products_and_it_holds_for_what_he
         out = await _send(c, env, one, key=uuid.uuid4(), as_new={"2": 1})
         assert out["committed"] and _did(out) == (2, 0, 0, 0)
         assert await _names(env, "شاي") == 2
-        assert await _one(env, "SELECT count(*) FROM audit_logs WHERE details LIKE '%\"same_name_added\": 1%'") == 1
+        assert await _one(env, "SELECT count(*) FROM audit_log WHERE details LIKE '%\"same_name_added\": 1%'") == 1
         # Another tab said the same before this one was saved: two have the name now, so it is asked again.
         late = await _send(c, env, one, key=uuid.uuid4(), as_new={"2": 1})
         assert late["committed"] is False and late["counts"]["errors"] == 1
