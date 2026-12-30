@@ -168,25 +168,28 @@ def _starts_again(cfg: Config) -> bool:
     return _runs_this_install(cfg, user) and _systemctl("show", "-p", "SubState", "--value", NAME, user=user).stdout.startswith("auto-restart")
 
 
-def hold(cfg: Config) -> bool:
+def hold(cfg: Config, *, steady: bool = False) -> bool:
     """Stop the service so that it stays stopped until `start`. True if it was running, or about to start by itself.
 
     The system starts a crashed service again. systemd calls that off when it is told to stop. Windows doesn't: it
     answers that the service has already stopped, and starts it seconds later, in the middle of the work it was stopped
-    for. So there that start is waited for: a service stopped while it runs isn't started again."""
+    for. Its "stopped" isn't sure either: a stop that comes while the service starts leaves the program to come up and
+    crash, and that is started again too. So one that may be crashing is stopped once it has stayed down for longer than
+    Windows waits. steady: it answers, so it isn't crashing, and one stop is enough."""
     if not IS_WINDOWS:
         on = control(cfg, "status") or _starts_again(cfg)
         if on:
             control(cfg, "stop")
         return on
-    on, until = False, time.monotonic() + COMES_BACK
-    while time.monotonic() < until:
+    if steady and control(cfg, "status"):
+        return control(cfg, "stop")
+    on, give_up = False, time.monotonic() + 9 * COMES_BACK
+    until = time.monotonic() + COMES_BACK
+    while time.monotonic() < min(until, give_up):
         if control(cfg, "status"):
             on = True
-            r = _winsw(cfg, "stop")
-            if r and r.returncode == 0 and "already" not in r.stdout + r.stderr:
-                return True
-            until = time.monotonic() + COMES_BACK  # it crashed before the stop reached it
+            control(cfg, "stop")
+            until = time.monotonic() + COMES_BACK
         time.sleep(0.2)
     return on
 

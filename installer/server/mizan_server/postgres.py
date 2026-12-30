@@ -9,6 +9,7 @@ import socket
 import subprocess
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 
 from mizan_server.layout import EXE, IS_WINDOWS, Config
@@ -226,6 +227,22 @@ def dump(cfg: Config, target: Path) -> Path:
     return target
 
 
+def _change_places(cfg: Config, fresh: str, old: str) -> None:
+    """`fresh` becomes Mizan's database and the current one `old`, in one step, whoever is connected.
+
+    Ending the sessions first isn't enough: a server that runs connects again at once. The renaming itself keeps new
+    ones out from its start, and waits five seconds for those there are, so they are ended meanwhile."""
+    rename = [tool(cfg, "psql"), *_conn(cfg), "-d", "postgres", "-qtA", "-v", "ON_ERROR_STOP=1", "--single-transaction",
+              "-c", f'ALTER DATABASE "{cfg.db_name}" RENAME TO "{old}"', "-c", f'ALTER DATABASE "{fresh}" RENAME TO "{cfg.db_name}"']
+    with ThreadPoolExecutor(1) as pool:
+        done = pool.submit(_run, cfg, rename)
+        while not done.done():
+            _run(cfg, [tool(cfg, "psql"), *_conn(cfg), "-d", "postgres", "-qtAc",
+                       f"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{cfg.db_name}'"], check=False)
+            wait([done], timeout=0.2)
+        done.result()
+
+
 def restore(cfg: Config, source: Path) -> None:
     """Make the database exactly what the backup holds.
 
@@ -238,10 +255,7 @@ def restore(cfg: Config, source: Path) -> None:
     _run(cfg, [tool(cfg, "createdb"), *_conn(cfg), fresh])
     try:
         _run(cfg, [tool(cfg, "pg_restore"), *_conn(cfg), "--no-owner", "--exit-on-error", "-d", fresh, str(source)])
-        _run(cfg, [tool(cfg, "psql"), *_conn(cfg), "-d", "postgres", "-qtA", "-v", "ON_ERROR_STOP=1", "--single-transaction",
-                   "-c", f"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{cfg.db_name}'",
-                   "-c", f'ALTER DATABASE "{cfg.db_name}" RENAME TO "{old}"',
-                   "-c", f'ALTER DATABASE "{fresh}" RENAME TO "{cfg.db_name}"'])
+        _change_places(cfg, fresh, old)
     except PostgresError:
         _run(cfg, [tool(cfg, "dropdb"), *_conn(cfg), "--if-exists", "--force", fresh], check=False)
         raise

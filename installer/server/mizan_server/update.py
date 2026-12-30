@@ -362,12 +362,15 @@ def _start(cfg: Config) -> bool:
     return service.control(cfg, "start")
 
 
+def _local(cfg: Config) -> str:
+    return f"{'https' if cfg.tls else 'http'}://127.0.0.1:{cfg.http_port}"
+
+
 def _works(cfg: Config) -> bool:
     """The service answers, with its database, and signs people in."""
     from mizan_server.engine import _signs_in, _wait_healthy
 
-    local = f"{'https' if cfg.tls else 'http'}://127.0.0.1:{cfg.http_port}"
-    return _wait_healthy(local) and _signs_in(local)
+    return _wait_healthy(_local(cfg)) and _signs_in(_local(cfg))
 
 
 def _backup_stopped(cfg: Config, staged: Path) -> Path:
@@ -388,6 +391,8 @@ def apply(cfg: Config, staged: Path, tell: Callable[[str], None] = lambda step: 
 
 
 def _apply(cfg: Config, staged: Path, tell: Callable[[str], None], start: bool, open_again: Callable[[], None]) -> bool:
+    from mizan_server.engine import _wait_healthy
+
     mend(cfg)
     old_version = version_of(cfg.install)
     new_version = version_of(staged)
@@ -398,7 +403,7 @@ def _apply(cfg: Config, staged: Path, tell: Callable[[str], None], start: bool, 
 
     # Installs without a service (--no-service, or run by hand) are updated in place; whoever
     # runs them starts the new version.
-    managed = service.hold(cfg) or start
+    managed = service.hold(cfg, steady=_wait_healthy(_local(cfg), timeout=1)) or start
     _wait_stopped(cfg, staged)
 
     def unchanged(message: str, why: str) -> bool:
@@ -473,7 +478,7 @@ def _apply(cfg: Config, staged: Path, tell: Callable[[str], None], start: bool, 
             _log(cfg, f"The new version's files stayed in use ({stuck}); copying {old_version} over them")
             with contextlib.suppress(OSError):
                 shutil.copytree(previous, cfg.install, dirs_exist_ok=True)
-        error = str(e)[:300]
+        error, restored = str(e)[:300], True
         if migrated:
             try:
                 postgres.start(cfg)
@@ -485,11 +490,12 @@ def _apply(cfg: Config, staged: Path, tell: Callable[[str], None], start: bool, 
                 # (migrations stay backward compatible): start it, and say where the backup is.
                 _log(cfg, f"The database wasn't restored ({failed}); its backup is {backup}")
                 error += f" · the database wasn't restored; its backup is {backup}"
+                restored = False
         open_again()  # the data is what it was: from here on nothing takes it back
         stopped = managed and not (_start(cfg) and _works(cfg))
         _log(cfg, f"Mizan {old_version} is installed again, but it doesn't answer" if stopped else f"Mizan {old_version} is back")
         _record({"from": old_version, "to": new_version, "at": started_at, "ok": False, "error": error,
-                 "why": postgres.why(e), "stopped": stopped})
+                 "why": postgres.why(e), "stopped": stopped, "restored": restored})
         return False
 
     shutil.rmtree(previous, ignore_errors=True)

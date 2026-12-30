@@ -12,7 +12,7 @@ from types import ModuleType, SimpleNamespace
 import pytest
 from test_update import fakes, make_cfg, payload_zip  # noqa: F401 (a fixture)
 
-from mizan_server import cli, engine, runner, service, update
+from mizan_server import cli, engine, postgres, runner, service, update
 
 
 def key(workspace: str, name: str = "صيدلية الأمل", mode: str = "desktop") -> str:
@@ -123,6 +123,19 @@ def test_the_command_says_when_nothing_is_installed(monkeypatch, tmp_path, capsy
     monkeypatch.delenv("MIZAN_CONFIG", raising=False)
     assert cli.main(["--data-dir", str(tmp_path), "install", "--over", "--json"]) == cli.NOTHING_HERE
     assert Path(tmp_path).exists() and capsys.readouterr().out == ""
+
+
+def test_data_that_wasn_t_restored_isn_t_said_to_be_as_it_was(shop, monkeypatch):
+    def in_use(cfg, source):
+        raise postgres.PostgresError('database "mizan" is being accessed by other users')
+
+    monkeypatch.setattr(postgres, "restore", in_use)
+    monkeypatch.setattr(engine, "_wait_healthy", lambda url, timeout=90: update.version_of(shop.cfg.install) == "1.0.0")
+    with pytest.raises(engine.InstallError) as e:
+        shop.run()
+    said = str(e.value)
+    assert "as it was" not in said and "1.0.0 is installed again, on the data as the update left it" in said and "its backup is" in said
+    assert e.value.details == {"why": "not_restored", "stopped": False, "to": "1.1.0"}
 
 
 @pytest.mark.parametrize("answer, works", [(401, True), (429, True), (500, False), (503, False), (200, False)])

@@ -98,7 +98,7 @@ async function simulate(options: InstallOptions, onProgress: (p: Progress) => vo
     const why = played.get("fails");
     if (was && why && step === (FAILS_AT[why] ?? "start")) {
       const message = `The update to 1.0.5 didn't go through, and Mizan ${was} is back as it was. (${why})`;
-      onProgress({ step, status: "error", message, kept: was, why, stopped: played.has("stays-off") });
+      onProgress({ step, status: "error", message, kept: why === "not_restored" ? undefined : was, why, stopped: played.has("stays-off") });
       throw new Error(message);
     }
     onProgress({ step, status: sample.mode === "desktop" && step === "network" ? "skipped" : "done" });

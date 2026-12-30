@@ -314,6 +314,9 @@ def install_over(*, licence_key: str, emit: Emit, data_dir: Path | None = None, 
     if not update.apply(cfg, staged, tell, start=service.registered(cfg)):
         last = state.read_state().get("last_update") or {}
         error = last.get("error") or ""
+        if last.get("restored") is False:  # no `kept`: Setup's title says with it that the data is as it was
+            raise InstallError(steps[-1], f"The update to {new} didn't go through. Mizan {old} is installed again, on the data as the update left it. "
+                               f"{error}", why="not_restored", stopped=bool(last.get("stopped")), to=new)
         if not error.startswith("Nothing was changed"):
             back = (f"The update to {new} didn't go through. Mizan {old} is installed again, but it doesn't answer: restart the computer."
                     if last.get("stopped") else f"The update to {new} didn't go through, and Mizan {old} is back as it was.")

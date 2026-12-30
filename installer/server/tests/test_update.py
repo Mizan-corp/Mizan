@@ -196,8 +196,9 @@ def test_nobody_is_connected_when_the_old_data_is_put_back(tmp_path, fakes, monk
 
 class WindowsService:
     """WinSW and Windows' service manager as the smoke test's logs show them, on a clock of its own: a program that
-    crashes is started again 10 s later, and a "stop" in between answers "already stopped" and doesn't call it off."""
-    CRASHES_AFTER, AGAIN_AFTER = 2.4, 10.0
+    crashes is started again 10 s later, and a "stop" in between answers "already stopped" and doesn't call it off. A
+    stop in the first moment of a start answers "stopped", and the program comes up, crashes and is started again."""
+    CRASHES_AFTER, AGAIN_AFTER, STARTING = 2.4, 10.0, 0.6
 
     def __init__(self, cfg: Config, restore_takes: float):
         self.cfg, self.restore_takes = cfg, restore_takes
@@ -207,6 +208,8 @@ class WindowsService:
         self.starts: list[tuple[float, str]] = []
         self.answers_at_all = False  # the new version: it doesn't crash, answers the tills, and is never well
         self.sold: list[tuple[float, str]] = []
+        self.up_at = self.judged_later = 0.0
+        self.ran_into_it = False
 
     def program(self) -> str:
         file = self.cfg.install / "server" / f"mizan-server{EXE}"
@@ -215,6 +218,7 @@ class WindowsService:
     def come_up(self, by: str) -> None:
         self.starts.append((self.now, by))
         self.runs = self.database = True  # `run` starts the database, or uses the one it finds
+        self.up_at = self.now
         self.crash = self.now + self.CRASHES_AFTER if self.program() == "new" and not self.answers_at_all else None
 
     def sell(self) -> None:
@@ -248,7 +252,9 @@ class WindowsService:
                 self.come_up("the updater")
         elif action == "stop":
             said = "stopped successfully" if self.runs else "Service 'Mizan' has already stopped."
-            self.runs, self.crash = False, None
+            self.runs = False
+            if self.now - self.up_at >= self.STARTING:
+                self.crash = None
         return subprocess.CompletedProcess([action], 0, said, "")
 
     def database_is(self, on: bool) -> None:
@@ -262,11 +268,12 @@ class WindowsService:
 
     def restore(self, cfg: Config, source: Path) -> None:
         assert self.database, "restored into a database that isn't running"
+        self.restoring, self.ran_into_it = self.now, self.runs
         self.sleep(self.restore_takes)
         self.restored = self.now
 
     def works(self, url: str, timeout: float = 90) -> bool:
-        until = self.now + timeout
+        until = self.now + timeout + (self.judged_later if timeout > 1 else 0)
         while self.now < until:
             if self.runs and self.database and self.program() == "old":
                 return True
@@ -379,6 +386,16 @@ def test_an_updater_that_dies_doesn_t_leave_the_shop_closed(tmp_path):
     assert (cfg.data / "updating").exists() and not closed.now(cfg)
 
 
+@pytest.mark.parametrize("later", [i / 4 for i in range(52)])
+def test_no_moment_of_the_crashing_lets_a_start_into_the_restore(windows, fakes, later):
+    """Wherever in the 12.4 s from one start to the next the updater gives the new version up."""
+    w = windows(45)
+    w.judged_later = later
+    assert update.apply(w.cfg, w.staged) is False
+    assert not w.ran_into_it and [start for start in w.starts if w.restoring <= start[0]] == [(w.up_at, "the updater")]
+    assert w.runs and w.database and w.program() == "old" and fakes["records"][-1]["stopped"] is False
+
+
 def test_a_start_from_outside_during_the_restore_is_made_good(windows, fakes, monkeypatch):
     w = windows(6)
     restore = w.restore
@@ -397,7 +414,7 @@ def test_a_copy_that_keeps_crashing_is_held_before_it_is_replaced(tmp_path, wind
     w = windows(1)
     (w.cfg.install / "server" / f"mizan-server{EXE}").write_text("new")  # crashes, as the new one does
     w.runs, w.again = False, 7.0
-    monkeypatch.setattr("mizan_server.engine._wait_healthy", lambda url, timeout=90: True)
+    monkeypatch.setattr("mizan_server.engine._wait_healthy", lambda url, timeout=90: timeout > 1)
     during = []
 
     def backup_now(cfg):
