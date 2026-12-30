@@ -92,14 +92,15 @@ function ShortProducts() {
   const { tenantTo } = useTenantNav();
   const { t, tf, named, lang } = useErpText();
   const rows = low.data ?? [];
+  const move = rows.length > 0 && rows.every((r) => r.state !== "low"); // other branches have them all
   return (
     <PanelCard
       label={<>{t("النواقص العاجلة")} {rows.length > 0 && <span className="num font-mono text-muted-foreground">({rows.length})</span>}</>}
       icon={AlertTriangle}
       iconClassName="text-amber-500"
       action={
-        <Button variant="outline" size="sm" nativeButton={false} render={<Link to={tenantTo("/purchases")} />} className="tactile-btn text-xs">
-          {t("+ طلب شراء")}
+        <Button variant="outline" size="sm" nativeButton={false} render={<Link to={tenantTo(move ? "/inventory/transfers" : "/purchases")} />} className="tactile-btn text-xs">
+          {t(move ? "التحويلات" : "+ طلب شراء")}
         </Button>
       }
     >

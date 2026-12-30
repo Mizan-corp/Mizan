@@ -111,6 +111,15 @@ describe("the home's cards", () => {
     expect(state.get.mock.calls.filter(([url]) => url === "/stock/low-stock")).toEqual([]);
   });
 
+  it("in a branch, offer a purchase only when there is something to buy", async () => {
+    mount(<LowStock />, [OUT, NEAR]);
+    expect((await screen.findByRole("button", { name: "التحويلات" })).getAttribute("href")).toBe("/c/x/inventory/transfers");
+    cleanup();
+    mount(<LowStock />);
+    await screen.findByText("شاشة");
+    expect(screen.getByRole("button", { name: "+ طلب شراء" }).getAttribute("href")).toBe("/c/x/purchases");
+  });
+
   it("say all is well only when nothing is short, in this branch either", async () => {
     const { container } = mount(<LowStockCount />, []);
     expect(screen.queryByText("المخزون متزن بالكامل ✓")).toBeNull(); // not before the answer
