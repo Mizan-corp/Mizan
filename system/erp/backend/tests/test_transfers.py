@@ -360,6 +360,46 @@ async def test_a_shops_own_roles_receive_when_they_already_move_stock(env):
         assert (await _receive(c, env, t))["status"] == "received"
 
 
+async def test_the_stock_permission_alone_moves_goods_between_ones_own_branches(env):
+    async def works_in(*places):
+        await _sql(env, "DELETE FROM user_warehouses WHERE user_id = :u", u=env["users"]["cashier"])
+        for place in places:
+            await _sql(env, "INSERT INTO user_warehouses (user_id, warehouse_id) VALUES (:u, :w)", u=env["users"]["cashier"], w=env[place])
+
+    async with _client() as c:
+        await _sql(env, "UPDATE sys_roles SET grants = '[\"inventory\"]' WHERE id IN (SELECT role_id FROM user_role_assignments WHERE user_id = :u)",
+                   u=env["users"]["cashier"])
+        await works_in("b")
+        await _send(c, env, {env["product"]: 1}, who="cashier", ok=403)  # from a branch that isn't his
+        t = await _send(c, env, {env["product"]: 3})
+        assert (await _call(c, env, "GET", f"/{t['id']}", "cashier"))["may"] == {"receive": False, "take_back": False, "decide": False}
+        await _receive(c, env, t, ok=403)
+        await works_in("a")
+        await _send(c, env, {env["product"]: 1}, who="cashier", ok=403)  # to one that isn't
+        await _back(c, env, t, who="cashier", ok=403)
+        await works_in("a", "b")
+        assert (await _call(c, env, "GET", f"/{t['id']}", "cashier"))["may"] == {"receive": True, "take_back": True, "decide": False}
+        assert (await _receive(c, env, t))["status"] == "received" and await _have(env) == (7, 23)
+        assert (await _send(c, env, {env["product"]: 2}, who="cashier", arrived=True))["status"] == "received" and await _have(env) == (5, 25)
+        assert (await _back(c, env, await _send(c, env, {env["product"]: 1}, who="cashier"), who="cashier"))["status"] == "cancelled"
+        # Asking a branch for goods, and a manager's word on a difference, stay with who has those.
+        r = await c.get("/operations/", headers=env["h"]["cashier"])
+        t = await _receive(c, env, await _send(c, env, {env["product"]: 2}, who="cashier"), 1)
+        assert r.status_code == 403 and t["status"] == "short"
+        await _decide(c, env, t, "found", who="cashier", ok=403)
+
+
+async def test_a_page_left_open_with_the_old_form_moves_nothing(env):
+    """The one-step routes are gone. A page opened before that is told so (404: «refresh the page») and no stock moves."""
+    a, b = str(env["a"]), str(env["b"])
+    async with _client() as c:
+        for path, body in (("/stock/transfer", {"product_id": str(env["product"]), "qty": "3"}),
+                           ("/operations/dispatch", {"items": [{"product_id": str(env["product"]), "qty": "3"}]})):
+            r = await c.post(path, headers=env["h"]["manager"], json={"from_warehouse_id": a, "to_warehouse_id": b, **body})
+            assert r.status_code == 404, (path, r.text)
+    assert await _have(env) == (10, 20)
+
+
 async def test_two_people_at_once_and_a_repeated_request(env):
     async with _client() as c:
         t = await _send(c, env, {env["product"]: 4})
@@ -608,22 +648,21 @@ async def test_every_step_is_in_the_audit_trail_named_and_with_its_branch(env):
         assert [tuple(r) for r in rows] == [("sent", env["a"]), ("received", env["b"])]
 
 
-async def test_the_older_ways_still_move_at_once_and_are_transfers_too(env):
+async def test_one_step_can_be_cancelled_and_one_that_was_received_is_sent_back(env):
     async with _client() as c:
-        h, places = env["h"]["manager"], {"from_warehouse_id": str(env["a"]), "to_warehouse_id": str(env["b"])}
-        r = await c.post("/operations/dispatch", headers=h, json={**places, "items": [{"product_id": str(env["product"]), "qty": "3"}]})
-        assert r.status_code == 200 and await _have(env) == (7, 23), r.text
-        moved = (await _call(c, env, "GET"))["items"][0]
-        assert (moved["number"], moved["status"]) == (r.json()["doc_number"], "received")
-        r = await c.post(f"/operations/{r.json()['id']}/cancel", headers=h, json={"reason": "غلط"})
+        h = env["h"]["manager"]
+
+        async def paper(t):
+            return (await _sql(env, "SELECT id FROM archived_documents WHERE ref_id = :r", r=uuid.UUID(t["id"])))[0].id
+
+        moved = await _send(c, env, {env["product"]: 3}, who="manager", arrived=True)
+        assert moved["status"] == "received" and await _have(env) == (7, 23)
+        r = await c.post(f"/operations/{await paper(moved)}/cancel", headers=h, json={"reason": "غلط"})
         assert r.status_code == 200 and await _have(env) == (10, 20), r.text
         assert (await _call(c, env, "GET", f"/{moved['id']}"))["status"] == "cancelled"
-        r = await c.post("/stock/transfer", headers=h, json={**places, "product_id": str(env["product"]), "qty": "2"})
-        assert r.status_code == 200 and await _have(env) == (8, 22), r.text
         # One that someone received there is sent back as a new transfer, not cancelled.
         t = await _receive(c, env, await _send(c, env, {env["product"]: 1}))
-        doc = (await _sql(env, "SELECT id FROM archived_documents WHERE ref_id = :r", r=uuid.UUID(t["id"])))[0].id
-        assert (await c.post(f"/operations/{doc}/cancel", headers=h, json={})).status_code == 409
+        assert (await c.post(f"/operations/{await paper(t)}/cancel", headers=h, json={})).status_code == 409
 
 
 async def test_a_branchs_request_is_sent_and_then_received(env):
@@ -639,3 +678,16 @@ async def test_a_branchs_request_is_sent_and_then_received(env):
         assert (t["request_number"], t["carrier"]) == (doc["doc_number"], "سيد")
         await _receive(c, env, await _call(c, env, "GET", f"/{t['id']}", "cashier"))
         assert await _have(env) == (6, 24)
+
+
+async def test_a_movement_says_which_transfer_it_belongs_to(env):
+    """For the screen to write its note in the reader's language; a note someone typed on another movement names none."""
+    h, a = env["h"]["manager"], str(env["product"])
+    async with _client() as c:
+        await _count(env, c, {env["product"]: 9})
+        t = await _receive(c, env, await _send(c, env, {env["product"]: 2}))
+        for path in ("/stock/movements", f"/products/{a}/movements"):
+            rows = (await c.get(path, params={"product_id": a}, headers=h)).json()["items"]
+            said = {m["movement_type"]: m["transfer_number"] for m in rows if m["ref_type"] == "dispatch"}
+            assert said == {"transfer_out": t["number"], "transfer_in": t["number"]}, path
+            assert {m["transfer_number"] for m in rows if m["ref_type"] != "dispatch"} == {None}, path

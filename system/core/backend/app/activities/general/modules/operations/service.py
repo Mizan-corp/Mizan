@@ -1,5 +1,5 @@
-"""Stock operations: dispatch (warehouse to showroom) and stock request (a document only). Each is
-archived; a dispatch moves stock and can be cancelled, which moves it back. Goods from a supplier
+"""Stock operations: the stock request (a document only, sent as a transfer of inventory/transfers), the list of
+what moved, and cancelling a transfer made in one step, which moves it back. Goods from a supplier
 are received through a purchase order (the purchases module: supplier, payable and the ledger's
 purchase.received), not here. Callers commit.
 
@@ -21,7 +21,7 @@ from app.activities.general.modules.inventory.services.stock import SERVICE, app
 from app.activities.general.modules.inventory.transfers import service as transfers
 from app.activities.general.modules.inventory.transfers.overview import sendable, works_in
 from app.activities.general.modules.operations import messages
-from app.activities.general.modules.operations.schemas import DispatchRequest, OperationItem, StockRequestRequest
+from app.activities.general.modules.operations.schemas import OperationItem, StockRequestRequest
 from app.dependencies import verify_warehouse_access
 from app.framework.archived import branches_of, branches_sql
 from app.platform.archive.models import ArchivedDocument, DocType
@@ -67,24 +67,6 @@ def _archive(db: AsyncSession, doc_type: DocType, doc_number: str, amount: Decim
                            ref_id=ref_id, created_by=created_by)
     db.add(doc)
     return doc
-
-
-async def dispatch(db: AsyncSession, data: DispatchRequest, user) -> dict:
-    """إذن صرف: move goods from one warehouse to another (both must be warehouses the user works in)."""
-    from_wh, to_wh = await _warehouse(db, data.from_warehouse_id), await _warehouse(db, data.to_warehouse_id)
-    await verify_warehouse_access(db, user, from_wh.id)
-    await verify_warehouse_access(db, user, to_wh.id)
-    return await _send(db, data, data.items, user)
-
-
-async def _send(db: AsyncSession, data: DispatchRequest, lines, user, *, arrived: bool = True, carrier: str | None = None,
-                request_number: str | None = None) -> dict:
-    """A transfer (inventory/transfers), by the document it is archived as."""
-    t = await transfers.send(db, SendIn(from_warehouse_id=data.from_warehouse_id, to_warehouse_id=data.to_warehouse_id, note=data.notes,
-                                        items=[SendLine(product_id=i.product_id, qty=i.qty, note=i.note) for i in lines],
-                                        arrived=arrived, carrier=carrier), user, request_number=request_number)
-    doc_id = await db.scalar(select(ArchivedDocument.id).where(ArchivedDocument.ref_id == t.id, ArchivedDocument.doc_type == DocType.dispatch_order))
-    return {"id": str(doc_id), "doc_number": t.number, "doc_type": "dispatch_order", "items_count": len(lines)}
 
 
 async def request_stock(db: AsyncSession, data: StockRequestRequest, user) -> dict:
@@ -320,9 +302,11 @@ async def fulfil_request(db: AsyncSession, doc_id: uuid.UUID, user, items: list 
             lines.append(OperationItem(product_id=i.product_id, qty=i.qty, note=i.note))
     if not lines:
         raise HTTPException(400, "لا توجد كميات للصرف")
-    body = DispatchRequest(from_warehouse_id=source, to_warehouse_id=destination, items=lines, notes=notes or f"صرف طلب المخزون {doc.doc_number}")
-    sent = await _send(db, body, lines, user, arrived=arrived, carrier=carrier, request_number=doc.doc_number)
-    dispatch_doc = (await db.execute(select(ArchivedDocument).where(ArchivedDocument.id == uuid.UUID(sent["id"])))).scalar_one()
+    t = await transfers.send(db, SendIn(from_warehouse_id=source, to_warehouse_id=destination, note=notes,
+                                        items=[SendLine(product_id=i.product_id, qty=i.qty, note=i.note) for i in lines],
+                                        arrived=arrived, carrier=carrier), user, request_number=doc.doc_number)
+    dispatch_doc = (await db.execute(select(ArchivedDocument).where(ArchivedDocument.ref_id == t.id, ArchivedDocument.doc_type == DocType.dispatch_order))).scalar_one()
+    sent = {"id": str(dispatch_doc.id), "doc_number": t.number, "doc_type": "dispatch_order", "items_count": len(lines)}
     dispatch_doc.metadata_ = {**(dispatch_doc.metadata_ or {}), "request_id": str(doc.id), "request_number": doc.doc_number}
     meta.update(status="fulfilled", fulfilled_by=user.full_name, fulfilled_at=datetime.now(UTC).isoformat(),
                 dispatch_id=sent["id"], dispatch_number=sent["doc_number"],

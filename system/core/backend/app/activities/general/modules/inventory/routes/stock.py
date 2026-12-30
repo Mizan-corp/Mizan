@@ -9,14 +9,12 @@ from app.dependencies import get_current_user, require_open_period, require_perm
 from app.platform.auth.models.user import User, user_warehouses
 from app.platform.permissions.branches import changes_every_branch, readable, reads_every_branch
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
-from app.activities.general.modules.inventory.schemas.stock import CountIn, CountOut, StockMovementCreate, StockMovementOut, TransferRequest, UncountedPage
-from app.activities.general.modules.inventory.schemas.transfer import SendIn, SendLine
+from app.activities.general.modules.inventory.schemas.stock import CountIn, CountOut, StockMovementCreate, StockMovementOut, UncountedPage
 from app.activities.general.modules.inventory.schemas.warehouse import WarehouseCreate, WarehouseOut, WarehouseUpdate
 from app.activities.general.modules.inventory.services import counting
 from app.activities.general.modules.inventory.services import stock as stock_service
 from app.activities.general.modules.inventory.services import warehouses as warehouses_service
 from app.activities.general.modules.inventory.services.products import READ_PERMISSIONS
-from app.activities.general.modules.inventory.transfers import service as transfers
 from app.framework.settings import Refused
 from app.platform.settings.pages_router import refused
 from app.platform.settings.vat import money
@@ -249,7 +247,7 @@ async def list_movements(
     params["offset"] = offset
     rows = await db.execute(sqlt(f"""
         SELECT sm.*, p.name as product_name, p.name_en as product_name_en, w.name as warehouse_name,
-               {stock_service.STOCKTAKE_NUMBER}
+               {stock_service.STOCKTAKE_NUMBER}, {stock_service.TRANSFER_NUMBER}
         FROM stock_movements sm
         LEFT JOIN products p ON p.id = sm.product_id
         LEFT JOIN warehouses w ON w.id = sm.warehouse_id
@@ -276,20 +274,6 @@ async def bulk_adjustment(data: list[StockMovementCreate], db: AsyncSession = De
         await stock_service.record_adjustment(db, current_user, mv, "تسوية مخزون")
     await db.commit()
     return {"detail": f"تم تسجيل {len(data)} حركة"}
-
-
-@router.post("/transfer")
-async def transfer(data: TransferRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory"))):
-    """Move stock between two different warehouses, both of which the user works in."""
-    from fastapi import HTTPException
-    if data.from_warehouse_id == data.to_warehouse_id:
-        raise HTTPException(400, "لا يمكن التحويل من المخزن إلى نفسه — اختر مخزناً آخر للوجهة")
-    await verify_warehouse_access(db, current_user, data.from_warehouse_id)
-    await verify_warehouse_access(db, current_user, data.to_warehouse_id)
-    moved = await transfers.send(db, SendIn(from_warehouse_id=data.from_warehouse_id, to_warehouse_id=data.to_warehouse_id, note=data.note,
-                                            items=[SendLine(product_id=data.product_id, qty=data.qty)], arrived=True), current_user)
-    await db.commit()
-    return {"detail": "تم التحويل", "ref_id": str(moved.id)}
 
 
 @router.get("/low-stock")

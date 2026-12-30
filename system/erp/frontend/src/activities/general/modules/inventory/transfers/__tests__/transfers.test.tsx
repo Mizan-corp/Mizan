@@ -12,6 +12,7 @@ import type { Ask, Branch, Line, Row, Stock, Transfer } from "../api";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/lib/api", async (real) => ({ ...(await real<typeof import("@/lib/api")>()), api: { get, post, put: vi.fn() } }));
+import AdjustmentsPage from "../../screens/AdjustmentsPage";
 import { OnTheirWay } from "../OnTheirWay";
 import ReceivePage from "../ReceivePage";
 import SendPage from "../SendPage";
@@ -54,6 +55,7 @@ const grant = (...held: string[]) => useAuth.setState({ user: { id: "me", full_n
 
 function show(at: string) {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><MemoryRouter initialEntries={[at]}><Routes>
+    <Route path="/inventory/adjustments" element={<AdjustmentsPage />} />
     <Route path="/inventory/transfers" element={<TransfersPage />} /><Route path="/inventory/transfers/new" element={<SendPage />} />
     <Route path="/inventory/transfers/:id/receive" element={<ReceivePage />} /><Route path="/inventory/transfers/:id" element={<TransferPage />} />
   </Routes></MemoryRouter></ToastProvider></QueryClientProvider>);
@@ -86,6 +88,35 @@ describe("the list", () => {
     show("/inventory/transfers");
     expect(await screen.findByText("التحويلات ما فتحتش")).toBeTruthy();
     expect(screen.getByText("مالكش صلاحية هنا")).toBeTruthy();
+  });
+  it("lets the stock permission alone move goods between one's own branches, and ask for none", async () => {
+    grant("inventory");
+    show("/inventory/transfers");
+    expect(await screen.findByText("تحويل جديد")).toBeTruthy();
+    expect(screen.queryByText("اطلب بضاعة")).toBeNull();
+    expect(screen.queryByRole("button", { name: "أوامر تانية" })).toBeNull();
+    expect(get.mock.calls.some(([p]) => p === "/operations/")).toBe(false);
+    cleanup();
+    places = branches([{}, { mine: false }]);
+    show("/inventory/transfers/new");
+    expect(await screen.findByText("انت مضاف على مكان واحد بس. اطلب من المدير يضيفك على المكان التاني.")).toBeTruthy();
+  });
+  it.each([
+    ["in two steps", ["sent", "received"], ["منى بعت البضاعة", "منى استلم الكل"]],
+    ["in one", ["moved"], ["منى نقل البضاعة واستلمها"]],
+  ] as const)("names who did each step when one person sent and received %s", async (_, kinds, said) => {
+    one = transfer({ status: "received", may: { receive: false, take_back: false, decide: false }, lines: [line({ arrived: "10", on_the_way: "0" })],
+      events: kinds.map((kind) => ({ kind, at: "2026-12-28T10:00:00Z", by: "منى", quantities: { l1: "10" }, responsible: null, note: null })) });
+    show("/inventory/transfers/t1");
+    const steps = (await screen.findByRole("heading", { name: "مين عمل إيه" })).closest("section")!.querySelectorAll("li");
+    expect([...steps].map((li) => li.lastElementChild!.textContent!.replace(/[\u2068\u2069]/g, ""))).toEqual(said);
+  });
+  it("is one tap away from the page the old form was on, for who has only the stock permission", async () => {
+    grant("inventory");
+    show("/inventory/adjustments");
+    expect(await screen.findByText("عدّ أو تسوية أو تالف")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("link", { name: "التحويلات" }));
+    expect(await screen.findByText("تحويل جديد")).toBeTruthy();
   });
   it("offers no new transfer to who only receives", async () => {
     grant("operations:receive");

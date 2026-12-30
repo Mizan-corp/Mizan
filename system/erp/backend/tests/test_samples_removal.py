@@ -215,8 +215,8 @@ async def test_a_working_shop_keeps_everything_of_its_own(made, ledger):  # noqa
         await _ok(c.post(f"/purchases/{po}/returns", headers=h, json={"items": [{"product_id": str(bought), "qty": 2}]}), 201)
         # Moved between branches: bought goods, sample goods, his own.
         for pid, qty in ((bought, 4), (moved, 5), (mine, 2)):
-            await _ok(c.post("/stock/transfer", headers=h, json={"product_id": str(pid), "from_warehouse_id": str(main),
-                                                                 "to_warehouse_id": str(second), "qty": str(qty)}))
+            await _ok(c.post("/inventory/transfers", headers=h, json={"from_warehouse_id": str(main), "to_warehouse_id": str(second), "arrived": True,
+                                                                       "items": [{"product_id": str(pid), "qty": str(qty)}]}), 201)
         # Edited, counted on the shelf (5 left), and on a draft.
         await _ok(c.put(f"/products/{edited}", headers=h, json={"name": "اسم من صاحب المحل"}))
         on_hand = (await _stock(tid))[(counted, main)]

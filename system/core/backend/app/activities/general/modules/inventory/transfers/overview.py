@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.inventory.models import Product, StockTransfer, StockTransferEvent, StockTransferLine, Warehouse
 from app.activities.general.modules.inventory.models.transfer import OPEN, SHORT
 from app.activities.general.modules.inventory.services.products import PRODUCT_NOT_FOUND
-from app.activities.general.modules.inventory.transfers.service import DECIDE, RECEIVE, REF_COUNTED, REF_FIRST_COUNT, SEND, ZERO, counted_since, lines_of
+from app.activities.general.modules.inventory.transfers.service import DECIDE, RECEIVE, REF_COUNTED, REF_FIRST_COUNT, SEND, STOCK, ZERO, counted_since, lines_of
 from app.core.exceptions import NotFoundError
 from app.platform.auth.models.user import User, user_warehouses
 from app.platform.permissions.access import can
@@ -45,7 +45,8 @@ async def branches(db: AsyncSession, user) -> list[dict]:
 def _may(t: StockTransfer, waiting: bool, extra: bool, user, mine: set[uuid.UUID] | None) -> dict:
     here, there = (mine is None or w in mine for w in (t.from_warehouse_id, t.to_warehouse_id))
     moving = waiting and not t.ended
-    return {"receive": moving and there and can(user, *RECEIVE), "take_back": moving and here and can(user, SEND),
+    both = here and there and can(user, STOCK)
+    return {"receive": moving and (both or (there and can(user, *RECEIVE))), "take_back": moving and (both or (here and can(user, SEND))),
             "decide": (extra or (waiting and t.ended)) and here and there and can(user, DECIDE)}
 
 

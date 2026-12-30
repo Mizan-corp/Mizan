@@ -257,6 +257,10 @@ STOCKTAKE_NUMBER = """COALESCE(
     (SELECT s.number FROM stocktakes s WHERE sm.ref_type = 'stocktake' AND s.tenant_id = sm.tenant_id AND s.id = sm.ref_id),
     (SELECT s.number FROM stocktake_late_decisions d JOIN stocktakes s ON s.id = d.stocktake_id AND s.tenant_id = d.tenant_id
       WHERE sm.ref_type = 'stocktake_late' AND d.tenant_id = sm.tenant_id AND d.id = sm.ref_id)) AS stocktake_number"""
+# The same for a transfer: its number (inventory/transfers), or its order's, for one made before transfers had their own record.
+TRANSFER_NUMBER = """CASE WHEN sm.ref_type IN ('dispatch', 'dispatch_cancel', 'transfer_back', 'transfer_lost', 'transfer_first_count', 'transfer_counted') THEN COALESCE(
+    (SELECT t.number FROM stock_transfers t WHERE t.tenant_id = sm.tenant_id AND t.id = sm.ref_id),
+    (SELECT a.doc_number FROM archived_documents a WHERE a.tenant_id = sm.tenant_id AND a.ref_id = sm.ref_id AND a.doc_type::text = 'dispatch_order' LIMIT 1)) END AS transfer_number"""
 
 
 def _average_with(on_hand: Decimal, avg: Decimal, qty, cost: Decimal) -> Decimal:

@@ -1,4 +1,4 @@
-"""Stock operations: request schemas (dispatch, stock request)."""
+"""Stock operations: the schemas of a stock request."""
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
@@ -21,7 +21,7 @@ class OperationItem(BaseModel):
     expiry_date: date | None = None
 
 
-class _Operation(BaseModel):
+class StockRequestRequest(BaseModel):
     from_warehouse_id: uuid.UUID
     to_warehouse_id: uuid.UUID
     items: list[OperationItem] = Field(..., min_length=1, max_length=500)
@@ -37,14 +37,6 @@ class _Operation(BaseModel):
         if sum((i.qty for i in self.items), Decimal("0")) > MAX_TOTAL_QTY:
             raise ValueError('إجمالي الكميات في المستند أكبر من المسموح')
         return self
-
-
-class DispatchRequest(_Operation):
-    pass
-
-
-class StockRequestRequest(_Operation):
-    pass
 
 
 class FulfilLine(BaseModel):

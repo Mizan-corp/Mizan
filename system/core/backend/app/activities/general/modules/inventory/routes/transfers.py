@@ -11,7 +11,7 @@ from app.activities.general.modules.inventory.schemas.transfer import (
     BranchOut, DecideIn, ReceiveIn, SendIn, StockIn, StockOut, TakeBackIn, TransferOut, TransferPage, WhereOut,
 )
 from app.activities.general.modules.inventory.transfers import overview, printing, service
-from app.activities.general.modules.inventory.transfers.service import DECIDE, RECEIVE, SEND
+from app.activities.general.modules.inventory.transfers.service import DECIDE, RECEIVE, SEND, STOCK
 from app.db.base import get_db
 from app.dependencies import get_print_user, require_open_period, require_perm
 from app.framework import idempotency
@@ -23,7 +23,7 @@ from app.platform.printing.sheet import shop_on_paper
 
 router = APIRouter(prefix="/inventory/transfers", tags=["transfers"])
 documents = APIRouter(prefix="/inventory/transfers/print", tags=["transfers"], route_class=PrintRoute)
-sees, sends = require_perm(*RECEIVE, DECIDE), require_perm(SEND)
+sees, sends = require_perm(*RECEIVE, STOCK, DECIDE), require_perm(SEND, STOCK)
 Key = Header(None, alias="Idempotency-Key")
 
 
@@ -78,7 +78,7 @@ async def send(data: SendIn, db: AsyncSession = Depends(get_db), user: User = De
 
 @router.post("/{transfer_id}/receive", response_model=TransferOut)
 async def receive(transfer_id: uuid.UUID, data: ReceiveIn, db: AsyncSession = Depends(get_db),
-                  user: User = Depends(require_perm(*RECEIVE)), key: str | None = Key):
+                  user: User = Depends(require_perm(*RECEIVE, STOCK)), key: str | None = Key):
     """409 when it changed since he opened it, or when he must say whether a count had these goods."""
     return await _once(db, f"transfers.receive:{transfer_id}", key, data, user, lambda: service.receive(db, transfer_id, data, user))
 
@@ -100,7 +100,7 @@ async def decide(transfer_id: uuid.UUID, data: DecideIn, db: AsyncSession = Depe
 async def print_note(transfer_id: uuid.UUID, lang: Literal["ar", "en"] = "ar", paper: Literal["A4", "80mm"] | None = None,
                      db: AsyncSession = Depends(get_db), user: User = Depends(get_print_user)):
     """The note that goes with the goods, on the paper the shop's documents have (Settings), or `paper`."""
-    allow(user, (*RECEIVE, DECIDE))
+    allow(user, (*RECEIVE, STOCK, DECIDE))
     found = await db.get(StockTransfer, transfer_id)
     if found is None:
         raise not_found("التحويل")

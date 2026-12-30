@@ -112,13 +112,11 @@ def test_bulk_adjustment_and_transfer(admin_api, reg, product, wh):
                                       params={"warehouse_id": wh["id"]}, json=[product["id"]]))
     assert float(bal[product["id"]]) == 13
 
-    r = admin_api.post("/stock/transfer", json={
-        "product_id": product["id"],
-        "from_warehouse_id": wh["id"],
-        "to_warehouse_id": a["id"],
-        "qty": 5, "note": "e2e-transfer",
+    r = admin_api.post("/inventory/transfers", json={
+        "from_warehouse_id": wh["id"], "to_warehouse_id": a["id"], "arrived": True,
+        "items": [{"product_id": product["id"], "qty": "5"}], "note": "e2e-transfer",
     })
-    admin_api.ok(r, 200)
+    admin_api.ok(r, 201)
     b2 = admin_api.ok(admin_api.post("/stock/balance/bulk",
                                      params={"warehouse_id": wh["id"]}, json=[product["id"]]))
     b3 = admin_api.ok(admin_api.post("/stock/balance/bulk",
@@ -129,9 +127,9 @@ def test_bulk_adjustment_and_transfer(admin_api, reg, product, wh):
 
 def test_transfer_insufficient_stock_rejected(admin_api, reg, product, wh):
     a = _wh(admin_api, reg)
-    r = admin_api.post("/stock/transfer", json={
-        "product_id": product["id"], "from_warehouse_id": wh["id"],
-        "to_warehouse_id": a["id"], "qty": 999, "note": "e2e-xfer-fail",
+    r = admin_api.post("/inventory/transfers", json={
+        "from_warehouse_id": wh["id"], "to_warehouse_id": a["id"], "arrived": True,
+        "items": [{"product_id": product["id"], "qty": "999"}], "note": "e2e-xfer-fail",
     })
     assert r.status_code in (400, 409), r.text[:200]
 
@@ -218,8 +216,8 @@ def test_hand_movements_only_adjust_and_never_exceed_the_stock(admin_api, reg, p
 def test_transfer_to_the_same_warehouse_and_deactivating_a_stocked_one_are_refused(admin_api, reg, product):
     w = _wh(admin_api, reg)
     _open(admin_api, product["id"], w["id"], 2)
-    r = admin_api.post("/stock/transfer", json={"product_id": product["id"], "from_warehouse_id": w["id"],
-                                                "to_warehouse_id": w["id"], "qty": 1})
+    r = admin_api.post("/inventory/transfers", json={"from_warehouse_id": w["id"], "to_warehouse_id": w["id"], "arrived": True,
+                                                    "items": [{"product_id": product["id"], "qty": "1"}]})
     assert r.status_code in (400, 422), r.text[:200]
     r = admin_api.put(f"/stock/warehouses/{w['id']}", json={"is_active": False})
     assert r.status_code == 409, r.text[:200]

@@ -32,6 +32,7 @@ addErpStrings({
   "اتبعتت. {place} هيستلمها.": "Sent. {place} will receive them.", "اتنقلت لـ{place}.": "Moved to {place}.",
   "فيه كام دلوقتي في {place}؟": "How many are in {place} now?", "عِدّه قبل ما تطلّع منه.": "Count before you take any out.", "سجّل": "Save",
   "العدد ده محتاج موافقة المدير.": "This count needs a manager’s approval.",
+  "انت مضاف على مكان واحد بس. اطلب من المدير يضيفك على المكان التاني.": "You are only in one place. Ask a manager to add you to the other one.",
   "التحويل بيبقى بين مكانين. ضيف فرع أو مخزن تاني الأول.": "A transfer is between two places. Add another branch or store first.",
 
   "الطلب ده مبقاش مستني تجهيز.": "This request no longer waits to be prepared.", "ممكن يكون اتبعت أو اتلغى.": "It may have been sent or cancelled.",

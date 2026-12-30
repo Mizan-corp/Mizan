@@ -89,8 +89,8 @@ def test_pharmacy_stock_is_kept_in_batches(owner_api, reg, wh, pharmacy, db):
     twh = owner_api.ok(owner_api.post("/stock/warehouses", json={
         "code": f"E2E-WH-{uid('w')}", "name": f"E2E-WH-{uid('w')}", "warehouse_type": "warehouse"}))
     reg.add("warehouse", twh["id"])
-    owner_api.ok(owner_api.post("/operations/dispatch", json={
-        "from_warehouse_id": wh["id"], "to_warehouse_id": twh["id"], "items": [{"product_id": drug["id"], "qty": 2}]}))
+    owner_api.ok(owner_api.post("/inventory/transfers", json={
+        "from_warehouse_id": wh["id"], "to_warehouse_id": twh["id"], "arrived": True, "items": [{"product_id": drug["id"], "qty": 2}]}), 201)
     assert _lots(owner_api, drug["id"], twh["id"]) == {"SOON": 2}  # the same batch arrives (FEFO)
 
     balances = dict(db.q("SELECT warehouse_id::text, qty FROM stock_balances WHERE product_id = %s", (drug["id"],)))

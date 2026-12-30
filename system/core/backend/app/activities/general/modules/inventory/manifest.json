@@ -59,7 +59,7 @@
       "label_en": "Transfers",
       "label": "التحويلات",
       "icon": "ArrowLeftRight",
-      "permission": "operations:receive|operations|operations:approve",
+      "permission": "operations:receive|operations|inventory|operations:approve",
       "group": {
         "id": "stock",
         "label": "المخزون والتوريد",

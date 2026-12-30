@@ -816,7 +816,7 @@ async def product_movements(
     params["offset"] = (page - 1) * page_size
     rows = await db.execute(text(f"""
         SELECT sm.*, p.name as product_name, w.name as warehouse_name,
-               u.full_name as created_by_name, {stock.STOCKTAKE_NUMBER}
+               u.full_name as created_by_name, {stock.STOCKTAKE_NUMBER}, {stock.TRANSFER_NUMBER}
         FROM stock_movements sm
         LEFT JOIN products p ON p.id = sm.product_id
         LEFT JOIN warehouses w ON w.id = sm.warehouse_id

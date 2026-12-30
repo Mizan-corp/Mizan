@@ -192,8 +192,8 @@ async def test_each_branch_counts_for_itself():
         assert "لسه ما اتجردش" in sheet.text and "صنف لسه ما اتجردش في الفرع ده" in sheet.text
 
         # What isn't known can't be sent to another branch.
-        r = await c.post("/stock/transfer", headers=h, json={"product_id": pid, "from_warehouse_id": str(env["b"]),
-                                                             "to_warehouse_id": str(env["a"]), "qty": "1"})
+        r = await c.post("/inventory/transfers", headers=h, json={"from_warehouse_id": str(env["b"]), "to_warehouse_id": str(env["a"]),
+                                                                  "items": [{"product_id": pid, "qty": "1"}], "arrived": True})
         assert r.status_code == 400 and "لسه ما اتجردش في «المخزن ب»" in r.text
 
 
@@ -257,9 +257,9 @@ async def test_what_arrives_makes_stock_known_only_where_nothing_was_there():
         await _arrive(env, sold, MovementType.purchase, 5)
         assert (await _known(env, sold, "a"), await _known(env, sold, "b")) == (D(5), None)  # B was selling it
         await _count(env, c, {moved: 5})
-        r = await c.post("/stock/transfer", headers=env["h"]["manager"], json={
-            "product_id": moved, "from_warehouse_id": str(env["a"]), "to_warehouse_id": str(env["b"]), "qty": "2"})
-        assert r.status_code == 200, r.text
+        r = await c.post("/inventory/transfers", headers=env["h"]["manager"], json={
+            "from_warehouse_id": str(env["a"]), "to_warehouse_id": str(env["b"]), "items": [{"product_id": moved, "qty": "2"}], "arrived": True})
+        assert r.status_code == 201, r.text
         assert (await _known(env, moved, "a"), await _known(env, moved, "b")) == (D(3), D(2))
         await _arrive(env, never, MovementType.purchase, 5)
         assert await _known(env, never) is None
@@ -282,7 +282,7 @@ async def test_a_service_has_no_stock_anywhere():
         for url, body in (("/purchases", order),
                           ("/stock/movements", {"product_id": pid, "warehouse_id": w, "movement_type": "opening_stock", "qty": "1"}),
                           ("/stock/movements", {"product_id": pid, "warehouse_id": w, "movement_type": "adjustment_in", "qty": "1"}),
-                          ("/stock/transfer", {"product_id": pid, "from_warehouse_id": w, "to_warehouse_id": str(env["b"]), "qty": "1"})):
+                          ("/inventory/transfers", {"from_warehouse_id": w, "to_warehouse_id": str(env["b"]), "items": [{"product_id": pid, "qty": "1"}]})):
             r = await c.post(url, headers=h, json=body)
             assert r.status_code == 400 and "خدمة" in r.text, (url, r.text)
         assert pid not in {i["product_id"] for i in (await c.get("/inventory/stock/uncounted", params={"warehouse_id": w}, headers=h)).json()["items"]}

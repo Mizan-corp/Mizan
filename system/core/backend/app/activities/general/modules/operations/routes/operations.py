@@ -1,10 +1,11 @@
 """Stock operation documents (archived in archived_documents):
-- إذن صرف (dispatch): stock moves from one warehouse to another; cancelling moves it back.
+- إذن صرف (dispatch_order): the archived document of a transfer (inventory/transfers), which is where goods move
+  between branches; cancelling one that was sent and received in one step moves it back.
 - طلب نواقص (stock_request): a request document; no stock moves until it is approved
-  (`operations:approve`) and fulfilled, which makes a dispatch (OPS-4); or it is cancelled.
+  (`operations:approve`) and fulfilled, which makes a transfer (OPS-4); or it is cancelled.
 Goods from a supplier come in through a purchase order (/purchases), never here.
 
-A retried dispatch or request (a double click, a lost answer) names its attempt with an
+A retried request, or sending one (a double click, a lost answer) names its attempt with an
 `Idempotency-Key` header or a `client_id` in the body and gets the first answer back (OPS-5).
 """
 import uuid
@@ -20,7 +21,6 @@ from app.framework import idempotency
 from app.activities.general.modules.operations import service
 from app.activities.general.modules.operations.schemas import (
     ApproveRequest,
-    DispatchRequest,
     EnoughOut,
     EnoughRequest,
     FulfilRequest,
@@ -47,15 +47,6 @@ async def _once(db: AsyncSession, scope: str, key_header: str | None, data, user
     await idempotency.remember(db, scope, key, result)
     await db.commit()
     return result
-
-
-@router.post("/dispatch")
-async def dispatch_order(data: DispatchRequest, db: AsyncSession = Depends(get_db),
-                         current_user: User = Depends(require_perm("operations")),
-                         idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
-    """إذن صرف — نقل بضاعة من مخزن إلى معرض."""
-    return await _once(db, "operations.dispatch", idempotency_key, data, current_user,
-                       lambda: service.dispatch(db, data, current_user))
 
 
 @router.post("/goods-receipt", status_code=410)
