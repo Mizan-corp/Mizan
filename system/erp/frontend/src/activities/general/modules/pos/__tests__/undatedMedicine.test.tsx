@@ -58,5 +58,5 @@ it.each(TILLS)("%s: the line asks to look at the box once those with a date are 
   expect(await screen.findByText(NOTE)).toBeTruthy();
   await scan("22222222");
   const why = "«ترامادول» مفيش منه حاجة تتباع في الفرع ده: الـ10 علب محتاجة رقم تشغيلة وتاريخ صلاحية. ما اتضافش للفاتورة. اكتبهم من صفحة الصيدلية، «التشغيلات والصلاحية».";
-  expect((await screen.findAllByText(why)).length).toBeGreaterThan(0);
+  expect(await screen.findByText(why)).toBeTruthy(); // said once
 }, 30_000);

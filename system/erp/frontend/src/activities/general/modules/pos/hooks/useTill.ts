@@ -282,7 +282,6 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
       const why = stockWords(D(left), p.unit, p, en, p.name);
       const error = tf(D(p.needs_date_qty).gt(0) ? "{why}. ما اتضافش للفاتورة. اكتبهم من صفحة الصيدلية، «التشغيلات والصلاحية»." : "{why}. ما اتضافش للفاتورة.", { why });
       miss({ code: p.name, why: "unsold", error, product: p });
-      if (!panel) toast("warning", error); // the new till's list is always in sight
       return false;
     }
     const line = cart.find((x) => x.product.id === p.id);
