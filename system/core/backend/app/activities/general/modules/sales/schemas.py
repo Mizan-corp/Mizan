@@ -166,6 +166,7 @@ class ReturnRequest(BaseModel):
 class PartialReturnRequest(ReturnRequest):
     items: list[PartialReturnItem] = Field(..., min_length=1, max_length=500)
     shift_id: uuid.UUID | None = None
+    client_id: uuid.UUID | None = None  # or the Idempotency-Key header
 
 
 class SaleItemOut(BaseModel):

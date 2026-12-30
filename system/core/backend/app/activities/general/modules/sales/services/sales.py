@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import BusinessError, Refusal
+from app.framework import idempotency
 from app.platform.tenancy.clock import local_date
 from app.platform.tenancy.context import bound_tenant_id
 from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleStatus
@@ -1146,7 +1147,12 @@ async def return_all(db: AsyncSession, sale: Sale, actor, *, shift_id=None, reas
 
 
 async def partial_return_sale(db: AsyncSession, sale_id: uuid.UUID, data: dict, current_user_id: uuid.UUID,
-                              actor=None, instead: dict[uuid.UUID, accounts.Place] | None = None) -> dict:
+                              actor=None, instead: dict[uuid.UUID, accounts.Place] | None = None,
+                              key: str | None = None) -> dict:
+    """`key` is the attempt's (app/framework/idempotency.py): sent again, it gets the first answer."""
+    sent = {"sale_id": sale_id, **data, "instead": sorted((str(k), repr(v)) for k, v in (instead or {}).items())} if key else {}
+    if (first := await idempotency.claim(db, "sale.partial_return", key, sent, current_user_id)) is not None:
+        return first
     await _lock_account(db, sale_id=sale_id)
     orig = (await db.execute(select(Sale).options(selectinload(Sale.items)).where(Sale.id == sale_id)
                              .with_for_update())).scalar_one_or_none()
@@ -1166,10 +1172,12 @@ async def partial_return_sale(db: AsyncSession, sale_id: uuid.UUID, data: dict, 
                   "items": {k: str(v) for k, v in wanted.items()}, **await _in_and_out(db, ret.id)},
                  f"مرتجع جزئي {ret.invoice_number} من {orig.invoice_number}", orig.warehouse_id)
     _hooks = await _sale_event(db, "sale.returned", orig, [], returned=ret)
+    answer = {"doc_number": ret.invoice_number, "sale_id": str(ret.id), "total": float(ret.net_total),
+              "original": orig.invoice_number}
+    await idempotency.remember(db, "sale.partial_return", key, answer)
     await db.commit()
     _send(_hooks)
-    return {"doc_number": ret.invoice_number, "sale_id": str(ret.id), "total": float(ret.net_total),
-            "original": orig.invoice_number}
+    return answer
 
 
 async def cancel_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, actor=None, *,

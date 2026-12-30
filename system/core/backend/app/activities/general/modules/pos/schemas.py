@@ -58,6 +58,7 @@ class RevenueDeliveryRequest(BaseModel):
     manager_id: uuid.UUID
     manager_password: str = Field(..., min_length=1, max_length=256)
     notes: str | None = Field(default=None, max_length=1000)
+    client_id: uuid.UUID | None = None  # or the Idempotency-Key header
 
 
 class DrawerTxCreate(BaseModel):
@@ -73,6 +74,7 @@ class DrawerTxCreate(BaseModel):
     income: bool = False
     payment_method: Literal["cash", "wallet"] = "cash"
     wallet_id: uuid.UUID | None = None
+    client_id: uuid.UUID | None = None  # or the Idempotency-Key header
 
 
 class ShiftCount(BaseModel):

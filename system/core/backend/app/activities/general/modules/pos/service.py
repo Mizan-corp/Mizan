@@ -10,9 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BusinessError, ForbiddenError, NotFoundError
 from app.core.ratelimit import RateLimiter
+from app.framework import idempotency
 from app.framework.events import notify
 from app.platform.audit.service import log as audit_log
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
+from app.activities.general.modules.pos.schemas import DrawerTxOut
 from app.activities.general.modules.pos.offline import away_since, within
 from app.platform.tenancy.clock import local_date, stamp
 from app.platform.tenancy.context import bound_tenant_id
@@ -646,12 +648,17 @@ async def shift_people(db: AsyncSession, shift: Shift) -> dict:
 MANUAL_TYPES = (DrawerTxType.deposit, DrawerTxType.expense, DrawerTxType.withdrawal)
 
 
-async def add_transaction(db: AsyncSession, shift_id: uuid.UUID, tx_type: DrawerTxType, amount: Decimal, created_by: uuid.UUID, note: str | None = None, category_id: uuid.UUID | None = None, payment_method: str = "cash", wallet_id: uuid.UUID | None = None, customer_id: uuid.UUID | None = None, income: bool = False) -> DrawerTransaction:
+async def add_transaction(db: AsyncSession, shift_id: uuid.UUID, tx_type: DrawerTxType, amount: Decimal, created_by: uuid.UUID, note: str | None = None, category_id: uuid.UUID | None = None, payment_method: str = "cash", wallet_id: uuid.UUID | None = None, customer_id: uuid.UUID | None = None, income: bool = False, key: str | None = None) -> DrawerTransaction | dict:
     """Add a drawer row by hand to the user's open shift: money in, an expense or money out
     (POS-1). Sale and return rows come only from their documents (a hand-made one lowered the
     expected cash and posted nothing), revenue delivery only from revenue_delivery(). The wallet,
     category and customer named are checked in this workspace. Money in is the shop's own, unless
-    `income` or an income category says it was earned outside the sales."""
+    `income` or an income category says it was earned outside the sales. `key` is the attempt's
+    (app/framework/idempotency.py): sent again, it gets the first answer."""
+    sent = {"shift_id": shift_id, "type": getattr(tx_type, "value", tx_type), "amount": amount, "note": note, "category_id": category_id,
+            "payment_method": payment_method, "wallet_id": wallet_id, "customer_id": customer_id, "income": income}
+    if (first := await idempotency.claim(db, "shift.transaction", key, sent, created_by)) is not None:
+        return first
     tx_type = DrawerTxType(str(getattr(tx_type, "value", tx_type)))
     if tx_type not in MANUAL_TYPES:
         raise BusinessError("لا يُسجَّل يدوياً في الدرج إلا إيداع أو مصروف أو سحب")
@@ -740,12 +747,16 @@ async def add_transaction(db: AsyncSession, shift_id: uuid.UUID, tx_type: Drawer
     await audit_log(db, "shift", f"drawer_{tx_type.value}", created_by, None, shift_id,
                     {"tx_id": str(dt.id), "amount": str(amount), "payment_method": payment_method,
                      **({"customer_payment": True} if customer_id else {})}, note, branch_id=shift.warehouse_id)
+    if key:
+        await db.flush()
+        await db.refresh(dt)
+        await idempotency.remember(db, "shift.transaction", key, DrawerTxOut.model_validate(dt))
     await db.commit()
     await db.refresh(dt)
     return dt
 
 
-async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_user: "User") -> dict:
+async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_user: "User", key: str | None = None) -> dict:
     """Mid-shift revenue delivery from the drawer to a safe — authorised by a manager's password.
     The money goes in through the finance safes service (row lock, numbered DEP document), never
     more than the cash the drawer should hold, from the user's own shift (or, for a supervisor, a
@@ -756,6 +767,10 @@ async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_
 
     current_user = await _actor(db, current_user)
     mgr = await verify_approver(db, data.manager_id, data.manager_password, current_user)
+    # Not the password: what is kept of the request is a hash of the rest.
+    sent = {"shift_id": shift_id, **data.model_dump(exclude={"client_id", "manager_password"})} if key else {}
+    if (first := await idempotency.claim(db, "shift.revenue_delivery", key, sent, current_user.id)) is not None:
+        return first
 
     result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
     shift = result.scalar_one_or_none()
@@ -798,13 +813,15 @@ async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_
                     {"amount": str(amount), "safe_id": str(data.safe_id), "doc_number": out["doc_number"],
                      "safe": safe.name, "received_by": str(mgr.id), "approved_by": mgr.full_name},
                     f"تسليم إيرادات {out['doc_number']}", branch_id=shift.warehouse_id)
-    await db.commit()
-    return {
+    answer = {
         "doc_number": out["doc_number"],
         "amount": float(amount),
         "safe": safe.name,
         "received_by": mgr.full_name,
     }
+    await idempotency.remember(db, "shift.revenue_delivery", key, answer)
+    await db.commit()
+    return answer
 
 
 def _opposite(tx: dict, amount: Decimal) -> str:

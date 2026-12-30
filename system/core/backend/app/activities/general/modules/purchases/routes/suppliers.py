@@ -3,7 +3,7 @@ import uuid
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.pagination import Page
 from app.activities.general.modules.purchases.owed import PERSON
 from app.dependencies import get_db, require_perm
+from app.framework import idempotency
 from app.platform.audit.service import changed, log as audit_log
 from app.platform.permissions.access import can
 from app.platform.tenancy.context import bound_tenant_id
@@ -45,6 +46,7 @@ class TxIn(BaseModel):
     method: str | None = Field(None, max_length=32)
     safe_id: uuid.UUID | None = None
     wallet_id: uuid.UUID | None = None
+    client_id: uuid.UUID | None = None  # or the Idempotency-Key header
 
     @field_validator("type")
     @classmethod
@@ -218,12 +220,18 @@ async def supplier_ledger(sid: uuid.UUID, page: int = Query(1, ge=1), page_size:
 
 
 @router.post("/{sid}/transactions", status_code=201)
-async def add_transaction(sid: uuid.UUID, data: TxIn, db: AsyncSession = Depends(get_db), current_user=Depends(require_perm("finance"))):
+async def add_transaction(sid: uuid.UUID, data: TxIn, db: AsyncSession = Depends(get_db), current_user=Depends(require_perm("finance")),
+                          idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
     """debit = an amount we owe (+), credit = a payment to the supplier (−) from a safe or wallet.
     Both move money or what we owe and post to the ledger, so they need `finance` (PUR-1)."""
     from app.activities.general.modules.purchases.service import record_supplier_transaction
 
+    key = idempotency.key_of(idempotency_key, data.client_id)
+    if (first := await idempotency.claim(db, "supplier.transaction", key, {"supplier_id": sid, **data.model_dump(exclude={"client_id"})}, current_user.id)) is not None:
+        return first
     row = await record_supplier_transaction(db, sid, data.amount, data.type, current_user, reference_doc=data.reference_doc,
                                             notes=data.notes, method=data.method, safe_id=data.safe_id, wallet_id=data.wallet_id)
+    result = {"ok": True, "id": str(row["id"])}
+    await idempotency.remember(db, "supplier.transaction", key, result)
     await db.commit()
-    return {"ok": True, "id": str(row["id"])}
+    return result

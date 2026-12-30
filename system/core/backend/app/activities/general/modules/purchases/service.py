@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BusinessError, NotFoundError
 from app.core.pagination import Page
+from app.framework import idempotency
 from app.framework.events import notify
 from app.activities.general.modules.inventory.models.product import Product, Subcategory
 from app.activities.general.modules.purchases import no_supplier
@@ -371,6 +372,7 @@ async def receive_purchase(
     po_id: uuid.UUID,
     data: Any,
     current_user: User,
+    key: str | None = None,
 ) -> dict[str, str]:
     """Receive what arrived of an order (PUR-4): a goods receipt (GRN-000001) with, per line, the
     quantity (what is left of the line when not given; 0 for nothing this time; never more than is
@@ -381,6 +383,9 @@ async def receive_purchase(
     once every line has arrived in full."""
     from app.activities.general.modules.purchases.models.purchase_receipt import PurchaseReceipt, PurchaseReceiptItem
     from app.platform.archive.numbering import next_number
+    sent = {"po_id": po_id, **data.model_dump(exclude={"client_id"})} if key else {}
+    if (first := await idempotency.claim(db, "purchase.receive", key, sent, current_user.id)) is not None:
+        return first
     result = await db.execute(select(PurchaseOrder).where(PurchaseOrder.id == po_id).with_for_update())
     po = result.scalar_one_or_none()
     if not po:
@@ -580,9 +585,11 @@ async def receive_purchase(
         "warehouse_id": po.warehouse_id, "total": total_cost, "tax_amount": tax_total, "amount_paid": amount_paid,
         "safe_id": safe_id, "wallet_id": wallet_id,
         "receipt_id": receipt.id, "receipt_number": receipt.receipt_number, "receipt_seq": seq})
+    answer = {"detail": "Received", "po_number": po.po_number, "receipt_number": receipt.receipt_number,
+              "receipt_id": str(receipt.id), "status": _status(po), "total": total_cost}
+    await idempotency.remember(db, "purchase.receive", key, answer)
     await db.commit()
-    return {"detail": "Received", "po_number": po.po_number, "receipt_number": receipt.receipt_number,
-            "receipt_id": str(receipt.id), "status": _status(po), "total": total_cost}
+    return answer
 
 
 async def choose_supplier(db: AsyncSession, po_id: uuid.UUID, supplier_id: uuid.UUID, user: User) -> dict[str, Any]:
@@ -945,7 +952,8 @@ async def list_purchase_returns(db: AsyncSession, po_id: uuid.UUID) -> dict[str,
     }
 
 
-async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, current_user: User) -> dict[str, Any]:
+async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, current_user: User,
+                                 key: str | None = None) -> dict[str, Any]:
     """Send goods of a received (or partly received) purchase order back to the supplier: at most what
     its receipts brought in and wasn't returned yet. Each line leaves the warehouse at
     the cost it came in at (movement return_out) and cannot exceed what was received and not yet
@@ -955,6 +963,9 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
     from app.activities.general.modules.inventory.services.stock import apply_movement, get_balance
     from app.activities.general.modules.purchases.models.purchase_return import PurchaseReturn, PurchaseReturnItem
 
+    sent = {"po_id": po_id, **data.model_dump(exclude={"client_id"})} if key else {}
+    if (first := await idempotency.claim(db, "purchase.return", key, sent, current_user.id)) is not None:
+        return first
     po = (await db.execute(select(PurchaseOrder).where(PurchaseOrder.id == po_id).with_for_update())).scalar_one_or_none()
     if not po:
         raise NotFoundError(ORDER_NOT_FOUND)
@@ -1039,7 +1050,9 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
         "warehouse_id": ret.warehouse_id, "total": total, "tax_amount": tax_total, "refund_amount": refund,
         "safe_id": ret.safe_id,
         "wallet_id": ret.wallet_id})
+    answer = {"id": str(ret.id), "return_number": ret.return_number, "total": total, "tax_amount": tax_total,
+              "refund_amount": refund,
+              "supplier_balance_change": -owed_less if po.supplier_id else Decimal("0")}
+    await idempotency.remember(db, "purchase.return", key, answer)
     await db.commit()
-    return {"id": str(ret.id), "return_number": ret.return_number, "total": total, "tax_amount": tax_total,
-            "refund_amount": refund,
-            "supplier_balance_change": -owed_less if po.supplier_id else Decimal("0")}
+    return answer
