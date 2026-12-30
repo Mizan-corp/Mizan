@@ -251,16 +251,17 @@ async def test_only_who_works_with_the_branchs_stock_writes_a_date():
 
 
 async def _missed(env, counted: int, sold: int, expect=200, **shelf):
-    """`sold` boxes sold without a connection, then a count that finds `counted`, then the sale arrives."""
+    """`sold` boxes sold without a connection ten minutes ago, then a count that finds `counted`, then the sale arrives."""
     drug = str(env["product_id"])
     kept = await _call(env, "GET", "/pos/offline", params={"warehouse_id": str(env["warehouse_id"])})
     p = next(x for x in kept["products"] if x["id"] == drug)
-    sold_at = datetime.now(UTC)
+    sold_at = datetime.now(UTC) - timedelta(minutes=10)
+    await _sql(env, "UPDATE shifts SET started_at = now() - interval '1 hour' WHERE tenant_id = :t", t=env["tenant_id"])
     await _count(env, **{drug: counted})
     if shelf:
         await _sql(env, "UPDATE batches_lots SET expiry_date = :e WHERE tenant_id = :t AND product_id = :p", e=shelf["expiry"], t=env["tenant_id"], p=env["product_id"])
     return await _call(env, "POST", "/sales", expect, json={
-        "warehouse_id": str(env["warehouse_id"]), "local_id": str(uuid.uuid4()), "created_at": sold_at.isoformat(), "saved_seconds_ago": 1,
+        "warehouse_id": str(env["warehouse_id"]), "local_id": str(uuid.uuid4()), "created_at": sold_at.isoformat(), "saved_seconds_ago": 600,
         "sold_offline_at": kept["at"],
         "items": [{"product_id": drug, "qty": str(sold), "unit_price": "114",
                    "offer": {"at": kept["at"], "retail": p["retail_price"], "wholesale": p["wholesale_price"], "sig": p["offer_sig"]}}]})
@@ -272,7 +273,7 @@ async def test_a_sale_a_count_missed_changes_neither_the_batches_nor_the_balance
     env = await _pharmacy(**PLAIN)
     drug = env["product_id"]
     if known:  # its number was known before the sale
-        await _sql(env, "UPDATE warehouse_product_status SET known_since = now(), counted_at = now() WHERE tenant_id = :t AND product_id = :p",
+        await _sql(env, "UPDATE warehouse_product_status SET known_since = now() - interval '1 hour', counted_at = now() - interval '1 hour' WHERE tenant_id = :t AND product_id = :p",
                    t=env["tenant_id"], p=drug)
     sale = await _missed(env, counted=47, sold=3)
     assert (await _balance(env, drug), await _shelf(env, drug)) == (47, {"B-1": 47})
