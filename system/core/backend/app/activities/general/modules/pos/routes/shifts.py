@@ -9,6 +9,7 @@ from app.db.base import get_db
 from app.platform.permissions.access import can
 from app.platform.permissions.branches import must_change, must_read, readable
 from app.dependencies import allowed_after_end, decides_after_end, require_open_period, require_perm, verify_warehouse_access
+from app.activities.general.modules.finance.services import accounts
 from app.activities.general.modules.pos.models import DrawerTransaction, Shift, ShiftStatus
 from app.platform.auth.models.user import User
 from app.activities.general.modules.pos.schemas import (
@@ -185,6 +186,7 @@ async def shift_people(shift_id: uuid.UUID, db: AsyncSession = Depends(get_db), 
 @router.post("/{shift_id}/transactions", response_model=DrawerTxOut)
 async def add_transaction(shift_id: uuid.UUID, data: DrawerTxCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts"))):
     await _shift(db, shift_id, current_user)
+    await accounts.must_reach(db, current_user, data.wallet_id)
     return await shift_service.add_transaction(
         db, shift_id, data.type, data.amount, current_user.id,
         note=data.note, category_id=data.category_id,

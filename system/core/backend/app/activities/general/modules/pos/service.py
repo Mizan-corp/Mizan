@@ -144,25 +144,22 @@ async def close_shift(db: AsyncSession, shift_id: uuid.UUID, closing_balance: De
 
 async def _deposit_to_safe(db: AsyncSession, shift: Shift, amount: Decimal, manager_id, user_id) -> None:
     """The cash a manager takes out of the drawer when closing a shift (ADR-014 D4) goes into the
-    workspace's safe, as a deposit for that shift (the ledger moves it from the branch drawer to the
-    safe). The close request names no safe, so this happens only when the workspace has exactly one
-    active cash safe; with none or several the amount stays recorded on the shift and nothing moves."""
-    from app.activities.general.modules.finance.services import safes
+    branch's safe, or the company's (accounts.cash_safe), as a deposit for that shift (the ledger moves it from the
+    branch drawer to the safe). The close request names no safe: with several to choose from, or none, the amount stays
+    recorded on the shift and nothing moves."""
+    from app.activities.general.modules.finance.services import accounts, safes
     from app.platform.auth.models.user import User
 
     if not amount or amount <= 0:
         return
-    safe_ids = (await db.execute(sqlt(
-        "SELECT id FROM safes WHERE tenant_id = :tid AND is_active AND COALESCE(safe_type, 'cash') <> 'bank' "
-        "ORDER BY created_at, id"
-    ), {"tid": shift.tenant_id})).scalars().all()
-    if len(safe_ids) != 1:
+    safe_id = await accounts.cash_safe(db, shift.warehouse_id)
+    if safe_id is None:
         return
     user = await db.get(User, user_id)
     note = "إيداع نقدية وردية عند الإغلاق بحضور المدير"
-    await safes.deposit(db, safe_ids[0], amount, user, shift_id=shift.id, warehouse_id=shift.warehouse_id,
+    await safes.deposit(db, safe_id, amount, user, shift_id=shift.id, warehouse_id=shift.warehouse_id,
                         received_by_id=manager_id, notes=note)
-    await notify("safe.deposited", db, movement_id=uuid.uuid4(), safe_id=safe_ids[0], amount=amount,
+    await notify("safe.deposited", db, movement_id=uuid.uuid4(), safe_id=safe_id, amount=amount,
                  shift_id=shift.id, note=note, user_id=user_id)
 
 
@@ -728,7 +725,7 @@ async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_
     The money goes in through the finance safes service (row lock, numbered DEP document), never
     more than the cash the drawer should hold, from the user's own shift (or, for a supervisor, a
     shift of a branch they reach) into an active safe (POS-2)."""
-    from app.activities.general.modules.finance.services import safes
+    from app.activities.general.modules.finance.services import accounts, safes
     from app.platform.permissions.access import can
     from app.platform.permissions.branches import must_change
 
@@ -746,6 +743,7 @@ async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_
     if shift.cashier_id and shift.cashier_id != current_user.id and not privileged:
         raise ForbiddenError("الدرج مسجل باسم موظف آخر")
 
+    await accounts.must_reach(db, current_user, data.safe_id)
     safe = (await db.execute(sqlt("SELECT name, is_active FROM safes WHERE id = :id FOR UPDATE"),
                              {"id": data.safe_id})).first()
     if safe is None:

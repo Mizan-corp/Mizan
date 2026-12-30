@@ -176,3 +176,16 @@ it("a quotation says it was saved, with its number, and not that it was sold", a
   expect(says.queryByText(/فاتورة المسجلة/)).toBeNull();
   expect(sales.size).toBe(0);
 }, 30_000);
+
+it("a payment added by wallet starts on this branch's own, and another branch's isn't offered", async () => {
+  api.get.mockImplementation(async (path: string) => path === "/wallets"
+    ? [{ id: "far", name: "محفظة أكتوبر", type: "mobile", warehouse_id: "c" }, { id: "all", name: "محفظة الشركة", type: "mobile" }, { id: "own", name: "محفظة الفرع", type: "mobile", warehouse_id: "b" }]
+    : path.startsWith("/pos/scan/") ? { product: PRODUCTS[0], qty: "1", available: "50" } : ANSWERS[path] ?? null);
+  open();
+  await scan("tea", "شاي");
+  await toPay();
+  await press("+ إضافة دفعة");
+  const box = screen.getByText("محفظة الفرع").closest("select")!;
+  expect(box.value).toBe("own");
+  expect([...box.options].map((o) => o.text)).toEqual(["اختر المحفظة", "محفظة الفرع", "محفظة الشركة"]);
+}, 30_000);

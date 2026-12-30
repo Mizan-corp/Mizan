@@ -1,8 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { moneyEGP } from "@/lib/format";
 import { Select } from "@/components/ui";
 import { addErpStrings, useErpText } from "@app/lib/erpStrings";
+import { type Account, cashSafeOf, useAccountPlaces } from "./accounts";
 
 addErpStrings({
   "— اختر الخزنة أو المحفظة —": "— Choose the safe or wallet —",
@@ -14,32 +16,36 @@ addErpStrings({
 
 /** Where a payment's money comes from or goes to (ADR-014 D4): a safe — a bank account is a safe of
  * type bank — or a payment wallet. The value is "safe:<id>", "wallet:<id>" or "" (none chosen). */
-interface SafeRow { id: string; name: string; safe_type: string; balance?: string }
-interface WalletRow { id: string; name: string; balance?: string }
+interface SafeRow extends Account { safe_type: string }
 
-/** The balance is sent only to holders of finance or reports. The name is isolated: an Arabic one would pull the
+/** The balance is sent only to who may see it. The name is isolated: an Arabic one would pull the
  * balance away from its currency on an English page. */
-const withBalance = (name: string, balance?: string) => (balance != null ? `\u2068${name}\u2069 — ${moneyEGP(balance)}` : name);
+const withBalance = (name: string, balance?: string | null) => (balance != null ? `\u2068${name}\u2069 — ${moneyEGP(balance)}` : name);
 
 export function sourceFields(value: string): { safe_id: string | null; wallet_id: string | null } {
   const [kind, id] = value.split(":");
   return { safe_id: kind === "safe" ? id : null, wallet_id: kind === "wallet" ? id : null };
 }
 
-const useSafes = (people = false) =>
-  useQuery({ queryKey: people ? ["safes", { people }] : ["safes"], queryFn: () => api.get<SafeRow[]>("/safes", people ? { people: "true" } : undefined) });
-const useWallets = () => useQuery({ queryKey: ["wallets"], queryFn: () => api.get<WalletRow[]>("/wallets") });
+/** What is asked for, as the query's key: the finance page's own where the form has no branch. While another branch's order loads
+ * the list stays, so what was chosen doesn't look as if it weren't. */
+const asked = (branch?: string | null, people?: boolean) => (branch || people ? [{ ...(people && { people }), ...(branch && { branch }) }] : []);
+const sent = (branch?: string | null, people?: boolean) => (branch || people ? { ...(people && { people: "true" }), ...(branch && { branch }) } : undefined);
+const useSafes = (branch?: string | null, people?: boolean) =>
+  useQuery({ queryKey: ["safes", ...asked(branch, people)], queryFn: () => api.get<SafeRow[]>("/safes", sent(branch, people)), placeholderData: keepPreviousData });
+const useWallets = (branch?: string | null) =>
+  useQuery({ queryKey: ["wallets", ...asked(branch)], queryFn: () => api.get<Account[]>("/wallets", sent(branch)), placeholderData: keepPreviousData });
 
 /** The one place the shop keeps money in, so that nobody is asked to choose from a single choice; "" when there are more or none. */
-export function useOnlySource(): string {
-  const safes = useSafes().data, wallets = useWallets().data;
+export function useOnlySource(branch?: string | null): string {
+  const safes = useSafes(branch).data, wallets = useWallets(branch).data;
   if (!safes || !wallets || safes.length + wallets.length !== 1) return "";
   return safes[0] ? `safe:${safes[0].id}` : `wallet:${wallets[0].id}`;
 }
 
 /** What the chosen safe or wallet holds; undefined when none is chosen or the user may not see it. */
-export function useSourceBalance(value: string): string | undefined {
-  const safes = useSafes().data, wallets = useWallets().data;
+export function useSourceBalance(value: string, branch?: string | null): string | null | undefined {
+  const safes = useSafes(branch).data, wallets = useWallets(branch).data;
   const [kind, id] = value.split(":");
   return (kind === "wallet" ? wallets : safes)?.find((s) => s.id === id)?.balance;
 }
@@ -51,6 +57,7 @@ export function PaySourceSelect({
   emptyLabel,
   className,
   people,
+  branch,
   "aria-describedby": describedBy,
 }: {
   id?: string;
@@ -60,46 +67,45 @@ export function PaySourceSelect({
   className?: string;
   /** Also whoever holds the shop's cash by name, for what they can spend from it. */
   people?: boolean;
+  /** The branch the form is about: its accounts come first, and its one cash safe is already chosen where the form has no other
+   * place to start on (`emptyLabel`). */
+  branch?: string | null;
   "aria-describedby"?: string;
 }) {
   const { t, lang } = useErpText();
-  const safes = useSafes(people);
-  const wallets = useWallets();
+  const { byPlace, named } = useAccountPlaces();
+  const safes = useSafes(branch, people);
+  const wallets = useWallets(branch);
   const cash = (safes.data ?? []).filter((s) => s.safe_type !== "bank" && s.safe_type !== "person");
   const held = (safes.data ?? []).filter((s) => s.safe_type === "person" && (Number(s.balance) > 0 || value === `safe:${s.id}`));
   const banks = (safes.data ?? []).filter((s) => s.safe_type === "bank");
+  const kind = (r: Account) => (wallets.data?.includes(r) ? "wallet" : "safe");
+  const group = (label: string, rows: Account[]) => !!rows.length && (
+    <optgroup key={label} label={label}>
+      {rows.map((r) => <option key={r.id} value={`${kind(r)}:${r.id}`} lang={lang(r.name)}>{withBalance(named(r, branch), r.balance)}</option>)}
+    </optgroup>
+  );
+  const places = byPlace([...cash, ...banks, ...(wallets.data ?? [])], branch);
+
+  const own = emptyLabel === undefined ? cashSafeOf(safes.data, branch) : "";
+  const begun = useRef("");
+  useEffect(() => {
+    if (!own || value || begun.current === own) return;
+    begun.current = own;
+    onChange(`safe:${own}`);
+  }, [own, value, onChange]);
 
   return (
     <Select id={id} aria-describedby={describedBy} className={className} value={value} onChange={(e) => onChange(e.target.value)} disabled={safes.isLoading || wallets.isLoading}>
       <option value="">{emptyLabel ?? t("— اختر الخزنة أو المحفظة —")}</option>
-      {!!cash.length && (
-        <optgroup label={t("الخزائن")}>
-          {cash.map((s) => (
-            <option key={s.id} value={`safe:${s.id}`} lang={lang(s.name)}>{withBalance(s.name, s.balance)}</option>
-          ))}
-        </optgroup>
+      {places ? places.map((p) => group(p.label, p.rows)) : (
+        <>
+          {group(t("الخزائن"), cash)}
+          {group(t("الحسابات البنكية"), banks)}
+        </>
       )}
-      {!!banks.length && (
-        <optgroup label={t("الحسابات البنكية")}>
-          {banks.map((s) => (
-            <option key={s.id} value={`safe:${s.id}`} lang={lang(s.name)}>{withBalance(s.name, s.balance)}</option>
-          ))}
-        </optgroup>
-      )}
-      {!!held.length && (
-        <optgroup label={t("فلوس مع أشخاص")}>
-          {held.map((s) => (
-            <option key={s.id} value={`safe:${s.id}`} lang={lang(s.name)}>{withBalance(s.name, s.balance)}</option>
-          ))}
-        </optgroup>
-      )}
-      {!!wallets.data?.length && (
-        <optgroup label={t("المحافظ")}>
-          {wallets.data.map((w) => (
-            <option key={w.id} value={`wallet:${w.id}`} lang={lang(w.name)}>{withBalance(w.name, w.balance)}</option>
-          ))}
-        </optgroup>
-      )}
+      {group(t("فلوس مع أشخاص"), held)}
+      {!places && group(t("المحافظ"), wallets.data ?? [])}
     </Select>
   );
 }

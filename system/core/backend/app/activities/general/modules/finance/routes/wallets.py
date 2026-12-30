@@ -14,7 +14,7 @@ from app.dependencies import get_current_user, require_perm
 from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
 from app.activities.general.modules.finance.schemas.wallet import WalletCreate, WalletReset, WalletUpdate
-from app.activities.general.modules.finance.services import wallets as wallets_service
+from app.activities.general.modules.finance.services import accounts, wallets as wallets_service
 from app.activities.general.modules.finance.services.access import branch_scope, sees_balances
 from app.activities.general.modules.finance.services.ledger import day_bounds
 from app.platform.tenancy.context import bound_tenant_id
@@ -22,20 +22,17 @@ from app.platform.tenancy.context import bound_tenant_id
 router = APIRouter(prefix="/wallets", tags=["wallets"])
 
 NOT_FOUND = "المحفظة غير موجودة"
-PUBLIC_FIELDS = ("id", "name", "type", "phone", "is_active", "is_demo")
+PUBLIC_FIELDS = ("id", "name", "type", "phone", "is_active", "is_demo", "warehouse_id", "branch")
 
 
 @router.get("")
-async def list_wallets(include_inactive: bool = False, db: AsyncSession = Depends(get_db),
+async def list_wallets(include_inactive: bool = False, branch: uuid.UUID | None = None, db: AsyncSession = Depends(get_db),
                        user: User = Depends(get_current_user)):
-    """Every signed-in user picks a wallet (a POS payment, a receipt); only `finance` and `reports`
-    see the balances and the stopped wallets."""
+    """Every signed-in user picks a wallet (a POS payment, a receipt) from those they may use, those of `branch` first
+    (accounts.offered); only `finance` and `reports` see the balances and the stopped wallets."""
     full = sees_balances(user)
-    rows = (await db.execute(text(
-        "SELECT * FROM payment_wallets WHERE tenant_id = :tid AND (:all OR is_active)"
-        " ORDER BY is_active DESC, type, name"
-    ), {"tid": user.tenant_id, "all": include_inactive and full})).mappings().all()
-    return [dict(r) if full else {k: r[k] for k in PUBLIC_FIELDS} for r in rows]
+    rows = await accounts.offered(db, user, branch, wallets=True, stopped=include_inactive and full)
+    return rows if full else [{k: r[k] for k in PUBLIC_FIELDS} for r in rows]
 
 
 DUPLICATE_NAME = wallets_service.DUPLICATE_NAME
@@ -43,7 +40,7 @@ DUPLICATE_NAME = wallets_service.DUPLICATE_NAME
 
 @router.post("", status_code=201)
 async def create_wallet(data: WalletCreate, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("finance"))):
-    wallet = await wallets_service.create_wallet(db, data.name, data.type, data.phone, user.tenant_id)
+    wallet = await wallets_service.create_wallet(db, data.name, data.type, data.phone, user.tenant_id, data.warehouse_id)
     await audit_log(db, "wallet", "create", user.id, user.full_name, wallet["id"], {"wallet": wallet["name"]})
     await db.commit()
     return wallet
@@ -68,6 +65,7 @@ async def update_wallet(wid: uuid.UUID, data: WalletUpdate, db: AsyncSession = D
         changes["name"] = changes["name"].strip()
     if not changes:
         return wallet
+    moved = await accounts.branch_given(db, wallet, changes)
     sets = ", ".join(f"{k} = :{k}" for k in changes)
     try:
         async with db.begin_nested():
@@ -75,7 +73,7 @@ async def update_wallet(wid: uuid.UUID, data: WalletUpdate, db: AsyncSession = D
                                     {**changes, "id": wid})).mappings().one()
     except IntegrityError:
         raise HTTPException(status_code=409, detail=DUPLICATE_NAME) from None
-    if what := changed(wallet, changes):
+    if what := {**changed(wallet, {k: v for k, v in changes.items() if k != "warehouse_id"}), **moved}:
         await audit_log(db, "wallet", "update", user.id, user.full_name, wid, {"wallet": wallet["name"], **what})
     await db.commit()
     return dict(row)
@@ -155,6 +153,7 @@ async def reset_wallet_balance(wid: uuid.UUID, data: WalletReset | None = None, 
     key = idempotency.key_of(idempotency_key, data.client_id if data else None)
     if await idempotency.claim(db, "wallet.reset", key, {"wallet_id": wid}, current_user.id) is not None:
         return
+    await accounts.must_reach(db, current_user, wid)
     wallet = await _lock(db, wid)
     old_balance = wallet["balance"]
     if old_balance != 0:
@@ -169,7 +168,8 @@ async def reset_wallet_balance(wid: uuid.UUID, data: WalletReset | None = None, 
 
 @router.get("/{wid}/history")
 async def wallet_history(wid: uuid.UUID, limit: int = Query(100, ge=1, le=500), db: AsyncSession = Depends(get_db),
-                         _=Depends(require_perm("finance"))):
+                         user: User = Depends(require_perm("finance"))):
     if not await db.scalar(text("SELECT 1 FROM payment_wallets WHERE id = :id"), {"id": wid}):
         raise HTTPException(404, NOT_FOUND)
+    await accounts.must_reach(db, user, wid)
     return await wallets_service.get_wallet_history(db, wid, limit)

@@ -387,7 +387,10 @@ async def pay_payroll_period(
     current_user: User = Depends(require_perm(PAY)),
 ):
     """Pay the approved month from a safe (or bank account) or wallet."""
+    from app.activities.general.modules.finance.services import accounts
+
     data = data or PayrollPay()
+    await accounts.must_reach(db, current_user, data.safe_id, data.wallet_id)
     total = await payroll_service.pay_payroll_period(db, month, str(current_user.id),
                                                      safe_id=data.safe_id, wallet_id=data.wallet_id)
     return {"detail": "paid", "total": total}

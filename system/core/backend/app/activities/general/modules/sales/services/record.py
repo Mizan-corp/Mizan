@@ -280,6 +280,8 @@ async def record_sale(
     money = till or TillMoney()
     wallets = [money.wallet_id, *[p.wallet_id for p in payments or []]]
     await checks.check_references(db, warehouse_id=branch, customer_id=customer, wallet_ids=wallets)
+    if till_time is None:  # one made without a connection has its money already: it is recorded where the till put it
+        await accounts.must_reach(db, actor, *wallets, *([p.safe_id for p in payments or []] if source else []))  # the till names no safe
     if source is not None:
         other_prices = await _check_module_lines(db, lines, discount, agreed, actor)
         cash = any(p.method == "cash" and not p.safe_id for p in payments or [])

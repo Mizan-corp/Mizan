@@ -105,7 +105,7 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
           {refunding && (
             <div>
               <label htmlFor="ret-source" className="mb-1 block text-xs font-semibold text-muted">استُلم في *</label>
-              <PaySourceSelect id="ret-source" value={source} onChange={setSource} />
+              <PaySourceSelect id="ret-source" branch={order?.warehouse_id} value={source} onChange={setSource} />
             </div>
           )}
           <div className="sm:col-span-2">

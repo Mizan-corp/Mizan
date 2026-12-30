@@ -91,7 +91,7 @@ export function ConfirmDocumentDialog({ doc, onClose }: { doc: SaleRow | null; o
               {choice === "source" && (
                 <div>
                   <label htmlFor="confirm-source" className="mb-1 block text-xs font-semibold text-muted-foreground">{t("الخزنة أو المحفظة *")}</label>
-                  <PaySourceSelect id="confirm-source" value={source} onChange={setSource} />
+                  <PaySourceSelect id="confirm-source" branch={doc.warehouse_id} value={source} onChange={setSource} />
                 </div>
               )}
             </fieldset>

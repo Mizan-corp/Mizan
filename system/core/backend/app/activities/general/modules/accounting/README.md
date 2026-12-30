@@ -159,8 +159,8 @@ Decisions where the design was open:
   made before accounting was enabled are not part of it. The chart's `insurance_receivables` (127) sits
   beside the customers' receivables account (122), not under it, because 122 takes postings.
 - Manager's shift deposit: the request names no safe, so the cash taken out is deposited (with the
-  shift, through `finance.services.safes.deposit`) only when the workspace has exactly one active
-  non-bank safe; with none or several it stays recorded as `deposit_amount` on the shift and nothing moves.
+  shift, through `finance.services.safes.deposit`) only when there is one place for it: the branch's only
+  cash safe, or the company's only one when the branch has none (`accounts.cash_safe`); otherwise it stays recorded as `deposit_amount` on the shift and nothing moves.
 
 Not posted yet (later steps of D12): insurance claim approval and payment
 (the insurer's receivable stays open), cancelling a clinic invoice's sale, and money modules outside

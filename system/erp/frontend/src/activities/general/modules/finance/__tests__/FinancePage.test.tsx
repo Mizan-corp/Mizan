@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Money taken out of a safe isn't an expense; if it was spent on the shop, the form leads to where it is one.
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
@@ -73,6 +73,38 @@ it("clears the cash somebody holds for the shop: into the safe in one step, or a
 
   fireEvent.click(within(card()).getByRole("button", { name: "مصروف" }));
   await waitFor(() => expect(document.querySelector<HTMLSelectElement>("#ex-source")?.selectedOptions[0]?.textContent).toContain("أحمد سمير"));
+});
+
+it("gives a safe a branch only in a shop of several, and says whose each one is", async () => {
+  const main = { id: "s1", name: "الخزينة الرئيسية", balance: "10.00", is_active: true, safe_type: "permanent", location: null, warehouse_id: null, branch: null };
+  const nasr = { ...main, id: "s2", name: "خزنة مدينة نصر", balance: "50.00", warehouse_id: "w1", branch: "مدينة نصر" };
+  let branches = [{ id: "w1", name: "مدينة نصر" }, { id: "w2", name: "المعادي" }];
+  api.get.mockImplementation(async (path: string) =>
+    path === "/safes" ? [main, nasr] : path === "/stock/warehouses" ? branches : path === "/expenses" ? { data: [], total: 0, page: 1, page_size: 25 }
+      : path.startsWith("/reports") || path === "/financial-ledger" ? {} : []);
+  api.post.mockResolvedValue({});
+  const open = async () => {
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter><ToastProvider><FinancePage /></ToastProvider></MemoryRouter></QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "الخزائن والمحافظ النقدية" }));
+    fireEvent.click(await screen.findByRole("button", { name: "خزنة أو حساب بنكي" }));
+  };
+  await open();
+  expect(screen.getByText("فرع مدينة نصر", { selector: "p" })).toBeTruthy();
+  const box = await screen.findByLabelText<HTMLSelectElement>("الفرع");
+  expect([...box.options].map((o) => o.text)).toEqual(["كل الشركة", "فرع مدينة نصر", "فرع المعادي"]);
+  fireEvent.change(screen.getByLabelText("الاسم *"), { target: { value: "خزنة المعادي" } });
+  fireEvent.change(box, { target: { value: "w2" } });
+  fireEvent.click(screen.getByRole("button", { name: "حفظ" }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith("/safes", { name: "خزنة المعادي", location: null, safe_type: "permanent", warehouse_id: "w2" }));
+  cleanup();
+  localStorage.clear();
+  branches = branches.slice(0, 1);
+  api.get.mockClear();
+  await open();
+  await waitFor(() => expect(api.get.mock.calls.map(([path]) => path)).toContain("/stock/warehouses"));
+  await act(async () => { await Promise.all(api.get.mock.results.map((r) => r.value)); });
+  expect(screen.queryByLabelText("الفرع")).toBeNull();
 });
 
 it("says why an expense isn't cancelled, and leaves neither the refusal nor the reason on the next one", async () => {

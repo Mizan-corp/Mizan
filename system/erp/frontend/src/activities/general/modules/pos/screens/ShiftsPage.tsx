@@ -19,6 +19,7 @@ import { D, dateTime, money, moneyEGP, signedMoney } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Badge, Button, Card, ConfirmDialog, Empty, ErrorBox, Input, Select, Spinner, useToast } from "@/components/ui";
 import { printDocument } from "@app/lib/documents";
+import { type Account, ofBranch } from "@app/components/accounts";
 import { useBranch } from "@app/components/AppShell";
 import { useAccess } from "@app/lib/access";
 import { useConnection } from "@app/lib/connection";
@@ -46,7 +47,6 @@ interface Tx {
   held_payment_id: string | null;
 }
 interface Category { id: string; name: string; type: string; is_active?: boolean }
-interface WalletRow { id: string; name: string }
 
 const HISTORY_PAGE = 20;
 /** Money in that is income under no category the shop made: the server names one. */
@@ -117,7 +117,7 @@ export default function ShiftsPage() {
     enabled: !!shift && runsDrawer,
     retry: false,
   });
-  const wallets = useQuery({ queryKey: ["wallets"], queryFn: () => api.get<WalletRow[]>("/wallets"), enabled: !!shift && runsDrawer });
+  const wallets = useQuery({ queryKey: ["wallets"], queryFn: () => api.get<Account[]>("/wallets"), enabled: !!shift && runsDrawer });
   const history = useQuery({
     queryKey: ["shifts", wid, historyPage],
     queryFn: () => api.get<Shift[]>("/shifts", { warehouse_id: wid, limit: HISTORY_PAGE, offset: historyPage * HISTORY_PAGE }),
@@ -296,7 +296,7 @@ export default function ShiftsPage() {
                   <label htmlFor="tx-wallet" className="mb-1 block text-xs text-muted-foreground">{t("المحفظة")}</label>
                   <Select {...wrong("tx-wallet", movement.said("wallet"))} value={tx.wallet_id} onChange={(e) => setTx({ ...tx, wallet_id: e.target.value })}>
                     <option value="">{t("— اختر —")}</option>
-                    {wallets.data?.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                    {ofBranch(wallets.data, shift?.warehouse_id).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                   </Select>
                   <Under of="tx-wallet" text={movement.said("wallet")} />
                 </div>

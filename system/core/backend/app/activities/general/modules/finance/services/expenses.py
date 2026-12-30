@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BusinessError, NotFoundError
 from app.framework.events import notify
-from app.activities.general.modules.finance.services import recurring, safes
+from app.activities.general.modules.finance.services import accounts, recurring, safes
 from app.activities.general.modules.finance.services.periods import is_closed
 from app.activities.general.modules.finance.services.wallets import record_wallet_tx
 from app.platform.audit.service import log as audit_log
@@ -127,6 +127,7 @@ async def decide(db: AsyncSession, expense_id: uuid.UUID, approved: bool, notes:
             method = "cash"
     else:
         raise HTTPException(400, SOURCE_REQUIRED)
+    await accounts.must_reach(db, user, safe_id, wallet_id)
 
     on, notes = current["date"], current["notes"] if notes is None else notes
     if await is_closed(db, bound_tenant_id(), on):

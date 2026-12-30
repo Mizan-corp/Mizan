@@ -15,7 +15,7 @@ from app.platform.auth.models.user import User
 from app.platform.permissions.branches import must_work_in
 from app.platform.tenancy import clock
 from app.activities.general.modules.finance.schemas.expense import ExpenseStatus, ExpenseApprove, ExpenseCancel, ExpenseCreate, ExpenseUpdate, ExpenseVendorCreate, ExpenseVendorUpdate
-from app.activities.general.modules.finance.services import expenses as expenses_service
+from app.activities.general.modules.finance.services import accounts, expenses as expenses_service
 from app.activities.general.modules.finance.services.access import branch_scope
 from app.activities.general.modules.finance.services.safes import strict_balance
 from app.platform.tenancy.context import bound_tenant_id
@@ -41,6 +41,7 @@ async def _check_refs(db: AsyncSession, user, fields: dict) -> None:
             raise HTTPException(404, message)
     if fields.get("warehouse_id"):
         await verify_warehouse_access(db, user, fields["warehouse_id"])
+    await accounts.must_reach(db, user, fields.get("safe_id"), fields.get("wallet_id"))
 
 
 def _branch_filter(branches: list[uuid.UUID] | None, where_parts: list[str], params: dict) -> None:

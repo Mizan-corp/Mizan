@@ -11,10 +11,10 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
 
 | Area | Routes | Who |
 |---|---|---|
-| Safes (a bank account is a safe of type `bank`) | `GET /safes` (balances only for `finance`/`reports`; `include_inactive`), `POST /safes`, `PUT /safes/{id}` (only the fields sent), `DELETE /safes/{id}` (stops an empty safe), `POST /safes/{id}/activate`, `GET /safes/{id}/history` | list: signed in; the rest: `finance` |
+| Safes (a bank account is a safe of type `bank`) | `GET /safes` (balances only for `finance`/`reports`; `include_inactive`; `branch` puts its own first), `POST /safes`, `PUT /safes/{id}` (only the fields sent), `DELETE /safes/{id}` (stops an empty safe), `POST /safes/{id}/activate`, `GET /safes/{id}/history` | list: signed in; the rest: `finance` |
 | Movements by hand | `POST /safes/{id}/deposit` (the shop's own money, or other income with `income`; names no shift), `POST /safes/{id}/withdraw` (the shop's own money; an expense is entered as one), `POST /safes/transfer` (wallet → safe) | `finance`; withdraw: `finance` and the manager flag |
 | Cash with a person | who holds the shop's cash by name is a safe of type `person`, one for each (`holder_id`): `GET /safes?people=true`, `POST /safes/{id}/move` (to a safe, or to another person). `services/safes.py`: `hold` (a closing's cash, called by pos), `settle_held` (they say they never received it: to a safe, back to the drawer, or a shortage of that shift), `held_settled` and `held_shortages` (what those were, by shift) | `finance` |
-| Wallets | `GET /wallets`, `POST /wallets`, `PUT /wallets/{id}`, `DELETE /wallets/{id}` (stops an empty wallet), `POST /wallets/{id}/activate`, `POST /wallets/{id}/reset-balance`, `GET /wallets/{id}/history` | list: signed in; the rest: `finance` |
+| Wallets | `GET /wallets` (`branch` as in safes), `POST /wallets`, `PUT /wallets/{id}`, `DELETE /wallets/{id}` (stops an empty wallet), `POST /wallets/{id}/activate`, `POST /wallets/{id}/reset-balance`, `GET /wallets/{id}/history` | list: signed in; the rest: `finance` |
 | Expenses | `GET /expenses` (paged: `page`, `page_size` ≤ 200; filters `status`, `search`, `expense_id`, dates, branch, vendor, category, `recurring`; `within_balance` in the answer: a safe pays no more than it holds), `POST /expenses` (dated today in the workspace's time zone when no date is given), `PUT /expenses/{id}`, `POST /expenses/{id}/approve` `{approved}` (approve: the money leaves its safe or wallet; or reject), `POST /expenses/{id}/cancel` (it comes back), `DELETE /expenses/{id}` (drafts and rejected only), `GET /expenses/summary` | `finance` (summary: `finance` or `reports`) |
 | Vendors and categories | `/expense-vendors`, `/financial-categories` (type `income` or `expense`; a used category is stopped, not deleted) | `finance` (categories list: signed in) |
 | Reports | `GET /reports/ledger` (sale lines, returns and drawer movements of a range, paged; totals over the whole range), `GET /wallets/summary` (confirmed invoices per payment method), `GET /financial-ledger` (drawer movements by category) | `finance` or `reports` (`financial-ledger`: `finance`) |
@@ -57,6 +57,13 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
 - **Balances change only through movements**, under a row lock, each logged with the document it
   belongs to (`services/safes.py`, `services/wallets.py`, `services/payments.py`). A safe or wallet
   holding money can't be stopped; a stopped one takes no movement.
+- **A safe, a bank account or a wallet belongs to a branch, or to the whole company** (`warehouse_id`, empty: the company's, as
+  every one is until somebody says; `services/accounts.py`). `offered` is the list every form asks for, and `must_reach` the
+  check of what came back: whoever works in some branches uses theirs and the company's, and is refused another's (403,
+  `account_elsewhere`); `finance` opens them all. Money that goes back where it came from isn't asked about, nor is a sale made
+  offline, which happened already. Once one account has a branch, the balances of the company's are hidden from who is limited
+  to branches. A till and a drawer offer only their branch's and the company's. The books don't change: an account's branch is
+  who may use it, and each movement keeps the branch of its document. A person's (type `person`) has none.
 - **A new workspace gets a main safe** (`ensure_default_safe`, called by
   `platform/tenancy/service.create_workspace` and the on-site setup), so expenses can be approved
   and receipts taken from the first day. Demo data brings its own.
@@ -92,6 +99,7 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
 | `services/categories.py` | The category of income nobody named one for |
 | `services/ledger.py` | The daily ledger and `day_bounds` |
 | `services/periods.py` | The months and their close/reopen rules |
+| `services/accounts.py` | The safes and wallets a person may choose, and the checks of the one they named |
 | `services/access.py` | Permissions and branch scoping of the reads |
 | `models/` | `safes`, `safe_transactions`, `safe_deposits`, `payment_wallets`, `wallet_transactions`, `expenses`, `expense_vendors`, `financial_categories`, `accounting_periods` |
 

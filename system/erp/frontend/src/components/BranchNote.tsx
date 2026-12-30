@@ -27,9 +27,9 @@ addErpStrings({
 });
 
 /** «فرع المعادي», but «المخزن الرئيسي» and «معرض الهرم» as they are. */
-const called = (name: string) => (/^(ال)?(فرع|مخزن|معرض|محل)(\s|$)/.test(name) || !/[\u0600-\u06ff]/.test(name) ? name : `فرع ${name}`);
+export const called = (name: string) => (/^(ال)?(فرع|مخزن|معرض|محل)(\s|$)/.test(name) || !/[\u0600-\u06ff]/.test(name) ? name : `فرع ${name}`);
 
-const usePlaces = () => useQuery<Place[]>({
+export const usePlaces = () => useQuery<Place[]>({
   queryKey: ["warehouses"], queryFn: () => remembered<Place[]>("/stock/warehouses"), staleTime: 5 * 60_000, ...REMEMBERED,
 }).data;
 

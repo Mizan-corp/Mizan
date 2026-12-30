@@ -59,7 +59,7 @@ export interface Product {
   /** Values of the activity's product fields (a drug's scientific name, prescription flags…). */
   extra?: Record<string, unknown>;
 }
-interface Wallet { id: string; name: string; type: string }
+interface Wallet { id: string; name: string; type: string; warehouse_id?: string | null }
 /** `price`: another price than the product's, typed by a user allowed to (POS setting
  * allow_price_override and sales:override_price); the server checks the same. */
 /** `qty`: exact, as text (up to three decimals). */

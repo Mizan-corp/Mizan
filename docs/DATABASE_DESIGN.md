@@ -98,6 +98,7 @@ A bank account, used for bank transfers and cheques, is a safe with `safe_type =
 | Table | Columns | Meaning |
 |---|---|---|
 | `safes` | `safe_type` | `permanent`, `temporary` or `bank` (CHECK) |
+| `safes`, `payment_wallets` | `warehouse_id` | The branch it belongs to; NULL is the whole company's. Who may use it, never where its movements are counted (`finance/services/accounts.py`) |
 | `safe_transactions` | `ref_type`, `ref_id` | The document behind each movement: `expense`, `expense_cancel`, `customer_payment`, `supplier_payment`, `purchase`, `payroll`, `hr_advance`, `hr_advance_cancel` |
 | `wallet_transactions` | `tx_type`, `ref_id` | Same idea (`tx_type` carries the document kind); resetting a wallet is an `adjustment` row |
 | `expenses` | `status`, `cancelled_at`, `cancelled_by`, `cancel_reason` | `draft` → `approved` (money leaves the safe/wallet) or `rejected`; an approved expense is `cancelled`, which puts the money back, never deleted. Approving needs a safe or wallet. Payroll expenses have `payment_method = 'payroll'` and are managed from payroll |

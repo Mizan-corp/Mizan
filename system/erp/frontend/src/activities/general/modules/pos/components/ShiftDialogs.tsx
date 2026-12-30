@@ -8,6 +8,7 @@ import { ChevronDown } from "lucide-react";
 import { api } from "@/lib/api";
 import { D, date, dateTime, money, moneyEGP, pound, signedMoney } from "@/lib/format";
 import { Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
+import { type Account, cashSafeOf, useAccountPlaces } from "@app/components/accounts";
 import { useErpText } from "@app/lib/erpStrings";
 import { unbroken } from "@app/lib/unbroken";
 import { closeDifference, HELD_LABEL, nextDayIssue } from "../lib";
@@ -89,7 +90,7 @@ export interface ShiftSummary {
 
 interface Person { id: string; full_name: string }
 interface People { approvers: Person[]; receivers: Person[] }
-interface SafeRow { id: string; name: string; safe_type: string; is_active?: boolean }
+interface SafeRow extends Account { safe_type: string; is_active?: boolean }
 
 const METHOD_LABEL: Record<string, string> = { cash: "كاش", wallet: "محفظة", credit: "آجل", bank: "تحويل بنكي", card: "كارت", cheque: "شيك", held: "مدفوع قبل كده" };
 
@@ -409,6 +410,7 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
 export function RevenueDeliveryModal({ shift, expected, onClose }: { shift: Shift | null; expected: string | undefined; onClose: () => void }) {
   const qc = useQueryClient();
   const { t, tf } = useErpText();
+  const { byPlace, named } = useAccountPlaces();
   const { toast } = useToast();
   const [safeId, setSafeId] = useState("");
   const [amount, setAmount] = useState("");
@@ -416,12 +418,15 @@ export function RevenueDeliveryModal({ shift, expected, onClose }: { shift: Shif
   const [managerId, setManagerId] = useState("");
   const [password, setPassword] = useState("");
   const people = usePeople(shift?.id ?? null);
-  const safes = useQuery({ queryKey: ["safes"], queryFn: () => api.get<SafeRow[]>("/safes"), enabled: !!shift });
+  const branch = shift?.warehouse_id ?? undefined;
+  const safes = useQuery({ queryKey: ["safes", { branch }], queryFn: () => api.get<SafeRow[]>("/safes", { branch }), enabled: !!shift });
   const active = (safes.data ?? []).filter((s) => s.is_active !== false);
 
   useEffect(() => {
     setSafeId(""); setAmount(""); setNotes(""); setManagerId(""); setPassword("");
   }, [shift?.id]);
+  const own = cashSafeOf(safes.data, branch);
+  useEffect(() => { if (own) setSafeId((was) => was || own); }, [own, shift?.id]);
 
   const over = expected !== undefined && D(readAs(amount) || "0").gt(D(expected));
   const form = useIssues({
@@ -455,7 +460,10 @@ export function RevenueDeliveryModal({ shift, expected, onClose }: { shift: Shif
           ) : (
             <Select {...wrong("rd-safe", form.said("safe"))} value={safeId} onChange={(e) => setSafeId(e.target.value)} disabled={safes.isLoading}>
               <option value="">{safes.isSuccess && !active.length ? t("لا توجد خزائن — أضفها من شاشة المالية") : t("— اختر الخزنة —")}</option>
-              {active.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              {(byPlace(active, branch) ?? [{ label: "", rows: active }]).map((p) => {
+                const rows = p.rows.map((s) => <option key={s.id} value={s.id}>{named(s, branch)}</option>);
+                return p.label ? <optgroup key={p.label} label={p.label}>{rows}</optgroup> : rows;
+              })}
             </Select>
           )}
           <Under of="rd-safe" text={form.said("safe")} />

@@ -267,6 +267,8 @@ addErpStrings({
   "خزائن + محافظ": "Safes + wallets",
   "خزائن + محافظ + أشخاص": "Safes + wallets + people",
   "رصيد الخزائن المركزية": "In the safes",
+  "بتظهر لكل الفروع.": "Every branch is offered it.",
+  "بتيجي الأول في شغل الفرع ده، واللي شغال في فرع تاني بس مش هيشوفها.": "It comes first in this branch's work, and who works only in another branch isn't offered it.",
   "أرصدة المحافظ البنكية والإلكترونية": "In the wallets",
   "إيداعات ومسحوبات ومصروفات أدراج الورديات في الفترة المحددة. هذه ليست قيودًا محاسبية ولا ميزان مراجعة.": "Deposits, withdrawals and expenses of the shifts' drawers in the chosen dates. These are not journal entries or a trial balance.",
   "إجمالي الوارد": "Total in",

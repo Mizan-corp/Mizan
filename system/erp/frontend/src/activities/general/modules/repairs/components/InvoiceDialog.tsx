@@ -9,6 +9,7 @@ import { Select } from "@/components/ui";
 import { api as erp } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
 import type { Stage } from "@app/framework/stages";
+import { type Account, ofBranch } from "@app/components/accounts";
 import { useBranch } from "@app/components/AppShell";
 import Choices from "@app/components/Choices";
 import { newLocalId } from "@app/lib/offline";
@@ -57,7 +58,8 @@ function InvoiceForm({ free, ticket, bill, stages, api, onBilled, onClose }: Pro
   const [hand, setHand] = useState(!!over?.next);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const wallets = useQuery({ queryKey: ["wallets"], queryFn: () => erp.get<{ id: string; name: string }[]>("/wallets"), enabled: method === "wallet" });
+  const wallets = useQuery({ queryKey: ["wallets"], queryFn: () => erp.get<Account[]>("/wallets"), enabled: method === "wallet" });
+  const offered = ofBranch(wallets.data, branch);
   const shift = useQuery({ queryKey: ["shift", "topbar", branch], queryFn: () => shiftHere(branch!), enabled: !free && !!branch && can("shifts|shifts:own") });
   // Known before he presses for cash; for the rest it is the till's setting, and the server says.
   const noShift = error === NO_SHIFT || (!free && method === "cash" && shift.isSuccess && !shift.data);
@@ -113,10 +115,10 @@ function InvoiceForm({ free, ticket, bill, stages, api, onBilled, onClose }: Pro
         <div className="flex flex-col gap-2 text-sm">
           <span id="repair-pay">{t("الدفع")}</span>
           <Choices labelledBy="repair-pay" picked={method} onPick={(m) => { if (m) { setMethod(m); setError(""); setPressed(false); } }} options={METHODS.map((id) => ({ id, name: t(PAID_BY[id]) }))} />
-          {method === "wallet" && (wallets.data?.length === 0 ? <p className="m-0 text-muted-foreground">{t("مفيش محافظ لسه. ضيفها من «الخزائن».")}</p> : (
+          {method === "wallet" && (wallets.data && !offered.length ? <p className="m-0 text-muted-foreground">{t("مفيش محافظ لسه. ضيفها من «الخزائن».")}</p> : (
             <Select aria-label={t("المحفظة")} className="h-11" value={wallet} onChange={(e) => setWallet(e.target.value)}>
               <option value="">{t("اختار المحفظة")}</option>
-              {(wallets.data ?? []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+              {offered.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
             </Select>
           ))}
           {method === "credit" && <CustomerSearch name={ticket.customer_name} picked={customer} onPick={setCustomer} />}

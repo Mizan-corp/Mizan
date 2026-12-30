@@ -645,7 +645,7 @@ export default function CustomersPage() {
           </div>
           <div>
             <label htmlFor="pay-source" className="mb-1.5 block text-xs font-semibold text-foreground">{t("استُلم المبلغ في")}</label>
-            <PaySourceSelect id="pay-source" className="h-11 sm:h-9" value={paySource} onChange={setPaySource} aria-describedby="pay-drawer"
+            <PaySourceSelect id="pay-source" branch={branchId} className="h-11 sm:h-9" value={paySource} onChange={setPaySource} aria-describedby="pay-drawer"
                              emptyLabel={noDrawer ? undefined : tf("درج ورديتك في {branch}", { branch: isolated(branchName) })} />
             <p id="pay-drawer" aria-live="polite" className={`mt-1 text-[11px] ${nowhere ? "font-medium text-foreground" : "text-muted-foreground"}`}>
               {paySource || !(noDrawer || shift.data) ? null : shift.data ? tf("الكاش هيدخل درج ورديتك المفتوحة في {branch}.", { branch: isolated(branchName) })

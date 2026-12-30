@@ -153,9 +153,10 @@ def _known(method: str) -> None:
         raise BusinessError("طريقة الدفع كاش أو محفظة أو بنك أو كارت")
 
 
-async def _check_way(db: AsyncSession, place: Place) -> None:
+async def _check_way(db: AsyncSession, place: Place, user) -> None:
     _known(place.method)
     await accounts.check(db, place.method, place.safe_id, place.wallet_id)
+    await accounts.must_reach(db, user, place.safe_id, place.wallet_id)
 
 
 async def _move(db: AsyncSession, place: Place, amount: Decimal, kind: str, ref: uuid.UUID, note: str, user) -> None:
@@ -205,7 +206,7 @@ async def _take(db: AsyncSession, user, payments: list[HeldPayment], shift_neede
     """Everything is checked, and every wallet and safe locked, before the first is written."""
     places, one = [_place(p) for p in payments], payments[0]
     for place in places:
-        await _check_way(db, place)
+        await _check_way(db, place, user)
     await checks.check_references(db, warehouse_id=one.warehouse_id, customer_id=one.customer_id)
     shift = await _own_shift(db, user, one.warehouse_id)
     if shift is None and (shift_needed or any(not (x.safe_id or x.wallet_id) for x in places)):
@@ -344,7 +345,7 @@ async def give_back(db: AsyncSession, source: Source, amount: Decimal | None, us
         if not checks.can(user, "finance"):
             raise Refusal(403, "رد الفلوس من مكان غير اللي دخلته محتاج حد معاه صلاحية المالية.",
                           "Giving money back from another place than it went into takes someone with the finance permission.", code="account_not_yours")
-        await _check_way(db, to)
+        await _check_way(db, to, user)
     shift = await _own_shift(db, user, branch)
     if not checks.can(user, "sales:return"):
         open_now = set((await db.execute(select(Shift.id).where(

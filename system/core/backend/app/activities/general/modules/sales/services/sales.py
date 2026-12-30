@@ -478,7 +478,7 @@ async def confirm_quotation(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.
     if destination == "wallet":
         if not wallet_id:
             raise BusinessError("يجب اختيار المحفظة")
-        await checks.check_references(db, wallet_ids=[wallet_id])
+        await checks.check_references(db, wallet_ids=[wallet_id], chosen_by=actor)
 
     sorted_items = sorted(sale.items, key=lambda i: str(i.product_id))
     await checks.check_document_priced(db, sorted_items, sale.sale_mode, actor)
@@ -527,6 +527,7 @@ async def confirm_quotation(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.
         if destination == "safe":
             if not safe_id:
                 raise BusinessError("يجب اختيار خزنة لإيداع المقبوضات")
+            await accounts.must_reach(db, actor, safe_id)
             active = (await db.execute(text("SELECT is_active FROM safes WHERE id=:id"), {"id": safe_id})).scalar()
             if not active:
                 raise BusinessError("الخزنة غير موجودة")
@@ -576,7 +577,7 @@ async def create_draft_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor
     the confirming user's own open shift."""
     actor = await checks.load_actor(db, cashier_id, actor)
     await checks.check_references(db, warehouse_id=data.warehouse_id, customer_id=data.customer_id,
-                                  wallet_ids=[data.wallet_id])
+                                  wallet_ids=[data.wallet_id], chosen_by=actor)
     if data.shift_id:
         await checks.sale_shift(db, cashier_id, data.warehouse_id, data.shift_id, cash=False, require_setting=False)
     other_prices = await checks.check_prices(db, data.items, data.sale_mode, data.discount_amount, actor)

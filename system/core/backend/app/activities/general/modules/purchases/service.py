@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import BusinessError, NotFoundError
 from app.core.pagination import Page
 from app.framework.events import notify
+from app.activities.general.modules.finance.services import accounts
 from app.activities.general.modules.inventory.models.product import Product, Subcategory
 from app.activities.general.modules.purchases import no_supplier
 from app.activities.general.modules.purchases.models.purchase import POStatus, PurchaseOrder, PurchaseOrderItem
@@ -221,6 +222,7 @@ async def create_purchase(
         from app.activities.general.modules.finance.services.payments import ONE_SOURCE
 
         raise HTTPException(400, ONE_SOURCE)
+    await accounts.must_reach(db, current_user, data.safe_id, data.wallet_id)
     seq = (await db.execute(_text("SELECT nextval('purchase_seq')"))).scalar()
     po_number = f"PO-{seq:06d}"
     po = PurchaseOrder(
@@ -508,6 +510,7 @@ async def receive_purchase(
         from app.activities.general.modules.finance.services import payments
 
         payments.check_source(safe_id, wallet_id, "حدد الخزنة أو المحفظة التي دُفع منها المبلغ المدفوع عند الاستلام")
+        await accounts.must_reach(db, current_user, data.safe_id, data.wallet_id)  # the order's own was chosen by who wrote it
         await payments.money_out(db, amount_paid, safe_id=safe_id, wallet_id=wallet_id, ref_type="purchase",
                                  ref_id=po.id, note=f"دفعة مشتريات {po.po_number} — {receipt.receipt_number}",
                                  user_id=current_user.id)
@@ -630,7 +633,7 @@ async def record_supplier_transaction(db: AsyncSession, supplier_id: uuid.UUID, 
     if not supplier:
         raise NotFoundError(SUPPLIER_NOT_FOUND)
     if tx_type == "credit":
-        payments.check_source(safe_id, wallet_id, "حدد الخزنة أو المحفظة التي دُفع منها المبلغ للمورد")
+        await payments.chosen(db, user, safe_id, wallet_id, "حدد الخزنة أو المحفظة التي دُفع منها المبلغ للمورد")
         method = payments.method_of(safe_id, wallet_id, method)
     else:
         method, safe_id, wallet_id = None, None, None
@@ -990,7 +993,7 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
     if not po.supplier_id and refund != total:
         raise HTTPException(400, "أمر شراء بلا مورد: يجب أن يُسترد كامل قيمة المرتجع نقداً في خزنة أو محفظة")
     if refund > 0:
-        payments.check_source(data.safe_id, data.wallet_id, "حدد الخزنة أو المحفظة التي استُلم فيها المبلغ المستردّ")
+        await payments.chosen(db, current_user, data.safe_id, data.wallet_id, "حدد الخزنة أو المحفظة التي استُلم فيها المبلغ المستردّ")
     else:
         data.safe_id = data.wallet_id = None
 

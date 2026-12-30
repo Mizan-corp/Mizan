@@ -31,8 +31,8 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
   const [rows, setRows] = useState<ReceiveRow[]>([]);
   const [paid, setPaid] = useState("");
   const [chosen, setSource] = useState("");
-  const source = useOnlySource() || chosen;
-  const held = useSourceBalance(source);
+  const source = useOnlySource(order?.warehouse_id) || chosen;
+  const held = useSourceBalance(source, order?.warehouse_id);
   const [notes, setNotes] = useState("");
   const [inclusive, setInclusive] = useState<boolean | null>(null);
   // An order without a supplier: paid in full, or on the account of one chosen here.
@@ -175,7 +175,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
           {paying && (
             <div>
               <label htmlFor="rc-source" className="mb-1 block text-xs font-semibold text-muted">{t("دُفع من *")}</label>
-              <PaySourceSelect id="rc-source" className="h-11 sm:h-9" value={source} onChange={setSource} />
+              <PaySourceSelect id="rc-source" branch={order?.warehouse_id} className="h-11 sm:h-9" value={source} onChange={setSource} />
               {short && <p id="rc-short" role="alert" className="mt-1 text-[13px] font-medium text-destructive-ink">{all ? tf("فيها {held} بس، والبضاعة بـ {total}. اختار مكان تاني، أو سجّلها على حساب مورد.", { held: moneyEGP(held!), total: moneyEGP(receiveTotal(rows)) })
                 : tf("فيها {held} بس. قلّل المدفوع أو اختار مكان تاني، والباقي يفضل على حساب المورد.", { held: moneyEGP(held) })}</p>}
               {all && !short && <p className="mt-1 text-[13px] text-muted">{t(vat.data?.vat_registered ? "تمن البضاعة كله وضريبتها هيخرجوا من المكان ده." : "تمن البضاعة كله هيخرج من المكان ده.")}</p>}
