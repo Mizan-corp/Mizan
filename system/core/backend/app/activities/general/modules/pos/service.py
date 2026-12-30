@@ -410,9 +410,9 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
     """), {"tid": shift.tenant_id, "sid": shift_id})).one()
 
     # What came in outside the drawer, not on credit (wallets, bank, cards, cheques, cash into a safe somebody named). What was
-    # paid before the bill came in then.
+    # paid before the bill came in then, and what is to collect (`cod`) hasn't yet.
     wallet_sales = sum((Decimal(str(p["total"])) for p in payment_breakdown
-                        if p["method"] not in ("cash", "credit", "held") or p["method"] == "cash" and p["safe_name"]), Decimal("0"))
+                        if p["method"] not in ("cash", "credit", "held", "cod") or p["method"] == "cash" and p["safe_name"]), Decimal("0"))
 
     # Wallet deposits/expenses from drawer transactions
     wallet_tx_rows = await db.execute(sqlt("""

@@ -23,6 +23,7 @@ addErpStrings({
   "اترجع للعميل": "Given back",
   "اترجع: {way}": "Given back: {way}",
   "مدفوع قبل كده": "Paid before",
+  "عند الاستلام": "Cash on delivery",
   "النقدي منه في الدرج، إلا اللي دخل خزنة تانية. مش مبيعات لسه: بيتخصم من الفاتورة لما تتعمل.":
     "Its cash is in the drawer, except what went into another safe. Not sales yet: it comes off the invoice when it is made.",
   "النقدي منه في الدرج. مش مبيعات لسه: بيتخصم من الفاتورة لما تتعمل.":

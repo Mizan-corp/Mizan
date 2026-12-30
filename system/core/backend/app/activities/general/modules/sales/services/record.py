@@ -242,7 +242,8 @@ async def record_sale(
     - What was paid for the record before (services/held.py) comes off first, then what is held for the records in
       `held_also`, of the same `customer`. Only what the bill needs is used; the rest stays held.
     - `payments` cover what is left. Money goes into the user's open shift in the branch; a sale that takes none (all
-      on the customer's account, or a total of zero) needs no shift, and one to collect later (`cod`) has none.
+      on the customer's account, or a total of zero) needs no shift, and one to collect later (`cod`) has none. Money paid beside
+      `cod` is money like any other.
     - `shift_needed` False, which the module says on purpose: what goes into a safe, a bank account or a wallet it names is
       taken with no shift open. With one open, the sale is on it all the same. Cash it names no safe for needs one always.
     - `delivery` is charged beside the goods, its VAT inside it.
@@ -293,7 +294,7 @@ async def record_sale(
                                     wallet_id=money.wallet_id, payment_method=money.method)
     checks.totals(lines, discount)
     to_collect = any(p.method == COD for p in payments or [])
-    shift_id = None if to_collect else await checks.sale_shift(
+    shift_id = None if to_collect and not takes_money else await checks.sale_shift(
         db, seller, branch, shift, cash=cash, require_setting=takes_money, sold_at=till_time)
     if money.is_credit or any(p.method == "credit" for p in payments or []):
         await S._lock_account(db, customer)

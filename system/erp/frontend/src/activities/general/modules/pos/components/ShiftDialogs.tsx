@@ -94,7 +94,7 @@ interface Person { id: string; full_name: string }
 interface People { approvers: Person[]; receivers: Person[] }
 interface SafeRow { id: string; name: string; safe_type: string; is_active?: boolean }
 
-const METHOD_LABEL: Record<string, string> = { cash: "كاش", wallet: "محفظة", credit: "آجل", bank: "تحويل بنكي", card: "كارت", cheque: "شيك", held: "مدفوع قبل كده" };
+const METHOD_LABEL: Record<string, string> = { cash: "كاش", wallet: "محفظة", credit: "آجل", bank: "تحويل بنكي", card: "كارت", cheque: "شيك", held: "مدفوع قبل كده", cod: "عند الاستلام" };
 
 /** A way of paying and the safe or bank account named with it. Cash in a safe is said so: it isn't in this drawer. */
 function wayInto(t: (key: string) => string, p: { method: string; safe_name?: string | null }): string {

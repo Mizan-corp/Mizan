@@ -142,6 +142,35 @@ async def test_a_website_order_to_collect_and_a_sale_into_a_named_safe_with_no_s
     assert await _written(env) == before
 
 
+async def test_cash_beside_what_is_still_to_collect_is_in_a_drawer_or_in_the_safe_it_names():
+    """Part paid now, the rest on delivery. What is to collect needs no shift, and doesn't lift that from the cash beside it."""
+    env = await _shop()
+    now, later = Payment("cash", D(30)), Payment(COD)
+    before = await _written(env)
+    for needed in (True, False):
+        assert (await _refusal(_bill(env, now, later, user=env["admin_id"], shift_needed=needed))).status_code == 400
+    assert await _written(env) == before, "with no shift of his in this branch nothing is written"
+
+    sale = (await _bill(env, now, later)).sale
+    assert sale.shift_id == env["shift_id"] and await _drawer(env) == 30
+    assert await orders._to_collect(env) == 70
+    shift = await _shift(env)
+    assert D(shift["wallet_total"]) == 0, "nobody has it yet: it came in nowhere"
+    assert {p["method"]: D(p["total"]) for p in shift["payment_breakdown"]} == {"cash": 30, "cod": 70}
+
+    in_safe = (await _bill(env, Payment("cash", D(30), safe_id=env["safe_id"]), later, user=env["admin_id"], record=uuid.uuid4())).sale
+    assert in_safe.shift_id is None and await _account(env, {"safe_id": env["safe_id"]}) == (30, 30)
+    assert (await _drawer(env), await orders._to_collect(env)) == (30, 140)
+
+    await _do(env, undo_sale, Source("repairs", TICKET), reason="اتلغى", work_started=False)
+    assert (await _drawer(env), await orders._to_collect(env)) == (0, 70), "each part goes back where it was"
+
+    await _take(env, 30, record=(ticket := uuid.uuid4()))
+    billed = (await _bill(env, later, user=env["admin_id"], record=ticket)).sale
+    assert billed.shift_id is None, "a deposit was in the drawer from the day it was taken: the rest alone is to collect"
+    assert (await _drawer(env), await orders._to_collect(env)) == (30, 140)
+
+
 async def test_with_a_shift_open_each_is_on_its_report_and_only_unnamed_cash_is_in_its_drawer():
     env = await _shop()
     await _in(env, "cash", 5, where={"safe_id": None}, press="drawer")

@@ -219,6 +219,13 @@ describe("the shifts screen", () => {
     expect(screen.getByText("مدفوع قبل كده")).toBeTruthy();
   });
 
+  it.each([["ar", "عند الاستلام"], ["en", "Cash on delivery"]] as const)("names what is still to be collected beside the cash (%s)", async (lang, words) => {
+    shift = SHIFT;
+    summary = { ...SUMMARY, payment_breakdown: [{ method: "cash", wallet_name: null, count: 1, total: "30.00" }, { method: "cod", wallet_name: null, count: 1, total: "70.00" }] };
+    await mount(lang);
+    expect((await screen.findByText(words, { exact: false })).closest("li")!.textContent).toContain("70.00");
+  });
+
   it("says what went into other safes and accounts, and that the drawer is without it", async () => {
     shift = SHIFT;
     summary = { ...SUMMARY, ...NAMED };

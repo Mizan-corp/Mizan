@@ -69,7 +69,8 @@ A repair, a visit or a table ends in an invoice through `record_sale`, the funct
   leave twice, and the line costs what the movement did. A module that keeps its own stock movements gives the line's
   `cost` instead (a website order).
 - **Money** taken goes into the user's open shift; a sale that takes none needs no shift. With `work_done` the credit
-  limit only warns, and the sale keeps by how much (`over_credit_limit`). `cod` is still to collect: no shift, no drawer.
+  limit only warns, and the sale keeps by how much (`over_credit_limit`). `cod` is still to collect: no shift, no drawer. Cash
+  paid beside it needs an open shift or a named safe, as always.
 - **Undoing**: `undo_sale` is a return like any other. Who made the sale may do it without `sales:return` while the
   shift is open and his, and the work hasn't started. Such a sale can't be cancelled from this screen.
 - **A buyer who isn't a customer** is kept as text (`buyer_name`, `buyer_phone`, `buyer_national_id`).
