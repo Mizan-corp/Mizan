@@ -15,10 +15,11 @@ export const STEP_LABELS: Record<string, string> = {
   repairing: "جارٍ الإصلاح",
   ready: "جاهز للاستلام",
   delivered: "تم التسليم",
+  returned_unrepaired: "تم التسليم دون إصلاح",
   cancelled: "ملغي",
 };
 
-// Filter chips carry the short form so all eight fit on one row (mockup), for a standard stage
+// Filter chips carry the short form so they fit on one row (mockup), for a standard stage
 // the workspace didn't rename.
 export const STEP_CHIPS: Record<string, string> = {
   received: "تم الاستلام",
@@ -27,6 +28,7 @@ export const STEP_CHIPS: Record<string, string> = {
   repairing: "جار الإصلاح",
   ready: "جاهز",
   delivered: "تم التسليم",
+  returned_unrepaired: "دون إصلاح",
   cancelled: "ملغي",
 };
 
@@ -46,6 +48,7 @@ const STEP_BADGE: Record<string, BadgeTone> = {
   repairing: "info",
   ready: "success",
   delivered: "secondary",
+  returned_unrepaired: "secondary",
   cancelled: "destructive",
 };
 // Another set's stages by their kind.
@@ -109,8 +112,8 @@ export const STANDARD: Stage[] = [...Object.keys(STEP_LABELS)].map((id) => ({
   id,
   name: STEP_LABELS[id],
   name_en: null,
-  kind: id === "received" ? "open" : id === "waiting_parts" ? "waiting" : id === "delivered" ? "done" : id === "cancelled" ? "cancelled" : "active",
-  hidden: false,
+  kind: id === "received" ? "open" : id === "waiting_parts" ? "waiting" : ["delivered", "returned_unrepaired"].includes(id) ? "done" : id === "cancelled" ? "cancelled" : "active",
+  hidden: id === "returned_unrepaired",
 }));
 
 /** A stage as this workspace names it. One without its own English (the standard ladder before the
@@ -146,11 +149,16 @@ export const agreedInspection = (prices: TicketPrice[]): TicketPrice | null => {
 /** They said no to the repair's last price: nothing is left but the inspection, if they agreed to one. */
 export const repairRefused = (prices: TicketPrice[]): boolean => prices.find((p) => !forInspection(p))?.state === "declined";
 
+/** The stages a ticket goes through, in their order: those the shop shows, and a hidden one it still stands at. A cancel is an
+ * action of its own. */
+export const ladderOf = (stages: Stage[], at: string | undefined): Stage[] =>
+  stages.filter((s) => s.kind !== "cancelled" && (!s.hidden || s.id === at));
+
 /** The stage that hands the device over, when the ticket may move to it: the first that closes it or, when only the
  * inspection is charged, the one after it, where the shop has one («تم التسليم دون إصلاح»). `next`: it is what comes now: the
  * very next stage or, for an inspection, whenever the repair was refused. Before that a repair may still follow it. */
 export function handOver(ticket: Ticket, stages: Stage[], prices: TicketPrice[] = []): { stage: Stage; next: boolean } | null {
-  const ladder = stages.filter((s) => !s.hidden && s.kind !== "cancelled");
+  const ladder = ladderOf(stages, currentKey(ticket));
   const at = ladder.findIndex((s) => s.id === currentKey(ticket));
   const inspected = forInspection(ticket.price);
   const over = ladder.filter((s, i) => i > at && s.kind === "done");

@@ -135,6 +135,7 @@ class StageOut(BaseModel):
     hidden: bool
     required: bool
     notify: bool  # the customer is told when a ticket gets here
+    in_use: bool = False  # hidden, yet a ticket still stands at it (the list only)
 
 
 class UnbilledOut(BaseModel):

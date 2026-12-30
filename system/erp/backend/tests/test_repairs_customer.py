@@ -223,7 +223,7 @@ async def test_the_message_follows_the_stage_in_both_languages(shops):  # noqa: 
         await c.post(f"{path}/stage", json={"stage": "ready"}, headers=h["desk"])
         assert "جاهز، تقدر تيجي تستلمه" in (await said())["items"]["repair.ready"]["text"]
         listed = (await c.get("/repairs/tickets", headers=h["desk"])).json()["stages"]
-        assert [s["id"] for s in listed if s["notify"]] == ["ready"]
+        assert [s["id"] for s in listed if s["notify"] and not s["hidden"]] == ["ready"]
         await c.post(f"{path}/stage", json={"stage": "delivered"}, headers=h["desk"])
         assert (await said())["suggested"] == "repair.delivered"
 

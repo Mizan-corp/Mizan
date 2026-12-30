@@ -116,7 +116,7 @@ export function statusTone(i:TodayItem):'act'|'busy'|'done'|'off'{
  if(i.kind==='order')return i.status==='pending'?'act':i.status==='completed'?'done':'busy';
  if(i.kind==='request')return i.status==='new'?'act':'done';
  if(i.kind==='message')return i.status==='unread'?'act':'done';
- return i.status==='ready'||i.status==='delivered'?'done':'busy';
+ return ['ready','delivered','returned_unrepaired'].includes(i.status)?'done':'busy';
 }
 
 /** The one-tap step this item offers: its button, and the note after it (a key, so it follows the language switch). */

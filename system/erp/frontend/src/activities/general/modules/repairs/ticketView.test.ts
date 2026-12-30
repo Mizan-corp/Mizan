@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Stage } from "@app/framework/stages";
 import type { Ticket, TicketPrice } from "./api";
-import { handOver, nextStep, typedAmount } from "./ticketView";
+import { handOver, ladderOf, nextStep, typedAmount } from "./ticketView";
 
 describe("typedAmount", () => {
   it("reads an amount as people type it, and never rounds one", () => {
@@ -36,6 +36,12 @@ describe("handOver", () => {
     expect(handOver(at("repairing", "inspection"), ladder)).toEqual({ stage: ladder[3], next: true });
     expect(handOver(at("declined", "inspection"), ladder.slice(0, 3), refused)).toEqual({ stage: ladder[2], next: true });
     expect(handOver(at("unrepaired", "inspection"), ladder)).toBeNull();
+  });
+  it("counts from a hidden stage the ticket still stands at", () => {
+    const stages = ladder.map((s, i) => ({ ...s, hidden: i < 2 }));
+    expect(ladderOf(stages, "repairing").map((s) => s.id)).toEqual(["repairing", "delivered", "unrepaired"]);
+    expect(ladderOf(stages, undefined).map((s) => s.id)).toEqual(["delivered", "unrepaired"]);
+    expect(handOver(at("repairing", "repair"), stages)).toEqual({ stage: stages[2], next: true });
   });
 });
 

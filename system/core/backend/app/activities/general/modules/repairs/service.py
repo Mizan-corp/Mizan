@@ -125,10 +125,17 @@ async def _answer(db: AsyncSession, t: RepairTicket, stages: list[dict], user) -
     return {"ok": True, "item": out(t, stages, await F.masker(db, RECORD, user), price, B.names(await B.of_shop(db)))}
 
 
-async def _page(db: AsyncSession, stages: list[dict], fields: list[dict], branches: list) -> dict:
+async def _in_use(db: AsyncSession, stages: list[dict], user) -> set[str]:
+    """The hidden stages a ticket still stands at: from before the shop hid it, or from another activity."""
+    hidden = [s["id"] for s in stages if s["hidden"]]
+    return set((await db.scalars(select(RepairTicket.stage).where(
+        RepairTicket.tenant_id == _tenant(user), RepairTicket.stage.in_(hidden)).distinct())).all()) if hidden else set()
+
+
+async def _page(db: AsyncSession, stages: list[dict], fields: list[dict], branches: list, in_use: set[str] = frozenset()) -> dict:
     country = await countries.workspace_country(db)
     return {"phone": {**phone.rules(country), "wrong": phone.uncallable(country)},
-            "stages": [{**S.stage_out(s), "notify": s["notify"]} for s in stages], "fields": fields, "label_from": await label_from(db, fields),
+            "stages": [{**S.stage_out(s), "notify": s["notify"], "in_use": s["id"] in in_use} for s in stages], "fields": fields, "label_from": await label_from(db, fields),
             "branches": B.active(branches)}
 
 
@@ -191,7 +198,7 @@ async def list_tickets(db: AsyncSession, user, *, stage: str | None, now: str | 
     prices = await P.current(db, _tenant(user), [t.id for t in rows])
     branches = await B.of_shop(db)
     names = B.names(branches)
-    return {"items": [out(t, stages, mask, prices.get(t.id), names) for t in rows], **await _page(db, stages, fields, branches)}
+    return {"items": [out(t, stages, mask, prices.get(t.id), names) for t in rows], **await _page(db, stages, fields, branches, await _in_use(db, stages, user))}
 
 
 async def ticket_detail(db: AsyncSession, ticket_id: uuid.UUID, user) -> dict:

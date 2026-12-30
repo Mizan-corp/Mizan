@@ -6,7 +6,7 @@ import type { Stage } from "@app/framework/stages";
 import { t } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
 import { RepairsError, type RepairsClient, type Ticket } from "../api";
-import { currentKey, ticketStageName, TOUCH } from "../ticketView";
+import { currentKey, ladderOf, ticketStageName, TOUCH } from "../ticketView";
 import TicketHistory from "./TicketHistory";
 
 /** Move a ticket to another stage and/or change its two notes, with its history below. Open while
@@ -61,8 +61,7 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
   };
 
   const name = (id: string) => ticketStageName(stages, id, lang);
-  // The ladder: the visible stages a ticket moves through (a cancel is its own action).
-  const ladder = stages.filter((s) => !s.hidden && s.kind !== "cancelled");
+  const ladder = ladderOf(stages, ticket ? currentKey(ticket) : undefined);
   const at = ticket ? ladder.findIndex((s) => s.id === currentKey(ticket)) : -1;
   const movable = (id: string) =>
     !!ticket && (id === currentKey(ticket) || !ticket.moves || ticket.moves.some((m) => m.id === id && m.how !== "cancel"));

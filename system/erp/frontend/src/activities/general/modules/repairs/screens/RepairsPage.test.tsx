@@ -129,6 +129,15 @@ describe("RepairsPage", () => {
     await waitFor(() => expect(state.list).toHaveBeenLastCalledWith({ stage: "all", search: "" }));
   });
 
+  it("filters by a hidden stage while a ticket stands at it", async () => {
+    const hidden = (id: string, name: string, in_use: boolean) => ({ ...stage(id, name, "active"), hidden: true, in_use });
+    state.list.mockResolvedValue({ items: [row], stages: [...STAGES, hidden("approved", "تمت الموافقة على التكلفة", true), hidden("declined", "تم رفض التكلفة", false)] });
+    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "تمت الموافقة على التكلفة" }));
+    await waitFor(() => expect(state.list).toHaveBeenLastCalledWith({ stage: "approved", search: "" }));
+    expect(screen.queryByRole("button", { name: "تم رفض التكلفة" })).toBeNull();
+  });
+
   it("opens the new ticket when the home's button asked for it, once", async () => {
     state.list.mockResolvedValue({ items: [row], stages: STAGES });
     render(<MemoryRouter initialEntries={["/repairs?new=1"]}><RepairsPage /></MemoryRouter>);

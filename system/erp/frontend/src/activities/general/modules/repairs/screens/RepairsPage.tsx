@@ -250,7 +250,7 @@ export default function RepairsPage() {
   const chipFilters: { value: string; label: string }[] = [
     { value: "all", label: t("الكل") },
     ...(card ? [{ value: filter, label: t(OPEN_IN[card]) }] : []),
-    ...stages.filter((s) => !s.hidden).map((s) => ({ value: s.id, label: chipLabel(s) })),
+    ...stages.filter((s) => !s.hidden || s.in_use).map((s) => ({ value: s.id, label: chipLabel(s) })),
     ...(bills ? [{ value: UNBILLED, label: t("من غير فاتورة") }] : []),
   ];
 

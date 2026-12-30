@@ -115,6 +115,18 @@ async def test_an_inspection_on_top_of_the_repair_is_its_own_line_and_one_taken_
         assert sorted(n for [n] in lines) == sorted(["مصنعية صيانة", *([] if off else ["كشف"])])
 
 
+async def test_in_a_shop_that_does_not_show_that_stage_its_invoice_hands_the_device_over_as_delivered():
+    env = await _shop()
+    desk = await Desk(env).book()
+    await _ask(desk, "100", purpose="inspection")
+    await desk.no(409, "مخفية", "POST", f"{desk.ticket}/invoice", **desk.bill(stage=UNREPAIRED))
+    ticket = await desk.ok("GET", desk.ticket)
+    assert ticket["item"]["stage"] == "received" and UNREPAIRED not in [m["id"] for m in ticket["item"]["moves"]]
+    assert await _sql(env, "SELECT 1 FROM sales WHERE from_record = :r", r=uuid.UUID(desk.ticket[1:])) == [], "nothing was sold either"
+    done = await desk.ok("POST", f"{desk.ticket}/invoice", **desk.bill(stage="delivered"))
+    assert done["item"]["stage"] == "delivered" and done["bill"]["invoice"]["total"] == "100.00"
+
+
 async def test_its_invoice_and_its_paper_say_inspection_and_agree():
     env = await _electronics()
     desk = await Desk(env).book()

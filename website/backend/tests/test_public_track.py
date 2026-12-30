@@ -257,7 +257,7 @@ class TrackLookupTests(unittest.IsolatedAsyncioTestCase):
 
 def run_stages(activity=None, **changes):
     """A workspace's repair ticket stages (app/framework/stages.py) without a database."""
-    return [{**st, "hidden": False, "declared": {"name": st["name"], "name_en": st["name_en"], "public": st["public"]},
+    return [{**st, "hidden": not st["shown"], "declared": {"name": st["name"], "name_en": st["name_en"], "public": st["public"]},
              "changed": False, **changes.get(st["id"], {})} for st in S.declared("repair_ticket", activity)]
 
 
