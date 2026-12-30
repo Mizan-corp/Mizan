@@ -105,7 +105,7 @@ export function useWords() {
   /** Who has the goods on the way: whoever took them, else whoever sent them. */
   const holder = (r: Pick<Row, "carrier" | "sent_by">): string => apart(r.carrier || r.sent_by);
   /** Words that say something else on another screen of the app, whose English is one table. */
-  const own = { past: x.en ? "Past transfers" : "اللي فات", rest: x.en ? "The rest" : "الباقي", back: x.en ? "Take it back" : "رجّعه", yes: x.en ? "Approve" : "وافق" };
+  const own = { past: x.en ? "Past transfers" : "اللي فات", back: x.en ? "Take it back" : "رجّعه", yes: x.en ? "Approve" : "وافق" };
   /** «28 ديسمبر، 9:40 ص»; the year too, when it isn't this one. */
   const when = (at: string): string => (new Date(at).getFullYear() === new Date().getFullYear() ? `${dayMonth(at)}${x.en ? ", " : "، "}${formatTime(at)}` : dateTime(at));
   /** A quantity with its unit, unless it is just pieces. */

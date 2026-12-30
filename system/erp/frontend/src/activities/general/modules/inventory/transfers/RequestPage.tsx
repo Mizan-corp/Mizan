@@ -11,6 +11,7 @@ import { D, latinDigits } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { TwoReadings } from "@app/components/TwoReadings";
 import { readQuantity, readsTwoWays, stepped, unread } from "@app/lib/quantity";
+import { unbroken } from "@app/lib/unbroken";
 import { Box, Failed, FOOT, GoTo, Head, PAD, PAGE, Panel, ROW, Sum, TAP, Waiting } from "../stocktake/parts";
 import { approve, type AskedLine, endRequest, HOME, type Request, useRequest } from "./api";
 import { Asked, HALF, halved, QTY, QUIET, Route, STEP, useOnce } from "./parts";
@@ -53,14 +54,14 @@ function Answer({ x }: { x: Request }) {
         return (
           <li key={l.product_id} className={cn(ROW, "grid gap-1 px-4 py-3 md:px-5", less && "bg-warning/10")}>
             <div className="flex items-center gap-2">
-              <span className="min-w-0 flex-1"><b className="block font-semibold leading-snug [overflow-wrap:anywhere]" lang={lang(name(l))}>{name(l)}</b>
+              <span className="min-w-0 flex-1"><b className="block font-semibold leading-snug [overflow-wrap:anywhere]" lang={lang(name(l))}>{unbroken(name(l))}</b>
                 <small className="block text-[13px] text-muted-foreground">{tf("طلب {n}", { n: much(l.asked, l) })} · {l.available === null ? t("لسه ما اتجردش هنا") : tf("المتاح {n}", { n: much(l.available, l) })}</small></span>
               <button type="button" className={STEP} aria-label={`${t("أقل")}: ${name(l)}`} disabled={!v?.gt(0)} onClick={() => step(-1)}><Minus className="size-[18px]" aria-hidden /></button>
               <Input className={cn(QTY, "w-16 bg-card md:w-20")} dir="ltr" inputMode="decimal" autoComplete="off" value={yes[l.product_id]} aria-invalid={!v || v.gt(l.asked) || undefined} aria-label={tf("هيتبعت من {name}", { name: name(l) })} onChange={(e) => set(latinDigits(e.target.value))} />
               <button type="button" className={STEP} aria-label={`${t("أكتر")}: ${name(l)}`} disabled={unread(yes[l.product_id], l.unit) || !!v?.gte(l.asked)} onClick={() => step(1)}><Plus className="size-[18px]" aria-hidden /></button>
             </div>
             {readsTwoWays(yes[l.product_id], l.unit) && <TwoReadings typed={yes[l.product_id]} unit={l.unit} onPick={set} />}
-            {halved(v, l.unit, l.asked) && <p className="text-[14px] text-destructive-ink">{tf(HALF, { name: apart(name(l)) })}</p>}
+            {halved(v, l.unit, l.asked) && <p className="text-[14px] text-destructive-ink">{unbroken(tf(HALF, { name: apart(name(l)) }))}</p>}
             {less && <p className="text-[14px] text-warning-ink">{tf("أقل من المطلوب بـ{n}", { n: much(less.toString(), l) })}</p>}
           </li>
         );
@@ -114,7 +115,7 @@ function One({ x }: { x: Request }) {
             <table className="w-full text-[15px] md:text-sm">
               <thead><tr className="border-b border-line"><th className={HEAD}>{t("الصنف")}</th><th className={cn(HEAD, "text-end")}>{t("اتطلب")}</th>{answered && <th className={cn(HEAD, "text-end")}>{t("اتوافق على")}</th>}</tr></thead>
               <tbody>{x.lines.map((l) => (
-                <tr key={l.product_id} className="border-line [&+&]:border-t"><td className={cn(CELL, "font-medium [overflow-wrap:anywhere]")} lang={lang(name(l))}>{name(l)}</td><td className={cn(CELL, END)}>{much(l.asked, l)}</td>
+                <tr key={l.product_id} className="border-line [&+&]:border-t"><td className={cn(CELL, "font-medium [overflow-wrap:anywhere]")} lang={lang(name(l))}>{unbroken(name(l))}</td><td className={cn(CELL, END)}>{much(l.asked, l)}</td>
                   {answered && <td className={cn(CELL, END, l.approved !== null && D(l.approved).lt(l.asked) && "font-semibold text-warning-ink")}>{much(l.approved ?? 0, { unit: "" })}</td>}</tr>
               ))}</tbody>
             </table>

@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { TwoReadings } from "@app/components/TwoReadings";
 import { asCode, useBarcodeReader } from "@app/lib/barcodeReader";
 import { readQuantity, readsTwoWays, stepped, unread } from "@app/lib/quantity";
+import { unbroken } from "@app/lib/unbroken";
 import { PAD, Panel, ROW } from "../stocktake/parts";
 import { looksLikeBarcode } from "../stocktake/tally";
 import { FIELD, HALF, halved, QTY } from "./parts";
@@ -96,7 +97,7 @@ export function Goods({ of, title, have, free, bad, under }: {
         </div>
         {hits.length > 0 && <ul className="mt-1.5 overflow-hidden rounded-lg border border-input">{hits.map((p) => (
           <li key={p.id} className={ROW}><button type="button" onClick={() => of.add(p)} className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-start hover:bg-background">
-            <span className="min-w-0 flex-1"><b className="block font-medium [overflow-wrap:anywhere]" lang={lang(name(p))}>{name(p)}</b>{have && <small className="block text-[13px] text-muted-foreground">{have(p)}</small>}</span><Plus className="size-5 shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1"><b className="block font-medium [overflow-wrap:anywhere]" lang={lang(name(p))}>{unbroken(name(p))}</b>{have && <small className="block text-[13px] text-muted-foreground">{have(p)}</small>}</span><Plus className="size-5 shrink-0" aria-hidden />
           </button></li>
         ))}</ul>}
         {of.none && <p className="pt-2 text-[14px] text-muted-foreground">{t("مفيش صنف بالاسم ده.")}</p>}
@@ -104,12 +105,12 @@ export function Goods({ of, title, have, free, bad, under }: {
       {items.length > 0 && <ul className="border-t border-line">{items.map((i, at) => { const slip = wrong(i, free?.(i.product.id)); return (
         <li key={i.product.id} className={cn(ROW, "px-4 py-3 md:px-5")}>
           <div className="flex items-center gap-2">
-            <span className="min-w-0 flex-1"><b className="block font-semibold leading-snug [overflow-wrap:anywhere]" lang={lang(name(i.product))}>{name(i.product)}</b>{have && <small className="block text-[13px] text-muted-foreground">{have(i.product, i)}</small>}</span>
+            <span className="min-w-0 flex-1"><b className="block font-semibold leading-snug [overflow-wrap:anywhere]" lang={lang(name(i.product))}>{unbroken(name(i.product))}</b>{have && <small className="block text-[13px] text-muted-foreground">{have(i.product, i)}</small>}</span>
             <Input ref={at === items.length - 1 ? of.last : undefined} data-cart-number className={QTY} dir="ltr" inputMode="decimal" autoComplete="off" value={i.qty} aria-invalid={!!slip || bad?.(i) || undefined} aria-label={`${t("الكمية")}: ${name(i.product)}`} onChange={(e) => set(i.product.id, latinDigits(e.target.value))} />
             <button type="button" aria-label={`${t("شيل")}: ${name(i.product)}`} onClick={() => setItems((all) => all.filter((x) => x.product.id !== i.product.id))} className="-me-2 grid size-11 shrink-0 place-items-center rounded-lg hover:bg-background"><X className="size-[18px]" aria-hidden /></button>
           </div>
           {readsTwoWays(i.qty, i.product.unit) && <TwoReadings typed={i.qty} unit={i.product.unit} onPick={(qty) => set(i.product.id, qty)} className="mt-2" />}
-          {slip && <p className="mt-1 text-[14px] text-destructive-ink">{slip === "none" ? t("اكتب كمية أكبر من صفر، أو شيل الصنف.") : tf(HALF, { name: apart(name(i.product)) })}</p>}
+          {slip && <p className="mt-1 text-[14px] text-destructive-ink">{slip === "none" ? t("اكتب كمية أكبر من صفر، أو شيل الصنف.") : unbroken(tf(HALF, { name: apart(name(i.product)) }))}</p>}
           {!slip && under?.(i, (qty) => set(i.product.id, qty))}
         </li>
       ); })}</ul>}

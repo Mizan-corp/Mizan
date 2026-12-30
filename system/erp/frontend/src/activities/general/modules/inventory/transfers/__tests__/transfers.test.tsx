@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -283,6 +283,14 @@ describe("a transfer", () => {
     expect(document.body.textContent).toMatch(/استلم، ووصل زيادة 1 ×/);
     expect(document.body.textContent).not.toContain("استلم الكل");
     expect(document.body.textContent).toContain("استلم جزء، والباقي جاي");
+  });
+  it("shows as arrived what was counted, the extra too, beside the difference, and keeps a code in a name whole", async () => {
+    one = transfer({ status: "short", ended: true, lines: [line({ name: "ماوس W-13", sent: "2", arrived: "2", extra: "1", on_the_way: "0" })] });
+    show("/inventory/transfers/t1");
+    const row = (await screen.findAllByRole("row"))[1], head = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(head).toEqual(["الصنف", "اتبعت", "وصل", "الفرق"]);
+    expect([...row.querySelectorAll("td")].slice(1).map((c) => c.textContent)).toEqual(["2", "3", "زيادة 1"]);
+    expect(within(row).getByText("W-13").className).toContain("whitespace-nowrap");
   });
   it("writes an amount with both its decimals", async () => {
     one = transfer({ value: "14.4" });

@@ -15,6 +15,7 @@ import { useConnection } from "@app/lib/connection";
 import { newLocalId } from "@app/lib/offline";
 import { readQuantity, readsTwoWays, stepped, unread } from "@app/lib/quantity";
 import { useTenantNav } from "@app/lib/tenant";
+import { unbroken } from "@app/lib/unbroken";
 import { Failed, FOOT, Head, PAGE, Panel, ROW, TAP, Waiting } from "../stocktake/parts";
 import { HOME, KEYS, type Line, receive, TOUCHED, type Transfer, useTransfer } from "./api";
 import { Alert, HALF, halved, InCount, QTY, STEP, useOnce } from "./parts";
@@ -78,7 +79,7 @@ function Receive({ x }: { x: Transfer }) {
         return (
           <li key={l.id} className={cn(ROW, "grid gap-2 px-4 py-3 md:px-5", (differs || asks(l)) && "bg-warning/10")}>
             <div className="flex items-center gap-2">
-              <span className="min-w-0 flex-1"><b className="block font-semibold leading-snug [overflow-wrap:anywhere]" lang={lang(name(l))}>{name(l)}</b>
+              <span className="min-w-0 flex-1"><b className="block font-semibold leading-snug [overflow-wrap:anywhere]" lang={lang(name(l))}>{unbroken(name(l))}</b>
                 <small className="block text-[13px] text-muted-foreground">{[tf("اتبعت {n}", { n: much(l.on_the_way, l) }), l.batch_number && tf("تشغيلة {n}", { n: apart(l.batch_number) })].filter(Boolean).join(" · ")}</small></span>
               <button type="button" className={STEP} aria-label={`${t("أقل")}: ${name(l)}`} disabled={!v?.gt(0)} onClick={() => step(-1)}><Minus className="size-[18px]" aria-hidden /></button>
               <Input className={cn(QTY, "w-16 bg-card md:w-20")} dir="ltr" inputMode="decimal" autoComplete="off" value={got[l.id]} aria-invalid={!v || half(l) || undefined} aria-label={tf("اللي وصل من {name}", { name: name(l) })} onChange={(e) => setGot((all) => ({ ...all, [l.id]: latinDigits(e.target.value) }))} />
@@ -86,7 +87,7 @@ function Receive({ x }: { x: Transfer }) {
             </div>
             {readsTwoWays(got[l.id], l.unit) && <TwoReadings typed={got[l.id]} unit={l.unit} onPick={(qty) => setGot((all) => ({ ...all, [l.id]: qty }))} />}
             {!v && !readsTwoWays(got[l.id], l.unit) && <p className="text-[14px] text-destructive-ink">{t("اكتب وصل كام. لو موصلش حاجة، اكتب صفر.")}</p>}
-            {half(l) && <p className="text-[14px] text-destructive-ink">{tf(HALF, { name: apart(name(l)) })}</p>}
+            {half(l) && <p className="text-[14px] text-destructive-ink">{unbroken(tf(HALF, { name: apart(name(l)) }))}</p>}
             {asks(l) && <InCount at={l.counted_there_at!} answer={counted[l.product_id]} onAnswer={(yes) => setCounted((all) => ({ ...all, [l.product_id]: yes }))} />}
             {differs && <p className="text-[14px] text-warning-ink">{tf(off.lt(0) ? "ناقص {n}" : "زيادة {n}", { n: much(off.abs().toString(), l) })}</p>}
           </li>

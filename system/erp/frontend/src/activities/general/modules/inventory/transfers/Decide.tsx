@@ -7,6 +7,7 @@ import { Input } from "@/components/kit/input";
 import { useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { newLocalId } from "@app/lib/offline";
+import { unbroken } from "@app/lib/unbroken";
 import { Box, TAP } from "../stocktake/parts";
 import { decide, type EventKind, KEYS, type Line, type Responsible, TOUCHED, type Transfer } from "./api";
 import { FIELD, InCount, Pick, useOnce } from "./parts";
@@ -37,7 +38,7 @@ export function Decide({ x, line, onClose }: { x: Transfer; line: Line; onClose:
     : [["found", tf("وصل {place}", { place: to }), t("اتلقى بعد الاستلام. هيزيد في رصيده.")], ["stayed", tf("لسه في {place} أو رجع له", { place: from }), t("هيرجع لرصيده.")],
       ["lost", t("ضاع أو اتكسر"), value ? tf("{value} تتسجل خسارة، والقرار باسمك.", { value }) : t("تتسجل خسارة، والقرار باسمك.")]];
   return (
-    <Box title={tf(extra ? "زيادة {n} من {name}" : "ناقص {n} من {name}", { n, name: apart(name(line)) })} onClose={onClose}
+    <Box title={unbroken(tf(extra ? "زيادة {n} من {name}" : "ناقص {n} من {name}", { n, name: apart(name(line)) }))} onClose={onClose}
       foot={<Button className={cn(TAP, "flex-1")} disabled={run.isPending || (!!at && counted === undefined)} onClick={() => go()}>{t("سجّل القرار")}</Button>}>
       <div role="radiogroup" className="overflow-hidden rounded-lg border border-line">{options.map(([value_, label, hint]) => (
         <label key={value_} className={cn("flex min-h-16 cursor-pointer items-center gap-3 border-line px-4 py-3 [&+&]:border-t", how === value_ ? "bg-background" : "hover:bg-background")}>

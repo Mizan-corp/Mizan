@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { printDocument } from "@app/lib/documents";
 import { newLocalId } from "@app/lib/offline";
+import { unbroken } from "@app/lib/unbroken";
 import { Box, Failed, GoTo, Head, PAD, Panel, ROW, Sum, TAP, Waiting } from "../stocktake/parts";
 import { type Event, type EventKind, HOME, KEYS, type Line, SEND, takeBack, TOUCHED, type Transfer, useBranches, useTransfer, useWhere } from "./api";
 import { Decide } from "./Decide";
@@ -36,7 +37,7 @@ export default function TransferPage() {
 }
 
 function One({ x, everywhere, others, here }: { x: Transfer; everywhere: boolean; others: boolean; here: boolean }) {
-  const { t, tf, items, name, named, joined, apart, much, money, when, holder, own, lang, en } = useWords();
+  const { t, tf, items, name, named, joined, apart, much, money, when, holder, lang, en } = useWords();
   const can = useAuth((s) => s.can);
   const [box, setBox] = useState<{ kind: "decide" | "where"; line: Line } | { kind: "back" } | null>(null);
   const open = x.lines.filter((l) => Number(l.extra) > 0 || (x.ended && Number(l.on_the_way) > 0));
@@ -67,7 +68,7 @@ function One({ x, everywhere, others, here }: { x: Transfer; everywhere: boolean
             <Panel tone="ask" title={<><CircleAlert className="size-5" aria-hidden />{t(x.may.decide ? "محتاج قرارك" : "مستني قرار الإدارة")}</>}>
               <ul>{open.map((l) => { const extra = Number(l.extra) > 0; return (
                 <li key={l.id} className={cn(ROW, "grid gap-3 px-4 py-3 md:flex md:items-center md:px-5")}>
-                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><b className="block font-semibold">{tf(extra ? "زيادة {n} من {name}" : "ناقص {n} من {name}", { n: much(extra ? l.extra : l.on_the_way, l), name: apart(name(l)) })}</b>
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><b className="block font-semibold">{unbroken(tf(extra ? "زيادة {n} من {name}" : "ناقص {n} من {name}", { n: much(extra ? l.extra : l.on_the_way, l), name: apart(name(l)) }))}</b>
                     <span className="block text-[13px] text-muted-foreground">{extra ? t("مش محسوبة في رصيد أي فرع لحد ما تقرر.") : [tf("كانت مع {who}", { who: holder(x) }), Number(l.value) > 0 && money(l.value!)].filter(Boolean).join(" · ")}</span></span>
                   {x.may.decide && <Button variant="outline" className={TAP} onClick={() => setBox({ kind: "decide", line: l })}>{t("قرّر")}</Button>}
                 </li>); })}</ul>
@@ -75,18 +76,18 @@ function One({ x, everywhere, others, here }: { x: Transfer; everywhere: boolean
           )}
           <Panel title={t("البضاعة")} side={items(x.products)}>
             <table className="w-full text-[15px] md:text-sm">
-              <thead><tr className="border-b border-line"><th className={HEAD}>{t("الصنف")}</th><th className={cn(HEAD, "text-end")}>{t("اتبعت")}</th><th className={cn(HEAD, "text-end")}>{t("وصل")}</th><th className={cn(HEAD, "hidden md:table-cell")}>{own.rest}</th></tr></thead>
+              <thead><tr className="border-b border-line"><th className={HEAD}>{t("الصنف")}</th><th className={cn(HEAD, "text-end")}>{t("اتبعت")}</th><th className={cn(HEAD, "text-end")}>{t("وصل")}</th><th className={cn(HEAD, "hidden md:table-cell")}>{t("الفرق")}</th></tr></thead>
               <tbody>{x.lines.map((l) => (
                 <tr key={l.id} className="border-line [&+&]:border-t">
-                  <td className={cn(CELL, "[overflow-wrap:anywhere]")}><button type="button" className="min-h-6 text-start max-md:-my-2.5 max-md:py-2.5 font-medium underline-offset-4 hover:text-primary hover:underline" lang={lang(name(l))} onClick={() => setBox({ kind: "where", line: l })}>{name(l)}</button>
+                  <td className={cn(CELL, "[overflow-wrap:anywhere]")}><button type="button" className="min-h-6 text-start max-md:-my-2.5 max-md:py-2.5 font-medium underline-offset-4 hover:text-primary hover:underline" lang={lang(name(l))} onClick={() => setBox({ kind: "where", line: l })}>{unbroken(name(l))}</button>
                     {l.batch_number && <small className="block text-[13px] text-muted-foreground">{tf("تشغيلة {n}", { n: apart(l.batch_number) })}</small>}<small className="block text-[13px] md:hidden">{rest(l)}</small></td>
-                  <td className={cn(CELL, END)}>{much(l.sent, l)}</td><td className={cn(CELL, END)}>{much(l.arrived, { unit: "" })}</td><td className={cn(CELL, "hidden md:table-cell")}>{rest(l)}</td>
+                  <td className={cn(CELL, END)}>{much(l.sent, l)}</td><td className={cn(CELL, END)}>{much(D(l.arrived).plus(l.extra).toString(), { unit: "" })}</td><td className={cn(CELL, "hidden md:table-cell")}>{rest(l)}</td>
                 </tr>
               ))}</tbody>
             </table>
           </Panel>
           <Panel title={t("مين عمل إيه")}><ol className={cn(PAD, "grid gap-3 text-[14px]")}>{x.events.map((e, at) => (
-            <li key={at} className="grid gap-x-4 md:grid-cols-[150px_minmax(0,1fr)]"><span className="text-[13px] text-muted-foreground">{when(e.at)}</span><span className="[overflow-wrap:anywhere]"><b className="font-semibold">{apart(e.by)}</b> {done(e)}</span></li>
+            <li key={at} className="grid gap-x-4 md:grid-cols-[150px_minmax(0,1fr)]"><span className="text-[13px] text-muted-foreground">{when(e.at)}</span><span className="[overflow-wrap:anywhere]"><b className="font-semibold">{apart(e.by)}</b> {unbroken(done(e))}</span></li>
           ))}</ol></Panel>
         </div>
         <Panel title={t("التفاصيل")} side={<Status of={x.status} />}>
@@ -116,7 +117,7 @@ function WhereIs({ line, onClose }: { line: Line; onClose: () => void }) {
   const { t, name, much, place } = useWords();
   const q = useWhere(line.product_id), w = q.data;
   return (
-    <Box title={name(line)} onClose={onClose}>
+    <Box title={unbroken(name(line))} onClose={onClose}>
       {q.isError ? <p role="alert">{q.error.message}</p> : !w ? <Waiting boxes={["h-32"]} /> : (
         <dl className="-mx-5">
           {w.places.map((p) => <Sum key={p.id} label={place(p)}>{p.qty === null ? <span className="font-normal text-muted-foreground">{t("لسه ما اتجردش")}</span> : much(p.qty, line)}</Sum>)}
@@ -148,7 +149,7 @@ function TakeBack({ x, onClose }: { x: Transfer; onClose: () => void }) {
       <Button className={cn(TAP, "flex-1")} disabled={run.isPending || asks.some((l) => said[l.id] === undefined)} onClick={() => go()}>{part ? own.back : t("الغيه")}</Button>
       <button type="button" className={QUIET} onClick={onClose}>{t("لأ، سيبه")}</button></>}>
       <p>{tf("{items} هيرجعوا لرصيد {place}. تأكد إن البضاعة عندك فعلًا.", { items: items(new Set(way.map((l) => l.product_id)).size), place: place(x.from_place) })}</p>
-      {asks.map((l) => <div key={l.id} className="mt-3 grid gap-1"><b className="font-semibold">{name(l)}</b><InCount at={l.counted_at_source_at!} answer={said[l.id]} onAnswer={(yes) => setSaid((all) => ({ ...all, [l.id]: yes }))} /></div>)}
+      {asks.map((l) => <div key={l.id} className="mt-3 grid gap-1"><b className="font-semibold">{unbroken(name(l))}</b><InCount at={l.counted_at_source_at!} answer={said[l.id]} onAnswer={(yes) => setSaid((all) => ({ ...all, [l.id]: yes }))} /></div>)}
     </Box>
   );
 }
