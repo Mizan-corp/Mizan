@@ -87,6 +87,7 @@ Besides the ERP's own records, every workspace has (all tenant-scoped, with RLS)
 | `drawer_transactions.cancelled_at`, `cancelled_by` | Drawer rows are cancelled, never deleted. Shift summaries, the ledger and the reports skip cancelled rows. Cancelling a sale cancels its drawer rows. |
 | `drawer_transactions.customer_payment_id` | The customer receipt a drawer deposit recorded; cancelling the row adds a negative receipt and puts the debt back. |
 | `products.avg_cost` | Weighted moving average cost, per workspace (not per branch), started from `cost_price`. Every costed receipt (purchase, opening stock, a return at the cost the line left at, an adjustment with a cost) recomputes it in `inventory.services.stock.apply_movement`; every other movement and every sale line (`sale_items.unit_cost`) is recorded at it, whatever the client sends. `cost_price` stays the last purchase price. |
+| `stock_movements.already_sold`, `stock_movements.sold_cost_change` | Of goods that came in while the product was below zero: the pieces sold before, and the change in their cost, which is cost of goods sold that day. Negative pieces on what went back to the supplier. Empty on movements older than 20261230_02. |
 
 ### Money documents: where the money went (ADR-014 D4, migration `v81_money_flows_finance`)
 

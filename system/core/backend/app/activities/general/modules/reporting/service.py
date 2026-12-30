@@ -560,6 +560,12 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
         WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
     """), params)).scalar_one()
 
+    params = {"tid": bound_tenant_id(), "start": start, "end": end}
+    cogs += await db.scalar(text(f"""
+        SELECT COALESCE(SUM(m.sold_cost_change), 0) FROM stock_movements m
+        WHERE m.tenant_id = :tid AND m.sold_cost_change IS NOT NULL AND m.created_at >= :start AND m.created_at < :end{scope.sql('m.warehouse_id', params)}
+    """), params)  # goods sold before they came in, once their price was known (stock.SoldBefore)
+
     salaries = await _salaries(db, date_from, date_to, ledger=False)
     params = {"tid": bound_tenant_id(), "df": date_from, "dt": date_to, "salaries": [m.id for m in salaries]}
     expense_rows = (await db.execute(text(f"""

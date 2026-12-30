@@ -123,6 +123,7 @@ class PartyImporter:
     noun = ""
     noun_en = ""
     history_sql = ""  # the ids (as :ids) that already have documents or account movements
+    file_name = ""  # the file being imported, or whose import is undone (engine.py)
 
     def __init__(self) -> None:
         self._fields: dict[str, dict] = {}
@@ -322,7 +323,7 @@ class PartyImporter:
             {"ids": [uuid.UUID(b["id"]) for b in recorded]})).all() if recorded else []
         if existing:
             await notify("import.undoing", db, entries=[(self.ledger_entry[0], r.id, self.ledger_entry[1]) for r in existing],
-                         user_id=user.id)
+                         file_name=self.file_name, user_id=user.id)
         for r in existing:
             await self.before_balance_goes(db, r.party, r.id)
             await db.execute(text(f"DELETE FROM {self.balance_table} WHERE id = :id"), {"id": r.id})  # noqa: S608

@@ -47,7 +47,8 @@ const API: Record<string, unknown> = {
   "/accounting/general-ledger/a1": { ...lines, account: { ...ref, is_group: false }, normal_side: "debit" },
   "/accounting/parties": [{ id: "c1", name: "Nasr" }],
   "/accounting/party-statement/customer/c1": { ...lines, party: { id: "c1", name: "Nasr", type: "customer" }, operational_balance: 10 },
-  "/accounting/reconciliation": { ok: false, checked_at: "2026-12-28T10:00:00Z", items: [{ key: "customers", label: "العملاء", label_en: "Customers", ledger: 10, operational: 12, difference: -2, ok: false }],
+  "/accounting/reconciliation": { ok: false, checked_at: "2026-12-28T10:00:00Z", items: [{ key: "customers", label: "العملاء", label_en: "Customers", ledger: 10, operational: 12, difference: -2, ok: false },
+    { key: "inventory", label: "المخزون", label_en: "Inventory", ledger: 60, operational: 60, difference: 0, ok: true, below_zero: 2 }],
     differences: [{ key: "customers", label: "العملاء", label_en: "Customers", ledger: 10, operational: 12, difference: -2, ok: false }], parties: [{ party_type: "customer", party_id: "c1", name: "Nasr", ledger: 10, operational: 12, difference: -2 }] },
   "/accounting/vat-report": { from: "2026-12-01", to: "2026-12-31", vat_registered: false, tax_number: "123", output: { sales: 14, returns: 0, other: 0, total: 14 }, input: { purchases: 0, returns: 0, expenses: 0, other: 0, total: 0 },
     net_payable: 14, by_month: ["2026-11", "2026-12"].map((m) => ({ month: m, output: 14, input: 0, net: 14 })), by_code: { sales: code, sale_returns: [], purchases: code, purchase_returns: [], expenses: { taxable: 1, tax: 0, documents: 1 } } },
@@ -91,6 +92,7 @@ describe("the accounting screens in English", () => {
   ])("the %s report", async (tab, text) => {
     show(<ReportsPage />, `/accounting/reports?tab=${tab}`);
     await screen.findAllByText(text);
+    expect(screen.queryAllByText("2 products are below zero until they are counted")).toHaveLength(tab === "reconciliation" ? 1 : 0);
     noArabic();
   });
 

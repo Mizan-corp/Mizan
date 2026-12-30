@@ -38,7 +38,9 @@ lines of zero are dropped; every line is debit or credit; debits = credits > 0; 
 stopped account; the month of `date` must not be closed (Arabic `BusinessError` otherwise). The
 same `(source_type, source_id, event)` returns the existing entry. It flushes, never commits.
 `reverse(db, entry, date, user_id)` posts the opposite lines with `event = 'reverse'` and
-`reverses_id`. The database also refuses an unbalanced entry at commit (deferred constraint
+`reverses_id`. A source has one reversal: reversing the same entry again returns it, and reversing another entry of
+that source is refused, as it would stay in the books unseen. So what may be undone together with something else
+gets a source of its own (`sold_cost` beside `stock_movement`). The database also refuses an unbalanced entry at commit (deferred constraint
 trigger) and any update of a posted entry or line.
 
 Entry numbers (`JE-000001`…) count per workspace (ACC-1): each post takes the next value of the
@@ -71,6 +73,7 @@ wallet movements) post on today's date in Africa/Cairo; an approved expense post
 | `sale.returned` (full or partial return document) | `sale_return` / `confirm` | sales returns = the refund total less the return's `tax_amount`; VAT output = `tax_amount` | each refund line, as above |
 | …cost of the return (same entry) | | inventory | cost of goods sold |
 | `sale.cancelled` | `sale` / `reverse` | the sale's entry, reversed | |
+| …goods whose cost was found after it was posted | `sale` / `cost_undone` | inventory, what they have in their product's `cost` entry | cost of goods sold |
 | `customer_payment.received` (customers screen, or a drawer deposit for a customer) | `customer_payment` / `confirm` | the safe / wallet / drawer of its shift's branch / default bank | receivables (party: customer) |
 | `customer_payment.reversed` (`POST /customers/payments/{id}/reverse`, a receipt into a safe or wallet) | `customer_payment` / `reverse` | the receipt's entry, reversed | |
 | the same, one nobody took, of a closed shift (`shortage`) | `customer_payment` / `confirm` | receivables (party) | cash shortage; cash surplus for what is over the shortage |
@@ -119,8 +122,11 @@ document's transaction. The modules emit generic events and never import account
 | …of a branch's first count that found less than was recorded (`first_count`), only once the opening entry is in force | | opening balance equity | inventory |
 | …`adjustment_in` | | inventory | other income |
 | …`opening_stock`, only once the ledger's opening entry is in force (before it, the opening entry takes the stock in) | | inventory | opening balance equity |
+| `stock.sold_cost_changed` (goods came in after they were sold, the stock being below zero, or went back to the supplier since) | `sold_cost` / `confirm` (id: the movement's) | cost of goods sold, what they cost more than they were sold at (the other way when less) | inventory |
 | `product.cost_found` (a product valued at 0 gets its first cost) | `stock_movement` / `cost`, dated that day | inventory (on hand, and out for a website order or a repair not invoiced yet), cost of goods sold (what was sold without a cost), inventory shortage and goods lost in transfer (written off) | opening balance equity; other income (written up). Before the opening entry: inventory instead of equity |
-| `stock.resetting` (a warehouse's stock reset) | refuses (409) when one of its movements is posted or the opening entry is in force | | |
+| `import.undoing` (an Excel import undone) | the same source / `reverse`, naming the file | what its opening stock and balances posted, reversed | |
+| …opening stock that took its cost later | `stock_movement` / `cost_undone` | opening balance equity, what these pieces put in the `cost` entry they share with other movements | inventory |
+| `stock.resetting` (a warehouse's stock reset) | refuses (409) when one of its movements is posted, also as a part of a product's first-cost entry held by another warehouse's movement, or the opening entry is in force | | |
 | `payroll.approved` (`approve_payroll_period`) | `payroll` (id: the approval's salaries expense) / `approve` | salaries expense = what was earned; cash shortage (goes back for a shift's shortage, on its branch) | salaries payable per employee (net, party: employee); employee advances per employee (advances recovered, party: employee); cash shortage (deducted for a shift's shortage, on its branch); other income (the other deductions) |
 | `payroll.reopened` (reopening an approved, unpaid month) | `payroll` / `reverse` | the approval's entry, reversed | |
 | the same, for a month approved before the opening entry | `payroll` / `reopen` | salaries payable per employee (what the opening entry carried of it); employee advances per employee (what the month had taken back, owed again) | opening balance equity |
@@ -350,7 +356,7 @@ typed in `system/erp/frontend/src/activities/general/modules/accounting/api.ts`.
   whole ledger's, `difference` = operational − ledger and `matches` says whether they agree.
 - **Reconciliation** (a check; it changes nothing): receivables vs Σ `customers.balance`, payables vs Σ
   `suppliers.balance`, each safe/bank and each wallet vs its money account, inventory vs Σ on-hand
-  quantity × average cost (`products.avg_cost`, else `cost_price`; below zero too; difference under 1.00 is rounding), with what
+  quantity × average cost (`products.avg_cost`, else `cost_price`; below zero too, and `below_zero` says how many products are; difference under 1.00 is rounding), with what
   left for a repair or a website order that has no invoice yet (`reports.goods_out`),
   customer deposits vs the money still held with no bill,
   and up to 50 customers/suppliers whose own balance differs. Cashier drawers are not compared: a

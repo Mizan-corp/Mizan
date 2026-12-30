@@ -450,6 +450,7 @@ async def undo(db: AsyncSession, user, importer: Importer, batch_id) -> dict:
     reasons = await undo_reasons(db, user, importer, batch)
     if reasons:
         raise HTTPException(409, "، ".join(m.ar for m in reasons))
+    importer.file_name = batch.file_name or ""
     result = await importer.undo(db, user, batch.record)
     batch.status = "undone"
     batch.undone_at = datetime.now(UTC)

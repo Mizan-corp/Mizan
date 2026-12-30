@@ -33,6 +33,7 @@ LISTENERS = {
     "supplier.charge": purchases.on_supplier_charge,
     "supplier.owed": purchases.on_supplier_owed,
     "stock.adjusted": inventory.on_stock_adjusted,
+    "stock.sold_cost_changed": inventory.on_sold_cost_changed,
     "stock.resetting": inventory.on_stock_resetting,
     "product.cost_found": inventory.on_cost_found,
     "payroll.approved": payroll.on_payroll_approved,

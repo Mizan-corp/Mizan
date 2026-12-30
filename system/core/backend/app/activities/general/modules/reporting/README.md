@@ -87,6 +87,8 @@ ledger dates its entries in; there is no workspace time zone setting yet). `to` 
   (`accounting/posting/inventory.py`). `without_cost` counts the products in a line with no known cost: the line
   is there for them even at 0.00. A cost found later is on the movement's day from the documents and on the
   day it was found in the ledger. `/reports/profit/stock` lists the movements behind a line.
+- **Goods sold before they came in** (below zero) were sold at the average of then. What they cost more or less once
+  their price is known (`stock_movements.sold_cost_change`) is in the cost of goods sold on the day they came in, either way.
 - **The two lists behind the lines** give `value` as what it adds to the line, as `expenses_detail` gives its amounts.
   The screen shows a cost below zero in both, so a list ends with its line's own number.
 - **Cash flow** (REP-8), as `lines` keyed like the ledger's sources (`sale`, `sale_return`,
@@ -148,7 +150,7 @@ staying as they are; a change to one of them must update `service.py`, `routes/`
 |---|---|
 | sales | `sales` (status, return_of, warehouse_id, cashier_id, customer_id, net_total, tax_amount, discount_amount, is_credit, paid_amount, created_at), `sale_items` (net_amount, unit_cost), `sale_payments` |
 | pos | `shifts`, `drawer_transactions` (type, category_id, cancelled_at) |
-| inventory | `products` (avg_cost, cost_price, retail_price), `categories`, `subcategories`, `stock_movements` (movement_type, `IN_TYPES`, unit_cost, ref_type, ref_id, first_count), `stock_transfers`, `stocktakes` (number), `stock_balances`, `warehouses` |
+| inventory | `products` (avg_cost, cost_price, retail_price), `categories`, `subcategories`, `stock_movements` (movement_type, `IN_TYPES`, unit_cost, ref_type, ref_id, first_count, sold_cost_change), `stock_transfers`, `stocktakes` (number), `stock_balances`, `warehouses` |
 | purchases | `purchase_orders`, `purchase_order_items`, `purchase_returns`, `suppliers`, `supplier_transactions` |
 | finance | `expenses` (status, date, payment_method, tax_amount, warehouse_id), `expense_vendors`, `financial_categories`, `safes` |
 | contacts | `customers`, `customer_payments`, `customer_adjustments`, `customer_settlements` |
