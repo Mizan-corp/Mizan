@@ -721,7 +721,7 @@ export default function CustomersPage() {
                     <div className="flex items-baseline gap-4">
                       <span className="min-w-0 flex-1 font-medium text-foreground">{entryName(l)}</span>
                       <span className="shrink-0 font-semibold">
-                        {l.credit ? <span className="text-success-ink">− <Money value={l.credit} /></span> : <>+ <Money value={l.debit} /></>}
+                        {l.credit ? <Money sign="−" value={l.credit} className="text-success-ink" /> : <Money sign="+" value={l.debit} />}
                       </span>
                     </div>
                     {l.note && <p className="text-[13px] text-muted-foreground">{l.note}</p>}

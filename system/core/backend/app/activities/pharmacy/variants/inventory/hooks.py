@@ -8,13 +8,13 @@ not_for_sale says how much of the stock those are.
 from app.framework import variants
 
 
-async def after_movement(db, activity_id=None, movement=None, inbound=False, lot=None, **_):
+async def after_movement(db, activity_id=None, movement=None, inbound=False, lot=None, sold_on=None, **_):
     from app.activities.pharmacy.modules.batches import service
 
     if inbound:
         required = bool(variants.setting("inventory", "batches_required", activity_id, False))
         return await service.receive(db, movement, lot, required)
-    return await service.take(db, movement, lot)
+    return await service.take(db, movement, lot, sold_on)
 
 
 async def not_for_sale(db, activity_id=None, product_ids=None, warehouse_id=None, **_):

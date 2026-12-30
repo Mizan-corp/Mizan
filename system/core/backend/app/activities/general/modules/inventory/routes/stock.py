@@ -97,7 +97,8 @@ async def get_balance_bulk(warehouse_id: uuid.UUID, product_ids: list[uuid.UUID]
         "SELECT product_id FROM warehouse_product_status WHERE warehouse_id=:wid AND status='tracked' AND product_id = ANY(:ids)"
     ), {"wid": warehouse_id, "ids": list(product_ids)})).fetchall()
     raised = {str(r[0]) for r in st_rows}
-    out = {str(row.product_id): float(row.qty) for row in result.all() if str(row.product_id) in raised}
+    # Counted at zero and never moved: it has no balance row, and its quantity is known.
+    out = dict.fromkeys(raised, 0.0) | {str(row.product_id): float(row.qty) for row in result.all() if str(row.product_id) in raised}
     out["__tracked__"] = {str(pid): str(pid) in raised for pid in product_ids}
     return out
 
@@ -245,7 +246,8 @@ async def list_movements(
     params["limit"] = page_size
     params["offset"] = offset
     rows = await db.execute(sqlt(f"""
-        SELECT sm.*, p.name as product_name, p.name_en as product_name_en, w.name as warehouse_name
+        SELECT sm.*, p.name as product_name, p.name_en as product_name_en, w.name as warehouse_name,
+               {stock_service.STOCKTAKE_NUMBER}, {stock_service.TRANSFER_NUMBER}
         FROM stock_movements sm
         LEFT JOIN products p ON p.id = sm.product_id
         LEFT JOIN warehouses w ON w.id = sm.warehouse_id
@@ -287,8 +289,8 @@ async def low_stock(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 
 @router.get("/valuation")
 async def valuation(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory", "reports"))):
-    """The branch's counted stock at average cost and at retail price, and how many products it leaves out
-    because the branch hasn't counted them (`uncounted`). `on_the_way`: what it sent and hasn't arrived, at cost,
+    """The branch's stock at average cost and at retail price. Of the products it hasn't counted (`uncounted`, how
+    many), only what is recorded is in it: there may be more. `on_the_way`: what it sent and hasn't arrived, at cost,
     which is in no branch's stock."""
     await readable(db, current_user, warehouse_id)
     row = await stock_service.get_valuation(db, warehouse_id)

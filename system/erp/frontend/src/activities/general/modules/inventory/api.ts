@@ -84,6 +84,7 @@ export interface MovementRow {
   id: string;
   product_id: string;
   product_name?: string | null;
+  product_name_en?: string | null;
   warehouse_id: string;
   warehouse_name?: string | null;
   movement_type: string;
@@ -91,6 +92,10 @@ export interface MovementRow {
   unit_cost: string;
   ref_type: string | null;
   note: string | null;
+  /** The stocktake it came from: its note is Mizan's own words. */
+  stocktake_number: number | null;
+  /** The transfer it belongs to: the screen says which, and what someone typed follows. */
+  transfer_number: string | null;
   created_by_name?: string | null;
   created_at: string;
 }

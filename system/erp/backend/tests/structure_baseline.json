@@ -6,7 +6,6 @@
   "barcodes <- inventory",
   "brands <- inventory",
   "categories <- inventory",
-  "clinic <- healthcare_clinic",
   "collections <- inventory",
   "customer-messages <- platform/messaging",
   "customers <- contacts",
@@ -372,7 +371,6 @@
   "POST /hr/advances",
   "POST /hr/advances/{}/cancel",
   "POST /hr/attendance",
-  "POST /hr/attendance/import-csv",
   "POST /hr/employees",
   "POST /hr/payroll/calculate",
   "POST /hr/payroll/period/approve",
@@ -606,8 +604,8 @@
   "activities/general/modules/purchases/service.py -> finance",
   "activities/general/modules/reporting/routes/admin_overview.py -> inventory",
   "activities/general/modules/reporting/service.py -> accounting",
-  "activities/healthcare/modules/healthcare_clinic/router.py -> pharmacy",
-  "activities/healthcare/modules/healthcare_clinic/router.py -> pos",
-  "activities/healthcare/modules/healthcare_clinic/router.py -> sales"
+  "activities/healthcare/modules/clinic/router.py -> pharmacy",
+  "activities/healthcare/modules/clinic/router.py -> pos",
+  "activities/healthcare/modules/clinic/router.py -> sales"
  ]
 }

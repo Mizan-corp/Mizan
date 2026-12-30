@@ -133,8 +133,7 @@ is fixed to Africa/Cairo (no setting yet).
 5. Then ADR-015 (storefront rebuild) and the placeholders.
 
 ## Cross-cutting (platform)
-- **PLAT-5** HIGH — other HTML builders escape inconsistently (HR report `month` in
-  `hr/services/reports.py`, check every `f"""<html` in printing and modules); escape everything with
+- **PLAT-5** HIGH — other HTML builders escape inconsistently (HR's reports no longer do: `hr/services/papers.py`; check every `f"""<html` in printing and modules); escape everything with
   `printing.routes.h()`, add a test that renders each print route with markup in every text field.
 - **PLAT-6** MEDIUM — document numbers from the global `invoice_seq` shared by all workspaces (sales
   INV/RET/DEP, operations): per-workspace counters `(tenant, doc_type)` with a row lock.

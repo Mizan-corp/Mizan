@@ -402,7 +402,7 @@ async def test_a_till_shortage_or_a_bonus_after_the_approval_counts_in_the_next_
         await _run(db, user, NEXT, "submit", "approve")
         assert (await _entry(db, emp, NEXT))["net_salary"] == D("2555.00")
         slip = await payslips.employee_report(db, emp, NEXT, "detailed")
-        assert "2025-02-28" in slip and "عجز الدرج" in slip
+        assert "28 فبراير" in slip and "عجز الدرج" in slip
         await _run(db, user, "2025-04", "calculate")
         assert (await _entry(db, emp, "2025-04"))["net_salary"] == D("2600.00") and (await period("2025-04"))["earlier_records"] == []
 
@@ -506,7 +506,7 @@ async def test_an_advance_no_month_collected_is_collected_by_the_next_one_and_ne
         slip = await payslips.employee_report(db, emp, NEXT, "ticket")
         assert "28 فبراير" in slip and "300.00" in slip and "20 يناير" not in slip
         assert "28 فبراير" not in await payslips.employee_report(db, emp, MONTH, "ticket")
-        assert "2025-01-20" in await payslips.employee_report(db, emp, MONTH)
+        assert "20 يناير" in await payslips.employee_report(db, emp, MONTH)
         months = dict((await db.execute(text("SELECT a.id::text, p.month FROM hr_advances a JOIN hr_payroll_periods p "
                                              "ON p.id = a.collected_in_period_id"))).all())
         assert months == {early: MONTH, late: NEXT}
@@ -558,9 +558,9 @@ async def test_an_advance_over_the_pay_takes_what_there_is_and_the_rest_is_shown
         await _run(db, user, MONTH, "calculate", "submit", "approve")
         e = await _entry(db, emp)
         assert (e["net_salary"], e["advances"], e["advances_carried"]) == (0, D("3000.00"), D("400.00"))
-        for kind, said in (("ticket", "بيتخصم الشهر الجاي"), ("detailed", "مرحّلة للشهر التالي")):
+        for kind in ("ticket", "detailed"):
             slip = await payslips.employee_report(db, emp, MONTH, kind)
-            assert said in slip and "400.00" in slip
+            assert "بيتخصم الشهر الجاي" in slip and "400.00" in slip
         await _pay(db, user, ws)
         await _run(db, user, NEXT, "calculate", "submit", "approve")
         e = await _entry(db, emp, NEXT)

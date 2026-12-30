@@ -6,7 +6,8 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
-import { MOVEMENT_LABEL } from "../lib";
+import { erpFormat, erpText } from "@app/lib/erpStrings";
+import { MOVEMENT_LABEL, movementNote } from "../lib";
 import InventoryPage from "../InventoryPage";
 
 const product = { id: "a", name: "ماوس", name_en: "Mouse", code: "P1", barcode: "1", unit: "عدد", retail_price: "20", cost_price: "10", avg_cost: "10" };
@@ -42,4 +43,36 @@ it.each([["with products", false], ["with none", true]])("has its English in eve
     if (String(tab).includes("movements")) await screen.findByText(empty ? "No stock movements" : "Date and time");
     expect(arabic()).toEqual([]);
   }
+});
+
+it("says that products nobody counted can't be known to be short, and opens them", async () => {
+  shop.empty = false;
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><MemoryRouter><InventoryPage /></MemoryRouter></ToastProvider></QueryClientProvider>);
+  fireEvent.click((await screen.findAllByRole("button", { name: /^Low stock/ }))[0]);
+  expect(await screen.findByText("Nothing to restock among what is counted")).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: "Not counted yet: 1" }));
+  expect(screen.getAllByRole("button", { name: /^Not counted yet/ }).some((b) => b.getAttribute("aria-pressed") === "true")).toBe(true);
+});
+
+it("says Mizan's own notes in the reader's language, and leaves what someone typed", () => {
+  const en = { t: (s: string) => `en:${s}`, tf: (s: string, v: Record<string, string | number>) => `en:${s.replace("{n}", String(v.n))}` };
+  expect(movementNote({ note: "جرد رقم 6", ref_type: "stocktake", stocktake_number: 6 }, en)).toBe("en:جرد رقم 6");
+  expect(movementNote({ note: "عدّ وصل بعد اعتماد جرد رقم 6", ref_type: "stocktake_late", stocktake_number: 6 }, en)).toBe("en:جرد رقم 6 (وصل متأخر)");
+  expect(movementNote({ note: "جرد رقم 6", ref_type: "count", stocktake_number: null }, en)).toBe("جرد رقم 6"); // typed by someone
+  expect(movementNote({ note: "جرد" }, en)).toBe("en:جرد"); // one product counted, with no reason typed
+  expect(movementNote({ note: null }, en)).toBe("");
+});
+
+it("says which transfer a movement belongs to, and leaves what someone typed", () => {
+  const say = (ref_type: string, note: string | null, transfer_number: string | null = "DSP-000004") => movementNote({ note, ref_type, transfer_number },
+    { t: (s) => erpText("en", s), tf: (s, v) => erpFormat("en", s, v) });
+  expect(say("dispatch", null)).toBe("Transfer DSP-000004");
+  expect(say("dispatch", "مع سيد")).toBe("Transfer DSP-000004 · مع سيد");
+  expect(say("dispatch", "صرف طلب المخزون REQ-000002")).toBe("Transfer DSP-000004 · for request REQ-000002");
+  expect(say("transfer_back", null)).toBe("Transfer DSP-000004: came back");
+  expect(say("transfer_lost", "ضاع أو اتكسر في التحويل DSP-000004، المسؤول: سيد")).toBe("Transfer DSP-000004: lost or broken · Responsible: \u2068سيد\u2069");
+  expect(say("transfer_counted", "تحويل DSP-000004: كانت محسوبة في الجرد")).toBe("Transfer DSP-000004: already in the count");
+  expect(say("dispatch_cancel", "إلغاء إذن الصرف DSP-000004 — غلطة — مني")).toBe("Transfer DSP-000004: cancelled · غلطة — مني");
+  expect(say("dispatch_cancel", "إلغاء إذن الصرف DSP-000004")).toBe("Transfer DSP-000004: cancelled");
+  expect(say("adjustment", "تحويل DSP-000004", null)).toBe("تحويل DSP-000004"); // typed by someone
 });

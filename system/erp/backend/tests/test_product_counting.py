@@ -22,6 +22,7 @@ from app.activities.general.modules.sales.schemas import SaleCreate
 from app.activities.general.modules.sales.services import sales as sales_service
 from app.db.base import AsyncSessionLocal
 from app.platform.auth.models.user import User
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 from tests.test_c_stock_pur import _client, _env, cleanup_db_connections  # noqa: F401
 
@@ -139,7 +140,7 @@ async def test_the_first_count_is_opening_stock_and_never_a_gain():
     env = await _shop(accounting=True)
     async with AsyncSessionLocal() as s:
         await bind_tenant(s, env["tenant_id"])
-        await opening.create(s, env["tenant_id"], datetime.now(UTC).date() - timedelta(days=1), env["users"]["manager"])
+        await opening.create(s, env["tenant_id"], clock.today() - timedelta(days=1), env["users"]["manager"])
         await s.commit()
     before = {r: await _account(env, r) for r in ("inventory", "other_income", "inventory_loss", "cogs")}
     async with _client() as c:

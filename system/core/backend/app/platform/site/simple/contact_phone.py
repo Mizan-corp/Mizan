@@ -122,4 +122,4 @@ async def add_phone(db, body: ContactPhoneIn, user) -> dict:
     await audit.log(db, "site_simple_contact_phone", "add", user.id, getattr(user, "full_name", None),
                     changes={"pages": [page.slug for page, _ in changed]})
     await db.commit()
-    return await publish.publish_view(db)
+    return await publish.publish_view(db, user)

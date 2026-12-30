@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import delete, event
 
 from app.platform.auth.security import hash_password
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 from app.db.base import AsyncSessionLocal, engine
 from app.activities.general.modules.pos.models import Shift
@@ -96,7 +97,7 @@ async def test_shift_list_query_count_is_constant():
 async def test_drug_list_query_count_is_constant():
     """The formulary (products with drug fields, their sellable stock and nearest expiry) is one
     query however many drugs and batches there are (ADR-006 phase 4e)."""
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     from app.activities.general.modules.inventory.models.product import Product
     from app.activities.pharmacy.modules.batches.models import Lot
@@ -124,7 +125,7 @@ async def test_drug_list_query_count_is_constant():
                 await s.flush()
                 for n, qty in enumerate((3, 4)):
                     s.add(Lot(tenant_id=tid, product_id=product.id, warehouse_id=wh, batch_number=f"B{i}{n}",
-                              expiry_date=date.today() + timedelta(days=30 * (n + 1)), qty=qty))
+                              expiry_date=clock.today() + timedelta(days=30 * (n + 1)), qty=qty))
             await s.commit()
 
         many, out_many = await listed()
@@ -132,6 +133,6 @@ async def test_drug_list_query_count_is_constant():
         assert many == few, f"{few} queries for {len(out)} drugs, {many} for {len(out_many)}"
         ours = [d for d in out_many if d["scientific_name"] == "Mizanolum"]
         assert all(float(d["sellable_qty"]) == 7 for d in ours)
-        assert all(d["nearest_expiry"] == date.today() + timedelta(days=30) for d in ours)
+        assert all(d["nearest_expiry"] == clock.today() + timedelta(days=30) for d in ours)
     finally:
         await _drop(tid)

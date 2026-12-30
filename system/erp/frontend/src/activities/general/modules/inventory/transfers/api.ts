@@ -20,7 +20,7 @@ export interface Row {
 export interface Line {
   id: string; product_id: string; name: string; name_en: string | null; unit: string; batch_number: string | null; expiry_date: string | null;
   sent: string; arrived: string; back: string; lost: string; extra: string; on_the_way: string;
-  counted_there_at: string | null; counted_at_source_at: string | null; value: string | null;
+  counted_there_at: string | null; known_there: boolean; counted_at_source_at: string | null; value: string | null;
 }
 export type EventKind = "sent" | "moved" | "received" | "part" | "short" | "took_back" | "found" | "stayed" | "lost" | "sent_more" | "miscounted";
 export interface Event { kind: EventKind; at: string; by: string | null; quantities: Record<string, string>; responsible: string | null; note: string | null }

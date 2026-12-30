@@ -35,7 +35,7 @@ export function warehouseFix(s:StockWarehouse):WarehouseFix{
   return {kind:'create',name,label:tf('اعمل مخزن «{name}» واستخدمه',{name}),
    text:t('لسه مفيش مخزن في حسابك. بضاعة الطلب لازم تطلع من مخزن عشان المخزون يفضل مظبوط.')};
  }
- if(s.warehouses.length)return {kind:'pick',options:s.warehouses,text:t('اختار المخزن اللي بضاعة طلبات الموقع بتطلع منه. هيفضل هو المخزن بتاعك بعد كده.')};
+ if(s.warehouses.length)return {kind:'pick',options:s.warehouses,text:t('اختار المخزن اللي بضاعة طلبات الموقع بتطلع منه. أي طلب تأكّده بعد كده بضاعته هتطلع منه.')};
  return {kind:'ask',text:s.any_warehouse?t('مفيش مخزن متاح لحسابك. اطلب من صاحب المحل يحدد لك مخزن.')
   :t('لسه مفيش مخزن، وإضافة مخزن محتاجة صلاحية الإعدادات. اطلب من صاحب المحل يعمل مخزن أو يحدد لك واحد.')};
 }

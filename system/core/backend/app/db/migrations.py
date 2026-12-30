@@ -3309,7 +3309,7 @@ MIGRATIONS = [
     """),
     # Existing clinics keep access to their patients: records whose doctor_name is exactly an active
     # user's name in the workspace are linked to that user, who joins the patient's care team.
-    ("v79b_clinic_care_team_backfill", "python:app.activities.healthcare.modules.healthcare_clinic.migrate:backfill_care_team"),
+    ("v79b_clinic_care_team_backfill", "python:app.activities.healthcare.modules.clinic.migrate:backfill_care_team"),
     # ADR-014 D4/D5 (sales, POS, inventory): returns are their own documents linked to the sale,
     # drawer rows are cancelled instead of deleted, and products keep a weighted average cost.
     # Existing partial returns (RET-…, linked only by "مرتجع جزئي من INV-…" in their notes) are

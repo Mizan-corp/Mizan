@@ -49,10 +49,12 @@ interface State {
   loaded: boolean;
   /** The browser keeps nothing (a private window): what isn't sent yet is lost with the page. */
   unsafe: boolean;
+  /** What this device sent after its count was closed: kept there, not in the stock. */
+  late: Pending[];
   /** What the server said when it turned a request away. */
   error: string | null;
 }
-export const useQueue = create<State>(() => ({ entries: [], loaded: false, unsafe: false, error: null }));
+export const useQueue = create<State>(() => ({ entries: [], loaded: false, unsafe: false, late: [], error: null }));
 const set = useQueue.setState;
 const inOrder = (a: Pending, b: Pending) => a.counted_at.localeCompare(b.counted_at);
 
@@ -118,6 +120,7 @@ export async function sendQueue(user: string, took: (stocktake: string, sent: Pe
       const done = new Set([...answer.saved, ...why.keys()]);
       if (!batch.some((e) => done.has(e.id))) break; // an answer about nothing we sent: try again later
       took(stocktake, batch.filter((e) => answer.saved.includes(e.id)), answer);
+      if (answer.late) set((q) => ({ late: [...q.late, ...batch.filter((e) => answer.saved.includes(e.id))] }));
       drop(new Set(answer.saved));
       if (why.size) {
         const refused = batch.filter((e) => why.has(e.id)).map((e) => ({ ...e, refused: why.get(e.id) }));

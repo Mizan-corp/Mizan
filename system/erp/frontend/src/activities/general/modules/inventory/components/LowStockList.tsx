@@ -79,7 +79,8 @@ function Rows({ rows, action, to }: { rows: LowStockRow[]; action: string; to: (
   );
 }
 
-export function LowStockList({ wid }: { wid: string }) {
+/** `uncounted`: how many products of the branch nobody counted, which can't be known to be short; `onUncounted` opens them. */
+export function LowStockList({ wid, uncounted, onUncounted }: { wid: string; uncounted: number; onUncounted: () => void }) {
   const { tenantTo } = useTenantNav();
   const { t, tf } = useErpText();
   const sends = useAuth((s) => s.can)("operations");
@@ -99,7 +100,10 @@ export function LowStockList({ wid }: { wid: string }) {
   const out = (q.data ?? []).filter((r) => r.state === "out_here");
   return (
     <div className="flex flex-col gap-6">
-      {!low.length ? (
+      {!low.length && uncounted > 0 ? (
+        <Empty text={t("مفيش حاجة ناقصة في اللي اتجرد")} hint={t("الأصناف اللي لسه ما اتجردتش محدش يعرف باقي منها كام")}
+          action={<button type="button" onClick={onUncounted} className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}>{tf("لسه ما اتجردش: {n}", { n: uncounted })}</button>} />
+      ) : !low.length ? (
         <Empty text={t("لا توجد أصناف تحت حد الطلب")} hint={t("كل صنف رصيده في كل الفروع أعلى من حد إعادة الطلب، أو متوفر لو ملوش حد")} />
       ) : (
         <section aria-label={t("نواقص المخزون")} className="flex flex-col gap-3">

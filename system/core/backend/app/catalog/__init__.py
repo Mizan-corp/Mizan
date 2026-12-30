@@ -74,6 +74,18 @@ def canonical_module(module_id: str) -> str:
     return legacy_ids().get(module_id, module_id)
 
 
+def stored_ids(module_id: str) -> list[str]:
+    """Every id a stored row may name this module by: its own, and the ones it had before."""
+    return [module_id, *(old for old, new in legacy_ids().items() if new == module_id)]
+
+
+def canonical_name(name: str) -> str:
+    """A name that starts with its module's id ("healthcare_clinic.clinic_beds": a screen, a widget, a setting's
+    default) under the module's current id. A developer's own screen ("acme.orders/order") is left as it is."""
+    module, dot, rest = name.partition(".")
+    return f"{canonical_module(module)}.{rest}" if dot and "/" not in rest else name
+
+
 @lru_cache(maxsize=1)
 def removed_modules() -> frozenset[str]:
     """Modules that no longer exist, under every id they had (ADR-023). A stored list may still

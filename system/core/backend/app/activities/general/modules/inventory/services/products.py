@@ -1,7 +1,7 @@
 """Product service — business logic for products, categories, subcategories, barcodes."""
 import os
 import uuid
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -39,6 +39,7 @@ from app.activities.general.modules.inventory.services.address_key import addres
 from app.platform.audit.service import changed, log as audit_log, with_names
 from app.platform.permissions.access import can
 from app.platform.permissions.branches import Branches, readable
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
 # Who reads the catalogue (INV-8): whoever sells, buys, moves stock or reports on it, so a cashier
@@ -803,10 +804,10 @@ async def product_movements(
     conditions = ["sm.product_id = :product_id"]
     params: dict = {"tid": bound_tenant_id(), "product_id": product_id}
     if from_date:
-        params["from_date"] = datetime.combine(from_date, time.min, tzinfo=UTC)
+        params["from_date"] = clock.day_start(from_date)
         conditions.append("sm.created_at >= :from_date")
     if to_date:
-        params["to_date"] = datetime.combine(to_date + timedelta(days=1), time.min, tzinfo=UTC)
+        params["to_date"] = clock.day_start(to_date + timedelta(days=1))
         conditions.append("sm.created_at < :to_date")
     where_sql = " AND ".join(conditions) + branches.sql("sm.warehouse_id", params)
     total = (await db.execute(text(f"SELECT COUNT(*) FROM stock_movements sm WHERE sm.tenant_id = :tid AND {where_sql}"), params)).scalar() or 0
@@ -815,7 +816,7 @@ async def product_movements(
     params["offset"] = (page - 1) * page_size
     rows = await db.execute(text(f"""
         SELECT sm.*, p.name as product_name, w.name as warehouse_name,
-               u.full_name as created_by_name
+               u.full_name as created_by_name, {stock.STOCKTAKE_NUMBER}, {stock.TRANSFER_NUMBER}
         FROM stock_movements sm
         LEFT JOIN products p ON p.id = sm.product_id
         LEFT JOIN warehouses w ON w.id = sm.warehouse_id

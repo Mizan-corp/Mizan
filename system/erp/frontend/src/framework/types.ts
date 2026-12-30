@@ -25,6 +25,8 @@ export interface ModuleRoute {
   /** Shown instead while `module` is off: the page that switches it on (its screen has `"offer": true`
    * in the manifest). Without it the shell says the module is off. */
   off?: ComponentType;
+  /** `own`: the screen has the whole window, with its own way around: no menu, no top bar. For a till. */
+  frame?: "own";
 }
 
 /** What a module says about its samples: the other half of its backend's `samples.py` (framework/samples.py). */

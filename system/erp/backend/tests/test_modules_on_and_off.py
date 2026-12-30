@@ -13,7 +13,7 @@ from tests.test_ready_sales_pos import _client, _env, _sql
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="needs the database")
 
-CLINIC = "healthcare_clinic"
+CLINIC = "clinic"
 
 
 @pytest.fixture(autouse=True)
@@ -118,10 +118,10 @@ async def test_turning_off_a_general_module_takes_what_needs_it_and_deletes_noth
 
     assert {"name", "name_en"} == set(preview["roles"][0])
     done = await _call(env, "POST", "/inventory/uninstall", data=asked)  # nothing to delete: no word asked for
-    assert set(done["removed"]) == going and done["purge_after"] is None and not going & set(done["active_modules"])
+    assert set(done["removed"]) == going and done["mode"] == "keep" and not going & set(done["active_modules"])
     assert await _count(env, "products") == products
-    kept = {r["module_id"]: (r["mode"], r["purge_after"], r["has_export"]) for r in await _call(env, "GET", "/retention")}
-    assert kept == dict.fromkeys(going, ("kept", None, False))
+    kept = {r["module_id"]: (r["mode"], r["has_export"]) for r in await _call(env, "GET", "/retention")}
+    assert kept == dict.fromkeys(going, ("kept", False))
 
     back = await _call(env, "POST", "/inventory/toggle", enabled=True)
     assert set(back["restored"]) == going == set(back["added"]) and going <= set(back["active_modules"])

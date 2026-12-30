@@ -113,7 +113,7 @@ def test_page_renders_arabic_with_the_signature():
     from datetime import UTC, datetime
     from types import SimpleNamespace
 
-    from app.activities.healthcare.modules.healthcare_clinic.routes.consents import consent_html
+    from app.activities.healthcare.modules.clinic.routes.consents import consent_html
 
     c = SimpleNamespace(consent_ref="CNS-1", title="عملية <b>", body="سطر أول\nسطر ثان", kind="surgery", signer_relation="self",
                         signer_name="منى", witness_name="د. أحمد", signed_at=datetime.now(UTC), revoked_at=None, revoke_reason="")

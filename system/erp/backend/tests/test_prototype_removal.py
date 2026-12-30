@@ -58,7 +58,7 @@ def test_a_removed_module_or_activity_is_not_a_current_one():
 
 
 def test_a_list_that_names_a_removed_module_is_read_without_it():
-    assert canonical_modules(["core", "travel", "pos", "cst", "hot_pms", "clinic"]) == ["core", "pos", "healthcare_clinic"]
+    assert canonical_modules(["core", "travel", "pos", "cst", "hot_pms", "healthcare_clinic"]) == ["core", "pos", "clinic"]
 
 
 def test_the_migration_and_the_catalogue_name_the_same_ids():
@@ -192,23 +192,6 @@ async def test_roles_lose_the_removed_permissions_and_can_be_edited_again():
         assert (await _one("SELECT grants FROM sys_roles WHERE id = :r", r=role))["grants"] == ["sales", "helpdesk:view"]
         r = await c.put(f"/authz/access/roles/{role}", headers=headers, json={"name": "الإنتاج"})
         assert r.status_code == 200, r.text
-
-
-@needs_db
-async def test_kept_data_of_a_removed_module_is_never_recorded_as_purged():
-    from app.framework.composition import purge_due
-
-    tid, _ = await _workspace("travel", BASE)
-    async with AsyncSessionLocal() as s:
-        await s.execute(text("SELECT set_config('app.bypass', 'on', true)"))
-        await s.execute(text("INSERT INTO module_retention (id, tenant_id, module_id, mode, purge_after) "
-                             "VALUES (gen_random_uuid(), :t, 'travel', 'kept', now() - interval '1 day')"), {"t": tid})
-        await s.commit()
-    current_tenant_id.set(None)
-    async with AsyncSessionLocal() as s:
-        await s.execute(text("SELECT set_config('app.bypass', 'on', false)"))
-        await purge_due(s)
-    assert (await _one("SELECT mode FROM module_retention WHERE tenant_id = :t", t=tid))["mode"] == "kept"
 
 
 @needs_db

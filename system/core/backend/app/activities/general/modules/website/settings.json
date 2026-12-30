@@ -1,4 +1,25 @@
 {
+  "pages": [
+    {
+      "id": "delivery",
+      "group": "services",
+      "order": 30,
+      "icon": "Truck",
+      "title": "الموقع والتوصيل",
+      "title_en": "Website and delivery",
+      "intro": "اللي العميل بيختاره وهو بيطلب من موقعك.",
+      "intro_en": "What customers choose when they order from your website.",
+      "preview": {
+        "title": "اللي العميل بيشوفه وهو بيطلب",
+        "title_en": "What customers see when they order",
+        "open": "شوف اللي العميل بيشوفه",
+        "open_en": "See what customers see",
+        "note": "عنوان المحل من",
+        "note_en": "The shop's address comes from",
+        "source": "shop"
+      }
+    }
+  ],
   "sections": [
     {
       "page": "shop",
@@ -249,6 +270,271 @@
           "read_by": [
             "core/backend/app/platform/settings/business_profile.py"
           ]
+        }
+      ]
+    },
+    {
+      "page": "delivery",
+      "id": "zones",
+      "order": 10,
+      "permission": "site.settings",
+      "title": "مناطق التوصيل",
+      "title_en": "Delivery areas",
+      "view": "website.zones",
+      "words": "شحن توصيل منطقة مناطق محافظة مصاريف سعر الشحن دليفري shipping delivery fee fees area areas zone governorate courier",
+      "preview": {
+        "title": "اللي العميل بيشوفه وهو بيطلب",
+        "title_en": "What customers see when they order",
+        "note": "الألوان والخطوط بتيجي من تصميم موقعك.",
+        "note_en": "Colours and fonts come from your site's design."
+      }
+    },
+    {
+      "page": "delivery",
+      "id": "pickup",
+      "order": 20,
+      "permission": "site.settings",
+      "title": "الاستلام من المحل",
+      "title_en": "Collecting from the shop",
+      "settings": [
+        {
+          "key": "pickup",
+          "type": "boolean",
+          "order": 10,
+          "default": false,
+          "label": "العميل يقدر يستلم من المحل",
+          "label_en": "Customers can collect from the shop",
+          "help": "من غير مصاريف توصيل.",
+          "help_en": "With no delivery fee.",
+          "words": "استلام المحل فرع pickup pick up collect collection store",
+          "read_by": [
+            "core/backend/app/platform/site/delivery.py"
+          ],
+          "now": [
+            "استلام من المحل",
+            "من غير استلام من المحل"
+          ],
+          "now_en": [
+            "Collection from the shop",
+            "No collection from the shop"
+          ]
+        },
+        {
+          "key": "pickup_place",
+          "type": "choice",
+          "order": 20,
+          "default": "shop",
+          "needs": "website.pickup",
+          "label": "مكان الاستلام",
+          "label_en": "Where they collect",
+          "options": [
+            {
+              "value": "shop",
+              "label": "عنوان المحل",
+              "label_en": "The shop's address"
+            },
+            {
+              "value": "other",
+              "label": "عنوان تاني",
+              "label_en": "Another address"
+            }
+          ],
+          "words": "عنوان الاستلام مكان pickup address place location",
+          "read_by": [
+            "core/backend/app/platform/site/delivery.py"
+          ]
+        },
+        {
+          "key": "pickup_address",
+          "type": "text",
+          "order": 30,
+          "default": "",
+          "max": 300,
+          "needs": "website.pickup_place=other",
+          "label": "عنوان الاستلام",
+          "label_en": "Collection address",
+          "words": "عنوان الاستلام تاني pickup address other",
+          "read_by": [
+            "core/backend/app/platform/site/delivery.py"
+          ]
+        },
+        {
+          "key": "pickup_address_en",
+          "type": "text",
+          "order": 40,
+          "default": "",
+          "max": 300,
+          "ltr": true,
+          "needs": "website.pickup_place=other",
+          "label": "عنوان الاستلام بالإنجليزي",
+          "label_en": "Collection address in English",
+          "help": "للي بيفتح الموقع بالإنجليزي.",
+          "help_en": "For whoever opens the site in English.",
+          "words": "عنوان الاستلام انجليزي pickup address english",
+          "read_by": [
+            "core/backend/app/platform/site/delivery.py"
+          ]
+        },
+        {
+          "key": "pickup_ready",
+          "type": "boolean",
+          "order": 50,
+          "default": true,
+          "needs": "website.pickup",
+          "label": "اعرض هيجهز إمتى",
+          "label_en": "Show when it will be ready",
+          "help": "لو قفلتها العميل بيشوف «هنبلغك لما طلبك يجهز».",
+          "help_en": "Turned off, customers see “We'll tell you when it's ready”.",
+          "words": "مدة التجهيز جاهز ميعاد الاستلام ready time preparation",
+          "read_by": [
+            "core/backend/app/platform/site/delivery.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "delivery",
+      "id": "days",
+      "order": 30,
+      "permission": "site.settings",
+      "title": "أيام التوصيل",
+      "title_en": "Delivery days",
+      "settings": [
+        {
+          "key": "closed_days",
+          "type": "many",
+          "order": 10,
+          "default": "",
+          "max": 6,
+          "label": "أيام مفيش فيها توصيل",
+          "label_en": "Days with no delivery",
+          "help": "بنحسب ميعاد الوصول من غيرها.",
+          "help_en": "The arrival date skips them.",
+          "options": [
+            {
+              "value": "sat",
+              "label": "السبت",
+              "label_en": "Saturday"
+            },
+            {
+              "value": "sun",
+              "label": "الأحد",
+              "label_en": "Sunday"
+            },
+            {
+              "value": "mon",
+              "label": "الاتنين",
+              "label_en": "Monday"
+            },
+            {
+              "value": "tue",
+              "label": "التلات",
+              "label_en": "Tuesday"
+            },
+            {
+              "value": "wed",
+              "label": "الأربع",
+              "label_en": "Wednesday"
+            },
+            {
+              "value": "thu",
+              "label": "الخميس",
+              "label_en": "Thursday"
+            },
+            {
+              "value": "fri",
+              "label": "الجمعة",
+              "label_en": "Friday"
+            }
+          ],
+          "words": "اجازة عطلة جمعة ايام مواعيد التوصيل weekend holiday closed days off friday",
+          "read_by": [
+            "core/backend/app/platform/site/delivery.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "delivery",
+      "id": "promise",
+      "order": 40,
+      "permission": "site.settings",
+      "title": "وعدك للعميل",
+      "title_en": "Your promise to customers",
+      "settings": [
+        {
+          "key": "warranty",
+          "type": "text",
+          "order": 10,
+          "default": "",
+          "max": 160,
+          "label": "الضمان",
+          "label_en": "Warranty",
+          "help": "بيظهر في صفحة كل منتج.",
+          "help_en": "Shown on every product page.",
+          "words": "ضمان كفالة warranty guarantee",
+          "read_by": [
+            "core/backend/app/platform/site/delivery.py"
+          ]
+        },
+        {
+          "key": "warranty_en",
+          "type": "text",
+          "order": 20,
+          "default": "",
+          "max": 160,
+          "ltr": true,
+          "label": "الضمان بالإنجليزي",
+          "label_en": "Warranty in English",
+          "words": "ضمان انجليزي warranty english guarantee",
+          "read_by": [
+            "core/backend/app/platform/site/delivery.py"
+          ]
+        },
+        {
+          "key": "returns",
+          "type": "long_text",
+          "order": 30,
+          "default": "",
+          "max": 160,
+          "label": "الاستبدال والاسترجاع",
+          "label_en": "Exchange and returns",
+          "words": "سياسة استرجاع مرتجع استبدال return refund policy exchange",
+          "read_by": [
+            "core/backend/app/platform/site/delivery.py"
+          ]
+        },
+        {
+          "key": "returns_en",
+          "type": "long_text",
+          "order": 40,
+          "default": "",
+          "max": 160,
+          "label": "الاستبدال والاسترجاع بالإنجليزي",
+          "label_en": "Exchange and returns in English",
+          "words": "سياسة استرجاع انجليزي return refund policy english exchange",
+          "read_by": [
+            "core/backend/app/platform/site/delivery.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "delivery",
+      "id": "site",
+      "order": 50,
+      "permission": "site.settings",
+      "settings": [
+        {
+          "key": "studio",
+          "type": "link",
+          "order": 10,
+          "to": "/website",
+          "label": "شكل الموقع وصفحاته",
+          "label_en": "The website's look and pages",
+          "help": "القوائم والصور والنشر من الاستوديو.",
+          "help_en": "Menus, photos and publishing are in the Studio.",
+          "words": "موقع استوديو صفحات تصميم نشر website studio pages design publish"
         }
       ]
     }

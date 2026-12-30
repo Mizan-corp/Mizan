@@ -302,7 +302,7 @@ async def fulfil_request(db: AsyncSession, doc_id: uuid.UUID, user, items: list 
             lines.append(OperationItem(product_id=i.product_id, qty=i.qty, note=i.note))
     if not lines:
         raise HTTPException(400, "لا توجد كميات للصرف")
-    t = await transfers.send(db, SendIn(from_warehouse_id=source, to_warehouse_id=destination, note=notes or f"صرف طلب المخزون {doc.doc_number}",
+    t = await transfers.send(db, SendIn(from_warehouse_id=source, to_warehouse_id=destination, note=notes,
                                         items=[SendLine(product_id=i.product_id, qty=i.qty, note=i.note) for i in lines],
                                         arrived=arrived, carrier=carrier), user, request_number=doc.doc_number)
     dispatch_doc = (await db.execute(select(ArchivedDocument).where(ArchivedDocument.ref_id == t.id, ArchivedDocument.doc_type == DocType.dispatch_order))).scalar_one()
