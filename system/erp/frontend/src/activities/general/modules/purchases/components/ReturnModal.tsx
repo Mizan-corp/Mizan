@@ -70,22 +70,22 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-line text-xs text-muted">
-                  <th className="p-2 text-start">{t("الصنف")}</th>
-                  <th className="p-2 text-start">{t("المستلم")}</th>
-                  <th className="p-2 text-start">{t("المتاح للإرجاع")}</th>
-                  <th className="p-2 text-start">{t("تكلفة الوحدة")}</th>
-                  <th className="p-2 text-start">{t("الكمية المرتجعة")}</th>
+                  <th className="px-1.5 py-2 sm:px-2 text-start">{t("الصنف")}</th>
+                  <th className="px-1.5 py-2 sm:px-2 text-start">{t("المستلم")}</th>
+                  <th className="px-1.5 py-2 sm:px-2 text-start">{t("المتاح للإرجاع")}</th>
+                  <th className="px-1.5 py-2 sm:px-2 text-start">{t("تكلفة الوحدة")}</th>
+                  <th className="px-1.5 py-2 sm:px-2 text-start">{t("الكمية المرتجعة")}</th>
                 </tr>
               </thead>
               <tbody>
                 {info.data?.returnable.map((r) => (
                   <tr key={r.product_id} className="border-b border-line/60 last:border-0">
-                    <td className="p-2 font-semibold" lang={lang(name(r))}>{name(r)}</td>
-                    <td className="num p-2 text-xs">{D(r.received).toString()}</td>
-                    <td className="num p-2">{D(r.returnable).toString()}</td>
-                    <td className="num p-2">{money(r.unit_cost)}</td>
-                    <td className="p-2">
-                      <Input className="num w-24" inputMode="decimal" disabled={D(r.returnable).lte(0)} aria-label={tf("الكمية المرتجعة من {name}", { name: name(r) })}
+                    <td className="px-1.5 py-2 sm:px-2 font-semibold" lang={lang(name(r))}>{name(r)}</td>
+                    <td className="num px-1.5 py-2 sm:px-2 text-xs">{D(r.received).toString()}</td>
+                    <td className="num px-1.5 py-2 sm:px-2">{D(r.returnable).toString()}</td>
+                    <td className="num px-1.5 py-2 sm:px-2">{money(r.unit_cost)}</td>
+                    <td className="px-1.5 py-2 sm:px-2">
+                      <Input className="num w-[4.5rem] sm:w-24" inputMode="decimal" disabled={D(r.returnable).lte(0)} aria-label={tf("الكمية المرتجعة من {name}", { name: name(r) })}
                              value={qty[r.product_id] ?? ""} onChange={(e) => setQty((q) => ({ ...q, [r.product_id]: e.target.value }))} />
                     </td>
                   </tr>

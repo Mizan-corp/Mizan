@@ -134,5 +134,6 @@ export function receivedLabels(lines: { product_id: string; qty: string }[]): { 
 export function movementNote(m: { type: string; notes: string | null }, tf: Say): string {
   const said = /^(فاتورة مشتريات — استلام|دفعة عند الاستلام) (\S+)$/.exec(m.notes ?? "");
   if (said) return tf(`${said[1]} {number}`, { number: said[2] });
+  if (m.notes === "مرتجع مشتريات" || m.notes === "الباقي من بضاعة اتستلمت قبل اختيار المورد") return tf(m.notes, {});
   return m.notes ?? tf(m.type === "debit" ? "مستحق للمورد" : "دفعة", {});
 }

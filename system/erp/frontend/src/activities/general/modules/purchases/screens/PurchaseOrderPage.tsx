@@ -271,6 +271,7 @@ export default function PurchaseOrderPage() {
           : confirm === "cancel" ? "يبقى الأمر في السجل ملغياً ولا يمكن استلامه."
           : "يصبح الأمر مستلماً بما وصل فقط؛ لا يُستلم الباقي بعد ذلك (سجّل أمراً جديداً إن وصل). لا يُرحَّل شيء جديد.")}
         confirmLabel={t(confirm === "delete" ? "حذف" : confirm === "cancel" ? "إلغاء الأمر" : "إغلاق")}
+        backLabel={confirm === "cancel" ? t("رجوع") : undefined}
       />
       <ConfirmDialog
         open={clearing}

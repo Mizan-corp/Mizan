@@ -26,7 +26,8 @@ const order = (status: string) => ({
   receipts: status === "draft" ? [] : [{ id: "r1", receipt_number: "GR-1", seq: 1, total: "100", tax_amount: "14", amount_paid: "20", safe_name: "Drawer", wallet_name: null, notes: null, created_by_name: "Mona", created_at: AT,
     items: [{ ...MOUSE, id: "l1", qty: "2", batch_number: "B7", expiry_date: "2027-05-01", tax_amount: "0", net_amount: null }] }],
   payments: status === "draft" ? [] : [{ id: "m1", type: "debit", amount: "100", reference_doc: "x", notes: "فاتورة مشتريات — استلام GR-1", method: null, created_at: AT, safe_name: null, wallet_name: null },
-    { id: "m2", type: "credit", amount: "20", reference_doc: "x", notes: "دفعة عند الاستلام GR-1", method: "cash", created_at: AT, safe_name: "Drawer", wallet_name: null }],
+    { id: "m2", type: "credit", amount: "20", reference_doc: "x", notes: "دفعة عند الاستلام GR-1", method: "cash", created_at: AT, safe_name: "Drawer", wallet_name: null },
+    ...["مرتجع مشتريات", "الباقي من بضاعة اتستلمت قبل اختيار المورد"].map((notes, n) => ({ id: `n${n}`, type: "credit", amount: "5", reference_doc: "x", notes, method: null, created_at: AT, safe_name: null, wallet_name: null }))],
   returns: status === "draft" ? [] : [{ id: "t1", return_number: "RT-1", total: "50", tax_amount: "0", refund_amount: "10", notes: null, created_at: AT, created_by_name: "Mona" }],
 });
 let status = "partial";
@@ -74,4 +75,13 @@ it("the same page in Arabic is as it was", async () => {
   speak("ar");
   await open("partial");
   for (const word of ["المطلوب", "إذونات الاستلام", "فاتورة مشتريات — استلام GR-1", "ماوس"]) expect(screen.getAllByText(word).length).toBeGreaterThan(0);
+});
+
+it("cancelling an order offers a way back that isn't called cancel too", async () => {
+  await open("draft");
+  fireEvent.click(screen.getByRole("button", { name: /^Cancel$/ }));
+  const box = await dialog();
+  expect(within(box).getByRole("button", { name: "Cancel the order" })).toBeTruthy();
+  expect(within(box).getByRole("button", { name: "Back" })).toBeTruthy();
+  expect(within(box).queryByRole("button", { name: "Cancel" })).toBeNull();
 });
