@@ -5,7 +5,7 @@ import uuid
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, Path, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Path, Query, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -256,11 +256,12 @@ async def import_attendance_csv(
     file: UploadFile = File(...),
     lang: Annotated[str, Query(pattern="^(ar|en)$")] = "ar",
     check: Annotated[bool, Query(description="Say what the file would do, and save nothing")] = False,
+    client_id: Annotated[uuid.UUID | None, Form(description="The attempt: sent again, it gets the first one's answer")] = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_perm(PAYROLL)),
 ):
     content = await file.read(hr_attendance_service.MAX_BYTES + 1)
-    return await hr_attendance_service.import_attendance_csv_stream(db, content, current_user, file.filename or "", lang, check=check)
+    return await hr_attendance_service.import_attendance_csv_stream(db, content, current_user, file.filename or "", lang, check=check, attempt=client_id)
 
 
 # ── Payroll ────────────────────────────────────────────────────────────────

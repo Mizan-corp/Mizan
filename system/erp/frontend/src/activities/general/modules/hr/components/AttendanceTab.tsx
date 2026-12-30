@@ -8,6 +8,7 @@ import { date as fmtDate } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { Button, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { printDocument, receiptParams, showDocumentError } from "@app/lib/documents";
+import { newClientId } from "../../finance/api";
 import { pageCount } from "../../finance/lib";
 import { ATTENDANCE_STATUS, clockOf, currentMonth, type Paged } from "../lib";
 import { useText } from "../strings";
@@ -35,8 +36,9 @@ export function AttendanceTab() {
   const [page, setPage] = useState(1);
   const [form, setForm] = useState<Form | null>(null);
   const [importing, setImporting] = useState(false);
-  const [result, setResult] = useState<(ImportResult & { of: File }) | null>(null);
+  const [result, setResult] = useState<(ImportResult & { of: File; attempt: string }) | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const sending = useRef(false);
 
   const employees = useEmployeeOptions();
   const shifts = useShifts();
@@ -64,14 +66,15 @@ export function AttendanceTab() {
   });
   const upload = useMutation({
     // Read first: a file with a row that can't be imported is saved only once whoever chose it has seen which.
-    mutationFn: async ({ of, seen }: { of: File; seen: boolean }) => {
+    mutationFn: async ({ of, attempt, seen }: { of: File; attempt: string; seen: boolean }) => {
       const send = (check: boolean) => {
         const data = new FormData();
         data.append("file", of);
+        data.append("client_id", attempt);
         return api.postForm<ImportResult>(`/hr/attendance/import-csv?lang=${en ? "en" : "ar"}${check ? "&check=true" : ""}`, data);
       };
       const read = seen ? null : await send(true);
-      return { ...(read?.errors.length ? read : await send(false)), of };
+      return { ...(read?.errors.length ? read : await send(false)), of, attempt };
     },
     onSuccess: (r) => {
       setResult(r);
@@ -81,7 +84,14 @@ export function AttendanceTab() {
       qc.invalidateQueries({ queryKey: ["payroll-period"] });
     },
     onError: () => sound.error(),
+    onSettled: () => { sending.current = false; },
   });
+  // The second press of a double click comes before the button is drawn as disabled.
+  const importFile = (file: Parameters<typeof upload.mutate>[0]) => {
+    if (sending.current) return;
+    sending.current = true;
+    upload.mutate(file);
+  };
 
   const rows = att.data?.items ?? [];
   const pages = pageCount(att.data?.total ?? 0, PAGE_SIZE);
@@ -250,7 +260,7 @@ export function AttendanceTab() {
               "The fingerprint device's file as it is, or an Excel or CSV file with the employee's code or name, the date, and the check-in and check-out times. Days recorded by hand, and those of an approved month, stay as they are.")}
           </p>
           <input ref={file} type="file" hidden accept=".dat,.csv,.txt,.xlsx,.xls" aria-label={L("ملف الحضور", "Attendance file")}
-                 onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { setResult(null); upload.mutate({ of: f, seen: false }); } }} />
+                 onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { setResult(null); importFile({ of: f, attempt: newClientId(), seen: false }); } }} />
           <div className="flex flex-wrap gap-2">
             <Button className="h-11" disabled={upload.isPending} onClick={() => file.current?.click()}>
               {upload.isPending ? <Spinner /> : <Upload className="size-4" />} {L("اختار الملف", "Choose the file")}
@@ -268,7 +278,7 @@ export function AttendanceTab() {
               )}
               {!result.saved && <p className="mt-3">{imported(result)}</p>}
               {!result.saved && result.added + result.updated > 0 && (
-                <Button className="mt-3 h-11" disabled={upload.isPending} onClick={() => upload.mutate({ of: result.of, seen: true })}>{L("استورد الباقي", "Import the rest")}</Button>
+                <Button className="mt-3 h-11" disabled={upload.isPending} onClick={() => importFile({ of: result.of, attempt: result.attempt, seen: true })}>{L("استورد الباقي", "Import the rest")}</Button>
               )}
             </div>
           )}

@@ -1,7 +1,9 @@
 """The attendance file is read by its titles in Arabic or English, as people write them and as fingerprint devices do. What
 can't be read is said, in the reader's language: it is never saved as a day with a punch missing, which costs money."""
+import asyncio
 import io
 import os
+import uuid
 from datetime import date, datetime
 
 import openpyxl
@@ -175,3 +177,29 @@ async def test_a_devices_whole_history_twice_changes_nothing_the_second_time():
         await db.commit()
         again = await send("104\t2025-02-04 09:01:00\t1\t0\t1\t0\r\n")
         assert (again["added"], again["updated"], again["skipped"]) == (0, 1, 3)
+
+
+@pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
+async def test_a_file_sent_twice_at_once_is_imported_once_and_answered_the_same():
+    """A double click: the second answer said every day was left, though the first had just saved them."""
+    from sqlalchemy import text
+
+    ws = await _workspace()
+    db, _ = await _session(ws)
+    async with db:
+        await db.execute(text("UPDATE hr_employees SET emp_code = '31' WHERE tenant_id = :t AND id = :a"), {"t": ws["tid"], "a": ws["emps"][0]})
+        await db.commit()
+
+        async def send(rows: str, attempt: str, query: str = ""):
+            async with _client() as c:
+                return await c.post(f"/hr/attendance/import-csv?lang=ar{query}", headers=_headers(ws, "admin"), data={"client_id": attempt},
+                                    files={"file": ("days.csv", f"الكود,التاريخ,الحضور,الانصراف\n{rows}".encode(), "text/csv")})
+
+        rows, attempt = "31,3/2/2025,09:00,17:00\n31,4/2/2025,09:00,17:00\n31,5/2/2025,تسعة,17:00\n", str(uuid.uuid4())
+        assert (await send(rows, attempt, "&check=true")).json()["saved"] is False  # reading it first takes nothing of the attempt
+        one, two = (r.json() for r in await asyncio.gather(send(rows, attempt), send(rows, attempt)))
+        assert one == two and (one["saved"], one["added"], one["skipped"], len(one["errors"])) == (True, 2, 1, 1)
+        assert await _scalar(db, "SELECT count(*) FROM hr_audit_log WHERE tenant_id = :t AND action_type = 'import'", t=ws["tid"]) == 1
+        assert (await send("31,6/2/2025,09:00,17:00\n", attempt)).status_code == 422  # another file is another attempt
+        later = (await send(rows, str(uuid.uuid4()))).json()  # and the same file chosen again is read again
+        assert (later["added"], later["skipped"]) == (0, 3)
