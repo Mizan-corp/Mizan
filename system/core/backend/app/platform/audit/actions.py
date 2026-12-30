@@ -58,7 +58,7 @@ BELOW_PRICE = Look("البيع بأقل من السعر", "sales below the price
 CANCELLED = Look("الإلغاءات", "cancellations")
 SHORT = Look("العجز في الدرج أو الجرد", "shortages in the drawer or the count")
 UNSAID = Look("فلوس ما اتقالش راحت فين", "cash nobody said where it went")
-SOLD_SHORT = Look("البيع بأكتر من الموجود", "sales of more than was in stock")
+SOLD_SHORT = Look("البيع من غير نت بأكتر من الموجود", "offline sales of more than was in stock")
 
 
 @dataclass(frozen=True)
