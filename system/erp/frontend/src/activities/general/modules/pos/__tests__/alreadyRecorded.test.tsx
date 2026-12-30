@@ -82,7 +82,8 @@ async function paidAndLost() {
   await toPay();
   lost = true;
   await confirm();
-  await screen.findByText(/انقطع الاتصال قبل أن يظهر رقم الفاتورة/);
+  const [, button] = (await screen.findByText(/النت قطع قبل ما رقم الفاتورة يظهر/)).textContent!.match(/دوس «(.+)» تاني/)!;
+  expect(screen.getByRole("button", { name: /^تأكيد/ }).textContent!.replace(/ \[F2\]$/, "")).toBe(button);
   expect(sales.size).toBe(1);
 }
 const told = async () => within(await screen.findByRole("dialog", { name: "البيعة دي اتسجّلت قبل كده" }));

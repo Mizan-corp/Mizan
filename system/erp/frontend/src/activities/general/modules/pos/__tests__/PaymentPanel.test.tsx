@@ -13,6 +13,8 @@ vi.mock("@app/lib/connection", () => ({
 }));
 vi.mock("../api", () => ({ useCurrentShift: () => world.shift, useDiscountLimit: () => "50", usePosSettings: () => ({ requireActiveShift: world.must }) }));
 
+import { useI18nStore } from "@/i18n";
+import { AnswerLost } from "../answerLost";
 import type { Discount } from "../lib";
 import { D } from "@/lib/format";
 import { type PayBill, PaymentPanel, type Payment, type Saved } from "../components/PaymentPanel";
@@ -53,6 +55,33 @@ describe("cash", () => {
     expect(document.body.textContent).toContain("20 + 10");
     await press(/^تم الدفع/);
     expect(save.mock.calls[0][0].parts).toEqual([{ method: "cash", amount: "270.00", received: "300.00" }]);
+  });
+
+  it.each([["ar", "كاش", "تم الدفع"], ["ar", "بنك", "التحويل وصل"], ["en", "Cash", "Paid"], ["en", "Bank", "Transfer arrived"]] as const)(
+    "an answer that never came asks for the button by its own name: %s, %s", async (locale, way, name) => {
+      useI18nStore.setState({ locale });
+      save.mockRejectedValueOnce(new AnswerLost());
+      show(bill());
+      await press(way, "radio");
+      const button = await screen.findByRole("button", { name: new RegExp(`^${name}`) });
+      await act(async () => { fireEvent.click(button); });
+      const [, said] = (await screen.findByText(locale === "ar" ? /النت قطع/ : /connection dropped/)).textContent!.match(/[«“](.+)[»”]/)!;
+      expect(button.querySelector("span")!.textContent).toBe(said);
+      await press(locale === "ar" ? "آجل" : "Credit", "radio"); // another button: it isn't asked for by that name any more
+      expect(screen.queryByText(new RegExp(`[«“]${said}[»”]`))).toBeNull();
+      useI18nStore.setState({ locale: "ar" });
+    });
+
+  it("the ready amounts give their place to the keypad while the amount is typed on it", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q, addEventListener: () => {}, removeEventListener: () => {} }));  // a touch screen
+    Element.prototype.scrollIntoView ??= () => {};
+    show(bill());
+    expect(screen.getByRole("button", { name: "بالظبط" })).toBeTruthy();
+    act(() => received().focus());
+    expect(screen.queryByRole("button", { name: "بالظبط" })).toBeNull();
+    await press("3"); await press("0"); await press("0");
+    expect(document.body.textContent).toContain("الباقي للعميل30.00");
+    vi.unstubAllGlobals();
   });
 
   it("less than the bill can't be confirmed, by hand or by key", async () => {
