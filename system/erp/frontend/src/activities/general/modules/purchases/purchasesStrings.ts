@@ -50,7 +50,7 @@ addErpStrings({
   "التاريخ والوقت": "Date and time",
   "البيان / الفاتورة": "Details",
   "مستحق للمورد (+)": "Owed (+)",
-  "مسدد للمورد (−)": "Paid (−)",
+  "اتسدد أو رجع (−)": "Paid or taken back (−)",
   "الرصيد بعدها": "Balance after",
   "دفعة": "Payment",
   "مستحق": "Owed",

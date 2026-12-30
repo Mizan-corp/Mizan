@@ -579,7 +579,7 @@ export default function SuppliersPage() {
                     <TableHead className="p-3 text-start">{t("التاريخ والوقت")}</TableHead>
                     <TableHead className="p-3 text-start">{t("البيان / الفاتورة")}</TableHead>
                     <TableHead className="p-3 text-start">{t("مستحق للمورد (+)")}</TableHead>
-                    <TableHead className="p-3 text-start">{t("مسدد للمورد (−)")}</TableHead>
+                    <TableHead className="p-3 text-start">{t("اتسدد أو رجع (−)")}</TableHead>
                     <TableHead className="p-3 text-start">{t("الرصيد بعدها")}</TableHead>
                   </TableRow>
                 </TableHeader>
