@@ -49,6 +49,7 @@ in `system/core/backend/app/framework/module_template/`, and applied by
 | `samples.py` (optional) | `SAMPLES = Samples(tables=(Table("<table>", column="<its id in other tables>"), …))`: the tables `seed.py` writes, and what removing the sample data means for the module beyond deleting rows (`app/framework/samples.py`). | A table with no `is_demo` column is listed by the seeder with `samples.mark(...)`. `test_samples_removal.py` fails when a seeder writes a row nobody marked. |
 | `site/records.py` (optional) | `RECORDS = (RecordSource(id="<module>.<records>", kind="product", many=("منتجات", "Products"), search=…, read=…),)`: the records of this module that the shop's website shows (`app/framework/site_records.py`). | Another module that leads a visitor to "a service or a product" asks there and names no module. The id is kept in other records, so it is never renamed. Offered only where the module is active. |
 | `site/public.py` (optional) | `PAGES = PublicPages(prefix="<address>", name=("الأدلة", "Guides"), read=…, entries=…, strip=…, photo_shown=…)`: pages this module brings to the shop's website, a list at `/<prefix>` and one at `/<prefix>/<rest>` (`app/framework/public_pages.py`). | The website draws them in the shop's theme and adds their sitemap lines, a row for the menu and a strip for the home page, and names no module. The prefix is in shared links, so it is never renamed. `read` and `entries` read the module's own tables only. A page the shop made at the same address wins. |
+| `exports.py` (optional) | `FILES = (File("customers", …, sql=…, by=…), …)`: the module's files on the «بياناتك» page (`app/platform/exports/files.py`). | Each is one query over the workspace's rows (`:tid`) and their order. It is read a part at a time, so it has no row limit. A module that is off gives none. |
 | `settings.json`, `settings.py` (optional) | The module's settings, and the code that keeps the ones that aren't in its own store. | See "Settings pages" below. |
 | `audited.py` (when the module records what is done) | The names of its actions in the audit trail, in both languages, the details «مين عمل إيه» may show, which of them are «محتاج مراجعة», and which are a day's routine, left out of «المهم». | `platform/audit/actions.py`. An action without a name shows as «حركة تانية», and an undeclared detail not at all. |
 | `options/<variation>/<option>/option.json` (optional) | An option of one of the module's variations, with its code beside it; `options/<module>.<variation>/<option>/` adds one to another module's. | Found by itself (`app/framework/features.py`), and there while this module is on. |
@@ -133,13 +134,16 @@ link (`also_on`), never as a second control. A panel may hold such links only.
 | Where | Keys |
 |---|---|
 | page | `id`, `group`, `order`, `icon` (a name in `lib/nav.ts`), `title`, `intro`; for a page its owner draws whole: `view`, `permission`, `words`; for one that is a screen elsewhere for now: `to` (its address) in place of `view`; `each` (below) |
-| section | `page`, `id`, `order`, `permission` (`a\|b` for either; null for anyone signed in), `title` (a panel that is clear without one has none), `note` (a line of text; what follows a line break is drawn smaller), `settings`, `view` (drawn by the owner, below the settings), `words` when it has a view or a note, `advanced` (folded), `optional`, `beside`, `each` (below) |
-| setting | `key`, `type`, `default`, `order`, `label`, `help`, `words`, `read_by`; `permission` when it needs one more than its section's; `options` (`value`, `label`, `help`), `min`, `max`, `unit`, `placeholder`, `suggest`, `ltr`, `also_on` (`["till/rules"]`), `to`, `now`, `beside`, `needs`, `missing` |
-| types | `boolean`, `choice`, `many` (several of its `options`, kept as `"fri,sat"` in their order; `max` is how many at most), `text`, `long_text`, `number`, `image` (PNG, JPG or WebP up to 5 MB, below), `fact` (shown, not changed; its value may be `{"ar", "en"}`; one that never changes is its `default`), `link` (opens the screen at `to`; the owner's `values()` may say what is there now) |
+| section | `page`, `id`, `order`, `permission` (`a\|b` for either; null for anyone signed in), `title` (a panel that is clear without one has none), `note` (a line of text; what follows a line break is drawn smaller), `settings`, `view` (drawn by the owner, below the settings), `words` when it has a view or a note, `advanced` (folded), `optional`, `beside`, `each`, `needs` (below) |
+| setting | `key`, `type`, `default`, `order`, `label`, `help`, `words`, `read_by`; `permission` when it needs one more than its section's; `options` (`value`, `label`, `help`), `min`, `max`, `unit`, `placeholder`, `suggest`, `ltr`, `also_on` (`["till/rules"]`), `to`, `now`, `beside`, `needs`, `missing`, `told`, `view`, `only` |
+| types | `boolean`, `choice`, `many` (several of its `options`, kept as `"fri,sat"` in their order; `max` is how many at most), `text`, `long_text`, `number`, `hours` (from when to when, kept as `"10:00-18:00"`, or `""`), `image` (PNG, JPG or WebP up to 5 MB, below), `fact` (shown, not changed; its value may be `{"ar", "en"}`; one that never changes is its `default`), `notice` (something Mizan tells people; `told` says who), `link` (opens the screen at `to`; the owner's `values()` may say what is there now) |
 | group | `id`, `order`, `title`, `folded`: declared by `platform/settings` only |
 
 - **Every text has its `_en`.** `words` are what people call it, in both languages, for search. A page or section may be
-  `"only": "on_premise"`.
+  `"only": "on_premise"`, or `"only": "cloud"`. An owner that has nothing to set with these modules on says so in its `settings.py`: `here(active) -> bool`. A page with no `group` is a person's own (`me`): it stands at the foot of the list, and is
+  the whole of Settings for whoever has no say in the shop's.
+- **`told`** is a permission (`a|b` for either): the page names the people `notify_people` tells for it. `read_by` holds the file that
+  tells them, and a test looks for the same permission there.
 - **Several owners share a page or a panel by its id**, and none imports another: the one that gives the panel its `order`
   gives its title too. A page can belong only to an owner that is always on, or to one of the module's `dependencies`; else say
   `"optional": true`, and the section is there only while that page is.
@@ -159,6 +163,8 @@ link (`also_on`), never as a second control. A panel may hold such links only.
   while the field is empty. The section's `beside` names the column (`title`), the switch on a phone (`label`) and its states (`on`, `off`).
 - **A setting that means nothing without another** on its page says so: `"needs": "settings.vat_registered"` for a switch that is on,
   `"needs": "website.pickup_place=other"` for a choice that was made. A switch rests until then; anything else isn't drawn.
+  A section says it for all it holds, and isn't there until then.
+- **A choice of more than four** is a list to open; fewer are all in sight.
 - **A setting asked about each of several things** another page lists (a limit for each role): that page names what it lists and where,
   `"each": {"role": "roles"}` (`/settings/staff/roles`), and the asking section says `"each": "role"`. Its settings (numbers, for now) have a
   value for each, named `<owner>.<key>@<which>`: the owner's `values()` gives one for each thing it is asked about, and `save()` gets the
@@ -169,14 +175,15 @@ link (`also_on`), never as a second control. A panel may hold such links only.
 - **A preview** beside a page: the page says so in `preview` (`title`, `open`: the button on a phone, `note` and `source`: the page the rest
   comes from), and each section that makes something has its own `preview` (`title`, `note`: what isn't real in it). Its owner draws it, in
   `settings.py`: `async preview(db, section, values, lang, user) -> framework.settings.Preview(html, width, height)`, in millimetres, from
-  the values on the page, saved or not. It saves nothing, and its scripts don't run.
+  the values on the page, saved or not. It saves nothing, and its scripts don't run. A picture of the app itself isn't paper: the section's
+  `preview` names a `view` of the owner's, drawn in the app from the same values.
 - **Words to tap** (`suggest`) under an empty text: what we would write for the shop is never there by itself.
 - **Search** is over `words`, labels, help, options and titles, in both languages at once (`src/framework/settings/search.ts`). Ctrl+K finds
   the same things.
-- **A component of its own** (`view`): a name `"<owner>.<what>"` in the `index.ts` of the same owner,
+- **A component of its own** (`view`), for a section, or for one setting whose choices are easier to see than to read (colours): a name `"<owner>.<what>"` in the `index.ts` of the same owner,
   `settings: { "printing.roll": lazy(() => import("./settings/Roll")) }`. One that opens a single thing of a list to change it does so in
   `Editor` (`src/framework/settings/Editor.tsx`). It is given `{ values, set, problems, path, onDirty,
-  onWork, about, aboutHelp }` (`src/framework/settings/types.ts`): the page's unsaved values, and its one save bar. A view that changes
+  onWork, about, aboutHelp }`, and `setting` when it is one setting's (`src/framework/settings/types.ts`): the page's unsaved values, and its one save bar. A view that changes
   something that isn't a setting hands it to that bar with `onWork({ count, says, save, discard })`; `says` is shown above "Save".
   A view with a page for each thing it lists calls `useWithin(title, "/settings/staff")`, so a phone's top bar says whose it is.
 - **A module that is off leaves nothing:** no page, search result or address.

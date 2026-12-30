@@ -241,6 +241,11 @@ printed. Without it the line says «تعديل من الإدارة» and the amo
 
 ## Settings (`GET` / `PUT /hr/settings`)
 
+The shop changes them on the settings pages, `/settings/payroll` (`settings.json`, `settings.py`), which says them in its own
+words (`services/shop_rules.py`): what an hour late costs in all (the multiplier and the hour itself), and one line for the
+default shift. What the page shows for `records_attendance` is `pay_basis`, how the months are really paid. The routes stay for
+the payroll page's own question and for the employees' screen; both ways save through `services/payroll.save_rules`.
+
 `records_attendance`: above. Typed (`services/payroll_engine.SETTINGS`), each with its default, the value that used to be fixed
 (HR-12): `overtime_enabled`, `weekend_paid` (on), `weekend_day` (Python's
 weekday, Friday 4), `day_start_hour` (5: a punch before it belongs to the previous day). `GET` returns them all, typed; anything else is a 422, and a bad stored

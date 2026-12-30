@@ -73,6 +73,7 @@ OPEN = {
     "clinic/routes/scheduling.py:list_slots": "when a doctor is busy, in any branch, so they aren't booked in two at once; it names no patient",
     "community/ext_api.py:sales": "an installed app, with a key of its own and the permissions the owner gave it: no user",
     "billing/router.py:get_my_subscription": COUNT,
+    "billing/router.py:plan_page": COUNT,
     "notifications/router.py:generate_system_alerts": COUNT,
     "site/orders.py:update_order_status": WEBSITE,
     "sales/routes/orders.py:orders_without_invoice": ORDER_SALE,

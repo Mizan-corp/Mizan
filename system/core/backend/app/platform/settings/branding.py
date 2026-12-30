@@ -41,6 +41,26 @@ async def get_workspace_logo(db: AsyncSession) -> str:
     return row.value if row and isinstance(row.value, str) else ""
 
 
+async def _opened(db: AsyncSession, key: str, contents: bytes):
+    """The picture given for `key`, once there is room for it (ADR-006 D3); Refused when it isn't one."""
+    from PIL import Image
+
+    await ensure_room(db, len(contents))
+    try:
+        Image.open(io.BytesIO(contents)).verify()
+        img = Image.open(io.BytesIO(contents))
+        img.load()
+        return img
+    except Exception:
+        raise Refused({key: ("الملف ده مش صورة سليمة. جرّب صورة تانية.", "This file isn't a valid picture. Try another one.")}) from None
+
+
+async def store_cover(db: AsyncSession, contents: bytes, content_type: str) -> str:
+    """Store the picture behind the sign-in page's card, and return its address, which the caller writes."""
+    await _opened(db, "login_cover_url", contents)
+    return await files.store(db, contents, kind="cover", filename=f"cover.{content_type.partition('/')[2]}", content_type=content_type)
+
+
 async def store_logo(db: AsyncSession, contents: bytes, content_type: str) -> str:
     """Store the workspace's logo and square PWA icons made from it (#114), and return its address, which
     the caller writes. A storage outage is a 503 and nothing is kept, so the same save can be tried again."""
@@ -48,13 +68,7 @@ async def store_logo(db: AsyncSession, contents: bytes, content_type: str) -> st
 
     from app.platform.site.photos import widths_for_upload
 
-    await ensure_room(db, len(contents))  # storage quota (ADR-006 D3)
-    try:
-        Image.open(io.BytesIO(contents)).verify()
-        img = Image.open(io.BytesIO(contents))
-        img.load()
-    except Exception:
-        raise Refused({"logo_url": ("الملف ده مش صورة سليمة. جرّب صورة تانية.", "This file isn't a valid picture. Try another one.")}) from None
+    img = await _opened(db, "logo_url", contents)
     filename = f"logo.{content_type.partition('/')[2]}"
     url = await files.store(db, contents, kind="logo", filename=filename, content_type=content_type)
     await widths_for_upload(db, url, contents, filename)  # a site can show this logo

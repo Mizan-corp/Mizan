@@ -563,6 +563,69 @@ describe("several choices, and what needs another", () => {
   });
 });
 
+describe("a whole section that needs an answer, a long choice and hours", () => {
+  const PHASES = ["new", "young", "half", "full", "old"].map((value) => ({ value, ...say(`شكل ${value}`, `Phase ${value}`) }));
+  const answer = {
+    ...ANSWER,
+    sections: [
+      { page: "light", id: "ask", order: 1, settings: [setting("seen", "choice", { options: [{ value: "yes", ...say("أيوه", "Yes") }, { value: "no", ...say("لأ", "No") }] })] },
+      { page: "light", id: "night", order: 2, needs: "moon.seen=yes", ...say("الليل", "The night", "title"), settings: [
+        setting("shape", "choice", { options: PHASES }), setting("up", "hours"), setting("loud", "boolean"),
+      ] },
+    ],
+    values: { "moon.seen": null, "moon.shape": "full", "moon.up": "", "moon.loud": false },
+  } as unknown as SettingsAnswer;
+
+  it("isn't there until the answer, its switches neither", async () => {
+    mount("/settings/light", answer);
+    fireEvent.click(await screen.findByRole("radio", { name: "لأ" }));
+    expect(screen.queryByRole("heading", { name: "الليل" })).toBeNull();
+    expect(screen.queryByRole("switch")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "أيوه" }));
+    expect(screen.getByRole("heading", { name: "الليل" })).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "اسم loud" })).toBeTruthy();
+  });
+
+  it("is found at the question, whatever in it was looked for", async () => {
+    for (const at of ["moon.loud", "light/night"]) {
+      mount(`/settings/light?at=${at}`, answer);
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("radio", { name: "أيوه" })));
+      cleanup();
+    }
+  });
+
+  it("opens more than four choices as a list, and takes both ends of the hours as one", async () => {
+    mount("/settings/light", { ...answer, values: { ...answer.values, "moon.seen": "yes" } });
+    const list = await screen.findByRole("combobox", { name: "اسم shape" }) as HTMLSelectElement;
+    expect(list.value).toBe("full");
+    fireEvent.change(list, { target: { value: "half" } });
+    fireEvent.change(screen.getByLabelText("اسم up: من"), { target: { value: "20:00" } });
+    fireEvent.change(screen.getByLabelText("اسم up: لحد"), { target: { value: "04:30" } });
+    fireEvent.click(save());
+    await waitFor(() => expect(state.put).toHaveBeenCalledWith("/settings/values", { values: { "moon.shape": "half", "moon.up": "20:00-04:30" } }));
+  });
+});
+
+describe("what is a person's own", () => {
+  const own = { ...page("mine", ""), group: undefined };
+  const mine = { page: "mine", id: "all", order: 1, settings: [setting("hat", "boolean")] };
+
+  it("stands at the foot of the list, in no group", async () => {
+    mount("/settings", { ...ANSWER, pages: [...ANSWER.pages, own], sections: [...ANSWER.sections, mine] } as unknown as SettingsAnswer);
+    const list = await screen.findByRole("navigation", { name: "الإعدادات" });
+    await within(list).findByRole("link", { name: "صفحة light" });
+    expect(within(list).queryByRole("link", { name: "صفحة mine" })).toBeNull();
+    expect(screen.getAllByRole("link", { name: "صفحة mine" }).map((l) => l.getAttribute("href"))).toEqual(["/settings/mine", "/settings/mine"]); // the list's, and the first page's on a phone
+  });
+
+  it("is all there is for whoever has no say in the shop's", async () => {
+    mount("/settings", { ...ANSWER, groups: [], pages: [own], sections: [mine], values: { "moon.hat": false }, now: {}, checks: [] } as unknown as SettingsAnswer);
+    expect(await toggle("اسم hat")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "صفحة mine" })).toBeTruthy();
+    expect(screen.getByText("إعدادات المحل مع المدير.")).toBeTruthy();
+  });
+});
+
 describe("fields with a column of switches", () => {
   const column = { ...say("على القمر", "On the moon", "title"), ...say("باين", "Show it"), ...say("ظاهر", "Shown", "on"), ...say("مخفي", "Hidden", "off") };
   const FLAG = "data:image/png;base64,AAAA";

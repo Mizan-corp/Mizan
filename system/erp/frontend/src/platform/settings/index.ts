@@ -12,7 +12,9 @@ const definition: ModuleDefinition = {
   widgets: {},
   settings: {
     "settings.vat-sample": lazy(() => import("./screens/VatSample")),
-    "settings.sign-in": lazy(() => import("./screens/SignInSettings")),
+    "settings.sign_in": lazy(() => import("./screens/SignInNow")),
+    "settings.sign_in_link": lazy(() => import("./screens/SignInLink")),
+    "settings.sign_in_looks": lazy(() => import("./screens/SignInLooks")),
     "settings.fields": lazy(() => import("./screens/FieldsSettings")),
     "settings.stages": lazy(() => import("./screens/StagesSettings")),
     "settings.devices": lazy(() => import("./screens/NetworkDevices")),
