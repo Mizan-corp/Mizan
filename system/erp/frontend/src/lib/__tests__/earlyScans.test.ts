@@ -8,7 +8,12 @@ const keys = (text: string, to: EventTarget = document.body) => {
   for (const key of text) to.dispatchEvent(new KeyboardEvent("keydown", { key: key === "\n" ? "Enter" : key, bubbles: true, cancelable: true }));
 };
 /** The app as it starts: nothing of it is in memory. */
+let old: [string, EventListener][] = [];
+const listen = window.addEventListener.bind(window);
+vi.spyOn(window, "addEventListener").mockImplementation((type: string, does: never) => { old.push([type, does]); listen(type, does, true); });
 const start = async (path = COUNT) => {
+  old.forEach(([type, does]) => window.removeEventListener(type, does, true)); // the page that was reloaded
+  old = [];
   window.history.replaceState(null, "", path);
   vi.resetModules();
   const app = await import("../earlyScans");
@@ -37,8 +42,6 @@ it("has them after another reload, once, and only on the same count", async () =
   const other = await start("/c/shop/inventory/stocktakes/s2/count"), wrong: string[] = [];
   other.takeEarlyScans((s) => wrong.push(s.code));
   expect(wrong).toEqual([]);
-  await start();
-  keys("6221000000017\n");
   const again = await start(), got: string[] = [];
   again.takeEarlyScans((s) => got.push(s.code));
   expect(got).toEqual(["6221000000017"]);

@@ -72,8 +72,8 @@ export function takeEarlyScans(give: (scan: EarlyScan) => void) {
   if (!scans.length) scans = kept();
   const before = scans;
   scans = [];
-  keep();
   page = give;
+  if (before.length) keep();
   before.forEach(give);
   if (!typed) stop();
   return () => { page = null; };
