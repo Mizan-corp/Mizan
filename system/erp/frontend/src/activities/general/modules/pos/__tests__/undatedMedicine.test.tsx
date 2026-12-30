@@ -34,7 +34,7 @@ const ANSWERS: Record<string, unknown> = {
 const NOTE = "تاريخ الصلاحية مش متسجّل، بص عليه على العلبة";
 const TILLS = [["the till", PosPage, "بحث أو باركود", { matches: false }], ["the new till", TillPage, "امسح أو ابحث", { matches: true }]] as const;
 
-afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); vi.unstubAllGlobals(); }); // the open cart is in either
 
 it.each(TILLS)("%s: the line asks to look at the box once those with a date are used up, and a controlled one stays off", async (_, Page, box, media) => {
   vi.stubGlobal("matchMedia", (q: string) => ({ matches: media.matches && /1024/.test(q), addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} }));
