@@ -13,7 +13,7 @@ from app.activities.general.modules.sales.models.sale import Sale
 from app.activities.general.modules.sales.routes.sales import sale_filters
 from app.db.base import get_db
 from app.dependencies import require_perm
-from app.framework.sheets import PERIOD, Cut, Search, download, sheet
+from app.framework.sheets import PERIOD, WALK_IN, Cut, Search, download, sheet
 from app.platform.auth.models.user import User
 from app.platform.tenancy.clock import TZ_NAME
 from app.platform.tenancy.context import bound_tenant_id
@@ -41,7 +41,7 @@ async def export_sales_page(from_date: date | None = None, to_date: date | None 
     ids = (await db.execute(select(Sale.id).outerjoin(Customer, Sale.customer_id == Customer.id).where(*listed))).scalars().all()
     params = {"tid": bound_tenant_id(), "ids": ids}
     data = await sheet(db, f"""
-        SELECT s.invoice_number, (s.created_at AT TIME ZONE '{TZ_NAME}')::date AS date, COALESCE(c.name, o.customer_name, s.buyer_name) as customer,
+        SELECT s.invoice_number, (s.created_at AT TIME ZONE '{TZ_NAME}')::date AS date, COALESCE(c.name, o.customer_name, s.buyer_name, '{WALK_IN}') as customer,
                s.total, s.discount_amount, s.net_total, COALESCE(s.tax_amount, 0) AS tax_amount, s.delivery_fee,
                s.source, o.order_number, s.paid_amount, s.is_credit,
                s.payment_method, u.full_name as cashier, {_STATUS} AS status, w.name as warehouse, s.extra

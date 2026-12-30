@@ -55,6 +55,19 @@ async def test_text_is_never_a_formula_and_phones_keep_their_zero():
             assert names and all(n.value == "=1+1" and n.data_type == "s" for n in names)
 
 
+async def test_a_sale_to_no_one_by_name_says_what_the_page_says():
+    """«عميل نقدي», as the sales page and the printed invoice write it, not an empty cell (#539)."""
+    env = await _scenario()
+    t = env["tenant_id"]
+    await _sql(env, "UPDATE sales SET customer_id = NULL, buyer_name = NULL WHERE tenant_id = :t", t=t)
+    named = (await _sql(env, "SELECT id FROM sales WHERE tenant_id = :t AND status = 'confirmed' ORDER BY created_at LIMIT 1", t=t))[0][0]
+    await _sql(env, "UPDATE sales SET buyer_name = 'هناء' WHERE id = :id AND tenant_id = :t", id=named, t=t)
+    async with _client() as c:
+        for path in ("/sales/export", "/export/sales"):
+            names = _values(await c.get(path, headers=_auth(env["users"]["manager"], t)), "العميل")
+            assert len(names) > 1 and names.count("هناء") == 1 and set(names) == {"هناء", "عميل نقدي"}, (path, names)
+
+
 async def test_customers_and_suppliers_are_the_ones_listed():
     env = await _scenario()
     await _parties(env)
