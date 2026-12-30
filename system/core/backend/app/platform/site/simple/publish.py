@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.site import service as site_service
 from app.platform.site.data_reads import data_read_sources, has_data_reads
+from app.platform.site.simple import sample_text
 from app.platform.site.storefront.shop import CATEGORY_PAGE
 from app.platform.tenancy.context import current_tenant_id
 
@@ -365,6 +366,7 @@ def _item(id_, level, ok, *, count=None, fix=None, **extra) -> dict:
     return {"id": id_, "level": level, "ok": bool(ok), "count": count, "fix": fix, **extra}
 
 
+MAX_NAMED = 8
 SIMPLE_ANSWERS = {"kind": "simple", "screen": "answers"}
 SIMPLE_REBUILD = {"kind": "simple", "screen": "rebuild"}
 SIMPLE_MENU = {"kind": "simple", "screen": "menu"}
@@ -522,6 +524,11 @@ async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey, user=None) -> 
                            pages=[{"id": str(page.id), "titles": page.titles, "heading": card["title"]}
                                   for page, card in bands][:8],
                            fix={"kind": "action", "action": "title_bands"}))
+
+    page, sampled = sample_text.survey(live, _tree)
+    if page is not None:
+        items.append(_item("sample_text", "can_wait", False, count=len(sampled), titles=sampled[:MAX_NAMED],
+                           fix={"kind": "simple", "screen": "edit", "page_id": str(page.id)}))
 
     # Contact forms that don't ask for a phone, so their messages can't be answered on WhatsApp.
     contact = contact_phone.survey(live)

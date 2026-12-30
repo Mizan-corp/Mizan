@@ -30,6 +30,7 @@ from app.db.base import get_db  # noqa: E402
 from app.dependencies import get_current_user  # noqa: E402
 from app.platform.site import service as site_service  # noqa: E402
 from app.platform.site.simple import publish as pub  # noqa: E402
+from app.platform.site.simple import sections  # noqa: E402
 from app.platform.site.simple import service as simple  # noqa: E402
 from app.platform.site.simple.schemas import PublishIn  # noqa: E402
 from app.platform.tenancy.context import current_tenant_id  # noqa: E402
@@ -54,6 +55,11 @@ def bound(*hrefs):
             {'id': 'n_card0001', 'type': 'column',
              'card': {'content': {'ar': {'module': 'inventory', 'source': 'products', 'mode': 'list', 'per_page': 12}}},
              'children': []}]}, *kids]}
+
+
+def starter(kind, **options):
+    """A section as «ضيف قسم» builds it, with our example words."""
+    return sections.build(kind, options, {'languages': ['ar', 'en']})
 
 
 def page(slug, tree=None, *, status='draft', published=None, titles=None, is_home=False, ptitles=None):
@@ -268,6 +274,22 @@ class Checklist(Base):
         with patch.object(pub, '_phone', lambda snap: ''):
             items = await self.items([page('home')], answers=snap_answers)
         self.assertEqual((items['phone']['ok'], items['phone']['level']), (False, 'can_wait'))
+
+    async def test_a_section_with_our_example_words_is_named(self):
+        home = page('home', {'id': 'n_root', 'type': 'root', 'children': starter('banner', background='dark', link='/shop')})
+        about = page('about', {'id': 'n_root', 'type': 'root', 'children': [*starter('reviews', count=2), *starter('faq', count=4)]})
+        item = (await self.items([home, about, page('product', bound())]))['sample_text']
+        self.assertEqual((item['level'], item['ok'], item['count']), ('can_wait', False, 3))
+        self.assertEqual([t['ar'] for t in item['titles']], ['عروض الأسبوع', 'قالوا عننا', 'أسئلة بتتسأل كتير'])
+        self.assertEqual(item['fix'], {'kind': 'simple', 'screen': 'edit', 'page_id': str(home.id)})
+
+    async def test_a_section_in_the_shops_own_words_is_not(self):
+        built = json.dumps(starter('faq', count=4), ensure_ascii=False)
+        for i in range(1, 5):
+            for words in sections.STARTER[f'faq_a{i}']:
+                built = built.replace(words, 'كلام المحل')
+        home = page('home', {'id': 'n_root', 'type': 'root', 'children': json.loads(built)})
+        self.assertNotIn('sample_text', await self.items([home, page('product', bound())]))
 
     async def test_a_link_off_the_site_is_red_before_the_press(self):
         about = page('about', {'id': 'n_ab01', 'type': 'section', 'children': [
