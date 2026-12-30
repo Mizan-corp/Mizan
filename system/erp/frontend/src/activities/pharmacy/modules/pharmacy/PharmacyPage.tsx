@@ -11,7 +11,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AlertTriangle, FileText, Pill, Plus, ShieldAlert, ShoppingCart, Truck } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
-import { dateTime, money, readAmount } from "@/lib/format";
+import { dateTime, money, readAmount, today } from "@/lib/format";
 import { Badge, Button, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { AmountInput } from "@app/components/AmountInput";
 import { amountProblem } from "@app/lib/amount";
@@ -62,8 +62,7 @@ function DrugBadges({ d }: { d: { requires_prescription: boolean; is_controlled:
 function ExpiryCell({ date, days }: { date: string | null; days?: number | null }) {
   if (!date) return <span className="text-muted-foreground">—</span>;
   // Whole calendar days, like the server's (expiry_date - CURRENT_DATE).
-  const today = new Date().toISOString().slice(0, 10);
-  const left = days ?? Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
+  const left = days ?? Math.round((Date.parse(date) - Date.parse(today())) / 86_400_000);
   const tone = left < 0 ? "text-destructive-ink font-bold" : left <= 90 ? "text-warning-ink font-bold" : "";
   return (
     <span className={`num ${tone}`}>

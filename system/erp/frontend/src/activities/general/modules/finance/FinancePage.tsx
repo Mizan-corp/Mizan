@@ -13,7 +13,7 @@ import { Landmark, Lock, LockOpen, Wallet, ReceiptText, BookOpen, CalendarCheck,
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
-import { D, dateTime } from "@/lib/format";
+import { D, dateTime, today } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { Badge, ErrorBox, Input } from "@/components/ui";
 import { UncostedNotice, type Uncosted } from "@app/components/UncostedNotice";
@@ -77,7 +77,7 @@ export default function FinancePage() {
   const totalLiquidity = totalVaults.plus(totalWallets);
 
   const currentPeriod = periods.data?.find((p) => p.current) ?? {
-    month: new Date().toISOString().slice(0, 7),
+    month: today().slice(0, 7),
     status: "open",
   };
 
@@ -207,11 +207,8 @@ interface Profit { net_revenue: string; gross_profit: string; net_profit: string
 function CashMovementsWorkspace() {
   const { t, lang } = useErpText();
   const cur = useCurrency();
-  const today = new Date();
-  const monthStart = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-01`;
-  const iso = (d: Date) => d.toISOString().slice(0, 10);
-  const [from, setFrom] = useState(monthStart);
-  const [to, setTo] = useState(iso(today));
+  const [from, setFrom] = useState(() => `${today().slice(0, 7)}-01`);
+  const [to, setTo] = useState(() => today());
 
   const movements = useQuery({
     queryKey: ["fin-ledger", from, to],
