@@ -80,6 +80,7 @@ class LiveMenuTests(unittest.IsolatedAsyncioTestCase):
 
         from app.db.base import get_db
         from app.dependencies import get_current_user
+        from app.platform.site.module_menu import module_menu_router
         from app.platform.site.router import pages_router, settings_router
         from app.platform.site.simple.preview import router as preview_router
         from app.platform.site.simple.router import router
@@ -105,7 +106,7 @@ class LiveMenuTests(unittest.IsolatedAsyncioTestCase):
 
         app.dependency_overrides[get_current_user] = user
         app.dependency_overrides[get_db] = db
-        for r in (router, preview_router, pages_router, settings_router):
+        for r in (router, preview_router, pages_router, settings_router, module_menu_router):
             app.include_router(r)
         return app
 
@@ -337,6 +338,93 @@ class LiveMenuTests(unittest.IsolatedAsyncioTestCase):
             for n in (1, 2):
                 self.assertIn('notes', [x['slug'] for x in (await self.ok('GET', '/site/simple/menu'))['pages']])
                 self.assertEqual(len(asked), n)
+
+    async def test_a_modules_pages_join_the_menu_with_one_press_and_are_asked_for_once(self):
+        from app.framework import public_pages
+
+        there = []
+
+        async def nothing(*_):
+            return None
+
+        async def entries(db, ctx):
+            return there
+
+        async def offered(address='notes'):
+            return (await self.ok('GET', f'/site/module-menu/{address}'))['offered']
+
+        async def say(add, address='notes'):
+            return await self.call('POST', f'/site/module-menu/{address}', {'add': add})
+
+        def paths(value, part='header'):
+            return [x['href'] for x in value[part]['links']]
+
+        def brings(*names):
+            return patch.object(public_pages, '_all', return_value=tuple(
+                public_pages.PublicPages(prefix=n, name=('ملاحظات', 'Notes'), read=nothing, entries=entries, module='repairs') for n in names))
+
+        with brings('notes'):
+            self.assertFalse(await offered())  # no site yet
+        await self.build()
+        with brings('notes', 'tips', 'shop'):
+            self.assertFalse(await offered())  # nothing to show yet
+            self.assertEqual((await say(True)).status_code, 409)
+            there.append(public_pages.Entry('', ('ar',)))
+            self.assertEqual((await self.press()).status_code, 200)
+            self.assertTrue(await offered())
+            self.assertFalse(await offered('shop'))  # the shop has a page of its own there
+            self.assertFalse(await offered('nobody'))
+            self.assertEqual((await say(True, 'nobody')).status_code, 404)
+
+            # A menu being edited, with a link taken out, waits for «انشر»: the yes adds to both and publishes nothing of it.
+            menu = await self.ok('GET', '/site/simple/menu')
+            contact = menu['header']['links'][-1]
+            put = {'token': menu['token'], 'header': {'links': menu['header']['links'][:-1], 'bar_links': menu['header']['bar_links']},
+                   'footer': {k: menu['footer'][k] for k in ('lines', 'links', 'groups', 'follows')},
+                   'parked': {**menu['parked'], 'header': [contact]}}
+            self.assertEqual((await self.ok('PUT', '/site/simple/menu', put))['outcome'], 'draft')
+            before = await self.themes()
+            self.assertEqual((await say(True)).json(), {'where': 'header'})
+            live = await self.settings()
+            self.assertEqual(paths(live), ['/', '/shop', '/contact', '/notes'])
+            self.assertEqual(live['header']['links'][-1]['labels'], {'ar': 'ملاحظات', 'en': 'Notes'})
+            after = await self.themes()
+            self.assertEqual({p: paths(t) for p, t in after.items()}, {p: [*paths(t), '/notes'] for p, t in before.items()})
+            for path, theme in after.items():
+                self.assertEqual({k: v for k, v in theme.items() if k not in ('header', 'footer')},
+                                 {k: v for k, v in before[path].items() if k not in ('header', 'footer')})
+            menu = await self.ok('GET', '/site/simple/menu')
+            self.assertEqual((menu['draft'], menu['conflict'], [x['href'] for x in menu['header']['links']]),
+                             (True, False, ['/', '/shop', '/notes']))
+            self.assertFalse(await offered())
+            self.assertEqual((await say(True)).status_code, 409)
+            self.assertEqual((await self.press()).status_code, 200)
+            self.assertEqual(paths(await self.settings()), ['/', '/shop', '/notes'])
+
+            # Taken out in the advanced editor, or answered no: not asked again.
+            now = await self.ok('GET', '/site/settings')
+            now['value']['header']['links'].pop()
+            now['value']['footer']['links'] = []
+            await self.ok('PUT', '/site/settings', {'value': now['value'], 'expected_token': now['edit_token']})
+            self.assertFalse(await offered())
+            self.assertTrue(await offered('tips'))
+            kept = await self.settings()
+            self.assertEqual((await say(False, 'tips')).json(), {'where': None})
+            self.assertEqual(await self.settings(), kept)
+            self.assertFalse(await offered('tips'))
+
+    async def test_a_full_menu_leaves_a_modules_pages_the_page_bottom(self):
+        from types import SimpleNamespace
+
+        from app.platform.site.module_menu import _join
+
+        links = [{'label': str(n), 'labels': {'ar': str(n)}, 'href': f'/p{n}'} for n in range(8)]
+        page = SimpleNamespace(slug='notes', titles={'ar': 'ملاحظات', 'en': 'Notes'})
+        value, where = _join({'header': {'links': links}, 'footer': {'lines': [], 'links': []}}, page, ['ar'], None)
+        self.assertEqual((where, len(value['header']['links']), value['footer']['links']),
+                         ('footer', 8, [{'label': 'ملاحظات', 'labels': {'ar': 'ملاحظات'}, 'href': '/notes'}]))
+        full = {'header': {'links': links}, 'footer': {'lines': [], 'links': links}}
+        self.assertEqual(_join(full, page, ['ar'], None), (full, None))
 
     async def test_the_pages_of_every_module_there_is_open_with_the_studio_and_never_load_it(self):
         """The modules themselves, not a made-up one: their pages and the Studio's menu, together, for one shop."""

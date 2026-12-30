@@ -344,6 +344,10 @@ router.include_router(preview_router)
 from .records import records_router
 router.include_router(records_router)
 
+# A module's pages in the shop's menu, offered on the module's own screen.
+from .module_menu import module_menu_router
+router.include_router(module_menu_router)
+
 # Section types for schema-2 documents (ADR-021 D3): the registry as JSON Schema for the editor.
 from .sections.router import sections_router
 router.include_router(sections_router)
