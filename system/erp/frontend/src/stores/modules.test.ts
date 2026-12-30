@@ -22,8 +22,8 @@ describe("hasModule", () => {
   });
 
   it.each([
-    ["restaurant", "restaurant"], ["restaurant", "kitchen_kds"], ["healthcare", "healthcare_clinic"],
-    ["pharmacy", "pharmacy"], ["dental", "healthcare_clinic"], ["electronics", "helpdesk"],
+    ["restaurant", "restaurant"], ["restaurant", "kitchen_kds"], ["healthcare", "clinic"],
+    ["pharmacy", "pharmacy"], ["dental", "clinic"], ["electronics", "helpdesk"],
   ])("a %s without the %s module doesn't have it", (sector, id) => {
     useAuth.setState({ tenant: { id: "t1", name: "x", slug: "x", sector } as never });
     expect(has(id)).toBe(false);

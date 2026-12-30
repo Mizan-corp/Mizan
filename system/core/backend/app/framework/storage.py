@@ -25,6 +25,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.catalog import canonical_module
 from app.db.base import Base
 
 log = logging.getLogger(__name__)
@@ -87,8 +88,8 @@ async def measure(db: AsyncSession, tenant_id) -> dict:
     from app.framework.files import WIDTH_KINDS, total_bytes, width_bytes
 
     owners = _table_modules()
-    kept = set((await db.execute(text("SELECT module_id FROM module_retention WHERE tenant_id = :t AND mode = 'kept'"),
-                                 {"t": tenant_id})).scalars())
+    kept = {canonical_module(m) for m in (await db.execute(text(
+        "SELECT module_id FROM module_retention WHERE tenant_id = :t AND mode = 'kept'"), {"t": tenant_id})).scalars()}
     by_module: dict[str, dict] = {}
     for name, size, tuples in tables:
         own = _OWN_ROWS.get(name)

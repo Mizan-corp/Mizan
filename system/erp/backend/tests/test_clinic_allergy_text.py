@@ -3,7 +3,7 @@
 «لا توجد حساسية إلا البنسلين» was read as no allergy, because it has «لا توجد» in it, and penicillin was prescribed with no warning."""
 import pytest
 
-from app.activities.healthcare.modules.healthcare_clinic.allergies import NONE, allergy, clashes
+from app.activities.healthcare.modules.clinic.allergies import NONE, allergy, clashes
 from tests.test_clinic_patient_access import (  # noqa: F401
     _client, _env, _patient, _rx, _sql, cleanup_db_connections, pytestmark,
 )

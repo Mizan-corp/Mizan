@@ -14,28 +14,28 @@
     "items": [
      {
       "label": "لوحة العيادة",
-      "screen": "healthcare_clinic.clinic"
+      "screen": "clinic.clinic"
      },
      {
-      "screen": "healthcare_clinic.clinic_appointments"
+      "screen": "clinic.clinic_appointments"
      },
      {
-      "screen": "healthcare_clinic.clinic_patients"
+      "screen": "clinic.clinic_patients"
      },
      {
-      "screen": "healthcare_clinic.clinic_emr"
+      "screen": "clinic.clinic_emr"
      },
      {
-      "screen": "healthcare_clinic.clinic_rx_labs"
+      "screen": "clinic.clinic_rx_labs"
      },
      {
-      "screen": "healthcare_clinic.clinic_labs"
+      "screen": "clinic.clinic_labs"
      },
      {
-      "screen": "healthcare_clinic.clinic_referrals"
+      "screen": "clinic.clinic_referrals"
      },
      {
-      "screen": "healthcare_clinic.clinic_scheduling"
+      "screen": "clinic.clinic_scheduling"
      }
     ],
     "label": "العيادة والمرضى"
@@ -72,10 +72,10 @@
     "id": "money",
     "items": [
      {
-      "screen": "healthcare_clinic.clinic_billing"
+      "screen": "clinic.clinic_billing"
      },
      {
-      "screen": "healthcare_clinic.clinic_claims"
+      "screen": "clinic.clinic_claims"
      },
      {
       "label": "حسابات المرضى والتأمين",
@@ -948,7 +948,7 @@
       "screen": "restaurant.restaurant_kitchen"
      },
      {
-      "screen": "healthcare_clinic.clinic"
+      "screen": "clinic.clinic"
      }
     ],
     "label": "التشغيل والعمليات"
@@ -1043,31 +1043,31 @@
     "items": [
      {
       "label": "لوحة التحكم الطبية",
-      "screen": "healthcare_clinic.clinic"
+      "screen": "clinic.clinic"
      },
      {
-      "screen": "healthcare_clinic.clinic_appointments"
+      "screen": "clinic.clinic_appointments"
      },
      {
-      "screen": "healthcare_clinic.clinic_patients"
+      "screen": "clinic.clinic_patients"
      },
      {
-      "screen": "healthcare_clinic.clinic_emr"
+      "screen": "clinic.clinic_emr"
      },
      {
-      "screen": "healthcare_clinic.clinic_rx_labs"
+      "screen": "clinic.clinic_rx_labs"
      },
      {
-      "screen": "healthcare_clinic.clinic_labs"
+      "screen": "clinic.clinic_labs"
      },
      {
-      "screen": "healthcare_clinic.clinic_beds"
+      "screen": "clinic.clinic_beds"
      },
      {
-      "screen": "healthcare_clinic.clinic_referrals"
+      "screen": "clinic.clinic_referrals"
      },
      {
-      "screen": "healthcare_clinic.clinic_scheduling"
+      "screen": "clinic.clinic_scheduling"
      }
     ],
     "label": "العيادات والتشغيل الطبي"
@@ -1094,10 +1094,10 @@
     "id": "medical_finance",
     "items": [
      {
-      "screen": "healthcare_clinic.clinic_billing"
+      "screen": "clinic.clinic_billing"
      },
      {
-      "screen": "healthcare_clinic.clinic_claims"
+      "screen": "clinic.clinic_claims"
      },
      {
       "label": "حسابات المرضى والتعاقدات",
