@@ -1782,10 +1782,6 @@
       "screen": "restaurant.recipes"
      },
      {
-      "label": "نقطة بيع المطعم والطلبات",
-      "screen": "pos.pos"
-     },
-     {
       "label": "فواتير الطلبات والضيافة",
       "screen": "pos.sales"
      }

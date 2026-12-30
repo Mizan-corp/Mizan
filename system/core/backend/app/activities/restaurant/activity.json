@@ -80,11 +80,6 @@
           "screen": "restaurant.recipes"
         },
         {
-          "screen": "pos.pos",
-          "label_en": "Restaurant POS and orders",
-          "label": "نقطة بيع المطعم والطلبات"
-        },
-        {
           "screen": "pos.sales",
           "label_en": "Order and service invoices",
           "label": "فواتير الطلبات والضيافة"

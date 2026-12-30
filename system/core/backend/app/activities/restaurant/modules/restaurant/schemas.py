@@ -296,7 +296,8 @@ class OrderOut(BaseModel):
     to_carry: bool
     paid: bool
     handed_over: bool
-    total: Decimal
+    total: Decimal  # what they pay
+    tax: Decimal  # the part VAT adds to the prices, when they don't include it
     lines: list[OrderLineOut]
 
 
@@ -319,6 +320,50 @@ class CallOutIn(BaseModel):
 
 class BillIn(BaseModel):
     asked: bool = True
+
+
+# ── Paying ──
+class DueOut(BaseModel):
+    total: Decimal
+    tax: Decimal
+
+
+class PaymentIn(BaseModel):
+    """Money taken now, or `credit`: on the customer's account."""
+    method: Literal["cash", "wallet", "bank", "cheque", "credit"]
+    amount: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
+    wallet_id: uuid.UUID | None = None
+
+
+class PayIn(BaseModel):
+    """`request_id`: this bill's, the same on a second tap and on a retry. `total`: the one on the screen."""
+    request_id: uuid.UUID
+    total: Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
+    payments: list[PaymentIn] = Field(default_factory=list, max_length=5)
+    customer_id: uuid.UUID | None = None
+    send: SendIn | None = None  # a takeaway paid as it is ordered: its lines go to the kitchen with the money
+
+
+class PaymentOut(BaseModel):
+    method: str
+    amount: Decimal
+    wallet_id: uuid.UUID | None
+
+
+class PaidOut(BaseModel):
+    order: OrderOut
+    sale_id: uuid.UUID
+    invoice_number: str
+    total: Decimal
+    already_recorded: bool
+    payments: list[PaymentOut]
+
+
+class NotPaid(BaseModel):
+    """`total`: what the order comes to now, when it isn't what the screen showed."""
+    detail: str
+    detail_en: str
+    total: Decimal | None = None
 
 
 # ── The kitchen ──
