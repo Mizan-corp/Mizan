@@ -375,7 +375,7 @@ addErpStrings({
   "تحديث البيانات": "Refresh",
   "رأس المال المستثمر": "What you paid for it",
   "العائد البيعي المتوقع": "What it brings in if all of it sells",
-  "هامش التجزئة الإجمالي": "On top of cost",
+  "نسبة الربح على التكلفة": "On top of cost",
   "تنبيهات نقص المخزون": "Low stock",
   "تحت الحد": "Below the point",
   "تحتاج لإعادة طلب سريع": "To reorder soon",

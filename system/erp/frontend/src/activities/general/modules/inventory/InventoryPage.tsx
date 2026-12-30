@@ -203,7 +203,7 @@ export default function InventoryPage() {
           </div>
           <p className="mt-1 flex items-center gap-1 text-[10px] text-muted-foreground/80">
             <TrendingUp className="size-2.5 text-emerald-500" />
-            {t("هامش التجزئة الإجمالي")}
+            {t("نسبة الربح على التكلفة")}
           </p>
         </Card>
 
