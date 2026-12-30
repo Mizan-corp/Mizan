@@ -4,7 +4,9 @@
 - Only an admin makes or changes an admin, and nobody changes someone with more rights than they have:
   not their access, their password, their branches, nor whether they can sign in.
 - Nobody but the owner changes the owner's login, and it stays an admin's.
-- A workspace always keeps an admin who can manage users.
+- Only who reaches every branch gives «كل الفروع» or takes it away. The others give the branches they work in, and don't
+  change somebody who works in a branch they don't (platform/permissions/branches.py).
+- A workspace always keeps an admin who can manage users, in every branch.
 
 A route that writes any of these calls this module, and never access.py's `set_access` or `assign_roles`
 itself: those are for making a workspace, where nobody is signed in yet (tests/test_user_rights.py)."""
@@ -13,12 +15,12 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import Refusal
+from app.core.exceptions import NotFoundError, Refusal
 from app.platform.auth.sessions import sessions_end_now
-from app.platform.permissions import access
+from app.platform.permissions import access, branches
 from app.platform.permissions.roles import FULL_ACCESS_ROLES, standard_permissions
 
 ADMIN = "admin"
@@ -35,9 +37,9 @@ def _is_standard_admin(user) -> bool:
 def may_give(by, permissions: Iterable[str], *, role_name: str | None = None, manager: bool = False) -> None:
     """`by` may give these permissions, this role name and the manager mark."""
     access.ensure_within(by, permissions)
-    if role_name in FULL_ACCESS_ROLES and not access.can(by, ADMIN):
+    if role_name in FULL_ACCESS_ROLES and ADMIN not in access.role_holds(by):
         raise Refusal(403, "المدير العام بس هو اللي يقدر يضيف مدير عام", "Only a general manager can add another one")
-    if manager and not (by.is_manager or access.can(by, ADMIN)):
+    if manager and not (by.is_manager or ADMIN in access.role_holds(by)):
         raise Refusal(403, "علامة المدير بيديها مدير أو المدير العام", "Only a manager or a general manager gives the manager mark")
 
 
@@ -49,23 +51,88 @@ async def _held(db: AsyncSession, user_id: uuid.UUID) -> set[str]:
     return {p for grants in rows for p in grants or []}
 
 
-def _outranks(target, held: set[str], by) -> bool:
-    """`target`, whose roles hold `held`, has more rights than `by`."""
-    above = held - set(getattr(by, "effective_permissions", ()))
+async def _limits(db: AsyncSession, by) -> set[uuid.UUID] | None:
+    """The branches `by` may put people in: None is all of them."""
+    if await branches.runs_company(db, by):
+        return None
+    return set((await db.execute(text("SELECT warehouse_id FROM user_warehouses WHERE user_id = :u"), {"u": by.id})).scalars())
+
+
+async def _works_in(db: AsyncSession, user_id: uuid.UUID) -> set[uuid.UUID]:
+    return set((await db.execute(text("SELECT warehouse_id FROM user_warehouses WHERE user_id = :u"), {"u": user_id})).scalars())
+
+
+def _outranks(target, held: set[str], by, there: set[uuid.UUID], limits: set[uuid.UUID] | None) -> bool:
+    """`target`, whose roles hold `held` and who works in `there`, has more rights or more branches than `by`."""
+    if limits is not None and (target.all_branches or not there <= limits):
+        return True
+    above = held - access.role_holds(by)
     return bool((above and not _is_standard_admin(by)) or (
-        not access.can(by, ADMIN) and (target.role in FULL_ACCESS_ROLES or (target.is_manager and not by.is_manager))))
+        ADMIN not in access.role_holds(by) and (target.role in FULL_ACCESS_ROLES or (target.is_manager and not by.is_manager))))
+
+
+async def person(db: AsyncSession, by, user_id: uuid.UUID):
+    """The one an address names, who works where `by` does. Anybody else is like somebody who isn't there: of another shop, of
+    another branch, or in every branch or none yet, who are for who reaches every branch."""
+    from app.platform.auth.models.user import User
+
+    target = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if target is None or target.id not in (await here(db, by, [target.id])):
+        raise NotFoundError("المستخدم غير موجود")
+    return target
+
+
+async def here(db: AsyncSession, by, users: Iterable[uuid.UUID]) -> set[uuid.UUID]:
+    """Of these people, the ones `by` may see on the staff page."""
+    users, limits = set(users), await _limits(db, by)
+    if limits is None:
+        return users
+    return set((await db.execute(text("""
+        SELECT u.id FROM users u WHERE u.id = ANY(:ids) AND (u.id = :me OR (NOT u.all_branches AND u.owner_account_id IS NULL
+           AND EXISTS (SELECT 1 FROM user_warehouses uw WHERE uw.user_id = u.id AND uw.warehouse_id = ANY(:mine))))"""),
+        {"ids": list(users), "me": by.id, "mine": list(limits)})).scalars())
+
+
+async def may_place(db: AsyncSession, by, places: Iterable[uuid.UUID]) -> None:
+    """`by` may leave somebody working in exactly these branches."""
+    limits, places = await _limits(db, by), set(places)
+    if limits is None:
+        return
+    if places - limits:
+        raise Refusal(403, "تقدر تضيفه على فروعك إنت بس. لو محتاج فرع تاني، اطلبه من المدير العام.",
+                      "You can only add them to your own branches. For another one, ask the general manager.", field="branches", code="branch_not_yours")
+    if not places:
+        raise Refusal(422, "اختار له فرع واحد على الأقل من فروعك.", "Choose at least one of your branches for them.", field="branches", code="branch_missing")
+
+
+async def set_every_branch(db: AsyncSession, by, target, every: bool) -> None:
+    """Give «كل الفروع» or take it away. The caller checked `by` may change `target`, and says it in the audit log."""
+    if target.owner_account_id is not None or every == bool(target.all_branches):
+        return  # the owner has every branch, marked or not
+    if not branches.every_branch(by):
+        raise Refusal(403, "«كل الفروع» بيديها ويشيلها صاحب المحل أو مدير عام بس.", "Only the owner or a general manager gives “All branches” or takes it away.")
+    held = await _held(db, target.id)
+    if every and not branches.manages(held, target.is_manager):
+        raise Refusal(422, "«كل الفروع» للمدير والمحاسب. اختار الفروع اللي بيشتغل فيها.",
+                      "“All branches” is for managers and accountants. Choose the branches they work in.", field="branches")
+    target.all_branches = every
+    await db.flush()
+    if not every and _ADMIN <= held:
+        await keep_an_admin(db, target.tenant_id)
 
 
 async def out_of_reach(db: AsyncSession, by) -> list[uuid.UUID]:
-    """The accounts `by` may not change (may_change): the owner's, and those with more rights."""
+    """The accounts `by` may not change (may_change): the owner's, and those with more rights or more branches."""
+    limits = await _limits(db, by)
     rows = (await db.execute(text("""
-        SELECT u.id, u.role, u.is_manager, u.owner_account_id, COALESCE(array_agg(g.p) FILTER (WHERE g.p IS NOT NULL), '{}') AS held
+        SELECT u.id, u.role, u.is_manager, u.owner_account_id, u.all_branches, COALESCE(array_agg(g.p) FILTER (WHERE g.p IS NOT NULL), '{}') AS held,
+               ARRAY(SELECT uw.warehouse_id FROM user_warehouses uw WHERE uw.user_id = u.id) AS there
           FROM users u
           LEFT JOIN user_role_assignments a ON a.user_id = u.id AND a.is_active
           LEFT JOIN sys_roles r ON r.id = a.role_id
           LEFT JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(r.grants) = 'array' THEN r.grants END) AS g(p) ON true
          WHERE u.tenant_id = :t GROUP BY u.id"""), {"t": by.tenant_id})).all()
-    return [r.id for r in rows if r.id != by.id and (r.owner_account_id is not None or _outranks(r, set(r.held), by))]
+    return [r.id for r in rows if r.id != by.id and (r.owner_account_id is not None or _outranks(r, set(r.held), by, set(r.there), limits))]
 
 
 async def may_change(db: AsyncSession, by, target) -> set[str]:
@@ -75,7 +142,8 @@ async def may_change(db: AsyncSession, by, target) -> set[str]:
         return held
     if target.owner_account_id is not None:
         raise Refusal(403, "ده حساب صاحب المحل، ومحدش غيره يقدر يغيّره", "This is the owner's own login, and only the owner changes it")
-    if _outranks(target, held, by):
+    limits = await _limits(db, by)
+    if _outranks(target, held, by, set() if limits is None else await _works_in(db, target.id), limits):
         raise Refusal(403, f"صلاحيات «{target.full_name}» أكتر من صلاحياتك. اطلب التغيير من المدير العام",
                       f"{target.full_name} can do more than you can. Ask the general manager to change it")
     return held
@@ -85,9 +153,10 @@ async def keep_an_admin(db: AsyncSession, tenant_id: uuid.UUID) -> None:
     """After a change that may have taken the last one, before its commit."""
     # One such change at a time: two admins removing each other must not both succeed.
     await db.execute(text("SELECT id FROM tenants WHERE id = :t FOR NO KEY UPDATE"), {"t": tenant_id})
-    if not await db.scalar(text("""
+    if not await db.scalar(text(f"""
         SELECT 1 FROM users u JOIN user_role_assignments a ON a.user_id = u.id AND a.is_active JOIN sys_roles r ON r.id = a.role_id
-         WHERE u.tenant_id = :t AND u.is_active AND jsonb_exists_all(r.grants, :needed) LIMIT 1"""),
+         WHERE u.tenant_id = :t AND u.is_active AND jsonb_exists_all(r.grants, :needed)
+           AND {branches.EVERY_BRANCH_SQL} LIMIT 1"""),
                            {"t": tenant_id, "needed": sorted(_ADMIN)}):
         raise Refusal(409, "ده آخر مدير عام في المحل. عيّن مدير عام تاني الأول", "This is the shop's last general manager. Make someone else one first")
 
@@ -96,6 +165,8 @@ async def _changed_access(db: AsyncSession, target, held: set[str]) -> None:
     now = await _held(db, target.id)
     if target.owner_account_id is not None and not _ADMIN <= now:
         raise Refusal(409, *_OWNER_IS_ADMIN)
+    if not branches.manages(now, target.is_manager):
+        target.all_branches = False  # left on a cashier, it would come alive the day they manage something again
     if _ADMIN <= held and not _ADMIN <= now:
         await keep_an_admin(db, target.tenant_id)
 
@@ -116,7 +187,7 @@ async def give_access(db: AsyncSession, by, target, role_name: str, permissions:
     held = await may_change(db, by, target)
     may_give(by, standard_permissions(role_name) if permissions is None else permissions, role_name=role_name)
     if manager is not None:
-        set_manager(by, target, manager)
+        await set_manager(db, by, target, manager)
     target.role = role_name
     await access.set_access(db, target, role_name, permissions)
     await _changed_access(db, target, held)
@@ -142,14 +213,24 @@ async def give_work(db: AsyncSession, by, target, role: dict, permissions: set[s
     await _changed_access(db, target, held)
 
 
-def set_manager(by, target, manager: bool) -> None:
+async def set_manager(db: AsyncSession, by, target, manager: bool) -> None:
     if manager != bool(target.is_manager):
         may_give(by, (), manager=True)  # taking it away needs it too
         target.is_manager = manager
+        if not branches.manages(await _held(db, target.id), manager):
+            target.all_branches = False
 
 
 async def role_changed(db: AsyncSession, role: dict, before: list[str]) -> None:
     """After writing the workspace's `role`, whose permissions were `before`, and before the commit."""
+    if branches.manages(before) and not branches.manages(role["grants"] or []):  # as in _changed_access, for each who holds it
+        await db.execute(text("""
+            UPDATE users u SET all_branches = false
+             WHERE u.tenant_id = :t AND u.all_branches AND NOT u.is_manager AND u.owner_account_id IS NULL
+               AND EXISTS (SELECT 1 FROM user_role_assignments a WHERE a.user_id = u.id AND a.is_active AND a.role_id = :r)
+               AND NOT EXISTS (SELECT 1 FROM user_role_assignments a JOIN sys_roles r ON r.id = a.role_id
+                                WHERE a.user_id = u.id AND a.is_active AND jsonb_exists_any(r.grants, :managing))"""),
+                         {"t": role["tenant_id"], "r": role["id"], "managing": list(branches.MANAGING)})
     if not _ADMIN <= set(before) or _ADMIN <= set(role["grants"] or []):
         return
     await keep_an_admin(db, role["tenant_id"])

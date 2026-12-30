@@ -1,12 +1,25 @@
 // Reporting: the screens' logic that isn't drawing (tested in __tests__/lib.test.ts): labels, and
 // the rows each report exports or prints. Money arrives as decimal strings and is added up with
 // Decimal; the export cells are numbers (two decimals in CSV and print).
-import { D, monthYear } from "@/lib/format";
+import { D, dayMonth, daysFrom, monthYear } from "@/lib/format";
 import { type Cell, SOURCE_LABEL } from "@activities/general/modules/accounting/lib";
 import type { AgingSide, Bucket, CashFlowReport, OwnLine, ProfitReport } from "./api";
 
-/** A period of the periodic ledger in words: a month by its name; a week ("2026-W52") and a year as they come. */
-export const periodName = (period: string): string => (/^\d{4}-\d{2}$/.test(period) ? monthYear(`${period}-01`) : period);
+/** The last day of a periodic ledger's week, which comes as its first ("2026-12-26", a Saturday); null for a month or a year. */
+const weekEnd = (period: string): string | null => (/^\d{4}-\d{2}-\d{2}$/.test(period) ? daysFrom(period, 6) : null);
+
+/** A period of the periodic ledger in words: «ديسمبر 2026», and a week by its days, «19 إلى 25 ديسمبر 2026». A year as it comes. */
+export function periodName(period: string, en: boolean): string {
+  if (/^\d{4}-\d{2}$/.test(period)) return monthYear(`${period}-01`);
+  const to = weekEnd(period);
+  if (!to) return period;
+  const start = period.slice(0, 7) === to.slice(0, 7) ? String(Number(period.slice(8)))
+    : period.slice(0, 4) === to.slice(0, 4) ? dayMonth(period) : `${dayMonth(period)} ${period.slice(0, 4)}`;
+  return `${start} ${en ? "to" : "إلى"} ${dayMonth(to)} ${to.slice(0, 4)}`;
+}
+
+/** The same in the CSV: a week's first and last day. */
+export const periodCell = (period: string): string => [period, weekEnd(period)].filter(Boolean).join(" – ");
 
 /** Today's change against yesterday in percent, with its sign; null with nothing to compare against
  * (yesterday was nothing, or below zero after returns), where a percent would mislead (sf10). */

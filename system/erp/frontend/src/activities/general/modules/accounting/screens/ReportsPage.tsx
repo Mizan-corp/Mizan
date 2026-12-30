@@ -517,6 +517,8 @@ function PartyReport({ range, onOpen }: { range: Range; onOpen: (id: string) => 
 // ── reconciliation ───────────────────────────────────────────────────────────────────────────
 
 const DIFFERENT: CountForms = ["بند واحد به فرق", "بندين بهما فرق", "{n} بنود بها فرق", "{n} بند به فرق"];
+const BELOW_ZERO: CountForms = ["صنف رصيده تحت الصفر لحد ما يتعد", "صنفين رصيدهم تحت الصفر لحد ما يتعدوا",
+  "{n} أصناف رصيدها تحت الصفر لحد ما تتعد", "{n} صنف رصيده تحت الصفر لحد ما يتعد"];
 
 function ReconciliationReport() {
   const { en, t, tf, lang } = useErpText();
@@ -552,7 +554,10 @@ function ReconciliationReport() {
                 <tbody>
                   {d.items.map((i) => (
                     <tr key={i.key} className="border-b border-line/60 last:border-0">
-                      <td className="p-2" lang={lang(en ? i.label_en : i.label)}>{en ? i.label_en : i.label}</td>
+                      <td className="p-2">
+                        <span lang={lang(en ? i.label_en : i.label)}>{en ? i.label_en : i.label}</span>
+                        {!!i.below_zero && <p className="mt-0.5 text-xs text-muted">{tf(BELOW_ZERO[countForm(i.below_zero)], { n: i.below_zero })}</p>}
+                      </td>
                       <td className="p-2 text-end"><Money value={i.ledger} /></td>
                       <td className="p-2 text-end"><Money value={i.operational} /></td>
                       <td className="p-2 text-end font-semibold"><Money value={i.difference} /></td>

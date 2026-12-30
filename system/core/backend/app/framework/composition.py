@@ -227,9 +227,15 @@ async def _export(db: AsyncSession, tenant_id, module_ids: list[str]) -> bytes:
 
 
 async def _delete_data(db: AsyncSession, tenant_id, module_ids: list[str]) -> None:
+    """Delete what these modules recorded, first what another module holds of it (`before_deleting` in the module's switching.py)."""
+    from app.framework.loader import code_in, module_dirs
+
     for mid in module_ids:
         if keeps_data(mid):
             continue
+        dotted = code_in(module_dirs()[mid], "switching") if mid in module_dirs() else None
+        if dotted and (first := getattr(importlib.import_module(dotted), "before_deleting", None)):
+            await first(db)
         for table in module_tables(mid):
             if "tenant_id" in table.c:
                 await db.execute(text(f"DELETE FROM {table.name} WHERE tenant_id = :t"), {"t": tenant_id})

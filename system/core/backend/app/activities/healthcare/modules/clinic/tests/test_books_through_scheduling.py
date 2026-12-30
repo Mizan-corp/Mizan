@@ -1,15 +1,19 @@
 """An appointment and its booking are one record in two tables: the engine decides, and the clinic's old columns follow for one
 release. What the release before wrote alone is brought in, by the migration or when it is next looked at."""
 import uuid
+from datetime import date, time
 
+import pytest
+from app.activities.general.modules.scheduling import service as scheduling
 from app.activities.healthcare.modules.clinic import onto_scheduling
 from app.activities.healthcare.modules.clinic import bookings
 from app.activities.healthcare.modules.clinic.seed import seed_clinic_records
 from app.db.base import AsyncSessionLocal
-from app.framework import samples
-from app.platform.tenancy import clock
+from app.framework import composition, samples
+from app.platform.tenancy import activity_change, clock
 from app.platform.tenancy.clock import TZ
 from app.platform.tenancy.context import bind_tenant
+from app.platform.tenancy.models import Tenant
 from sqlalchemy import text
 from tests.test_clinic_patient_access import _client, _env, _patient, _sql, cleanup_db_connections, pytestmark  # noqa: F401
 
@@ -139,6 +143,50 @@ async def test_a_deleted_patient_leaves_no_name_behind():
         i = (await _book(c, env, pid)).json()["id"]
         assert (await c.delete(f"/clinic/patients/{pid}", headers=env["h"]["reception"])).status_code in (200, 204)
         assert (await _sql("SELECT count(*) FROM scheduling_bookings WHERE id = :i", i=i))[0][0] == 0
+
+
+async def _deleted(env, how: str) -> None:
+    async with AsyncSessionLocal() as s:
+        await s.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+        tenant = await s.get(Tenant, uuid.UUID(env["tenant_id"]))
+        tenant.sector = "healthcare"
+        await s.flush()
+        if how == "turned off":
+            await bind_tenant(s, tenant.id)
+            await composition.uninstall(s, tenant, "clinic", "delete", None)
+            await s.commit()
+        else:
+            change = activity_change.ActivityChange(tenant_id=tenant.id, from_activity="healthcare", to_activity="retail", data_mode="delete", status="requested")
+            await activity_change.apply(s, change, tenant, None)
+
+
+@pytest.mark.parametrize("how", ["turned off", "activity changed"])
+async def test_deleting_the_clinics_data_leaves_no_name_behind(how):
+    async with _client() as c:
+        env, other = await _env(), await _env()
+        booked = {}
+        for e in (env, other):
+            booked[e["tenant_id"]] = (await _book(c, e, await _patient(c, e, "منى حسن"))).json()["id"]
+        t, hours, dep = env["tenant_id"], str(uuid.uuid4()), str(uuid.uuid4())
+        await _sql("INSERT INTO clinic_departments (id, tenant_id, code, name, specialty_code, active) VALUES (:i, :t, 'IM', 'باطنة', '', true)", i=dep, t=t)
+        await _sql("INSERT INTO clinic_doctor_schedules (id, tenant_id, doctor_user_id, department_id, weekday, start_time, end_time, slot_minutes, active) "
+                   "VALUES (:i, :t, :d, :dep, 0, '10:00', '12:00', 20, true)", i=hours, t=t, d=env["users"]["doc_a"].id, dep=dep)
+        await _migrate()
+        async with AsyncSessionLocal() as s:  # booked by another part of the shop, not by the clinic
+            await bind_tenant(s, uuid.UUID(t))
+            await scheduling.book(s, name="سارة علي", phone="0111111111", by=None, day=date.fromisoformat(MONDAY))
+            who = (await scheduling.person(s, name="كوافير")).id
+            theirs = (await scheduling.save_hours(s, resource_id=who, weekday=1, starts=time(10), ends=time(12), slot_minutes=30)).id
+            await s.commit()
+
+        await _deleted(env, how)
+
+        assert (await _sql("SELECT count(*) FROM clinic_patients WHERE tenant_id = :t", t=t))[0][0] == 0
+        assert [tuple(r) for r in await _sql("SELECT name, phone FROM scheduling_bookings WHERE tenant_id = :t", t=t)] == [("سارة علي", "0111111111")]
+        # The doctor's hours are over, else the same ones are refused if the clinic comes back. Another part's go on.
+        active = "SELECT active FROM scheduling_hours WHERE id = :i"
+        assert ((await _sql(active, i=hours))[0][0], (await _sql(active, i=theirs))[0][0]) == (False, True)
+        assert (await _sql("SELECT name FROM scheduling_bookings WHERE id = :i", i=booked[other["tenant_id"]]))[0][0] == "منى حسن"
 
 
 async def test_the_migration_copies_every_row_it_can_read_and_turns_scheduling_on():

@@ -102,7 +102,7 @@ describe("on a phone", () => {
     expect(summary.textContent!.replace(/[\u2066\u2069]/g, "")).toMatch(says);
     expect(summary.nextElementSibling!.className).toContain("max-md:hidden");
     // Each note is one piece in the page's direction: an age ("30 to 60 days") keeps its amount.
-    for (const note of summary.querySelectorAll("p > span")) expect([note.getAttribute("dir"), note.className]).toEqual(["ltr", "inline-block"]);
+    for (const note of summary.querySelectorAll("p > span")) { expect(note.getAttribute("dir")).toBe("ltr"); expect(note.className).toContain("inline-block"); }
   });
 
   it("opens what makes up a customer's debt", async () => {
@@ -118,7 +118,7 @@ describe("the reports page in English", () => {
 
   it.each([
     ["daily", "2 invoices"], ["monthly", "Net sales of the month"], ["top", "Best sellers — revenue"], ["cashier", "Ahmed"], ["fields", "No value"],
-    ["items", "Expense from the drawer"], ["periodic", "2026-12"], ["profit", "Rent"], ["cashflow", "Safe — Main"], ["aging", "Nasr"], ["overview", "Net working capital"],
+    ["items", "Expense from the drawer"], ["periodic", /December 2026/], ["profit", "Rent"], ["cashflow", "Safe — Main"], ["aging", "Nasr"], ["overview", "Net working capital"],
   ])("%s", async (tab, text) => {
     show(tab);
     await screen.findAllByText(text);

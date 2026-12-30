@@ -56,7 +56,8 @@ Columns: name (required), English name, barcode, unit, retail, wholesale and cos
 category and subcategory **by name**, VAT code (خاضع / صفر / معفى, or standard / zero / exempt),
 website address (slug), description, the workspace's own product fields, and **one opening stock
 column per active warehouse the user works in** (the oldest also answers to a bare «الرصيد
-الافتتاحي»). Options: find existing products by barcode (main or extra) or by name; update them
+الافتتاحي»). Options: find existing products by barcode (main or extra; without one, by name, see the
+last amendment) or all of them by name; update them
 or leave them; create missing categories and subcategories (off by default: a missing one is an
 error on its row). Categories are made once, before any row, so a refused row can't take one
 another row relies on. Updating changes only the filled cells.
@@ -151,3 +152,32 @@ stock as 500. Now:
 - Until every such column is answered `run` writes nothing, in either mode.
 - A dot is the decimal mark, except beside a number like "1.250,50", where "1.500" is asked about too.
 - A cell Excel holds as a number has one reading, so a normal `.xlsx` is asked nothing.
+
+## Amendment, 30 Dec 2026: a file is imported once
+
+A double click on «استورد N سطر» imported the file twice: both runs read the workspace before either
+had saved, so each found the names free. Customers came out double with their opening balances.
+
+- **A key per import.** The window sends a `client_id` with the run (the contract is
+  `app/framework/idempotency.py`'s, scope `import.<entity>`). The same id again returns the first
+  answer and writes nothing. An import that wrote nothing leaves its id free. The id is optional.
+- **In turn.** Imports and undos of one kind wait for each other in a workspace (a lock held to the
+  end of the transaction, taken before the records are read). A second file, from another tab or
+  another person, then finds what the first one made, and the rules above apply to it as before.
+- **The window** (`useWriteOnce`). Its button is dead from the press itself, and a press after a cut connection sends
+  the same id. Another file, other choices, or the same file after a finished import get a new one.
+
+## Amendment, 30 Dec 2026: products without a barcode
+
+Products are found by barcode by default, so a row without one was never found: the same file imported again,
+from another tab or on another day, added those products a second time with their opening stock. Now:
+
+- **A row without a barcode is the product without a barcode that has its name,** once spaces and letter case are
+  evened out, and its unit when the file gives one. Nothing looser: «أ» isn't «ا» here. It is then treated as a
+  barcode's match is (updated or left, opening stock only where the product has none).
+- **The preview's `same_names`** has every such row, and the window asks once for them: the same products (as it
+  starts), or different products with the same name, to add as new.
+- **When it can't be told which product a row is** (two products with the name, or the name again in the file), the
+  row is an error and stays out. The person can say that those rows are new products too.
+- **The answer** (`settings.as_new`: {line: how many products had the name when he was asked}) holds only while that
+  many still have it. If another import adds them meanwhile, the row is asked about again, not added.

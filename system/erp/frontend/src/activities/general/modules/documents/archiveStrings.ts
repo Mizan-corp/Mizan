@@ -11,7 +11,6 @@ addErpStrings({
   "كل عملية بيع أو شراء أو صرف تؤرشف تلقائياً": "Every sale, purchase and transfer is filed here by itself",
   "جرّب رقم تاني أو نوع تاني.": "Try another number or kind.",
   "المستند": "Document",
-  "النوع": "Kind",
   "التاريخ": "Date",
   "طباعة": "Print",
 });

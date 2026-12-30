@@ -1,5 +1,9 @@
 # Mizan on the k3s cluster (ADR-011)
 
+**Removed on 2026-12-30: k3s is no longer on homie, `pg-bridge` is gone with it, and there is no standby.
+Nothing here can be applied today.** What follows is how it was, kept for the day a cluster comes back.
+What happens now when homie fails: [`deploy/failover/README.md`](../failover/README.md).
+
 `latitude-e6530` runs the k3s control plane and `homie` is a worker; cluster traffic goes over
 Tailscale. Production runs on homie's compose (`deploy/server`). The cluster was built to run a
 second copy of the apps and APIs on latitude, behind the same Cloudflare tunnel, so either machine

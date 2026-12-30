@@ -24,7 +24,7 @@ import { type Charged, SaleDone } from "./SaleDone";
 import { Hits, ScanInput, useFinder } from "./ScanBox";
 import { TillDialogs } from "./TillDialogs";
 import { TillSheet } from "./TillSheet";
-import "../../tillStrings";
+import { TILL_WORDS } from "../../tillStrings";
 
 const after = "flex min-h-15 flex-1 items-center justify-center gap-2.5 rounded-xl px-2 text-lg leading-tight font-bold";
 const icon = "relative grid size-12 shrink-0 place-items-center rounded-xl active:bg-secondary";
@@ -82,7 +82,7 @@ export function useTouch(till: Till) {
 export type Touch = ReturnType<typeof useTouch>;
 
 export function TopBar({ till }: { till: Till }) {
-  const { t, tf } = useErpText();
+  const { t, tf } = useErpText(TILL_WORDS);
   const { held, setSheet, shift, shiftMissing } = till;
   return (
     <header inert={till.paying} className="flex min-h-16 flex-none items-center gap-1 border-b border-line px-2">
@@ -98,7 +98,7 @@ export function TopBar({ till }: { till: Till }) {
 }
 
 export function TouchSearch({ till, touch }: { till: Till; touch: Touch }) {
-  const { t } = useErpText();
+  const { t } = useErpText(TILL_WORDS);
   return (
     <label onClick={() => { if (!till.paying) touch.setTapped(true); }} className="flex h-14 items-center gap-2.5 rounded-xl border border-line bg-card px-4 text-muted-foreground focus-within:border-primary">
       <Search className="size-5.5 shrink-0" aria-hidden /><ScanInput finder={touch.finder} till={till} up className="h-full text-lg" />
@@ -109,7 +109,7 @@ export function TouchSearch({ till, touch }: { till: Till; touch: Touch }) {
 
 /** What opens over the sale on both. */
 export function TouchSheets({ till, touch, pay }: { till: Till; touch: Touch; pay: boolean }) {
-  const { t } = useErpText();
+  const { t } = useErpText(TILL_WORDS);
   const { payOpen, setPayOpen, paying, sheet, setSheet } = till;
   return (<>
     <TillSheet open={pay && payOpen} onClose={() => { if (!paying) setPayOpen(false); }} title={touch.closed ? t("الوردية") : <span className="flex items-baseline gap-2">{t("المطلوب")} <Amount v={till.total} className="text-3xl" /></span>}><Paying till={till} onCharged={touch.setCharged} /></TillSheet>
@@ -121,7 +121,7 @@ export function TouchSheets({ till, touch, pay }: { till: Till; touch: Touch; pa
 
 /** The till in one hand: the sale is the screen, and finding, paying and changing a line are under the thumb. */
 export function Phone({ till }: { till: Till }) {
-  const { t } = useErpText();
+  const { t } = useErpText(TILL_WORDS);
   const { cart, total, sums, saleDiscount, discounts, ended, gate, saleDone, savedSale, printTemporary, paying, setSheet } = till;
   const touch = useTouch(till), { finder, finding, stop, sold, closed, pay } = touch;
   const room = useAboveKeyboard(finding);
@@ -181,7 +181,7 @@ export function Phone({ till }: { till: Till }) {
 
 /** `on`: the one the tablet's keypad is for. */
 export function SaleLine({ till, i, at, on, onOpen }: { till: Till; i: CartItem; at: number; on?: boolean; onOpen: () => void }) {
-  const words = useErpText(), { t, tf, en } = words;
+  const words = useErpText(TILL_WORDS), { t, tf, en } = words;
   const { sums, unitPrice, mode, override, selectedId } = till;
   const p = i.product, { amount, off } = sums.lines[at], left = p.current_qty == null ? null : D(p.current_qty);
   const over = !!left && D(i.qty).gt(left), lit = on ?? selectedId === p.id;

@@ -1,0 +1,13 @@
+[Unit]
+Description=Hourly encrypted dump of Mizan's database, kept two days here and off-site (backup-offsite.sh --hourly)
+Requires=docker.service
+After=docker.service network-online.target mizan-backup.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/srv/mizan/backup-offsite.sh --hourly
+Nice=19
+IOSchedulingClass=idle
+MemoryMax=256M
+TimeoutStartSec=40min

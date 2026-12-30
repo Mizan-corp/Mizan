@@ -9,21 +9,25 @@ Put on his account: the receipt's entry (receipts.py), from customer deposits.
 """
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.accounting.posting.common import payment_account, role, shift_warehouse, tenant_of
-from app.activities.general.modules.accounting.services.posting import cr, dr, post, reverse_source, today
+from app.activities.general.modules.accounting.posting.common import payment_account, role, shift_warehouse, tenant_of, undo
+from app.activities.general.modules.accounting.services.posting import cr, dr, post, today
+
+
+async def _taken_lines(db: AsyncSession, tid, payment, bank=None) -> list:
+    money = await payment_account(db, tid, payment.method, safe_id=payment.safe_id, wallet_id=payment.wallet_id, drawer_warehouse=payment.warehouse_id, bank=bank)
+    return [dr(money, payment.amount), cr(await role(db, tid, "customer_deposits"), payment.amount)]
 
 
 async def on_held_taken(db: AsyncSession, *, payment, user_id=None, **_) -> None:
     tid = tenant_of(payment)
-    money = await payment_account(db, tid, payment.method, safe_id=payment.safe_id, wallet_id=payment.wallet_id, drawer_warehouse=payment.warehouse_id)
-    await post(db, tid, "held_payment", payment.id, "confirm", today(),
-               [dr(money, payment.amount), cr(await role(db, tid, "customer_deposits"), payment.amount)],
+    await post(db, tid, "held_payment", payment.id, "confirm", today(), await _taken_lines(db, tid, payment),
                memo=payment.label, warehouse_id=payment.warehouse_id, user_id=user_id)
 
 
 async def on_held_cancelled(db: AsyncSession, *, payment, user_id=None, **_) -> None:
-    await reverse_source(db, tenant_of(payment), "held_payment", payment.id, "confirm", user_id=user_id,
-                         memo=f"تصحيح: {payment.label}")
+    tid = tenant_of(payment)
+    await undo(db, tid, "held_payment", payment.id, "confirm", made_at=payment.created_at, lines=lambda bank: _taken_lines(db, tid, payment, bank),
+               memo=f"تصحيح: {payment.label}", warehouse_id=payment.warehouse_id, user_id=user_id)
 
 
 async def on_held_given_back(db: AsyncSession, *, use, payment, user_id=None, **_) -> None:

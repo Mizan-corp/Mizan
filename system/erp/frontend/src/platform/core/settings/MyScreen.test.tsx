@@ -85,7 +85,7 @@ describe("my account", () => {
     useI18nStore.setState({ locale: "en" });
     useAuth.setState({ user: { ...useAuth.getState().user!, is_owner: true } });
     show(<MyAccount />);
-    expect(screen.getByRole("button", { name: "Open the owner panel" }).getAttribute("href")).toContain("/");
+    expect(screen.getByRole("link", { name: "Open the owner panel" }).getAttribute("href")).toContain("/");
     expect(screen.queryByRole("button", { name: "Change it" })).toBeNull();
     expect(document.body.textContent).not.toMatch(/[\u0600-\u06ff]{3}.*كلمة/);
   });

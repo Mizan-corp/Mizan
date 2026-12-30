@@ -13,7 +13,7 @@ from app.activities.general.modules.inventory.transfers.service import DECIDE, R
 from app.core.exceptions import NotFoundError
 from app.platform.auth.models.user import User, user_warehouses
 from app.platform.permissions.access import can
-from app.platform.permissions.branches import changes_every_branch, readable
+from app.platform.permissions.branches import every_branch, readable
 from app.platform.tenancy.context import bound_tenant_id
 
 CENT = Decimal("0.01")
@@ -21,7 +21,7 @@ CENT = Decimal("0.01")
 
 async def works_in(db: AsyncSession, user) -> set[uuid.UUID] | None:
     """The branches he may move goods in; None: all of them."""
-    if changes_every_branch(user):
+    if every_branch(user):
         return None
     return set((await db.execute(select(user_warehouses.c.warehouse_id).where(user_warehouses.c.user_id == user.id))).scalars())
 
