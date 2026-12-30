@@ -28,10 +28,19 @@ def test_scans_from_the_first_moment_after_a_reload_are_all_counted(page: Page, 
     page.locator("#st-scan").wait_for()
 
     # A slow line: the page's own code comes late, and its list later still.
-    code: list[Route] = []
-    held: list[Route] = []
-    page.route("**/CountPage*", lambda route: code.append(route))
-    page.route("**/inventory/stocktakes/*/products**", lambda route: held.append(route))
+    waiting: dict[str, list[Route]] = {"code": [], "list": []}
+    slow = {"code", "list"}
+
+    def hold(what: str):
+        return lambda route: waiting[what].append(route) if what in slow else route.continue_()
+
+    def let_go(what: str) -> None:
+        slow.discard(what)
+        for route in waiting[what]:
+            route.continue_()
+
+    page.route("**/CountPage*", hold("code"))
+    page.route("**/inventory/stocktakes/*/products**", hold("list"))
 
     def scans(seconds: float, so_far: int = 0) -> int:
         began = time.monotonic()
@@ -44,19 +53,16 @@ def test_scans_from_the_first_moment_after_a_reload_are_all_counted(page: Page, 
     page.reload(wait_until="commit")
     page.locator("#root > *").first.wait_for(state="attached")  # the app has begun; its page hasn't
     n = scans(1.5)
-    page.unroute("**/CountPage*")
-    for route in code:
-        route.continue_()
+    let_go("code")
     n = scans(1.5, n)
     expect(page.get_by_text(KEPT.format(n=n))).to_be_visible()
 
+    waiting["list"].clear()
     page.reload(wait_until="commit")  # and once more before the list ever came
     page.locator("#root > *").first.wait_for(state="attached")
     _scan(page, third)
     expect(page.get_by_text(KEPT.format(n=n + 1))).to_be_visible(timeout=30_000)
-    page.unroute("**/inventory/stocktakes/*/products**")
-    for route in held[-1:]:
-        route.continue_()
+    let_go("list")
     expect(page.locator("#st-scan")).to_be_visible(timeout=30_000)
     expect(page.get_by_text("محفوظ", exact=True)).to_be_visible()
     wanted = {first: (n + 1) // 2, second: n // 2, third: 1}

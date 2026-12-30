@@ -8,9 +8,9 @@ const keys = (text: string, to: EventTarget = document.body) => {
   for (const key of text) to.dispatchEvent(new KeyboardEvent("keydown", { key: key === "\n" ? "Enter" : key, bubbles: true, cancelable: true }));
 };
 /** The app as it starts: nothing of it is in memory. */
-let old: [string, EventListener][] = [];
+let old: [string, EventListenerOrEventListenerObject][] = [];
 const listen = window.addEventListener.bind(window);
-vi.spyOn(window, "addEventListener").mockImplementation((type: string, does: never) => { old.push([type, does]); listen(type, does, true); });
+vi.spyOn(window, "addEventListener").mockImplementation((type: string, does: EventListenerOrEventListenerObject) => { old.push([type, does]); listen(type, does, true); });
 const start = async (path = COUNT) => {
   old.forEach(([type, does]) => window.removeEventListener(type, does, true)); // the page that was reloaded
   old = [];
