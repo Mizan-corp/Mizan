@@ -10,6 +10,7 @@ import { D, date, dateTime, money, moneyEGP, pound, signedMoney } from "@/lib/fo
 import { Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
 import { unbroken } from "@app/lib/unbroken";
+import { useWriteOnce } from "@app/lib/writeOnce";
 import { closeDifference, HELD_LABEL, nextDayIssue } from "../lib";
 import { type Issue, moneyIssue, readAs } from "../money";
 import { useIssues } from "../hooks/useIssues";
@@ -426,7 +427,8 @@ export function RevenueDeliveryModal({ shift, expected, onClose }: { shift: Shif
 
   useEffect(() => {
     setSafeId(""); setAmount(""); setNotes(""); setManagerId(""); setPassword("");
-  }, [shift?.id]);
+    deliver.reset();
+  }, [shift?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const over = expected !== undefined && D(readAs(amount) || "0").gt(D(expected));
   const form = useIssues({
@@ -434,8 +436,8 @@ export function RevenueDeliveryModal({ shift, expected, onClose }: { shift: Shif
     amount: over ? { text: "المبلغ أكبر من النقدية المتوقعة في الدرج", now: true } : moneyIssue(amount, "اكتب مبلغ أكبر من صفر", true),
     ...managerIssues(managerId, password),
   }, shift?.id);
-  const deliver = useMutation({
-    mutationFn: () => api.post<{ doc_number: string; safe: string; received_by: string }>(`/shifts/${shift!.id}/revenue-delivery`, {
+  const deliver = useWriteOnce({
+    mutationFn: (_: void, once) => once.post<{ doc_number: string; safe: string; received_by: string }>(`/shifts/${shift!.id}/revenue-delivery`, {
       amount: readAs(amount), safe_id: safeId, manager_id: managerId, manager_password: password, notes: notes.trim() || null,
     }),
     onSuccess: (r) => {

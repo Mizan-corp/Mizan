@@ -29,6 +29,7 @@ import { ImportDialog } from "@app/components/import/ImportDialog";
 import { InactiveBalancesNotice } from "@app/components/InactiveBalancesNotice";
 import { SampleTag } from "@app/components/SampleTag";
 import { useErpText } from "@app/lib/erpStrings";
+import { useWriteOnce } from "@app/lib/writeOnce";
 import "../purchasesStrings";
 
 type SupplierType = "supplier" | "manufacturer" | "distributor" | "service";
@@ -162,6 +163,7 @@ export default function SuppliersPage() {
   const openTx = (s: Supplier) => {
     sound.click();
     setLedgerFor(null);
+    tx.reset();
     setTxFor(s);
     setTxAmount(owed(s) ? s.balance : "");
     setTxType("credit"); // a payment lowers what we owe
@@ -216,9 +218,9 @@ export default function SuppliersPage() {
   });
 
   const txNeeds = [!readAmount(txAmount, 2)?.gt(0) && "المبلغ", txType === "credit" && !txSource && "دُفع من"].filter(Boolean) as string[];
-  const tx = useMutation({
-    mutationFn: () =>
-      api.post(`/suppliers/${txFor!.id}/transactions`, {
+  const tx = useWriteOnce({
+    mutationFn: (_: void, once) =>
+      once.post(`/suppliers/${txFor!.id}/transactions`, {
         amount: readAmount(txAmount, 2)!.toFixed(2),
         type: txType,
         notes: txNotes.trim() || null,

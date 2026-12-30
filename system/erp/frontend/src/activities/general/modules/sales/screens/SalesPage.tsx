@@ -11,7 +11,7 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCheck, Download, FilePenLine, MessageCircle, Printer, Receipt, ShoppingCart, Trash2, Undo2, Wallet, XCircle,
 } from "lucide-react";
@@ -33,6 +33,7 @@ import { useBranch } from "@app/components/AppShell";
 import { BranchNote } from "@app/components/BranchNote";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
+import { useWriteOnce } from "@app/lib/writeOnce";
 import { useCurrentShift } from "../../pos/api";
 import { temporaryNumber } from "../../pos/temporaryReceipt";
 import type { PaidFrom, SaleDetail, SaleRow, SalesPage as Paged, SalesSummary, SaleSource, StuckAccount } from "../api";
@@ -122,7 +123,7 @@ export default function SalesPage() {
   const [returned, setReturned] = useState<{ id: string; number: string } | null>(null);
 
   useEffect(() => setPage(1), [search, view, from, to, source]);
-  useEffect(() => setReturnQty({}), [detailId]);
+  useEffect(() => { setReturnQty({}); act.reset(); }, [detailId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const period = { from_date: from || undefined, to_date: to || undefined, source: source || undefined };
   const filters = { search: search || undefined, ...period };
@@ -163,12 +164,12 @@ export default function SalesPage() {
     else onFail(e);
   };
 
-  const act = useMutation({
-    mutationFn: async (p: Pending): Promise<{ doc_number?: string; sale_id?: string; detail?: string } | undefined> => {
+  const act = useWriteOnce({
+    mutationFn: async (p: Pending, once): Promise<{ doc_number?: string; sale_id?: string; detail?: string } | undefined> => {
       const id = p.sale.id;
       if (p.kind === "cancel") return api.put(`/sales/${id}/cancel`);
       if (p.kind === "full-return") return p.instead ? api.post(`/sales/${id}/return`, { instead: p.instead }) : api.post(`/sales/${id}/return`);
-      if (p.kind === "partial-return") return api.post(`/sales/${id}/partial-return`, { items: p.items, instead: p.instead });
+      if (p.kind === "partial-return") return once.post(`/sales/${id}/partial-return`, { items: p.items, instead: p.instead });
       await api.del(`/sales/${id}`);
       return undefined;
     },

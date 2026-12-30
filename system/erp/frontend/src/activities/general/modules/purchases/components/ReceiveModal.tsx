@@ -3,7 +3,7 @@
 // Each receipt is its own document and posts its own ledger entry; the order is partly received
 // until every line has arrived.
 import { useEffect, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { D, moneyEGP } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
@@ -16,6 +16,7 @@ import { QtyUnit } from "@app/components/QtyUnit";
 import { TwoReadings } from "@app/components/TwoReadings";
 import { readsTwoWays } from "@app/lib/quantity";
 import { useVat } from "@app/lib/vat";
+import { useWriteOnce } from "@app/lib/writeOnce";
 import { readAmount } from "@activities/general/modules/inventory/lib";
 import type { PurchaseDetail } from "../api";
 import { type ReceiveRow, receiveIssues, receivePayload, receiveRows, receiveTotal } from "../lib";
@@ -50,6 +51,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
     setInclusive(order.prices_include_vat);
     setOnAccount(!canPay);
     choice.clear();
+    receive.reset();
   }, [order]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const all = nobody && !onAccount;
@@ -72,8 +74,8 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
   const expiry = (r: ReceiveRow, i: number, width: string) => (
     <Input type="date" className={width} aria-label={tf("صلاحية {name}", { name: r.product_name })} value={r.expiry_date} onChange={(e) => set(i, { expiry_date: e.target.value })} />);
 
-  const receive = useMutation({
-    mutationFn: async () => api.post<{ receipt_number: string; status: string }>(`/purchases/${order!.id}/receive`, {
+  const receive = useWriteOnce({
+    mutationFn: async (_: void, once) => once.post<{ receipt_number: string; status: string }>(`/purchases/${order!.id}/receive`, {
       items: receivePayload(rows),
       ...(all ? { pay_all: true } : { amount_paid: paying ? readAmount(paid, 2)!.toString() : "0" }),
       ...(nobody && !all ? { supplier_id: await choice.save() } : {}),
