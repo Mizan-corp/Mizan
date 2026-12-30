@@ -18,6 +18,8 @@ AUDITED = {
     "site_simple_title_bands.*": Action("تعديل عناوين الصفحات", "Changed the pages' titles"),
     "site_simple_translate.*": Action("تعديل ترجمة الموقع", "Changed the website's translation"),
     "site_documents.*": Action("تحديث صفحات الموقع", "The website's pages were updated"),
+    "site_closed.close": Action("قفل الموقع", "Closed the website"),
+    "site_closed.open": Action("فتح الموقع", "Opened the website"),
     "site_customer.delete": Action("حذف حساب عميل من الموقع", "Deleted a website customer's account"),
     "site_delivery.create": Action("إضافة منطقة توصيل", "Added a delivery area"),
     "site_delivery.update": Action("تعديل منطقة توصيل", "Changed a delivery area"),

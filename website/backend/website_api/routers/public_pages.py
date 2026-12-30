@@ -48,7 +48,7 @@ from app.platform.tenancy.context import bind_tenant, bound_tenant_id, current_t
 from .. import ratelimit
 from ..limits import TooMany, until_next
 from ..plain import NothingHere
-from ..site_closed import refuse_if_closed
+from ..site_closed import CLOSED_SQL, refuse_if_closed
 
 router = APIRouter(tags=["Public site pages"])
 
@@ -636,7 +636,7 @@ async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Reque
     try:
         rows = (await db.execute(text(
             "SELECT a.tenant_id AS tid, a.page_path, a.theme AS activation_theme, t.country AS country, t.active_modules AS modules,"
-            f" t.name AS shop, a.allow_connected_data AS allow_data, {_profile_sql()}"
+            f" a.allow_connected_data AS allow_data, {CLOSED_SQL}, t.name AS shop, {_profile_sql()}"
             " FROM site_activation a JOIN tenants t ON t.id = a.tenant_id"
             " WHERE a.host = :h AND a.slug = :s AND a.enabled IS TRUE AND t.status = 'active'"
             + (" AND t.slug = :s" if by_tenant_slug else "")
@@ -811,7 +811,7 @@ async def _activation(db: AsyncSession, host: str, slug: str, page_path: str,
     try:
         row = (await db.execute(text(
             "SELECT a.tenant_id AS tid, t.status AS tstatus, a.allow_connected_data AS allow_data,"
-            f" a.theme AS activation_theme, t.country AS country, t.active_modules AS modules, t.name AS shop, {_profile_sql()}"
+            f" a.theme AS activation_theme, t.country AS country, t.active_modules AS modules, {CLOSED_SQL}, t.name AS shop, {_profile_sql()}"
             " FROM site_activation a JOIN tenants t ON t.id = a.tenant_id"
             " WHERE a.host = :h AND a.slug = :s AND a.page_path = :p AND a.enabled IS TRUE"
             + (" AND t.slug = :s" if by_tenant_slug else "")
