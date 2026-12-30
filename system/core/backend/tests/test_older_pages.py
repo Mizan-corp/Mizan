@@ -52,6 +52,10 @@ class OlderRows(unittest.TestCase):
         self.assertEqual((s['type'], s['data']['categories']['ids'], s['content']['title']['en']), ('category-nav', [C1, C2], 'Shop by category'))
         s = self.one(built('faq'))
         self.assertEqual((s['type'], len(s['content']['items']), s['content']['title']['ar']), ('faq', 3, 'أسئلة بتتسأل كتير'))
+        s = self.one(built('reviews'))
+        first = s['content']['items'][0]
+        self.assertEqual((s['type'], len(s['content']['items']), s['content']['title']['ar'], first['name']['ar'], first['quote']['en']),
+                         ('reviews', 3, 'قالوا عننا', 'اسم العميل الأول', '<p>Write the customer’s words here, as they said them.</p>'))
         s = self.one(built('why'))
         self.assertEqual((s['type'], s['content']['items'][0]['title']['ar']), ('features', site_kit('retail')['why'][0]['ar']))
         s = self.one(built('banner'))
@@ -62,8 +66,7 @@ class OlderRows(unittest.TestCase):
         self.assertEqual(s['content']['actions'][0]['link']['to']['text']['en'], 'Hello, I saw your website and I have a question.')
 
     def test_what_has_no_section_is_named_as_the_owner_knows_it(self):
-        for rows, name in ((built('reviews'), 'قالوا عننا'),
-                           ([node('columns', [node('column', [node('gallery', images=[])])])], 'معرض صور'),
+        for rows, name in (([node('columns', [node('column', [node('gallery', images=[])])])], 'معرض صور'),
                            ([title('صور المحل'), node('columns', [node('column', [node('gallery', images=[])])])], 'صور المحل')):
             with self.subTest(name=name):
                 page, _ = read(rows)
@@ -140,7 +143,7 @@ class TheSiteItMakes(unittest.TestCase):
 
     def test_a_page_it_cannot_show_whole_stays_as_it_is(self):
         contact = next(p['tree'] for p in self.pages if p['slug'] == 'contact')
-        site = self.make(contact={**contact, 'children': [*contact['children'], *built('reviews')]})
+        site = self.make(contact={**contact, 'children': [*contact['children'], node('columns', [node('column', [node('gallery', images=[])])])]})
         self.assertNotIn('contact', site.pages)
         self.assertIn('contact', site.today)
 
@@ -159,9 +162,9 @@ class TheSiteItMakes(unittest.TestCase):
 
     def test_the_bar_says_who_sees_it_and_what_is_not_there(self):
         home = next(p['tree'] for p in self.pages if p['slug'] == 'home')
-        site = self.make(home={**home, 'children': [*home['children'], *built('reviews')]})
+        site = self.make(home={**home, 'children': [*home['children'], title('صور المحل'), node('columns', [node('column', [node('gallery', images=[])])])]})
         bar = tryout.bar(site, 'ar', 'home', '/_try/off')
-        for words in ('تجربة، إنت بس اللي شايفها', 'زوارك شايفين موقعك زي ما هو', 'لسه بشكلها الحالي', 'قالوا عننا', 'السلة', 'حقيقية وبتوصل لمحلك'):
+        for words in ('تجربة، إنت بس اللي شايفها', 'زوارك شايفين موقعك زي ما هو', 'لسه بشكلها الحالي', 'صور المحل', 'السلة', 'حقيقية وبتوصل لمحلك'):
             self.assertIn(words, bar)
         self.assertIn('Still in today&#x27;s look', tryout.bar(site, 'en', 'shop', '/_try/off'))
 
