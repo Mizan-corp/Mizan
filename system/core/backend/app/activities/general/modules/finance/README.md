@@ -31,7 +31,7 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
   approved later, which would pay what was refused; enter it again as a new draft). After a
   decision only the notes and the recurrence change. A draft or a rejected expense can be deleted.
 - **Owed to someone who left** (`expenses.correction_id`, `owed_to`): a cashier charged for a shortage that wasn't one, and who
-  has no next salary, is owed it by a draft Mizan writes itself (`expenses.owe`, from `pos/never_taken.py`). One for each correction;
+  has no next salary, is owed it by a draft Mizan writes itself (`expenses.owe`, from hr's `services/shortages.py`). One for each correction;
   only its notes change. Approving it, when he is handed the money, takes it out of the safe and puts it on cash shortage,
   which the correction credited, so the profit ends as if the payment had never been entered. Cancelling it after that writes a new draft: it is still his.
   Every screen that would drop it says whose it is first.

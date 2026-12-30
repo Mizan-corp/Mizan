@@ -11,7 +11,6 @@ from types import SimpleNamespace
 import pytest
 
 from app.db.base import AsyncSessionLocal
-from app.platform.tenancy.clock import local_date
 from tests import test_accounting_ledger as books
 from tests.test_offline_sold_at import HOUR, _opened, _sell, _time, cleanup_db_connections  # noqa: F401  (a fixture)
 from tests.test_plan_end import _ends, _synced
@@ -149,33 +148,15 @@ async def test_whoever_closed_it_and_the_managers_get_one_notice():
         for who in ("cashier", "manager"):
             (one,) = await _told(c, env, who)  # two invoices, one notice
             assert "زيادة 200.00 ج.م، وأصبح مطابق" in one["body"] and first in one["body"] and second in one["body"]
-            assert "200.00 EGP over and is now none" in one["body_en"] and "للتسوية" not in one["body"]
+            assert "200.00 EGP over and is now none" in one["body_en"]
         await c.post(f"/notifications/{one['id']}/read", headers=env["h"]["manager"])
         third = (await _sell(c, env, now - HOUR))["invoice_number"]
         new = next(n for n in await _told(c, env, "manager") if n["id"] != one["id"])  # the one that was read stays as it was
         assert "مطابق، وأصبح عجز 100.00 ج.م" in new["body"] and third in new["body"] and first not in new["body"]
 
 
-@pytest.mark.parametrize("status", ["approved", "paid"])
-async def test_a_month_whose_pay_is_closed_is_left_to_settle(status):
-    env, made = await _over_with_a_manager()
-    async with AsyncSessionLocal() as s:
-        await s.execute(books.text("INSERT INTO hr_payroll_periods (month, status) VALUES (:m, :s)"),
-                        {"m": f"{local_date(datetime.now(UTC)):%Y-%m}", "s": status})
-        await s.commit()
-    async with AsyncSessionLocal() as s:
-        await books.sales_service.create_sale(s, books._sale(env, created_at=made), env["cashier_id"])
-    assert (await books._balances())["cash_shortage"] == 50  # the books follow the drawer all the same
-    async with AsyncSessionLocal() as s:
-        pay = (await s.execute(books.text("SELECT record_type, amount FROM hr_advances"))).all()
-        assert [(r.record_type, D(str(r.amount))) for r in pay] == [("مكافأة", 150)]
-        assert await s.scalar(books.text("SELECT pay_to_settle FROM shifts WHERE id = :i"), {"i": env["shift_id"]}) == -200
-        body = await s.scalar(books.text("SELECT body FROM notifications WHERE type = 'shift_alert' AND user_id = :u"), {"u": env["cashier_id"]})
-    assert "وعلى الكاشير 200.00 ج.م للتسوية" in body
-
-
 async def _over_with_a_manager():
-    """A shift closed 150 over with a manager, which puts that on the cashier's pay; and a time before the closing."""
+    """A shift closed 150 over with a manager, and a time before the closing."""
     from tests.test_accounting_postings_2 import _approver
 
     env = await books._env()
@@ -186,13 +167,13 @@ async def _over_with_a_manager():
         await s.execute(books.text("UPDATE users SET is_manager = true WHERE id = :u"), {"u": env["cashier_id"]})
         await s.execute(books.text("INSERT INTO hr_employees (name, monthly_salary, user_id) VALUES ('كاشير', 3000, :u)"), {"u": env["cashier_id"]})
         await s.commit()
-    async with AsyncSessionLocal() as s:  # 150 over, with a manager: it goes on the cashier's pay
+    async with AsyncSessionLocal() as s:
         await books.pos_service.close_shift_with_manager(s, env["shift_id"], SimpleNamespace(
-            manager_id=env["cashier_id"], manager_password="Pass123!", closing_balance=D("1150"), next_day_drawer=None, notes=None, sales_waiting=False), env["cashier_id"])
+            manager_id=env["cashier_id"], manager_password="Pass123!", closing_balance=D("1150"), next_day_drawer=None, notes=None), env["cashier_id"])
     return env, made
 
 
-async def test_the_ledger_and_the_cashiers_pay_take_back_the_same_amount():
+async def test_the_ledger_follows_it_and_the_cashiers_pay_waits_for_a_decision():
     env, made = await _over_with_a_manager()
     assert (await books._balances())["cash_surplus"] == -150
     for surplus, shortage in ((0, 50), (0, 250)):  # each sale is 200
@@ -202,31 +183,7 @@ async def test_the_ledger_and_the_cashiers_pay_take_back_the_same_amount():
         assert (bal.get("cash_surplus", 0), bal.get("cash_shortage", 0)) == (-surplus, shortage)
         assert bal["درج كاشير — فرع وسط البلد"] == 150  # what was counted, over the 1000 it opened with
     async with AsyncSessionLocal() as s:
-        pay = (await s.execute(books.text("SELECT record_type, amount FROM hr_advances ORDER BY amount, record_type"))).all()
-    assert [(r.record_type, D(str(r.amount))) for r in pay] == [("مكافأة", 150), ("خصم", 200), ("خصم", 200)]
-    from tests.test_accounting_postings_2 import _approver
-
-    env = await books._env()
-    await _approver(env)
-    made = datetime.now(UTC) - 2 * HOUR
-    async with AsyncSessionLocal() as s:
-        await s.execute(books.text("UPDATE shifts SET started_at = :a WHERE id = :i"), {"a": made - HOUR, "i": env["shift_id"]})
-        await s.execute(books.text("UPDATE users SET is_manager = true WHERE id = :u"), {"u": env["cashier_id"]})
-        await s.execute(books.text("INSERT INTO hr_employees (name, monthly_salary, user_id) VALUES ('كاشير', 3000, :u)"), {"u": env["cashier_id"]})
-        await s.commit()
-    async with AsyncSessionLocal() as s:  # 150 over, with a manager: it goes on the cashier's pay
-        await books.pos_service.close_shift_with_manager(s, env["shift_id"], SimpleNamespace(
-            manager_id=env["cashier_id"], manager_password="Pass123!", closing_balance=D("1150"), next_day_drawer=None, notes=None, sales_waiting=False), env["cashier_id"])
-    assert (await books._balances())["cash_surplus"] == -150
-    for surplus, shortage in ((0, 50), (0, 250)):  # each sale is 200
-        async with AsyncSessionLocal() as s:
-            await books.sales_service.create_sale(s, books._sale(env, created_at=made), env["cashier_id"])
-        bal = await books._balances()
-        assert (bal.get("cash_surplus", 0), bal.get("cash_shortage", 0)) == (-surplus, shortage)
-        assert bal["درج كاشير — فرع وسط البلد"] == 150  # what was counted, over the 1000 it opened with
-    async with AsyncSessionLocal() as s:
-        pay = (await s.execute(books.text("SELECT record_type, amount FROM hr_advances ORDER BY amount, record_type"))).all()
-    assert [(r.record_type, D(str(r.amount))) for r in pay] == [("مكافأة", 150), ("خصم", 200), ("خصم", 200)]
+        assert await s.scalar(books.text("SELECT count(*) FROM hr_advances")) == 0
 
 
 async def test_whoever_closes_it_is_told_when_its_till_was_last_heard_from():

@@ -125,6 +125,32 @@ class EarlierRecord(BaseModel):
         return self
 
 
+class AccountOut(BaseModel):
+    """A Mizan account an employee may be linked to. `active`: it can sign in; `employee_id`: the working employee it is
+    linked to already."""
+    id: uuid.UUID
+    name: str
+    username: str
+    active: bool
+    employee_id: uuid.UUID | None
+
+
+class AccountsOut(BaseModel):
+    items: list[AccountOut]
+    counts_from: date_type  # an account linked today: its shifts from this day on (services/shortages.py)
+
+
+class ShortageDecision(BaseModel):
+    """`amount`: how much of the shift's shortage is deducted, 0 for nothing. `shortage`: what it was on the screen."""
+    amount: Money
+    shortage: Money
+
+
+class ShortageDecided(BaseModel):
+    shift_id: uuid.UUID
+    deducted: Decimal
+
+
 class EarlierRecordDecided(BaseModel):
     id: uuid.UUID
     state: Literal["collect", "left_out", "settled"]

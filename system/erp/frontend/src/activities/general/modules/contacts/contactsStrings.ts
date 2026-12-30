@@ -95,8 +95,8 @@ addErpStrings({
     "The customer owes {amount} again, and the cashier gets back {back} in the first salary not approved yet. The closed shift's figures don't change.",
   "الكاشير ساب الشغل. الـ {back} اللي ليه هتتسجّل مصروف مسودة باسمه، ولما تسلّمهاله اعتمد المصروف من الخزنة اللي طلعت منها.":
     "The cashier no longer works here. The {back} he is owed will be recorded as a draft expense in his name. When you hand it to him, approve the expense from the safe it left.",
-  "مش واضح أنهي خصم في المرتبات بتاع الوردية دي، فالكاشير مش هيرجعله حاجة لوحدها. راجع خصوماته، ولو العجز ده اتخصم منه، سجّله مكافأة بـ {back}.":
-    "We can't tell which payroll deduction came from this shift, so nothing goes back to the cashier by itself. Check his deductions, and if this shortage was taken from him, record a {back} bonus for him.",
+  "خصم الـ {back} من مرتب الكاشير عن الوردية دي لسه ما اتعتمدش، فهيتشال. ولو باقي عجز، هيتقرر فيه تاني مع المرتبات.":
+    "The {back} deducted from the cashier's pay for this shift isn't approved yet, so it comes off. If any shortage is left, it is decided again with the payroll.",
   "اتلغت الدفعة ورجع المبلغ على حساب العميل، واتسجّل للكاشير مصروف مسودة بـ {back}.": "The payment is cancelled and the customer owes it again. A draft expense of {back} is recorded for the cashier.",
   "افتح المصروف": "Open the expense",
   "عجز الوردية كان {short} بس. لو كمّلت، {over} هيتسجّلوا فلوس زيادة في الدرج.": "The shift was only {short} short. If you go on, {over} is recorded as extra cash in the drawer.",

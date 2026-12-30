@@ -117,7 +117,7 @@ document's transaction. The modules emit generic events and never import account
 | …`opening_stock`, only once the ledger's opening entry is in force (before it, the opening entry takes the stock in) | | inventory | opening balance equity |
 | `product.cost_found` (a product valued at 0 gets its first cost) | `stock_movement` / `cost`, dated that day | inventory (on hand, and out for a website order or a repair not invoiced yet), cost of goods sold (what was sold without a cost), inventory shortage and goods lost in transfer (written off) | opening balance equity; other income (written up). Before the opening entry: inventory instead of equity |
 | `stock.resetting` (a warehouse's stock reset) | refuses (409) when one of its movements is posted or the opening entry is in force | | |
-| `payroll.approved` (`approve_payroll_period`) | `payroll` (id: the approval's salaries expense) / `approve` | salaries expense = net + withheld | salaries payable per employee (net, party: employee); employee advances per employee (advances recovered, party: employee); other income (deductions, lateness and absence withheld) |
+| `payroll.approved` (`approve_payroll_period`) | `payroll` (id: the approval's salaries expense) / `approve` | salaries expense = net + withheld; cash shortage (goes back for a shift's shortage, on its branch) | salaries payable per employee (net, party: employee); employee advances per employee (advances recovered, party: employee); cash shortage (deducted for a shift's shortage, on its branch); other income (other deductions, lateness and absence withheld) |
 | `payroll.reopened` (reopening an approved, unpaid month) | `payroll` / `reverse` | the approval's entry, reversed | |
 | `payroll.paid` (`pay_payroll_period`) | `payroll` (id: the period) / `pay` | salaries payable per employee (party: employee) | the safe or wallet it was paid from |
 | `hr_advance.paid` (`POST /hr/advances`, kind سلفة) | `hr_advance` / `pay` | employee advances (party: employee) | the safe or wallet |
@@ -139,7 +139,8 @@ Decisions where the design was open:
   than the warehouse holds; a manual `return_out` stock movement is refused (use the return).
 - Payroll: gross = base + overtime + bonus payment + bonus; what the net leaves out of it is
   "withheld"; advances up to that amount are recovered (the rest stays an asset), the remainder
-  (deductions خصم, lateness, absence) is other income. Each approval is keyed by its salaries expense,
+  (deductions خصم, lateness, absence) is other income, but what was deducted for a shift's shortage: the
+  closing posted all of it as a loss, and that much was got back. Each approval is keyed by its salaries expense,
   so a reopened and re-approved month has its own entry. A month whose net total is 0 posts nothing.
   Deductions and bonuses move no cash and post nothing by themselves.
 - Stock adjustments: opening stock before the opening entry is left to it (step 4), after it posts
