@@ -11,7 +11,8 @@ Actions > **Deploy (homie)** > Run workflow (`.github/workflows/deploy-server.ym
 
 1. `build` (hosted runner): builds `mizan-api` and `mizan-web`, pushes them to GHCR tagged with the commit.
 2. `verify` (hosted runner): the release guard, `deploy/server/verify-release.sh`. It refuses the
-   release unless the commit is the current master head and every required check on it is green.
+   release unless the commit is the current master head and every required check on it is green, or
+   has passed on exactly the same files (*The release guard*).
    It runs before the `deploy` job, so a refused commit never reaches the environment or the key.
 3. `deploy` (hosted runner): waits until a **required reviewer** approves the `production` Environment,
    then runs `ssh mizan-deploy@<homie> "deploy <commit sha>"`, sending the job's short-lived
@@ -280,6 +281,21 @@ non-zero, refusing the release, when:
 - a required check on the commit is missing, still running, or not successful;
 - any other check-run on the commit failed (this workflow's own in-flight jobs are ignored,
   and skipped or neutral checks do not refuse the release).
+
+**A check that hasn't finished on the commit may have passed on the same files elsewhere.** A release is
+one pull request, and its branch and its merge hold the same tree, so *CI full* run by hand on the branch
+stands for master's own, which starts at the merge and takes about 50 minutes. `deploy/server/green-tree.sh <commit>`
+finds such a run and says why it leaves out another. It counts only when, as GitHub tells it:
+
+- it is this repository's own *CI full*, not a fork's and not a pull request's;
+- its commit has exactly the tree of the commit being released;
+- its commit holds the released commit's parent: the migrations' history and the structure list are compared with
+  the master of the moment, so it has to be the master the release was added to;
+- it finished green, with every job green or skipped.
+
+Its jobs stand only for those of the same name that haven't finished on the commit. One that finished there and isn't
+green refuses the release as before, and so does an unfinished check the other run doesn't have. Without such a run,
+master's own is waited for.
 
 Required check names are matched as they arrive, which is two shapes: a pull request run gives
 the bare name (`Unit tests (backends · installer · sdk)`), a master run wraps it in the reusable
