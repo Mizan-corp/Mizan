@@ -100,6 +100,8 @@ A bank account, used for bank transfers and cheques, is a safe with `safe_type =
 | Table | Columns | Meaning |
 |---|---|---|
 | `safes` | `safe_type` | `permanent`, `temporary` or `bank` (CHECK) |
+| `safes`, `payment_wallets` | `warehouse_id` | The branch it belongs to; NULL is the whole company's. Who may use it, never where its movements are counted (`finance/services/accounts.py`) |
+| `users` | `all_branches` | «كل الفروع»: what they manage, they manage in every branch, those opened later too; false is the branches in `user_warehouses` (ADR-025) |
 | `safe_transactions` | `ref_type`, `ref_id` | The document behind each movement: `expense`, `expense_cancel`, `customer_payment`, `supplier_payment`, `purchase`, `payroll`, `hr_advance`, `hr_advance_cancel` |
 | `wallet_transactions` | `tx_type`, `ref_id` | Same idea (`tx_type` carries the document kind); resetting a wallet is an `adjustment` row |
 | `expenses` | `status`, `cancelled_at`, `cancelled_by`, `cancel_reason` | `draft` → `approved` (money leaves the safe/wallet) or `rejected`; an approved expense is `cancelled`, which puts the money back, never deleted. Approving needs a safe or wallet. Payroll expenses have `payment_method = 'payroll'` and are managed from payroll |
@@ -109,6 +111,9 @@ A bank account, used for bank transfers and cheques, is a safe with `safe_type =
 | `customer_payments` | `method`, `safe_id`, `wallet_id`, `shift_id` | Where a receipt went: the cashier's open drawer (`shift_id`) or a safe/wallet. `customer_id` no longer cascades on delete. Amounts may be negative (reversals) |
 | `customer_adjustments` (new) | `kind` (`opening`/`adjustment`), `amount` (signed), `balance_before`, `balance_after`, `note`, `created_by` | Every balance change that isn't a sale or payment (`PUT /customers/{id}/balance`) |
 | `supplier_transactions` | `type`, `method`, `safe_id`, `wallet_id`, `purchase_id`, `created_by` | `type` is `debit` (we owe more: an invoice) or `credit` (a payment, from a safe/wallet). The unused duplicate `tx_type` column was dropped; `supplier_id` no longer cascades |
+| `supplier_transactions` | `from_module`, `from_record`, `category_id`, `warehouse_id` | An amount a module owes someone (`purchases/owed.py`), one line per record (unique), and the category and branch it is an expense of. A `credit` with these is less owed, not a payment. Empty on every other line |
+| `suppliers` | `type` = `person` | Someone a module owes; buying never offers him |
+| `financial_categories` | `key` | A category a module declares, found by its key after the shop renames it (unique per workspace) |
 | `purchase_orders` | `safe_id`, `wallet_id` | Where `amount_paid` comes from; it leaves at receipt |
 | `hr_advances` | `safe_id`, `wallet_id`, `status`, `cancelled_at`, `cancelled_by`, `cancel_reason` (v97) | An advance (`record_type = 'سلفة'`) is paid out from here; `خصم` and `مكافأة` move no cash. A record is `cancelled`, never deleted: a cancelled advance's cash goes back (`hr_advance_cancel`) and its entry is reversed; payroll ignores cancelled records |
 | `hr_payroll_periods` | `safe_id`, `wallet_id`, `paid_amount`, `expense_id`, `approved_amount` (v97) | Approving records the salaries expense (no money) and `approved_amount`; paying moves exactly `approved_amount` out once (refused if the entries no longer add up to it) and leaves the expense's amount alone; a paid month can't be reopened, reopening an approved one cancels `expense_id` |

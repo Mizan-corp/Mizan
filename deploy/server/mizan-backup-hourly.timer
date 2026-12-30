@@ -1,0 +1,8 @@
+[Unit]
+Description=Hourly encrypted dump of Mizan's database, at :45, away from the other jobs
+
+[Timer]
+OnCalendar=*-*-* *:45:00
+
+[Install]
+WantedBy=timers.target

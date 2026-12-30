@@ -130,11 +130,19 @@ RECORDS = {
         SELECT r.id, r.created_at AS at FROM purchase_returns r WHERE r.tenant_id = :t AND r.total > 0"""),
     "supplier_payment": ("supplier_tx", "'payment'", """
         SELECT x.id, x.created_at AS at FROM supplier_transactions x WHERE x.tenant_id = :t AND x.type = 'credit' AND x.amount > 0
-          AND x.purchase_id IS NULL AND (x.safe_id IS NOT NULL OR x.wallet_id IS NOT NULL)"""),
+          AND x.from_module IS NULL AND x.purchase_id IS NULL AND (x.safe_id IS NOT NULL OR x.wallet_id IS NOT NULL)"""),
     "supplier_charge": ("supplier_tx", "'charge'", """
         SELECT x.id, x.created_at AS at FROM supplier_transactions x WHERE x.tenant_id = :t AND x.type = 'debit' AND x.amount > 0
-          AND x.purchase_id IS NULL
+          AND x.from_module IS NULL AND x.purchase_id IS NULL
           AND NOT EXISTS (SELECT 1 FROM acc_entries e WHERE e.tenant_id = :t AND e.source_type = 'manual' AND e.created_at = x.created_at)"""),
+    # What a module owes someone (purchases/owed.py), below zero too. It is written on the day of the cost, which may be an
+    # earlier one: the audit log has when it was recorded.
+    "supplier_owed": ("supplier_tx", "'charge'", """
+        SELECT x.id, COALESCE((SELECT MIN(a.created_at) FROM audit_log a WHERE a.tenant_id = :t AND a.entity_type = 'supplier' AND a.action_type = 'owe'
+                               AND a.entity_id = x.supplier_id AND a.created_at >= x.created_at
+                               AND CAST(CAST(a.details AS json) ->> 'amount' AS numeric) = CASE x.type WHEN 'debit' THEN x.amount ELSE -x.amount END),
+                              x.created_at) AS at, x.created_at AS on_at
+        FROM supplier_transactions x WHERE x.tenant_id = :t AND x.from_module IS NOT NULL"""),
     "payroll": ("payroll", "'approve'", """
         SELECT h.expense_id AS id, h.approved_at AS at FROM hr_payroll_periods h
         WHERE h.tenant_id = :t AND h.status IN ('approved', 'paid') AND h.expense_id IS NOT NULL AND h.approved_amount > 0"""),

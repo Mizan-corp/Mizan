@@ -33,7 +33,6 @@ addErpStrings({
   "دايمًا": "Always",
   "بيوصل لـ": "Goes to",
   "مفيش حد معاه الصلاحية دي دلوقتي.": "Nobody may do that work now.",
-  "من": "from",
   "لحد": "to",
   "لـ": "to",
   "شغّال": "On",
@@ -72,5 +71,4 @@ addErpStrings({
   "مقدرناش نجيب الشكل.": "We couldn't draw it.",
   "جرّب تاني": "Try again",
   "تمام، مش هنسأل عنه تاني.": "Noted. We won't ask again.",
-  "رجّعه": "Undo",
 });

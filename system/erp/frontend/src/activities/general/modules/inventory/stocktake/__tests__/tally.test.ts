@@ -64,6 +64,18 @@ describe("what the counting screen shows", () => {
   });
 });
 
+describe("what the server has of what this device still holds", () => {
+  const [a, b, c] = [entry("add", "10"), entry("add", "2"), entry("add", "1")];
+  const data: Products = { shows_recorded: false, has: [a.id, b.id], products: [product({ counted: { me: "12" } })] };
+  it("isn't counted on top of the server's number, now or once it is sent again", () => {
+    expect(view(data.products, [a, b, c], none, data.has).get("p1")!.counted).toEqual({ me: "13" });
+    const sent = withSent(data, [a, b, c], { saved: [], refused: [], products: [], late: false });
+    expect(sent.products[0].counted).toEqual({ me: "13" });
+    // Kept on the device before they leave it: a page closed in between opens on the same number.
+    expect(view(sent.products, [a, b, c], none, sent.has).get("p1")!.counted).toEqual({ me: "13" });
+  });
+});
+
 describe("finding a product", () => {
   const all = [product(), product({ id: "p2", name: "كيبورد إنجليزي", name_en: null, code: "777", barcode: null, barcodes: [], planned: false })];
   const list = () => view(all, [], none).values();

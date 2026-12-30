@@ -202,6 +202,10 @@ async def _supplier_charge(db, tid, m, by) -> None:
     await purchases.on_supplier_charge(db, transaction=await _supplier(db, tid, m), user_id=by)
 
 
+async def _supplier_owed(db, tid, m, by) -> None:
+    await purchases.on_supplier_owed(db, line=await _supplier(db, tid, m), day=m.day, user_id=by)
+
+
 async def _stock(db, tid, m, by) -> None:
     """Those that had no cost then were worth nothing: they are in the entry of their product's first one."""
     first, move = await _get(db, "stock_movements", m.id), _of("stock_movements")
@@ -247,7 +251,7 @@ RULES = {
     "expense": _expense, "safe_deposit": _safe_deposit, "safe_withdrawal": _safe_withdrawal,
     "safe_move": _safe_move, "held_settled": _held_settled, "wallet_transfer": _wallet_transfer,
     "wallet_reset": _wallet_reset, "purchase": _purchase, "purchase_return": _purchase_return, "supplier_payment": _supplier_payment,
-    "supplier_charge": _supplier_charge, "stock": _stock, "sold_cost": _sold_cost, "cost_change": _cost_change, "first_cost": _first_cost,
+    "supplier_charge": _supplier_charge, "supplier_owed": _supplier_owed, "stock": _stock, "sold_cost": _sold_cost, "cost_change": _cost_change, "first_cost": _first_cost,
     "payroll": _payroll, "payroll_paid": _payroll_paid, "hr_advance": _hr_advance,
     "clinic_payment": _clinic_payment,
 }

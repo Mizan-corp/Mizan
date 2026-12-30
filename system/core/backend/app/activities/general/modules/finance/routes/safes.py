@@ -12,30 +12,29 @@ from app.dependencies import get_current_user, require_perm
 from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
 from app.activities.general.modules.finance.schemas.safe import SafeCreate, SafeDepositCreate, SafeMoveCreate, SafeMoved, SafeTransferCreate, SafeUpdate, SafeWithdrawCreate
-from app.activities.general.modules.finance.services import safes as safes_service
+from app.activities.general.modules.finance.services import accounts, safes as safes_service
 from app.activities.general.modules.finance.services.access import require_finance_manager, sees_balances
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/safes", tags=["safes"])
 
-PUBLIC_FIELDS = ("id", "name", "safe_type", "is_active", "is_demo")
+PUBLIC_FIELDS = ("id", "name", "safe_type", "is_active", "is_demo", "warehouse_id", "branch", "theirs")
 
 
 @router.get("")
-async def list_safes(include_inactive: bool = False, people: bool = False, db: AsyncSession = Depends(get_db),
+async def list_safes(include_inactive: bool = False, people: bool = False, branch: uuid.UUID | None = None, db: AsyncSession = Depends(get_db),
                      user: User = Depends(get_current_user)):
-    """Every signed-in user picks a safe to pay into or out of (a receipt, a supplier payment); only
-    `finance` and `reports` see the balances and the stopped safes, and with `people` who holds the shop's cash."""
+    """Every signed-in user picks a safe to pay into or out of (a receipt, a supplier payment), from those they may use, those of
+    `branch` first (accounts.offered); only `finance` and `reports` see the balances and the stopped safes, and with `people` who
+    holds the shop's cash."""
     full = sees_balances(user)
-    rows = (await db.execute(text(
-        "SELECT * FROM safes WHERE tenant_id = :tid AND (:all OR is_active) AND (:people OR safe_type <> 'person') ORDER BY is_active DESC, name"
-    ), {"tid": user.tenant_id, "all": include_inactive and full, "people": people and full})).mappings().all()
-    return [dict(r) if full else {k: r[k] for k in PUBLIC_FIELDS} for r in rows]
+    rows = await accounts.offered(db, user, branch, stopped=include_inactive and full, people=people and full)
+    return rows if full else [{k: r[k] for k in PUBLIC_FIELDS} for r in rows]
 
 
 @router.post("", status_code=201)
 async def create_safe(data: SafeCreate, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("finance"))):
-    safe = await safes_service.create_safe(db, user, data.name, data.location, data.safe_type)
+    safe = await safes_service.create_safe(db, user, data.name, data.location, data.safe_type, data.warehouse_id)
     await db.commit()
     return safe
 
@@ -43,6 +42,7 @@ async def create_safe(data: SafeCreate, db: AsyncSession = Depends(get_db), user
 @router.put("/{safe_id}")
 async def update_safe(safe_id: uuid.UUID, data: SafeUpdate, db: AsyncSession = Depends(get_db),
                       user: User = Depends(require_perm("finance"))):
+    await accounts.must_run(db, user, safe_id)
     safe = await safes_service.update_safe(db, safe_id, data.model_dump(exclude_unset=True), user)
     await db.commit()
     return safe
@@ -51,6 +51,7 @@ async def update_safe(safe_id: uuid.UUID, data: SafeUpdate, db: AsyncSession = D
 @router.delete("/{safe_id}")
 async def deactivate_safe(safe_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("finance"))):
     """Stop a safe (it keeps its history). Only an empty safe can be stopped."""
+    await accounts.must_run(db, user, safe_id)
     safe = await safes_service.set_active(db, safe_id, False, user)
     await db.commit()
     return safe
@@ -58,6 +59,7 @@ async def deactivate_safe(safe_id: uuid.UUID, db: AsyncSession = Depends(get_db)
 
 @router.post("/{safe_id}/activate")
 async def activate_safe(safe_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("finance"))):
+    await accounts.must_run(db, user, safe_id)
     safe = await safes_service.set_active(db, safe_id, True, user)
     await db.commit()
     return safe
@@ -72,6 +74,8 @@ async def transfer_to_safe(data: SafeTransferCreate, db: AsyncSession = Depends(
     payload = data.model_dump(exclude={"client_id"})
     if (replay := await idempotency.claim(db, "safe.transfer", key, payload, current_user.id)) is not None:
         return replay
+    await accounts.must_run(db, current_user, data.from_wallet_id)
+    await accounts.must_reach(db, current_user, data.to_safe_id)
     movement_id = uuid.uuid4()
     await safes_service.transfer_from_wallet(db, data.from_wallet_id, data.to_safe_id, data.amount, data.note, current_user, movement_id)
     await notify("wallet.transferred_to_safe", db, movement_id=movement_id, wallet_id=data.from_wallet_id,
@@ -91,6 +95,8 @@ async def move_to_safe(safe_id: uuid.UUID, data: SafeMoveCreate, db: AsyncSessio
     payload = {"safe_id": safe_id, **data.model_dump(exclude={"client_id"})}
     if (replay := await idempotency.claim(db, "safe.move", key, payload, current_user.id)) is not None:
         return replay
+    await accounts.must_run(db, current_user, safe_id)
+    await accounts.must_reach(db, current_user, data.to_safe_id)
     await safes_service.move(db, safe_id, data.to_safe_id, data.amount, data.note, current_user)
     result = {"ok": True}
     await idempotency.remember(db, "safe.move", key, result)
@@ -116,6 +122,7 @@ async def deposit_to_safe(
     if (replay := await idempotency.claim(db, "safe.deposit", key, payload, current_user.id)) is not None:
         return replay
     await verify_warehouse_access(db, current_user, data.warehouse_id)
+    await accounts.must_reach(db, current_user, safe_id)
     movement_id = uuid.uuid4()
     result = await safes_service.deposit(db, safe_id, data.amount, current_user, warehouse_id=data.warehouse_id,
                                          received_by_id=data.received_by_id, notes=data.notes, movement_id=movement_id, income=data.income)
@@ -143,6 +150,7 @@ async def withdraw_from_safe(
     payload = {"safe_id": safe_id, **data.model_dump(exclude={"client_id"})}
     if (replay := await idempotency.claim(db, "safe.withdraw", key, payload, current_user.id)) is not None:
         return replay
+    await accounts.must_run(db, current_user, safe_id)
     movement_id = uuid.uuid4()
     balance = await safes_service.withdraw(db, safe_id, data.amount, data.note, current_user, movement_id)
     await notify("safe.withdrawn", db, movement_id=movement_id, safe_id=safe_id, amount=data.amount, note=data.note,
@@ -155,9 +163,10 @@ async def withdraw_from_safe(
 
 @router.get("/{safe_id}/history")
 async def safe_history(safe_id: uuid.UUID, limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0),
-                       db: AsyncSession = Depends(get_db), _=Depends(require_perm("finance"))):
+                       db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("finance"))):
     if not await db.scalar(text("SELECT 1 FROM safes WHERE id = :id"), {"id": safe_id}):
         raise HTTPException(404, "الخزنة غير موجودة")
+    await accounts.must_run(db, user, safe_id)
     rows = await db.execute(text("""
         SELECT st.*, u.full_name AS user_name FROM safe_transactions st LEFT JOIN users u ON u.id = st.created_by
         WHERE st.tenant_id = :tid AND st.safe_id = :id ORDER BY st.created_at DESC, st.id DESC LIMIT :lim OFFSET :off

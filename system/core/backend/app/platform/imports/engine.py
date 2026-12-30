@@ -11,23 +11,30 @@ Run modes:
   row the services refuse while applying rolls everything back.
 - "valid": rows with errors are skipped and listed; each other row is applied in its own
   savepoint, so one row the services refuse is skipped alone.
+
+A file is imported once: a run sent twice with the same key returns the first one's answer, and imports
+of one kind take turns in a workspace, so the next one finds the records the one before it made.
 """
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Protocol
 
 from fastapi import HTTPException
+from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.framework import idempotency
 from app.platform.imports.reader import MAX_BYTES, MAX_ROWS, FileProblem, Table, read_table
 from app.platform.imports.spec import Column, Msg, Option, checked_mapping, is_number, read_cell
 from app.platform.imports.values import Marks, UnclearNumber, clean_text, column_marks, parse_number
 from app.platform.imports.workbook import errors_xlsx
+from app.platform.tenancy.context import bound_tenant_id
 
 MODES = ("all", "valid")
 # How many rows and messages a preview sends back (the counts are always over the whole file).
@@ -85,7 +92,8 @@ class Evaluation:
 
 def parse_settings(raw: str | None) -> dict:
     """The form field `settings`: {"mapping": {column: header index}, "options": {...}, "mode",
-    "numbers": {column: "dot" | "comma"}, the answers to `_question`}."""
+    "numbers": {column: "dot" | "comma"}, the answers to `_question`, "as_new": {line: seen}, the rows of
+    `same_names` the person said are new}."""
     if not raw:
         return {}
     try:
@@ -97,6 +105,13 @@ def parse_settings(raw: str | None) -> dict:
 
 def file_problem(exc: FileProblem) -> HTTPException:
     return HTTPException(400, exc.message)
+
+
+def _as_new(answers: Any) -> dict[int, int]:
+    """{line: how many records had its name when the person said it is a new one}."""
+    if not isinstance(answers, dict):
+        return {}
+    return {int(line): seen for line, seen in answers.items() if str(line).isdecimal() and type(seen) is int}
 
 
 def _question(col: Column, column: list[tuple[int, Any]], marks: Marks, answer: Any) -> dict | None:
@@ -168,6 +183,7 @@ async def evaluate(db: AsyncSession, user, importer: Importer, content: bytes, f
                 row.errors.append(Msg(f"«{col.label}» فاضي — لازم يتملى", f"«{col.label_en}» is empty and is required"))
         rows.append(row)
     importer.file_name = filename  # what notes and documents written by the import name
+    importer.as_new = _as_new(settings.get("as_new"))
     ctx = await importer.prepare(db, user, options, rows)
     if not problems:
         for row in rows:
@@ -212,6 +228,7 @@ def _notes(importer: Importer, ev: Evaluation, done: bool) -> list[dict]:
 
 
 def _base(importer: Importer, ev: Evaluation, filename: str) -> dict:
+    same_names = getattr(importer, "same_names", None)
     return {
         "entity": importer.entity,
         "file_name": filename,
@@ -224,6 +241,7 @@ def _base(importer: Importer, ev: Evaluation, filename: str) -> dict:
         "limits": {"rows": MAX_ROWS, "bytes": MAX_BYTES},
         "problems": [m.as_dict() for m in ev.problems],
         "numbers": ev.numbers,
+        "same_names": same_names(ev.rows) if same_names else [],
         "preview_columns": _preview_columns(importer, ev),
     }
 
@@ -274,8 +292,21 @@ def _refusal(exc: Exception) -> Msg:
     return Msg("تعذّر حفظ السطر — راجع قيمه", "The row could not be saved: check its values")
 
 
-async def run(db: AsyncSession, user, importer: Importer, content: bytes, filename: str, settings: dict) -> dict:
-    """Import the file. Returns what was done ({committed, counts, issues, error_file})."""
+async def _in_turn(db: AsyncSession, importer: Importer) -> None:
+    """Wait until no other import of this kind is being saved or undone in the workspace; held to the end of
+    the transaction. Taken before the records are read, so they are read as the one before left them."""
+    await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"import:{bound_tenant_id()}:{importer.entity}"})
+
+
+async def run(db: AsyncSession, user, importer: Importer, content: bytes, filename: str, settings: dict,
+              key: str | None = None) -> dict:
+    """Import the file. Returns what was done ({committed, counts, issues, error_file}). A run that wrote
+    nothing leaves its `key` free: the rollback takes the claim with it."""
+    await _in_turn(db, importer)
+    scope = f"import.{importer.entity}"
+    sent = {"file": hashlib.sha256(content).hexdigest(), "name": filename, "settings": settings}
+    if (first := await idempotency.claim(db, scope, key, sent, getattr(user, "id", None))) is not None:
+        return first
     mode = settings.get("mode") if settings.get("mode") in MODES else "all"
     ev = await evaluate(db, user, importer, content, filename, settings)
     # Not a row's own error: "valid" would leave the row out, and the rest of the file is as unclear.
@@ -318,10 +349,12 @@ async def run(db: AsyncSession, user, importer: Importer, content: bytes, filena
               "errors": sum(bool(r.errors) for r in ev.rows),
               "warnings": sum(len(r.warnings) for r in ev.rows)}
     batch = await _remember(db, user, importer, ev, filename, mode, counts)
+    done_now = {**base, "committed": True, "counts": counts, "issues": _issues(ev.rows), "notes": _notes(importer, ev, True),
+                "error_file": _error_file(ev, ev.rows), "batch_id": str(batch.id) if batch else None}
+    await idempotency.remember(db, scope, key, done_now)
     await db.commit()
     importer.after_commit(ev.ctx)
-    return {**base, "committed": True, "counts": counts, "issues": _issues(ev.rows), "notes": _notes(importer, ev, True),
-            "error_file": _error_file(ev, ev.rows), "batch_id": str(batch.id) if batch else None}
+    return done_now
 
 
 # ── Import history and undo («تراجع عن الاستيراد») ─────────────────────────────────────────────
@@ -423,6 +456,7 @@ async def undo(db: AsyncSession, user, importer: Importer, batch_id) -> dict:
 
     from app.platform.audit.service import log as audit_log
 
+    await _in_turn(db, importer)
     batch = await _batch(db, importer, batch_id)
     reasons = await undo_reasons(db, user, importer, batch)
     if reasons:

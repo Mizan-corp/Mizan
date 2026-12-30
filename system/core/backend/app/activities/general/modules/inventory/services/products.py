@@ -21,6 +21,7 @@ from app.activities.general.modules.inventory.models.product import (
     category_photo_owner,
 )
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
+from app.framework import idempotency
 from app.platform.auth.models.user import User
 from app.activities.general.modules.inventory.schemas.product import (
     CategoryCreate,
@@ -624,7 +625,7 @@ async def _open_stock(db: AsyncSession, p: Product, qty: Decimal, warehouse_id: 
 async def add_product(db: AsyncSession, data: ProductCreate, user: User, *, by_itself: bool = False) -> Product:
     """A new product, with its first count when a quantity is given. The caller commits. `by_itself`: a module makes it for its
     own use, as repairs does the item labour is sold as; nobody added it, so the activity log leaves it out of «المهم»."""
-    payload = data.model_dump(exclude={"kind", "stock_status", "never_count", "opening_qty", "opening_warehouse_id"})
+    payload = data.model_dump(exclude={"kind", "stock_status", "never_count", "opening_qty", "opening_warehouse_id", "client_id"})
     if data.opening_qty is not None and (data.kind == stock.SERVICE or data.never_count):
         raise HTTPException(422, "الخدمة مالهاش كمية." if data.kind == stock.SERVICE else "صنف ما بيتعدّش ومكتوب له كمية: اختار واحدة منهم.")
     for key in ("code", "barcode", "name_en", "warranty", "warranty_en", "description", "description_en"):
@@ -654,9 +655,18 @@ async def add_product(db: AsyncSession, data: ProductCreate, user: User, *, by_i
     return p
 
 
-async def create_product(db: AsyncSession, data: ProductCreate, user: User) -> ProductOut:
+async def create_product(db: AsyncSession, data: ProductCreate, user: User, key: str | None = None) -> ProductOut | dict:
+    """`key` is the attempt's (app/framework/idempotency.py): sent again, it gets the first answer."""
+    if (first := await idempotency.claim(db, "product.create", key, data.model_dump(exclude={"client_id"}), user.id)) is not None:
+        return first
     p = await add_product(db, data, user)
-    await _commit_or_conflict(db, _barcode_in_use(p.barcode))
+
+    async def keep() -> None:
+        if key:
+            await db.refresh(p)
+            await idempotency.remember(db, "product.create", key, ProductOut.model_validate(p))
+
+    await _commit_or_conflict(db, _barcode_in_use(p.barcode), keep)
     await db.refresh(p)
     return p
 
@@ -826,7 +836,7 @@ async def product_movements(
         LEFT JOIN warehouses w ON w.id = sm.warehouse_id
         LEFT JOIN users u ON u.id = sm.created_by
         WHERE sm.tenant_id = :tid AND {where_sql}
-        ORDER BY sm.created_at DESC LIMIT :limit OFFSET :offset
+        ORDER BY sm.created_at DESC, sm.id LIMIT :limit OFFSET :offset
     """), params)
     items = [dict(r._mapping) for r in rows.fetchall()]
     return {"items": items, "total": total, "page": page, "size": page_size, "pages": pages}

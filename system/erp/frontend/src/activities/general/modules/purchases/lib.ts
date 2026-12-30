@@ -91,20 +91,23 @@ export function receiveTotal(rows: ReceiveRow[]): Decimal {
 }
 
 /** An order line in the order form. */
-export interface OrderLine { product_id: string; name: string; unit: string; qty: string; unit_cost: string }
+export interface OrderLine { product_id: string; name: string; name_en?: string | null; unit: string; qty: string; unit_cost: string }
 
 export function orderTotal(lines: OrderLine[]): Decimal {
   return lines.reduce((s, l) => s.plus((readQuantity(l.qty, l.unit) ?? D(0)).times(readAmount(l.unit_cost, 2) ?? D(0))), D(0));
 }
 
-export function orderIssues(lines: OrderLine[]): string[] {
-  if (!lines.length) return ["أضف صنفاً واحداً على الأقل"];
+type Say = (ar: string, vars: Record<string, string>) => string;
+const inArabic: Say = (ar, vars) => erpFormat("ar", ar, vars);
+
+export function orderIssues(lines: OrderLine[], tf: Say = inArabic): string[] {
+  if (!lines.length) return [tf("أضف صنفاً واحداً على الأقل", {})];
   const out: string[] = [];
   for (const l of lines) {
     const q = readQuantity(l.qty, l.unit);
-    if (readsTwoWays(l.qty, l.unit)) out.push(`اختار كمية «${l.name}»`);
-    else if (!q || q.lte(0)) out.push(`كمية «${l.name}» غير صحيحة`);
-    if (readAmount(l.unit_cost, 2) === null) out.push(`تكلفة «${l.name}» غير صحيحة`);
+    if (readsTwoWays(l.qty, l.unit)) out.push(tf("اختار كمية «{name}»", { name: l.name }));
+    else if (!q || q.lte(0)) out.push(tf("كمية «{name}» غير صحيحة", { name: l.name }));
+    if (readAmount(l.unit_cost, 2) === null) out.push(tf("تكلفة «{name}» غير صحيحة", { name: l.name }));
   }
   return out;
 }
@@ -115,7 +118,7 @@ export function suggestionLine(s: Suggestion): OrderLine {
   const stock = D(s.total_stock);
   const point = D(s.reorder_point);
   const wanted = D(s.reorder_qty).gt(0) ? D(s.reorder_qty) : Decimal.max(point.times(2).minus(stock), D(1));
-  return { product_id: s.id, name: s.name, unit: s.unit, qty: wanted.toDecimalPlaces(3).toString(), unit_cost: String(D(s.cost_price ?? 0)) };
+  return { product_id: s.id, name: s.name, name_en: s.name_en, unit: s.unit, qty: wanted.toDecimalPlaces(3).toString(), unit_cost: String(D(s.cost_price ?? 0)) };
 }
 
 /** A label for each piece received: the products of a receipt (or of an older order received before
@@ -124,4 +127,13 @@ export function receivedLabels(lines: { product_id: string; qty: string }[]): { 
   const sums = new Map<string, ReturnType<typeof D>>();
   for (const l of lines) sums.set(l.product_id, (sums.get(l.product_id) ?? D(0)).plus(D(l.qty)));
   return [...sums].filter(([, qty]) => qty.gt(0)).map(([id, qty]) => ({ id, copies: Math.ceil(qty.toNumber()) }));
+}
+
+/** What the server wrote on a movement of the supplier's account from this order, in the reader's language; anything a
+ * person wrote stays as it is. */
+export function movementNote(m: { type: string; notes: string | null }, tf: Say): string {
+  const said = /^(فاتورة مشتريات — استلام|دفعة عند الاستلام) (\S+)$/.exec(m.notes ?? "");
+  if (said) return tf(`${said[1]} {number}`, { number: said[2] });
+  if (m.notes === "مرتجع مشتريات" || m.notes === "الباقي من بضاعة اتستلمت قبل اختيار المورد") return tf(m.notes, {});
+  return m.notes ?? tf(m.type === "debit" ? "مستحق للمورد" : "دفعة", {});
 }

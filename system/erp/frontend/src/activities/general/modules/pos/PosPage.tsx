@@ -15,6 +15,7 @@ import {
   Building2,
 } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
+import { ofBranch } from "@app/components/accounts";
 import { printReceipt, printSale } from "@app/lib/documents";
 import { D, formatTime, money, moneyEGP, qty as fq, signedMoney } from "@/lib/format";
 import { Money } from "@/components/app/shared";
@@ -58,7 +59,7 @@ export default function PosPage() {
     search, setSearch, asked, missed, setMissed, cart, setCart, mode, setMode, saleDiscount, setSaleDiscount, maxDiscount, discounts, payOpen,
     setPayOpen, customerId, setCustomerId, saleDone, setSaleDone, lastSale, selectedId, setSelectedId, held, resumeOpen, setResumeOpen, openShiftFor,
     setOpenShiftFor, initialAmount, setInitialAmount, leftInDrawer, barcodeRef, confirmClear, setConfirmClear, toast, t, tf, can, reachable, keys, savedSale,
-    setSavedSale, settings, override, pricing, setPricing, priceNow, setPriceNow, profile, pharmacy, rx, setRx, branchName, noBranch, warehouses,
+    setSavedSale, settings, override, pricing, setPricing, priceNow, setPriceNow, profile, pharmacy, rx, setRx, rxAsked, branchName, noBranch, warehouses,
     branchError, reloadBranches, warehouseId, customers, wallets, kept, shift, products, customer, shiftMissing, gate, ended, canOpenShift, setQty,
     addToCart, scanBarcode, queueOpen, setQueueOpen, unfinished, hardwareModalOpen, setHardwareModalOpen, shortcutsModalOpen, setShortcutsModalOpen,
     scannable, rxNeeds, inFractions, unitPrice, vat, sums, vatTotals, total, subtotalBeforeDiscount, totalDiscount, payment, isCredit, cashInput,
@@ -67,6 +68,7 @@ export default function PosPage() {
   } = useTill();
 
   if (noBranch) return <NoBranch title="نقطة البيع" />;
+  const mine = ofBranch(wallets.data, warehouseId);
 
   // Payments by wallet, bank or cheque: with cash, or as a down payment brought along to a credit sale.
   const splitPanel = (
@@ -77,7 +79,7 @@ export default function PosPage() {
           type="button"
           onClick={() => {
             sound.click();
-            setSplit((s) => [...s, { method: "wallet", amount: payment.remaining.gt(0) ? payment.remaining.toFixed(2) : "", wallet_id: wallets.data?.[0]?.id ?? "" }]);
+            setSplit((s) => [...s, { method: "wallet", amount: payment.remaining.gt(0) ? payment.remaining.toFixed(2) : "", wallet_id: mine[0]?.id ?? "" }]);
           }}
           className="text-xs font-bold text-primary hover:underline"
         >
@@ -89,7 +91,7 @@ export default function PosPage() {
         <div>
           <Select value={payment.walletId} onChange={(e) => { sound.click(); payment.setWalletId(e.target.value); }}>
             <option value="">— اختيار محفظة للدفع الكامل —</option>
-            {wallets.data?.map((w) => <option key={w.id} value={w.id}>{w.name} ({w.type})</option>)}
+            {mine.map((w) => <option key={w.id} value={w.id}>{w.name} ({w.type})</option>)}
           </Select>
         </div>
       )}
@@ -114,7 +116,7 @@ export default function PosPage() {
               onChange={(e) => setSplit((s) => s.map((x, j) => (j === i ? { ...x, wallet_id: e.target.value } : x)))}
             >
               <option value="">اختر المحفظة</option>
-              {wallets.data?.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+              {mine.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
             </Select>
           )}
 
@@ -915,7 +917,7 @@ export default function PosPage() {
           )}
 
           {pharmacy && (
-            <PrescriptionPanel fields={profile.data?.fields.sale ?? []} value={rx} onChange={setRx} needs={rxNeeds} />
+            <PrescriptionPanel fields={profile.data?.fields.sale ?? []} value={rx} onChange={setRx} needs={rxNeeds} asked={rxAsked} />
           )}
 
           {/* Action triggers - Sticky pinned at bottom */}

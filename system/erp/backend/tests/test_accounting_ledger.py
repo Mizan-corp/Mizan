@@ -99,6 +99,7 @@ def _sale(env, qty="2", price="100", **kw) -> SaleCreate:
 async def _user(s, env) -> User:
     user = await s.get(User, env["cashier_id"])
     s.expunge(user)
+    user.is_manager = user.all_branches = True  # the shop's admin, as access.load_acting would find them
     return user
 
 

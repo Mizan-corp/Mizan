@@ -5,9 +5,11 @@ The attendance file (attendance_file.py reads it): whose each day is, and which 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from collections import defaultdict
 from datetime import UTC
 from typing import Any
+from uuid import UUID
 
 from fastapi import HTTPException
 from sqlalchemy import text
@@ -17,6 +19,7 @@ from app.activities.general.modules.hr.services import attendance_file
 from app.activities.general.modules.hr.services.audit import audit
 from app.activities.general.modules.hr.services.payroll import LOCKED_STATUSES, hr_settings, load_shifts_map, month_of
 from app.activities.general.modules.hr.services.payroll_engine import default_shift_of, employee_shift, parse_shift
+from app.framework import idempotency
 from app.platform.imports.reader import MAX_BYTES, FileProblem
 from app.platform.imports.spec import Msg
 from app.platform.imports.values import normalize_name
@@ -59,12 +62,17 @@ class _People:
 
 
 async def import_attendance_csv_stream(db: AsyncSession, content: bytes, user=None, filename: str = "", lang: str = "ar",
-                                       *, check: bool = False) -> dict[str, Any]:
+                                       *, check: bool = False, attempt: UUID | None = None) -> dict[str, Any]:
     """Writes the days of an attendance file (CSV or Excel). Days saved by hand (edited) are kept, and days in
     a month whose payroll is approved or paid are refused (listed in the errors). The import is
-    one row of the HR audit log (how many days were added, updated and skipped). `check`: the same answer, and nothing is saved."""
+    one row of the HR audit log (how many days were added, updated and skipped). `check`: the same answer, and nothing is saved.
+    `attempt`: the same one sent again (a double click) waits for the first and gets its answer."""
     if len(content) > MAX_BYTES:
         raise HTTPException(400, "الملف أكبر من 5 ميجابايت" if lang == "ar" else "The file is larger than 5 MB")
+    sent = None if check else idempotency.key_of(None, attempt)
+    before = await idempotency.claim(db, "hr.attendance.import", sent, {"file": hashlib.sha256(content).hexdigest()}, getattr(user, "id", None))
+    if before is not None:
+        return before
     cfg = await hr_settings(db)
     try:
         days, problems, skipped = await asyncio.to_thread(attendance_file.read, content, filename, cfg["day_start_hour"])
@@ -117,12 +125,11 @@ async def import_attendance_csv_stream(db: AsyncSession, content: bytes, user=No
     if (added or updated) and not check:
         await audit(db, "import", "attendance", None, getattr(user, "id", None), "استيراد حضور من ملف",
                     {"added": added, "updated": updated, "skipped": skipped, "months": sorted(month_locked)})
-    await (db.rollback() if check else db.commit())
     lines = [getattr(m, lang) for m in (*said.values(), *problems)]
     more = len(lines) - SHOWN
     if more > 0:
         lines = [*lines[:SHOWN], f"و{more} سطر كمان" if lang == "ar" else f"and {more} more"]
-    return {
+    answer = {
         "saved": not check,
         "added": added,
         "updated": updated,
@@ -130,3 +137,6 @@ async def import_attendance_csv_stream(db: AsyncSession, content: bytes, user=No
         "errors": lines,
         "total": added + updated + skipped,
     }
+    await idempotency.remember(db, "hr.attendance.import", sent, answer)
+    await (db.rollback() if check else db.commit())
+    return answer

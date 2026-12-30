@@ -568,7 +568,7 @@ class Difference:
     unit_cost: Decimal | None
     note: str
     lot: dict | None = None
-    first: bool = False  # a first count that found less than was recorded
+    first: bool = False  # what a first count found less than was recorded: opening stock put right, no loss
 
 
 @dataclass
@@ -608,9 +608,64 @@ async def lock_many(db: AsyncSession, warehouse_id: uuid.UUID, product_ids: list
     return {p.id: Locked(p.name, p.kind, p.id in counted, balances.get(p.id, Decimal("0"))) for p in products}
 
 
+@dataclass
+class Opening:
+    """What the shop said it had of a product in a branch before anyone counted it there (imported, typed, or the
+    examples'): `left`, how much of that a count may still find missing with nothing lost; `lost`, what the count that
+    is being added to took for a loss beyond it."""
+    left: Decimal
+    lost: Decimal = Decimal("0")
+
+    def shares(self, difference: Decimal) -> list[tuple[MovementType, Decimal, bool]]:
+        """The first real count's difference, as (movement, quantity, whether it puts the opening stock right)."""
+        if difference < 0:
+            right = min(-difference, self.left)
+            parts = [(MovementType.adjustment_out, right, True), (MovementType.adjustment_out, -difference - right, False)]
+        else:
+            back = min(difference, self.lost)
+            parts = [(MovementType.adjustment_in, back, False), (MovementType.opening_stock, difference - back, True)]
+        return [p for p in parts if p[1] > 0]
+
+
+async def never_counted_openings(db: AsyncSession, warehouse_id: uuid.UUID, product_ids, *, same_count: bool = False) -> dict[uuid.UUID, Opening]:
+    """Of these products, those whose balance here is known only because the shop said so: opening stock nobody has
+    counted or adjusted since. `same_count`: also those whose only count was that first one, for more of the same count.
+    A balance no movement explains is the examples' own. Plain reads, not a join (see approval._facts)."""
+    p = {"t": bound_tenant_id(), "w": warehouse_id, "ids": list(product_ids), "same": same_count}
+    counts = dict((await db.execute(text(
+        "SELECT product_id, counted_at IS NOT NULL FROM warehouse_product_status WHERE tenant_id = :t AND warehouse_id = :w "
+        "AND product_id = ANY(:ids) AND status = 'tracked' AND (counted_at IS NULL OR (:same AND counted_at = known_since))"), p)).tuples().all())
+    if not counts:
+        return {}
+    p = {"t": p["t"], "w": warehouse_id, "ids": list(counts)}
+    balances = dict((await db.execute(text("SELECT product_id, qty FROM stock_balances WHERE tenant_id = :t AND warehouse_id = :w "
+                                           "AND product_id = ANY(:ids)"), p)).tuples().all())
+    moved = {r.product_id: r for r in (await db.execute(text("""
+        SELECT product_id, SUM(CASE WHEN kind = ANY(:ins) THEN qty ELSE -qty END) AS net,
+               COALESCE(SUM(qty) FILTER (WHERE kind = 'opening_stock' AND note IS DISTINCT FROM :taken_in), 0) AS opening,
+               COALESCE(SUM(qty) FILTER (WHERE first_count), 0) AS righted,
+               COALESCE(SUM(CASE WHEN kind = 'adjustment_out' THEN qty ELSE -qty END)
+                        FILTER (WHERE kind IN ('adjustment_in', 'adjustment_out') AND NOT first_count AND ref_type IN ('count', 'stocktake', 'stocktake_late')), 0) AS lost,
+               COALESCE(bool_or(kind IN ('adjustment_in', 'adjustment_out') AND unit_cost IS NOT NULL
+                                AND COALESCE(ref_type, '') NOT LIKE 'transfer%'), false) AS adjusted
+          FROM (SELECT product_id, movement_type::text AS kind, qty, note, first_count, ref_type, unit_cost FROM stock_movements
+                 WHERE tenant_id = :t AND warehouse_id = :w AND product_id = ANY(:ids)) m
+         GROUP BY product_id"""), {**p, "ins": list(IN_TYPES), "taken_in": UNCOUNTED_NOTE})).all()}
+    out, zero = {}, Decimal("0")
+    for product_id, counted in counts.items():
+        m, balance = moved.get(product_id), balances.get(product_id, zero)
+        said = max(balance - m.net, zero) + m.opening if m else balance
+        if counted:
+            out[product_id] = Opening(max(said - m.righted, zero), max(m.lost, zero)) if m else Opening(max(said, zero))
+        elif said > 0 and not (m and m.adjusted):
+            out[product_id] = Opening(said)
+    return out
+
+
 async def apply_differences(db: AsyncSession, warehouse_id: uuid.UUID, lines: list[Difference], *, created_by, ref_type: str,
                             ref_id: uuid.UUID) -> list[StockMovement]:
-    """apply_movement for what a count found, each product once and locked by lock_many: the same cost
+    """apply_movement for what a count found, each product locked by lock_many (twice when only part of its difference is a
+    loss: Opening.shares; only one of the two can carry a cost): the same cost
     rule, the same hook for each movement, and the ledger hears of them together, so it posts one entry.
     The statements are per call, not per product: a stocktake of a whole shop ends in seconds."""
     if not lines:
@@ -639,11 +694,14 @@ async def apply_differences(db: AsyncSession, warehouse_id: uuid.UUID, lines: li
                                        **_priced(sold_before)))
     db.add_all(movements)
     await db.flush()
+    deltas: dict[uuid.UUID, Decimal] = {}  # one row of a balance is updated once by a statement, however many deltas it has
+    for m in movements:
+        deltas[m.product_id] = deltas.get(m.product_id, Decimal("0")) + (m.qty if is_inbound(m.movement_type) else -m.qty)
     await db.execute(text("""
         UPDATE stock_balances b SET qty = b.qty + v.delta, updated_at = now()
           FROM unnest(CAST(:ids AS uuid[]), CAST(:deltas AS numeric[])) AS v(product_id, delta)
          WHERE b.tenant_id = :t AND b.warehouse_id = :w AND b.product_id = v.product_id"""),
-                     {**ids, "w": warehouse_id, "deltas": [m.qty if is_inbound(m.movement_type) else -m.qty for m in movements]})
+                     {"t": ids["t"], "w": warehouse_id, "ids": list(deltas), "deltas": list(deltas.values())})
     if averages:
         await db.execute(text("UPDATE products p SET avg_cost = v.avg FROM unnest(CAST(:ids AS uuid[]), CAST(:avgs AS numeric[])) AS v(id, avg) "
                               "WHERE p.tenant_id = :t AND p.id = v.id"), {"t": ids["t"], "ids": list(averages), "avgs": list(averages.values())})
@@ -658,9 +716,9 @@ async def apply_differences(db: AsyncSession, warehouse_id: uuid.UUID, lines: li
     return movements
 
 
-async def mark_counted(db: AsyncSession, warehouse_id: uuid.UUID, counted_at: dict[uuid.UUID, datetime | None]) -> None:
+async def mark_counted(db: AsyncSession, warehouse_id: uuid.UUID, counted_at: dict[uuid.UUID, datetime | None], first=()) -> None:
     """These products were counted in this branch, at the time given (now when None). A first count is
-    also when their balance there became known."""
+    also when their balance there became known: `first`, those of them it was, though a number was typed or imported before."""
     if not counted_at:
         return
     ids = {"t": bound_tenant_id(), "ids": list(counted_at)}
@@ -669,8 +727,8 @@ async def mark_counted(db: AsyncSession, warehouse_id: uuid.UUID, counted_at: di
         SELECT :w, v.id, 'tracked', COALESCE(v.at, now()), COALESCE(v.at, now())
           FROM unnest(CAST(:ids AS uuid[]), CAST(:at AS timestamptz[])) AS v(id, at)
         ON CONFLICT (warehouse_id, product_id) DO UPDATE SET counted_at = EXCLUDED.counted_at, status = 'tracked',
-               known_since = CASE WHEN s.status = 'tracked' THEN s.known_since ELSE EXCLUDED.known_since END"""),
-                     {"w": warehouse_id, "ids": ids["ids"], "at": list(counted_at.values())})
+               known_since = CASE WHEN s.status = 'tracked' AND NOT s.product_id = ANY(CAST(:first AS uuid[])) THEN s.known_since ELSE EXCLUDED.known_since END"""),
+                     {"w": warehouse_id, "ids": ids["ids"], "at": list(counted_at.values()), "first": list(first)})
     await db.execute(text("UPDATE products SET stock_status = 'tracked', never_count = false "
                           "WHERE tenant_id = :t AND id = ANY(:ids) AND (stock_status <> 'tracked' OR never_count)"), ids)
 

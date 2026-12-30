@@ -23,7 +23,7 @@ interface Product { id: string; name: string; retail_price: string; wholesale_pr
 export function EditDocumentModal({ docId, onClose }: { docId: string | null; onClose: () => void }) {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const { t, tf, lang } = useErpText();
+  const { t, tf, lang } = useErpText({ "حذف {name}": "Remove {name}" });
   const can = useAuth((s) => s.can);
   const override = canOverridePrice(usePosSettings(), can);
   const discounts = Number(useDiscountLimit()) > 0; // the server holds each role to its maximum

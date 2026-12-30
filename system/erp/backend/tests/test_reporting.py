@@ -15,7 +15,7 @@
 import io
 import os
 import uuid
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 
 import pytest
@@ -29,7 +29,7 @@ from app.activities.general.modules.inventory.services.stock import apply_moveme
 from app.activities.general.modules.pos import service as pos_service
 from app.activities.general.modules.pos.models import DrawerTxType, Shift
 from app.activities.general.modules.reporting import service as report_service
-from app.activities.general.modules.reporting.scope import TZ, today
+from app.activities.general.modules.reporting.scope import TZ, today, week_start
 from app.activities.general.modules.sales.schemas import SaleCreate, SaleItemCreate
 from app.activities.general.modules.sales.services import sales as sales_service
 from app.db.base import AsyncSessionLocal
@@ -214,6 +214,26 @@ async def test_sales_reports_are_net_of_returns_and_limited_to_the_users_branche
         assert p["expenses"] == [{"note": "شاي", "total": "10.00"}]
         periodic = (await c.get("/reports/ledger/periodic", params={"period": "monthly"}, headers=mgr)).json()
         assert (periodic[0]["income"], periodic[0]["returns"], periodic[0]["expenses"]) == ("580.00", "100.00", "90.00")
+
+
+async def test_the_periodic_ledgers_weeks_run_from_saturday_to_friday(monkeypatch):
+    env = await _scenario()
+    t, u = env["tenant_id"], env["users"]
+    # Half an hour before and after the midnight between Friday 2 and Saturday 3 January 2026, in Cairo.
+    await _sql(env, "UPDATE sales SET created_at = '2026-01-02 23:30+02' WHERE tenant_id = :t AND warehouse_id = :w", t=t, w=env["warehouse_id"])
+    await _sql(env, "UPDATE sales SET created_at = '2026-01-03 00:30+02' WHERE tenant_id = :t AND warehouse_id <> :w", t=t, w=env["warehouse_id"])
+    await _sql(env, "UPDATE drawer_transactions SET created_at = '2025-12-27 00:10+02' WHERE tenant_id = :t", t=t)
+    await _sql(env, "UPDATE expenses SET date = '2026-01-03' WHERE tenant_id = :t", t=t)
+    monkeypatch.setattr(report_service, "today", lambda: date(2026, 1, 9))  # that week's Friday
+    async with _client() as c:
+        weeks = (await c.get("/reports/ledger/periodic", params={"period": "weekly"}, headers=_auth(u["manager"], t))).json()
+    assert [(w["period"], w["income"], w["returns"], w["expenses"]) for w in weeks] == [
+        ("2026-01-03", "300.00", "0.00", "80.00"), ("2025-12-27", "280.00", "100.00", "10.00")]  # the second one runs over the new year
+
+
+@pytest.mark.parametrize("day, first", [("2026-01-02", "2025-12-27"), ("2026-01-03", "2026-01-03"), ("2026-12-31", "2026-12-26"), ("2027-01-01", "2026-12-26")])
+def test_a_shops_week_begins_on_saturday(day, first):
+    assert week_start(date.fromisoformat(day)).isoformat() == first
 
 
 async def test_a_branch_profit_leaves_out_company_expenses():

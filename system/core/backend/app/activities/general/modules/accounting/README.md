@@ -171,8 +171,8 @@ Decisions where the design was open:
   made before accounting was enabled are not part of it. The chart's `insurance_receivables` (127) sits
   beside the customers' receivables account (122), not under it, because 122 takes postings.
 - Manager's shift deposit: the request names no safe, so the cash taken out is deposited (with the
-  shift, through `finance.services.safes.deposit`) only when the workspace has exactly one active
-  non-bank safe; with none or several it stays recorded as `deposit_amount` on the shift and nothing moves.
+  shift, through `finance.services.safes.deposit`) only when there is one place for it: the branch's only
+  cash safe, or the company's only one when the branch has none (`accounts.cash_safe`); otherwise it stays recorded as `deposit_amount` on the shift and nothing moves.
 
 Not posted yet (later steps of D12): insurance claim approval and payment
 (the insurer's receivable stays open), cancelling a clinic invoice's sale, and money modules outside
@@ -245,8 +245,8 @@ their reversal). The year-end closing never touches the VAT accounts, and the re
 | `POST /accounting/drafts/{id}/post` | `accounting:journal` | Post it (again: the same entry, `already: true`) |
 | `POST /accounting/entries/{id}/reverse` `{date?, memo?}` | `accounting:journal` (manual) / `accounting:settings` (opening) | Reverse an entry by hand (below) |
 
-**Branches** (ACC-3), as in the reports (`reporting/scope.py`): a manager, a holder of `supervise` or
-of `reports:finance` sees the whole company or the branch they pick. Anyone else holding
+**Branches** (ACC-3), as in the reports (`reporting/scope.py`): whoever reaches every branch
+(`permissions/branches.py`) sees the whole company or the branch they pick. Anyone else holding
 `accounting:view` sees only their branches (`user_warehouses`): the trial balance, income statement,
 balance sheet, general ledger and party statement cover the branch they pick (403 for another, 404
 for an unknown one) or, when they pick none, their only branch (with several: 403, pick one). The
@@ -430,4 +430,4 @@ Reports take `include_closing=false` to show the closed year's profit.
 
 Permissions (D11): `accounting:view`, `accounting:journal`, `accounting:close`,
 `accounting:settings`; the accountant role holds all four, the manager holds view, the admin
-everything. Periods (`/periods`, in finance) close and reopen with `accounting:close` or `finance`.
+everything. Periods (`/periods`, in finance) close and reopen with `accounting:close` or `finance`, by who reaches every branch.

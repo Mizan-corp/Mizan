@@ -85,6 +85,23 @@ async def test_one_login_on_two_phones_adds_up_whatever_each_typed():
         assert (await _sees(c, env, st, DESK, a))[0] == D(13)
 
 
+async def test_a_phone_is_told_which_of_its_entries_are_in_the_numbers():
+    """Closed or cut off while it was sending, it still holds what arrived, and would count it on top."""
+    env = await _shop()
+    async with _client() as c:
+        a = await _add(env, c, "ماوس")
+        st = await _begin(c, env)
+        await _sends(c, env, st, STORE, {a: 11}, op="add")
+        await _sends(c, env, st, FLOOR, {a: 2}, op="add")
+        ids = {str(r.device_id): str(r.id) for r in await _sql(env, "SELECT id, device_id FROM stocktake_entries WHERE stocktake_id = :s", s=st)}
+
+        async def has(**asks) -> list:
+            return (await c.get(f"{URL}/{st}/products", params=asks, headers=env["h"]["storekeeper"])).json()["has"]
+
+        assert await has(device_id=STORE) == [ids[STORE]] and await has(device_id=FLOOR) == [ids[FLOOR]]
+        assert await has(device_id=DESK) == [] and await has() == []
+
+
 async def test_a_page_from_before_phones_had_names_still_replaces_the_persons_number():
     env = await _shop()
     async with _client() as c:

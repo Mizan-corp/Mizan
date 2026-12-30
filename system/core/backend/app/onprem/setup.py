@@ -117,7 +117,7 @@ async def create_workspace(payload: dict, *, admin_username: str, admin_password
         created = False
         if admin is None:
             admin = User(id=uuid.uuid4(), tenant_id=tenant.id, username=admin_username, full_name=admin_name,
-                         role="admin", is_manager=True, password_hash=hash_password(admin_password))
+                         role="admin", is_manager=True, all_branches=True, password_hash=hash_password(admin_password))
             db.add(admin)
             await db.flush()
             from app.platform.permissions.access import set_access

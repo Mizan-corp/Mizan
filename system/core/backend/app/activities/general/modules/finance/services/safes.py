@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.finance.services import accounts
 from app.activities.general.modules.finance.services.wallets import record_wallet_tx
 from app.framework.events import notify
 from app.platform.audit.service import changed, log as audit_log
@@ -55,11 +56,12 @@ async def ensure_default_safe(db: AsyncSession, tenant_id: uuid.UUID) -> uuid.UU
     """), {"t": tenant_id, "n": DEFAULT_SAFE_NAME})).scalar_one()
 
 
-async def create_safe(db: AsyncSession, user, name: str, location: str | None, safe_type: str) -> dict:
+async def create_safe(db: AsyncSession, user, name: str, location: str | None, safe_type: str, warehouse_id: uuid.UUID | None = None) -> dict:
+    await accounts.branch_given(db, user, {}, {"warehouse_id": warehouse_id})
     row = (await db.execute(text("""
-        INSERT INTO safes (id, tenant_id, name, location, safe_type, balance, is_active)
-        VALUES (gen_random_uuid(), :t, :name, :loc, :type, 0, true) RETURNING *
-    """), {"t": user.tenant_id, "name": name.strip(), "loc": location, "type": safe_type})).mappings().one()
+        INSERT INTO safes (id, tenant_id, name, location, safe_type, balance, is_active, warehouse_id)
+        VALUES (gen_random_uuid(), :t, :name, :loc, :type, 0, true, :branch) RETURNING *
+    """), {"t": user.tenant_id, "name": name.strip(), "loc": location, "type": safe_type, "branch": warehouse_id})).mappings().one()
     await audit_log(db, "safe", "create", user.id, user.full_name, row["id"], {"safe": row["name"]})
     return dict(row)
 
@@ -69,7 +71,7 @@ async def update_safe(db: AsyncSession, safe_id: uuid.UUID, changes: dict, user)
     safe = await _lock_safe(db, safe_id)
     if safe["safe_type"] == PERSON:
         raise HTTPException(409, "دي فلوس مع شخص بالاسم، واسمه بييجي من فريق المتجر")
-    changes = {k: v for k, v in changes.items() if k in ("name", "location", "safe_type")}
+    changes = {k: v for k, v in changes.items() if k in ("name", "location", "safe_type", "warehouse_id")}
     if "name" in changes:
         if changes["name"] is None:
             raise HTTPException(400, "اسم الخزنة مطلوب")
@@ -78,7 +80,8 @@ async def update_safe(db: AsyncSession, safe_id: uuid.UUID, changes: dict, user)
         changes.pop("safe_type")
     if not changes:
         return safe
-    if what := changed(safe, changes):
+    moved = await accounts.branch_given(db, user, safe, changes)
+    if what := {**changed(safe, {k: v for k, v in changes.items() if k != "warehouse_id"}), **moved}:
         await audit_log(db, "safe", "update", user.id, user.full_name, safe_id, {"safe": safe["name"], **what})
     sets = ", ".join(f"{k} = :{k}" for k in changes)
     return dict((await db.execute(text(f"UPDATE safes SET {sets} WHERE id = :id RETURNING *"),

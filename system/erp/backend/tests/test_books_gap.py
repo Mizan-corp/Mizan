@@ -16,6 +16,7 @@ from app.activities.general.modules.accounting.posting import later
 from app.activities.general.modules.accounting.services import chart, gap, posting
 from app.activities.general.modules.contacts.models.party import Supplier
 from app.activities.general.modules.finance.services import safes
+from app.activities.general.modules.finance.services.categories import Category
 from app.activities.general.modules.hr.routes import hr
 from app.activities.general.modules.hr.schemas import AdvanceCreate
 from app.activities.general.modules.hr.services import payroll
@@ -23,6 +24,7 @@ from app.activities.general.modules.inventory.models.stock import MovementType
 from app.activities.general.modules.inventory.services.stock import apply_movement
 from app.activities.general.modules.pos import service as pos
 from app.activities.general.modules.pos.models import Shift
+from app.activities.general.modules.purchases import owed
 from app.activities.general.modules.purchases import service as purchases
 from app.activities.general.modules.purchases.schemas.purchase import (
     PurchaseCreate, PurchaseItemCreate, PurchaseReceive, PurchaseReturnCreate, PurchaseReturnItemIn, ReceiveItemOverride,
@@ -534,6 +536,30 @@ async def test_what_goes_on_from_a_receipt_waits_with_it_and_a_closed_month_clos
     assert [(d["day"], d["records"], d["waits_for"]) for d in (await _days(env))["days"]] == [
         (str(before), {"purchase": 1}, str(before)), (today, {"supplier_chosen": 1}, str(before))]
     assert (await _post_day(env, today, None)).status_code == 409
+
+
+async def test_what_a_module_owes_goes_to_its_category_on_the_day_it_counts_on():
+    today, books = clock.today(), []
+    for off in (False, True):
+        env = await _opened()
+        await _on(env, not off)
+        async with AsyncSessionLocal() as s:
+            await bind_tenant(s, env["tenant_id"])
+            who, user = await owed.save_person(s, "د. سامي"), await s.get(User, env["cashier_id"])
+            await s.commit()
+        for amount, on in (("120", today), ("-30", today), ("50", today - timedelta(days=1))):  # less owed, and a day gone by
+            async with AsyncSessionLocal() as s:
+                await bind_tenant(s, env["tenant_id"])
+                await owed.owe(s, who, D(amount), user, module="clinic", record=uuid.uuid4(), on=on, branch=env["warehouse_id"], note="نصيبه",
+                               category=Category("clinic.doctor_fees", "نصيب الدكاترة"))
+                await s.commit()
+        await _on(env, True)
+        assert await _missing(env) == (Counter({"supplier_owed": 3}) if off else Counter())
+        if off:
+            await _catch_up(env)
+        assert await _missing(env) == Counter()
+        books.append(await _books(env))
+    assert books[0] == books[1]
 
 
 async def test_days_the_shop_entered_itself_are_left_out_until_it_says_otherwise():
