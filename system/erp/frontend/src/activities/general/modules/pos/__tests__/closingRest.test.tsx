@@ -52,8 +52,8 @@ it("with a manager and one safe that safe is chosen, and another answer can take
   fireEvent.click(screen.getByRole("checkbox"));
   await waitFor(() => expect((screen.getByRole("radio", { name: /الخزنة/ }) as HTMLInputElement).checked).toBe(true));
   fireEvent.click(screen.getByRole("radio", { name: "لسه في الدرج" }));
-  fireEvent.change(await screen.findByLabelText(/المدير/), { target: { value: "m" } });
-  type(/كلمة/, "secret");
+  type(/^المدير المعتمِد/, "m");
+  type(/^كلمة سر المدير/, "secret");
   close();
   await waitFor(() => expect(sent()).toMatchObject({ manager_id: "m", rest: { to: "drawer" } }));
 });
