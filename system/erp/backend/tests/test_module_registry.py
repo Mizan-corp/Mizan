@@ -115,16 +115,19 @@ def test_every_module_a_shop_can_see_says_what_it_does_in_both_languages():
 
 def test_a_permission_goes_to_the_standard_roles_its_module_names():
     """A module gives its permission to standard roles from its own manifest ("roles"), with no edit
-    in the platform's role list. A code that isn't a role would silently give it to nobody."""
+    in the platform's role list. A code that isn't a role would silently give it to nobody.
+    A role a module makes itself ("brings_roles") lists its own permissions there."""
+    from app.framework.loader import manifest_index
     from app.platform.permissions.access import declared_permissions
     from app.platform.permissions.roles import ROLE_LABELS, standard_permissions
 
     given = {p["id"]: p["roles"] for p in declared_permissions() if "roles" in p}
     assert "sales:discount" in given
+    made = [r for m in manifest_index().values() for r in m.get("brings_roles", []) if isinstance(r, dict)]
     for permission, roles in given.items():
         assert set(roles) <= set(ROLE_LABELS), permission
         held = {code for code in ROLE_LABELS if permission in standard_permissions(code)}
-        assert held == set(roles) | {"admin"}, permission
+        assert held == set(roles) | {"admin"} | {r["code"] for r in made if permission in r["permissions"]}, permission
 
 
 def test_every_built_in_form_field_is_named_in_both_languages():

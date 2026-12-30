@@ -11,6 +11,8 @@ import { useAuth } from "@/stores/auth";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
+import { SampleTag } from "@app/components/SampleTag";
+import { useIsSample } from "@app/lib/samples";
 import { useTenantNav } from "@app/lib/tenant";
 import { createRepairsClient, type Ticket, type TicketBill, type TicketDetail } from "../api";
 import BillCard from "../components/BillCard";
@@ -45,6 +47,7 @@ export default function TicketPage() {
   const [, setAddress] = useSearchParams();
   const can = useAuth((s) => s.can);
   const manage = can("repairs:manage");
+  const isSample = useIsSample("repair_tickets");
   const { tenantTo } = useTenantNav();
   const navigate = useNavigate();
   useStudioWords();
@@ -110,6 +113,7 @@ export default function TicketPage() {
                 <h1 className="text-lg font-semibold"><bdi>{ticket.device_label}</bdi></h1>
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <span dir="ltr">{ticket.tracking_code}</span>
+                  <SampleTag show={isSample(ticket.id)} />
                   <Badge variant={badgeVariant(stages, currentKey(ticket))}>{ticketStageName(stages, currentKey(ticket), lang)}</Badge>
                 </div>
                 <WarrantyLine ticket={ticket} onChange={manage ? () => setDialog("warranty") : undefined} />
@@ -156,7 +160,8 @@ export default function TicketPage() {
                 <dl className="m-0 grid gap-3 sm:grid-cols-2">
                   <Line label={t("العميل")}>{ticket.customer_name}</Line>
                   <Line label={t("رقم التليفون")}>
-                    {callable ? <a className={TOUCH_LINK} href={`tel:${ticket.customer_phone}`} dir="ltr">{ticket.customer_phone}</a>
+                    {isSample(ticket.id) ? <><bdi dir="ltr">{ticket.customer_phone}</bdi> <span className="text-muted-foreground">{t("(رقم تجريبي)")}</span></>
+                      : callable ? <a className={TOUCH_LINK} href={`tel:${ticket.customer_phone}`} dir="ltr">{ticket.customer_phone}</a>
                       : <>{ticket.customer_phone} <span className="text-destructive-ink">{t("(مش رقم كامل)")}</span></>}
                   </Line>
                   {!!detail?.branches?.length && (
