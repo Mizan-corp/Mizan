@@ -343,16 +343,16 @@ these flows pass through.
   (`date → [{time, available}]`, telling "no slots" from "all taken"); lead time (tomorrow) and horizon
   (+60 days) in the clinic's time zone; guest or account; contact verification; statuses; the doctor's
   agenda; patient cancel; reminders.
-- **Today:** `healthcare_clinic` has doctor rosters (`ClinicDoctorSchedule`, weekday, start, end,
+- **Today:** `clinic` has doctor rosters (`ClinicDoctorSchedule`, weekday, start, end,
   `slot_minutes`), overlap checks and `GET /schedule/slots`, but booking is staff-only and needs a full
-  `ClinicPatient` (`activities/healthcare/modules/healthcare_clinic/models.py:62-104`,
+  `ClinicPatient` (`activities/healthcare/modules/clinic/models.py:62-104`,
   `routes/scheduling.py:62-286`, `router.py:969-1054`); dates and times are strings and the fee is a float
   (`models.py:92-96`); no holidays; doctors are workspace users. The salon has durations but no engine.
 - **Add:** an `appointments` engine in `GEN/` (the planned `scheduling` module, ADR-006) that clinics and
   salons share: bookable services (duration, buffer, price, staff), resources (staff, chairs), weekly
   schedules and exceptions per resource and per branch (G27), slot search, holds with expiry, public
   booking with a light customer record (name, phone, verified or not), stages (G3), reminders (G7), visitor
-  cancel and reschedule within a window, typed columns. `healthcare_clinic` keeps clinical records and
+  cancel and reschedule within a window, typed columns. `clinic` keeps clinical records and
   links appointments to patients when they arrive.
 - **Effort:** L (XL if salon and gym move onto it in the same step).
 
@@ -498,9 +498,9 @@ Missing before it is real: G2, G3, G4, G9 (book formats only), G10, G12–G14, G
 
 ```json
 {"id": "dental_clinic", "family": "health", "name": "عيادة أسنان", "name_en": "Dental clinic",
- "modules": ["healthcare_clinic", "appointments", "helpdesk", "finance", "hr", "website"],
+ "modules": ["clinic", "appointments", "helpdesk", "finance", "hr", "website"],
  "optional": ["content", "reviews", "pos", "inventory"],
- "variants": {"appointments": "dental_clinic", "healthcare_clinic": "dental_clinic", "website": "dental_clinic"},
+ "variants": {"appointments": "dental_clinic", "clinic": "dental_clinic", "website": "dental_clinic"},
  "terms": {"customer": "مريض", "customers": "مرضى", "booking": "موعد", "bookings": "مواعيد",
            "staff": "طبيب", "service": "علاج", "services": "علاجات"},
  "settings": {"slot_minutes": 30, "lead_days": 1, "horizon_days": 60, "guest_booking": true,
@@ -511,7 +511,7 @@ Missing before it is real: G2, G3, G4, G9 (book formats only), G10, G12–G14, G
 | Variant | Fields (G4) | Settings | Stages (G3) |
 |---|---|---|---|
 | `appointments` | appointment: `teeth` structured (per tooth: `state` `healthy` / `needs_work` / `in_progress` / `completed`, `condition`, `remaining_visits`, history), `chief_complaint` long_text, `urgent` bool, `first_visit` bool | slot length per weekday, lead time, horizon, cancel window, call-only services | `requested` (public 1) → `confirmed` (2, notify) → `arrived` (3) → `in_chair` (3) → `completed` (4, done); `cancelled`; `no_show` |
-| `healthcare_clinic` | patient: `date_of_birth`, `medical_alerts` **sensitive**, `insurance_note` | dentistry department on by default | clinic statuses stay as built |
+| `clinic` | patient: `date_of_birth`, `medical_alerts` **sensitive**, `insurance_note` | dentistry department on by default | clinic statuses stay as built |
 | `website` | – | booking form fields, whether an account is required | – |
 
 The dental chart is a `structured` field with a visual editor shipped by the variant (an ERP screen in

@@ -137,7 +137,7 @@ async def test_messages_are_english_unless_arabic_is_asked():
         body = {"email": f"nobody-{uuid.uuid4().hex[:6]}@example.com", "password": "wrong-pass"}
         assert (await c.post("/developers/login", json=body)).json()["detail"] == "Wrong email or password"
         ar = await c.post("/developers/login", json=body, headers={"Accept-Language": "ar-EG,ar;q=0.9"})
-        assert ar.json()["detail"] == "البريد أو كلمة المرور غير صحيحة"
+        assert ar.json()["detail"] == "البريد أو كلمة السر غير صحيحة"
 
 
 async def test_marketplace_submission_review_and_store():

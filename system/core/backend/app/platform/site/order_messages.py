@@ -82,4 +82,10 @@ async def messages_of(db: AsyncSession, orders, stages: list[dict] | None = None
     return await queue.written(db, MESSAGES, await ready_of(db, orders, stages))
 
 
-MESSAGES = Messages(record=RECORD, permission="site.orders", messages=WORDS, ready=_ready)
+async def _unfinished(db: AsyncSession) -> bool:
+    from app.platform.site.arrivals import unfinished_orders
+
+    return await unfinished_orders(db, bound_tenant_id(), await stages_for(db, RECORD)) > 0
+
+
+MESSAGES = Messages(record=RECORD, permission="site.orders", messages=WORDS, ready=_ready, unfinished=_unfinished)

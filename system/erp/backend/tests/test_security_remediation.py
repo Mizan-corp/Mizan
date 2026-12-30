@@ -48,7 +48,7 @@ async def _create_security_test_env():
             name=f"Sec Tenant 1 {t1_id.hex[:6]}",
             slug=f"sec-1-{t1_id.hex[:6]}",
             status="active",
-            active_modules=["healthcare_clinic", "sales", "finance"],
+            active_modules=["clinic", "sales", "finance"],
         )
         session.add(tenant1)
         await session.flush()  # the workspace exists before its users

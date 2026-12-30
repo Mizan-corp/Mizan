@@ -49,6 +49,9 @@ RECORD_LABELS = {
     "return_request": ("طلبات الإرجاع", "Return requests"),
 }
 
+# Records the platform keeps for a module: they are there only while it is on.
+KEPT_FOR = {"website_order": "website"}
+
 # The messages a refused move answers with (409; 422 when something is missing).
 UNKNOWN = "مرحلة غير معروفة"
 SAME = "هو في المرحلة دي بالفعل"
@@ -115,6 +118,13 @@ def stage_records() -> dict[str, str]:
         for record in ((of_module.get("standard") or {}).get("stages") or {}):
             out.setdefault(record, module_id)
     return out
+
+
+def records_on(active) -> list[str]:
+    """The records with stages in a workspace whose modules on are `active`."""
+    from app.framework.screens import installed
+
+    return sorted(r for r, module in stage_records().items() if installed(KEPT_FOR.get(r, module), active))
 
 
 def declared(record: str, activity_id: str | None) -> list[dict]:

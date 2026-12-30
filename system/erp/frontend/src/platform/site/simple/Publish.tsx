@@ -55,6 +55,7 @@ function Item({item,onFix,onAction,busy}:{item:CheckItem;onFix:(fix:SimpleFix)=>
     <button type="button" className="mz-btn soft" disabled={busy} aria-busy={busy} aria-label={`${t('حطّ شريط العنوان')}: ${say(p.titles)}`}
             onClick={()=>onAction({kind:'action',action:'title_bands',page_id:p.id})}>{t('حطّ شريط العنوان')}</button>
    </li>)}</ul>}
+   {item.may_hide&&<button type="button" className="sm-textbtn sm-ck-no" disabled={busy} onClick={()=>onAction({kind:'action',action:'services_off'})}>{t('مش عايز أعرضها')}</button>}
   </span>
   {action}
  </li>;
@@ -124,8 +125,13 @@ export default function Publish({client,name,onBack,onFix,onPublished,onToday,in
     setState(await client.contactPhone(s.state_token));
     setNote(t('ضفنا خانة الموبايل لفورم التواصل في المسودة. بتظهر للعملاء لما تنشر.'));
    }else if(fix.action==='services'){
-    setState(await client.showServices(s.state_token));
-    setNote(t('خدماتك هتظهر للناس لما تنشر.'));
+    const line=s.checklist.find(i=>i.id==='services');
+    setState(await client.showServices(s.state_token,line?.agree));
+    // A site that already shows some reads its list for every visitor: nothing is left to publish.
+    setNote(t(line?.left&&s.published?'كل خدماتك بقت على الموقع.':'خدماتك هتظهر للناس لما تنشر.'));
+   }else if(fix.action==='services_off'){
+    await client.hideServices(s.state_token);
+    setState(await client.state());
    }else if(fix.action==='google'){
     setState(await client.google(s.state_token,!s.checklist.find(i=>i.id==='google')?.on));
    }else if(fix.action==='title_bands'){

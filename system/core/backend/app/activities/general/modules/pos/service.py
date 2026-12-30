@@ -14,7 +14,7 @@ from app.framework.events import notify
 from app.platform.audit.service import log as audit_log
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
 from app.activities.general.modules.pos.offline import away_since, within
-from app.platform.tenancy.clock import local_date, today
+from app.platform.tenancy.clock import local_date, stamp, today
 from app.platform.tenancy.context import bound_tenant_id
 
 SHIFT_NOT_FOUND = "الوردية غير موجودة"
@@ -50,7 +50,7 @@ async def _record_payroll_variance(db: AsyncSession, shift_id, difference, curre
     if not shift or not shift.cashier_id:
         return
     branch = (await db.execute(sqlt("SELECT name FROM warehouses WHERE id = :id"), {"id": shift.warehouse_id})).scalar()
-    opened = shift.started_at.strftime("%Y-%m-%d") if shift.started_at else ""
+    opened = local_date(shift.started_at) if shift.started_at else ""
     note = f"فرق عجز/زيادة الدرج — وردية {branch or 'الفرع'} {opened}{why}".strip()
     emp_id = employee_id or await _find_employee_by_user_id(db, shift.cashier_id)
     if emp_id:
@@ -274,7 +274,7 @@ async def verify_approver(db: AsyncSession, manager_id: uuid.UUID, password: str
     if not verify_password(password or "", mgr.password_hash):
         for key in keys:
             await APPROVAL_FAILURES.add(key)
-        raise ForbiddenError("كلمة مرور المدير غير صحيحة")
+        raise ForbiddenError("كلمة سر المدير غير صحيحة")
     for key in keys:
         await APPROVAL_FAILURES.reset(key)
     return mgr
@@ -605,7 +605,7 @@ async def transfer_drawer(db: AsyncSession, shift_id: uuid.UUID, to_user_id: uui
     )
     db.add(new_shift)
 
-    doc_number = f"HND-{datetime.now(UTC).strftime('%m%d%H%M%S')}-{uuid.uuid4().hex[:4]}"
+    doc_number = f"HND-{stamp('%m%d%H%M%S')}-{uuid.uuid4().hex[:4]}"
     db.add(ArchivedDocument(
         doc_number=doc_number,
         doc_type=DocType.shift_handover,

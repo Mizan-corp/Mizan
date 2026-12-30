@@ -33,7 +33,7 @@ from app.platform.tenancy.models import Tenant
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="needs the database")
 
-CLINIC = "healthcare_clinic"
+CLINIC = "clinic"
 
 
 @pytest.fixture(autouse=True)
@@ -134,20 +134,6 @@ async def test_the_recurring_expenses_job_serves_each_workspace_with_its_own_row
             "SELECT n.tenant_id, count(*) FROM expenses n JOIN expenses o ON o.id = n.recurred_from"
             " WHERE n.tenant_id = ANY(:ids) AND o.tenant_id = n.tenant_id GROUP BY 1"), {"ids": [a, b]})).all())
     assert made == {a: 1, b: 1}
-
-
-async def test_the_purge_job_deletes_only_the_workspace_whose_kept_data_is_due():
-    from app.platform.automation_worker.runner import run_job
-
-    a, b = await _two_workspaces(modules_a=("finance",))
-    await _patients(a, b)
-    await _as(a, "INSERT INTO module_retention (id, tenant_id, module_id, mode, purge_after)"
-                 " VALUES (gen_random_uuid(), :t, :m, 'kept', now() - interval '1 day')", t=a, m=CLINIC)
-    async with AsyncSessionLocal() as s:
-        out = await run_job("purge_removed_module_data", s)
-    assert out["status"] == "success", out
-    left = await _count_by_workspace("clinic_patients", [a, b])
-    assert left == {b: 1}, f"the purge of one workspace's module touched another's rows: {left}"
 
 
 async def test_removing_a_module_exports_and_deletes_only_the_workspaces_rows():

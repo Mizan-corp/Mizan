@@ -20,7 +20,7 @@ vi.mock("@app/lib/tenant", () => ({ useTenantNav: () => ({ tenantTo: (p: string)
 import { MemoryRouter } from "react-router-dom";
 import { renderWithQuery } from "@app/testing/renderWithQuery";
 import WebsitePage from "./WebsitePage";
-import { CustomersScreen, DeliveryScreen, MessagesScreen, OrdersScreen } from "./screens";
+import { CustomersScreen, MessagesScreen, OrdersScreen } from "./screens";
 import { useI18nStore } from "@/i18n";
 import { setUILang } from "@app/platform/site/studio/uiStrings";
 
@@ -103,7 +103,7 @@ afterEach(() => {
 async function renderTab(locale: "ar" | "en") {
   useI18nStore.getState().setLocale(locale);
   // Every screen (each has its own address), one after the other in one document.
-  renderWithQuery(<MemoryRouter><WebsitePage /><OrdersScreen /><MessagesScreen /><CustomersScreen /><DeliveryScreen /></MemoryRouter>);
+  renderWithQuery(<MemoryRouter><WebsitePage /><OrdersScreen /><MessagesScreen /><CustomersScreen /></MemoryRouter>);
   // Every part has loaded its data.
   await screen.findAllByText("ORD-202612-4383");
   await screen.findByText("482913");
@@ -117,7 +117,7 @@ describe("the Website screens in English", () => {
     expect(arabicShown()).toEqual([]);
   });
 
-  it("stays English with an order's details, a customer's orders and a zone's form open", async () => {
+  it("stays English with an order's details and a customer's orders open", async () => {
     await renderTab("en");
     fireEvent.click(screen.getByRole("button", { name: "Order ORD-202612-4383 details" }));
     await screen.findByRole("region", { name: "Order ORD-202612-4383 details" });
@@ -125,8 +125,6 @@ describe("the Website screens in English", () => {
     fireEvent.click(screen.getByRole("button", { name: "Orders of +201001234567" }));
     const customers = screen.getByRole("region", { name: "Customer accounts" });
     await within(customers).findByText("ORD-202612-4383");
-    fireEvent.click(screen.getByRole("button", { name: "Edit “Inside Suez”" }));
-    await screen.findByRole("button", { name: "Save the area" });
     expect(arabicShown()).toEqual([]);
   });
 

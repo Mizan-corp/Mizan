@@ -93,7 +93,7 @@ async def authenticate(db: AsyncSession, email: str, password: str) -> Developer
 
     user = await db.scalar(select(DeveloperUser).where(DeveloperUser.email == normalize_email(email)))
     if not user or not user.is_active or not verify_password(password, user.password_hash):
-        raise HTTPException(401, _("Wrong email or password", "البريد أو كلمة المرور غير صحيحة"))
+        raise HTTPException(401, _("Wrong email or password", "البريد أو كلمة السر غير صحيحة"))
     user.last_login_at = datetime.now(UTC)
     await db.commit()
     return user
@@ -139,7 +139,7 @@ async def change_password(db: AsyncSession, user: DeveloperUser, current: str, n
     from app.platform.auth.sessions import sessions_end_now
 
     if not verify_password(current, user.password_hash):
-        raise HTTPException(400, _("The current password is wrong", "كلمة المرور الحالية غير صحيحة"))
+        raise HTTPException(400, _("The current password is wrong", "كلمة السر الحالية غير صحيحة"))
     user.password_hash = hash_password(new)
     user.tokens_valid_after = sessions_end_now()  # every portal session ends; CLI tokens are revoked one by one
     await db.commit()

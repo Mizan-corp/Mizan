@@ -11,7 +11,7 @@ import { Empty, ErrorBox, Input, Select } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
 import { useWorkspaceProfile } from "@app/lib/workspace";
 
-const RECORDS: Record<string, string> = { product: "المنتجات", customer: "العملاء", supplier: "الموردون", sale: "المبيعات" };
+const RECORDS: Record<string, string> = { product: "الأصناف", customer: "العملاء", supplier: "الموردين", sale: "المبيعات" };
 
 interface FieldReport {
   field: { key: string; label: string | null; type: string };

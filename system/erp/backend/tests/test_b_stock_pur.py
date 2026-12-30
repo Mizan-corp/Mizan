@@ -13,7 +13,6 @@ Each test fails on the code before these fixes.
 import json
 import os
 import uuid
-from datetime import datetime
 from decimal import Decimal
 
 import pytest
@@ -32,6 +31,7 @@ from app.platform.auth.models.user import User
 from app.platform.auth.security import create_access_token, hash_password
 from app.platform.permissions.access import assign_roles
 from app.platform.permissions.roles import standard_permissions
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bind_tenant, current_tenant_id, install_tenancy_events
 from app.platform.tenancy.models import Tenant
 from main import app
@@ -298,7 +298,7 @@ async def test_catalogue_reads_need_a_permission_and_costs_are_for_stock_roles()
         items = (await c.get("/collections", headers=env["h"]["storekeeper"])).json()["items"][0]["items"]
         assert D(str(items[0]["cost_price"])) == D("60")
         r = await c.get(f"/products/{pid}/movements", headers=env["h"]["storekeeper"],
-                        params={"from_date": "2000-01-01", "to_date": datetime.now().date().isoformat()})
+                        params={"from_date": "2000-01-01", "to_date": clock.today().isoformat()})
         assert r.status_code == 200 and r.json()["total"] == 1
         r = await c.get(f"/products/{pid}/movements", params={"from_date": "x"}, headers=env["h"]["storekeeper"])
         assert r.status_code == 422
@@ -458,6 +458,15 @@ async def test_suggestions_read_the_maintained_balances():
 
 # ── PUR-6 ────────────────────────────────────────────────────────────────────────────────────────
 
+async def test_a_products_log_goes_by_the_shops_day():
+    env = await _env()
+    await _sql(env, "UPDATE stock_movements SET created_at = '2026-12-31 22:30+00' WHERE tenant_id = :t", t=env["tenant_id"])  # 00:30 on 1 January
+    async with _client() as c:
+        for day, seen in (("2026-12-31", 0), ("2027-01-01", 1)):
+            r = await c.get(f"/products/{env['product']}/movements", params={"from_date": day, "to_date": day}, headers=env["h"]["storekeeper"])
+            assert r.json()["total"] == seen, day
+
+
 async def test_receiving_in_a_closed_month_is_refused():
     env = await _env()
     po = {"warehouse_id": str(env["a"]), "supplier_id": str(env["supplier"]),
@@ -465,7 +474,7 @@ async def test_receiving_in_a_closed_month_is_refused():
     async with _client() as c:
         pid = (await c.post("/purchases", json=po, headers=env["h"]["storekeeper"])).json()["id"]
         await _sql(env, "INSERT INTO accounting_periods (id, tenant_id, month, status) VALUES (:id, :t, :m, 'closed')",
-                   id=uuid.uuid4(), t=env["tenant_id"], m=datetime.now().strftime("%Y-%m"))
+                   id=uuid.uuid4(), t=env["tenant_id"], m=clock.current_month())
         r = await c.post(f"/purchases/{pid}/receive", json={}, headers=env["h"]["storekeeper"])
         assert r.status_code == 400 and "مغلق" in r.json()["detail"], r.text
     assert await _sql(env, "SELECT status::text FROM purchase_orders WHERE id = :id", id=pid) == "draft"

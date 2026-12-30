@@ -180,7 +180,7 @@ function OrderDetails({ order, history, stageName, lang, firstStage, onRetry, on
   );
 }
 
-const LIST = ["website", "orders", "list"];
+export const LIST = ["website", "orders", "list"];
 
 /** `asked`: the order a notification opens the screen on; its details open once it is listed. */
 export default function WebsiteOrders({ apiBase, asked }: { apiBase: string; asked?: string | null }) {

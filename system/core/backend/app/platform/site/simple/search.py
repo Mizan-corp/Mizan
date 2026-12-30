@@ -64,4 +64,4 @@ async def put_google(db, body: GoogleIn, user) -> dict:
     await audit.log(db, "site_simple_google", outcome, user.id, getattr(user, "full_name", None),
                     changes={"on": body.on, "live": snap.live})
     await db.commit()
-    return await publish.publish_view(db)
+    return await publish.publish_view(db, user)

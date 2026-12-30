@@ -2,7 +2,7 @@
 import { ArrowDownRight, ArrowUpRight, CalendarRange, Receipt, TrendingUp } from "lucide-react";
 import { Money } from "@/components/app/shared";
 import { Skeleton } from "@/components/kit/skeleton";
-import { formatNumber, pound } from "@/lib/format";
+import { formatMoney, formatNumber, pound } from "@/lib/format";
 import { KpiCard, PanelCard } from "@app/framework/widgets";
 import { countForm, type CountForms } from "@app/lib/countForm";
 import { useErpText } from "@app/lib/erpStrings";
@@ -59,7 +59,7 @@ export function SalesToday() {
         <span className="text-xs text-destructive-ink">{t("تعذر التحميل")}</span>
       ) : (
         <div className="flex items-baseline gap-1.5">
-          <span className="num font-mono text-3xl font-black tracking-tight text-foreground">{formatNumber(total)}</span>
+          <span className="num font-mono text-3xl font-black tracking-tight text-foreground">{formatMoney(total)}</span>
           <span className="text-xs font-bold text-muted-foreground">{pound()}</span>
         </div>
       )}

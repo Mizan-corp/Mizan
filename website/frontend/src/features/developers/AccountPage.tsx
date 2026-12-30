@@ -26,7 +26,7 @@ export default function AccountPage() {
   const change = useMutation({
     mutationFn: () => portal("POST", "/me/password", { current_password: current, new_password: next }),
     onSuccess: () => {
-      toast("success", t("Password changed. Sign in with the new one.", "تغيّرت كلمة المرور. سجّل الدخول بها."));
+      toast("success", t("Password changed. Sign in with the new one.", "تغيّرت كلمة السر. سجّل الدخول بها."));
       clearDeveloperSession();
     },
     onError: (e) => toast("error", e instanceof PortalError ? e.message : t("Couldn't change it", "تعذر التغيير")),
@@ -75,9 +75,9 @@ export default function AccountPage() {
             </div>
           </div>
         </Panel>
-        <Panel title={t("Change password", "تغيير كلمة المرور")}>
+        <Panel title={t("Change password", "تغيير كلمة السر")}>
           <form onSubmit={submit} className="space-y-4">
-            <Field label={t("Current password", "كلمة المرور الحالية")} htmlFor="pw-current">
+            <Field label={t("Current password", "كلمة السر الحالية")} htmlFor="pw-current">
               <Input id="pw-current" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />
             </Field>
             <Field label={t("New password", "الجديدة")} htmlFor="pw-new"

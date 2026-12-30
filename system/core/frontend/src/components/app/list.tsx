@@ -50,7 +50,7 @@ export function ListRows({ label, heading, children }: { label: string; heading?
 }
 
 export function ListRow({
-  title, openLabel, onOpen, pressed, lead, wholeName, amount, details, wholeDetails, aside,
+  title, openLabel, onOpen, pressed, lead, wholeName, wraps, amount, details, wholeDetails, aside,
 }: {
   /** Text, not in a `<bdi>` (see `words`). */
   title: React.ReactNode
@@ -63,6 +63,9 @@ export function ListRow({
   lead?: React.ReactNode
   /** The title on up to three lines, for names that differ at their end (products). */
   wholeName?: boolean
+  /** Neither the title nor the amount is ever cut: the title takes the lines it needs, and the amount goes under it
+      when the two don't fit side by side. For a title that is a sentence (what someone did). */
+  wraps?: boolean
   /** The number the list is read for, or the word that stands for it. */
   amount?: React.ReactNode
   /** Written on one line with a dot between them; empty ones are left out. */
@@ -72,13 +75,13 @@ export function ListRow({
   /** The record's status, or a `RowAction`. */
   aside?: React.ReactNode
 }) {
-  const name = 'flex min-w-0 flex-1 font-medium text-foreground ltr:text-left rtl:text-right'
+  const name = cn('flex min-w-0 font-medium text-foreground ltr:text-left rtl:text-right', wraps ? 'max-w-full flex-auto' : 'flex-1')
   // Its own direction, so an English name in an Arabic list is cut at its end and not at its start. The
   // browser reads that from the words here, but not from ones inside a <bdi>.
-  const words = <span dir="auto" className={wholeName ? 'line-clamp-3 min-w-0 break-words' : 'min-w-0 truncate'}>{title}</span>
+  const words = <span dir="auto" className={cn('min-w-0', wraps ? 'break-words' : wholeName ? 'line-clamp-3 break-words' : 'truncate')}>{title}</span>
   const lines = (
     <>
-      <div className="flex items-baseline gap-4">
+      <div className={cn('flex items-baseline gap-x-4 gap-y-1', wraps && 'flex-wrap')}>
         {onOpen ? (
           // The button covers the whole row, so the row opens wherever it is tapped.
           <button type="button" onClick={onOpen} aria-label={openLabel} aria-pressed={pressed}
@@ -86,7 +89,7 @@ export function ListRow({
             {words}
           </button>
         ) : <span className={name}>{words}</span>}
-        {amount && <span className="shrink-0 font-semibold">{amount}</span>}
+        {amount && <span className={cn('font-semibold', wraps ? 'min-w-0 max-w-full break-words' : 'shrink-0')}>{amount}</span>}
       </div>
       <div className="flex items-center justify-between gap-4 text-[13px] text-muted-foreground">
         <div className={wholeDetails ? 'line-clamp-3 min-w-0 break-words' : 'min-w-0 truncate'}>

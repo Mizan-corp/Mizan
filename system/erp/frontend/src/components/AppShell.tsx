@@ -58,6 +58,7 @@ import { OnPremLicenceBanner } from "@app/components/OnPremLicenceBanner";
 import { PageSpinner } from "@app/components/PageSpinner";
 import { SampleDataBar } from "@app/components/SampleData";
 import { useUiStore } from "@/stores/ui";
+import { moduleDefinitions } from "@app/framework/registry";
 import { CLASSIC_SHELL, SHELL_VARIANTS } from "@app/framework/shellVariants";
 import { SettingsBar, SettingsNav } from "@app/framework/settings/SettingsNav";
 import { sound } from "@/lib/sound";
@@ -482,7 +483,7 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
         </DropdownMenu>
 
         {/* Active Shift Indicator: for whoever opens one */}
-        {can("shifts") && <Link to={tenantTo("/shifts")} className="hidden sm:block">
+        {can("shifts") && <Link to={tenantTo("/shifts")} className="hidden shrink-0 whitespace-nowrap sm:block">
           {shift.data ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-chip px-2 py-0.5 text-[12px] font-bold text-chip-foreground">
               <span className="size-1.5 animate-pulse rounded-full bg-chip-foreground/70" aria-hidden />
@@ -498,14 +499,14 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
       </div>
 
       {/* Zone 2: Centered Global Command Search, except where the screen has its own */}
-      {onOpenSearch && <div className="flex-1 max-w-md mx-4 hidden md:block">
+      {onOpenSearch && <div className="@container mx-4 hidden min-w-22 max-w-md flex-1 md:block">
         <button
           onClick={onOpenSearch}
-          className="flex h-9 w-full items-center gap-2 rounded-lg border border-border/80 bg-background/60 px-3 text-xs text-muted-foreground transition hover:border-border hover:bg-background hover:text-foreground shadow-2xs"
+          className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-border/80 bg-background/60 px-3 text-xs text-muted-foreground transition hover:border-border hover:bg-background hover:text-foreground shadow-2xs"
           aria-label={t("بحث شامل (Ctrl+K)")}
         >
           <Search className="size-3.5 text-muted-foreground/70" aria-hidden />
-          <span className="flex-1 text-start">{t("ابحث أو أمر…")}</span>
+          <span className="hidden flex-1 whitespace-nowrap text-start @[15rem]:block">{t("ابحث أو أمر…")}</span>
           <Kbd className="text-[10px] bg-muted/60 text-muted-foreground border-border/60">⌘K</Kbd>
         </button>
       </div>}
@@ -613,6 +614,8 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
   );
 }
 
+const NOTICES = "no-print flex flex-wrap *:grow [&:has(>section)>div]:justify-between md:[&:has(>section)>div]:px-6 md:[&:has(>section)>div>strong+span]:grow [&:has(>section)>div>strong+span]:text-start";
+
 export default function Shell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -635,6 +638,9 @@ export default function Shell() {
   if (!inSettings) work.current = pathname + search;
   const tenant = useAuth((s) => s.tenant);
   const settingsPage = inSettings && !pathname.replace(/\/$/, "").endsWith("/settings");
+  // A screen with its own frame is drawn without the menu, unless it is shut (its module off, or not this person's to open).
+  const own = moduleDefinitions.flatMap((m) => m.routes ?? []).find((r) => r.frame === "own" && isPathActive(`/${r.path}`));
+  const off = useModulesStore((s) => s.isLoaded && !!own?.module && !own.module.split("|").some(s.hasModule));
   // Moving within one settings page (from one person to the next) keeps it as it is.
   const screen = inSettings ? pathname.replace(/(\/settings\/[^/]+)\/.*$/, "$1") : pathname;
   const settingsList = inSettings && SHELL_VARIANTS[CLASSIC_SHELL].nav;
@@ -644,7 +650,18 @@ export default function Shell() {
   }, [fetchModules]);
 
   useHotkeySearch(() => setSearchOpen(true));
-  const sells = useAuth((s) => s.can)("pos");
+  const can = useAuth((s) => s.can), sells = can("pos");
+
+  const notices = <><MovedBanner /><PlanEndBanner /><OnPremLicenceBanner /><SampleDataBar /></>;
+  if (own && !off && can(own.perm)) {
+    return (
+      <div className="flex h-svh flex-col bg-background text-foreground">
+        {sells && <SaleSync />}
+        <div className={NOTICES}>{notices}</div>
+        <div className="min-h-0 flex-1"><Suspense fallback={<PageSpinner />}><Outlet /></Suspense></div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-svh bg-background text-foreground">
@@ -675,12 +692,7 @@ export default function Shell() {
         {variant.nav.kind === "topbar" && !inSettings && <AppTopNav />}
         {/* The workspace's notices share a line when they all fit, else each has its own; beside the sample
             data's, the others are laid out like it */}
-        <div className="no-print flex flex-wrap *:grow [&:has(>section)>div]:justify-between md:[&:has(>section)>div]:px-6 md:[&:has(>section)>div>strong+span]:grow [&:has(>section)>div>strong+span]:text-start">
-          <MovedBanner />
-          <PlanEndBanner />
-          <OnPremLicenceBanner />
-          <SampleDataBar />
-        </div>
+        <div className={NOTICES}>{notices}</div>
         <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
         <AppearanceSettingsModal open={appearanceModalOpen} onOpenChange={setAppearanceModalOpen} />
         <main className="flex-1 px-4 py-6 md:px-6 lg:px-[25px] lg:pt-[26px]">

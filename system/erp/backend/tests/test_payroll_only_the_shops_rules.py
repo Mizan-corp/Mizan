@@ -21,6 +21,7 @@ pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATA
 D = Decimal
 SHIFT = "09:00-17:00"
 ANSWERS = {"days_in_month": "24", "paid_leave_days": "4"}  # asked before the first payroll
+UNDEDUCTED, NO_SHIFT = "وما اتخصمش عنهم حاجة", "مالوش وردية متحددة"  # what the papers say
 SAVED = {"grace_period_minutes": "10", "late_penalty_multiplier": "2", "missing_checkout_penalty_hours": "2",
          "apply_missing_checkout_penalty": "True", "default_shift_start_hour": "9", "default_shift_end_hour": "21"}
 WORK_DAYS = [d for d in range(1, 29) if datetime(2025, 2, d).weekday() != 4]  # February 2025 without its Fridays
@@ -247,7 +248,6 @@ async def test_the_settings_say_no_rule_until_the_shop_sets_one():
 
 async def test_the_payslip_says_it_was_not_deducted():
     from app.activities.general.modules.hr.services import payroll, payslips
-    from app.activities.general.modules.hr.services.reports import NO_SHIFT, UNDEDUCTED
 
     ws = await _workspace()
     late_emp, no_shift_emp = ws["emps"]
@@ -261,12 +261,12 @@ async def test_the_payslip_says_it_was_not_deducted():
         entries = dict((await db.execute(text("SELECT employee_id, lateness_deduction FROM hr_payroll_entries"))).all())
         assert entries == {late_emp: 0, no_shift_emp: 0}
         for emp, note in ((late_emp, UNDEDUCTED), (no_shift_emp, NO_SHIFT)):
-            assert note in await payslips.employee_report(db, emp, MONTH)
+            assert note in await payslips.employee_report(db, emp, MONTH), note
         # The day's length the engine divides by is nobody's shift: with none set, the slip counts days.
         slip = await payslips.employee_report(db, no_shift_emp, MONTH)
-        assert "غير محددة" in slip and "1 يوم × " in slip and "أجر اليوم" in slip
-        assert "ساعات المناوبة" not in slip and "الساعات المطلوبة" not in slip and "لم تُخصم" not in slip
-        assert "ساعات المناوبة" in await payslips.employee_report(db, late_emp, MONTH)
+        assert "يوم واحد × " in slip and "أجر اليوم" in slip
+        assert "ساعات الوردية" not in slip and "ساعات الشهر" not in slip and UNDEDUCTED not in slip
+        assert "ساعات الوردية" in await payslips.employee_report(db, late_emp, MONTH)
         assert "وما اتخصمش عنهم حاجة" in await payslips.employee_report(db, late_emp, MONTH, "ticket")
 
 
@@ -303,7 +303,6 @@ async def test_the_run_names_who_has_no_shift_until_there_is_one():
 
 async def test_a_salary_paid_without_attendance_mentions_no_lateness():
     from app.activities.general.modules.hr.services import payroll, payslips
-    from app.activities.general.modules.hr.services.reports import NO_SHIFT, UNDEDUCTED
 
     ws = await _workspace()
     late_emp, no_shift_emp = ws["emps"]

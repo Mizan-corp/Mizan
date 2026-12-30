@@ -36,8 +36,8 @@ PAYROLL = "payroll is the company's: its expense names no branch"
 WEBSITE = "website orders name no branch; stock leaves the one the user works in (_stock_warehouse_id)"
 ORDER_SALE = ("website orders name no branch: whoever holds `site.orders` reads them all and completes them, which makes this same "
               "invoice, in the branch the goods left. These ask for `sales` as well: stricter than completing one")
-REPAIR = ("a repair ticket names no branch: every branch's desk follows it, answers its customer and hands the device over. Of a "
-          "branch's records it shows its own parts and its own invoice; changing its parts asks the rule")
+REPAIR = ("a repair ticket is the company's, whichever branch its device is in: every branch's desk follows it, answers its customer "
+          "and hands the device over. Of a branch's records it shows its own parts and its own invoice; changing its parts asks the rule")
 COUNT = "how many invoices the company's plan has left this month: a number"
 ETA = "the company's one registration with the tax authority: who runs the workspace (`settings`) fills in every branch"
 # "file:function" -> why it is right without the rule.
@@ -66,8 +66,8 @@ OPEN = {
     "purchases/routes/suppliers.py:delete_supplier": "only whether the supplier has orders",
     "sales/routes/sales.py:update_sale_item_qty": "always refused",
     "sales/routes/sales.py:delete_sale_item": "always refused",
-    "healthcare_clinic/router.py:pay_invoice": "the clinic's invoices name no branch; the money goes into the user's own drawer",
-    "healthcare_clinic/router.py:dispense_prescription": "the clinic's prescriptions name no branch",
+    "clinic/router.py:pay_invoice": "the clinic's invoices name no branch; the money goes into the user's own drawer",
+    "clinic/router.py:dispense_prescription": "the clinic's prescriptions name no branch",
     "community/ext_api.py:sales": "an installed app, with a key of its own and the permissions the owner gave it: no user",
     "billing/router.py:get_my_subscription": COUNT,
     "notifications/router.py:generate_system_alerts": COUNT,
@@ -76,7 +76,15 @@ OPEN = {
     "sales/routes/orders.py:make_order_invoice": ORDER_SALE,
     "sales/routes/orders.py:order_recorded_by_hand": ORDER_SALE,
     "sales/routes/orders.py:order_not_recorded_by_hand": ORDER_SALE,
+    "repairs/router.py:list_tickets": REPAIR,
+    "repairs/router.py:open_tickets": REPAIR,
     "repairs/router.py:get_ticket": REPAIR,
+    "repairs/router.py:move_branch": "a device is sent to where others work; " + REPAIR,
+    "repairs/router.py:correct_customer": REPAIR,
+    "repairs/router.py:ticket_history": REPAIR,
+    "repairs/router.py:ticket_messages": REPAIR,
+    "repairs/router.py:set_consent": REPAIR,
+    "repairs/router.py:ticket_receipt": REPAIR,
     "repairs/router.py:move_ticket": REPAIR,
     "repairs/router.py:cancel_ticket": REPAIR,
     "repairs/router.py:set_price": REPAIR,

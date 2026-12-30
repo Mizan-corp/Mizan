@@ -62,6 +62,16 @@ class AttendanceCreate(BaseModel):
     shift_override: str | None = Field(None, max_length=32)
 
 
+class AttendanceImported(BaseModel):
+    """What an attendance file does, or did (`saved`): days added, changed and left out, and why."""
+    saved: bool
+    added: int
+    updated: int
+    skipped: int
+    total: int
+    errors: list[str]
+
+
 class PayrollCalculate(BaseModel):
     month: Month
     employee_id: uuid.UUID | None = None

@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {SiteApiError} from '../studio/sitePages';
 import {getUILang,useUILang} from '../studio/uiStrings';
 import {t,tf} from './simpleStrings';
+import {moneyText} from '../money';
 import type {ProductFilter,ProductRow,ProductSwitches,SimpleClient} from './simpleApi';
 
 /** «اختار بنفسك»: the shop's products with one «يظهر في الموقع» switch each (ADR-017 D3/D4).
@@ -33,7 +34,7 @@ export default function ProductPicker({client,switches,onClose,initialFilter='al
   }finally{setBusy(null)}
  }
  const name=(r:ProductRow)=>(lang==='en'&&r.name_en)||r.name;
- const price=(r:ProductRow)=>{const n=Number(r.price);return r.price===null||!Number.isFinite(n)?'':(getUILang()==='ar'?`${n.toLocaleString('en-US')} ج.م`:`EGP ${n.toLocaleString('en-US')}`)};
+ const price=(r:ProductRow)=>moneyText(r.price,getUILang()==='ar'?'ar':'en');
  return <div className="sm-sheet-wrap" role="presentation" onClick={e=>{if(e.target===e.currentTarget)onClose()}}>
   <div className="sm-sheet sm-picker" role="dialog" aria-modal="true" aria-labelledby="sm-pick-title">
    <div className="sm-sheet-head"><h2 id="sm-pick-title">{t('المنتجات اللي في الموقع')}</h2><button type="button" className="mz-btn ghost" onClick={onClose}>{closeLabel??t('تمام')}</button></div>

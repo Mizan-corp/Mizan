@@ -210,14 +210,6 @@ async def cleanup_system_stale_data(db: AsyncSession) -> dict[str, Any]:
     }
 
 
-async def purge_removed_module_data(db: AsyncSession) -> dict[str, Any]:
-    """Removed modules whose 30 days of kept data are over: their data is deleted (ADR-006 D2)."""
-    from app.framework.composition import purge_due
-
-    purged = await purge_due(db)
-    return {"message": f"حُذفت بيانات {purged} وحدة أزيلت منذ أكثر من 30 يومًا", "items_processed": purged}
-
-
 async def measure_storage(db: AsyncSession) -> dict[str, Any]:
     """Each workspace's storage, analysed by module; a warning at 80% (ADR-006 D3). The message also
     says what the photos' widths take on the disk, which no workspace is charged for."""
@@ -316,14 +308,6 @@ JOB_REGISTRY = {
         "cron": "0 3 * * 0",
         "group": "weekly",
         "handler": cleanup_system_stale_data,
-    },
-    "purge_removed_module_data": {
-        "title": "حذف بيانات الوحدات المزالة بعد 30 يومًا",
-        "title_en": "Purge data of modules removed 30+ days ago",
-        "description": "عند إزالة وحدة مع الاحتفاظ ببياناتها تبقى مخفية 30 يومًا ثم تُحذف",
-        "cron": "30 3 * * *",
-        "group": "nightly",
-        "handler": purge_removed_module_data,
     },
     "community_webhooks": {
         "title": "إعادة محاولة إشعارات وحدات المطورين",
