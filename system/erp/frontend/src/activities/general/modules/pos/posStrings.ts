@@ -17,6 +17,7 @@ addErpStrings({
   "ما اتضافش، لأننا ما عرفناش ندوّر عليه: {why}": "wasn’t added, because it couldn’t be looked up: {why}",
   "شيل {code} من هنا": "Dismiss {code}",
   "في مبلغ مش مفهوم": "An amount can’t be read",
+  "لا توجد فاتورة سابقة في هذه الجلسة لإعادة طباعتها": "No sale since you opened the till to print again",
   "سعر {name}": "Price of {name}",
   "المبلغ": "Amount",
   "المديونية: {amount}": "Owes {amount}",
@@ -133,6 +134,10 @@ addErpStrings({
     "The connection dropped before the invoice number showed. Keep the page open and confirm again: it won’t be recorded twice.",
   "طباعة الإيصال": "Print receipt",
   "طباعة عرض السعر": "Print quotation",
+  "تم تسجيل البيع بنجاح ✓": "Sale recorded ✓",
+  "رقم الفاتورة المسجلة": "Invoice number",
+  "تم حفظ عرض السعر ✓": "Quotation saved ✓",
+  "رقم عرض السعر": "Quotation number",
   // Confirmed again after its answer was lost, and not as the first time
   "البيعة دي اتسجّلت قبل كده": "This sale was already recorded",
   "رقمها ما ظهرش أول مرة. اللي أكّدته دلوقتي ما اتسجّلش.": "Its number didn’t show the first time. What you confirmed now wasn’t recorded.",

@@ -15,7 +15,7 @@ import { ArrowLeftRight, Banknote, Clock, CloudOff, LockKeyhole, Printer, Shoppi
 import { Button as KitButton } from "@/components/kit/button";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
-import { D, dateTime, money, moneyEGP } from "@/lib/format";
+import { D, dateTime, money, moneyEGP, signedMoney } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Badge, Button, Card, ConfirmDialog, Empty, ErrorBox, Input, Select, Spinner, useToast } from "@/components/ui";
 import { printDocument } from "@app/lib/documents";
@@ -372,7 +372,7 @@ export default function ShiftsPage() {
                             <bdi>{[catName(row.category_id), row.note].filter(Boolean).join(" · ") || "—"}</bdi>
                           </td>
                           <td className={`num whitespace-nowrap p-2 text-end font-bold ${cancelled ? "line-through" : ""}`}>
-                            {txIn(row.type) ? "+" : "−"} {money(row.amount)}
+                            {signedMoney(txIn(row.type) ? "+" : "−", row.amount)}
                           </td>
                           <td className="p-2 text-end">
                             {!ended && canCancelTx(row, shift.status === "open", approver) && (
