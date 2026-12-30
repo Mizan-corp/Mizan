@@ -88,6 +88,7 @@ Besides the ERP's own records, every workspace has (all tenant-scoped, with RLS)
 | `drawer_transactions.customer_payment_id` | The customer receipt a drawer deposit recorded; cancelling the row adds a negative receipt and puts the debt back. |
 | `products.avg_cost` | Weighted moving average cost, per workspace (not per branch), started from `cost_price`. Every costed receipt (purchase, opening stock, a return at the cost the line left at, an adjustment with a cost) recomputes it in `inventory.services.stock.apply_movement`; every other movement and every sale line (`sale_items.unit_cost`) is recorded at it, whatever the client sends. `cost_price` stays the last purchase price. |
 | `stock_movements.already_sold`, `stock_movements.sold_cost_change` | Of goods that came in while the product was below zero: the pieces sold before, and the change in their cost, which is cost of goods sold that day. Negative pieces on what went back to the supplier. Empty on movements older than 20261230_02. |
+| `product_cost_changes` | A cost that changed what a product's stock is worth: typed (`products.cost_price`) while it has no average, or its first. A row for each branch that held some, with the pieces, the cost before and after, and the change in value. `change_id` is the one save of the one product, and one entry in the ledger; a first cost's rows are in the entry of that cost instead (`product.cost_found`). Never changed. |
 
 ### Money documents: where the money went (ADR-014 D4, migration `v81_money_flows_finance`)
 

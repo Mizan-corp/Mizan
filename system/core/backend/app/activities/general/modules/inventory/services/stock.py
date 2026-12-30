@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BusinessError, ConflictError
 from app.activities.general.modules.inventory.models.product import Product
-from app.activities.general.modules.inventory.models.stock import MovementType, StockMovement
+from app.activities.general.modules.inventory.models.stock import MovementType, ProductCostChange, StockMovement
 from app.activities.general.modules.inventory.models.stock_balance import StockBalance
 from app.activities.general.modules.inventory.models.warehouse_product_status import WarehouseProductStatus
 from app.platform.tenancy.context import bound_tenant_id
@@ -322,27 +322,89 @@ async def first_costs(db: AsyncSession, costs: dict[uuid.UUID, Decimal], user_id
     cost of their own (the ledger, invoices, website orders). For products valued at 0 until now, before the
     stock that brings the cost is recorded; each movement is corrected once."""
     ids = {"t": bound_tenant_id(), "ids": sorted(costs, key=str)}
-    # The products, then their balances in every branch: a sale being made at no cost ends before this reads
-    # the movements, and the next one waits and finds the cost.
-    await db.execute(text("SELECT 1 FROM products WHERE tenant_id = :t AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE"), ids)
-    on_hand = (await db.execute(text("SELECT product_id, warehouse_id, qty FROM stock_balances WHERE tenant_id = :t AND product_id = ANY(:ids) "
-                                     "ORDER BY product_id, warehouse_id FOR UPDATE"), ids)).all()
-    on_hand += (await db.execute(text(f"SELECT product_id, warehouse_id, qty FROM {ON_THE_WAY} w WHERE tenant_id = :tid AND product_id = ANY(:ids)"),
-                                 {"tid": ids["t"], "ids": ids["ids"]})).all()
+    on_hand = await _lock_held(db, ids["ids"])  # so a sale being made at no cost ends before this reads the movements
     movements = (await db.execute(text("""
         UPDATE stock_movements m SET unit_cost = v.cost, cost_found_at = now()
           FROM unnest(CAST(:ids AS uuid[]), CAST(:costs AS numeric[])) AS v(id, cost)
          WHERE m.tenant_id = :t AND m.product_id = v.id AND COALESCE(m.unit_cost, 0) = 0
         RETURNING m.id, m.product_id, m.warehouse_id, m.movement_type::text AS kind, m.qty, m.sale_id, m.ref_type, m.ref_id, m.first_count, m.created_at"""),
         {**ids, "costs": [costs[i] for i in ids["ids"]]})).all()
-    if not movements:
-        return
     moved = {m.product_id: costs[m.product_id] for m in movements}
+    changes = await _keep_changes(db, {p: (Decimal("0"), cost) for p, cost in costs.items()}, on_hand, user_id)
+    # A product whose cost was taken off meanwhile may have no movement without one: only what is held changes.
+    await _say_changed(db, [c for c in changes if c.product_id not in moved], user_id)
+    if not moved:
+        return
     await db.execute(text("UPDATE products p SET avg_cost = v.cost FROM unnest(CAST(:ids AS uuid[]), CAST(:costs AS numeric[])) AS v(id, cost) "
                           "WHERE p.tenant_id = :t AND p.id = v.id"), {"t": ids["t"], "ids": list(moved), "costs": list(moved.values())})
     from app.framework.events import notify
 
     await notify("product.cost_found", db, costs=moved, movements=movements, on_hand=[b for b in on_hand if b.product_id in moved], user_id=user_id)
+
+
+async def _lock_held(db: AsyncSession, product_ids) -> list:
+    """What each branch holds of these products, on its shelves and on the way to another, as the value of the stock counts it. The
+    products are locked, then their balances in every branch, as a receipt takes them: a sale being made ends before this
+    reads, and the next one waits and finds the new cost."""
+    ids = {"tid": bound_tenant_id(), "ids": sorted(product_ids, key=str)}
+    await db.execute(text("SELECT 1 FROM products WHERE tenant_id = :tid AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE"), ids)
+    await db.execute(text("SELECT 1 FROM stock_balances WHERE tenant_id = :tid AND product_id = ANY(:ids) ORDER BY product_id, warehouse_id FOR UPDATE"), ids)
+    return (await db.execute(text(
+        "SELECT product_id, warehouse_id, SUM(qty) AS qty FROM (SELECT product_id, warehouse_id, qty FROM stock_balances WHERE tenant_id = :tid "
+        f"UNION ALL SELECT product_id, warehouse_id, qty FROM {ON_THE_WAY} w WHERE tenant_id = :tid) o WHERE product_id = ANY(:ids) "
+        "GROUP BY product_id, warehouse_id ORDER BY product_id, warehouse_id"), ids)).all()
+
+
+async def type_costs(db: AsyncSession, costs: dict[uuid.UUID, Decimal], user_id=None) -> None:
+    """The one way the listed cost (`cost_price`) of a product that is there changes: its page, a file and its undo, a receipt. While it has
+    no average, its stock is valued at it: worth more or less from now on, by the change on what is held. What was sold keeps its cost."""
+    rows = (await db.execute(text("SELECT id, COALESCE(avg_cost, 0) AS avg, COALESCE(cost_price, 0) AS typed FROM products "
+                                  "WHERE tenant_id = :t AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE"),
+                             {"t": bound_tenant_id(), "ids": list(costs)})).all()
+    new = {r.id: Decimal(str(costs[r.id])).quantize(_CENT) for r in rows}
+    changed = {r.id: (Decimal(str(r.typed)), new[r.id]) for r in rows if r.typed != new[r.id]}
+    if not changed:
+        return
+    await db.execute(text("UPDATE products p SET cost_price = v.cost FROM unnest(CAST(:ids AS uuid[]), CAST(:costs AS numeric[])) AS v(id, cost) "
+                          "WHERE p.tenant_id = :t AND p.id = v.id"),
+                     {"t": bound_tenant_id(), "ids": list(changed), "costs": [after for _, after in changed.values()]})
+    valued = {r.id: changed[r.id] for r in rows if r.id in changed and not r.avg}
+    if first := {p: after for p, (before, after) in valued.items() if not before}:
+        await first_costs(db, first, user_id)
+    if rest := {p: cost for p, cost in valued.items() if p not in first}:
+        await _say_changed(db, await _keep_changes(db, rest, await _lock_held(db, rest), user_id), user_id)
+
+
+async def value_at_typed(db: AsyncSession, product_ids, user_id=None) -> None:
+    """An import that gave these products their average is undone, with nothing moved since: their stock is valued at the listed cost again."""
+    held = await _lock_held(db, product_ids)
+    ids = {"t": bound_tenant_id(), "ids": list(product_ids)}
+    rows = (await db.execute(text("SELECT id, avg_cost, cost_price FROM products WHERE tenant_id = :t AND id = ANY(:ids) AND avg_cost > 0"), ids)).all()
+    await db.execute(text("UPDATE products SET avg_cost = 0 WHERE tenant_id = :t AND id = ANY(:ids)"), ids)
+    changes = await _keep_changes(db, {r.id: (Decimal(str(r.avg_cost)), Decimal(str(r.cost_price or 0))) for r in rows}, held, user_id)
+    await _say_changed(db, changes, user_id)
+
+
+async def _keep_changes(db: AsyncSession, costs: dict[uuid.UUID, tuple[Decimal, Decimal]], held: list, user_id) -> list[ProductCostChange]:
+    """These products' stock was worth one cost a piece and is worth another from now: `costs` is (before, after), `held` from
+    _lock_held. Kept for each branch."""
+    saves, changes = {p: uuid.uuid4() for p in costs}, []
+    for h in held:
+        before, after = costs.get(h.product_id, (Decimal("0"), Decimal("0")))
+        qty = Decimal(str(h.qty))
+        if value := (qty * after).quantize(_CENT) - (qty * before).quantize(_CENT):
+            changes.append(ProductCostChange(change_id=saves[h.product_id], product_id=h.product_id, warehouse_id=h.warehouse_id, qty=h.qty,
+                                             cost_before=before, cost_after=after, value_change=value, changed_by=user_id))
+    db.add_all(changes)
+    await db.flush()
+    return changes
+
+
+async def _say_changed(db: AsyncSession, changes: list[ProductCostChange], user_id) -> None:
+    from app.framework.events import notify
+
+    if changes:
+        await notify("product.cost_changed", db, changes=changes, user_id=user_id)
 
 
 async def _movement_cost(db: AsyncSession, product_id, movement_type, qty, unit_cost, user_id=None,
@@ -409,8 +471,9 @@ async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement
     stock (purchases, opening stock, returns at the sold line's cost, adjustments with a cost),
     the product's average cost for everything else, including every sale."""
     kind = str(movement_type).split(".")[-1]
-    if kind in COSTED_OUT_TYPES:
-        # Same lock order as a receipt: the product first, then the balance (see _movement_cost).
+    if kind in COSTED_OUT_TYPES or (kind in ("adjustment_in", OPENING_TYPE) and not unit_cost):
+        # Same lock order as a receipt: the product first, then the balance (see _movement_cost). What comes in with no cost of its
+        # own takes the product's, which may be changing now (type_costs).
         await db.execute(text("SELECT 1 FROM products WHERE id = :pid FOR NO KEY UPDATE"), {"pid": product_id})
     balance = await get_balance(db, product_id, warehouse_id, for_update=True) if kind in OUT_TYPES else None
     here = await branch_state(db, product_id, warehouse_id)  # after the lock: a count may just have ended
@@ -642,10 +705,16 @@ async def recompute_avg_cost(db: AsyncSession, product_id: uuid.UUID) -> Decimal
     costed receipt gets 0, i.e. it is valued at its listed cost again. Transfers are left out: the goods are the
     workspace's in either branch and on the way, and a branch with one can't be reset, so both halves are here."""
     rows = (await db.execute(text(
-        "SELECT movement_type::text AS kind, qty, unit_cost, sold_cost_change FROM stock_movements "
+        "SELECT movement_type::text AS kind, qty, unit_cost, sold_cost_change, created_at FROM stock_movements "
         "WHERE tenant_id = :tid AND product_id = :pid ORDER BY created_at, id"), {"tid": bound_tenant_id(), "pid": product_id})).all()
+    # And what a new typed cost made of the stock while it had no average.
+    typed = [(r.created_at, r.cost_after) for r in (await db.execute(text(
+        "SELECT DISTINCT ON (created_at, change_id) created_at, change_id, cost_after FROM product_cost_changes "
+        "WHERE tenant_id = :tid AND product_id = :pid ORDER BY created_at, change_id"), {"tid": bound_tenant_id(), "pid": product_id})).all()]
     on_hand, avg = Decimal("0"), Decimal("0")
     for r in rows:
+        while typed and typed[0][0] <= r.created_at:
+            avg = typed.pop(0)[1]
         qty, cost = Decimal(str(r.qty or 0)), Decimal(str(r.unit_cost or 0))
         if r.kind in COSTED_IN_TYPES and cost > 0:
             avg = _average_with(on_hand, avg, qty, cost)
@@ -659,7 +728,7 @@ async def recompute_avg_cost(db: AsyncSession, product_id: uuid.UUID) -> Decimal
             on_hand = left
         elif r.kind not in ("transfer_in", "transfer_out"):
             on_hand += qty if r.kind in IN_TYPES else -qty
-    avg = avg.quantize(_AVG_PLACES)
+    avg = (typed[-1][1] if typed and rows else avg).quantize(_AVG_PLACES)
     await db.execute(text("UPDATE products SET avg_cost = :a WHERE id = :pid"), {"a": avg, "pid": product_id})
     return avg
 

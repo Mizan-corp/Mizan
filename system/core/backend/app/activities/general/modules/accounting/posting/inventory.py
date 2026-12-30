@@ -12,6 +12,8 @@ The difference in the cost of goods sold before they came in, or gone back since
 A source of its own, as only one entry of a source can be reversed): what they cost more than they were sold at,
     Dr cost of goods sold / Cr inventory (the other way when they cost less)
 The first cost of a product that had none (`product.cost_found`): one entry, see on_cost_found.
+A typed cost changed on stock valued at it (`product.cost_changed`, source 'cost_change', id: the save's), on what each branch holds that day:
+    worth more: Dr inventory / Cr opening balance equity (the other way when it is worth less)
 Movements made together (a count of many products) share one entry.
 Not posted here: purchases and sales (posted with their documents), purchase returns (with the
 return), transfers between branches (one inventory account).
@@ -27,6 +29,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.accounting.posting.common import AHEAD, opening_entry, role, tenant_of
 from app.activities.general.modules.accounting.services.posting import cr, dr, post, today
 from app.core.exceptions import ConflictError
+
+# The other side of a typed cost that changed after the stock was counted: a balance account, so no profit moves. An income or expense
+# account instead is one role here (to confirm with an accountant).
+COST_CHANGED_AGAINST = "opening_equity"
 
 KINDS = {"adjustment_in": "زيادة جرد", "adjustment_out": "نقص جرد", "damage": "بضاعة تالفة",
          "opening_stock": "رصيد افتتاحي للمخزون"}
@@ -157,6 +163,26 @@ async def first_cost_shares(db: AsyncSession, tid, movement_ids) -> list:
          WHERE m.tenant_id = :t AND m.id = ANY(:ids) AND EXISTS (
                SELECT 1 FROM acc_entries c WHERE c.tenant_id = :t AND c.source_type = 'stock_movement' AND c.event = 'cost' AND c.created_at = m.cost_found_at)
          ORDER BY m.id"""), {"t": tid, "ids": list(movement_ids)})).all()
+
+
+async def on_cost_changed(db: AsyncSession, *, changes, user_id=None, **_) -> None:
+    """`changes`: product_cost_changes rows. What was sold keeps its cost, so the profit doesn't change. Before the opening entry there is
+    nothing to correct: it takes the stock in at its cost of then."""
+    tid = tenant_of(changes[0])
+    if await opening_entry(db, tid) is None:
+        return
+    inventory, against = await role(db, tid, "inventory"), await role(db, tid, COST_CHANGED_AGAINST)
+    names = dict((await db.execute(text("SELECT id, name FROM products WHERE tenant_id = :t AND id = ANY(:ids)"),
+                                   {"t": tid, "ids": list({c.product_id for c in changes})})).all())
+    for save in dict.fromkeys(c.change_id for c in changes):
+        rows = [c for c in changes if c.change_id == save]
+        lines = [line for c in rows for line in (_line(inventory, c.value_change, c.warehouse_id), _line(against, -c.value_change, c.warehouse_id))]
+        await post(db, tid, "cost_change", save, "confirm", today(), lines, user_id=user_id or rows[0].changed_by,
+                   memo=f"تغيير تكلفة صنف — {names.get(rows[0].product_id, '')}: من {_plain(rows[0].cost_before)} لـ {_plain(rows[0].cost_after)}")
+
+
+def _plain(cost) -> str:
+    return f"{Decimal(str(cost)).normalize():f}"
 
 
 async def on_stock_resetting(db: AsyncSession, *, warehouse_id, movement_ids, **_) -> None:

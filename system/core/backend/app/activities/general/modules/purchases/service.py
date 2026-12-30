@@ -27,7 +27,7 @@ from app.activities.general.modules.inventory.schemas.stock import StockMovement
 from app.activities.general.modules.purchases.schemas.supplier_price import (
     SupplierPriceOut,
 )
-from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, lock_many, no_stock, record_movement
+from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, lock_many, no_stock, record_movement, type_costs
 from app.platform.tenancy.context import bound_tenant_id
 
 # ── Purchase Suggestions ────────────────────────────────────────────────────
@@ -487,7 +487,7 @@ async def receive_purchase(
         old_cost = (await db.execute(text("SELECT cost_price FROM products WHERE id=:id"), {"id": item.product_id})).scalar()
         last_cost = cost_net.quantize(Decimal("0.01"))  # the last purchase price, without VAT when registered
         if update_cost_price:
-            await db.execute(text("UPDATE products SET cost_price=:cost WHERE id=:id"), {"cost": last_cost, "id": item.product_id})
+            await type_costs(db, {item.product_id: last_cost}, current_user.id)
         await db.execute(text("""
             INSERT INTO purchase_price_history (product_id, po_id, supplier_id, old_cost, new_cost)
             VALUES (:pid, :po_id, :sid, :old, :new)

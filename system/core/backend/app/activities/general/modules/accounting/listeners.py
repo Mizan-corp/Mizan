@@ -36,6 +36,7 @@ LISTENERS = {
     "stock.sold_cost_changed": inventory.on_sold_cost_changed,
     "stock.resetting": inventory.on_stock_resetting,
     "product.cost_found": inventory.on_cost_found,
+    "product.cost_changed": inventory.on_cost_changed,
     "payroll.approved": payroll.on_payroll_approved,
     "payroll.reopened": payroll.on_payroll_reopened,
     "payroll.paid": payroll.on_payroll_paid,

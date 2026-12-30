@@ -66,6 +66,9 @@ Documents copy it onto their lines when they are made; changing it never changes
 - **The first cost** (`stock.first_costs`): a product valued at 0 gets a cost, typed, bought at, imported or
   given in a count. What moved without one takes it, once, and `product.cost_found` tells the ledger and
   sales, which correct theirs. A later price for a product that has a cost changes nothing already recorded.
+- **The typed cost** (`cost_price`) of a product that is there changes in one place, `stock.type_costs`: its page, a file and its undo, a
+  receipt. While the product has no average its stock is valued at it, so a new one changes what the stock is worth: `product_cost_changes`
+  keeps it for each branch, and `product.cost_changed` tells the ledger. What was sold keeps its cost.
 - **A sale made offline before a count and sent after it** (`apply_movement(happened_at=)`) doesn't lower the
   counted number: `stock.missed_by_count`.
 - **Transfers** (`transfers/`, `/inventory/transfers`): sent (`operations`, from a branch he works in), on the way, then
