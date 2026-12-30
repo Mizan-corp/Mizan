@@ -18,6 +18,9 @@ in `system/core/backend/app/framework/module_template/`, and applied by
   `seed.py` and its job titles in `positions.json` (`[{"code", "name", "name_en",
   "suggested_roles"}]`, roles from `platform/permissions/roles.py`). `general` holds what every
   activity inherits, including the positions every business has; an activity doesn't repeat them.
+  An activity whose shops work in more than one way lists them in `activity.json` as `sizes` (`app/framework/sizes.py`,
+  ADR-024 D8): `[{"id", "name", "name_en", "on": [modules and features]}]`. Sign-up asks which, with the first one picked, and the
+  shop starts with those on. A size's id is for good, and no code asks which one a shop picked: it asks what is on.
 - `<module_id>` is the **folder name**: unique across all modules (built and planned), lowercase
   words joined by `_`, full words (`drug_interactions`, not `drg_int`), valid on Windows.
 - Renamed ids stay in `app/catalog/legacy_ids.json` forever.
