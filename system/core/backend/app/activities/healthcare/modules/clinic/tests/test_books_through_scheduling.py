@@ -1,13 +1,13 @@
 """An appointment and its booking are one record in two tables: the engine decides, and the clinic's old columns follow for one
 release. What the release before wrote alone is brought in, by the migration or when it is next looked at."""
 import uuid
-from datetime import date
 
 from app.activities.healthcare.modules.clinic import onto_scheduling
 from app.activities.healthcare.modules.clinic import bookings
 from app.activities.healthcare.modules.clinic.seed import seed_clinic_records
 from app.db.base import AsyncSessionLocal
 from app.framework import samples
+from app.platform.tenancy import clock
 from app.platform.tenancy.clock import TZ
 from app.platform.tenancy.context import bind_tenant
 from sqlalchemy import text
@@ -113,7 +113,7 @@ async def test_the_samples_leave_nothing_behind_once_their_day_was_opened():
             await bind_tenant(db, t)
             assert await seed_clinic_records(db, t)
             await db.commit()
-        today = date.today().isoformat()  # as the seeder writes it
+        today = clock.today().isoformat()  # as the seeder writes it
         async with AsyncSessionLocal() as db:
             await bind_tenant(db, t)
             assert await bookings.catch_up(db, day=today)
