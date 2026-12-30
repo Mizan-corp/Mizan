@@ -11,12 +11,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { Landmark, Lock, LockOpen, Wallet, ReceiptText, BookOpen, CalendarCheck, Building2, Coins, Tags } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
-import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
+import { ListRow, ListRows, ListSummary, ResponsiveList } from "@/components/app/list";
 import { Money } from "@/components/app/shared";
 import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
-import { D, dateTime, today } from "@/lib/format";
+import { D, dateTime, monthYear, today } from "@/lib/format";
 import { sound } from "@/lib/sound";
+import { useScrollRow } from "@/lib/useScrollRow";
 import { Badge, ErrorBox, Input } from "@/components/ui";
 import { UncostedNotice, type Uncosted } from "@app/components/UncostedNotice";
 import { countForm, type CountForms } from "@app/lib/countForm";
@@ -65,6 +66,7 @@ export default function FinancePage() {
   // ?expense=: a link to one expense opens on it.
   const [linked, setLinked] = useState(params.get("expense"));
   const [activeTab, setActiveTab] = useState<string>(linked ? "expenses" : "cash");
+  const tabRow = useScrollRow<HTMLElement>(activeTab);
   // What was typed in a withdrawal that turned out to be an expense: the expense form opens with it.
   const [spent, setSpent] = useState<Partial<ExpenseForm> | null>(null);
   const cur = useCurrency();
@@ -86,34 +88,34 @@ export default function FinancePage() {
   return (
     <div className="flex flex-col gap-6">
       {/* ── Executive Accounting Ribbon & Fiscal Lock Guard ── */}
-      <div className="rounded-2xl border border-line bg-card p-5 md:p-6 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line/60 pb-5">
+      <div className="md:rounded-2xl md:border md:border-line md:bg-card md:p-6 md:shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-4 max-md:pb-4 md:border-b md:border-line/60 md:pb-5">
           <div className="flex items-center gap-3">
-            <div className="size-12 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shadow-xs">
+            <div className="size-12 rounded-xl bg-primary/10 border border-primary/20 max-md:hidden flex items-center justify-center text-primary shadow-xs">
               <Landmark className="size-6" />
             </div>
             <div>
               <h1 className="text-xl md:text-2xl font-black tracking-tight text-ink">{t("الإدارة المالية")}</h1>
-              <p className="text-xs text-muted mt-0.5">
+              <p className="text-xs text-muted mt-0.5 max-md:hidden">
                 {t("حركة الخزينة والمصروفات، الخزائن والمحافظ، وإقفال الفترات")}
               </p>
             </div>
           </div>
 
           {/* Quick Period Lock Badge */}
-          <div className="flex items-center gap-2 rounded-xl border border-line/80 bg-elevated/50 px-3.5 py-2">
-            <span className="text-xs text-muted">{t("الفترة المحاسبية النشطة:")}</span>
-            <span className="font-mono text-sm font-bold text-ink" dir="ltr">
-              {currentPeriod.month}
+          <div className="flex items-center gap-2 rounded-xl border border-line/80 bg-elevated/50 px-3.5 py-2 max-md:border-0 max-md:bg-transparent max-md:p-0">
+            <span className="text-xs text-muted">{t("الشهر الحالي:")}</span>
+            <span className="text-sm font-bold text-ink">
+              {monthYear(`${currentPeriod.month}-01`)}
             </span>
             <Badge tone={currentPeriod.status === "closed" ? "danger" : "success"}>
               {currentPeriod.status === "closed" ? (
                 <span className="flex items-center gap-1">
-                  <Lock className="size-3" /> {t("مغلقة")}
+                  <Lock className="size-3" /> {t("مغلق")}
                 </span>
               ) : (
                 <span className="flex items-center gap-1">
-                  <LockOpen className="size-3" /> {t("مفتوحة")}
+                  <LockOpen className="size-3" /> {t("مفتوح")}
                 </span>
               )}
             </Badge>
@@ -121,11 +123,16 @@ export default function FinancePage() {
         </div>
 
         {/* Treasury Liquidity Stats */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-5">
+        <ListSummary figures={[{ label: t("كل الفلوس المتاحة"), value: safes.data && wallets.data ? <Money value={totalLiquidity.toString()} currency={cur} /> : "—" }]}
+                     notes={[
+                       safes.data && <>{t("في الخزن والبنك")} <Money value={totalVaults.toString()} currency={cur} /></>,
+                       wallets.data && <>{t("في المحافظ")} <Money value={totalWallets.toString()} currency={cur} /></>,
+                     ]} />
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-5 max-md:hidden">
           <div className="rounded-xl border border-line/60 bg-elevated/30 p-4">
             <div className="flex items-center justify-between text-xs text-muted mb-1">
               <span className="flex items-center gap-1.5 font-medium">
-                <Coins className="size-4 text-amber-500" /> {t("إجمالي السيولة النقدية المتاحة")}
+                <Coins className="size-4 text-amber-500" /> {t("كل الفلوس المتاحة")}
               </span>
               <span className="text-[11px] font-semibold">{t("خزائن + محافظ")}</span>
             </div>
@@ -137,7 +144,7 @@ export default function FinancePage() {
           <div className="rounded-xl border border-line/60 bg-elevated/30 p-4">
             <div className="flex items-center justify-between text-xs text-muted mb-1">
               <span className="flex items-center gap-1.5 font-medium">
-                <Building2 className="size-4 text-emerald-500" /> {t("رصيد الخزائن المركزية")}
+                <Building2 className="size-4 text-emerald-500" /> {t("في الخزن والبنك")}
               </span>
               <span className="text-[11px] font-semibold">{tf(SAFES[countForm(safes.data?.length ?? 0)], { n: safes.data?.length ?? 0 })}</span>
             </div>
@@ -149,7 +156,7 @@ export default function FinancePage() {
           <div className="rounded-xl border border-line/60 bg-elevated/30 p-4">
             <div className="flex items-center justify-between text-xs text-muted mb-1">
               <span className="flex items-center gap-1.5 font-medium">
-                <Wallet className="size-4 text-primary" /> {t("أرصدة المحافظ البنكية والإلكترونية")}
+                <Wallet className="size-4 text-primary" /> {t("في المحافظ")}
               </span>
               <span className="text-[11px] font-semibold">{tf(WALLETS[countForm(wallets.data?.length ?? 0)], { n: wallets.data?.length ?? 0 })}</span>
             </div>
@@ -160,31 +167,32 @@ export default function FinancePage() {
         </div>
 
         {/* Archetype Tab Bar */}
-        <div className="flex flex-wrap gap-2 pt-5 border-t border-line/60 mt-5">
+        <nav ref={tabRow} aria-label={t("الإدارة المالية")} className="flex flex-wrap gap-2 max-md:-mx-4 max-md:mt-3 max-md:flex-nowrap max-md:gap-5 max-md:overflow-x-auto max-md:border-b max-md:border-border max-md:px-4 max-md:[scrollbar-width:none] md:mt-5 md:border-t md:border-line/60 md:pt-5">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const isSelected = activeTab === tab.key;
             return (
               <button
                 key={tab.key}
+                aria-current={isSelected ? "page" : undefined}
                 onClick={() => {
                   sound.click();
                   setActiveTab(tab.key);
                   setSpent(null);
                   setLinked(null);
                 }}
-                className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
+                className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all max-md:h-11 max-md:shrink-0 max-md:rounded-none max-md:border-0 max-md:border-b-2 max-md:bg-transparent max-md:px-0 max-md:text-sm max-md:font-medium max-md:shadow-none ${
                   isSelected
-                    ? "bg-primary text-primary-foreground shadow-sm shadow-primary/25"
-                    : "border border-line/80 bg-card text-muted hover:text-ink hover:bg-elevated"
+                    ? "bg-primary text-primary-foreground shadow-sm shadow-primary/25 max-md:border-foreground max-md:text-foreground"
+                    : "border border-line/80 bg-card text-muted hover:text-ink hover:bg-elevated max-md:border-transparent"
                 }`}
               >
-                <Icon className="size-4" />
+                <Icon className="size-4 max-md:hidden" />
                 <span>{t(tab.label)}</span>
               </button>
             );
           })}
-        </div>
+        </nav>
       </div>
 
       {/* ── Active Workspaces ── */}
@@ -225,6 +233,8 @@ function CashMovementsWorkspace() {
     enabled: canProfit,
   });
 
+  const profitSource = profit.data?.source === "ledger" ? t("من القيود المحاسبية") : t("من المستندات، بعد المصروفات المعتمدة وبدون الضريبة");
+
   const rows: CashEntry[] = useMemo(
     () =>
       (movements.data?.categories ?? [])
@@ -236,14 +246,14 @@ function CashMovementsWorkspace() {
   return (
     <div className="flex flex-col gap-6">
       <div className="rounded-2xl border border-line bg-card p-5 shadow-xs flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-wrap items-end gap-3 max-md:grid max-md:w-full max-md:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs font-semibold text-muted">{t("من تاريخ")}</label>
-            <Input type="date" className="num w-40 text-xs font-bold" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <Input type="date" className="num text-xs font-bold max-md:h-11 max-md:px-2 md:w-40" value={from} onChange={(e) => setFrom(e.target.value)} />
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-muted">{t("إلى تاريخ")}</label>
-            <Input type="date" className="num w-40 text-xs font-bold" value={to} onChange={(e) => setTo(e.target.value)} />
+            <Input type="date" className="num text-xs font-bold max-md:h-11 max-md:px-2 md:w-40" value={to} onChange={(e) => setTo(e.target.value)} />
           </div>
         </div>
         <p className="text-xs text-muted max-w-md">
@@ -251,7 +261,18 @@ function CashMovementsWorkspace() {
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <ListSummary figures={[
+                     { label: t("إجمالي الوارد"), value: movements.data ? <Money value={movements.data.total_income} currency={cur} /> : "—" },
+                     { label: t("إجمالي المنصرف"), value: movements.data ? <Money value={movements.data.total_expense} currency={cur} /> : "—" },
+                     { label: t("الصافي"), value: movements.data ? <Money value={movements.data.net} currency={cur} /> : "—" },
+                   ]}
+                   notes={canProfit && profit.data ? [
+                     <>{t("صافي إيرادات الفترة")} <Money value={profit.data.net_revenue} currency={cur} /></>,
+                     <>{t("مجمل الربح")} <Money value={profit.data.gross_profit} currency={cur} /></>,
+                     <>{t("صافي الربح")} <Money value={profit.data.net_profit} currency={cur} /></>,
+                     profitSource,
+                   ] : undefined} />
+      <div className="grid gap-4 max-md:hidden sm:grid-cols-3">
         <div className="rounded-xl border border-line bg-card p-4 shadow-xs">
           <span className="text-xs text-muted block mb-1 font-medium">{t("إجمالي الوارد")}</span>
           <p className="num text-xl font-black text-emerald-600 dark:text-emerald-400">{moneyIn(movements.data?.total_income ?? 0, cur)}</p>
@@ -270,7 +291,7 @@ function CashMovementsWorkspace() {
         <ErrorBox message={(profit.error as Error).message} onRetry={() => profit.refetch()} />
       )}
       {canProfit && profit.data && (
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 max-md:hidden sm:grid-cols-3">
           <div className="rounded-xl border border-line bg-card p-4 shadow-xs">
             <span className="text-xs text-muted block mb-1 font-medium">{t("صافي إيرادات الفترة")}</span>
             <p className="num text-xl font-black text-primary">
@@ -285,7 +306,7 @@ function CashMovementsWorkspace() {
             <span className="text-xs text-muted block mb-1 font-medium">{t("صافي الربح")}</span>
             <p className="num text-xl font-black text-emerald-600 dark:text-emerald-400">{moneyIn(profit.data.net_profit, cur)}</p>
             <span className="text-[11px] text-muted block mt-1">
-              {profit.data.source === "ledger" ? t("من القيود المحاسبية") : t("من المستندات، بعد المصروفات المعتمدة وبدون الضريبة")}
+              {profitSource}
             </span>
           </div>
         </div>
