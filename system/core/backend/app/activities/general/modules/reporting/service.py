@@ -347,6 +347,8 @@ def _shifts(scope: Scope, params: dict, amount: str, salaries: list[_Month]) -> 
     - 'late_sale': what such a sale changed. Its cash was in the drawer: less over, and what is beyond that is short;
     - 'never_taken': a payment nobody took, found later, was part of the shortage. The shift itself keeps its difference;
     - 'owed': what a cashier who left had been charged for that, an approved expense (`amount`: its SQL);
+    - 'held': cash that a closing said somebody took, and the owner made a shortage of (finance/services/safes.py, `settle_held`).
+      Their name is the one they have now, or the one the safe kept once their account is gone;
     - 'salary': what a month's salaries were deducted for it, or gave back of that. It names no shift and nobody: whose pay it
       was is for whoever sees the payroll."""
     params["salaries"] = json.dumps([{"id": str(m.id), "day": str(m.day), "branch": str(branch), "amount": str(got), "month": m.month}
@@ -375,6 +377,11 @@ def _shifts(scope: Scope, params: dict, amount: str, salaries: list[_Month]) -> 
           FROM expenses e LEFT JOIN customer_payments r ON r.tenant_id = :tid AND r.id = e.correction_id
           LEFT JOIN customer_payments p ON p.tenant_id = :tid AND p.id = r.reverses_id
          WHERE e.tenant_id = :tid AND e.status = 'approved' AND e.correction_id IS NOT NULL
+        UNION ALL
+        SELECT x.id, s.id, 'held', x.created_at, s.warehouse_id, x.amount, 0, NULLIF(btrim(COALESCE(u.full_name, h.name)), '')
+          FROM safe_transactions x JOIN shifts s ON s.tenant_id = :tid AND s.id = x.ref_id JOIN safes h ON h.tenant_id = :tid AND h.id = x.safe_id
+          LEFT JOIN users u ON u.tenant_id = :tid AND u.id = h.holder_id
+         WHERE x.tenant_id = :tid AND x.ref_type = 'held_shortage' AND x.tx_type = 'withdraw'
         UNION ALL
         SELECT m.id, NULL, 'salary', CAST(m.day AS timestamp) AT TIME ZONE '{TZ_NAME}', m.branch, -m.amount, 0, m.month
           FROM json_to_recordset(CAST(:salaries AS json)) AS m(id uuid, day date, branch uuid, amount numeric, month text)) c

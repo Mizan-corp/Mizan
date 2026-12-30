@@ -217,6 +217,8 @@ addErpStrings({
   "عجز الدرج وقت العد": "Drawer short when counted",
   "الفاتورة {ref} وصلت بعد إغلاق الوردية": "Invoice {ref} arrived after the shift closed",
   "دفعة من {ref} طلعت ما اتاخدتش": "A payment from {ref} was never taken",
+  "فلوس كانت مكتوبة مع {ref}، واتحسبت عجز": "Recorded as with {ref}, then counted as a shortage",
+  "فلوس كانت مكتوبة مع حد من الفريق، واتحسبت عجز": "Recorded as with somebody on the team, then counted as a shortage",
   "رجع لـ {ref} من خصم العجز": "Given back to {ref} from the shortage deduction",
   "مفيش عجز ورديات في الفترة دي": "No shift shortages in these dates",
   "الدفاتر فيها {books} والورديات دي {here}. الفرق قيد اتكتب بالإيد، أو مرتبات شهر اتفتحت بعد اعتمادها.": "The books have {books} and these shifts {here}. The difference is an entry written by hand, or a month’s salaries opened again after approval.",

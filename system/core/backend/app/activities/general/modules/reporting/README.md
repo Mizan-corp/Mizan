@@ -69,7 +69,7 @@ ledger dates its entries in; there is no workspace time zone setting yet). `to` 
 - **What drawers were short of** («عجز الورديات», an expense) **and over by** (other income) is in the profit either
   way (`_shift_differences`): what a shift closed or was counted with, and on its own day, in the shift's branch, what
   changed it later: a sale that arrived after closing, a payment found never taken, what a cashier who left is owed
-  back. The line is below zero where only corrections are in the dates. What a month's salaries were deducted for a
+  back, cash somebody was said to hold and the owner made a shortage of. The line is below zero where only corrections are in the dates. What a month's salaries were deducted for a
   shortage is less of it, in the shift's branch. `/reports/profit/shifts` lists what is behind the line; a month's
   salaries are there by branch, with nobody's name: whose pay it was is for whoever sees the payroll.
 - **Salaries** are all that was earned, not only what was paid, split as the ledger's entry splits them
