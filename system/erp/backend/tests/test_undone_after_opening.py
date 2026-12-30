@@ -81,6 +81,28 @@ async def split(env):
                                                                            {"method": "credit", "amount": "150"}])
 
 
+async def _forget(env, sale, *tables) -> str:
+    """As a sale from before these were kept, and as a sample one."""
+    for table in tables:
+        await _sql(env, f"DELETE FROM {table} WHERE tenant_id = :t AND {'sale_id' if table == 'sale_payments' else 'ref_id'} = :s", t=env["tenant_id"], s=uuid.UUID(sale))
+    if "drawer_transactions" in tables:
+        await _sql(env, "UPDATE sales SET shift_id = NULL WHERE tenant_id = :t AND id = :s", t=env["tenant_id"], s=uuid.UUID(sale))
+    return sale
+
+
+async def part_cash(env):
+    return await _sold(env, customer_id=str(env["customer_id"]), payments=[{"method": "cash", "amount": "50"}, {"method": "credit", "amount": "150"}])
+
+
+def unsaid(make, *tables):
+    async def made(env):
+        return await _forget(env, await make(env), "sale_payments", *tables)
+    return made
+
+
+async def no_drawer(env): return await _forget(env, await cash(env), "drawer_transactions")  # noqa: E704
+
+
 async def _cancel_sale(env, sale): await call(env, "PUT", f"/sales/{sale}/cancel")  # noqa: E704
 async def _return(env, sale): await call(env, "POST", f"/sales/{sale}/return")  # noqa: E704
 async def _reverse(env, payment): await call(env, "POST", f"/customers/payments/{payment}/reverse", json=WHY)  # noqa: E704
@@ -104,7 +126,11 @@ async def _undo_sale(env, _): await _do(env, undo_sale, Source("repairs", TICKET
 
 CASES = {
     "invoice on credit cancelled": (credit, _cancel_sale), "invoice in cash cancelled": (cash, _cancel_sale), "invoice by wallet cancelled": (wallet, _cancel_sale),
-    "invoice by card, no bank account named": (card, _cancel_sale), "invoice with VAT, part of it on credit": (split, _cancel_sale), "invoice returned": (credit, _return),
+    "invoice by card, no bank account named": (card, _cancel_sale), "invoice with VAT, part of it on credit": (split, _cancel_sale),
+    "invoice part in cash and part on credit": (part_cash, _cancel_sale), "invoice returned": (credit, _return),
+    "old invoice on credit, how it was paid not kept": (unsaid(credit), _cancel_sale), "old invoice in cash, the same": (unsaid(cash), _cancel_sale),
+    "old invoice by wallet, the same": (unsaid(wallet), _cancel_sale), "old invoice in cash, and no drawer has it": (unsaid(cash, "drawer_transactions"), _cancel_sale),
+    "invoice in cash no drawer has": (no_drawer, _cancel_sale),
     "customer's payment into a safe": (lambda e: _paid(e, safe_id=str(e["safe_id"])), _reverse),
     "customer's payment into a wallet": (lambda e: _paid(e, wallet_id=str(e["wallet_id"]), method="wallet"), _reverse),
     "customer's payment into an open drawer": (_paid, _reverse), "customer's payment, its drawer closed since": (_paid, _reverse_from_safe),
@@ -144,6 +170,20 @@ async def test_undone_after_the_opening_entry_leaves_the_books_too(case):
     assert await _missing(env) == []
     if undo not in (_return, _undo_sale):  # a return is of the day it was made; anything else was never in these books' profit
         assert await _profit(env) == 0
+
+
+@pytest.mark.parametrize("make", [credit, cash, part_cash, unsaid(credit)], ids=["on credit", "in cash", "part of each", "old, on credit"])
+async def test_one_partly_returned_before_is_not_cancelled_and_its_rest_returned_leaves_the_books_right(make):
+    env = await _shop(False)
+    sale = await make(env)
+    await call(env, "POST", f"/sales/{sale}/partial-return", json={"items": [{"product_id": str(env["product_id"]), "qty": 1}]})
+    await _books_on(env)
+    await _opened(env)
+    assert await _missing(env) == []
+    await call(env, "PUT", f"/sales/{sale}/cancel", status=400)
+    assert await _missing(env) == [] and await _cancels(env) == []
+    await _return(env, sale)
+    assert await _missing(env) == []
 
 
 @pytest.mark.parametrize("case", ["invoice in cash cancelled", "customer's payment into a safe", "expense from a drawer"])

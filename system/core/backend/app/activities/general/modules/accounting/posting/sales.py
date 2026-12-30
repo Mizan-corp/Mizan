@@ -15,6 +15,7 @@ Return document (source 'sale_return', event 'confirm'):
 Sale cancelled: the reversing entry of the sale's entry.
 """
 from decimal import Decimal
+from types import SimpleNamespace
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,6 +32,20 @@ async def _payments(db: AsyncSession, sale_id) -> list:
         "SELECT method, wallet_id, safe_id, SUM(amount) AS amount FROM sale_payments "
         "WHERE tenant_id = :tid AND sale_id = :id "
         "GROUP BY method, wallet_id, safe_id ORDER BY method"), {"tid": bound_tenant_id(), "id": sale_id})).all()
+
+
+async def _payments_before(db: AsyncSession, sale) -> list:
+    """How a sale from before the opening entry was paid. One from before payments were kept says it in its own fields, as sales
+    reads it when it gives the money back (`_payment_lines`). Cash that went through no drawer is in none: the opening entry
+    counted it no more than bank money with no account named."""
+    paid = await _payments(db, sale.id)
+    if not any(p.amount > 0 for p in paid):
+        method = "credit" if sale.is_credit else "wallet" if sale.wallet_id else sale.payment_method or "cash"
+        paid = [SimpleNamespace(method=method, wallet_id=sale.wallet_id if method == "wallet" else None, safe_id=None, amount=sale.net_total)]
+    if await db.scalar(text("SELECT EXISTS (SELECT 1 FROM drawer_transactions WHERE tenant_id = :tid AND ref_id = :id)"),
+                       {"tid": bound_tenant_id(), "id": sale.id}):
+        return paid
+    return [SimpleNamespace(method="bank", wallet_id=None, safe_id=None, amount=p.amount) if p.method == "cash" and not p.safe_id else p for p in paid]
 
 
 async def _cost(db: AsyncSession, sale_id) -> Decimal:
@@ -63,7 +78,9 @@ def _delivery(doc) -> Decimal:
 
 
 async def _sale_lines(db: AsyncSession, tid, sale, bank=None) -> list:
-    lines, revenue = await _money_lines(db, tid, sale, await _payments(db, sale.id), debit=True, bank=bank)
+    """`bank`: only for a sale from before the opening entry that is cancelled after it (common.undo)."""
+    paid = await (_payments_before(db, sale) if bank else _payments(db, sale.id))
+    lines, revenue = await _money_lines(db, tid, sale, paid, debit=True, bank=bank)
     tax = Decimal(str(sale.tax_amount or 0))
     delivery = _delivery(sale)
     lines.append(cr(await role(db, tid, "sales"), revenue - tax - delivery))

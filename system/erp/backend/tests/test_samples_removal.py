@@ -179,11 +179,10 @@ async def test_a_working_shop_keeps_everything_of_its_own(made, ledger):  # noqa
             assert on_sales == on_customers == await _one(tid, "SELECT SUM(balance) FROM customers WHERE tenant_id = :t")
             return on_sales
 
-        async def books_agree(apart=()):
+        async def books_agree():
             if ledger:
                 rec = await _ok(c.get("/accounting/reconciliation", headers=h))
-                assert {i["key"] for i in rec["differences"]} == set(apart), rec["differences"]
-                assert apart or not rec["parties"], rec["parties"]
+                assert not rec["differences"] and not rec["parties"], rec
                 trial = await _ok(c.get("/accounting/trial-balance", headers=h))
                 assert trial["balanced"], trial
 
@@ -259,7 +258,7 @@ async def test_a_working_shop_keeps_everything_of_its_own(made, ledger):  # noqa
         assert closed["status"] == "closed"
         cash_moved = await _one(tid, "SELECT SUM(CASE tx_type WHEN 'deposit' THEN amount ELSE -amount END) FROM safe_transactions WHERE tenant_id = :t")
         owed_before = await owed_on_both_screens()
-        await books_agree(apart=("inventory", "receivables"))  # by the two sample sales he cancelled: they never had an entry
+        await books_agree()  # the two sample sales he cancelled were in the opening entry only, and each has left it
         if ledger:
             old_entries = await _exec(tid, "SELECT e.number, l.account_id, l.debit, l.credit FROM acc_entries e JOIN acc_lines l ON l.entry_id = e.id WHERE e.tenant_id = :t ORDER BY e.number, l.id")
 
