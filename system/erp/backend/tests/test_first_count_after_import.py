@@ -10,7 +10,7 @@ import pytest
 from app.activities.general.modules.accounting.services import reports
 from app.activities.general.modules.inventory.models.stock import MovementType
 from app.activities.general.modules.inventory.services.stock import Opening
-from app.database import AsyncSessionLocal
+from app.db.base import AsyncSessionLocal
 from tests.test_c_stock_pur import cleanup_db_connections, pytestmark  # noqa: F401
 from tests.test_count_at_once import _open_books
 from tests.test_imports_products import post, xlsx
