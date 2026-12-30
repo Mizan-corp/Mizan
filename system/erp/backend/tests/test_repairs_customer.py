@@ -61,7 +61,7 @@ async def test_the_receipt_says_what_was_taken_in_and_never_the_password(shops):
             assert r.status_code == 200 and PASSWORD not in r.text and "باسورد" not in r.text
         page, words = r.text, _words(r.text)
         for said in (ticket["tracking_code"], "منى", "01012345678", "وريا <b>", "0225551234 · شارع النصر", "حالة الجهاز عند الاستلام خدش في الغطا",
-                     "شاحن، شنطة", "SN-77", "مش بيفتح وبيسخن", "الاستلام خلال 30 يوم توقيع العميل توقيع المحل", "كود التذكرة"):
+                     "شاحن، شنطة", "SN-77", "مش بيفتح وبيسخن", "الاستلام خلال 30 يوم توقيع العميل توقيع المحل", "كود التتبع"):
             assert said in words, said
         assert "وريا <b>" not in page and "نوع الجهاز" not in words and 'dir="rtl"' in page and "size:A5" in page
         assert "تابع جهازك" not in words and 'class="qr"' not in page, "no site, no address"
@@ -213,8 +213,8 @@ async def test_the_message_follows_the_stage_in_both_languages(shops):  # noqa: 
         out = await said()
         assert (out["whatsapp"], out["lang"], out["suggested"], list(out["items"])) == ("201012345678", "ar", "repair.received", ["repair.received", "repair.general"])
         code = ticket["tracking_code"]
-        assert out["items"]["repair.received"]["text"] == f"أهلاً منى، معاك وريا. استلمنا جهازك لابتوب Dell، وكود التذكرة {code}."
-        assert out["items"]["repair.received"]["text_en"] == f"Hello منى, this is وريا. We received your device لابتوب Dell. Your ticket code is {code}."
+        assert out["items"]["repair.received"]["text"] == f"أهلاً منى، معاك وريا. استلمنا جهازك لابتوب Dell، وكود التتبع {code}."
+        assert out["items"]["repair.received"]["text_en"] == f"Hello منى, this is وريا. We received your device لابتوب Dell. Your tracking code is {code}."
 
         await c.post(f"{path}/stage", json={"stage": "waiting_parts", "public_note": "القطعة هتوصل الأحد"}, headers=h["desk"])
         out = await said()
@@ -256,7 +256,7 @@ async def test_the_tracking_address_appears_only_while_a_visitor_can_open_the_pa
 
         async def told() -> tuple[bool, bool]:
             out = (await c.get(f"/repairs/tickets/{ticket['id']}/messages", headers=h["desk"])).json()
-            return f"https://{slug}.example.test/track" in out["items"][0]["text"], f"{slug}.example.test/track" in (page := (await _receipt(c, ticket, h["desk"])).text) and 'class="qr"' in page and "كود المتابعة" in page
+            return f"https://{slug}.example.test/track" in out["items"][0]["text"], f"{slug}.example.test/track" in (page := (await _receipt(c, ticket, h["desk"])).text) and 'class="qr"' in page and "كود التتبع" in page
 
         assert await told() == (False, False)
         tree = {"type": "page", "children": [{"type": "section", "children": [{"type": "maintenance_track", "id": "n1"}]}]}
