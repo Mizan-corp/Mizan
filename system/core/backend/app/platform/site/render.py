@@ -258,12 +258,12 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
     "form": {
         "success_message": ("شكرًا لك. سنتواصل معك قريبًا.", "Thank you."),  # service_request success_message below
         "name_label": ("الاسم", "Name"),  # service_request name_label
-        "email_label": ("البريد الإلكتروني", "Email"),  # PublicStorefrontPage.tsx: البريد الإلكتروني
+        "email_label": ("البريد الإلكتروني", "Email"),
         "phone_label": ("رقم الموبايل", "Phone"),  # the form block's Arabic default since #390
         # A form with a phone field takes either the phone or the email (round-7 trial wording).
         "contact_needed": ("اكتب رقم موبايلك أو إيميلك", "Enter your phone number or email"),
         "message_label": ("الرسالة", "Message"),  # notifications/emails.py: «هذه الرسالة»
-        "submit_label": ("إرسال", "Send"),  # PublicStorefrontPage.tsx: «إرسال نسخة من الطلب»
+        "submit_label": ("إرسال", "Send"),
     },
     "account": {
         "phone_label": ("رقم الهاتف", "Phone number"),  # maintenance_track phone_label
@@ -297,7 +297,7 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
         "label": ("", "Save for later"),  # gap: no Arabic source yet
     },
     "account_wishlist": {
-        "remove_label": ("إزالة", "Remove"),  # PublicStorefrontPage.tsx: إزالة
+        "remove_label": ("إزالة", "Remove"),
         "signin_text": ("", "Sign in to see your saved items."),  # gap: no Arabic source yet
         "empty_text": ("", "You have not saved anything yet."),  # gap: no Arabic source yet
     },
@@ -310,16 +310,16 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
         "empty_message": ("السلة فارغة.", "Your cart is empty."),  # translations.ts pos.empty_cart: «السلة فارغة — ...»
         "qty_label": ("الكمية", "Quantity"),  # as on the invoice
         "update_label": ("تحديث", "Update"),  # ErrorBoundary.tsx: «تحديث الصفحة»
-        "remove_label": ("إزالة", "Remove"),  # PublicStorefrontPage.tsx: إزالة
-        "checkout_link": ("متابعة إتمام الطلب", "Proceed to checkout"),  # PublicStorefrontPage.tsx: «متابعة إتمام الطلب (Checkout)»
+        "remove_label": ("إزالة", "Remove"),
+        "checkout_link": ("متابعة إتمام الطلب", "Proceed to checkout"),
     },
     "add_to_cart": {
         "added_message": ("تمت الإضافة إلى السلة.", "Added to your cart."),  # EntityPage.tsx «تمت الإضافة» + السلة (the header's cart label)
         "view_cart": ("عرض السلة", "View cart"),  # «عرض الفروع» (branches) pattern + السلة
     },
     "checkout": {
-        "success_message": ("تم استلام طلبك بنجاح!", "Thank you! We will call you to confirm your order."),  # PublicStorefrontPage.tsx: «تم استلام طلبك بنجاح!»
-        "order_label": ("رقم الطلب", "Order number"),  # PublicStorefrontPage.tsx: «رقم الطلب المرجعي»
+        "success_message": ("تم استلام طلبك بنجاح!", "Thank you! We will call you to confirm your order."),
+        "order_label": ("رقم الطلب", "Order number"),
         # A confirmation address without its order (sf5 trial): true for whoever opens it.
         "unconfirmed_message": ("لو طلبت من المحل، هنكلمك على رقمك نأكد الطلب.",  # shop_render next_1: «هنكلمك نأكد الطلب والعنوان.»
                                 "If you ordered from this shop, we will call you on your number to confirm it."),
@@ -327,7 +327,7 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
         "phone_label": ("رقم الهاتف", "Phone"),  # maintenance_track phone_label
         "address_label": ("العنوان", "Address"),  # contacts manifest: العنوان
         "notes_label": ("ملاحظات", "Notes"),  # as on the invoice
-        "submit_label": ("تأكيد الطلب", "Place order"),  # PublicStorefrontPage.tsx: «تأكيد الطلب الآن»
+        "submit_label": ("تأكيد الطلب", "Place order"),
     },
 }
 
