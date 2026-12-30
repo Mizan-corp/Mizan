@@ -272,11 +272,9 @@ def _watch(cfg: Config, proc: subprocess.Popen, out: Path) -> None:
     last, spent, quiet, told = time.monotonic(), 0.0, 0.0, 0.0
     before, logged, step = None, 0, "the start"
     while True:
-        try:
+        with contextlib.suppress(subprocess.TimeoutExpired):
             proc.wait(WATCH_EVERY)
-            return
-        except subprocess.TimeoutExpired:
-            pass
+        ended = proc.poll() is not None  # asked before reading: what it wrote last is read too
         now = time.monotonic()
         passed, last = min(now - last, 15 * WATCH_EVERY), now  # a computer that slept hasn't been stuck
         spent += passed
@@ -285,6 +283,8 @@ def _watch(cfg: Config, proc: subprocess.Popen, out: Path) -> None:
         for step in steps[logged:]:
             _log(cfg, f"Migrating: {step}")
         logged = len(steps)
+        if ended:
+            return
         found = postgres.sessions(cfg)
         waiting = [s for s in found if s["wait"] == "Lock"]
         working = any(s["state"] == "active" and s["wait"] != "Lock" for s in found)

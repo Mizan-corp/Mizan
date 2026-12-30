@@ -231,6 +231,11 @@ def test_a_long_migration_that_works_is_left_alone(tmp_path, monkeypatch):
     assert "Migrating: v9_big_one (1 of 2)" in (tmp_path / "data" / "logs" / "update.log").read_text(encoding="utf-8")
 
 
+def test_one_that_ends_before_anybody_looks_is_in_the_log(tmp_path, monkeypatch):
+    watch(tmp_path, monkeypatch, 0, [], WATCH_EVERY=60)
+    assert "Migrating: v9_big_one (1 of 2)" in (tmp_path / "data" / "logs" / "update.log").read_text(encoding="utf-8")
+
+
 def test_many_short_queries_count_as_work(tmp_path, monkeypatch):
     """Never caught running one, but the session's last change moves on."""
     ticks = iter(range(10_000))
