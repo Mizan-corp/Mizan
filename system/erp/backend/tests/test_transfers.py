@@ -3,7 +3,7 @@ something is written off, each unit is in one place, and a count is never added 
 import asyncio
 import json
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from decimal import Decimal as D
 from io import BytesIO
 
@@ -13,6 +13,7 @@ from openpyxl import load_workbook
 from app.activities.general.modules.accounting.services import opening, reports
 from app.activities.general.modules.inventory.models.stock import MovementType
 from app.db.base import AsyncSessionLocal
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bind_tenant
 from tests.test_c_stock_pur import cleanup_db_connections, pytestmark  # noqa: F401
 from tests.test_count_at_once import _open_books
@@ -285,7 +286,7 @@ async def test_the_books_open_and_a_first_cost_is_found_while_goods_are_on_the_w
         await _send(c, env, {env["product"]: 4, free: 6})
         async with AsyncSessionLocal() as s:
             await bind_tenant(s, env["tenant_id"])
-            await opening.create(s, env["tenant_id"], datetime.now(UTC).date() - timedelta(days=1), env["users"]["manager"])
+            await opening.create(s, env["tenant_id"], clock.today() - timedelta(days=1), env["users"]["manager"])
             await s.commit()
         await _books_agree(env)
         before = await _account(env, "inventory")

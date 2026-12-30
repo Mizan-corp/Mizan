@@ -39,6 +39,7 @@ from app.activities.general.modules.sales.services import sales as S
 from app.activities.general.modules.sales.services.papers import WORDS
 from app.core.exceptions import BusinessError, ConflictError, ForbiddenError, NotFoundError
 from app.framework.hooks import emit
+from app.platform.tenancy.clock import local_date
 from app.platform.tenancy.context import bound_tenant_id
 
 logger = logging.getLogger(__name__)
@@ -217,7 +218,7 @@ async def record_sale(
     agreed: Agreed | None = None, work_done: bool = False, prices_include_vat: bool | None = None,
     notes: str | None = None, sale_mode: str = "retail",
     till: TillMoney | None = None, till_time: datetime | None = None, shift: uuid.UUID | None = None, extra: dict | None = None,
-    seller: uuid.UUID | None = None,
+    seller: uuid.UUID | None = None, kept_at: datetime | None = None,
 ) -> Recorded:
     """A confirmed sale, in the caller's transaction. It never commits.
 
@@ -235,7 +236,8 @@ async def record_sale(
     Without one it is the till's (`sales.create_sale`): prices are the products' own, `till` says how it was paid when
     there are no `payments`, and `till_time` when it was made, for one sent later (sold_at.py). `seller` is whose sale
     it is, when `user` is the manager sending what a stopped cashier's till kept (pos/stopped_till.py): the sale, its shift
-    and its money are the seller's, and it is allowed what the manager is.
+    and its money are the seller's, and it is allowed what the manager is. `kept_at` is when a till without a connection
+    kept it, as far as that can be proven (pos/offline.saved_at): what had expired is judged by that day.
 
     The same `request` again returns the first sale whatever it says now, also one returned since."""
     actor = await checks.load_actor(db, user.id, user)
@@ -307,7 +309,8 @@ async def record_sale(
         if getattr(line, "left", None):
             item.unit_cost = costs[line.left]
         else:
-            await S._take_stock(db, item, branch, sale.id, seller, allow_negative=allow_neg, sold_at=sale.sold_offline_at)
+            await S._take_stock(db, item, branch, sale.id, seller, allow_negative=allow_neg, sold_at=sale.sold_offline_at,
+                                sold_on=local_date(kept_at) if kept_at else None)
     await emit("pos.after_confirm", db, sale=sale, lines=items)
 
     sale.total = sum((S._d(i.qty) * S._d(i.unit_price) for i in lines), ZERO)

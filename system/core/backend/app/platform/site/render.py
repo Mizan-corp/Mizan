@@ -29,6 +29,7 @@ from app.platform.site import shop_details
 from app.platform.site.addresses import LANGUAGES
 from app.platform.site.outside_links import trusted_web_link
 from app.platform.site.simple.kit import node_id as _kit_node_id
+from app.platform.tenancy import clock
 
 # «كل المنتجات» under a category's list. The kit used to write it in the heaviest style, over the page's own buttons;
 # the pages shops already have are drawn in the style it writes now.
@@ -1419,7 +1420,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             return str(c.get(f"status_{key}") or key.replace("_", " ").capitalize())
 
         def when(value: object) -> str:
-            return value.strftime("%Y-%m-%d") if hasattr(value, "strftime") else ""
+            return clock.local_date(value).isoformat() if hasattr(value, "strftime") else ""
 
         def order_row(number: str, status: str, total: str, date: str, sample: bool) -> str:
             return ('<div class="mz-order-row">'

@@ -13,6 +13,7 @@ from app.activities.healthcare.modules.healthcare_clinic.models import ClinicEnc
 from app.db.base import get_db
 from app.dependencies import get_current_user
 from app.platform.auth.models.user import User
+from app.platform.tenancy import clock
 
 router = APIRouter()
 
@@ -32,7 +33,7 @@ def _day(value: str | None, fallback) -> str:
     try:
         return date.fromisoformat((value or "")[:10]).isoformat()
     except ValueError:
-        return fallback.date().isoformat() if fallback else ""
+        return clock.local_date(fallback).isoformat() if fallback else ""
 
 
 def _num(value) -> float | None:
@@ -64,6 +65,6 @@ async def vitals_history(
         or_(*[ClinicLabOrder.test_name.ilike(t) for t in GLUCOSE_TESTS]),
     ).order_by(ClinicLabOrder.created_at))).scalars().all()
     glucose_labs = [{"order_ref": lab.order_ref, "test_name": lab.test_name, "value": lab.numeric_value, "unit": lab.unit,
-                     "date": (lab.signed_off_at or lab.collected_at or lab.created_at).date().isoformat()} for lab in labs]
+                     "date": clock.local_date(lab.signed_off_at or lab.collected_at or lab.created_at).isoformat()} for lab in labs]
     await access.log_access(db, current_user, "vitals", how, patient.id, len(points) + len(glucose_labs))
     return {"patient_id": patient.id, "patient_name": patient.full_name, "points": points, "glucose_labs": glucose_labs}
