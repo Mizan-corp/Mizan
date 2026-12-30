@@ -396,15 +396,15 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
             <Under of="close-keep" text={form.said("keep")} />
           </div>
         </div>
-        {rest.gt(0) && <RestQuestion counted={money(inDrawer)} left={money(toLeave)} amount={money(rest)} places={people.data} value={where} onChange={setSaid} />}
+        {rest.gt(0) && <RestQuestion counted={money(inDrawer)} left={money(toLeave)} amount={money(rest)} places={people.data} manager={withManager} value={where} onChange={setSaid} />}
         <div>
           <label htmlFor="close-notes" className="mb-1 block text-xs font-semibold text-muted-foreground">{t("ملاحظات")}</label>
           <Input id="close-notes" maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
-        {closer ? <p className="text-sm">{t("تستلم الباقي (المعدود ناقص المتروك) وتعتمد بكلمة سرك.")}</p> : (
+        {closer ? <p className="text-sm">{t("بتعتمد القفل بكلمة سرك.")}</p> : (
           <label className="flex min-h-11 items-center gap-2 text-sm">
             <input type="checkbox" checked={withManager} onChange={(e) => setWithManager(e.target.checked)} />
-            {t("الإغلاق بحضور مدير يستلم الباقي (المعدود ناقص المتروك) ويعتمد بكلمة سره")}
+            {t("الإغلاق بحضور مدير يعتمد بكلمة سره")}
           </label>
         )}
         {withManager && (

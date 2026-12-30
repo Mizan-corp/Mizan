@@ -1,8 +1,9 @@
 """Closing a shift that leaves less than was counted: where the rest went (pos/rest.py)."""
 import re
+import uuid
 from decimal import Decimal as D
 
-from tests.test_ready_sales_pos import PASSWORD, _client, _env, _sql, cleanup_db_connections, pytestmark  # noqa: F401
+from tests.test_ready_sales_pos import PASSWORD, _client, _env, _grant, _sql, cleanup_db_connections, pytestmark  # noqa: F401
 from tests.test_reporting import _token
 
 
@@ -86,6 +87,33 @@ async def test_or_with_the_manager_by_name_who_is_told():
     assert told.user_id == env["manager"] and "90.00" in told.body
     paper = await _paper(env)
     assert f"الباقي، مع {name} 90.00" in paper and paper.count(name) == 2  # and he is the one who received
+
+
+async def test_with_a_manager_the_answer_wins_and_the_page_the_paper_and_the_row_say_the_same():
+    """In a shop with two safes, closed with one manager's password: the other safe, another manager, the drawer, or nobody said."""
+    from app.db.base import AsyncSessionLocal
+
+    for to in ("safe", "person", "drawer", None):
+        env = await _env()
+        second = uuid.uuid4()
+        await _sql(env, "INSERT INTO safes SELECT (jsonb_populate_record(NULL::safes, to_jsonb(s) || jsonb_build_object('id', CAST(:n AS text), 'name', 'خزنة المكتب', 'balance', 0))).* "
+                        "FROM safes s WHERE s.id = :i", n=str(second), i=env["safe"])
+        async with AsyncSessionLocal() as s:
+            await _grant(s, env["cashier2"], env["tid"], "manager")
+            await s.commit()
+        names, before = await _names(env), await _safe(env)
+        await _close(env, {"safe": {"to": to, "id": str(second)}, "person": {"to": to, "id": str(env["cashier2"])}, "drawer": {"to": to}}.get(to), manager=True)
+
+        name = {"safe": "خزنة المكتب", "person": names[env["cashier2"]], None: names[env["manager"]]}.get(to)
+        has = "safe" if to == "safe" else "person"
+        assert await _rest(env) == ((90, 0, None, None) if to == "drawer" else (0, 90, has, name)), to
+        paper = await _paper(env)
+        assert (f"الباقي، {'في' if has == 'safe' else 'مع'} {name} 90.00" in paper) == (to != "drawer") == ("الباقي، " in paper), to
+        receiver = re.search(r"إلى \(المستلم\) (\S+)", paper).group(1)
+        assert receiver == {"safe": names[env["manager"]], "drawer": "_________________"}.get(to, name), to
+        row, = [x for x in (await _get(env, "/audit/activity", when="today"))["items"] if x["what"].startswith("قفل الوردية بحضور")]
+        assert [d["now"]["text"] for d in row["details"] if d["name"] == "الباقي راح فين"] == ([] if to == "drawer" else [name]), (to, row["details"])
+        assert await _safe(env) == before, to  # the safe nobody named
 
 
 async def test_with_no_answer_it_closes_and_says_so():

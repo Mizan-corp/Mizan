@@ -83,7 +83,7 @@ async def print_shift_summary(shift_id: uuid.UUID,
     """), {"tid": bound_tenant_id(), "sid": shift_id})
     handover = handover_row.fetchone()
     if summary["rest"]:  # who took the cash, not who pressed the button; nobody, and the line is left to sign
-        shift["receiver_name"] = summary["rest"]["name"] if summary["rest"]["to"] == "person" else shift["approved_by"]
+        shift["receiver_name"] = {"person": summary["rest"]["name"], "safe": shift["approved_by"]}.get(summary["rest"]["to"])
     if handover and handover[0]:
         import json as _j
         meta = handover[0] if isinstance(handover[0], dict) else _j.loads(handover[0])

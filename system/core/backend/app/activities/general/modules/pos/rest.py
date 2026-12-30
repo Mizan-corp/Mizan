@@ -64,11 +64,11 @@ async def put(db: AsyncSession, shift, amount: Decimal, rest: RestTo | None, use
 
     if amount <= 0:
         return {}
-    if rest is None and manager is not None:  # a till that doesn't ask yet: the shop's one safe
+    if rest is None and manager is not None:  # not said: the shop's one safe, or else with the manager, as `went` says it
         found = await safes(db)
-        rest = RestTo(to="safe", id=found[0]["id"]) if len(found) == 1 else None
-        if rest is None:
-            return {"rest": str(amount)}
+        if len(found) != 1:
+            return {"rest": str(amount), "rest_to": manager.full_name}
+        rest = RestTo(to="safe", id=found[0]["id"])
     if rest is None:
         return {"rest_unsaid": str(amount)}
     if rest.to == "person":

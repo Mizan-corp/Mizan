@@ -13,8 +13,8 @@ export function restTo(said: string): { to: string; id?: string } | null {
 }
 
 /** Asked and never insisted on: with no answer the shift closes and says that nobody said. */
-export function RestQuestion({ counted, left, amount, places, value, onChange }: {
-  counted: string; left: string; amount: string; places: Places | undefined; value: string; onChange: (v: string) => void;
+export function RestQuestion({ counted, left, amount, places, manager, value, onChange }: {
+  counted: string; left: string; amount: string; places: Places | undefined; manager: boolean; value: string; onChange: (v: string) => void;
 }) {
   const { t, tf } = useErpText();
   const choices = [
@@ -26,7 +26,7 @@ export function RestQuestion({ counted, left, amount, places, value, onChange }:
     <fieldset className="rounded-xl border border-line bg-secondary/30 p-3">
       <legend className="sr-only">{t("الباقي راح فين؟")}</legend>
       <p className="mb-2 text-sm font-semibold">{tf("عدّيت {counted} وهتسيب {left}. الـ {amount} راحت فين؟", { counted, left, amount })}</p>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className={`grid gap-2 sm:grid-cols-2 ${choices.length > 6 ? "-m-1 max-h-72 overflow-y-auto p-1" : ""}`}>
         {choices.map(([id, name]) => (
           <label key={id} className={`flex min-h-11 items-center gap-2.5 rounded-lg border bg-card px-3 text-sm font-medium has-focus-visible:ring-2 has-focus-visible:ring-ring ${value === id ? "border-primary bg-primary/8" : "border-input"}`}>
             <input type="radio" name="rest-to" className="size-4 accent-primary" checked={value === id} onChange={() => onChange(id)} />
@@ -34,7 +34,9 @@ export function RestQuestion({ counted, left, amount, places, value, onChange }:
           </label>
         ))}
       </div>
-      {!value && <p className="mt-2 text-[13px] text-muted-foreground">{t("ممكن تقفل من غير ما تختار، وهيتكتب في الوردية إن ما اتقالش راحت فين.")}</p>}
+      {!value && <p className="mt-2 text-[13px] text-muted-foreground">{manager
+        ? t("ممكن تقفل من غير ما تختار، وهيتكتب في الوردية إنها مع المدير اللي اعتمد.")
+        : t("ممكن تقفل من غير ما تختار، وهيتكتب في الوردية إن ما اتقالش راحت فين.")}</p>}
     </fieldset>
   );
 }

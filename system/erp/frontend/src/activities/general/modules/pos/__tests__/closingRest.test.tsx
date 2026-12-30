@@ -58,6 +58,18 @@ it("with a manager and one safe that safe is chosen, and another answer can take
   await waitFor(() => expect(sent()).toMatchObject({ manager_id: "m", rest: { to: "drawer" } }));
 });
 
+it("with a manager, no answer means it is with him, and the window says so", async () => {
+  cleanup();
+  api.get.mockResolvedValue({ ...PEOPLE, safes: [...PEOPLE.safes, { id: "s2", name: "خزنة المكتب" }] });
+  renderWithQuery(<CloseShiftModal shift={SHIFT} summary={SUMMARY} onClose={vi.fn()} />);
+  type(/النقدية المعدودة/, "90");
+  type(/يُترك في الدرج/, "0");
+  expect(screen.getByText(/ما اتقالش راحت فين/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("checkbox"));
+  expect(await screen.findByText(/إنها مع المدير اللي اعتمد/)).toBeTruthy();
+  expect(screen.queryByText(/ما اتقالش راحت فين/)).toBeNull();
+});
+
 it("a closed shift says it, and one closed before it was asked says nothing", () => {
   cleanup();
   const { container } = renderWithQuery(<><RestLine rest={null} /><RestLine rest={{ left: "20", amount: "70", to: null, name: null }} /></>);

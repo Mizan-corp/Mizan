@@ -8,6 +8,7 @@ addErpStrings({
   "في {name}": "In {name}",
   "مع {name}": "With {name}",
   "ممكن تقفل من غير ما تختار، وهيتكتب في الوردية إن ما اتقالش راحت فين.": "You can close without choosing. The shift will say that nobody said where it went.",
+  "ممكن تقفل من غير ما تختار، وهيتكتب في الوردية إنها مع المدير اللي اعتمد.": "You can close without choosing. The shift will say that the manager who approved has it.",
   "اتساب في الدرج": "Left in the drawer",
   "والباقي": "and the rest,",
   "ما اتقالش راح فين": "nobody said where it went",
@@ -59,7 +60,7 @@ addErpStrings({
   "إغلاق الوردية": "Close the shift",
   "إغلاق وردية {name}": "Close {name}’s shift",
   "عدّ الدرج وإغلاق الوردية": "Count the drawer and close the shift",
-  "تستلم الباقي (المعدود ناقص المتروك) وتعتمد بكلمة سرك.": "You receive the rest (what was counted, less what is left) and approve with your password.",
+  "بتعتمد القفل بكلمة سرك.": "You approve the closing with your password.",
   "حركة درج جديدة": "New drawer movement",
   "النوع": "Type",
   "المبلغ": "Amount",
@@ -173,8 +174,7 @@ addErpStrings({
   "كل المعدود": "All of it",
   "المبلغ المتروك أكبر من الرصيد المعدود": "The amount left is more than the cash counted",
   "ملاحظات": "Notes",
-  "الإغلاق بحضور مدير يستلم الباقي (المعدود ناقص المتروك) ويعتمد بكلمة سره":
-    "Close with a manager, who takes the rest (counted less what stays) and approves with their password",
+  "الإغلاق بحضور مدير يعتمد بكلمة سره": "Close with a manager, who approves with their password",
   "الفرق بيفضل على الوردية، ومابيتخصمش من مرتب حد لوحده.":
     "The difference stays on the shift, and never comes off anyone’s pay by itself.",
   "إلغاء": "Cancel",
