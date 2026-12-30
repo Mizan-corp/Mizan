@@ -6,8 +6,8 @@
 #
 # Never list what a release or a person writes on the host (edge/active.conf, .env, mizan.env, *.env).
 #
-# Not here because homie does not run them: verify-release.sh (runs in the deploy workflow),
-# cutover-to-slots.sh (a one-time move) and deploy/failover's mizan-db-watchdog.* and
+# Not here because homie does not run them: verify-release.sh and green-tree.sh (run in the deploy
+# workflow), cutover-to-slots.sh (a one-time move) and deploy/failover's mizan-db-watchdog.* and
 # mizan-edge-guard.* (latitude's).
 
 deploy/server/deploy.sh                      /srv/mizan/deploy.sh

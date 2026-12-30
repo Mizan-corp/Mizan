@@ -104,6 +104,7 @@ async def create_workspace(payload: dict, *, admin_username: str, admin_password
         # stays, unless its activity was changed, which reaches it through the key.
         if admin is None or activity != tenant.sector:
             tenant.sector = tenant.business_type = activity
+            tenant.size = None  # the new activity's own, below, if this is the first setup
             tenant.palette = ws.get("palette") or tenant.palette
             tenant.active_modules = canonical_modules(ws.get("modules") or []) or tenant.active_modules
         tenant.plan = payload.get("plan") or tenant.plan
@@ -131,6 +132,9 @@ async def create_workspace(payload: dict, *, admin_username: str, admin_password
             from app.activities.general.modules.inventory.services.warehouses import ensure_main_branch
 
             await ensure_main_branch(db)
+            from app.framework import sizes
+
+            await sizes.start(db, tenant, ws.get("size"))
             if demo:
                 await seed_workspace(db, tenant.id, admin.id, tenant.sector, tenant.scale, tenant.active_modules,
                                      max_branches=(tenant.limits or {}).get("max_branches"))
@@ -183,10 +187,10 @@ def main(argv: list[str] | None = None) -> int:
         result = asyncio.run(run(args.licence, admin_username=args.admin_username, admin_password=args.admin_password,
                                  admin_name=args.admin_name, demo=args.demo))
     except licensing.LicenceError as e:
-        print(json.dumps({"ok": False, "error": str(e)}), file=sys.stderr)
+        print(json.dumps({"ok": False, "error": str(e), "why": "licence"}), file=sys.stderr)
         return 2
     except MigrationError as e:
-        print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "error": str(e), "why": "database"}, ensure_ascii=False))
         return 1
     print(json.dumps({"ok": True, **result}, ensure_ascii=False))
     return 0

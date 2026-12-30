@@ -43,14 +43,13 @@ def test_a_message_over_a_window(browser: Browser, workspace, theme, width):
         context.add_init_script(f"localStorage.setItem('mizan.locale', 'en'); localStorage.setItem('mizan.theme', '{theme}')")
         page = context.new_page()
         assert erp_sign_in(page, workspace).ok
-        for window in ("customer", "appearance"):
+        for window in ("customer", "search"):
             page.goto(workspace_url(workspace["slug"], "/customers"))
             page.locator("main h1").wait_for(timeout=60_000)
             if window == "customer":
                 page.get_by_role("button", name="New customer").first.click()
             else:
-                page.get_by_role("button", name="User menu").click()
-                page.get_by_role("menuitem", name="Appearance and themes").click()
+                page.keyboard.press("Control+k")
             dialog = page.get_by_role("dialog")
             expect(dialog).to_be_visible()
             for kind in KINDS:

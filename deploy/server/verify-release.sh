@@ -9,6 +9,10 @@
 # nobody notices until it is expensive. Images for older commits stay in GHCR, so an
 # old SHA is deployable unless something refuses it.
 #
+# The commit's checks may still be running when another CI full has passed on exactly its
+# files (green-tree.sh): that run's jobs then stand for the ones of the same name that have
+# not finished or not started here. One that finished here and isn't green always refuses.
+#
 # Inputs (environment): GH_TOKEN, GITHUB_REPOSITORY, SHA, REQUIRED_CHECKS (one check
 # name per line). Exit 0 means the release may proceed.
 set -eu
@@ -33,10 +37,23 @@ fi
 
 checks=$(mktemp)
 problems=$(mktemp)
-trap 'rm -f "$checks" "$problems"' EXIT
+proof=$(mktemp)
+trap 'rm -f "$checks" "$problems" "$proof" "$proof.jobs"' EXIT
 
 gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" \
   --jq '.check_runs[] | [.name, .status, (.conclusion // "")] | @tsv' > "$checks"
+
+if sh "$(dirname "$0")/green-tree.sh" "$SHA" > "$proof"; then
+  head -1 "$proof" | awk -F'\t' '{print "CI full " $2 " passed on the same files: commit " $3 ", " $4}'
+  sed 1d "$proof" > "$proof.jobs"
+  awk -F'\t' '
+    NR == FNR { passed[$1] = $0; next }
+    $2 != "completed" && ($1 in passed) { next }
+    { here[$1] = 1; print }
+    END { for (n in passed) if (!(n in here)) print passed[n] }
+  ' "$proof.jobs" "$checks" > "$proof"
+  cat "$proof" > "$checks"
+fi
 
 # Every required check must exist on this commit, completed and successful.
 #

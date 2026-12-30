@@ -9,7 +9,7 @@ import {
   Menu,
   Search,
   Settings,
-  Palette,
+  Monitor,
   ChevronDown,
   Volume2,
   VolumeX,
@@ -64,7 +64,7 @@ import { CLASSIC_SHELL, SHELL_VARIANTS } from "@app/framework/shellVariants";
 import { SettingsBar, SettingsNav } from "@app/framework/settings/SettingsNav";
 import { sound } from "@/lib/sound";
 import { Kbd } from "@/components/kit/kbd";
-import { AppearanceSettingsModal } from "@app/components/AppearanceSettingsModal";
+import { useMenuPlace } from "@app/lib/menuPlace";
 import { NotificationCenter } from "@app/components/NotificationCenter";
 import { useTenantNav } from "@app/lib/tenant";
 
@@ -247,7 +247,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
       {access?.trial && access.pays && !noticeDue(access) && (
         <div className="shrink-0 border-t border-sidebar-border bg-sidebar/95 p-3 backdrop-blur">
-          <Link to="/pricing" className="block rounded-xl bg-sidebar-primary/15 p-2.5 ring-1 ring-sidebar-primary/30 transition hover:bg-sidebar-primary/25">
+          <Link to={tenantTo("/settings/plan")} onClick={onNavigate} className="block rounded-xl bg-sidebar-primary/15 p-2.5 ring-1 ring-sidebar-primary/30 transition hover:bg-sidebar-primary/25">
             <p className="text-xs font-bold text-sidebar-foreground">{t("فعّل خطتك")}</p>
             {tenantTrialEnds && (
               <p className="mt-0.5 text-[10px] leading-4 text-sidebar-foreground/70">
@@ -267,7 +267,6 @@ function AppRail({ onNavigate }: { onNavigate?: () => void }) {
   const { tenant } = useAuth();
   const { locale, t } = useErpText();
   const brand = businessName(tenant?.login_config, tenant?.name, locale === "ar");
-  const setAppearanceModalOpen = useUiStore((s) => s.setAppearanceModalOpen);
 
   const { data } = useRoleScreens();
   const groups = data?.menu ?? [];
@@ -314,13 +313,15 @@ function AppRail({ onNavigate }: { onNavigate?: () => void }) {
 
       {/* Bottom Pinned Controls */}
       <div className="flex flex-col items-center gap-2 pt-2 border-t border-sidebar-border/60">
-        <button
-          onClick={() => setAppearanceModalOpen(true)}
-          title={t("تخصيص المظهر والتخطيط")}
+        <Link
+          to={tenantTo("/settings/me")}
+          onClick={onNavigate}
+          title={t("شاشتي على الجهاز ده")}
+          aria-label={t("شاشتي على الجهاز ده")}
           className="flex size-9 items-center justify-center rounded-lg text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition"
         >
-          <Palette className="size-4" />
-        </button>
+          <Monitor className="size-4" />
+        </Link>
       </div>
     </div>
   );
@@ -418,7 +419,7 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
     onError: () => sound.error(),
   });
   const { warehouses, branchId, branchName, setBranchId } = useBranch();
-  const { density, toggleDensity, soundMuted, toggleSound, setAppearanceModalOpen } = useUiStore();
+  const { soundMuted, toggleSound } = useUiStore();
   const { locale, toggleLocale } = useI18nStore();
   const { t, tf, named, lang } = useErpText();
   // The role the user acts as, in the shell's language (a role the owner named shows as written).
@@ -566,14 +567,9 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
                 <span>{t("إعدادات النظام العامة")}</span>
               </DropdownMenuItem>
 
-              <DropdownMenuItem onClick={() => setAppearanceModalOpen(true)}>
-                <Palette className="size-4" />
-                <span>{t("تخصيص المظهر والثيمات")}</span>
-              </DropdownMenuItem>
-
-              <DropdownMenuItem onClick={toggleDensity}>
-                <Clock className="size-4 opacity-70" />
-                <span>{tf("كثافة الواجهة ({mode})", { mode: `${t(density === "compact" ? "كثيف" : "مريح")} ✓` })}</span>
+              <DropdownMenuItem onClick={() => navigate(tenantTo("/settings/me"))}>
+                <Monitor className="size-4" />
+                <span>{t("شاشتي على الجهاز ده")}</span>
               </DropdownMenuItem>
 
               <DropdownMenuItem onClick={toggleSound}>
@@ -622,13 +618,9 @@ export default function Shell() {
   const [searchOpen, setSearchOpen] = useState(false);
   const { pathname, search } = useLocation();
   const fetchModules = useModulesStore((s) => s.fetchModules);
-  const { layoutMode, appearanceModalOpen, setAppearanceModalOpen } = useUiStore();
   const { locale, t } = useErpText();
 
-  // A person's own choice (Appearance) wins; otherwise the activity's default shell; otherwise classic.
-  const activityShell = useRoleScreens().data?.shell;
-  const hasOwnChoice = typeof localStorage !== "undefined" && !!localStorage.getItem("mizan.layout");
-  const mode = !hasOwnChoice && activityShell && SHELL_VARIANTS[activityShell] ? activityShell : layoutMode;
+  const mode = useMenuPlace();
   const variant = SHELL_VARIANTS[mode] ?? SHELL_VARIANTS[CLASSIC_SHELL];
 
   // In Settings their list takes the menu's place, in every layout; its arrow goes back to the screen
@@ -696,7 +688,6 @@ export default function Shell() {
             data's, the others are laid out like it */}
         <div className={NOTICES}>{notices}</div>
         <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
-        <AppearanceSettingsModal open={appearanceModalOpen} onOpenChange={setAppearanceModalOpen} />
         <main className="flex-1 px-4 py-6 md:px-6 lg:px-[25px] lg:pt-[26px]">
           {/* Around the transition, not in each screen: the one on screen stays until the next one's code is here. */}
           <Suspense fallback={<PageSpinner />}>

@@ -18,6 +18,7 @@ import { printDocument } from "@app/lib/documents";
 import { useErpText } from "@app/lib/erpStrings";
 import { useDownload } from "@app/lib/useDownload";
 import { qty as fq } from "@/lib/format";
+import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
 import { Money, Num, PageHeader, StatCard, TableShell } from "@/components/app/shared";
 import { Button } from "@/components/kit/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/kit/card";
@@ -314,7 +315,7 @@ export default function ReportsPage() {
           ) : !byCashier.data?.length ? (
             <Empty text={t("لا توجد بيانات")} />
           ) : (
-            <TableShell>
+            <ResponsiveList tableFrom={760} table={<TableShell>
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -341,7 +342,17 @@ export default function ReportsPage() {
                   ))}
                 </TableBody>
               </Table>
-            </TableShell>
+            </TableShell>}>
+              <ListRows label={en ? "Cashier" : "الكاشير"} amountLabel={t("الصافي")}>
+                {byCashier.data.map((c) => (
+                  <ListRow key={c.cashier_id} title={c.cashier_name} wholeName wholeDetails amount={<Money value={Number(c.total_sales)} />}
+                           details={[<>{t("عدد الفواتير")} <span className="num">{c.invoice_count}</span></>,
+                                     Number(c.returns_total) !== 0 && <>{t("المبيعات")} <Money value={Number(c.gross_sales)} /></>,
+                                     Number(c.returns_total) !== 0 && <>{t("المرتجعات")} <Money value={Number(c.returns_total)} /></>,
+                                     Number(c.discounts_total) !== 0 && <>{t("خصومات منحها")} <Money value={Number(c.discounts_total)} /></>]} />
+                ))}
+              </ListRows>
+            </ResponsiveList>
           )}
         </div>
       )}

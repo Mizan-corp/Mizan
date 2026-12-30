@@ -87,7 +87,9 @@ switch: stop the service, move the program folder to `<program>.previous` (tryin
 while Windows says a file in it is in use, then leaving the old version as it was), copy the new one in
 (keeping the desktop app), run the migrations, start and wait for it to answer. Any failure
 restores the previous folder (and the database backup if migrations had started) and starts
-the old version again. Migrations may take as long as they work; they count as hung, and are
+the old version again. That backup is `<data>/backups/before-update-<time>.dump` until the update is over, a name no
+version's cleaning takes. If it couldn't be put back it stays there for good: `mizan-server restore <file>` puts it back,
+and of several the oldest is the shop's data from before the first try. Migrations may take as long as they work; they count as hung, and are
 stopped, when they wait 5 minutes for a lock nobody releases, do nothing for 15, or aren't done
 after 8 hours. Log, with each migration's name: `<data>/logs/update.log`; outcome in `mizan-server status`
 (`last_update`). Tested end to end by `ci_smoke.py` on Windows and Linux.

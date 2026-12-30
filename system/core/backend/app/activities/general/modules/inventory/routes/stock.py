@@ -249,7 +249,7 @@ async def list_movements(
     params["offset"] = offset
     rows = await db.execute(sqlt(f"""
         SELECT sm.*, p.name as product_name, p.name_en as product_name_en, w.name as warehouse_name,
-               {stock_service.STOCKTAKE_NUMBER}
+               {stock_service.STOCKTAKE_NUMBER}, {stock_service.TRANSFER_NUMBER}
         FROM stock_movements sm
         LEFT JOIN products p ON p.id = sm.product_id
         LEFT JOIN warehouses w ON w.id = sm.warehouse_id

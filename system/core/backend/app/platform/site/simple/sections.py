@@ -27,10 +27,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.framework import public_pages
+
 from . import kit
 from .site_kit import site_kit
 
 log = logging.getLogger(__name__)
+MODULE = "module:"  # what comes before its address in the kind of a strip a module brings (framework/public_pages.py)
 
 # The gallery, in the order it is shown, with its three groups (edit.html state 4).
 GROUPS = {"products": "yours", "category": "yours", "categories": "yours", "services": "yours",
@@ -171,6 +174,8 @@ async def facts(db: AsyncSession) -> dict:
            "products": [], "categories": [], "services": [],
            "header_whatsapp": any(isinstance(i, dict) and i.get("icon") == "whatsapp"
                                   for i in ((snap.settings_value.get("header") or {}).get("icons") or [])),
+           "strips": {p.prefix: p.strip for p in public_pages.pages(snap.modules) if p.strip},
+           "module_pages": {address for address, _ in snap.module_pages},
            "pages": sorted({("/" if p.is_home else "/" + p.slug) for p in snap.pages if p.status != "archived"}
                            | ({"/"} if any(p.slug == "home" for p in snap.pages) else set()))}
     if snap.has_inventory:
@@ -227,6 +232,9 @@ def on_site_ids(raw) -> list[str]:
 
 def availability(kind: str, f: dict) -> str | None:
     """Why a kind cannot be added in this workspace, in the owner's words; None when it can."""
+    if kind.startswith(MODULE):
+        prefix = kind.removeprefix(MODULE)
+        return None if prefix in f["module_pages"] else f["strips"][prefix].empty[0]
     if kind in PRODUCT_KINDS or kind == "categories":
         if not f["has_inventory"]:
             return "المخزن مش مفعّل في مساحة العمل دي."
@@ -246,7 +254,10 @@ def availability(kind: str, f: dict) -> str | None:
 
 async def gallery(db: AsyncSession) -> dict:
     f = await facts(db)
-    return {"kinds": [{"kind": k, "group": GROUPS[k], "reason": availability(k, f)} for k in KINDS],
+    brought = [{"kind": MODULE + prefix, "group": "yours", "reason": availability(MODULE + prefix, f),
+                **{key: {"ar": pair[0], "en": pair[1]} for key, pair in (("name", strip.title), ("line", strip.line), ("empty", strip.empty))}}
+               for prefix, strip in f["strips"].items()]
+    return {"kinds": [{"kind": k, "group": GROUPS[k], "reason": availability(k, f)} for k in KINDS] + brought,
             "data": {key: f[key] for key in ("languages", "products", "categories", "services", "whatsapp", "pages", "header_whatsapp")},
             "limits": {"card_sections": MAX_CARD_SECTIONS, "fixed_cards": MAX_FIXED_CARDS, "counts": list(COUNTS)},
             "starter": starter_lines()}
@@ -271,7 +282,7 @@ def options_for(kind: str, raw: dict, f: dict, cards_left: int) -> dict:
     allowed = {"products": {"count", "pick", "title"}, "category": {"count", "category_id"},
                "categories": {"ids", "title"}, "services": {"button"},
                "banner": {"background", "photo", "link"}, "why": set(), "reviews": {"count"},
-               "faq": {"count"}, "hours": {"address", "hours", "map"}, "whatsapp": {"number"}}[kind]
+               "faq": {"count"}, "hours": {"address", "hours", "map"}, "whatsapp": {"number"}}.get(kind, set())
     if not isinstance(raw, dict) or set(raw) - allowed:
         _bad("الاختيارات دي مش متاحة للقسم ده.")
     out: dict = {}
@@ -383,6 +394,8 @@ def build(kind: str, o: dict, f: dict, typed_lang: str = "ar") -> list[dict]:
     """The rows one section is made of (a title band goes with the cards or tiles it names)."""
     langs = f["languages"]
     p = _page(langs)
+    if kind.startswith(MODULE):
+        return [p.band("strip", [p.node("strip/cards", "module_strip", settings={"desktop": {"pages": kind.removeprefix(MODULE), "limit": 3}})])]
     copy = site_kit(f.get("activity"))
     if kind in PRODUCT_KINDS:
         if kind == "products":
@@ -463,7 +476,8 @@ async def add(db: AsyncSession, kind: str, data: SectionIn) -> dict:
     """The rows to insert at `at`, checked inside the page they go into. Writes nothing."""
     from app.platform.site import service as site_service
     from app.platform.site.models import SitePage
-    if kind not in GROUPS:
+    f = await facts(db)
+    if kind not in GROUPS and not (kind.startswith(MODULE) and kind.removeprefix(MODULE) in f["strips"]):
         raise HTTPException(404, "القسم ده مش موجود")
     page = await db.get(SitePage, data.page_id)
     if page is None or page.status == "archived":
@@ -472,7 +486,6 @@ async def add(db: AsyncSession, kind: str, data: SectionIn) -> dict:
     rows = tree.get("children") if isinstance(tree, dict) else None
     if not isinstance(rows, list) or tree.get("type") != "section" or data.at > len(rows):
         _bad("الصفحة مش مظبوطة. افتحها تاني.")
-    f = await facts(db)
     reason = availability(kind, f)
     if reason:
         _bad(reason)

@@ -1,0 +1,150 @@
+"""The bill of an order, and paying it. The sale is `record_sale`'s (sales/services/record.py), in one transaction with the
+order, so a table is never paid and still open, or closed and not paid."""
+import uuid
+from dataclasses import replace
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.activities.general.modules.inventory.models import Warehouse
+from app.activities.general.modules.sales.models.sale import Sale
+from app.activities.general.modules.sales.services import record as sales
+from app.activities.restaurant.modules.restaurant import schemas
+from app.activities.restaurant.modules.restaurant.models import RestaurantHallTable, RestaurantOrder, RestaurantOrderLine
+from app.activities.restaurant.modules.restaurant.services import orders
+from app.core.exceptions import ConflictError, NotFoundError
+from app.platform.audit.service import log as audit_log
+from app.platform.auth.models.user import User
+from app.platform.permissions.branches import must_change
+from app.platform.printing import receipt
+from app.platform.printing.roll import receipt_words, roll_width
+from app.platform.printing.sheet import Html, Line, h, shop_on_paper
+from app.platform.tenancy import clock
+
+WORDS = {
+    "ar": {"title": "الحساب", "void": "قبل الدفع", "table": "ترابيزة {}", "order": "طلب {}", "takeaway": "تيك أواي {}",
+           "subtotal": "المجموع", "vat": "ضريبة القيمة المضافة", "total": "الإجمالي", "between": "، "},
+    "en": {"title": "Bill", "void": "Not paid yet", "table": "Table {}", "order": "Order {}", "takeaway": "Takeaway {}",
+           "subtotal": "Subtotal", "vat": "VAT", "total": "Total", "between": ", "},
+}
+
+
+class Changed(Exception):
+    """The order isn't what the screen showed: nobody pays an old total."""
+
+    def __init__(self, due: orders.Owed):
+        self.due = due
+
+
+def source(order_id: uuid.UUID) -> sales.Source:
+    return sales.Source("restaurant", order_id)
+
+
+async def _lines(db: AsyncSession, order_id: uuid.UUID) -> list[RestaurantOrderLine]:
+    return list(await db.scalars(select(RestaurantOrderLine).where(RestaurantOrderLine.order_id == order_id, RestaurantOrderLine.state != "cancelled")
+                                 .order_by(RestaurantOrderLine.sent_at, RestaurantOrderLine.position)))
+
+
+async def price(db: AsyncSession, user: User, data: schemas.SendIn) -> schemas.DueOut:
+    """What lines that aren't sent yet come to. Nothing is written."""
+    return schemas.DueOut(**(await orders.price(db, user, data))._asdict())
+
+
+async def pay(db: AsyncSession, user: User, order_id: uuid.UUID, data: schemas.PayIn) -> schemas.PaidOut:
+    """The whole bill, paid in one go. `send`: what the kitchen hasn't got yet goes to it with the money, or not at all."""
+    if data.send and (data.send.id != order_id or data.send.table_id):
+        raise HTTPException(422, "ابعت طلب الترابيزة الأول وبعدين ادفعه.")
+    await sales.lock_record(db, source(order_id))
+    if (first := await sales.of_request(db, data.request_id, source(order_id))) is not None:
+        order = await db.get(RestaurantOrder, order_id)
+        await must_change(db, user, order.branch_id, missing=orders.NO_ORDER, what="الطلب ده")
+        return await _paid(db, order, first, await sales.payments_of(db, first), again=True)
+    if (live := await sales.sale_of(db, source(order_id))) is not None:
+        await must_change(db, user, live.warehouse_id, missing=orders.NO_ORDER, what="الطلب ده")
+        raise sales.AlreadyBilled(live, await sales.payments_of(db, live))
+    if data.send:
+        await orders.write(db, user, data.send)
+    order = await orders.open_order(db, user, order_id)
+    if order.paid_at:
+        raise ConflictError("الطلب ده اتدفع قبل كده وفاتورته رجعت.")
+    lines = await _lines(db, order.id)
+    due = (await orders.owed(db, {order.id: lines}))[order.id]
+    if due.total != data.total:
+        raise Changed(due)
+
+    table = await db.get(RestaurantHallTable, order.table_id) if order.table_id else None
+    done = await sales.record_sale(
+        db, user=user, branch=order.branch_id, source=source(order.id), request=data.request_id, lines=await _sold(db, lines),
+        payments=[sales.Payment(p.method, p.amount, p.wallet_id) for p in data.payments], customer=data.customer_id,
+        work_done=table is not None or order.handed_over_at is not None, notes=_called(order, table, "ar"))
+    order.paid_at = clock.now()
+    if table is not None:  # whoever asked for the bill has eaten; of what is on paper nobody ever says it arrived
+        await orders.carried(db, user, order, ready=order.bill_asked_at is not None)
+    order.bill_asked_at = None
+    await orders.settle(db, order)
+    await db.commit()
+    await sales.after_sale(db, done.sale)
+    return await _paid(db, order, done.sale, done.payments)
+
+
+async def _sold(db: AsyncSession, lines: list[RestaurantOrderLine]) -> list[sales.Line]:
+    """Each line as it was priced when it was sent, its options and note under it."""
+    options = await orders.picked(db, [x.id for x in lines])
+    return [sales.Line(x.product_id, x.qty, x.price, note=_under(options.get(x.id, []), x.note, "ar")[:255] or None) for x in lines]
+
+
+async def _paid(db: AsyncSession, order: RestaurantOrder, sale: Sale, payments: list[sales.Payment], again: bool = False) -> schemas.PaidOut:
+    return schemas.PaidOut(order=await orders.one(db, order), sale_id=sale.id, invoice_number=sale.invoice_number, total=sale.net_total, already_recorded=again,
+                           payments=[schemas.PaymentOut(method=p.method, amount=p.amount, wallet_id=p.wallet_id) for p in payments])
+
+
+def _under(options: list[schemas.Picked], note: str | None, lang: str) -> str:
+    said = [(o.name_en if lang == "en" else None) or o.name for o in options]
+    return WORDS[lang]["between"].join([*said, *([note] if note else [])])
+
+
+def _called(order: RestaurantOrder, table: RestaurantHallTable | None, lang: str) -> str:
+    w = WORDS[lang]
+    said = [w["table"].format(table.name), w["order"].format(order.number)] if table else [w["takeaway"].format(order.number), order.call_out]
+    return w["between"].join(x for x in said if x)
+
+
+async def still_owed(db: AsyncSession, branch_id: uuid.UUID, found: list[dict]) -> None:
+    """A drawer is about to be counted: what this branch's orders still owe, whoever took them. First those who have left."""
+    rows = (await db.execute(select(RestaurantOrder, RestaurantHallTable).outerjoin(RestaurantHallTable, RestaurantHallTable.id == RestaurantOrder.table_id)
+                             .where(RestaurantOrder.branch_id == branch_id, RestaurantOrder.closed_at.is_(None), RestaurantOrder.paid_at.is_(None))
+                             .order_by(RestaurantOrder.handed_over_at.is_(None) | RestaurantOrder.table_id.is_not(None), RestaurantOrder.opened_at))).all()
+    lines: dict[uuid.UUID, list[RestaurantOrderLine]] = {order.id: [] for order, _ in rows}
+    for x in await db.scalars(select(RestaurantOrderLine).where(RestaurantOrderLine.order_id.in_(lines))):
+        lines[x.order_id].append(x)
+    due = await orders.owed(db, lines)
+    found += [{"name": _called(order, table, "ar"), "name_en": _called(order, table, "en"), "total": due[order.id].total} for order, table in rows]
+
+
+async def printed(db: AsyncSession, user: User, order_id: uuid.UUID, lang: str) -> str:
+    """The bill to put on the table, on the till's roll. It says it isn't paid, and has no invoice's number. Who printed it, for
+    how much and which time is on record: dishes cancelled after the customer paid what it said would be money nobody sees."""
+    order = await db.get(RestaurantOrder, order_id, with_for_update=True)
+    if order is None:
+        raise NotFoundError(orders.NO_ORDER)
+    await must_change(db, user, order.branch_id, missing=orders.NO_ORDER, what="الطلب ده")
+    if order.paid_at or order.cancelled_at:
+        raise ConflictError("الطلب ده اتدفع. اطبع فاتورته." if order.paid_at else orders.CLOSED)
+    lines, w = await _lines(db, order.id), WORDS[lang]
+    options, due = await orders.picked(db, [x.id for x in lines]), (await orders.owed(db, {order.id: lines}))[order.id]
+    table = await db.get(RestaurantHallTable, order.table_id) if order.table_id else None
+    branch, shop, width = await db.get(Warehouse, order.branch_id), await shop_on_paper(db, lang, black=True), await roll_width(db)
+    shop = replace(shop, address=branch.address or shop.address, phone=branch.phone or shop.phone)
+    rows = [Line((x.name_en if lang == "en" else None) or x.name, x.qty, x.price, note=h(_under(options.get(x.id, []), x.note, lang))) for x in lines]
+    order.bill_printed += 1
+    called = _called(order, table, "ar")
+    await audit_log(db, "restaurant_order", "print_bill", user.id, user.full_name, order.id, {"times": order.bill_printed, "total": str(due.total)},
+                    f"طبع حساب {called} بمبلغ {due.total:,.2f}، المرة رقم {order.bill_printed}", branch_id=order.branch_id)
+    await db.commit()
+    return receipt.page(
+        shop, w["title"], "", receipt.heading(shop, (await receipt_words(db, lang))[0]),
+        receipt.about(w["title"], "", (Html(f"<b>{h(_called(order, table, lang))}</b>"), receipt.moment(clock.now(), lang)), w["void"]),
+        receipt.items(rows, lang),
+        receipt.sums(shop, [(w["subtotal"], due.total - due.tax), (w["vat"], due.tax)] if due.tax else [], w["total"], due.total),
+        receipt.foot(None, "", width), width=width)

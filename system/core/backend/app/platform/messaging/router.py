@@ -76,8 +76,8 @@ async def switches(db: AsyncSession = Depends(get_db), _: User = Depends(require
 
 @router.put("/switches/{message_id}", response_model=SwitchesOut)
 async def switch(message_id: str, data: SwitchIn, db: AsyncSession = Depends(get_db),
-                 _: User = Depends(require_perm("settings"))):
-    if not await queue.switch(db, message_id, data.on):
+                 user: User = Depends(require_perm("settings"))):
+    if not await queue.switch(db, message_id, data.on, user):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     await db.commit()
     return {"items": await queue.switches(db)}

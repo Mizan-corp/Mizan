@@ -69,28 +69,32 @@ async def has_column(db: AsyncSession, table: str, column: str) -> bool:
 
 
 async def _vat_sql(db: AsyncSession) -> dict[str, str]:
-    """SQL for a sale document's value and VAT (alias `s`), a line's value (alias `si`) and an
-    expense's amount without VAT (alias `e`)."""
+    """SQL for a sale document's value and VAT (alias `s`), the value of a line (alias `si`) that was recorded without
+    one, and an expense's amount without VAT (alias `e`)."""
     doc_tax = "COALESCE(s.tax_amount, 0)" if await has_column(db, "sales", "tax_amount") else "0"
     base = "(si.qty * si.unit_price - COALESCE(si.discount, 0))"
     shared = (f"(CASE WHEN SUM({base}) OVER (PARTITION BY s.id) = 0 THEN 0 ELSE {base} - "
               f"COALESCE(s.discount_amount, 0) * {base} / SUM({base}) OVER (PARTITION BY s.id) END)")
-    line = f"COALESCE(si.net_amount, {shared})" if await has_column(db, "sale_items", "net_amount") else shared
     exp_tax = "COALESCE(e.tax_amount, 0)" if await has_column(db, "expenses", "tax_amount") else "0"
     # `doc` is the whole document without VAT: its goods and its delivery fee (a website order's).
-    return {"doc_tax": doc_tax, "doc": f"(COALESCE(s.net_total, 0) - {doc_tax})", "line": line,
+    return {"doc_tax": doc_tax, "doc": f"(COALESCE(s.net_total, 0) - {doc_tax})", "shared": shared,
             "delivery": "(s.delivery_fee - s.delivery_tax)",
             "expense": f"(e.amount - {exp_tax})"}
 
 
 async def _lines_cte(db: AsyncSession, scope: Scope, params: dict) -> str:
-    """The lines of the sales and returns made in [:start, :end): sign, qty, cost and value."""
+    """The lines of the sales and returns made in [:start, :end): sign, qty, cost and value. A document's lines are written
+    together, so either all of them keep their value or none does (from before VAT, or a clinic's): only those are shared out,
+    which means sorting them."""
     v = await _vat_sql(db)
+    columns = f"""s.id AS sale_id, s.warehouse_id, s.cashier_id, si.product_id, si.unit_price, {SIGN} AS sign, si.qty,
+               si.qty * COALESCE(si.unit_cost, 0) AS cost"""
+    made = f"""FROM sale_items si JOIN sales s ON s.id = si.sale_id
+        WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}"""
     return f"""lines AS (
-        SELECT s.id AS sale_id, s.warehouse_id, s.cashier_id, si.product_id, si.unit_price, {SIGN} AS sign, si.qty,
-               si.qty * COALESCE(si.unit_cost, 0) AS cost, {v['line']} AS value
-        FROM sale_items si JOIN sales s ON s.id = si.sale_id
-        WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
+        SELECT {columns}, si.net_amount AS value {made} AND si.net_amount IS NOT NULL
+        UNION ALL
+        SELECT {columns}, {v['shared']} AS value {made} AND si.net_amount IS NULL
     )"""
 
 
@@ -133,15 +137,13 @@ async def workspace_day_sales(db: AsyncSession, tenant_id: uuid.UUID, day: date,
 
 # What was taken off a document, its lines' discounts and its own, as given at the counter (with VAT where
 # prices include it). A return gives its share back, so a period's figure is what customers kept.
-_OFF = ("(COALESCE(s.discount_amount, 0) + COALESCE((SELECT SUM(d.discount) FROM sale_items d "
-        "WHERE d.tenant_id = s.tenant_id AND d.sale_id = s.id), 0))")
-
-
 async def _discounts(db: AsyncSession, start: datetime, end: datetime, scope: Scope) -> Decimal:
     params: dict = {"tid": bound_tenant_id(), "start": start, "end": end}
+    made = f"{DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}"
     return await db.scalar(text(f"""
-        SELECT COALESCE(SUM({SIGN} * {_OFF}), 0) FROM sales s
-        WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
+        SELECT (SELECT COALESCE(SUM({SIGN} * COALESCE(s.discount_amount, 0)), 0) FROM sales s WHERE s.tenant_id = :tid AND {made})
+             + (SELECT COALESCE(SUM({SIGN} * si.discount), 0) FROM sale_items si JOIN sales s ON s.id = si.sale_id
+                 WHERE s.tenant_id = :tid AND {made} AND si.discount <> 0)
     """), params)
 
 
@@ -210,14 +212,17 @@ async def sales_by_cashier(db: AsyncSession, date_from: date, date_to: date, sco
     start, end = day_range(date_from, date_to)
     v = await _vat_sql(db)
     params: dict = {"tid": bound_tenant_id(), "start": start, "end": end}
+    made = f"{DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}"
     rows = (await db.execute(text(f"""
+        WITH off AS (SELECT s.cashier_id, SUM({SIGN} * si.discount) AS lines FROM sale_items si JOIN sales s ON s.id = si.sale_id
+                      WHERE s.tenant_id = :tid AND {made} AND s.source <> 'website' AND si.discount <> 0 GROUP BY s.cashier_id)
         SELECT u.id, u.full_name,
                COUNT(*) FILTER (WHERE {SOLD}) AS invoices,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'confirmed'), 0) AS sales,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'returned'), 0) AS returned,
-               COALESCE(SUM({SIGN} * {_OFF}) FILTER (WHERE s.source <> 'website'), 0) AS discounts
-        FROM sales s JOIN users u ON u.id = s.cashier_id
-        WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
+               COALESCE(SUM({SIGN} * COALESCE(s.discount_amount, 0)) FILTER (WHERE s.source <> 'website'), 0) + COALESCE(MAX(off.lines), 0) AS discounts
+        FROM sales s JOIN users u ON u.id = s.cashier_id LEFT JOIN off ON off.cashier_id = s.cashier_id
+        WHERE s.tenant_id = :tid AND {made}
         GROUP BY u.id, u.full_name
         ORDER BY COALESCE(SUM({SIGN} * {v['doc']}), 0) DESC, u.full_name
     """), params)).all()

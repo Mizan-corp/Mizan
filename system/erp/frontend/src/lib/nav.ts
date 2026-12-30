@@ -6,9 +6,9 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import {
-  Archive, ArrowLeftRight, Bed, Blocks, BookOpen, Boxes, Briefcase, Building, Building2, Calendar, CalendarCheck, ChartColumn,
-  ChefHat, ClipboardList, Clock, Compass, Contact, Dumbbell, Factory, Flame, FlaskConical, Globe, GraduationCap,
-  HardHat, Headset, HeartPulse, History, Hotel, Landmark, LayoutDashboard, LayoutGrid, MessageCircle, Microscope, Package, Palette, Pill,
+  Archive, ArrowDownToLine, ArrowLeftRight, Bed, Bell, Blocks, BookOpen, Boxes, Briefcase, Building, Building2, Calendar, CalendarCheck, ChartColumn,
+  ChefHat, ClipboardList, Clock, Code, Compass, Contact, CreditCard, Dumbbell, Factory, Flame, FlaskConical, Globe, GraduationCap,
+  HardHat, Headset, HeartPulse, History, Hotel, Landmark, LayoutDashboard, LayoutGrid, MessageCircle, Microscope, Monitor, Package, Palette, Pill,
   ListChecks, ListPlus, ListTree, Printer, Receipt, Scale, Scissors, Settings, Shield, ShieldCheck, ShoppingCart, Stethoscope, Store,
   Ticket, Tractor, Truck, UserCog, Users, Utensils, Wallet, Warehouse, Wifi, Wrench, Zap, Circle,
   type LucideIcon,
@@ -17,11 +17,11 @@ import { REMEMBERED, remembered } from "@app/lib/connection";
 import { useAuth } from "@/stores/auth";
 
 export const ICONS: Record<string, LucideIcon> = {
-  Archive, ArrowLeftRight, Bed, Blocks, BookOpen, Boxes, Briefcase, Building, Building2, Calendar, CalendarCheck, ChartColumn,
-  BarChart3: ChartColumn, ChefHat, ClipboardList, Clock, Compass, Contact, Dumbbell, Factory, Flame, FlaskConical, Globe,
-  GraduationCap, HardHat, Headset, HeartPulse, History, Hotel, Landmark, LayoutDashboard, LayoutGrid, ListChecks, ListPlus, ListTree, MessageCircle, Microscope, Package,
+  Archive, ArrowDownToLine, ArrowLeftRight, Bed, Bell, Blocks, BookOpen, Boxes, Briefcase, Building, Building2, Calendar, CalendarCheck, ChartColumn,
+  BarChart3: ChartColumn, ChefHat, ClipboardList, Clock, Code, Compass, Contact, CreditCard, Dumbbell, Factory, Flame, FlaskConical, Globe,
+  GraduationCap, HardHat, Headset, HeartPulse, History, Hotel, Landmark, LayoutDashboard, LayoutGrid, ListChecks, ListPlus, ListTree, MessageCircle, Microscope, Monitor, Package,
   Palette, Pill, Printer, Receipt, Scale, Scissors, Settings, Shield, ShieldCheck, ShoppingCart,
-  Stethoscope, Store, Ticket, Tractor, Truck, UserCog, Users, Utensils, Wallet, Warehouse, Wifi, Wrench, Zap,
+  Stethoscope, Store, Ticket, Tractor, Truck, UserCog, Users, Utensils, UtensilsCrossed: Utensils, Wallet, Warehouse, Wifi, Wrench, Zap,
 };
 
 export function iconFor(name: string | null | undefined): LucideIcon {

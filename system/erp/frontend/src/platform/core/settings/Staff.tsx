@@ -5,9 +5,8 @@ import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/kit/button";
-import { Skeleton } from "@/components/kit/skeleton";
 import { ErrorBox } from "@/components/ui";
-import { FIELD } from "@app/framework/settings/SettingRow";
+import { FIELD, LINE, RowsLoading } from "@app/framework/settings/SettingRow";
 import type { SettingsViewProps } from "@app/framework/settings/types";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
@@ -80,9 +79,9 @@ export default function Staff({ path, about, aboutHelp, onWork }: SettingsViewPr
   if (!shop) {
     return (
       <div className="space-y-5">{tabs}
-        <div role="status" aria-label={t("جاري التحميل")} className={cn(!onRoles && "gap-6 lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]")}>
-          <Skeleton className={cn("h-72 w-full rounded-lg", onRoles && "max-w-[47.5rem]")} />
-          {!onRoles && <div className="space-y-5 max-lg:hidden"><Skeleton className="h-32 w-full rounded-lg" /><Skeleton className="h-64 w-full rounded-lg" /></div>}
+        <div className={cn(!onRoles && "gap-6 lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]")}>
+          <RowsLoading panels={[5]} className={onRoles ? LINE : ""} />
+          {!onRoles && <div aria-hidden className="max-lg:hidden"><RowsLoading panels={[1, 4]} className="" /></div>}
         </div>
       </div>
     );

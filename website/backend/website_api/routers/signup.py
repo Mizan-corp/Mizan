@@ -19,6 +19,7 @@ from app.catalog.plans import public_plans
 from app.catalog.sectors import NOT_OFFERED, OFFERED, SCALE_ALIASES, SCALES, SECTOR_PRIMARY_ROUTES, SECTORS
 from app.platform.auth.security import hash_password
 from app.db.base import get_db
+from app.framework import sizes
 from app.platform.auth.models.owner import OwnerAccount
 from app.platform.auth.models.user import User
 from app.platform.auth.owner_session import exchange_code
@@ -37,6 +38,8 @@ class SignupRequest(BaseModel):
     company_name: str = Field(min_length=2, max_length=128)
     sector: str
     scale: str = "small"
+    # One of the activity's sizes, where it has them (`sizes` in /platform/branding).
+    size: str | None = Field(default=None, max_length=32)
     palette: str = "mizan"
     # Independent recolor: a registry palette id that overrides the theme's own palette
     # (theme-level choice stays in `palette`; this is palette-level customization).
@@ -104,7 +107,7 @@ async def branding_options():
                  "source": pl["source"], "license": pl["license"]}
                 for pid, pl in palette_registry().items() if pid not in SHOP_PALETTES]
     return {"themes": themes, "full": full, "activities": recommendations, "palettes": palettes,
-            "families": sorted(fam_files.keys()), "family_files": fam_files, "offered": OFFERED}
+            "families": sorted(fam_files.keys()), "family_files": fam_files, "offered": OFFERED, "sizes": sizes.asked(OFFERED)}
 
 
 # The wizard previews a theme with its real fonts before signup: Mizan's file
@@ -182,6 +185,7 @@ async def signup(data: SignupRequest, request: Request, db: AsyncSession = Depen
             name=data.company_name,
             sector=data.sector,
             scale=data.scale,
+            size=data.size,
             palette=data.palette,
             colors=data.colors,
             fonts=data.fonts,

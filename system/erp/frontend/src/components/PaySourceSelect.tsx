@@ -7,7 +7,7 @@ import { addErpStrings, useErpText } from "@app/lib/erpStrings";
 import { type Account, cashSafeOf, toPayFrom, useAccountPlaces } from "./accounts";
 
 addErpStrings({
-  "— اختر الخزنة أو المحفظة —": "— Choose the safe or wallet —",
+  "— اختار الخزنة أو البنك أو المحفظة —": "— Choose the safe, bank or wallet —",
   "الخزائن": "Safes",
   "الحسابات البنكية": "Bank accounts",
   "المحافظ": "Wallets",
@@ -122,7 +122,7 @@ export function PaySourceSelect({
   return (
     <>
     <Select id={id} aria-describedby={describedBy} className={className} value={value} onChange={(e) => onChange(e.target.value)} disabled={safes.isLoading || wallets.isLoading}>
-      <option value="">{emptyLabel ?? t("— اختر الخزنة أو المحفظة —")}</option>
+      <option value="">{emptyLabel ?? t("— اختار الخزنة أو البنك أو المحفظة —")}</option>
       {places ? places.map((p) => group(p.label, p.rows)) : (
         <>
           {group(t("الخزائن"), cash)}

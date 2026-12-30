@@ -17,6 +17,7 @@ from app.framework.hooks import workspace_activity
 from app.platform.settings.countries import money
 
 ASKED = "asked"
+REPAIR, INSPECTION = "repair", "inspection"
 
 
 def state(price: RepairPrice) -> str:
@@ -26,7 +27,8 @@ def state(price: RepairPrice) -> str:
 def out(price: RepairPrice | None) -> dict | None:
     if price is None:
         return None
-    return {"id": price.id, "amount": money.exact(price.amount), "currency": price.currency, "note": price.note,
+    return {"id": price.id, "amount": money.exact(price.amount), "currency": price.currency, "purpose": price.purpose,
+            "inspection": money.exact(price.inspection_amount) if price.inspection_amount is not None else None, "note": price.note,
             "state": state(price), "set_by": price.user_name, "set_at": price.created_at.isoformat(),
             "answered_via": price.decided_via, "answered_by": price.decided_by_name,
             "answered_at": price.decided_at.isoformat() if price.decided_at else None}
@@ -37,6 +39,15 @@ async def of_ticket(db: AsyncSession, tenant_id: uuid.UUID, ticket_id: uuid.UUID
     return list((await db.execute(select(RepairPrice).where(
         RepairPrice.tenant_id == tenant_id, RepairPrice.ticket_id == ticket_id)
         .order_by(RepairPrice.number.desc()))).scalars())
+
+
+async def agreed_inspection(db: AsyncSession, tenant_id: uuid.UUID, ticket_id: uuid.UUID) -> RepairPrice | None:
+    """The inspection the customer agreed to pay for: the last one asked for, if they said yes to it. A repair's price
+    after it, whatever they answer, leaves it agreed."""
+    last = await db.scalar(select(RepairPrice).where(
+        RepairPrice.tenant_id == tenant_id, RepairPrice.ticket_id == ticket_id, RepairPrice.purpose == INSPECTION)
+        .order_by(RepairPrice.number.desc()).limit(1))
+    return last if last is not None and last.decision == "approved" else None
 
 
 async def current(db: AsyncSession, tenant_id: uuid.UUID, ticket_ids: list[uuid.UUID]) -> dict[uuid.UUID, RepairPrice]:
@@ -56,9 +67,18 @@ async def stage_ids(db: AsyncSession) -> dict[str, str]:
     return {k: v for k, v in found.items() if k in (ASKED, "approved", "declined") and isinstance(v, str)}
 
 
-async def stage_after(db: AsyncSession, stages: list[dict], stage: str, now: str) -> str | None:
+def agreed_after_refusal(price: RepairPrice | None, stage: str, named: dict[str, str]) -> bool:
+    """Whether he refused the repair and then agreed to the inspection alone. That yes moves nothing (`stage_after`),
+    so the ticket still stands at the refusal, which is no longer what he is told."""
+    return price is not None and price.purpose == INSPECTION and state(price) == "approved" and stage == named.get("declined")
+
+
+async def stage_after(db: AsyncSession, stages: list[dict], stage: str, now: str, purpose: str) -> str | None:
     """The stage a ticket at `stage` moves to when its price becomes `now`, if any. Once the work is
-    past those stages the ticket stays where the device is, and the price says it waits."""
+    past those stages the ticket stays where the device is, and the price says it waits. A yes to an
+    inspection's price is no yes to a repair, so it moves nothing."""
+    if purpose == INSPECTION:
+        return None
     named = await stage_ids(db)
     ids = [s["id"] for s in stages]
     places = [ids.index(v) for v in named.values() if v in ids]

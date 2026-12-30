@@ -473,9 +473,10 @@ VARIANT_FIELD_TYPES = ("text", "long_text", "number", "money", "date", "bool", "
                        "structured", "boolean", "select")
 # A variant's stage sets (ERP-GAPS G3, app/framework/stages.py): {"<record>": [{id, name, name_en,
 # customer_name, customer_name_en (what customers read, when it isn't the team's name), kind, public (rail
-# step 1-9 or null; a closed stage is seen even when null), notify, required}]}.
+# step 1-9 or null; a closed stage is seen even when null), notify, required, shown (false: the activity has it but
+# doesn't show it)}]}.
 STAGE_KINDS = ("open", "active", "waiting", "done", "cancelled")
-STAGE_KEYS = {"id", "name", "name_en", "customer_name", "customer_name_en", "kind", "public", "notify", "required"}
+STAGE_KEYS = {"id", "name", "name_en", "customer_name", "customer_name_en", "kind", "public", "notify", "required", "shown"}
 ROLE_CODE = re.compile(r"^[a-z][a-z0-9_]{1,31}$")
 BUILT_IN_SCREEN = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")  # pos.pos
 OWN_SCREEN = re.compile(r"^([a-z][a-z0-9_]{1,31}\.[a-z][a-z0-9_]{1,47})/([a-z][a-z0-9_]{0,47})$")  # acme.orders/order
@@ -526,12 +527,28 @@ def stage_set_problems(stages) -> list[str]:
         step = st.get("public")
         if step is not None and (isinstance(step, bool) or not isinstance(step, int) or not 1 <= step <= 9):
             p.append(f"stage {sid}: public is a rail step 1-9 or null")
-        if any(not isinstance(st.get(k, False), bool) for k in ("notify", "required")):
-            p.append(f"stage {sid}: notify and required are true or false")
+        if any(not isinstance(st.get(k, False), bool) for k in ("notify", "required", "shown")):
+            p.append(f"stage {sid}: notify, required and shown are true or false")
+        elif st.get("shown") is False and (st.get("required") or i == 0):
+            p.append(f"stage {sid}: a required stage, and the first, are always shown")
         for k in sorted(set(st) - STAGE_KEYS):
             p.append(f"stage {sid}: '{k}' isn't a stage key")
     if not p and stages[0].get("kind", "active") in ("done", "cancelled"):
         p.append("the first stage, where records start, can't be done or cancelled")
+    return p
+
+
+def one_list_problems(stages: list[dict], everyone: list[dict]) -> list[str]:
+    """What is wrong with an activity's stages for a record whose stages are one list in every activity
+    (framework/stages.py ONE_LIST), `everyone`; [] when they keep to it."""
+    listed, mine, p = {s["id"]: s for s in everyone}, {s["id"]: s for s in stages}, []
+    for sid, st in mine.items():
+        if sid not in listed:
+            p.append(f"stage {sid}: not one of this record's stages ({', '.join(listed)}); name one of them instead")
+        elif (a := st.get("kind", "active")) != (b := listed[sid].get("kind", "active")) and {a, b} & {"done", "cancelled"}:
+            p.append(f"stage {sid}: is {b} in every activity, not {a}")
+    p += [f"stage {sid}: every activity shows it" for sid, st in listed.items()
+          if st.get("required") and mine.get(sid, {"shown": False}).get("shown") is False]
     return p
 
 
@@ -655,7 +672,9 @@ def activity_package_problems(files: dict[str, bytes], known: dict | None = None
         for record, stages in (v.get("stages") or {}).items() if isinstance(v.get("stages") or {}, dict) else []:
             if stage_records is not None and record not in stage_records.get(module, set()):
                 p.append(f"{name}: {module} has no record {record!r} that moves through stages")
-            p += [f"{name}: stages.{record}: {x}" for x in stage_set_problems(stages)]
+            wrong = stage_set_problems(stages)
+            everyone = ((known or {}).get("one_list") or {}).get(record)
+            p += [f"{name}: stages.{record}: {x}" for x in wrong or (one_list_problems(stages, everyone) if everyone else [])]
         for record, fields in (v.get("fields") or {}).items() if isinstance(v.get("fields") or {}, dict) else []:
             if records is not None and record not in records.get(module, set()):
                 p.append(f"{name}: {module} has no record {record!r} to add fields to")
@@ -987,6 +1006,10 @@ PAGE_BLOCKS = {
     "category_tiles": {"version": 1, "category": "basic",
                        "settings": {"visible": "bool", "limit": _count(3, 12)},
                        "content": {"title": ("text", 120), "more_label": ("text", 40), "more_href": "href"}},
+    # The newest few of the pages a module brings (framework/public_pages.py). `pages` is their address.
+    "module_strip": {"version": 1, "category": "basic",
+                     "settings": {"visible": "bool", "pages": "string", "limit": _count(2, 6)},
+                     "content": {"title": ("text", 120)}},
     # The home page's opening (ADR-020 Phase 2): a dark band with a line above the heading, the
     # heading, a lead, two calls to action and up to four feature cards (an icon, a title, a line
     # and an optional link each).
