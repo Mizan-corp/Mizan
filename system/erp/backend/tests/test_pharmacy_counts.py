@@ -258,7 +258,7 @@ async def test_an_expired_box_is_out_of_sale_once_its_date_is_written():
     assert (await _call(env, "GET", "/pharmacy/summary"))["expired_batches"] == 1
     await _sell(env, new, 4, 409)
     await _sell(env, new, 3)
-    assert "صلاحيتها منتهية" in (await _sell(env, new, 1, 409))["detail"]
+    assert "العلبتين صلاحيتهم منتهية" in (await _sell(env, new, 1, 409))["detail"]
     assert await _shelf(env, new) == {"N-1": 2}
 
 
