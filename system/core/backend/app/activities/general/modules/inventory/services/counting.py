@@ -22,6 +22,7 @@ from app.activities.general.modules.inventory.models.stock import MovementType
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.activities.general.modules.inventory.schemas.stock import CountIn
 from app.activities.general.modules.inventory.services import stock
+from app.activities.general.modules.inventory.services.small_unit import InStock, units_of
 from app.core.exceptions import BusinessError, NotFoundError
 from app.platform.audit.service import log_many as audit_log_many
 from app.platform.permissions.access import can
@@ -32,11 +33,12 @@ SAVED, NEEDS_APPROVAL, ALREADY_COUNTED = "saved", "needs_approval", "already_cou
 
 
 async def count(db: AsyncSession, data: CountIn, user, *, ref_type: str = "count", ref_id: uuid.UUID | None = None,
-                counted_at: dict[uuid.UUID, datetime] | None = None) -> list[dict]:
+                counted_at: dict[uuid.UUID, datetime] | None = None, kept: bool = False) -> list[dict]:
     """Save a count, in the order sent; the caller checks access to the branch and commits. A mistake in
     the list (an unknown product, a service, one twice) refuses all of it before anything is saved.
 
-    Each `qty` is what is on hand now. For a document that posts a count made earlier (a stocktake's
+    Each `qty` is what is on hand now, in the product's own unit; `kept`: in the unit its stock is kept in (small_unit.py),
+    which is also how the answer says it. For a document that posts a count made earlier (a stocktake's
     approval): `ref_type` and `ref_id` go on its movements (left out, they share an id of their own), and `counted_at` says when each product was
     counted, so a sale made offline is placed before or after that and not the approval (stock.missed_by_count).
     Its `qty` is what was counted plus `moved_since`."""
@@ -55,11 +57,13 @@ async def count(db: AsyncSession, data: CountIn, user, *, ref_type: str = "count
         if here.kind == stock.SERVICE:
             raise BusinessError(stock.no_stock(here.name))
 
+    units = {} if kept else await units_of(db, ids)
     may_approve = can(user, APPROVE)
     out, history, differences, saved = [], [], [], {}
     for line in data.items:
         here = products[line.product_id]
-        recorded, found, first = here.balance, Decimal(str(line.qty)), not here.counted
+        recorded, first = here.balance, not here.counted
+        found = InStock(line.qty) if kept else units[line.product_id].stock(line.qty)
         difference = found - recorded
         answer = {"product_id": line.product_id, "status": SAVED, "first": first, "counted": found,
                   "before": None if first else recorded, "difference": None if first else difference}
@@ -77,7 +81,7 @@ async def count(db: AsyncSession, data: CountIn, user, *, ref_type: str = "count
         if difference:
             up = MovementType.opening_stock if first else MovementType.adjustment_in
             differences.append(stock.Difference(
-                line.product_id, up if difference > 0 else MovementType.adjustment_out, abs(difference),
+                line.product_id, up if difference > 0 else MovementType.adjustment_out, InStock(abs(difference)),
                 line.unit_cost if difference > 0 else None, data.note or ("أول جرد" if first else "جرد"),
                 {k: getattr(line, k) for k in ("batch_number", "expiry_date") if getattr(line, k)} or None, first=first and difference < 0))
         saved[line.product_id] = (counted_at or {}).get(line.product_id)

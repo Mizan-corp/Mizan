@@ -21,9 +21,10 @@ from app.activities.general.modules.inventory.schemas.product import ProductCrea
 from app.activities.general.modules.inventory.services import products as catalogue
 from app.activities.general.modules.inventory.services import stock
 from app.activities.general.modules.inventory.services.counting import APPROVE
+from app.activities.general.modules.inventory.services.small_unit import units_of
 from app.activities.general.modules.inventory.stocktake import devices
 from app.activities.general.modules.inventory.stocktake.tally import KEEP, Entry, Tally, tally
-from app.core.exceptions import ConflictError, NotFoundError
+from app.core.exceptions import BusinessError, ConflictError, NotFoundError
 from app.platform.audit.service import log
 from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
@@ -157,6 +158,7 @@ async def add_entries(db: AsyncSession, stocktake_id: uuid.UUID, data, user) -> 
     ids = {e.id: made.get(e.product_id, e.product_id) for e in data.entries}
     known = {r.id: r for r in (await db.execute(select(Product.id, Product.kind, Product.never_count).where(
         Product.id.in_(set(ids.values()))))).all()}
+    units = await units_of(db, known)
     rows, refused = [], []
     now_in = await rounds(db, s.id)
     for e in data.entries:
@@ -165,9 +167,14 @@ async def add_entries(db: AsyncSession, stocktake_id: uuid.UUID, data, user) -> 
             refused.append({"id": e.id, "reason": why.get(e.product_id, GONE) if product is None else
                             "دي خدمة، مالهاش كمية" if product.kind == stock.SERVICE else "الصنف ده متعلّم عليه إنه ما بيتعدّش"})
             continue
+        try:
+            qty = units[product.id].stock(e.qty)
+        except BusinessError as err:
+            refused.append({"id": e.id, "reason": str(err)})
+            continue
         rows.append({"stocktake_id": s.id, "id": e.id, "product_id": product.id, "user_id": user.id, "op": e.op,
-                     "qty": e.qty, "round": e.round, "late": late, "device_id": data.device_id,
-                     "elsewhere": e.elsewhere if e.op == "set" else None,
+                     "qty": qty, "round": e.round, "late": late, "device_id": data.device_id,
+                     "elsewhere": e.elsewhere if e.op == "set" else None,  # as the server told it: in the unit its stock is kept in
                      "counted_at": _corrected(e.counted_at, data.sent_at, s.started_at, now)})
     if rows:
         new = set((await db.execute(insert(StocktakeEntry).values(rows).on_conflict_do_nothing(

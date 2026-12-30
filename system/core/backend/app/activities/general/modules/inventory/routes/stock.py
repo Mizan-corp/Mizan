@@ -270,7 +270,8 @@ async def bulk_adjustment(data: list[StockMovementCreate], db: AsyncSession = De
     for item in data:
         await _check_hand_movement(db, current_user, item)
     for warehouse_id in sorted({i.warehouse_id for i in data}, key=str):
-        await stock_service.lock_many(db, warehouse_id, [i.product_id for i in data if i.warehouse_id == warehouse_id])
+        await stock_service.lock_many(db, warehouse_id, [i.product_id for i in data if i.warehouse_id == warehouse_id], values=False)
+    await stock_service.lock_values(db, {i.product_id for i in data})
     for item in data:
         mv = await stock_service.record_movement(db, item, current_user.id)
         await stock_service.record_adjustment(db, current_user, mv, "تسوية مخزون")

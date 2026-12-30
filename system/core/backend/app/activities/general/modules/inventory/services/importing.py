@@ -253,7 +253,7 @@ class ProductImporter:
 
     async def prepare(self, db: AsyncSession, user, options: dict, rows: list[Row]) -> _Ctx:
         products = (await db.execute(text(
-            "SELECT id, name, barcode, slug, cost_price, avg_cost, stock_status "
+            "SELECT id, name, barcode, slug, cost_price, avg_cost, stock_status, per_unit "
             "FROM products WHERE tenant_id = :tid AND is_active"), {"tid": bound_tenant_id()})).mappings().all()
         by_barcode: dict[str, tuple] = {}
         by_name: dict[str, list] = {}
@@ -423,6 +423,10 @@ class ProductImporter:
             qty = row.values.get(key)
             if not qty:
                 continue
+            if row.target is not None and ctx.products[row.target]["per_unit"]:
+                row.warnings.append(Msg("الصنف بيتباع بوحدة أصغر كمان، فالرصيد الافتتاحي ليه اتجاهل — سجّله بالجرد",
+                                        "The product is also sold in a smaller unit, so its opening stock is ignored: record it with a count"))
+                break
             if row.target is not None and ((row.target, w.id) in ctx.counted or qty <= ctx.recorded.get((row.target, w.id), 0)):
                 row.warnings.append(Msg(f"الصنف ليه رصيد مسجل في «{w.name}» قبل كده، فالرصيد الافتتاحي ليه اتجاهل — صحّحه بالجرد",
                                         f"The product already has recorded stock in «{w.name}», so its opening stock there is ignored: correct it with a count"))

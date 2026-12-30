@@ -24,7 +24,7 @@ from app.activities.general.modules.inventory.schemas.stock import StockMovement
 from app.activities.general.modules.purchases.schemas.supplier_price import (
     SupplierPriceOut,
 )
-from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, lock_many, no_stock, record_movement
+from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, lock_many, lock_values, no_stock, record_movement
 from app.platform.tenancy.context import bound_tenant_id
 
 # ── Purchase Suggestions ────────────────────────────────────────────────────
@@ -950,6 +950,7 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
     returned. What the goods were worth lowers the supplier's balance, except the part the supplier
     pays back now into a safe or wallet (`refund_amount`). Callers commit through this function."""
     from app.activities.general.modules.finance.services import payments
+    from app.activities.general.modules.inventory.services.small_unit import units_of
     from app.activities.general.modules.inventory.services.stock import apply_movement, get_balance
     from app.activities.general.modules.purchases.models.purchase_return import PurchaseReturn, PurchaseReturnItem
 
@@ -997,11 +998,13 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
     # Products first, then balances: the same lock order as a receipt (see inventory stock._movement_cost).
     await db.execute(text("SELECT id FROM products WHERE id = ANY(:ids) ORDER BY id FOR UPDATE"),
                      {"ids": [ln[0] for ln in lines]})
+    units = await units_of(db, [ln[0] for ln in lines])
     for product_id, qty, *_ in lines:
         balance = await get_balance(db, product_id, po.warehouse_id, for_update=True)
-        if balance < qty:
+        if balance < units[product_id].stock(qty):
             name = await db.scalar(text("SELECT name FROM products WHERE id = :id"), {"id": product_id})
             raise HTTPException(400, f"رصيد «{name}» في المخزن ({balance}) أقل من الكمية المرتجعة ({qty})")
+    await lock_values(db, units)
 
     await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"purchase_returns:{po.tenant_id}"})
     last = await db.scalar(text(
@@ -1017,7 +1020,7 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
         db.add(PurchaseReturnItem(return_id=ret.id, product_id=product_id, qty=qty, unit_cost=cost.quantize(Decimal("0.01")),
                                   tax_code=code, tax_rate=rate, tax_amount=tax, net_amount=value))
         await apply_movement(db, product_id=product_id, warehouse_id=po.warehouse_id,
-                             movement_type=MovementType.return_out, qty=qty, unit_cost=cost,
+                             movement_type=MovementType.return_out, qty=units[product_id].stock(qty), unit_cost=cost,
                              created_by=current_user.id, ref_id=ret.id, ref_type="purchase_return",
                              purchase_id=po.id, note=f"مرتجع مشتريات {ret.return_number} — {po.po_number}")
     if refund > 0:

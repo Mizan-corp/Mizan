@@ -208,5 +208,9 @@ export const REFUSALS: Record<string, string> = {
   "وردية الدفعة دي اتقفلت. اختار الفلوس رجعت للعميل من أنهي خزنة أو درج مفتوح": "The shift that took this payment is closed. Choose the safe or open drawer the money went back from.",
   "وردية الدفعة دي لسه مفتوحة، فالمبلغ بيطلع من درجها. حدّث الصفحة وجرّب تاني": "The shift that took this payment is still open, so the money comes out of its drawer. Refresh the page and try again.",
   "«{}» اتجرد بعد ما البضاعة دي اتبعتت. قول الأول: العد كان فيه البضاعة دي؟": "“{}” was counted after these goods were sent. First say whether that count included them.",
+  "«{}» بيتباع بال{} أو بال{}، من غير كسور. عدّل الكمية.": "“{}” is sold in whole units only. Change the quantity.",
+  "الصفحة دي مفتوحة على نسخة قديمة من الكاشير، ومش بتعرف تبيع بالوحدة الأصغر. حدّث الصفحة وجرّب تاني.": "This page is an older version of the till, which can’t sell in the smaller unit. Refresh the page and try again.",
+  "«{}» مش بيتباع بوحدة أصغر. حدّث الصفحة وجرّب تاني.": "“{}” isn’t sold in a smaller unit. Refresh the page and try again.",
+  "«{}» اتغيّرت وحدة بيعه دلوقتي. جرّب تاني.": "How “{}” is sold has just changed. Try again.",
   "قول الأول: المحل بيسجّل حضور الموظفين ولا لأ؟ المرتبات بتتحسب على أساسها.": "First say whether the shop records attendance. Salaries are worked out from it.",
 };

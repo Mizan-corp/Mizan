@@ -127,8 +127,21 @@ async def _balance(db: AsyncSession, movement) -> Decimal:
                                        {"t": bound_tenant_id(), "p": movement.product_id, "w": movement.warehouse_id}) or 0))
 
 
+def _shares(lots: list[Lot], need: Decimal, box: int | None) -> list[tuple[Lot, Decimal]]:
+    """What each batch gives of `need`, in their order: first the whole boxes, when it leaves by the box, then whatever is left."""
+    given: dict[uuid.UUID, Decimal] = {}
+    for size in [box, None] if box else [None]:
+        for row in lots:
+            has = Decimal(str(row.qty)) - given.get(row.id, Decimal(0))
+            part = min(need, has // size * size if size else has)
+            if part > 0:
+                given[row.id] = given.get(row.id, Decimal(0)) + part
+                need -= part
+    return [(row, given[row.id]) for row in lots if row.id in given]
+
+
 async def take(db: AsyncSession, movement, lot: dict | None = None, sold_on: date | None = None, unseen=None,
-               counted: bool = False, waited: bool = False) -> list[dict]:
+               counted: bool = False, waited: bool = False, box: int | None = None) -> list[dict]:
     """Stock going out, first expiry first out. Sales and transfers skip expired and quarantined
     batches; a disposal (adjustment out) takes the named batch, or expired stock first. What has expired is judged
     today, or on `sold_on`: the day a till without a connection sold it.
@@ -139,7 +152,9 @@ async def take(db: AsyncSession, movement, lot: dict | None = None, sold_on: dat
     `waited`: a sale whose goods are gone (sales/services/short.py): what no batch can give is of no known batch, `missing`.
 
     `counted`: a count found less. It is never refused: where the batches hold less than the balance did, they give up only
-    what the count didn't find."""
+    what the count didn't find.
+
+    `box`: what leaves is boxes of so many (inventory/services/small_unit.py), so each comes out of one batch while one has a whole box."""
     kind = _kind(movement.movement_type)
     need = Decimal(str(movement.qty))
     today = sold_on or clock.today()
@@ -156,10 +171,7 @@ async def take(db: AsyncSession, movement, lot: dict | None = None, sold_on: dat
         found = Decimal(0) if lot and lot.get("batch_number") else await _balance(db, movement)
         need = min(need, max(held - found, Decimal(0)))
     taken: list[dict] = []
-    for row in lots:
-        if need <= 0:
-            break
-        part = min(need, Decimal(str(row.qty)))
+    for row, part in _shares(lots, need, box):
         row.qty = Decimal(str(row.qty)) - part
         db.add(LotMovement(lot_id=row.id, movement_id=movement.id, qty=-part))
         taken.append(lot_out(row, part))

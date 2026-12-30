@@ -327,7 +327,7 @@ async def record_sale(
     await db.flush()
 
     # The cost of a line is set when its stock leaves (ADR-014 D5), never by the caller.
-    items = [SaleItem(sale_id=sale.id, product_id=i.product_id, qty=i.qty, unit_price=i.unit_price, unit_cost=ZERO,
+    items = [SaleItem(sale_id=sale.id, product_id=i.product_id, qty=i.qty, small=getattr(i, "small", False), unit_price=i.unit_price, unit_cost=ZERO,
                       discount=i.discount, note=getattr(i, "note", None), list_price=getattr(i, "list_price", None)) for i in lines]
     db.add_all(items)
     await db.flush()

@@ -47,7 +47,8 @@ def _sign(product_id, retail: Decimal, wholesale: Decimal, at: str) -> str:
 def _given(item):
     """The line's offer when this workspace's server did give it, else None."""
     offer = getattr(item, "offer", None)
-    if offer is None or not hmac.compare_digest(offer.sig, _sign(item.product_id, offer.retail, offer.wholesale, offer.at)):
+    sold = f"{item.product_id}:small" if getattr(item, "small", False) else item.product_id
+    if offer is None or not hmac.compare_digest(offer.sig, _sign(sold, offer.retail, offer.wholesale, offer.at)):
         return None
     return offer
 

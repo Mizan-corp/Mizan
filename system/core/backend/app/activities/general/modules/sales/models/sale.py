@@ -129,6 +129,8 @@ class SaleItem(TenantScoped, Base):
     sale_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("sales.id", ondelete="CASCADE"), index=True)
     product_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("products.id", ondelete="RESTRICT"), index=True)
     qty: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
+    # Sold in the product's smaller unit (inventory/services/small_unit.py): the quantity and the price are of that.
+    small: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     unit_cost: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     discount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)

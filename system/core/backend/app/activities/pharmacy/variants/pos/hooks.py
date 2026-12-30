@@ -12,6 +12,7 @@ import uuid
 from fastapi import HTTPException
 from sqlalchemy import select
 
+from app.activities.general.modules.inventory.services.small_unit import units_of
 from app.framework import variants
 from app.platform.tenancy.clock import today
 
@@ -69,10 +70,9 @@ async def after_confirm(db, activity_id=None, sale=None, lines=(), **_):
         patient_national_id=given.get("patient_national_id"), total_amount=total, patient_paid=total,
         status="dispensed", sale_id=sale.id,
     ))
-    for line in rx_lines:
-        name, extra = drugs[line.product_id]
-        if not extra.get("is_controlled"):
-            continue
+    controlled = [line for line in rx_lines if drugs[line.product_id][1].get("is_controlled")]
+    units = await units_of(db, [line.product_id for line in controlled])
+    for line in controlled:
         batches = (line.extra or {}).get("batches") or [{"batch_number": (line.extra or {}).get("batch_number") or "—",
                                                           "qty": float(line.qty)}]
         for b in batches:
@@ -81,6 +81,7 @@ async def after_confirm(db, activity_id=None, sale=None, lines=(), **_):
                 patient_name=given.get("patient_name") or "—", patient_national_id=given.get("patient_national_id") or "—",
                 prescriber_doctor=given.get("doctor_name") or "—", doctor_license=given.get("doctor_license"),
                 quantity=int(round(float(b["qty"]))), transaction_type="dispense",
+                unit=units[line.product_id].small_unit if line.small or b.get("small") else None,
                 notes=f"فاتورة {sale.invoice_number} — روشتة {given['rx_number']}",
             ))
     return given["rx_number"]

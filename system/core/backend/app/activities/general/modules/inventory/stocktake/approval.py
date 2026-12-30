@@ -274,7 +274,7 @@ async def approve(db: AsyncSession, stocktake_id: uuid.UUID, seen: str, user, *,
         said = await counting.count(
             db, CountIn(warehouse_id=s.warehouse_id, note=f"جرد رقم {s.number}",
                         items=[{"product_id": x["product_id"], "qty": x["on_hand"]} for x in part]),
-            user, ref_type="stocktake", ref_id=s.id, counted_at={x["product_id"]: x["last_at"] for x in part if x["last_at"]})
+            user, ref_type="stocktake", ref_id=s.id, counted_at={x["product_id"]: x["last_at"] for x in part if x["last_at"]}, kept=True)
         if any(a["status"] != counting.SAVED for a in said):
             raise BusinessError("اعتماد الجرد محتاج صلاحية اعتماد الجرد.")
     q = insert(StocktakeLine)

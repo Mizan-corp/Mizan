@@ -18,6 +18,7 @@ from app.activities.general.modules.finance.services import accounts
 from app.framework.events import always, notify
 from app.framework.hooks import emit
 from app.activities.general.modules.inventory.services import stock
+from app.activities.general.modules.inventory.services.small_unit import InStock, Units, units_of
 from app.activities.general.modules.sales.services import checks
 
 if TYPE_CHECKING:
@@ -39,7 +40,7 @@ async def _sale_event(db, event: str, sale, lines, **extra) -> list:
             "total": str(sale.total) if sale.total is not None else None,
             "net_total": str(sale.net_total) if sale.net_total is not None else None,
             "is_credit": bool(sale.is_credit),
-            "lines": [{"product_id": str(i.product_id), "qty": str(i.qty), "unit_price": str(i.unit_price),
+            "lines": [{"product_id": str(i.product_id), "qty": str(i.qty), **({"small": True} if getattr(i, "small", False) else {}), "unit_price": str(i.unit_price),
                        "discount": str(getattr(i, "discount", 0) or 0)} for i in lines]}
     if "returned" in extra:
         ret = extra.pop("returned")
@@ -106,9 +107,13 @@ async def _check_stock(db, items, warehouse_id, actor, sold_at=None, missing: di
     product is put there."""
     allowed = None
     wanted: dict[uuid.UUID, Decimal] = {}
+    balances = await stock.lock_balances(db, warehouse_id, {item.product_id for item in items})
+    units = await units_of(db, {item.product_id for item in items})
     for item in items:
-        wanted[item.product_id] = wanted.get(item.product_id, Decimal("0")) + _d(item.qty)
-    balances = await stock.lock_balances(db, warehouse_id, set(wanted))
+        qty = units[item.product_id].stock(item.qty, getattr(item, "small", False), nearest=missing is not None)
+        wanted[item.product_id] = wanted.get(item.product_id, Decimal("0")) + qty
+    if by_small := [p for p, u in units.items() if u.per_unit]:
+        await stock.lock_values(db, by_small)
     for product_id, qty in sorted(wanted.items(), key=lambda w: str(w[0])):
         here = await stock.branch_state(db, product_id, warehouse_id)  # after the lock: a count may just have ended
         if here.kind == stock.SERVICE or not here.counted or stock.missed_by_count(here, sold_at) is not None:
@@ -347,7 +352,7 @@ async def create_quotation(db: AsyncSession, data, cashier_id: uuid.UUID, actor=
     )
     db.add(sale)
     await db.flush()
-    lines = [SaleItem(sale_id=sale.id, product_id=item.product_id, qty=item.qty,
+    lines = [SaleItem(sale_id=sale.id, product_id=item.product_id, qty=item.qty, small=item.small,
                       unit_price=item.unit_price, unit_cost=item.unit_cost, discount=item.discount) for item in data.items]
     db.add_all(lines)
     await _apply_vat(db, sale, lines)
@@ -399,7 +404,7 @@ async def update_quotation(db: AsyncSession, sale_id: uuid.UUID, data, user_id: 
             await db.execute(text("DELETE FROM sale_items WHERE tenant_id = :tid AND sale_id = :id"),
                              {"tid": bound_tenant_id(), "id": sale_id})
             for item in data.items:
-                db.add(SaleItem(sale_id=sale_id, product_id=item.product_id, qty=item.qty, unit_price=item.unit_price,
+                db.add(SaleItem(sale_id=sale_id, product_id=item.product_id, qty=item.qty, small=item.small, unit_price=item.unit_price,
                                 unit_cost=item.unit_cost, discount=item.discount))
             await db.flush()
         rows = (await db.execute(text("SELECT si.qty, si.unit_price, si.discount, p.name FROM sale_items si "
@@ -607,7 +612,7 @@ async def create_draft_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor
     )
     db.add(sale)
     await db.flush()
-    lines = [SaleItem(sale_id=sale.id, product_id=item.product_id, qty=item.qty, unit_price=item.unit_price,
+    lines = [SaleItem(sale_id=sale.id, product_id=item.product_id, qty=item.qty, small=item.small, unit_price=item.unit_price,
                       unit_cost=item.unit_cost, discount=item.discount) for item in data.items]
     db.add_all(lines)
     await _apply_vat(db, sale, lines)
@@ -669,25 +674,34 @@ async def confirm_draft_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid
     return sale
 
 
-def _return_lots(item, qty: Decimal, skip: Decimal = Decimal("0")) -> list[tuple[Decimal, dict]]:
+def _named(line: SaleItem) -> tuple[str, ...]:
+    """What a partial return may ask for a line by. A product's quantity is in its own unit, so it names no line of strips."""
+    return (str(line.id),) if line.small else (str(line.id), str(line.product_id))
+
+
+def _return_lots(item, units: Units, qty: Decimal, skip: Decimal = Decimal("0")) -> list[tuple[InStock, dict]]:
     """Returned stock goes back into the batches the line was sold from (in order, after `skip`
-    already returned); lines without batches return plain stock."""
+    already returned); lines without batches return plain stock. `qty` and `skip` are in the line's unit, and what comes
+    out is in the stock's, as the batches of a line are (`small`; those of a line from before that are in the line's).
+    What is left of the line comes back as it left, though that wasn't whole (a waited sale's half box)."""
     extra = item.extra or {}
+    left = units.stock(qty, item.small, nearest=skip + qty >= item.qty)
+    skip = units.stock(skip, item.small, nearest=True)
     lots = extra.get("batches") or ([{"batch_number": extra["batch_number"], "expiry_date": extra.get("expiry_date"),
                                       "qty": float(item.qty)}] if extra.get("batch_number") else [])
     if not lots:
-        return [(qty, {})]
-    out, left = [], qty
+        return [(left, {})]
+    out = []
     for lot in lots:
-        room = Decimal(str(lot["qty"]))
+        room = Decimal(str(lot["qty"])) if lot.get("small") else units.stock(lot["qty"], item.small, nearest=True)
         used = min(room, skip)
         skip -= used
         part = min(room - used, left)
         if part > 0:
-            out.append((part, {"batch_number": lot["batch_number"], "expiry_date": lot.get("expiry_date")}))
+            out.append((InStock(part), {"batch_number": lot["batch_number"], "expiry_date": lot.get("expiry_date")}))
             left -= part
     if left > 0:
-        out.append((left, {"batch_number": lots[-1]["batch_number"], "expiry_date": lots[-1].get("expiry_date")}))
+        out.append((InStock(left), {"batch_number": lots[-1]["batch_number"], "expiry_date": lots[-1].get("expiry_date")}))
     return out
 
 
@@ -696,12 +710,13 @@ async def _take_stock(db: AsyncSession, item, warehouse_id, sale_id, user_id, al
     """A sale line leaves stock through the one stock path (apply_movement), at the product's
     average cost. A service has no stock and costs nothing here. The batches it came from (if the workspace tracks batches) are kept on the
     line's extra values."""
-    if await stock.is_service(db, item.product_id):
+    units = (await units_of(db, [item.product_id]))[item.product_id]
+    if units.service:
         item.unit_cost = Decimal("0")
         return []
     mv, lots = await stock.apply_movement(
         db, product_id=item.product_id, warehouse_id=warehouse_id, movement_type=MovementType.sale,
-        qty=item.qty, unit_price=item.unit_price, created_by=user_id,
+        qty=units.stock(item.qty, item.small, nearest=waited), unit_price=item.unit_price, created_by=user_id,
         ref_id=sale_id, ref_type="sale", sale_id=sale_id, allow_negative=allow_negative, happened_at=sold_at,
         sold_on=sold_on, waited=waited,
     )
@@ -712,7 +727,7 @@ async def _take_stock(db: AsyncSession, item, warehouse_id, sale_id, user_id, al
         item.extra = {**(item.extra or {}), "batch_number": first.get("batch_number"),
                       "expiry_date": first.get("expiry_date"),
                       **({"batches": [{"batch_number": x.get("batch_number"), "expiry_date": x.get("expiry_date"),
-                                       "qty": float(x["qty"])} for x in lots]} if len(lots) > 1 else {})}
+                                       "qty": float(x["qty"]), **({"small": True} if units.per_unit else {})} for x in lots]} if len(lots) > 1 else {})}
     return lots
 
 
@@ -902,7 +917,7 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
         before = returned[oi.id]
         room = _d(oi.qty) - before
         qty = room if left_wanted is None else Decimal("0")
-        for key in [str(oi.id), str(oi.product_id)] if left_wanted else []:
+        for key in _named(oi) if left_wanted else []:
             take = min(room - qty, left_wanted.get(key, Decimal("0")))
             if take > 0:
                 left_wanted[key] -= take
@@ -913,7 +928,7 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
             fully = False
     for key, rest in (left_wanted or {}).items():
         if rest > 0:
-            asked = [i for i in orig.items if key in (str(i.id), str(i.product_id))]
+            asked = [i for i in orig.items if key in _named(i)]
             pid = asked[0].product_id if asked else key
             name = (await db.execute(text("SELECT name FROM products WHERE id = CAST(:id AS uuid)"), {"id": str(pid)})).scalar() or key
             room = sum((_d(i.qty) - returned[i.id] for i in asked), Decimal("0"))
@@ -983,6 +998,7 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
 
     from app.platform.archive.numbering import next_number
 
+    await stock.lock_many(db, orig.warehouse_id, {oi.product_id for oi, *_ in lines})
     first = next((k for k, v in refunds.items() if v > 0), None)
     why = f": {reason}" if reason else ""
     ret = Sale(
@@ -1002,12 +1018,12 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
 
     for n, (oi, qty, before) in enumerate(lines):
         tax, value = taxes[n] if vat_doc else (Decimal("0"), None)
-        service = await stock.is_service(db, oi.product_id)
-        db.add(SaleItem(sale_id=ret.id, return_of_item_id=oi.id, note=oi.note, product_id=oi.product_id, qty=qty, unit_price=oi.unit_price,
-                        unit_cost=Decimal("0") if service else oi.unit_cost, discount=(_d(oi.discount) * qty / _d(oi.qty)).quantize(_CENT),
+        units = (await units_of(db, [oi.product_id]))[oi.product_id]
+        db.add(SaleItem(sale_id=ret.id, return_of_item_id=oi.id, note=oi.note, product_id=oi.product_id, qty=qty, small=oi.small, unit_price=oi.unit_price,
+                        unit_cost=Decimal("0") if units.service else oi.unit_cost, discount=(_d(oi.discount) * qty / _d(oi.qty)).quantize(_CENT),
                         tax_code=oi.tax_code, tax_rate=_d(oi.tax_rate), tax_amount=tax, net_amount=value))
         # Back into stock at the cost the line left at, into the batches it came from.
-        for part, lot in [] if service else _return_lots(oi, qty, skip=before):
+        for part, lot in [] if units.service else _return_lots(oi, units, qty, skip=before):
             await stock.apply_movement(db, product_id=oi.product_id, warehouse_id=orig.warehouse_id,
                                        movement_type=MovementType.return_in, qty=part, unit_cost=oi.unit_cost,
                                        unit_price=oi.unit_price, created_by=user_id, ref_id=ret.id,
@@ -1141,18 +1157,16 @@ async def cancel_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, 
     # Stock back, at the cost each line left at.
     items = [] if of_order else (await db.execute(
         select(SaleItem).where(SaleItem.sale_id == sale_id).order_by(SaleItem.product_id))).scalars().all()
+    if items:
+        await stock.lock_many(db, sale.warehouse_id, {item.product_id for item in items})
     for item in items:
-        if await stock.is_service(db, item.product_id):
-            continue
-        extra = item.extra or {}
+        units = (await units_of(db, [item.product_id]))[item.product_id]
         # Back into the batches the line was taken from (pharmacies), else plain stock.
-        lots = extra.get("batches") or ([{"batch_number": extra["batch_number"], "expiry_date": extra.get("expiry_date"),
-                                          "qty": item.qty}] if extra.get("batch_number") else [None])
-        for lot in lots:
+        for part, lot in [] if units.service else _return_lots(item, units, item.qty):
             await stock.apply_movement(db, product_id=item.product_id, warehouse_id=sale.warehouse_id,
-                                       movement_type=MovementType.return_in, qty=lot["qty"] if lot else item.qty,
+                                       movement_type=MovementType.return_in, qty=part,
                                        unit_cost=item.unit_cost, unit_price=item.unit_price, ref_id=sale_id,
-                                       ref_type="sale_cancel", sale_id=sale_id, created_by=user_id, lot=lot)
+                                       ref_type="sale_cancel", sale_id=sale_id, created_by=user_id, lot=lot or None)
 
     # Cash in a drawer: its rows are cancelled, so the shift no longer expects that cash.
     now = datetime.now(UTC)

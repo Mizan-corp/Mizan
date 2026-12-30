@@ -88,6 +88,8 @@ class PharmacyControlledLog(TenantScoped, Base):
     prescriber_doctor: Mapped[str] = mapped_column(String(128))
     doctor_license: Mapped[str | None] = mapped_column(String(64), nullable=True)
     quantity: Mapped[int] = mapped_column(Integer, default=1)
+    # What `quantity` counts, when it isn't the product's own unit: strips of a box (inventory/services/small_unit.py).
+    unit: Mapped[str | None] = mapped_column(String(32), nullable=True)
     transaction_type: Mapped[str] = mapped_column(String(32), default="dispense")  # dispense, receive, discard
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     logged_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

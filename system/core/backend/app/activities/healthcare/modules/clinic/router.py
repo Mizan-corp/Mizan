@@ -1426,13 +1426,15 @@ async def dispense_prescription(
     # workspace its batches go first-expiry-first-out.
     try:
         from app.activities.general.modules.inventory.models.stock import MovementType
+        from app.activities.general.modules.inventory.services.small_unit import in_stock
         from app.activities.general.modules.inventory.services.stock import apply_movement, get_balance
         from app.activities.pharmacy.modules.pharmacy.models import PharmacyPrescription
 
-        if await get_balance(db, product.id, warehouse, for_update=True) >= qty_dispensed:
+        leaves = await in_stock(db, product.id, qty_dispensed)
+        if await get_balance(db, product.id, warehouse, for_update=True) >= leaves:
             async with db.begin_nested():  # no valid batch: dispensing still records, stock untouched
                 await apply_movement(db, product_id=product.id, warehouse_id=warehouse, movement_type=MovementType.sale,
-                                     qty=qty_dispensed, unit_price=unit_price, created_by=current_user.id,
+                                     qty=leaves, unit_price=unit_price, created_by=current_user.id,
                                      ref_type="clinic_dispense", note=f"صرف روشتة عيادة: {rx.medication_name}")
         db.add(PharmacyPrescription(
             tenant_id=tenant_id,

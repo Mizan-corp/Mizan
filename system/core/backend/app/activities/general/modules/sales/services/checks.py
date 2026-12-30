@@ -17,6 +17,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.inventory.services.small_unit import PRICED, prices
 from app.core.exceptions import BusinessError, NotFoundError
 
 
@@ -79,9 +80,8 @@ async def check_references(db: AsyncSession, *, warehouse_id=None, customer_id=N
             raise BusinessError("هذه المحفظة موقوفة")
 
 
-def _listed_price(product, sale_mode) -> Decimal:
-    retail = Decimal(str(product.retail_price or 0))
-    wholesale = Decimal(str(product.wholesale_price or 0))
+def _listed_price(product, sale_mode, small: bool = False) -> Decimal:
+    retail, wholesale = prices(product, small)
     if str(getattr(sale_mode, "value", sale_mode)) == "wholesale" and wholesale > 0:
         return wholesale
     return retail
@@ -123,13 +123,13 @@ async def fill_listed_prices(db: AsyncSession, items, sale_mode) -> None:
     if not missing:
         return
     rows = {r.id: r for r in (await db.execute(text(
-        "SELECT id, retail_price, wholesale_price FROM products WHERE id = ANY(:ids)"
+        f"SELECT id, name, {PRICED} FROM products WHERE id = ANY(:ids)"
     ), {"ids": list({i.product_id for i in missing})})).all()}
     for item in missing:
         product = rows.get(item.product_id)
         if product is None:
             raise NotFoundError("الصنف غير موجود")
-        item.unit_price = _listed_price(product, sale_mode)
+        item.unit_price = _listed_price(product, sale_mode, getattr(item, "small", False))
 
 
 class PriceChanged(BusinessError):
@@ -153,7 +153,7 @@ async def check_prices(db: AsyncSession, items, sale_mode, invoice_discount, act
 
     ids = list({i.product_id for i in items})
     rows = {r.id: r for r in (await db.execute(text(
-        "SELECT id, name, retail_price, wholesale_price FROM products WHERE id = ANY(:ids)"
+        f"SELECT id, name, {PRICED} FROM products WHERE id = ANY(:ids)"
     ), {"ids": ids})).all()}
     override = None
     unpriced, zero = [], []
@@ -162,7 +162,7 @@ async def check_prices(db: AsyncSession, items, sale_mode, invoice_discount, act
         product = rows.get(item.product_id)
         if product is None:
             raise NotFoundError("الصنف غير موجود")
-        listed = _listed_price(product, sale_mode)
+        listed = _listed_price(product, sale_mode, getattr(item, "small", False))
         price = Decimal(str(item.unit_price))
         wholesale = str(getattr(sale_mode, "value", sale_mode)) == "wholesale"
         if price != listed and price != offered_price(item, wholesale):

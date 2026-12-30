@@ -62,6 +62,15 @@ class Subcategory(TenantScoped, Base):
     )
 
 
+class ProductValue(TenantScoped, Base):
+    """What all the shop's stock of a product cost, for one also sold by a smaller unit: its average cost can't be shared out to the
+    piastre (services/stock.lock_values)."""
+    __tablename__ = "product_values"
+
+    product_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"), primary_key=True)
+    value: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=0, server_default=text("0"))
+
+
 class Product(TenantScoped, Base):
     __tablename__ = "products"
 
@@ -86,6 +95,11 @@ class Product(TenantScoped, Base):
                                                  server_default=text("'[]'::jsonb"))
     barcode: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     unit: Mapped[str] = mapped_column(String(32), nullable=False, default="عدد")
+    # Also sold by a smaller unit («العلبة فيها 3 شرايط»), and its stock is then kept in that (services/small_unit.py). A price of
+    # its own, or empty: the box's shared out.
+    small_unit: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    per_unit: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    small_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     retail_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     wholesale_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     cost_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
