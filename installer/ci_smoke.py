@@ -586,13 +586,15 @@ class Till(threading.Thread):
 
     def run(self) -> None:
         for p in self.goods:
-            if self.closed.is_set():
-                return
-            with contextlib.suppress(AssertionError, OSError):  # Mizan is stopped for the update: nothing was sold
-                self.sold.append(self.shop("POST", "/sales", {
-                    "warehouse_id": self.branch, "local_id": str(uuid.uuid4()), "paid_amount": p["retail_price"],
-                    "items": [{"product_id": p["id"], "qty": "1", "unit_price": p["retail_price"]}]})["id"])
-            time.sleep(0.4)
+            sale = {"warehouse_id": self.branch, "local_id": str(uuid.uuid4()), "paid_amount": p["retail_price"],
+                    "items": [{"product_id": p["id"], "qty": "1", "unit_price": p["retail_price"]}]}
+            told = len(self.sold)
+            while len(self.sold) == told:  # refused or no answer: Mizan is closed for the update. It sends the sale again, as a till does
+                if self.closed.is_set():
+                    return
+                with contextlib.suppress(AssertionError, OSError):
+                    self.sold.append(self.shop("POST", "/sales", sale)["id"])
+                time.sleep(0.4)
 
     def close(self) -> list[str]:
         self.closed.set()

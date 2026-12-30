@@ -37,7 +37,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from mizan_server import postgres, service
+from mizan_server import closed, postgres, service
 from mizan_server.layout import EXE, IS_WINDOWS, Config, version
 
 PLATFORM = "windows" if IS_WINDOWS else "linux"
@@ -383,6 +383,11 @@ def _backup_stopped(cfg: Config, staged: Path) -> Path:
 def apply(cfg: Config, staged: Path, tell: Callable[[str], None] = lambda step: None, *, start: bool = False) -> bool:
     """Replace the program with `staged`; roll back on any failure. True if updated.
     `tell` hears each step's name. start: also when its service was stopped."""
+    with closed.to_tills(cfg) as open_again:  # nothing sold from here on can be lost to the backup
+        return _apply(cfg, staged, tell, start, open_again)
+
+
+def _apply(cfg: Config, staged: Path, tell: Callable[[str], None], start: bool, open_again: Callable[[], None]) -> bool:
     mend(cfg)
     old_version = version_of(cfg.install)
     new_version = version_of(staged)
@@ -397,6 +402,7 @@ def apply(cfg: Config, staged: Path, tell: Callable[[str], None] = lambda step: 
     _wait_stopped(cfg, staged)
 
     def unchanged(message: str, why: str) -> bool:
+        open_again()
         stopped = managed and not (_start(cfg) and _works(cfg))
         if stopped:
             message += " But it doesn't answer: restart the computer."
@@ -479,6 +485,7 @@ def apply(cfg: Config, staged: Path, tell: Callable[[str], None] = lambda step: 
                 # (migrations stay backward compatible): start it, and say where the backup is.
                 _log(cfg, f"The database wasn't restored ({failed}); its backup is {backup}")
                 error += f" · the database wasn't restored; its backup is {backup}"
+        open_again()  # the data is what it was: from here on nothing takes it back
         stopped = managed and not (_start(cfg) and _works(cfg))
         _log(cfg, f"Mizan {old_version} is installed again, but it doesn't answer" if stopped else f"Mizan {old_version} is back")
         _record({"from": old_version, "to": new_version, "at": started_at, "ok": False, "error": error,

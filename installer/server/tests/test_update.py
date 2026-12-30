@@ -2,6 +2,7 @@
 
 The service, PostgreSQL, migrations and health check are faked; files are real (tmp_path).
 """
+import asyncio
 import hashlib
 import io
 import json
@@ -16,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from mizan_server import postgres, service, update
+from mizan_server import closed, postgres, service, update
 from mizan_server.layout import EXE, IS_WINDOWS, Config
 
 
@@ -204,6 +205,8 @@ class WindowsService:
         self.runs = self.database = True
         self.crash = self.again = None
         self.starts: list[tuple[float, str]] = []
+        self.answers_at_all = False  # the new version: it doesn't crash, answers the tills, and is never well
+        self.sold: list[tuple[float, str]] = []
 
     def program(self) -> str:
         file = self.cfg.install / "server" / f"mizan-server{EXE}"
@@ -212,10 +215,16 @@ class WindowsService:
     def come_up(self, by: str) -> None:
         self.starts.append((self.now, by))
         self.runs = self.database = True  # `run` starts the database, or uses the one it finds
-        self.crash = self.now + self.CRASHES_AFTER if self.program() == "new" else None
+        self.crash = self.now + self.CRASHES_AFTER if self.program() == "new" and not self.answers_at_all else None
+
+    def sell(self) -> None:
+        """A till that never stops trying. A version that serves refuses while an update is under way (closed.py)."""
+        if self.runs and self.database and self.crash is None and not closed.now(self.cfg):
+            self.sold.append((self.now, self.program()))
 
     def sleep(self, seconds: float) -> None:
         end = self.now + seconds
+        self.sell()
         while (due := min((t for t in (self.crash, self.again) if t is not None and t <= end), default=None)) is not None:
             self.now = due
             if due == self.crash:
@@ -224,7 +233,9 @@ class WindowsService:
                 self.again = None
                 if self.program() and not self.runs:
                     self.come_up("Windows")
+            self.sell()
         self.now = end
+        self.sell()
 
     def winsw(self, cmd: list[str], **_) -> subprocess.CompletedProcess:
         action = cmd[1]
@@ -244,9 +255,15 @@ class WindowsService:
         self.sleep(1)
         self.database = on
 
+    def back_up(self, cfg: Config) -> Path:
+        self.backed_up = self.now
+        self.sleep(3)
+        return self.cfg.data / "b.dump"
+
     def restore(self, cfg: Config, source: Path) -> None:
         assert self.database, "restored into a database that isn't running"
         self.sleep(self.restore_takes)
+        self.restored = self.now
 
     def works(self, url: str, timeout: float = 90) -> bool:
         until = self.now + timeout
@@ -282,6 +299,7 @@ def windows(tmp_path, fakes, monkeypatch):
         monkeypatch.setattr(postgres, "start", lambda cfg: w.database_is(True))
         monkeypatch.setattr(postgres, "stop", lambda cfg: w.database_is(False))
         monkeypatch.setattr(postgres, "restore", w.restore)
+        monkeypatch.setattr(update, "backup_now", w.back_up)
         monkeypatch.setattr(engine, "_wait_healthy", w.works)
         return w
 
@@ -298,6 +316,67 @@ def test_the_old_version_has_its_database_whenever_windows_starts_it_again(windo
     assert w.starts[-1][1] == "the updater"
     last = fakes["records"][-1]
     assert (last["ok"], last["why"], last["stopped"]) == (False, "no_answer", False)
+
+
+@pytest.mark.parametrize("new_version", ["crashes", "answers, but is never well"])
+@pytest.mark.parametrize("somebody_starts_it", [False, True])
+def test_nothing_is_sold_between_the_backup_and_the_end_of_the_restore(windows, monkeypatch, new_version, somebody_starts_it):
+    """Such a sale is in the database that the backup replaces, and the till was told it was saved."""
+    w = windows(20)
+    w.answers_at_all = new_version != "crashes"
+    if somebody_starts_it:
+        restore = w.restore
+        monkeypatch.setattr(postgres, "restore", lambda cfg, source: w.come_up("somebody") or restore(cfg, source))
+    w.sleep(1)
+    assert w.sold  # before the update it sells
+    assert update.apply(w.cfg, w.staged) is False
+    w.sleep(1)
+    assert [sale for sale in w.sold if w.backed_up <= sale[0] < w.restored] == []
+    assert w.sold[-1] == (w.now, "old") and not (w.cfg.data / "updating").exists()  # and it sells again
+
+
+def test_the_new_version_sells_once_it_is_kept(windows, monkeypatch):
+    w = windows(1)
+    w.answers_at_all = True
+    monkeypatch.setattr("mizan_server.engine._wait_healthy", lambda url, timeout=90: w.sleep(5) or True)
+    assert update.apply(w.cfg, w.staged) is True
+    assert not [sale for sale in w.sold if sale[1] == "new"]  # not while it was judged
+    w.sleep(1)
+    assert w.sold[-1] == (w.now, "new")
+
+
+def test_a_server_refuses_tills_while_an_update_holds_it(tmp_path):
+    cfg = make_cfg(tmp_path)
+
+    async def app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+
+    def ask(method: str, path: str) -> int:
+        said = []
+
+        async def send(message):
+            said.append(message)
+
+        asyncio.run(closed.guard(app, cfg)({"type": "http", "method": method, "path": path}, None, send))
+        return said[0]["status"]
+
+    asked = [("POST", "/api/sales"), ("GET", "/api/products"), ("GET", "/api/health"), ("POST", "/api/auth/login")]
+    assert [ask(*a) for a in asked] == [200] * 4
+    with closed.to_tills(cfg) as open_again:
+        assert [ask(*a) for a in asked] == [503, 503, 200, 200]
+        open_again()
+        assert ask(*asked[0]) == 200
+
+
+def test_an_updater_that_dies_doesn_t_leave_the_shop_closed(tmp_path):
+    cfg = make_cfg(tmp_path)
+    held = subprocess.Popen([sys.executable, "-c", "import sys, time; from pathlib import Path; from types import SimpleNamespace; from mizan_server import closed\n"
+                             "with closed.to_tills(SimpleNamespace(data=Path(sys.argv[1]))): print('held', flush=True); time.sleep(60)", str(cfg.data)],
+                            stdout=subprocess.PIPE, text=True, env={**os.environ, "PYTHONPATH": str(Path(update.__file__).parents[1])})
+    assert held.stdout.readline() == "held\n" and closed.now(cfg)
+    held.kill()
+    held.wait(10)
+    assert (cfg.data / "updating").exists() and not closed.now(cfg)
 
 
 def test_a_start_from_outside_during_the_restore_is_made_good(windows, fakes, monkeypatch):
