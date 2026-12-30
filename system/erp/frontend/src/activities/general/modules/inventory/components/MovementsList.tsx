@@ -110,7 +110,7 @@ export function MovementsList({ wid, size = 40 }: { wid: string; size?: number }
             return (
               <ListRow key={m.id} title={<span lang={lang(name)}>{name}</span>} wholeName
                        amount={<span className={cn("num", !meta.inbound && "text-destructive-ink")}>{meta.inbound ? "+" : "−"}{fq(m.qty)}</span>}
-                       wholeDetails details={[t(meta.label), <span className="num">{dateTime(m.created_at)}</span>, note && <bdi lang={lang(note)}>{unbroken(note)}</bdi>]} />
+                       wholeDetails={3} details={[t(meta.label), <span className="num">{dateTime(m.created_at)}</span>, note && <bdi lang={lang(note)}>{unbroken(note)}</bdi>]} />
             );
           })}
         </ListRows>

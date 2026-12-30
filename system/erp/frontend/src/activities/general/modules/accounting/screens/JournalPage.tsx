@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FilePenLine, Plus, Send, Trash2 } from "lucide-react";
+import { ListRow, ListRows, ResponsiveList, RowMenu } from "@/components/app/list";
+import { DropdownMenuItem } from "@/components/kit/dropdown-menu";
 import { api } from "@/lib/api";
 import { date as fmtDate, dateTime } from "@/lib/format";
 import { useErpText } from "@app/lib/erpStrings";
@@ -99,7 +101,7 @@ function Entries() {
       ) : !list.data?.items.length ? (
         <Empty text={t("لا توجد قيود")} hint={Object.values(filters).some(Boolean) ? t("غيّر عوامل التصفية") : t("تُسجَّل القيود تلقائياً مع كل بيع وشراء ومصروف وحركة خزنة")} />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-line bg-card">
+        <ResponsiveList tableFrom={760} table={<div className="overflow-x-auto rounded-xl border border-line bg-card">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line text-xs text-muted">
@@ -127,7 +129,16 @@ function Entries() {
               ))}
             </tbody>
           </table>
-        </div>
+        </div>}>
+          <ListRows label={t("القيود المرحّلة")} amountLabel={t("المبلغ")}>
+            {list.data.items.map((e) => (
+              <ListRow key={e.id} wholeName={2} title={e.memo || sourceLabel(e.source_type, e.event, locale)} openLabel={`${e.number} ${e.memo ?? ""}`.trim()} onOpen={() => setOpenId(e.id)}
+                       amount={<Money value={e.amount} />}
+                       details={[<span className="num" dir="ltr">{e.number}</span>, fmtDate(e.date), e.memo && sourceLabel(e.source_type, e.event, locale)]}
+                       aside={e.reversed ? t("معكوس") : e.reverses_id ? t("قيد عكسي") : undefined} />
+            ))}
+          </ListRows>
+        </ResponsiveList>
       )}
       {pages > 1 && (
         <div className="flex items-center justify-center gap-3 text-sm">
@@ -184,7 +195,7 @@ function Drafts({ onEdit }: { onEdit: (d: Draft) => void }) {
       ) : !list.data?.items.length ? (
         <Empty text={status === "draft" ? t("لا توجد مسودات") : t("لا توجد قيود يدوية مرحّلة")} hint={t("قيد اليومية اليدوي للتسويات والإهلاك ورأس المال وما لا يسجله مستند")} />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-line bg-card">
+        <ResponsiveList tableFrom={860} table={<div className="overflow-x-auto rounded-xl border border-line bg-card">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line text-xs text-muted">
@@ -230,7 +241,25 @@ function Drafts({ onEdit }: { onEdit: (d: Draft) => void }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </div>}>
+          <ListRows label={status === "draft" ? t("المسودات") : t("قيود يدوية مرحّلة")} amountLabel={t("مدين")}>
+            {list.data.items.map((d) => (
+              <ListRow key={d.id} wholeName={2} title={d.memo || fmtDate(d.date)} wholeDetails amount={<Money value={d.debit} />}
+                       onOpen={d.status === "draft" ? () => { if (!edit.isPending) edit.mutate(d.id); } : undefined}
+                       details={[d.memo && fmtDate(d.date), d.entry_number && <span className="num" dir="ltr">{d.entry_number}</span>,
+                                 !d.balanced && <>{t("دائن")} <Money value={d.credit} /></>]}
+                       aside={d.status !== "draft" ? undefined : (
+                         <span className="relative z-10 flex items-center gap-2">
+                           {!d.balanced && <span className="text-warning-ink">{t("غير متوازن")}</span>}
+                           <RowMenu label={t("إجراءات")}>
+                             <DropdownMenuItem disabled={post.isPending || !d.balanced} onClick={() => post.mutate(d.id)}><Send /> {t("ترحيل")}</DropdownMenuItem>
+                             <DropdownMenuItem variant="destructive" onClick={() => setDeleting(d)}><Trash2 /> {t("حذف")}</DropdownMenuItem>
+                           </RowMenu>
+                         </span>
+                       )} />
+            ))}
+          </ListRows>
+        </ResponsiveList>
       )}
       <ConfirmDialog open={!!deleting} onClose={() => setDeleting(null)} onConfirm={() => deleting && remove.mutate(deleting.id)}
                      title={t("حذف المسودة")} message={t("تُحذف المسودة نهائياً. لم تُرحَّل، فلا أثر لها على الدفاتر.")} confirmLabel={t("حذف")} />

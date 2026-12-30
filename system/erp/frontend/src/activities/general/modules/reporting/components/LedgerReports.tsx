@@ -2,6 +2,8 @@
 // the weekly / monthly / yearly summary of sales, returns, expenses and the net.
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
+import { Money } from "@/components/app/shared";
 import { api } from "@/lib/api";
 import { date as fmtDate, D, qty as fq } from "@/lib/format";
 import { Input, Select } from "@/components/ui";
@@ -10,7 +12,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import { ExportButtons, useBranches } from "@activities/general/modules/accounting/components/shared";
 import type { Cell } from "@activities/general/modules/accounting/lib";
 import type { DailyItems, PeriodRow } from "../api";
-import { n } from "../lib";
+import { n, periodName } from "../lib";
 import { Loading } from "./FinanceReports";
 
 function BranchSelect({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
@@ -152,7 +154,7 @@ export function PeriodicLedgerView() {
               <ExportButtons filename={`periodic-${period}`} title={`${t("الدفتر الدوري")} — ${t(PERIOD_LABEL[period])}`} subtitle=""
                              columns={[t("الفترة"), t("المبيعات"), t("المرتجعات"), t("المصروفات"), t("الصافي")]} rows={rows} />
             </div>
-            <div className="overflow-x-auto rounded-xl border border-line bg-card">
+            <ResponsiveList tableFrom={620} table={<div className="overflow-x-auto rounded-xl border border-line bg-card">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-line text-xs text-muted">
@@ -175,7 +177,17 @@ export function PeriodicLedgerView() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </div>}>
+              <ListRows label={t("الدفتر الدوري")} amountLabel={t("الصافي")}>
+                {d.map((r) => (
+                  <ListRow key={r.period} title={periodName(r.period)} wholeDetails
+                           amount={<Money value={r.net} currency={cur} className={D(r.net).lt(0) ? "text-destructive" : ""} />}
+                           details={[<>{t("المبيعات")} <Money value={r.income} currency={cur} /></>,
+                                     !D(r.returns).isZero() && <>{t("المرتجعات")} <Money value={r.returns} currency={cur} /></>,
+                                     !D(r.expenses).isZero() && <>{t("المصروفات")} <Money value={r.expenses} currency={cur} /></>]} />
+                ))}
+              </ListRows>
+            </ResponsiveList>
           </>
         )}
       </Loading>
