@@ -11,7 +11,7 @@ import ReviewPage from "../ReviewPage";
 
 const line = (more: Partial<Line>): Line => ({
   product_id: "p1", name: "ماوس", name_en: null, unit: "عدد", shelf_number: null, status: "first", ask: null, first: true, counted: "11", expected: null,
-  difference: null, on_hand: "10", unit_cost: "50", value: "500", needs_price: false, needs_cost: false, sold_soon_after: false, by_person: { u1: "11" }, parts: [], coming: [], last_at: "2026-12-28T10:00:00Z", ...more,
+  difference: null, to_opening: "0", on_hand: "10", unit_cost: "50", value: "500", needs_price: false, needs_cost: false, sold_soon_after: false, by_person: { u1: "11" }, parts: [], coming: [], last_at: "2026-12-28T10:00:00Z", ...more,
 });
 const review = (lines: Line[], more: Partial<Review> = {}): Review => ({
   id: "s1", number: 1, status: "open", version: "v", first_time: true, lines, people: [], not_counted: 1, late: 0, phones_known: true, phones: [], late_lines: [], closed_by_name: null, closed_at: null,
@@ -44,6 +44,20 @@ describe("the review", () => {
     expect((await screen.findAllByText("اعتمد الجرد")).length).toBeGreaterThan(0);
     expect(screen.getByText("عدّيتوا 11، والمفروض 12")).toBeTruthy();
     expect(document.body.textContent).toContain("−1");
+  });
+
+  it("says of a difference that corrects the opening stock that it isn't in the profit: once for all, or on each product", async () => {
+    const totals = { first_time: false, totals: { first: { products: 0, value: "0" }, short: { products: 2, value: "-9000" }, over: { products: 0, value: "0" }, same: 0, left_out: 0 } };
+    const imported = line({ first: false, status: "difference", counted: "20", expected: "195", difference: "-175.000", to_opening: "175.000", value: "-8750" });
+    show(review([imported], totals));
+    await screen.findByText("أول جرد للأصناف دي، فالفرق بيظبط رصيد أول المدة ومش داخل في الأرباح.");
+    expect(screen.queryByText("بيظبط رصيد أول المدة")).toBeNull();
+    cleanup();
+    show(review([imported, line({ product_id: "p2", first: false, status: "difference", counted: "5", expected: "245", difference: "-240", to_opening: "195", value: "-250" }),
+      line({ product_id: "p3", first: false, status: "difference", expected: "12", difference: "-1" })], totals));
+    await screen.findByText(/^اللي بيظبط رصيد أول المدة مش داخل في الأرباح/);
+    expect(screen.getAllByText("بيظبط رصيد أول المدة")).toHaveLength(2); // the phone's list and the table
+    expect(screen.getAllByText("195 منهم بيظبطوا رصيد أول المدة").length).toBeGreaterThan(0);
   });
 
   it("asks about a later count ten times what was expected, with the way to count it again", async () => {

@@ -495,10 +495,14 @@ async def test_a_stocktake_approved_while_goods_are_on_the_way(env):
     await _books_agree(env)
 
 
+@pytest.mark.parametrize("before", [False, True])
 @pytest.mark.parametrize(("counted", "in_count"), [(24, True), (20, False)])
-async def test_received_while_a_stocktake_is_open(env, counted, in_count):
+async def test_received_while_a_stocktake_is_open(env, counted, in_count, before):
+    """`before`: the branch had counted the product already. If not, its opening stock is what the count puts right."""
     async with _client() as c:
         pid = str(env["product"])
+        if before:
+            await _count(env, c, {pid: 20}, "b")
         t = await _send(c, env, {pid: 4})
         st = await _open(c, env, warehouse_id=str(env["b"]))
         await _enter(c, env, st, {pid: counted}, who="manager")
