@@ -9,7 +9,7 @@ to whoever paid:
 - in the ledger, in «دفعات مقدمة من العملاء» (accounting/posting/held.py).
 
 The record's sale uses it by itself (`record.record_sale`), as a payment line of its own, `held`; a return puts that
-share back here. `request` is an id from the screen, one for each press of a button: the same one twice is the first
+share back here, unless the record is over (`OVER_ONCE_BILLED`). `request` is an id from the screen, one for each press of a button: the same one twice is the first
 answer again, and with other figures it is refused. A payment is never edited (HeldPayment, HeldUse).
 
 Everything that touches a record's money first takes that record's lock (`lock_record`), before a customer's row or a
@@ -41,6 +41,9 @@ from app.platform.audit.service import log as audit_log
 from app.platform.tenancy.context import bound_tenant_id
 
 METHODS = ("cash", "wallet", "bank", "card")
+# Modules whose record is over once it is billed (a table that paid), each added by the module itself. Nothing is held again for
+# one: what a return gives back of the money taken before the bill is paid out, from one place (sales.py `_out_of_one`).
+OVER_ONCE_BILLED: set[str] = set()
 MAX_AMOUNT = Decimal("999999999.99")
 _CENT = Decimal("0.01")
 

@@ -1,7 +1,8 @@
 // A return whose money went into a safe, a bank account or a wallet that can't pay it back now (empty, or stopped): the
 // server said so by name, and the person picks where else it comes out of. Nothing is chosen for him. What a place holds
 // comes only to who sees balances; for anyone else, one that turned out not to have enough is marked once it was tried.
-// A sale paid in several places can ask again.
+// A sale paid in several places can ask again. A table paid in shares asks once, for all of it: the question then says what
+// comes off the customer's account and what goes back to him.
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button, ErrorBox, Modal, Select, Spinner } from "@/components/ui";
@@ -10,7 +11,7 @@ import { D, moneyEGP } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { useErpText } from "@app/lib/erpStrings";
 import { unbroken } from "@app/lib/unbroken";
-import type { PaidFrom, SaleRow, StuckAccount } from "../api";
+import type { OutOf, SaleRow, StuckAccount } from "../api";
 import "../salesStrings";
 
 interface Places {
@@ -21,7 +22,7 @@ interface Places {
 const GROUPS = [["safe", "الخزائن"], ["bank", "الحسابات البنكية"], ["wallet", "المحافظ"]] as const;
 
 export function ReturnFrom({ sale, stuck, tried, message, busy, onPick, onClose }: {
-  sale: SaleRow; stuck: StuckAccount; tried: string[]; message: string; busy: boolean; onPick: (from: PaidFrom) => void; onClose: () => void;
+  sale: SaleRow; stuck: StuckAccount; tried: string[]; message: string; busy: boolean; onPick: (from: OutOf) => void; onClose: () => void;
 }) {
   const { t, tf } = useErpText();
   const movesMoney = useAuth((s) => s.can)("finance");
@@ -43,15 +44,25 @@ export function ReturnFrom({ sale, stuck, tried, message, busy, onPick, onClose 
   };
   const pick = () => {
     const account = others.find((a) => a.id === from);
-    if (from === "drawer") onPick({ account: stuck.account, method: "cash" });
-    else if (account?.kind === "wallet") onPick({ account: stuck.account, method: "wallet", wallet_id: account.id });
-    else if (account) onPick({ account: stuck.account, method: account.kind === "bank" ? "bank" : "cash", safe_id: account.id });
+    if (from === "drawer") onPick({ method: "cash" });
+    else if (account?.kind === "wallet") onPick({ method: "wallet", wallet_id: account.id });
+    else if (account) onPick({ method: account.kind === "bank" ? "bank" : "cash", safe_id: account.id });
   };
 
   return (
     <Modal open onClose={onClose} title={t("المرتجع يطلع منين؟")}>
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (from && !busy) pick(); }}>
         <p role="status" className="rounded-lg border border-line bg-muted/40 p-3 text-sm leading-relaxed">{message.replace(/(?<=\d) (?=ج\.م)|(?<=EGP) (?=\d)/g, "\u00a0")}</p>
+        {!stuck.account && (
+          <dl className="flex flex-col gap-1.5 text-sm">
+            {([["ينزل من حساب العميل", stuck.off_account ?? "0"], ["يترجع للعميل", stuck.amount]] as const).map(([name, amount]) => D(amount).gt(0) && (
+              <div key={name} className="flex items-center justify-between gap-2">
+                <dt>{t(name)}</dt>
+                <dd className="num shrink-0 whitespace-nowrap font-semibold">{moneyEGP(amount)}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
         {places.isError ? <ErrorBox message={(places.error as Error).message} onRetry={() => places.refetch()} />
           : noneHasIt ? <p className="text-sm leading-relaxed">{none
             ? t(movesMoney ? "مفيش مكان تاني تطلع منه الفلوس دلوقتي. افتح وردية في فرع الفاتورة، أو شغّل خزنة أو محفظة."
@@ -69,7 +80,7 @@ export function ReturnFrom({ sale, stuck, tried, message, busy, onPick, onClose 
                   return these.length > 0 && <optgroup key={kind} label={t(label)}>{these.map((a) => option(a.id, a.name, a.balance))}</optgroup>;
                 })}
               </Select>
-              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{unbroken(tf("هيطلع منه {amount} لمرتجع الفاتورة {number}. المرتجع بيقول الفلوس دخلت فين وطلعت منين.", { amount: moneyEGP(stuck.amount), number: sale.invoice_number }))}</p>
+              {stuck.account && <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{unbroken(tf("هيطلع منه {amount} لمرتجع الفاتورة {number}. المرتجع بيقول الفلوس دخلت فين وطلعت منين.", { amount: moneyEGP(stuck.amount), number: sale.invoice_number }))}</p>}
             </div>
           )}
         <div className="flex gap-2.5">

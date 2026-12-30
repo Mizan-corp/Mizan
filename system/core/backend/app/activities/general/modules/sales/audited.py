@@ -20,6 +20,8 @@ DETAILS = {
     "paid_into": Detail("الفلوس دخلت", "The money went into", words=_DRAWER),
     "paid_from": Detail("طلعت من", "It came out of", words=_DRAWER),
     "first_place": Detail("المكان اللي دخلته", "Where it went in", words={"had_it": ("كان فيه المبلغ، واتختار غيره", "had the amount, and another was chosen")}),
+    "out_of": Detail("الفلوس طلعت من", "The money came out of"),  # a return of a bill paid in shares
+    "own_drawer": Detail("درجه", "Their drawer", words={"had_it": ("كان فيه المبلغ، واتختار غيره", "had the amount, and another place was chosen")}),
     "sold_by": Detail("البائع", "Sold by"),
     "order": Detail("طلب الموقع", "Website order"),
     "customer_id": Detail("العميل", "Customer", private=True),
@@ -55,6 +57,9 @@ AUDITED = {
     "sale.delete": Action("حذف مسودة الفاتورة[ {record}]", "Deleted the draft sale[ {record}]", shows="net_total"),
     **{f"sale.{step}:paid_from": Action(f"{ar} لفاتورة[ {{record}}]، والفلوس طلعت من مكان غير اللي دخلته", f"Returned {en} of invoice[ {{record}}], paid from another place",
                                         shows=("paid_into", "paid_from"), kind=MONEY)
+       for step, ar, en in (("return", "مرتجع كامل", "all"), ("partial_return", "مرتجع جزء", "part"))},
+    **{f"sale.{step}:out_of": Action(f"{ar} لفاتورة[ {{record}}]، والفلوس طلعت من مكان اختاره", f"Returned {en} of invoice[ {{record}}], paid from a place they chose",
+                                     shows=("amount", "out_of"), kind=MONEY)
        for step, ar, en in (("return", "مرتجع كامل", "all"), ("partial_return", "مرتجع جزء", "part"))},
     "sale.return": Action("مرتجع كامل لفاتورة[ {record}]", "Returned all of invoice[ {record}]", shows="amount"),
     "sale.partial_return": Action("مرتجع جزء من فاتورة[ {record}]", "Returned part of invoice[ {record}]", shows="amount"),

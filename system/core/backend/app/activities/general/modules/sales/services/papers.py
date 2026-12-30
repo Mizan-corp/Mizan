@@ -186,10 +186,11 @@ def way(words: dict, method: str, wallet: str | None) -> str:
 
 async def _paid_elsewhere(db: AsyncSession, return_id: uuid.UUID, w: dict) -> str:
     """On a return given back another way than the sale was paid: how that was. Out of another safe by the same way, the
-    customer's paper says nothing: which safe is the shop's own business."""
+    customer's paper says nothing: which safe is the shop's own business. Nor for a bill paid in shares: whose they were isn't said."""
     rows = (await db.execute(text("""
         SELECT DISTINCT p.of_method AS method, w.name AS wallet FROM sale_payments p LEFT JOIN payment_wallets w ON w.id = p.of_wallet_id
-        WHERE p.tenant_id = :tid AND p.sale_id = :id AND (p.of_method <> p.method OR p.of_wallet_id <> p.wallet_id) ORDER BY 1, 2"""), {"tid": bound_tenant_id(), "id": return_id})).all()
+        WHERE p.tenant_id = :tid AND p.sale_id = :id AND (p.of_method <> p.method OR p.of_wallet_id <> p.wallet_id)
+          AND NOT EXISTS (SELECT 1 FROM sale_payments s WHERE s.tenant_id = :tid AND s.sale_id = :id AND s.of_method = 'held') ORDER BY 1, 2"""), {"tid": bound_tenant_id(), "id": return_id})).all()
     return w["was_paid"].format(ways="، ".join(way(w["how"], r.method, r.wallet) for r in rows)) if rows else ""
 
 

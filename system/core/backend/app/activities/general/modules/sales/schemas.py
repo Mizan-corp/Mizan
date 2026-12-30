@@ -133,13 +133,16 @@ class PartialReturnItem(BaseModel):
         return self
 
 
-class PaidFrom(BaseModel):
-    """What went into `account` (a safe, a bank account or a wallet, by its id) comes out of this place instead. Cash with no
-    safe named: the drawer of the returner's own open shift."""
-    account: uuid.UUID
+class OutOf(BaseModel):
+    """Where a return's money comes out of. Cash with no safe named: the drawer of the returner's own open shift."""
     method: Literal["cash", "wallet", "bank"]
     safe_id: uuid.UUID | None = None
     wallet_id: uuid.UUID | None = None
+
+
+class PaidFrom(OutOf):
+    """What went into `account` (a safe, a bank account or a wallet, by its id) comes out of this place instead."""
+    account: uuid.UUID
 
 
 class PlaceToPayFrom(BaseModel):
@@ -161,6 +164,7 @@ class PlacesToPayFrom(BaseModel):
 
 class ReturnRequest(BaseModel):
     instead: list[PaidFrom] = Field(default_factory=list, max_length=20)
+    out_of: OutOf | None = None  # a bill paid in shares, whose record is over: all of its return leaves from one place
 
 
 class PartialReturnRequest(ReturnRequest):
@@ -225,6 +229,7 @@ class SaleOut(BaseModel):
     from_part: str | None = None
     over_credit_limit: Decimal | None = None
     paid_before: Decimal = Decimal("0")  # part of paid_amount: money held for him before this bill (services/held.py)
+    paid_in_shares: bool = False  # that money, of a record that is over: a return pays it out (held.OVER_ONCE_BILLED)
     # A return document points to the sale it returns; a sale shows how much has been returned.
     return_of: uuid.UUID | None = None
     returns_total: Decimal | None = None

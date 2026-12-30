@@ -412,11 +412,12 @@ def _send_after_commit(db: AsyncSession, document: Sale, hooks: list) -> None:
 
 
 async def undo_sale(db: AsyncSession, source: Source, *, user, reason: str, work_started: bool,
-                    instead: dict[uuid.UUID, accounts.Place] | None = None) -> Sale:
+                    instead: dict[uuid.UUID, accounts.Place] | None = None, out_of: accounts.Place | None = None) -> Sale:
     """Take a module's whole sale back: a return like any other, with its reason, in the caller's transaction. Who
     made it needs nobody's permission while the shift it went into is still open and his, and the work hasn't
     started (a coffee not begun). Anything else takes the permission returns take. `instead`: another place for the money that went
-    into an account that can't give it back now, by the account's id. Returns the return document."""
+    into an account that can't give it back now, by the account's id. `out_of`: the one place the money leaves from when it was
+    paid in shares and the record is over (held.OVER_ONCE_BILLED). Returns the return document."""
     await lock_record(db, source)
     sale_id = await db.scalar(select(Sale.id).where(*_live(source)))
     if sale_id:
@@ -430,7 +431,7 @@ async def undo_sale(db: AsyncSession, source: Source, *, user, reason: str, work
         shift = await db.get(Shift, sale.shift_id) if sale.shift_id else None
         if work_started or sale.created_by != actor.id or shift is None or shift.cashier_id != actor.id or shift.status != ShiftStatus.open:
             raise ForbiddenError("إرجاع الفاتورة دي محتاج حد معاه صلاحية المرتجعات")
-    ret, hooks = await S.return_all(db, sale, actor, reason=reason, instead=instead)
+    ret, hooks = await S.return_all(db, sale, actor, reason=reason, instead=instead, out_of=out_of)
     _send_after_commit(db, ret, hooks)
     return ret
 
