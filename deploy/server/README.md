@@ -143,6 +143,10 @@ An on-site install sends the ERP's policy from its own server (`app/onprem/serve
 address. The hash of a page's own inline script it reads from the built page, so it isn't written there. The shop hosts keep the API's own policy (`public_pages.py`). Tests:
 `deploy/server/tests/test_csp.py`.
 
+Visitors don't get the page as nginx sends it: Cloudflare adds scripts of its own (its visitor counter, `beacon.min.js`),
+which these policies block. `deploy/server/browser/test_apps_open.py` opens the built apps that way, behind these files, in
+Frontend CI. Nothing in a page may take a script it finds there for Mizan's own without looking at its address.
+
 | Allowed | Where | Why |
 |---|---|---|
 | `script-src 'self'` and one hash | ERP, panels | The hash is the inline script in the three `index.html` files: one quiet retry, then plain words, when the app's own file doesn't load. After a change to it, `system/erp/frontend/src/pageStart.test.ts` says the new hash. |

@@ -10,10 +10,13 @@ Expense cancelled: the reversing entry of the approval.
 Safe and wallet movements made by hand (source 'safe_movement' / 'wallet_movement'). Movements
 that belong to a document (a sale, an expense, a customer receipt…) are posted with the document,
 never here, so nothing is posted twice:
-    deposit into a safe for a shift (shift_id given):  Dr safe / Cr that branch's drawer
+    deposit into a safe for a shift (shift_id given):  Dr safe / Cr that branch's drawer; a safe is also somebody who took the
+                                                        cash by name
     other deposit into a safe:                          Dr safe / Cr the owner's current account, or
                                                         other income when it was entered as income
     withdrawal from a safe:                             Dr the owner's current account / Cr safe
+    from a safe, or who holds the cash, to another:     Dr safe / Cr safe
+    what somebody was said to hold, settled:            Dr the branch's drawer, or cash shortage / Cr their account
     wallet → safe transfer:                             Dr safe / Cr wallet
     wallet balance reset to zero:                       Dr other expenses / Cr wallet (or the opposite)
 """
@@ -85,6 +88,20 @@ async def on_safe_withdrawn(db: AsyncSession, *, movement_id, safe_id, amount, n
     await post(db, tid, "safe_movement", movement_id, "withdraw", today(),
                [dr(await role(db, tid, "owner_current"), amount), cr(safe, amount)],
                memo="سحب من الخزنة" + (f" — {note}" if note else ""), user_id=user_id)
+
+
+async def on_safe_moved(db: AsyncSession, *, movement_id, from_safe_id, safe_id, amount, note=None, user_id=None, **_) -> None:
+    tid, amount = tenant_of(), Decimal(str(amount))
+    await post(db, tid, "safe_movement", movement_id, "move", today(),
+               [dr(await chart.money_account(db, tid, "safe", safe_id), amount), cr(await chart.money_account(db, tid, "safe", from_safe_id), amount)],
+               memo="نقل بين الخزن" + (f" — {note}" if note else ""), user_id=user_id)
+
+
+async def on_held_settled(db: AsyncSession, *, movement_id, safe_id, amount, to, shift, name, user_id=None, **_) -> None:
+    tid, amount = tenant_of(shift), Decimal(str(amount))
+    goes = await (drawer_account(db, tid, shift.warehouse_id) if to == "drawer" else role(db, tid, "cash_shortage"))
+    await post(db, tid, "safe_movement", movement_id, f"held_{to}", today(), [dr(goes, amount), cr(await chart.money_account(db, tid, "safe", safe_id), amount)],
+               memo=("رجعت للدرج: " if to == "drawer" else "عجز على الوردية: ") + f"نقدية كانت مكتوبة مع {name}", warehouse_id=shift.warehouse_id, user_id=user_id)
 
 
 async def on_wallet_to_safe(db: AsyncSession, *, movement_id, wallet_id, safe_id, amount, note=None,

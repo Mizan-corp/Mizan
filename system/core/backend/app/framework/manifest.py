@@ -217,7 +217,7 @@ def entity_problems(e: dict, entity_ids: set[str], scopes: set[str]) -> list[str
 
 
 # ── Theme packs (ADR-010 D3) ─────────────────────────────────────────────────────
-# A theme sets the app's design tokens (the CSS variables of system/core/frontend/src/styles.css) for
+# A theme sets the app's design tokens (the CSS variables of system/core/frontend/src/tokens.css) for
 # light and dark, and picks fonts, corner radius, shadows and motion. Only these keys and strict
 # value formats are accepted, so a theme can't inject CSS or break layouts.
 

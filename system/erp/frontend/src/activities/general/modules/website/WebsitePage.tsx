@@ -18,6 +18,7 @@ import { openStudio, openStudioData } from "./studioLink";
 import { WebsiteLayout } from "./WebsiteLayout";
 import WebsitePublishedProducts from "./WebsitePublishedProducts";
 import WebsiteTryOut from "./WebsiteTryOut";
+import { CloseSite, SiteClosedNote, useSiteClosed } from "./WebsiteClosing";
 import { WEBSITE_SCREENS } from "./websiteScreens";
 
 /** Full height under a thumb, the kit's own beside a mouse. */
@@ -118,16 +119,17 @@ function Site() {
   useUILang(); // the words below follow the language WebsiteLayout sets
   const can = useAuth((s) => s.can);
   const { state, url, pages, retry } = useSite();
+  const closed = useSiteClosed() && state === "live";
   const build = state === "none" || state === "hidden";
   return (
     <WebsiteLayout
       screen="site"
-      description={state === "live" ? tf("شغّال على {host}", { host: `\u2068${new URL(url!).host}\u2069` })
+      description={closed ? undefined : state === "live" ? tf("شغّال على {host}", { host: `\u2068${new URL(url!).host}\u2069` })
         : state === "hidden" ? t("موقعك لسه مش ظاهر للناس. كمّله وانشره.")
           : state === "none" ? t("لسه ما بنيتش موقعك.") : undefined}
       actions={
         <>
-          {url && (
+          {url && !closed && (
             <a href={url} target="_blank" rel="noopener noreferrer" className={cn(buttonVariants(), TOUCH)}>
               <ExternalLink data-icon="inline-start" aria-hidden="true" />
               {t("افتح موقعك")}
@@ -147,10 +149,12 @@ function Site() {
             <Button type="button" variant="outline" className={TOUCH} onClick={retry}>{t("حاول تاني")}</Button>
           </p>
         )}
+        {closed && <SiteClosedNote url={url!} />}
         {state === "live" && can("site.settings") && <DeliveryUnset />}
         {state === "live" && <WebsiteTryOut />}
         {state !== "error" && can("inventory") && <WebsitePublishedProducts apiBase={API_BASE} />}
         {pages.length > 0 && <Advanced pages={pages} />}
+        {state === "live" && !closed && can("site.settings") && <CloseSite />}
       </div>
     </WebsiteLayout>
   );

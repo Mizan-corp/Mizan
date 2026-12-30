@@ -35,12 +35,13 @@ async def preview_section(slug: str, value: str, page_id: uuid.UUID, request: Re
 
 @router.get("/site/{slug}/_preview/{value}/{page_id}", response_class=HTMLResponse, include_in_schema=False)
 async def preview_page(slug: str, value: str, page_id: uuid.UUID, request: Request, lang: str | None = None,
-                       db: AsyncSession = Depends(get_db)):
-    return await _draw(slug, value, page_id, request, lang, db)
+                       version: uuid.UUID | None = None, db: AsyncSession = Depends(get_db)):
+    """The page as its draft has it; `version`: with that older version of it, or of a part of every page, instead."""
+    return await _draw(slug, value, page_id, request, lang, db, version=version)
 
 
 async def _draw(slug: str, value: str, page_id: uuid.UUID, request: Request, lang: str | None, db: AsyncSession,
-                one: dict[str, str | None] | None = None) -> HTMLResponse:
+                one: dict[str, str | None] | None = None, version: uuid.UUID | None = None) -> HTMLResponse:
     host = pp._public_host(request)
     label = pp._workspace_gate(host, slug)
     found = passes.read(value, preview.PURPOSE)
@@ -63,8 +64,10 @@ async def _draw(slug: str, value: str, page_id: uuid.UUID, request: Request, lan
     page, rows = draft
     if one is not None:
         rows = await preview.sample(db, page, rows, **one)
-        if rows is None:
-            raise pp._not_found()
+    elif version is not None:
+        rows = await preview.older(db, rows, version)
+    if rows is None:
+        raise pp._not_found()
     from app.platform.site.assemble import public_html
     from app.platform.site.shop_details import contacts
 

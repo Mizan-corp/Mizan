@@ -202,19 +202,18 @@ async def test_one_press_publishes_every_changed_document_or_nothing(workspace):
 
 
 @pytestmark_db
-async def test_revisions_are_kept_to_the_retention_cap(workspace):
+async def test_every_published_version_is_kept(workspace):
     from app.platform.site import service
 
     db = workspace
     page = await service.create_page(db, slug="often", titles=TITLES, tree=document(fixture("faq", "s_oftenfaq001")))
-    for n in range(service.MAX_REVISIONS + 3):
+    for n in range(53):  # 50 were kept once
         tree = copy.deepcopy(page.draft_tree)
         tree["sections"][0]["content"]["items"][0]["q"]["ar"] = f"سؤال {n}"
         page = await service.save_draft(db, page.id, tree=tree)
         await service.publish(db, page.id, None)
     numbers = [r.number for r in await service.list_revisions(db, page.id)]
-    assert len(numbers) == service.MAX_REVISIONS
-    assert numbers[0] == service.MAX_REVISIONS + 3 and numbers[-1] == 4
+    assert numbers == list(range(53, 0, -1))
 
 
 @pytestmark_db
@@ -249,7 +248,8 @@ async def test_the_press_route(workspace):
         res = await client.post("/site/publish")
         assert res.status_code == 200 and res.json()["result"] == "published", res.text
         assert (await client.post("/site/publish")).json()["result"] == "nothing_to_publish"
-        assert (await client.get("/site/publish")).json() == {"documents": [], "first_shown": [], "problems": [], "search_engines": False}
+        assert (await client.get("/site/publish")).json() == {"documents": [], "first_shown": [], "problems": [], "search_engines": False,
+                                                                "left_out": []}
         perms.clear()
         assert (await client.get("/site/publish")).status_code == 403
         assert (await client.post("/site/publish")).status_code == 403

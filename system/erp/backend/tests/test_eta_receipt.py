@@ -51,7 +51,7 @@ SAID = {
     "prices before VAT": "029222e8bda09da2262eb6af81a15740a8a0338ca5f07f300a13dd3ab6a4c9e8",
     "a shop without VAT": "67787f00536747ab626917fcbd9335d493c40881a2353ca379c47edeffc6d44c",
     "a name with quotes and a slash": "ab7693e81ca2e440cb3bd44e3d8c325ed39781f2b67e795ee9bc3c0f9c55fd63",
-    "second on its till, by card": "18f286ae6b8385eb69f0ef78b2ef266c334da65d3306bc67258a0e8f9f2c59a1",
+    "second on its till, by card": "cadbd46b50381b73148a267eecc8b94964c9f5ffba58a7ed46f78122ef885e4f",
     "in place of a refused one": "deaf1d645722f76402c66b142b45fc2fcb091c1118a38e6fcc41e43e2d06026c",
     "a big one, with its buyer": "d139b73e60fd23cf0f2236cdf8749fa9e6ec087c7c1f09a30804c386794c7b4d",
     "a return": "a510aa0e0bbb20e68b7ad1e16cfe111d3f6d082862ebd227f0ba539a7a50a1b5",

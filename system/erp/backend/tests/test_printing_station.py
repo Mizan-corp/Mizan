@@ -2,7 +2,7 @@
 import asyncio
 import os
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select, text
@@ -103,7 +103,7 @@ async def test_papers_come_out_in_order_once_each(shop):
     assert (await d.prints())["times"] == 1
     second = (await d.prints())["html"]
     assert "ترابيزة 2" in second and second.rindex("@page{size:auto}") > second.rindex("size:80mm")
-    assert await d.turn() == {"paper": None, "waiting": 0, "old": 0, "elsewhere": []}
+    assert await d.turn() == {"paper": None, "waiting": 0, "old": 0, "old_since": None, "elsewhere": []}
 
 
 async def test_two_devices_never_get_the_same_paper(shop):
@@ -158,6 +158,7 @@ async def test_what_waited_long_asks_first(shop):
     assert (await d.prints())["title"] == "ترابيزة 3"
     answer = await d.turn()
     assert answer["paper"] is None and answer["old"] == 2
+    assert datetime.fromisoformat(answer["old_since"]) < datetime.now(UTC) - timedelta(minutes=15)
     at = {"branch_id": shop.here, "places": [KITCHEN]}
     assert (await shop.post("/print/stations/old", {**at, "print": True})).status_code == 204
     assert [(await d.prints())["title"], (await d.prints())["title"]] == ["ترابيزة 1", "ترابيزة 2"]
@@ -165,7 +166,7 @@ async def test_what_waited_long_asks_first(shop):
     await shop.send("4")
     await shop.older(timedelta(hours=2))
     await shop.post("/print/stations/old", {**at, "print": False})
-    assert await d.turn() == {"paper": None, "waiting": 0, "old": 0, "elsewhere": []}
+    assert await d.turn() == {"paper": None, "waiting": 0, "old": 0, "old_since": None, "elsewhere": []}
 
 
 async def test_a_paper_asked_for_again_says_so(shop):
@@ -186,11 +187,12 @@ async def test_a_paper_asked_for_again_says_so(shop):
 async def test_the_sender_is_told_after_a_minute(shop):
     me, other = await shop.me(), await _user(shop.id, "manager")
     await shop.send("1", by=me)
-    assert (await shop.get("/print/papers/late")).json() == {"papers": [], "coming": True}
+    assert (await shop.get("/print/papers/late")).json() == {"papers": [], "coming": True, "watch": True}
     await shop.older(timedelta(minutes=2))
     said = (await shop.get("/print/papers/late")).json()
     assert [(p["title"], p["place"], p["station"]) for p in said["papers"]] == [("ترابيزة 1", "المطبخ", "none")] and not said["coming"]
-    assert (await shop.get("/print/papers/late", h=other)).json()["papers"] == []
+    assert (await shop.get("/print/papers/late", h=other)).json() == {"papers": [], "coming": True, "watch": True}  # theirs too, if nobody answers
+    assert (await shop.get("/print/papers/late", h=await _user(shop.id, "cashier"))).json() == {"papers": [], "coming": False, "watch": False}
     d = Device(shop)
     await d.turn()  # there, but it doesn't come out: a window is open, or the printer is off
     assert (await shop.get("/print/papers/late")).json()["papers"][0]["station"] == "on"

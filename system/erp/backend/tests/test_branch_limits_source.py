@@ -24,6 +24,8 @@ METHODS = {"get", "post", "put", "patch", "delete"}
 COMPANY = {
     "stock_balances": "what each branch has is no secret: a transfer or a sale from another branch starts there",
     "warehouse_product_status": "the same: which branch sells a product",
+    "clinic_encounters": "a patient's file is one for every branch: whoever treats them reads it (clinic/service.py)",
+    "clinic_lab_orders": "one lab may work for every branch, so its queue is whole; the bill goes to the branch that asked",
     "user_warehouses": "who works where; written by whoever may (platform/permissions/rights.py)",
 }
 # Records that reach their branch through another row.
@@ -66,14 +68,14 @@ OPEN = {
     "purchases/routes/suppliers.py:delete_supplier": "only whether the supplier has orders",
     "sales/routes/sales.py:update_sale_item_qty": "always refused",
     "sales/routes/sales.py:delete_sale_item": "always refused",
-    "clinic/router.py:pay_invoice": "the clinic's invoices name no branch; the money goes into the user's own drawer",
-    "clinic/router.py:dispense_prescription": "the clinic's prescriptions name no branch",
+    "clinic/router.py:record_lab_result": "the lab may be another branch's: the bill is filed in the branch that asked for the test",
+    "clinic/router.py:seed_clinic_data": "sample visits, in the shop's first branch",
+    "clinic/routes/scheduling.py:list_slots": "when a doctor is busy, in any branch, so they aren't booked in two at once; it names no patient",
     "community/ext_api.py:sales": "an installed app, with a key of its own and the permissions the owner gave it: no user",
     "billing/router.py:get_my_subscription": COUNT,
     "notifications/router.py:generate_system_alerts": COUNT,
     "site/orders.py:update_order_status": WEBSITE,
     "sales/routes/orders.py:orders_without_invoice": ORDER_SALE,
-    "sales/routes/orders.py:make_order_invoice": ORDER_SALE,
     "sales/routes/orders.py:order_recorded_by_hand": ORDER_SALE,
     "sales/routes/orders.py:order_not_recorded_by_hand": ORDER_SALE,
     "repairs/router.py:list_tickets": REPAIR,

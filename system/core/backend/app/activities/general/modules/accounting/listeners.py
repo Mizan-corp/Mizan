@@ -22,6 +22,8 @@ LISTENERS = {
     "expense.cancelled": finance.on_expense_cancelled,
     "safe.deposited": finance.on_safe_deposited,
     "safe.withdrawn": finance.on_safe_withdrawn,
+    "safe.moved": finance.on_safe_moved,
+    "safe.held_settled": finance.on_held_settled,
     "wallet.transferred_to_safe": finance.on_wallet_to_safe,
     "wallet.balance_reset": finance.on_wallet_reset,
     "purchase.received": purchases.on_purchase_received,

@@ -2,19 +2,21 @@
 // (POST /site/publish), or none of them.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t, tf } from '../simpleStrings';
-import { EditorError, type EditorClient, type PublishCheck } from './api';
+import { EditorError, type EditorClient, type LeftOut, type PublishCheck } from './api';
+import { pick, type Lang } from './document';
 import type { Said, Problem } from './problems';
 
 type State = 'checking' | 'ask' | 'busy' | 'done' | 'nothing' | 'failed';
 
-export default function PublishBox({ client, address, settle, page, homeId, say, onHide, onOpen, onGoogle, onClose }: {
-  client: EditorClient; address: string; settle: () => Promise<boolean>; page: (id: string) => string; homeId: string | null; say: (problem: Problem) => Said;
+export default function PublishBox({ client, ui, address, settle, page, homeId, say, onHide, onOpen, onGoogle, onClose }: {
+  client: EditorClient; ui: Lang; address: string; settle: () => Promise<boolean>; page: (id: string) => string; homeId: string | null; say: (problem: Problem) => Said;
   onHide: (id: string) => Promise<unknown>;
   onOpen: (problem: Problem) => void; onGoogle: () => void; onClose: () => void;
 }) {
   const [state, setState] = useState<State>('checking');
   const [found, setFound] = useState<PublishCheck | null>(null);
   const [news, setNews] = useState(false); // another page would go public since the list was drawn
+  const [shown, setShown] = useState<'live' | 'waits' | 'failed' | null>(null); // what the last «اعرضها في الموقع» did
   const box = useRef<HTMLDialogElement | null>(null);
   const look = useCallback(async () => {
     setState('checking');
@@ -45,6 +47,11 @@ export default function PublishBox({ client, address, settle, page, homeId, say,
   async function hide(id: string) {
     setState('checking');
     try { await onHide(id); } catch { return setState('failed'); }
+    void look();
+  }
+  async function show(left: LeftOut) {
+    setState('checking');
+    try { await client.showLeftOut(left); setShown(left.live ? 'live' : 'waits'); } catch { setShown('failed'); }
     void look();
   }
   const first = found?.first_shown ?? [];
@@ -83,6 +90,15 @@ export default function PublishBox({ client, address, settle, page, homeId, say,
         </>
       )}
       {asking && later.length > 0 && <><h3>{t('ممكن تستنى')}</h3>{list(later)}</>}
+      {(asking || state === 'nothing') && shown && <p role={shown === 'failed' ? 'alert' : 'status'}>{t(shown === 'failed' ? 'ما ظهرتش. حاول تاني.' : shown === 'live' ? 'بقت ظاهرة على موقعك.' : 'هتظهر للناس لما تنشر.')}</p>}
+      {(asking || state === 'nothing') && !!found?.left_out?.length && (
+        <ul className="se-firsts">
+          {found.left_out.map((left) => (
+            <li key={left.source}><b>{pick(left.line, ui)}</b>
+              {left.can && <><small>{pick(left.detail, ui)}</small><button type="button" className="mz-btn ghost" disabled={state === 'busy'} onClick={() => void show(left)}>{t('اعرضها في الموقع')}</button></>}</li>
+          ))}
+        </ul>
+      )}
       {(asking || over) && found && !found.search_engines && (
         <p className="se-hint">{t('موقعك مش ظاهر في جوجل.')} <button type="button" className="se-text-button" onClick={onGoogle}>{t('غيّرها')}</button></p>
       )}

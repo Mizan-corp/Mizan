@@ -36,7 +36,7 @@ from app.platform.site.storefront.shop import CATEGORY_PAGE
 from app.platform.tenancy.context import current_tenant_id
 
 from . import contact_phone, kit, menu, search, titles
-from .service import MSG_STALE, SITE_LIMIT, Snapshot, _marks, load_snapshot, state_token
+from .service import MSG_STALE, SERVICES_PATH, SITE_LIMIT, Snapshot, _marks, load_snapshot, state_token
 
 log = logging.getLogger(__name__)
 
@@ -376,7 +376,6 @@ ERP_HELPDESK = {"kind": "erp", "path": "/helpdesk"}
 ERP_CATALOGUE = {"kind": "erp", "path": "/settings/services"}  # where helpdesk/settings.json puts `service_catalog`
 ERP_MODULES = {"kind": "erp", "path": "/modules"}
 ACTION_SERVICES = {"kind": "action", "action": "services"}
-SERVICES_PAGE = "services"  # the kit's page of services, in its address
 
 
 def _advanced(page=None) -> dict:
@@ -455,9 +454,10 @@ def _services_item(snap: Snapshot, user) -> dict:
     if left:
         return _item("services", "can_wait", False, count=offered, module=True, catalog=True, existing=len(active), left=left,
                      fix=ACTION_SERVICES if able else None, agree=policy["schema"] != provider.SCHEMA_V1)
-    if not ok and snap.services_off:  # his word, not a fault; the page made for them stays in the menu until he takes it out
+    if not ok and snap.services_off:  # his word, not a fault; their page stays in the menu until he takes it out
+        linked = menu.in_menu(menu.effective(snap), SERVICES_PATH)
         return _item("services", "can_wait", True, count=0, module=snap.has_helpdesk, catalog=snap.helpdesk_catalog_on, existing=len(active),
-                     off=True, page_left=any(p.slug == SERVICES_PAGE and p.status != "archived" for p in snap.pages), fix=fix if able else None,
+                     off=True, in_menu=linked, taken_out=not linked and bool((snap.record or {}).get(menu.TAKEN)), fix=fix if able else None,
                      agree=(policy or {}).get("schema") != provider.SCHEMA_V1)
     # `agree`: the owner never said services may show, so the tap is that word and says what will show.
     return _item("services", "must" if ok or able else "can_wait", ok, count=offered, module=snap.has_helpdesk,
@@ -545,7 +545,8 @@ async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey, user=None) -> 
     reachable = menu.linked_paths(chrome)
     unlinked = [page for page, role in sv.live_pages
                 if (role or (page.slug if page.slug in menu.JOIN_ROLES else None)) in menu.JOIN_ROLES
-                and "/" + page.slug not in reachable]
+                and "/" + page.slug not in reachable
+                and not (snap.services_off and "/" + page.slug == SERVICES_PATH)]
     # The draft can hold «يظهر في جوجل» alone: that is not a change to the menu.
     menu_draft = sv.chrome == "pending" and search.without_seo(chrome) != search.without_seo(snap.settings_value)
     items.append(_item("menu", "must" if sv.chrome == "conflict" else "can_wait",

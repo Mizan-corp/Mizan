@@ -621,8 +621,9 @@ async def _open_stock(db: AsyncSession, p: Product, qty: Decimal, warehouse_id: 
     await counting.count(db, CountIn(warehouse_id=warehouse_id, items=[{"product_id": p.id, "qty": qty, "unit_cost": p.cost_price}]), user)
 
 
-async def add_product(db: AsyncSession, data: ProductCreate, user: User) -> Product:
-    """A new product, with its first count when a quantity is given. The caller commits."""
+async def add_product(db: AsyncSession, data: ProductCreate, user: User, *, by_itself: bool = False) -> Product:
+    """A new product, with its first count when a quantity is given. The caller commits. `by_itself`: a module makes it for its
+    own use, as repairs does the item labour is sold as; nobody added it, so the activity log leaves it out of «المهم»."""
     payload = data.model_dump(exclude={"kind", "stock_status", "never_count", "opening_qty", "opening_warehouse_id"})
     if data.opening_qty is not None and (data.kind == stock.SERVICE or data.never_count):
         raise HTTPException(422, "الخدمة مالهاش كمية." if data.kind == stock.SERVICE else "صنف ما بيتعدّش ومكتوب له كمية: اختار واحدة منهم.")
@@ -644,7 +645,8 @@ async def add_product(db: AsyncSession, data: ProductCreate, user: User) -> Prod
         await db.rollback()
         raise ConflictError(_barcode_in_use(payload["barcode"])) from None
     await audit_log(db, "product", "create", user.id, user.full_name, p.id,
-                    {"product": p.name, "retail_price": str(p.retail_price), "cost_price": str(p.cost_price)})
+                    {"product": p.name, "retail_price": str(p.retail_price), "cost_price": str(p.cost_price),
+                     **({"by_itself": True} if by_itself else {})})
     if data.opening_qty is not None:
         await _open_stock(db, p, data.opening_qty, data.opening_warehouse_id, user)
     elif data.stock_status == "tracked" and data.kind != stock.SERVICE:

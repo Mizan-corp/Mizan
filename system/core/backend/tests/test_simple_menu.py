@@ -11,6 +11,7 @@
   page draft, the title or the menu.
 The real-SQL version is test_simple_menu_pg.py.
 """
+import copy
 import json
 import os
 import sys
@@ -141,6 +142,41 @@ def body(**over):
              'parked': {'header': [{'href': '/contact', 'labels': {'ar': 'تواصل معنا'}}]}}
     value.update(over)
     return menu.MenuIn.model_validate(value)
+
+
+class TakeOut(unittest.TestCase):
+    """«شيلها من القائمة» and «رجّعها» for the services page."""
+
+    def setUp(self):
+        def links(*paths):
+            return [{'label': p, 'href': p} for p in paths]
+        self.links = links
+        self.value = {'header': {'brand': 'وريا', 'links': links('/', '/services', '/contact'), 'bar_links': links('/c/1')},
+                      'footer': {'lines': [], 'links': links('/', '/services/', '/contact', '/track'),
+                                 'groups': [{'title': 'روابط', 'links': links('/services#a', '/shop')}]}}
+
+    def test_every_link_leaves_and_comes_back_where_it_stood(self):
+        before = copy.deepcopy(self.value)
+        self.assertTrue(menu.in_menu(self.value, '/services'))
+        out, places = menu.take_out(self.value, '/services')
+        self.assertEqual(self.value, before, 'the value given is not changed')
+        self.assertFalse(menu.in_menu(out, '/services'))
+        self.assertEqual([x['href'] for x in out['header']['links']], ['/', '/contact'])
+        self.assertEqual(menu.put_back(out, json.loads(json.dumps(places))), before)
+
+    def test_a_menu_that_changed_since_keeps_its_changes(self):
+        out, places = menu.take_out(self.value, '/services')
+        out['header']['links'] = self.links(*(f'/p{n}' for n in range(menu.HEADER_LIMIT)))  # full by now
+        out['footer'].pop('groups')
+        out['footer']['links'] = self.links('/')
+        back = menu.put_back(out, places)
+        self.assertEqual(len(back['header']['links']), menu.HEADER_LIMIT)
+        self.assertEqual([x['href'] for x in back['footer']['links']], ['/', '/services/'])
+
+    def test_a_site_without_a_menu_or_a_page_bottom(self):
+        for value in ({}, {'header': None, 'footer': None}, {'header': {'brand': 'x'}, 'footer': {'groups': [None]}}):
+            self.assertFalse(menu.in_menu(value, '/services'))
+            self.assertEqual(menu.take_out(value, '/services'), (value, []))
 
 
 class Apply(unittest.TestCase):
