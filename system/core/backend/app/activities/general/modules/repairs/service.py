@@ -309,10 +309,10 @@ async def to_stage(db: AsyncSession, ticket: RepairTicket, stages: list[dict], s
     if to["kind"] in S.CLOSED:
         await parts.check_closing(db, ticket, to["kind"])
     parts.gone_unbilled(ticket)
-    if to["kind"] == "done" and await parts.check_billed(db, ticket, await _price(db, ticket), unbilled_reason):
+    if to["kind"] == "done" and await parts.check_billed(db, ticket, price := await _price(db, ticket), unbilled_reason):
         parts.gone_unbilled(ticket, unbilled_reason, user)
         await audit_log(db, RECORD, "hand_over_unbilled", user.id, user.full_name, ticket.id,
-                        {"unbilled_reason": unbilled_reason}, ticket.tracking_code)
+                        {"unbilled_reason": unbilled_reason, "agreed_price": money.exact(price.amount)}, ticket.tracking_code, branch_id=ticket.warehouse_id)
     ticket.stage = stage
     if to["kind"] == "cancelled":
         ticket.cancelled_at = datetime.now(UTC)
