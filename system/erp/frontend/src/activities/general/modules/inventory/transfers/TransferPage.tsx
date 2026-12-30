@@ -46,6 +46,7 @@ function One({ x, everywhere, others, here }: { x: Transfer; everywhere: boolean
   const qc = useQueryClient();
   /** Arrived where the product was never counted: recorded, but the branch claims no quantity of it yet. */
   const unknown = (l: Line) => !l.known_there && Number(l.arrived) > 0;
+  const counts = here && can("inventory|inventory:approve_count");
   const rest = (l: Line): ReactNode => {
     const some = ([["back", "رجع {n}", ""], ["lost", "اتشطب {n}", "text-destructive-ink"], ["extra", "زيادة {n}", "text-warning-ink"], ["on_the_way", x.ended ? "ناقص {n}" : "في الطريق {n}", "text-warning-ink"]] as const).filter(([k]) => Number(l[k]) > 0);
     return some.map(([k, label, tone], at) => <span key={k} className={tone}>{at > 0 && " · "}{tf(label, { n: much(l[k], l) })}</span>);
@@ -85,12 +86,12 @@ function One({ x, everywhere, others, here }: { x: Transfer; everywhere: boolean
                 <tr key={l.id} className="border-line [&+&]:border-t">
                   <td className={cn(CELL, "[overflow-wrap:anywhere]")}><button type="button" className="min-h-6 text-start max-md:-my-2.5 max-md:min-h-11 max-md:py-2.5 font-medium underline-offset-4 hover:text-primary hover:underline" lang={lang(name(l))} onClick={() => setBox({ kind: "where", line: l })}>{unbroken(name(l))}</button>
                     {l.batch_number && <small className="block text-[13px] text-muted-foreground">{tf("تشغيلة {n}", { n: apart(l.batch_number) })}</small>}<small className="block text-[13px] md:hidden">{rest(l)}</small>
-                    {unknown(l) && <small className="block text-[13px] text-muted-foreground">{t("لسه ما اتجردش")}{here && can("inventory|inventory:approve_count") && <> · <button type="button" className="min-h-6 text-primary underline underline-offset-4 max-md:-my-2.5 max-md:min-h-11" onClick={() => setBox({ kind: "count", line: l })}>{t("اكتب فيه كام")}</button></>}</small>}</td>
+                    {unknown(l) && <small className="block text-[13px] text-muted-foreground">{t("لسه ما اتجردش")}{counts && <> · <button type="button" className="min-h-6 text-primary underline underline-offset-4 max-md:-my-2.5 max-md:min-h-11" onClick={() => setBox({ kind: "count", line: l })}>{t("اكتب فيه كام")}</button></>}</small>}</td>
                   <td className={cn(CELL, END)}>{much(l.sent, l)}</td><td className={cn(CELL, END)}>{much(D(l.arrived).plus(l.extra).toString(), { unit: "" })}</td><td className={cn(CELL, "hidden md:table-cell")}>{rest(l)}</td>
                 </tr>
               ))}</tbody>
             </table>
-            {x.lines.some(unknown) && <p className={cn(PAD, "border-t border-line text-[14px] leading-relaxed text-muted-foreground")}>{tf("اللي لسه ما اتجردش وصل واتسجل، ورصيده في {place} هيبان بعد أول جرد.", { place: place(x.to_place) })}</p>}
+            {x.lines.some(unknown) && <p className={cn(PAD, "border-t border-line text-[14px] leading-relaxed text-muted-foreground")}>{tf(counts ? "اللي لسه ما اتجردش وصل واتسجل، ورصيده في {place} هيبان لما تكتب فيه كام." : "اللي لسه ما اتجردش وصل واتسجل، ورصيده في {place} هيبان بعد أول جرد.", { place: place(x.to_place) })}</p>}
           </Panel>
           <Panel title={t("مين عمل إيه")}><ol className={cn(PAD, "grid gap-3 text-[14px]")}>{x.events.map((e, at) => (
             <li key={at} className="grid gap-x-4 md:grid-cols-[150px_minmax(0,1fr)]"><span className="text-[13px] text-muted-foreground">{when(e.at)}</span><span className="[overflow-wrap:anywhere]"><b className="font-semibold">{apart(e.by)}</b> {unbroken(done(e))}</span></li>

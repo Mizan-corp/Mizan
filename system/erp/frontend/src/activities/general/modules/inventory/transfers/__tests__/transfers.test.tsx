@@ -267,7 +267,8 @@ describe("receiving", () => {
     cleanup();
     grant("inventory");
     show("/inventory/transfers/t1");
-    await screen.findByText(/هيبان بعد أول جرد/);
+    await screen.findByText(/هيبان لما تكتب فيه كام/);
+    expect(document.body.textContent).not.toContain("بعد أول جرد");
     fireEvent.click(screen.getByRole("button", { name: "اكتب فيه كام" })); // one: only the rice
     fireEvent.change(await screen.findByLabelText(/فيه كام دلوقتي في/), { target: { value: "9" } });
     fireEvent.click(screen.getByRole("button", { name: "سجّل" }));
