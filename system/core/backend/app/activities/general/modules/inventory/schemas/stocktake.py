@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 MAX_QTY = Decimal("999999999")
+A_LOT = 500  # entries a phone sends at a time, at most
 
 
 class StocktakeStart(BaseModel):
@@ -96,7 +97,7 @@ class DoneIn(BaseModel):
 class EntriesIn(PhoneIn):
     sent_at: AwareDatetime  # the device's clock now: what its entries' times are corrected by
     products: list[NewProductIn] = Field(default_factory=list, max_length=500)
-    entries: list[EntryIn] = Field(..., min_length=1, max_length=500)
+    entries: list[EntryIn] = Field(..., min_length=1, max_length=A_LOT)
 
 
 class StocktakeOut(BaseModel):
@@ -177,6 +178,7 @@ class CountedProduct(BaseModel):
 class CountedProducts(BaseModel):
     now: datetime  # the server's: what the device's counts are placed by
     shows_recorded: bool
+    has: list[uuid.UUID]  # the last entries of the phone that asks which are in these numbers
     products: list[CountedProduct]
 
 
