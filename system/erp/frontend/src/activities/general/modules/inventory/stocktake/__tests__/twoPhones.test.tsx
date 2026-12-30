@@ -18,7 +18,7 @@ import ReviewPage from "../ReviewPage";
 const NOW = new Date().toISOString();
 const phone = (more: Partial<Phone> = {}): Phone => ({ user_id: "mona", full_name: "منى", device_id: "d2", kind: "android", opened_at: NOW, last_seen_at: NOW, last_entry_at: null, waiting: 0, ...more });
 const line = (more: Partial<Line> = {}): Line => ({
-  product_id: "p1", name: "ماوس", name_en: null, unit: "عدد", shelf_number: null, status: "first", ask: null, first: true, counted: "10", expected: null, difference: null, on_hand: "10",
+  product_id: "p1", name: "ماوس", name_en: null, unit: "عدد", shelf_number: null, status: "first", ask: null, first: true, counted: "10", expected: null, difference: null, to_opening: "0", on_hand: "10",
   unit_cost: "50", value: "500", needs_price: false, needs_cost: false, sold_soon_after: false, by_person: { ahmed: "10" }, parts: [], coming: [], last_at: NOW, ...more,
 });
 const review = (more: Partial<Review> = {}): Review => ({

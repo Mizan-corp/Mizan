@@ -26,6 +26,25 @@ async def _run(sql: str, **params):
 
 
 @pytest.fixture(scope="session", autouse=True)
+def managers_made_in_a_test_manage_every_branch():
+    """A manager or an accountant a test adds straight to the database is one of the whole shop, unless it says `all_branches`
+    itself. The app always says it (test_general_managers.py)."""
+    from sqlalchemy import event
+
+    from app.platform.auth.models.user import User
+    from app.platform.permissions.branches import manages
+    from app.platform.permissions.roles import standard_permissions
+
+    @event.listens_for(User, "before_insert")
+    def mark(_mapper, _connection, user):
+        if user.all_branches is None:
+            user.all_branches = manages({*(user.permissions or ()), *standard_permissions(user.role or "cashier")}, bool(user.is_manager))
+
+    yield
+    event.remove(User, "before_insert", mark)
+
+
+@pytest.fixture(scope="session", autouse=True)
 def remove_tenants_created_by_tests():
     if not os.environ.get("DATABASE_URL"):
         yield

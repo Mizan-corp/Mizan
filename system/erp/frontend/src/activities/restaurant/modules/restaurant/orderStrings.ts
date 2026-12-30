@@ -2,6 +2,9 @@
 import { addErpStrings } from "@app/lib/erpStrings";
 import "./restaurantStrings";
 
+/** An order's own word for what other screens say differently: pass it to useErpText. */
+export const ORDER_WORDS = { "العدد": "How many" };
+
 addErpStrings({
   "، ": ", ",
   // Time and counts
@@ -48,7 +51,6 @@ addErpStrings({
   "ضيف {name} تاني": "Add another {name}",
   "قلّل {name}": "One less {name}",
   "زوّد {name}": "One more {name}",
-  "العدد": "How many",
   "ملاحظة للمطبخ": "Note for the kitchen",
   "مثلًا: من غير شطة": "e.g. no chili",
   "اختار {what}": "Choose: {what}",

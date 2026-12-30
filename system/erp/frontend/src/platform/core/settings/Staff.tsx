@@ -14,7 +14,7 @@ import { NewPerson } from "./NewPerson";
 import { STAFF } from "./parts";
 import { PersonPage } from "./Person";
 import { Roles } from "./Roles";
-import type { BranchRef, JobTitle, Permission, Person, Role } from "./work";
+import { type BranchRef, type JobTitle, type Permission, type Person, type Role, told } from "./work";
 import "./strings";
 
 /** From here on the list and the person stand side by side; below it each is a page. */
@@ -93,7 +93,7 @@ export default function Staff({ path, about, aboutHelp, onWork }: SettingsViewPr
       <div className="items-start gap-6 lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
         <div className={cn("flex flex-col gap-3 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6.5rem)]", path && "max-lg:hidden")} onClickCapture={() => { left.current = window.scrollY; }}>
           <Button className="h-11 w-full shrink-0 lg:h-10" onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden />{t("موظف جديد")}</Button>
-          <People people={shop.people} roles={shop.roles} current={shown?.id} />
+          <People people={shop.people} roles={shop.roles} one={shop.branches.length < 2} current={shown?.id} />
         </div>
         {shown ? <PersonPage key={shown.id} person={shown} shop={shop} about={about} onWork={onWork} alone={!wide} />
           : path && <Gone />}
@@ -117,7 +117,7 @@ function Gone() {
 
 const MANY = 10;
 
-function People({ people, roles, current }: { people: Person[]; roles: Role[]; current?: string }) {
+function People({ people, roles, one, current }: { people: Person[]; roles: Role[]; one: boolean; current?: string }) {
   const { t, named, lang, en } = useErpText();
   const { tenantTo } = useTenantNav();
   const [find, setFind] = useState("");
@@ -131,7 +131,8 @@ function People({ people, roles, current }: { people: Person[]; roles: Role[]; c
   const roleOf = (p: Person) => {
     const theirs = p.roles?.map((r) => roles.find((x) => x.id === r.id)).find(Boolean);
     const role = roles.find((r) => r.code === theirs?.made_from) ?? theirs;
-    return role ? named(role.name, role.name_en) : t("من غير دور");
+    const as = role && told(role, one || !!p.all_branches);
+    return as ? named(as.name, as.name_en) : t("من غير دور");
   };
   const where = (p: Person) => (p.needs_branch ? <span className="text-warning-ink">{t("من غير فرع")}</span>
     : p.all_branches ? t("كل الفروع") : p.branches?.length ? <bdi>{p.branches.map((b) => b.name).join(t("، "))}</bdi> : null);

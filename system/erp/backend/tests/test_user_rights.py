@@ -245,6 +245,7 @@ EXEMPT = {
     "app/platform/permissions/positions.py set_position": "the write itself; a title grants nothing",
     "app/platform/auth/services/branches.py set_branches": "the write itself: its callers ask first",
     "app/platform/auth/services/branches.py assign_only_branch": "a shop's only branch, to those with none",
+    "app/platform/auth/services/branches.py opened_a_second": "who managed the whole shop still does, the day it has a second branch",
     "app/platform/permissions/access.py switch_role": THEIR_OWN,
     "app/platform/auth/routes/users.py update_my_settings": THEIR_OWN,
     "app/platform/auth/services/auth.py change_password": THEIR_OWN,

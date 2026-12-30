@@ -1,10 +1,11 @@
 // What a user limited to some branches is told. «بتشوف فرع … بس»: once above a list that holds every branch's
-// records, so a missing invoice isn't taken for a lost one. «… وانت مش مضاف عليه»: on a record they see (an
-// accountant sees every branch) and can't change, as its form opens, not after they fill it.
+// records, so a missing invoice isn't taken for a lost one. «… وانت مش مضاف عليه»: on a record they see (one of
+// several branches, not all theirs) and can't change, as its form opens, not after they fill it.
 import { useQuery } from "@tanstack/react-query";
 import { MapPin } from "lucide-react";
 import { REMEMBERED, remembered } from "@app/lib/connection";
 import { addErpStrings, useErpText } from "@app/lib/erpStrings";
+import { useAuth } from "@/stores/auth";
 
 /** `seen`: the lists hold this branch's records for the user; `mine`: they work there, so they change them
  * (platform/permissions/branches.py). Missing in an answer remembered from before it was sent. */
@@ -27,11 +28,17 @@ addErpStrings({
 });
 
 /** «فرع المعادي», but «المخزن الرئيسي» and «معرض الهرم» as they are. */
-const called = (name: string) => (/^(ال)?(فرع|مخزن|معرض|محل)(\s|$)/.test(name) || !/[\u0600-\u06ff]/.test(name) ? name : `فرع ${name}`);
+export const called = (name: string) => (/^(ال)?(فرع|مخزن|معرض|محل)(\s|$)/.test(name) || !/[\u0600-\u06ff]/.test(name) ? name : `فرع ${name}`);
 
-const usePlaces = () => useQuery<Place[]>({
+export const usePlaces = () => useQuery<Place[]>({
   queryKey: ["warehouses"], queryFn: () => remembered<Place[]>("/stock/warehouses"), staleTime: 5 * 60_000, ...REMEMBERED,
 }).data;
+
+/** The branches somebody names on what they add, and whether it may be the whole company's, of no branch. */
+export function useOwnBranches() {
+  const places = usePlaces() ?? [], company = useAuth((s) => s.user?.all_branches !== false);
+  return { company, mine: company ? places : places.filter((b) => b.mine !== false) };
+}
 
 /** Why the user can't change a record of these branches, in the server's words (must_work_in there), or
  * null when they can. `what`: «المصروف ده», a key of the page's own strings; empty when they are choosing

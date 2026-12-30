@@ -25,6 +25,8 @@ deploy/failover/mizan-guard.sh               /usr/local/sbin/mizan-guard.sh
 
 deploy/server/mizan-backup.service           /etc/systemd/system/mizan-backup.service
 deploy/server/mizan-backup.timer             /etc/systemd/system/mizan-backup.timer
+deploy/server/mizan-backup-hourly.service    /etc/systemd/system/mizan-backup-hourly.service
+deploy/server/mizan-backup-hourly.timer      /etc/systemd/system/mizan-backup-hourly.timer
 deploy/server/mizan-cron@.service            /etc/systemd/system/mizan-cron@.service
 deploy/server/mizan-cron-hourly.timer        /etc/systemd/system/mizan-cron-hourly.timer
 deploy/server/mizan-cron-six-hourly.timer    /etc/systemd/system/mizan-cron-six-hourly.timer

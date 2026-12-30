@@ -73,9 +73,12 @@ export function Changes({ lines, who, onOpen, onRecount }: { lines: Line[]; who?
   const { t, tf, name, names, unit, lang } = useWords();
   const { shown, more } = useSome(lines, 30);
   const tone = (l: Line) => (Number(l.difference) < 0 ? "text-destructive-ink" : "text-success-ink");
-  const why = (l: Line) => [l.status === "none_left" && t("مفيش منه"), Object.keys(l.by_person).length > 1 && t("عدّه اتنين"), l.sold_soon_after && t("اتباع منه بعد العد على طول")].filter(Boolean).join(" · ");
+  const right = (l: Line) => Number(l.to_opening) > 0 && Number(l.to_opening) === Math.abs(Number(l.difference));
+  const all = lines.every(right), some = lines.some((l) => Number(l.to_opening) > 0);
+  const why = (l: Line) => [l.status === "none_left" && t("مفيش منه"), !all && Number(l.to_opening) > 0 && (right(l) ? t("بيظبط رصيد أول المدة") : tf("{n} منهم بيظبطوا رصيد أول المدة", { n: num(l.to_opening) })), Object.keys(l.by_person).length > 1 && t("عدّه اتنين"), l.sold_soon_after && t("اتباع منه بعد العد على طول")].filter(Boolean).join(" · ");
   return (
     <>
+      {some && <p className={cn(PAD, "border-b border-line text-[14px] leading-relaxed")}>{t(all ? "أول جرد للأصناف دي، فالفرق بيظبط رصيد أول المدة ومش داخل في الأرباح." : "اللي بيظبط رصيد أول المدة مش داخل في الأرباح: دي أول مرة الصنف يتجرد.")}</p>}
       <ul className="md:hidden">{shown.map((l) => (
         <li key={l.product_id} className={ROW}><Open line={l} onOpen={onOpen} className={ITEM}>
           <span className="min-w-0 flex-1"><b className="block font-semibold [overflow-wrap:anywhere]" lang={lang(name(l))}>{name(l)}</b>

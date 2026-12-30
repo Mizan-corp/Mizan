@@ -409,9 +409,9 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
   // Act as another assigned role: its permissions replace the current ones (#94).
   const switchRole = useMutation({
     mutationFn: (roleId: string) =>
-      api.post<{ acting_role: RoleRef; permissions: string[] }>("/auth/me/acting-role", { role_id: roleId }),
+      api.post<{ acting_role: RoleRef; permissions: string[]; all_branches: boolean }>("/auth/me/acting-role", { role_id: roleId }),
     onSuccess: (res) => {
-      if (user) setUser({ ...user, acting_role: res.acting_role, permissions: res.permissions });
+      if (user) setUser({ ...user, acting_role: res.acting_role, permissions: res.permissions, all_branches: res.all_branches });
       sound.success();
       queryClient.invalidateQueries();
       navigate(tenantTo("/"));

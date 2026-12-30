@@ -17,7 +17,7 @@ interface Doc {
 }
 
 export default function ArchivePage() {
-  const { t, en } = useErpText();
+  const { t, en } = useErpText({ "النوع": "Kind" });
   const named = (kind: string) => DOCUMENT_KINDS[kind]?.[en ? "en" : "ar"] ?? t("مستند");
   const [docType, setDocType] = useState("");
   const [search, setSearch] = useState("");

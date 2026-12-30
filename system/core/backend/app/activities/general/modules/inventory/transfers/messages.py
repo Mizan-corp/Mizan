@@ -2,7 +2,7 @@
 arrive as sent, to who decides. One message for each event, opening the transfer. Callers commit."""
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.inventory.models import StockTransfer, StockTransferLine, Warehouse
@@ -19,8 +19,7 @@ async def who_holds(db: AsyncSession, warehouse_id: uuid.UUID, user, *permission
     every branch."""
     held = await people(db, bound_tenant_id(), *permissions)
     there = set((await db.execute(select(user_warehouses.c.user_id).where(user_warehouses.c.warehouse_id == warehouse_id))).scalars())
-    bosses = set((await db.execute(select(User.id).where(User.id.in_(held), User.is_manager.is_(True)))).scalars())
-    bosses |= set(await people(db, bound_tenant_id(), "supervise"))
+    bosses = set((await db.execute(select(User.id).where(User.id.in_(held), or_(User.all_branches, User.owner_account_id.is_not(None))))).scalars())
     others = [p for p in held if user is None or p != user.id]
     return [p for p in others if p in there], [p for p in others if p in bosses]
 

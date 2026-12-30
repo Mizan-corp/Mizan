@@ -27,7 +27,7 @@ import { NoBranch } from "../components/NoBranch";
 import { MissedCodes } from "../components/MissedCodes";
 import { ConnectionNotice, SavedSalesChips } from "../components/SavedSales";
 import { type Till, useTill } from "../hooks/useTill";
-import "../tillStrings";
+import { TILL_WORDS } from "../tillStrings";
 
 const COUNTER = "(min-width: 1024px)", TABLET = "(min-width: 768px) and (min-height: 900px)";
 
@@ -60,7 +60,7 @@ function Counter({ till }: { till: Till }) {
 }
 
 function Sale({ till }: { till: Till }) {
-  const { t, tf } = useErpText();
+  const { t, tf } = useErpText(TILL_WORDS);
   const items = useItems();
   const user = useAuth((s) => s.user);
   const { cart, held, mode, shift } = till;

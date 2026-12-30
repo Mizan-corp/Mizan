@@ -222,6 +222,14 @@ def attendance_day(dt: datetime, day_start_hour: int = 5) -> date | None:
     return dt.date()
 
 
+OVER_LIMIT = 'إجازة (تجاوز الحد'  # written on a leave beyond the paid ones, and stored with the month
+
+
+def leave_over_limit(daily: list[dict] | None) -> int:
+    """How many of the month's days (`daily_breakdown`) were a leave beyond the paid ones: neither attended nor a paid leave."""
+    return sum(1 for d in daily or [] if d.get('status') == 'leave' and OVER_LIMIT in (d.get('note') or ''))
+
+
 def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
                       shifts_map: dict, bonus=0, deduction=0, advance=0, month: str = None) -> dict:
     """
@@ -391,7 +399,7 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
                 leave_days_count += 1
                 note_parts.append('إجازة مدفوعة')
             else:
-                note_parts.append(f'إجازة (تجاوز الحد {paid_leave_days} أيام)')
+                note_parts.append(f'{OVER_LIMIT} {paid_leave_days} أيام)')
         elif status == 'mission':
             work_hours = s_len
             whole_day = no_shift

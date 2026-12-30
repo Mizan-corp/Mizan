@@ -11,6 +11,7 @@ from app.db.base import AsyncSessionLocal
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import bind_tenant
 from tests.shortage_steps import approved, call, decide, hired, lines, net
+from tests.test_accounting_ledger import _balances
 from tests.test_profit_shift_shortages import _behind, _on, _profit, _short
 from tests.test_ready_finance import _sql, cleanup_db_connections, pytestmark  # noqa: F401
 from tests.test_returns_in_a_closed_month import _shop
@@ -137,6 +138,7 @@ async def test_books_opened_between_an_advance_and_its_salary_have_the_same_cost
     await approved(env)
     same = {"salaries": 3000, "short": 0, "income": 0, "net": -3000}
     assert await _figures(env, LAST) == same == await _figures({**env, "books": True}, clock.today())
+    assert not (await _balances()).get("employee_advances"), "the advance came in with the opening entry, and the salary took it back"
 
 
 async def test_a_month_approved_before_it_kept_its_expense_is_known_by_its_name():

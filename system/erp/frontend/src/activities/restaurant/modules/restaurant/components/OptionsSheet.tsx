@@ -8,12 +8,13 @@ import { useErpText } from "@app/lib/erpStrings";
 import { groupsOf, type Picks, priceOf } from "../draft";
 import type { Dish, Group } from "../setupApi";
 import { filled, mainButton, plain } from "./orderParts";
+import { ORDER_WORDS } from "../orderStrings";
 
 const choice = (on: boolean) => cn("min-h-14 rounded-lg border-2 px-3 py-2 font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",
   on ? "border-primary bg-primary/8 text-primary" : "border-input hover:border-primary/50");
 
 export function OptionsSheet({ dish, groups, onAdd, onClose }: { dish: Dish; groups: Group[]; onAdd: (picks: Picks) => void; onClose: () => void }) {
-  const { t, tf, named } = useErpText();
+  const { t, tf, named } = useErpText(ORDER_WORDS);
   const [picks, setPicks] = useState<Picks>({ size: null, options: [], note: "", qty: 1 });
   const asked = groupsOf(dish, groups);
   const open = asked.find((g) => g.pick === "one" && !g.choices.some((c) => picks.options.includes(c.id)));

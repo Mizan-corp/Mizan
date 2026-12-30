@@ -504,6 +504,7 @@ async def test_a_count_made_earlier_is_posted_as_what_is_there_now():
     env = await _shop()
     async with _client() as c:
         new, known = await _add(env, c, "من غير تكلفة", cost_price="0"), str(env["product"])
+        await _count(env, c, {known: 10})
         scanned = datetime.now(UTC)
         await _sell(env, c, new, 1)
         await _sell(env, c, known, 2)

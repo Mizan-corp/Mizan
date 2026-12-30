@@ -23,7 +23,8 @@ import { OrderForm } from "../components/OrderForm";
 import { PurchasesHeader } from "../components/PurchasesHeader";
 import { ReceiveModal } from "../components/ReceiveModal";
 import { ReturnModal } from "../components/ReturnModal";
-import { actionsFor, receivedLabels, STATUS } from "../lib";
+import { actionsFor, movementNote, receivedLabels, STATUS } from "../lib";
+import { ORDER_WORDS } from "../orderStrings";
 
 type Confirm = "cancel" | "delete" | "close" | null;
 
@@ -33,7 +34,7 @@ export default function PurchaseOrderPage() {
   const navigate = useNavigate();
   const { tenantTo } = useTenantNav();
   const { toast } = useToast();
-  const { t, tf } = useErpText();
+  const { t, tf, named, lang } = useErpText(ORDER_WORDS);
   const canBuy = useAuth((s) => s.can)("purchases");
   const [editing, setEditing] = useState(false);
   const [receiving, setReceiving] = useState(false);
@@ -50,7 +51,7 @@ export default function PurchaseOrderPage() {
     mutationFn: (what: Exclude<Confirm, null>) =>
       what === "delete" ? api.del(`/purchases/${id}`) : api.post(`/purchases/${id}/${what}`, {}),
     onSuccess: (_r, what) => {
-      toast("success", what === "delete" ? "حُذفت المسودة" : what === "cancel" ? "أُلغي أمر الشراء" : "أُغلق أمر الشراء");
+      toast("success", t(what === "delete" ? "حُذفت المسودة" : what === "cancel" ? "أُلغي أمر الشراء" : "أُغلق أمر الشراء"));
       setConfirm(null);
       if (what === "delete") {
         setDeleted(true);
@@ -69,7 +70,7 @@ export default function PurchaseOrderPage() {
       form.append("file", file);
       return api.postForm(`/purchases/${id}/upload-invoice`, form);
     },
-    onSuccess: () => { toast("success", "رُفعت فاتورة المورد"); qc.invalidateQueries({ queryKey: ["purchases", "detail", id] }); },
+    onSuccess: () => { toast("success", t("رُفعت فاتورة المورد")); qc.invalidateQueries({ queryKey: ["purchases", "detail", id] }); },
     onError: (e) => toast("error", (e as Error).message),
   });
 
@@ -85,8 +86,8 @@ export default function PurchaseOrderPage() {
   if (order.isError || !po) {
     return (
       <div className="flex flex-col gap-4">
-        <Link to={tenantTo("/purchases")} className="inline-flex items-center gap-1 text-sm text-primary"><ArrowRight className="size-4" /> أوامر الشراء</Link>
-        <ErrorBox message={(order.error as Error)?.message ?? "أمر الشراء غير موجود"} onRetry={() => order.refetch()} />
+        <Link to={tenantTo("/purchases")} className="inline-flex items-center gap-1 text-sm text-primary"><ArrowRight className="size-4 ltr:rotate-180" /> {t("أوامر الشراء")}</Link>
+        <ErrorBox message={(order.error as Error)?.message ?? t("أمر الشراء غير موجود")} onRetry={() => order.refetch()} />
       </div>
     );
   }
@@ -101,32 +102,32 @@ export default function PurchaseOrderPage() {
   return (
     <div className="flex flex-col gap-6">
       <Link to={tenantTo("/purchases")} className="inline-flex items-center gap-1 self-start text-xs font-semibold text-primary">
-        <ArrowRight className="size-4" /> أوامر الشراء
+        <ArrowRight className="size-4 ltr:rotate-180" /> {t("أوامر الشراء")}
       </Link>
       <PurchasesHeader
-        title={<span className="flex items-center gap-3"><span className="num" dir="ltr">{po.po_number}</span><Badge tone={STATUS[po.status].tone}>{STATUS[po.status].label}</Badge></span>}
-        subtitle={`${po.supplier_name ?? "شراء نقدي"} · ${po.warehouse_name ?? ""} · أنشأه ${po.created_by_name ?? "—"} في ${fmtDate(po.created_at)}`}
+        title={<span className="flex items-center gap-3"><span className="num" dir="ltr">{po.po_number}</span><Badge tone={STATUS[po.status].tone}>{t(STATUS[po.status].label)}</Badge></span>}
+        subtitle={`${po.supplier_name ?? t("شراء نقدي")} · ${po.warehouse_name ?? ""} · ${tf("أنشأه {who} في {day}", { who: po.created_by_name ?? "—", day: fmtDate(po.created_at) })}`}
         actions={
           <>
             <Button variant="outline" size="sm" onClick={() => printDocument(`/purchases/${po.id}/document`, receiptParams())}>
-              <Printer className="size-4" /> طباعة الأمر
+              <Printer className="size-4" /> {t("طباعة الأمر")}
             </Button>
-            {canBuy && can.edit && <Button variant="outline" size="sm" onClick={() => setEditing(true)}><Pencil className="size-4" /> تعديل</Button>}
-            {canBuy && can.receive && <Button size="sm" onClick={() => setReceiving(true)}><PackageCheck className="size-4" /> {po.status === "partial" ? "استلام الباقي" : "استلام"}</Button>}
-            {canBuy && can.returnGoods && <Button variant="outline" size="sm" onClick={() => setReturning(true)}><Undo2 className="size-4" /> {po.supplier_id ? "مرتجع للمورد" : "مرتجع"}</Button>}
-            {canBuy && can.close && <Button variant="ghost" size="sm" onClick={() => setConfirm("close")}><CheckCheck className="size-4" /> إغلاق دون الباقي</Button>}
-            {canBuy && can.cancel && <Button variant="ghost" size="sm" onClick={() => setConfirm("cancel")}><Ban className="size-4" /> إلغاء</Button>}
-            {canBuy && can.remove && <Button variant="ghost" size="sm" onClick={() => setConfirm("delete")}><Trash2 className="size-4 text-destructive" /> حذف</Button>}
+            {canBuy && can.edit && <Button variant="outline" size="sm" onClick={() => setEditing(true)}><Pencil className="size-4" /> {t("تعديل")}</Button>}
+            {canBuy && can.receive && <Button size="sm" onClick={() => setReceiving(true)}><PackageCheck className="size-4" /> {t(po.status === "partial" ? "استلام الباقي" : "استلام")}</Button>}
+            {canBuy && can.returnGoods && <Button variant="outline" size="sm" onClick={() => setReturning(true)}><Undo2 className="size-4" /> {t(po.supplier_id ? "مرتجع للمورد" : "مرتجع")}</Button>}
+            {canBuy && can.close && <Button variant="ghost" size="sm" onClick={() => setConfirm("close")}><CheckCheck className="size-4" /> {t("إغلاق دون الباقي")}</Button>}
+            {canBuy && can.cancel && <Button variant="ghost" size="sm" onClick={() => setConfirm("cancel")}><Ban className="size-4" /> {t("إلغاء")}</Button>}
+            {canBuy && can.remove && <Button variant="ghost" size="sm" onClick={() => setConfirm("delete")}><Trash2 className="size-4 text-destructive" /> {t("حذف")}</Button>}
           </>
         }
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="إجمالي الأمر" value={moneyEGP(po.ordered_total)} hint="الكميات المطلوبة بتكلفة الأمر" />
-        <Stat label="قيمة المستلم" value={po.status === "draft" || po.status === "cancelled" ? "—" : moneyEGP(po.total)}
-              hint={D(po.tax_amount ?? 0).gt(0) ? `منها ضريبة ${moneyEGP(po.tax_amount!)}` : po.supplier_id ? "يُضاف إلى حساب المورد" : undefined} />
-        <Stat label="المدفوع عند الاستلام" value={moneyEGP(po.status === "draft" ? 0 : po.amount_paid ?? 0)} hint={po.status === "draft" && D(po.amount_paid ?? 0).gt(0) ? `مخطط: ${moneyEGP(po.amount_paid)}` : ""} />
-        <Stat label="المتبقي للاستلام" value={po.status === "cancelled" ? "—" : `${fq(left)}`} hint={po.status === "received" && left.gt(0) ? "أُغلق دون استلامه" : "وحدة من كل الأصناف"} />
+        <Stat label={t("إجمالي الأمر")} value={moneyEGP(po.ordered_total)} hint={t("الكميات المطلوبة بتكلفة الأمر")} />
+        <Stat label={t("قيمة المستلم")} value={po.status === "draft" || po.status === "cancelled" ? "—" : moneyEGP(po.total)}
+              hint={D(po.tax_amount ?? 0).gt(0) ? tf("منها ضريبة {amount}", { amount: moneyEGP(po.tax_amount!) }) : po.supplier_id ? t("يُضاف إلى حساب المورد") : undefined} />
+        <Stat label={t("المدفوع عند الاستلام")} value={moneyEGP(po.status === "draft" ? 0 : po.amount_paid ?? 0)} hint={po.status === "draft" && D(po.amount_paid ?? 0).gt(0) ? tf("مخطط: {amount}", { amount: moneyEGP(po.amount_paid) }) : ""} />
+        <Stat label={t("المتبقي للاستلام")} value={po.status === "cancelled" ? "—" : `${fq(left)}`} hint={t(po.status === "received" && left.gt(0) ? "أُغلق دون استلامه" : "وحدة من كل الأصناف")} />
       </div>
       {D(po.owed_to_nobody).gt(0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">
@@ -136,15 +137,15 @@ export default function PurchaseOrderPage() {
       )}
       {po.notes && <p className="rounded-xl border border-line bg-card p-3 text-sm text-muted">{po.notes}</p>}
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-card p-3 text-sm">
-        <span className="font-semibold">فاتورة المورد:</span>
+        <span className="font-semibold">{t("فاتورة المورد:")}</span>
         {po.invoice_image_url
-          ? <a href={imageSrc(po.invoice_image_url, apiUrl) ?? "#"} target="_blank" rel="noreferrer" className="text-primary underline">عرض الملف المرفوع</a>
-          : <span className="text-muted">لم تُرفع بعد</span>}
+          ? <a href={imageSrc(po.invoice_image_url, apiUrl) ?? "#"} target="_blank" rel="noreferrer" className="text-primary underline">{t("عرض الملف المرفوع")}</a>
+          : <span className="text-muted">{t("لم تُرفع بعد")}</span>}
         <input ref={invoiceInput} type="file" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf" className="hidden"
                onChange={(e) => { const f = e.target.files?.[0]; if (f) upload.mutate(f); e.target.value = ""; }} />
         {canBuy && (
           <Button variant="outline" size="sm" disabled={upload.isPending} onClick={() => invoiceInput.current?.click()}>
-            <FileUp className="size-4" /> {po.invoice_image_url ? "استبدال" : "رفع صورة أو PDF"}
+            <FileUp className="size-4" /> {t(po.invoice_image_url ? "استبدال" : "رفع صورة أو PDF")}
           </Button>
         )}
         {canBuy && po.invoice_image_url && (
@@ -155,22 +156,22 @@ export default function PurchaseOrderPage() {
       </div>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-base font-bold">الأصناف</h2>
+        <h2 className="text-base font-bold">{t("الأصناف")}</h2>
         <div className="overflow-x-auto rounded-xl border border-line bg-card">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line text-xs text-muted">
-                <th className="p-3 text-start">الصنف</th>
-                <th className="p-3 text-end">المطلوب</th>
-                <th className="p-3 text-end">المستلم</th>
-                <th className="p-3 text-end">المتبقي</th>
-                <th className="p-3 text-end">تكلفة الوحدة</th>
+                <th className="p-3 text-start">{t("الصنف")}</th>
+                <th className="p-3 text-end">{t("المطلوب")}</th>
+                <th className="p-3 text-end">{t("المستلم")}</th>
+                <th className="p-3 text-end">{t("المتبقي")}</th>
+                <th className="p-3 text-end">{t("تكلفة الوحدة")}</th>
               </tr>
             </thead>
             <tbody>
               {po.items.map((i) => (
                 <tr key={i.id} className="border-b border-line/60 last:border-0">
-                  <td className="p-3 font-semibold">{i.product_name}</td>
+                  <td className="p-3 font-semibold" lang={lang(named(i.product_name, i.product_name_en))}>{named(i.product_name, i.product_name_en)}</td>
                   <td className="num p-3 text-end"><QtyUnit qty={fq(i.qty_ordered)} unit={i.unit} unitClass="text-xs text-muted" /></td>
                   <td className="num p-3 text-end">{fq(i.qty_received)}</td>
                   <td className={`num p-3 text-end ${D(i.qty_remaining).gt(0) ? "font-bold text-warning" : "text-muted"}`}>{fq(i.qty_remaining)}</td>
@@ -184,12 +185,12 @@ export default function PurchaseOrderPage() {
 
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-bold">إذونات الاستلام</h2>
+          <h2 className="text-base font-bold">{t("إذونات الاستلام")}</h2>
           {canBuy && !po.receipts.length && olderLabels.length > 0 && labelsButton(olderLabels)}
         </div>
         {!po.receipts.length ? (
-          <Empty text={po.status === "received" ? "استُلم هذا الأمر قبل تسجيل الإذونات منفصلة" : "لم يُستلم شيء بعد"}
-                 hint={po.status === "received" ? "الكميات المستلمة في جدول الأصناف أعلاه." : undefined} />
+          <Empty text={t(po.status === "received" ? "استُلم هذا الأمر قبل تسجيل الإذونات منفصلة" : "لم يُستلم شيء بعد")}
+                 hint={po.status === "received" ? t("الكميات المستلمة في جدول الأصناف أعلاه.") : undefined} />
         ) : (
           <div className="flex flex-col gap-3">
             {po.receipts.map((r) => (
@@ -197,8 +198,8 @@ export default function PurchaseOrderPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/60 px-4 py-2 text-sm">
                   <span className="flex items-center gap-2"><span className="num font-bold" dir="ltr">{r.receipt_number}</span><span className="text-xs text-muted">{dateTime(r.created_at)} · {r.created_by_name ?? ""}</span></span>
                   <span className="flex items-center gap-3 text-xs">
-                    <span>القيمة <span className="num font-bold">{moneyEGP(r.total)}</span></span>
-                    {D(r.amount_paid).gt(0) && <span>مدفوع <span className="num font-bold">{moneyEGP(r.amount_paid)}</span> من {r.safe_name ?? r.wallet_name}</span>}
+                    <span>{t("القيمة")} <span className="num font-bold">{moneyEGP(r.total)}</span></span>
+                    {D(r.amount_paid).gt(0) && <span>{t("مدفوع")} <span className="num font-bold">{moneyEGP(r.amount_paid)}</span> {tf("من {safe}", { safe: r.safe_name ?? r.wallet_name ?? "" })}</span>}
                     {canBuy && labelsButton(receivedLabels(r.items))}
                   </span>
                 </div>
@@ -206,9 +207,9 @@ export default function PurchaseOrderPage() {
                   <tbody>
                     {r.items.map((it) => (
                       <tr key={it.id} className="border-b border-line/40 last:border-0">
-                        <td className="px-4 py-2">{it.product_name}</td>
+                        <td className="px-4 py-2" lang={lang(named(it.product_name, it.product_name_en))}>{named(it.product_name, it.product_name_en)}</td>
                         <td className="num px-4 py-2 text-end">{fq(it.qty)} × {money(it.unit_cost)}</td>
-                        <td className="px-4 py-2 text-muted">{it.batch_number ? <>تشغيلة <span className="code" dir="ltr">{it.batch_number}</span></> : ""}{it.expiry_date ? ` · صلاحية ${fmtDate(it.expiry_date)}` : ""}</td>
+                        <td className="px-4 py-2 text-muted">{it.batch_number ? <>{t("تشغيلة")} <span className="code" dir="ltr">{it.batch_number}</span></> : ""}{it.expiry_date ? ` · ${tf("صلاحية {day}", { day: fmtDate(it.expiry_date) })}` : ""}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -222,13 +223,13 @@ export default function PurchaseOrderPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         {po.supplier_id && <section className="flex flex-col gap-3">
-          <h2 className="text-base font-bold">حساب المورد من هذا الأمر</h2>
-          {!po.payments.length ? <Empty text="لا حركات بعد" hint="تُسجَّل قيمة كل استلام وما دُفع معه، ومرتجعاته." /> : (
+          <h2 className="text-base font-bold">{t("حساب المورد من هذا الأمر")}</h2>
+          {!po.payments.length ? <Empty text={t("لا حركات بعد")} hint={t("تُسجَّل قيمة كل استلام وما دُفع معه، ومرتجعاته.")} /> : (
             <ul className="divide-y divide-line/60 rounded-xl border border-line bg-card text-sm">
               {po.payments.map((m) => (
                 <li key={m.id} className="flex items-center justify-between gap-2 px-3 py-2">
                   <span className="min-w-0">
-                    <span className="block truncate">{m.notes ?? (m.type === "debit" ? "مستحق للمورد" : "دفعة")}</span>
+                    <span className="block truncate">{movementNote(m, tf)}</span>
                     <span className="text-[11px] text-muted">{dateTime(m.created_at)}{m.safe_name || m.wallet_name ? ` · ${m.safe_name ?? m.wallet_name}` : ""}</span>
                   </span>
                   <span className={`num shrink-0 font-bold ${m.type === "debit" ? "text-destructive" : "text-success"}`}>
@@ -240,15 +241,15 @@ export default function PurchaseOrderPage() {
           )}
         </section>}
         <section className="flex flex-col gap-3">
-          <h2 className="text-base font-bold">{po.supplier_id ? "المرتجعات للمورد" : "المرتجعات"}</h2>
-          {!po.returns.length ? <Empty text="لا مرتجعات" /> : (
+          <h2 className="text-base font-bold">{t(po.supplier_id ? "المرتجعات للمورد" : "المرتجعات")}</h2>
+          {!po.returns.length ? <Empty text={t("لا مرتجعات")} /> : (
             <ul className="divide-y divide-line/60 rounded-xl border border-line bg-card text-sm">
               {po.returns.map((r) => (
                 <li key={r.id} className="flex items-center justify-between gap-2 px-3 py-2">
                   <span><span className="num font-bold" dir="ltr">{r.return_number}</span> <span className="text-[11px] text-muted">{dateTime(r.created_at)}</span></span>
                   <span className="text-xs">
                     <span className="num font-bold">{moneyEGP(r.total)}</span>
-                    {D(r.refund_amount).gt(0) && <span className="text-muted"> · مسترد {moneyEGP(r.refund_amount)}</span>}
+                    {D(r.refund_amount).gt(0) && <span className="text-muted"> · {tf("مسترد {amount}", { amount: moneyEGP(r.refund_amount) })}</span>}
                   </span>
                 </li>
               ))}
@@ -265,11 +266,12 @@ export default function PurchaseOrderPage() {
         open={!!confirm}
         onClose={() => setConfirm(null)}
         onConfirm={() => confirm && act.mutate(confirm)}
-        title={confirm === "delete" ? "حذف المسودة" : confirm === "cancel" ? "إلغاء أمر الشراء" : "إغلاق أمر الشراء"}
-        message={confirm === "delete" ? "تُحذف المسودة نهائياً؛ لم يُستلم بها شيء ولم يُدفع."
+        title={t(confirm === "delete" ? "حذف المسودة" : confirm === "cancel" ? "إلغاء أمر الشراء" : "إغلاق أمر الشراء")}
+        message={t(confirm === "delete" ? "تُحذف المسودة نهائياً؛ لم يُستلم بها شيء ولم يُدفع."
           : confirm === "cancel" ? "يبقى الأمر في السجل ملغياً ولا يمكن استلامه."
-          : "يصبح الأمر مستلماً بما وصل فقط؛ لا يُستلم الباقي بعد ذلك (سجّل أمراً جديداً إن وصل). لا يُرحَّل شيء جديد."}
-        confirmLabel={confirm === "delete" ? "حذف" : confirm === "cancel" ? "إلغاء الأمر" : "إغلاق"}
+          : "يصبح الأمر مستلماً بما وصل فقط؛ لا يُستلم الباقي بعد ذلك (سجّل أمراً جديداً إن وصل). لا يُرحَّل شيء جديد.")}
+        confirmLabel={t(confirm === "delete" ? "حذف" : confirm === "cancel" ? "إلغاء الأمر" : "إغلاق")}
+        backLabel={confirm === "cancel" ? t("رجوع") : undefined}
       />
       <ConfirmDialog
         open={clearing}

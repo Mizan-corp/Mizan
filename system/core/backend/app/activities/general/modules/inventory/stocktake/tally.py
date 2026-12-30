@@ -36,6 +36,7 @@ class Entry:
     device_id: uuid.UUID | None = None
     elsewhere: Decimal | None = None  # of a typed number: what the person's other phones showed
     counted_from: datetime | None = None  # the earliest it can have been, when that isn't known (clock.py)
+    received_at: datetime | None = None
 
 
 @dataclass(frozen=True)

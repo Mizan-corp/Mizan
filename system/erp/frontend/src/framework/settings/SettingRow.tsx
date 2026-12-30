@@ -259,7 +259,7 @@ function Picture({ id, what, help, described, value, onChange }: { id: string; w
 
 /** From when to when, as "10:00-18:00". One end alone goes as it is ("10:00-"), and the server says what is missing. */
 function Hours({ id, label, described, wrong, value, onChange }: { id: string; label: string; described?: string; wrong: boolean; value: string; onChange: (value: string) => void }) {
-  const { t } = useErpText();
+  const { t, named } = useErpText();
   const [from = "", to = ""] = value.split("-");
   const box = (which: string, at: string, change: (at: string) => string, own?: string) => (
     <input id={own} type="time" value={at} aria-label={`${label}: ${which}`} aria-describedby={described} aria-invalid={wrong || undefined}
@@ -267,7 +267,7 @@ function Hours({ id, label, described, wrong, value, onChange }: { id: string; l
   );
   return (
     <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
-      {box(t("من"), from, (at) => `${at}-${to}`, id)}{t("لـ")}{box(t("لحد"), to, (at) => `${from}-${at}`)}
+      {box(named("من", "from"), from, (at) => `${at}-${to}`, id)}{t("لـ")}{box(t("لحد"), to, (at) => `${from}-${at}`)}
     </span>
   );
 }

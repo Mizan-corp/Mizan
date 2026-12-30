@@ -6,14 +6,15 @@ import type { Stage } from "@app/framework/stages";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
 import { RepairsError, type RepairsClient, type Ticket } from "../api";
-import { currentKey, ladderOf, ticketStageName, TOUCH } from "../ticketView";
+import { currentKey, endsRepair, ladderOf, ticketStageName, TOUCH } from "../ticketView";
 import TicketHistory from "./TicketHistory";
+import { showDays, useWarranty, WarrantyField } from "./Warranty";
 
 /** Pressed near the window's edge, a stage's reason opens past it: brought into view. */
 const inView = (line: HTMLElement | null) => line?.scrollIntoView?.({ block: "nearest" });
 
 /** Move a ticket to another stage and/or change its two notes, with its history below. Open while
- * `ticket` is set. Handing it over with no invoice of the price its customer agreed to is asked about first, and
+ * `ticket` is set. It isn't handed over with money held for it and no invoice. Handing it over with no invoice of the price its customer agreed to is asked about first, and
  * takes a reason; `onInvoice` is there for who may make one. */
 export default function StageDialog({ ticket, stages, api, onSaved, onClose, onInvoice }: {
   ticket: Ticket | null; stages: Stage[]; api: RepairsClient; onSaved: (ticket: Ticket) => void; onClose: () => void; onInvoice?: (ticket: Ticket) => void;
@@ -27,9 +28,11 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
   const [stepBusy, setStepBusy] = useState(false);
   const [stepError, setStepError] = useState("");
   const [unbilled, setUnbilled] = useState("");
+  const [held, setHeld] = useState(false);
   const [reason, setReason] = useState("");
   const [pressed, setPressed] = useState(false);
   const missing = unbilled !== "" && reason.trim().length < 3;
+  const warranty = useWarranty(ticket, !!ticket && stepValue !== currentKey(ticket) && endsRepair(ticket, stages, stepValue));
   useEffect(() => {
     if (!ticket) return;
     setStepValue(currentKey(ticket));
@@ -37,6 +40,7 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
     setPublicNote(ticket.public_note ?? "");
     setInternalNote(ticket.internal_note ?? "");
     setStepError("");
+    setHeld(false);
     setUnbilled("");
     setReason("");
     setPressed(false);
@@ -46,20 +50,26 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
     e.preventDefault();
     if (!ticket || stepBusy) return;
     if (missing) return setPressed(true);
+    if (warranty.wrong) return showDays();
     setStepBusy(true);
     setStepError("");
+    setHeld(false);
     try {
       const out = await api.setStage(ticket.id, {
         stage: stepValue,
         public_note: publicNote.trim() || null,
         internal_note: internalNote.trim() || null,
         ...(unbilled ? { unbilled_reason: reason.trim() } : {}),
+        ...warranty.sent,
       });
       onSaved(out.item);
       onClose();
     } catch (err) {
       if (err instanceof RepairsError && err.code === "not_billed") setUnbilled(err.message);
-      else setStepError(err instanceof Error && err.message ? err.message : t("تعذر حفظ المرحلة"));
+      else {
+        setHeld(err instanceof RepairsError && err.code === "money_held");
+        setStepError(err instanceof Error && err.message ? err.message : t("تعذر حفظ المرحلة"));
+      }
     } finally {
       setStepBusy(false);
     }
@@ -142,6 +152,7 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
                 </Fragment>
               ))}
             </fieldset>
+            {warranty.asked && <WarrantyField typed={warranty.typed} onType={warranty.setTyped} />}
             {goesBack && (
               <p className="text-sm text-warning-ink">
                 {t("الرجوع مرحلة لازم معاه ملاحظة جديدة: اكتب السبب في ملاحظة للعميل أو ملاحظة داخلية.")}
@@ -169,6 +180,7 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
             {ticket && <TicketHistory ticket={ticket} stages={stages} api={api} />}
           </div>
           {stepError && <p role="alert" className="m-0 text-sm text-destructive-ink">{stepError}</p>}
+          {held && ticket && onInvoice && <Button type="button" className={`${TOUCH} self-start`} onClick={() => onInvoice(ticket)}>{t("اعمل الفاتورة")}</Button>}
           {unbilled ? (
             <DialogFooter>
               <Button type="button" className={TOUCH} variant="outline" onClick={() => { setUnbilled(""); setStepError(""); }}>{t("رجوع")}</Button>

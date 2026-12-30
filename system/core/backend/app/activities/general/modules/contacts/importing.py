@@ -18,6 +18,7 @@ from app.platform.imports.engine import Row
 from app.platform.imports.parties import PartyCtx, PartyImporter, balance_column, opening_note
 from app.platform.imports.spec import Column, Msg
 from app.platform.permissions.access import can
+from app.platform.permissions.branches import runs_company
 
 FIELDS = ("name", "phone", "email", "address", "tax_id", "credit_limit")
 
@@ -61,8 +62,8 @@ class CustomerImporter(PartyImporter):
                            "Positive: the customer owes us. Negative: we owe the customer (paid in advance)."),
         ]
 
-    def can_balance(self, user) -> bool:
-        return can(user, "finance") or bool(getattr(user, "is_manager", False))
+    async def can_balance(self, db: AsyncSession, user) -> bool:
+        return (can(user, "finance") or bool(getattr(user, "is_manager", False))) and await runs_company(db, user)
 
     def balance_problem(self) -> Msg:
         return Msg("الملف فيه أرصدة افتتاحية للعملاء، وتسجيلها محتاج صلاحية المالية أو مدير — امسح عمود الرصيد أو اطلبها من المدير",

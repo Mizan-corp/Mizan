@@ -175,6 +175,7 @@ async def test_the_first_page_says_how_each_is_set_and_what_is_still_to_finish()
     async with _client() as c:
         await _modules(env, "inventory", "pos", "sales")
         await _exec(env, "DELETE FROM store_settings WHERE tenant_id = :t AND key IN ('store_phone', 'store_address')", t=env["tenant_id"])
+        await _exec(env, "UPDATE users SET all_branches = false WHERE tenant_id = :t AND full_name = 'accountant'", t=env["tenant_id"])  # who has them all needs none
         first = await _pages(c, env)
         await _exec(env, "UPDATE sys_roles SET grants = grants || '[\"users\"]' WHERE tenant_id = :t AND code LIKE 'manager%'", t=env["tenant_id"])
         with_people = await _pages(c, env)
@@ -322,7 +323,7 @@ async def test_the_repairs_page_says_who_prices_and_leads_to_the_rest():
         assert got["now"]["repairs"]["en"] == "7 stages · Receipt on a roll"
         assert got["values"]["repairs.who_prices"] == {"ar": "manager", "en": "manager"}
         panels = {s["id"]: s for s in got["sections"] if s["page"] == "repairs"}
-        assert list(panels) == ["intake", "price", "stages", "device"]
+        assert list(panels) == ["intake", "price", "warranty", "stages", "device"]
         # Its receipt's settings stay on the receipts page; the panel that leads to them holds none.
         assert panels["intake"]["settings"] == []
         assert [s["name"] for p in got["sections"] for s in p["settings"] if "repairs/intake" in (s.get("also_on") or [])] == ["repairs.paper", "repairs.terms"]

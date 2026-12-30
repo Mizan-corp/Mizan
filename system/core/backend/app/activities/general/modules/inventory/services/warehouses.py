@@ -11,7 +11,7 @@ from app.core.exceptions import BusinessError, ConflictError, NotFoundError
 from app.framework.settings import Refused
 from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
-from app.platform.auth.services.branches import assign_only_branch, branches_of_users
+from app.platform.auth.services.branches import assign_only_branch, branches_of_users, opened_a_second
 from app.platform.settings import business_profile
 from app.platform.tenancy.context import bound_tenant_id
 from app.platform.tenancy.models import Tenant
@@ -48,6 +48,7 @@ async def create(db: AsyncSession, *, name: str, warehouse_type: str, user, code
     db.add(w)
     await db.flush()
     await assign_only_branch(db)  # a shop's first branch: whoever was added before it works there
+    await opened_a_second(db, user)
     await audit_log(db, "warehouse", "create", user.id, user.full_name, w.id,
                     {"code": code, "name": name, "warehouse_type": warehouse_type}, f"إضافة المخزن {name}", branch_id=w.id)
     return w

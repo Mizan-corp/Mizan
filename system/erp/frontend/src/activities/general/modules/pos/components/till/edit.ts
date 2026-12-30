@@ -7,7 +7,7 @@ import type { CartItem, Till } from "../../hooks/useTill";
 import { type Discount, discountOf, lineAmount, listedPrice, overLimit, readDiscount, readQty } from "../../lib";
 import { amountTyped, UNREAD } from "../../money";
 import "../../posStrings";
-import "../../tillStrings";
+import { TILL_WORDS } from "../../tillStrings";
 
 export type Part = "qty" | "off" | "price";
 
@@ -27,7 +27,7 @@ interface Reading {
 /** What is typed for a line, or for the discount on the whole sale (`i` null): one reading for the phone's sheet and
  * the tablet's keypad. */
 export function useEdit(till: Till, i: CartItem | null) {
-  const { t, tf, en } = useErpText();
+  const { t, tf, en } = useErpText(TILL_WORDS);
   const { cart, setQty, setCart, inFractions, unitPrice, mode, override, discounts, maxDiscount, saleDiscount, setSaleDiscount, sums } = till;
   const was = i ? i.discount : saleDiscount;
   const start = (part: Part): string => (part === "qty" ? i?.qty ?? "" : part === "off" ? was?.value ?? "" : i ? unitPrice(i).toString() : "");

@@ -12,8 +12,8 @@ document in a new tab with `?token=` (`openPrintDoc`, `system/erp/frontend/src/l
 token is refused, and a print token opens nothing but documents (#154).
 
 ## Who prints what (`guard` in `routes/__init__.py`)
-Each document needs its permission and a branch the user works in (a manager, `supervise` or
-`reports:finance` reach every branch). An unknown document, or another workspace's (RLS), is a 404.
+Each document needs its permission and a branch the user reaches
+(`permissions/branches.py`). An unknown document, or another workspace's (RLS), is a 404.
 
 | Route | Permission | Branch |
 |---|---|---|
