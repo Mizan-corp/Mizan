@@ -52,6 +52,12 @@ ALLOWED = {
     "system/core/backend/app/activities/healthcare/modules/clinic/migrate.py:SELECT:{t}":
         "backfill_care_team, run by migrations only: copies every workspace's doctor links, tenant_id "
         "included",
+    "system/core/backend/app/activities/healthcare/modules/clinic/audit_without_medical_details.py:SELECT:audit_log":
+        "migration 20261229_05 only: cleans every workspace's old entries, each written back by its id",
+    "system/core/backend/app/activities/healthcare/modules/clinic/audit_without_medical_details.py:SELECT:clinic_patients":
+        "the same: a name is looked up by its workspace and its id together",
+    "system/core/backend/app/activities/healthcare/modules/clinic/audit_without_medical_details.py:SELECT:{table}":
+        "the same: a record's branch is looked up by its workspace and its number together",
 }
 
 _STATEMENT = re.compile(r"\b(UPDATE|DELETE\s+FROM|SELECT\s+\*\s+FROM|SELECT\b(?:(?!\bSELECT\b).)*?\bFROM)\s+"
