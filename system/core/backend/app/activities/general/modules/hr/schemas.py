@@ -74,13 +74,15 @@ class AttendanceCreate(BaseModel):
 
 
 class AttendanceImported(BaseModel):
-    """What an attendance file does, or did (`saved`): days added, changed and left out, and why."""
+    """What an attendance file does, or did (`saved`): days added, changed and left out, and why. `kept`: the days it says otherwise
+    of, which stay as they are recorded until a person changes them."""
     saved: bool
     added: int
     updated: int
     skipped: int
     total: int
     errors: list[str]
+    kept: list[str]
 
 
 class PayrollCalculate(BaseModel):

@@ -188,6 +188,9 @@ a double click is imported once and both get the first one's answer (`framework/
   employee's shift than to its start: a device writes "in" by itself when nobody presses a key.
 - `attlog.dat` has no titles and is known by its first line. It holds every punch the device kept, so what is already
   saved the same is left as it is.
+- A file adds to a recorded day and never takes from it (`joined`): a punch before the check-in or after the check-out, the punch
+  that was missing, a status where there was nothing. An older file after a newer one, or a second door's device, loses nothing.
+  Where it says otherwise the day stays, and the answer lists it in `kept`; a person changes it by hand, and then no file does.
 - `3/2/2025` is 3 February, unless some date in the file can only be read month first: then the whole file is.
 - A device's `00000012` is employee `12`. A name two active employees share is refused, not guessed.
 - A row with a date or time that can't be read is left out and said, never saved as a missed punch: a time in words («تسعة») is one.
