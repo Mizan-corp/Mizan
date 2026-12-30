@@ -41,7 +41,7 @@ import { Shortage } from "./components/Shortage";
 import { LowStockList } from "./components/LowStockList";
 import { UncountedList } from "./components/UncountedList";
 import "./inventoryStrings";
-import { movementLabel, NO_QUANTITY, productsText, stockStatus, type StockStatus, unitCost } from "./lib";
+import { movementLabel, movementNote, NO_QUANTITY, productsText, stockStatus, type StockStatus, unitCost } from "./lib";
 import { SampleTag } from "@app/components/SampleTag";
 
 interface Product {
@@ -76,6 +76,8 @@ interface Movement {
   qty: string;
   created_at: string;
   note?: string | null;
+  ref_type?: string | null;
+  stocktake_number?: number | null;
 }
 
 /** One of the page's own tabs; on a phone they are one row that scrolls. */
@@ -120,6 +122,7 @@ export default function InventoryPage() {
   const lowCount = lowStockQuery.data?.filter((r) => r.state === "low").length ?? 0;
   // Left out of the values above: the branch hasn't counted them, so nobody knows how many there are.
   const uncounted = valuationQuery.data?.uncounted ?? 0;
+  const toUncounted = () => { sound.click(); setTab("uncounted"); setJump((n) => n + 1); };
 
   if (noBranch) return (
     <div className="flex flex-col gap-6">
@@ -170,7 +173,7 @@ export default function InventoryPage() {
                      notes={[<>{t("الربح المتوقع لو اتباع كله")} <Money value={expectedProfit} /></>, productsText(valuationQuery.data?.product_count ?? 0, "counted", en)]} />
         {uncounted > 0 && (
           <span className="relative text-[13px]">
-            <RowAction onClick={() => { sound.click(); setTab("uncounted"); setJump((n) => n + 1); }}>{tf("لسه ما اتجردش: {n}. محسوب منهم اللي اتسجل داخل بس", { n: uncounted })}</RowAction>
+            <RowAction onClick={toUncounted}>{tf("لسه ما اتجردش: {n}. محسوب منهم اللي اتسجل داخل بس", { n: uncounted })}</RowAction>
           </span>
         )}
       </div>
@@ -213,7 +216,7 @@ export default function InventoryPage() {
             {valuationQuery.data?.product_count ?? 0}
           </p>
           {uncounted > 0 ? (
-            <button type="button" onClick={() => { sound.click(); setTab("uncounted"); setJump((n) => n + 1); }}
+            <button type="button" onClick={toUncounted}
                     className="mt-1 text-start text-[10px] font-semibold text-primary underline underline-offset-2">
               {tf("لسه ما اتجردش: {n}. محسوب منهم اللي اتسجل داخل بس", { n: uncounted })}
             </button>
@@ -303,7 +306,7 @@ export default function InventoryPage() {
 
       {/* Tab Panels */}
       {tab === "valuation" && <DetailedLedgerTab wid={wid} search={search} setSearch={setSearch} statusFilter={statusFilter} setStatusFilter={setStatusFilter} picking={picking} setPicking={setPicking} />}
-      {tab === "low" && <LowStockList wid={wid} />}
+      {tab === "low" && <LowStockList wid={wid} uncounted={uncounted} onUncounted={toUncounted} />}
       {tab === "uncounted" && wid && (
         <UncountedList key={wid} jump={jump} wid={wid} branch={branch} />
       )}
@@ -780,7 +783,7 @@ function MovementsAuditTab({ wid }: { wid: string }) {
                     {dateTime(m.created_at)}
                   </TableCell>
                   <TableCell className="p-3 text-xs text-muted-foreground">
-                    {m.note || "—"}
+                    {movementNote(m, { t, tf }) || "—"}
                   </TableCell>
                 </TableRow>
               );
@@ -790,11 +793,11 @@ function MovementsAuditTab({ wid }: { wid: string }) {
       </div>}>
         <ListRows label={t("سجل حركات المخزون")}>
           {movements.map((m) => {
-            const meta = movementLabel(m.movement_type), name = named(m.product_name ?? "—", m.product_name_en);
+            const meta = movementLabel(m.movement_type), name = named(m.product_name ?? "—", m.product_name_en), note = movementNote(m, { t, tf });
             return (
               <ListRow key={m.id} title={<span lang={lang(name)}>{name}</span>} wholeName
                        amount={<span className={cn("num", !meta.inbound && "text-destructive-ink")}>{meta.inbound ? "+" : "−"}{fq(m.qty)}</span>}
-                       details={[t(meta.label), <span className="num">{dateTime(m.created_at)}</span>, m.note && <bdi lang={lang(m.note)}>{m.note}</bdi>]} />
+                       details={[t(meta.label), <span className="num">{dateTime(m.created_at)}</span>, note && <bdi lang={lang(note)}>{note}</bdi>]} />
             );
           })}
         </ListRows>
