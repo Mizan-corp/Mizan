@@ -48,17 +48,18 @@ async def _balance(env, product) -> D:
 
 
 async def _sell(env, product, qty, expect=200, **more):
+    price = "114" if str(product) == str(env["product_id"]) else "45"
     return await _call(env, "POST", "/sales", expect, json={
-        "warehouse_id": str(env["warehouse_id"]), "items": [{"product_id": str(product), "qty": str(qty), "unit_price": "45"}], **more})
+        "warehouse_id": str(env["warehouse_id"]), "items": [{"product_id": str(product), "qty": str(qty), "unit_price": price}], **more})
 
 
 async def _undated(env, **params) -> dict:
-    return await _call(env, "GET", "/modules/batches/undated", params=params)
+    return await _call(env, "GET", "/pharmacy/batches/undated", params=params)
 
 
 async def _write(env, row, expect=200, **said):
     body = {"batch_number": "N-1", "expiry_date": LATER.isoformat(), "seen": row["qty"], **said}
-    return await _call(env, "POST", f"/modules/batches/{row['id']}/date", expect, json=body)
+    return await _call(env, "POST", f"/pharmacy/batches/{row['id']}/date", expect, json=body)
 
 
 async def test_what_a_count_finds_is_in_stock_and_is_sold():
@@ -127,7 +128,7 @@ async def _at_the_till(env, product) -> list[dict]:
     listed = next(p for p in (await _call(env, "GET", "/products", params={**w, "for_sale": "true", "page_size": 50}))["items"] if p["id"] == str(product))
     scanned = await _call(env, "GET", f"/pos/scan/{code}", params=w)
     kept = next(p for p in (await _call(env, "GET", "/pos/offline", params=w))["products"] if p["id"] == str(product))
-    return [{k: D(str(p[k])) for k in ("current_qty", "undated_qty", "needs_date_qty")}
+    return [{k: D(str(p.get(k) or 0)) for k in ("current_qty", "undated_qty", "needs_date_qty")}
             for p in (listed, {**scanned["product"], "current_qty": scanned["available"]}, kept)]
 
 
@@ -241,29 +242,55 @@ async def test_only_who_works_with_the_branchs_stock_writes_a_date():
         await _grant(s, cashier.id, env["tenant_id"], "cashier")
         await s.commit()
         theirs = _headers(cashier.id, env["tenant_id"])
-    await _call(env, "POST", f"/modules/batches/{row['id']}/date", 403, h=theirs,
+    await _call(env, "POST", f"/pharmacy/batches/{row['id']}/date", 403, h=theirs,
                 json={"batch_number": "N-1", "expiry_date": LATER.isoformat(), "seen": row["qty"]})
     other = await _pharmacy(**PLAIN)
-    await _call(other, "POST", f"/modules/batches/{row['id']}/date", 404,
+    await _call(other, "POST", f"/pharmacy/batches/{row['id']}/date", 404,
                 json={"batch_number": "N-1", "expiry_date": LATER.isoformat(), "seen": row["qty"]})
     assert await _shelf(env, new) == {"—": 5}
 
 
-@pytest.mark.parametrize("known", [False, True])
-async def test_a_sale_a_count_missed_leaves_the_batches_and_the_balance_alike(known):
-    """Sold without a connection before the count, sent after it: the count found the shelf without those boxes."""
-    env = await _pharmacy(**PLAIN)
+async def _missed(env, counted: int, sold: int, expect=200, **shelf):
+    """`sold` boxes sold without a connection, then a count that finds `counted`, then the sale arrives."""
     drug = str(env["product_id"])
-    if not known:
-        await _sql(env, "UPDATE warehouse_product_status SET known_since = now(), counted_at = now() WHERE product_id = :p", p=env["product_id"])
     kept = await _call(env, "GET", "/pos/offline", params={"warehouse_id": str(env["warehouse_id"])})
     p = next(x for x in kept["products"] if x["id"] == drug)
     sold_at = datetime.now(UTC)
-    await _count(env, **{drug: 47})
-    await _call(env, "POST", "/sales", json={
+    await _count(env, **{drug: counted})
+    if shelf:
+        await _sql(env, "UPDATE batches_lots SET expiry_date = :e WHERE tenant_id = :t AND product_id = :p", e=shelf["expiry"], t=env["tenant_id"], p=env["product_id"])
+    return await _call(env, "POST", "/sales", expect, json={
         "warehouse_id": str(env["warehouse_id"]), "local_id": str(uuid.uuid4()), "created_at": sold_at.isoformat(), "saved_seconds_ago": 1,
         "sold_offline_at": kept["at"],
-        "items": [{"product_id": drug, "qty": "3", "unit_price": "114",
+        "items": [{"product_id": drug, "qty": str(sold), "unit_price": "114",
                    "offer": {"at": kept["at"], "retail": p["retail_price"], "wholesale": p["wholesale_price"], "sig": p["offer_sig"]}}]})
-    assert await _balance(env, env["product_id"]) == 47
-    assert sum((await _shelf(env, drug)).values()) == 47
+
+
+@pytest.mark.parametrize("known", [False, True])
+async def test_a_sale_a_count_missed_changes_neither_the_batches_nor_the_balance(known):
+    """The count found the shelf without those boxes, so the batches lack them already."""
+    env = await _pharmacy(**PLAIN)
+    drug = env["product_id"]
+    if known:  # its number was known before the sale
+        await _sql(env, "UPDATE warehouse_product_status SET known_since = now(), counted_at = now() WHERE tenant_id = :t AND product_id = :p",
+                   t=env["tenant_id"], p=drug)
+    sale = await _missed(env, counted=47, sold=3)
+    assert (await _balance(env, drug), await _shelf(env, drug)) == (47, {"B-1": 47})
+    line, = await _sql(env, "SELECT extra FROM sale_items WHERE sale_id = :s", s=uuid.UUID(sale["id"]))
+    assert line["extra"]["batch_number"] == "B-1"
+
+
+async def test_a_sale_of_the_last_boxes_is_recorded_after_a_count_found_none():
+    env = await _pharmacy(**PLAIN)
+    drug = env["product_id"]
+    sale = await _missed(env, counted=0, sold=50)
+    assert (await _balance(env, drug), await _shelf(env, drug)) == (0, {})
+    line, = await _sql(env, "SELECT extra FROM sale_items WHERE sale_id = :s", s=uuid.UUID(sale["id"]))
+    assert line["extra"]["batch_number"] == "—"
+
+
+async def test_a_sale_a_count_missed_never_sells_what_has_expired():
+    env = await _pharmacy(**PLAIN)
+    refused = await _missed(env, counted=47, sold=3, expect=409, expiry=clock.today() - timedelta(days=1))
+    assert "صلاحيتها منتهية" in refused["detail"]
+    assert (await _balance(env, env["product_id"]), await _shelf(env, env["product_id"])) == (47, {"B-1": 47})

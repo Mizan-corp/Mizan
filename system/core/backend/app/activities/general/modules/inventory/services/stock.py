@@ -376,10 +376,11 @@ async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement
         raise BusinessError(no_stock(here.name))
     refs = {"created_by": created_by, "ref_id": ref_id, "ref_type": ref_type, "sale_id": sale_id, "purchase_id": purchase_id,
             **({"created_at": happened_at} if happened_at is not None else {})}
+    unseen = None  # what a count missed, taken in before it leaves
     if kind in OUT_TYPES:
         missed = missed_by_count(here, happened_at)
         if missed is not None:
-            await _take_in(db, product_id, warehouse_id, missed, qty, refs, missed=True)
+            unseen = await _take_in(db, product_id, warehouse_id, missed, qty, refs)
         elif not here.counted:
             await _take_in(db, product_id, warehouse_id, MovementType.opening_stock, Decimal(str(qty)) - balance, refs)
         else:
@@ -397,7 +398,7 @@ async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement
     await db.flush()
     if inbound and not here.counted:
         await _arrived(db, mv, kind, here)
-    results = await emit("inventory.after_movement", db, movement=mv, inbound=inbound, lot=lot, sold_on=sold_on)
+    results = await emit("inventory.after_movement", db, movement=mv, inbound=inbound, lot=lot, sold_on=sold_on, unseen=unseen)
     if kind in ADJUSTMENT_TYPES or kind == OPENING_TYPE:
         # Stock written up or off by hand, or opening stock: modules that follow it (the ledger,
         # ADR-014 D3) post it here (opening stock only once the ledger has its opening entry).
@@ -424,23 +425,20 @@ async def put_on_sale(db: AsyncSession, goods: dict[uuid.UUID, tuple[uuid.UUID, 
     return {r.id: Decimal(str(r.unit_cost)) for r in rows.values()}
 
 
-async def _take_in(db: AsyncSession, product_id, warehouse_id, movement_type: MovementType, qty, refs: dict, missed: bool = False) -> None:
-    """Goods that were there though no number said so, recorded at the cost they are about to leave at. Where nobody
-    counted they go in no batch: a workspace that keeps batches still sells only what is in one. Goods a count `missed`
-    go in as it would have put them, so the batches still add up to the balance."""
+async def _take_in(db: AsyncSession, product_id, warehouse_id, movement_type: MovementType, qty, refs: dict) -> StockMovement | None:
+    """Goods that were there though no number said so, recorded at the cost they are about to leave at.
+    They go in no batch: a workspace that keeps batches still sells only what is in one."""
     if qty <= 0:
-        return
+        return None
     mv = StockMovement(product_id=product_id, warehouse_id=warehouse_id, movement_type=movement_type, qty=qty,
                        unit_cost=await _movement_cost(db, product_id, movement_type, qty, None), note=UNCOUNTED_NOTE, **refs)
     db.add(mv)
     await _update_stock_balance(db, product_id, warehouse_id, qty)
     await db.flush()
     from app.framework.events import notify
-    from app.framework.hooks import emit
 
-    if missed:
-        await emit("inventory.after_movement", db, movement=mv, inbound=True, lot=None, counted=True)
     await notify("stock.adjusted", db, movements=[mv], user_id=refs["created_by"])
+    return mv
 
 
 # ── Many products of one branch at once (a count) ───────────────────────────────────────────────

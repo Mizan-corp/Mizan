@@ -8,13 +8,13 @@ no batch: not_for_sale says how much of the stock those are, and sold_undated ho
 from app.framework import variants
 
 
-async def after_movement(db, activity_id=None, movement=None, inbound=False, lot=None, sold_on=None, counted=False, **_):
+async def after_movement(db, activity_id=None, movement=None, inbound=False, lot=None, sold_on=None, counted=False, unseen=None, **_):
     from app.activities.pharmacy.modules.batches import service
 
     if inbound:
         required = bool(variants.setting("inventory", "batches_required", activity_id, False))
         return await service.receive(db, movement, lot, required, counted=counted)
-    return await service.take(db, movement, lot, sold_on)
+    return await service.take(db, movement, lot, sold_on, unseen)
 
 
 async def not_for_sale(db, activity_id=None, product_ids=None, warehouse_id=None, **_):

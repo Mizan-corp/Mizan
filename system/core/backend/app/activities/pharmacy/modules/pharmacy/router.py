@@ -9,17 +9,22 @@ tables (pharmacy_drugs, pharmacy_batches) are kept read-only; v63 moved their da
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from decimal import Decimal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.inventory.services.stock import lock_balances
 from app.activities.pharmacy.modules.batches import service as batches
+from app.activities.pharmacy.modules.batches.router import LOT_NOT_FOUND
 from app.db.base import get_db
 from app.dependencies import require_perm
-from app.platform.permissions.branches import readable
+from app.platform.audit.service import log as audit_log
+from app.platform.permissions.branches import must_change, readable
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -148,6 +153,41 @@ async def list_batches(db: AsyncSession = Depends(get_db), user=Depends(require_
         WHERE l.tenant_id = :tid AND l.qty > 0{theirs} ORDER BY l.expiry_date NULLS LAST, p.name LIMIT 500
     """), params)).mappings().all()
     return [dict(r) for r in rows]
+
+
+class LotDate(BaseModel):
+    """`qty`: how many of them are of this batch, all when left out. `seen`: how many the screen showed."""
+    batch_number: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+    expiry_date: date
+    qty: Decimal | None = Field(None, gt=0, max_digits=14, decimal_places=3)
+    seen: Decimal
+
+
+@router.get("/batches/undated")
+async def undated(search: str = Query("", max_length=100), page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200),
+                  warehouse_id: uuid.UUID | None = None, db: AsyncSession = Depends(get_db), user=Depends(require_perm("inventory", "pos"))):
+    """The medicines in stock with no expiry date (a count finds them so), in the branches the user reads."""
+    return await batches.undated(db, await readable(db, user, warehouse_id), search, page, page_size)
+
+
+@router.post("/batches/{lot_id}/date")
+async def write_date(lot_id: uuid.UUID, data: LotDate, db: AsyncSession = Depends(get_db), user=Depends(require_perm("inventory"))):
+    """Writes the batch number and the expiry date of goods that have none, all of them or some."""
+    found = (await db.execute(text("SELECT l.warehouse_id, l.product_id, p.name FROM batches_lots l JOIN products p ON p.id = l.product_id "
+                                   "WHERE l.id = :l AND l.tenant_id = :t"), {"l": lot_id, "t": bound_tenant_id()})).one_or_none()
+    if found is None:
+        raise HTTPException(404, LOT_NOT_FOUND)
+    await must_change(db, user, found.warehouse_id, missing=LOT_NOT_FOUND, what="التشغيلة دي")
+    await lock_balances(db, found.warehouse_id, [found.product_id])  # as a sale does before it takes from the batches
+    lot = await batches.locked(db, lot_id)
+    if lot is None:
+        raise HTTPException(404, LOT_NOT_FOUND)
+    into, left = await batches.write_date(db, lot, data.batch_number, data.expiry_date, data.qty, data.seen)
+    await audit_log(db, "batch", "date", user.id, user.full_name, found.product_id,
+                    {"product": found.name, "batch_number": into.batch_number, "expiry_date": data.expiry_date.isoformat(), "qty": str(data.seen - left)},
+                    branch_id=found.warehouse_id)
+    await db.commit()
+    return {"id": str(into.id), "batch_number": into.batch_number, "expiry_date": data.expiry_date, "left": left}
 
 
 @router.post("/batches", status_code=410)

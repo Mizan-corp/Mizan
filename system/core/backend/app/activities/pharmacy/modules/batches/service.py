@@ -77,10 +77,13 @@ async def receive(db: AsyncSession, movement, lot: dict | None, required: bool, 
     return [lot_out(row, Decimal(str(movement.qty)))]
 
 
-async def take(db: AsyncSession, movement, lot: dict | None = None, sold_on: date | None = None) -> list[dict]:
+async def take(db: AsyncSession, movement, lot: dict | None = None, sold_on: date | None = None, unseen=None) -> list[dict]:
     """Stock going out, first expiry first out. Sales and transfers skip expired and quarantined
     batches; a disposal (adjustment out) takes the named batch, or expired stock first. What has expired is judged
-    today, or on `sold_on`: the day a till without a connection sold it."""
+    today, or on `sold_on`: the day a till without a connection sold it.
+
+    With `unseen`, the goods left before a count that didn't see them, so the batches lack them already: what is taken goes
+    back (that movement brings it in), and what the batches no longer hold is of no known batch."""
     kind = _kind(movement.movement_type)
     need = Decimal(str(movement.qty))
     today = sold_on or clock.today()
@@ -101,11 +104,22 @@ async def take(db: AsyncSession, movement, lot: dict | None = None, sold_on: dat
         db.add(LotMovement(lot_id=row.id, movement_id=movement.id, qty=-part))
         taken.append(lot_out(row, part))
         need -= part
+    cut = {}
+    if need > 0 and kind in SELLABLE_OUT:
+        cut = (await not_for_sale(db, [movement.product_id], movement.warehouse_id, today)).get((movement.product_id, movement.warehouse_id), {})
+    if unseen is not None and not cut:
+        by_id = {str(row.id): row for row in lots}
+        for part in taken:
+            row = by_id[part["lot_id"]]
+            row.qty = Decimal(str(row.qty)) + part["qty"]
+            db.add(LotMovement(lot_id=row.id, movement_id=unseen.id, qty=part["qty"]))
+        if need > 0:
+            taken.append({"lot_id": None, "batch_number": NO_BATCH, "expiry_date": None, "unit_cost": None, "qty": need})
+        return taken
     if need > 0:
         name, unit = (await db.execute(text("SELECT name, unit FROM products WHERE id = :p"), {"p": movement.product_id})).one()
         if kind in SELLABLE_OUT:
             left = Decimal(str(movement.qty)) - need
-            cut = (await not_for_sale(db, [movement.product_id], movement.warehouse_id, today)).get((movement.product_id, movement.warehouse_id), {})
             where = f" {WHERE_TO_WRITE}" if cut.get("needs_date") else ""
             raise HTTPException(409, f"المخزون غير كافي لـ {name} ({stock_words(left, unit, cut)}). الناقص {need.normalize():f}{'.' + where if where else ''}")
         raise HTTPException(409, f"الكمية أكبر من رصيد التشغيلات المتاح من «{name}»")

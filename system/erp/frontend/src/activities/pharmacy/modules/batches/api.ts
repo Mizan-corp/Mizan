@@ -26,7 +26,7 @@ export interface Undated { items: UndatedLot[]; found: number; page: number; pag
 export function useUndated({ warehouseId, search = "", page = 1, size = 50, enabled = true }: { warehouseId?: string | null; search?: string; page?: number; size?: number; enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ["batches", "undated", warehouseId ?? null, search, page, size],
-    queryFn: () => api.get<Undated>("/modules/batches/undated", { page, page_size: size, ...(search && { search }), ...(warehouseId && { warehouse_id: warehouseId }) }),
+    queryFn: () => api.get<Undated>("/pharmacy/batches/undated", { page, page_size: size, ...(search && { search }), ...(warehouseId && { warehouse_id: warehouseId }) }),
     placeholderData: keepPreviousData,
     enabled,
   });
@@ -34,4 +34,4 @@ export function useUndated({ warehouseId, search = "", page = 1, size = 50, enab
 
 /** `qty`: how many of them are of this batch. `seen`: how many the screen showed; the server refuses if that has changed. */
 export const writeDate = (lot: UndatedLot, said: { batch_number: string; expiry_date: string; qty: string }) =>
-  api.post<{ batch_number: string; expiry_date: string; left: string }>(`/modules/batches/${lot.id}/date`, { ...said, seen: lot.qty });
+  api.post<{ batch_number: string; expiry_date: string; left: string }>(`/pharmacy/batches/${lot.id}/date`, { ...said, seen: lot.qty });
