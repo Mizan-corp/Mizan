@@ -1,11 +1,13 @@
 """Repairs: request and response schemas (Pydantic). Routes accept and return these, never models."""
 import uuid
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=300)]
+Days = Annotated[int, Field(ge=1, le=3650)]
 
 
 class TicketIn(BaseModel):
@@ -40,6 +42,13 @@ class StageMoveIn(BaseModel):
     public_note: str | None = Field(default=None, max_length=2000)
     internal_note: str | None = Field(default=None, max_length=2000)
     unbilled_reason: Reason | None = None  # they were asked, and it goes with no invoice (parts.check_billed)
+    # The warranty on the repair, when this hands it over: null gives none. Left out, it is the shop's usual one.
+    warranty_days: Days | None = None
+
+
+class WarrantyIn(BaseModel):
+    """The warranty put right after the handover; null: none."""
+    days: Days | None
 
 
 class CancelIn(BaseModel):
@@ -125,6 +134,7 @@ class InvoiceIn(BaseModel):
     customer_id: uuid.UUID | None = None
     payments: list[PaymentIn] = Field(default_factory=list, max_length=5)
     stage: str | None = Field(default=None, max_length=32)  # hand it over too: the stage it moves to
+    warranty_days: Days | None = None  # with `stage`, as in StageMoveIn
     # What the invoice leaves of the money held: given back, or on the account of `customer_id`. Left out, it stays held.
     rest: Literal["back", "account"] | None = None
 
@@ -189,6 +199,12 @@ class BranchOut(BaseModel):
     name: str
 
 
+class WarrantyOut(BaseModel):
+    days: int | None
+    until: date | None  # the last day it covers; null: none was given
+    over: bool
+
+
 class TicketOut(BaseModel):
     id: uuid.UUID
     tracking_code: str
@@ -203,6 +219,8 @@ class TicketOut(BaseModel):
     price: PriceOut | None  # the one that counts: the last given
     branch: BranchOut | None  # where the device is; None also in a shop of one branch
     unbilled: UnbilledOut | None  # handed over without the invoice of its agreed price
+    warranty: WarrantyOut | None  # null until it is handed over repaired
+    warranty_days: int | None  # what a handover starts from; null: the shop has no usual length, and nobody is asked
     moves: list[MoveOut]
     public_note: str | None
     internal_note: str | None
@@ -251,6 +269,7 @@ class TicketDetailOut(TicketPageOut):
     prices: list[PriceOut]  # every price given, the last first
     message_waiting: bool  # the message that fits it waits for someone to open WhatsApp
     has_bill: bool  # its parts and invoice are there to read (parts.shown)
+    handed_over_on: date | None  # what its warranty runs from; null until it is handed over repaired
 
 
 class TicketWriteOut(BaseModel):

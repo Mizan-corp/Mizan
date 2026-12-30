@@ -167,6 +167,11 @@ export const repairRefused = (prices: TicketPrice[]): boolean => prices.find((p)
 export const ladderOf = (stages: Stage[], at: string | undefined): Stage[] =>
   stages.filter((s) => s.kind !== "cancelled" && (!s.hidden || s.id === at));
 
+/** Handing it over at `stage` ends its repair, so the shop may give a warranty on it: the first stage that closes a ticket, and
+ * neither an inspection alone nor a price they refused (warranty.py, `repaired`). */
+export const endsRepair = (ticket: Pick<Ticket, "price">, stages: Stage[], stage: string | undefined): boolean =>
+  !!stage && stage === stages.find((s) => s.kind === "done")?.id && !forInspection(ticket.price) && ticket.price?.state !== "declined";
+
 /** The stage that hands the device over, when the ticket may move to it: the first that closes it or, when only the
  * inspection is charged, the one after it, where the shop has one («تم التسليم دون إصلاح»). `next`: it is what comes now: the
  * very next stage or, for an inspection, whenever the repair was refused. Before that a repair may still follow it. */

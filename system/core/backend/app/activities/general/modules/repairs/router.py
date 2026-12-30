@@ -32,6 +32,7 @@ from app.activities.general.modules.repairs.schemas import (
     TicketIn,
     TicketListOut,
     TicketWriteOut,
+    WarrantyIn,
 )
 from app.activities.general.modules.sales.services.record import AlreadyBilled
 from app.db.base import get_db
@@ -112,6 +113,12 @@ async def move_branch(ticket_id: uuid.UUID, data: BranchMoveIn, db: AsyncSession
 async def correct_customer(ticket_id: uuid.UUID, data: CustomerIn, db: AsyncSession = Depends(get_db),
                            user: User = Depends(require_perm(MANAGE))):
     return await service.correct_customer(db, ticket_id, data, user)
+
+
+@tickets.post("/{ticket_id}/warranty", response_model=TicketWriteOut)
+async def set_warranty(ticket_id: uuid.UUID, data: WarrantyIn, db: AsyncSession = Depends(get_db),
+                       user: User = Depends(require_perm(MANAGE))):
+    return await service.set_warranty(db, ticket_id, data, user)
 
 
 @tickets.post("/{ticket_id}/price", response_model=TicketWriteOut)

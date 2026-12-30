@@ -14,8 +14,9 @@ import { moneyText } from "@app/platform/site/money";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
 import type { BilledResult, PayMethod, RepairsClient, Ticket, TicketBill, TicketPrice } from "../api";
-import { agreedInspection, forInspection, handOver, heldOf, INSPECTION_LAST, said, settle, ticketStageName, TOUCH } from "../ticketView";
+import { agreedInspection, endsRepair, forInspection, handOver, heldOf, INSPECTION_LAST, said, settle, ticketStageName, TOUCH } from "../ticketView";
 import { NO_SHIFT, NoShift, PayBy, shiftOr, useNoShift, usePay } from "./Pay";
+import { showDays, useWarranty, WarrantyField } from "./Warranty";
 
 const METHODS: PayMethod[] = ["cash", "wallet", "bank", "card", "credit"];
 
@@ -51,6 +52,7 @@ function InvoiceForm({ free, alone, ticket, prices, bill, stages, api, onBilled,
   const [rest, setRest] = useState<Rest | null>(null);
   const over = handOver(ticket, stages, prices);
   const [hand, setHand] = useState(alone ? !!over : !!over?.next);
+  const warranty = useWarranty(ticket, !!over && hand && !alone && endsRepair(ticket, stages, over.stage.id));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // What was paid before comes off by itself: they pay what is left, or are owed what is over.
@@ -77,6 +79,7 @@ function InvoiceForm({ free, alone, ticket, prices, bill, stages, api, onBilled,
     e.preventDefault();
     if (busy) return;
     if (missing) return setPressed(true);
+    if (warranty.wrong) return showDays();
     setBusy(true);
     setError("");
     try {
@@ -89,6 +92,7 @@ function InvoiceForm({ free, alone, ticket, prices, bill, stages, api, onBilled,
         customer_id: (pays && method === "credit") || (owed && rest === "account") ? customer : null,
         payments: pays ? [pay.sent] : [],
         stage: over && hand ? over.stage.id : null,
+        ...warranty.sent,
         ...(owed && rest && rest !== "keep" ? { rest } : {}),
       }));
       onClose();
@@ -148,6 +152,7 @@ function InvoiceForm({ free, alone, ticket, prices, bill, stages, api, onBilled,
           <span>{tf("وسلّم الجهاز دلوقتي (المرحلة تبقى «{stage}»)", { stage: ticketStageName(stages, over.stage.id, lang) })}</span>
         </label>
       )}
+      {warranty.asked && <WarrantyField typed={warranty.typed} onType={warranty.setTyped} />}
       {!free && !alone && forInspection(ticket.price) && !(over && hand) && <p className="m-0 text-sm text-warning-ink">{t(INSPECTION_LAST)}</p>}
       {error && error !== NO_SHIFT && <p role="alert" className="m-0 text-sm text-destructive-ink">{error}</p>}
       {noShift && <NoShift refused={error === NO_SHIFT} />}

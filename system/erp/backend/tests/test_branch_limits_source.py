@@ -107,6 +107,7 @@ OPEN = {
     "repairs/router.py:set_consent": REPAIR,
     "repairs/router.py:ticket_receipt": REPAIR,
     "repairs/router.py:move_ticket": REPAIR,
+    "repairs/router.py:set_warranty": REPAIR,
     "repairs/router.py:set_price": REPAIR,
     "repairs/router.py:answer_price": REPAIR,
     "repairs/router.py:get_bill": REPAIR,

@@ -80,6 +80,15 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   cost, if the shop charged for one. Once there is an invoice the amount is what it charged. It never says the
   price was paid: a shop with this module alone doesn't record that. The shop's conditions stay on it, except when there was
   no repair (returned unrepaired, or its price declined): they usually say what a repair's guarantee covers.
+- **Warranty** (`warranty.py`, `repair_tickets.warranty_days` and `warranty_until`): the shop's own promise on a repair, in days,
+  written when the device is handed over (`warranty_days` on `/stage` and on `/invoice` with a `stage`): null gives none, and left
+  out it is the shop's usual length, the setting `repairs.warranty_days`. That setting starts empty: then nobody is asked, though a
+  ticket's page still lets one be written. What counts is the last day it covers, that day included: 30 days from 1 March end
+  on 31 March, where the shop is. A device handed back unrepaired, one whose price was refused and one charged for an inspection
+  alone have none. Moved back a stage a ticket loses the day and keeps the length, which the next handover starts from.
+  `/warranty` puts it right later, still from the handover's day, and the audit trail keeps both days. The date is on the handover
+  receipt, in every shop, and on the repair's invoice (`printed.py`, which sales finds through `framework/printed.py`), and on the
+  tracking page. Covered doesn't mean free: whoever bills decides.
 - **Messages** (`messages.py`): `/repairs/tickets/{id}/messages` writes, in Arabic and in English, what
   fits the ticket's stage as the customer sees it. The same texts wait in the shop's queue
   (`platform/messaging`). A person sends them: the screen opens WhatsApp. The

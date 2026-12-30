@@ -13,8 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.repairs import branch as B
 from app.activities.general.modules.repairs import parts
 from app.activities.general.modules.repairs import prices as P
+from app.activities.general.modules.repairs import warranty as W
 from app.activities.general.modules.repairs.models import RepairPrice, RepairTicket
-from app.activities.general.modules.repairs.schemas import BranchMoveIn, CancelIn, CustomerIn, PriceAnswerIn, PriceIn, StageMoveIn, TicketIn
+from app.activities.general.modules.repairs.schemas import BranchMoveIn, CancelIn, CustomerIn, PriceAnswerIn, PriceIn, StageMoveIn, TicketIn, WarrantyIn
 from app.framework import fields as F
 from app.framework import stages as S
 from app.framework import variants
@@ -24,6 +25,7 @@ from app.platform.messaging import consent, queue
 from app.platform.notifications.write import isolated, notify_people
 from app.platform.settings import countries
 from app.platform.settings.countries import money, phone
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id, current_tenant_id
 
 RECORD = "repair_ticket"
@@ -86,7 +88,7 @@ def step_of(stages: list[dict], stage_id: str) -> int:
     return max(0, min(int(public), len(LADDER)) - 1)
 
 
-def out(t: RepairTicket, stages: list[dict], mask, price: RepairPrice | None, branches: dict[uuid.UUID, str]) -> dict:
+def out(t: RepairTicket, stages: list[dict], mask, price: RepairPrice | None, branches: dict[uuid.UUID, str], usual: int | None) -> dict:
     stage = t.stage or "received"
     return {
         "id": str(t.id), "tracking_code": t.tracking_code, "customer_name": t.customer_name,
@@ -94,6 +96,7 @@ def out(t: RepairTicket, stages: list[dict], mask, price: RepairPrice | None, br
         "stage": stage, "step": t.step, "step_key": stage, "extra": mask(t.extra) or {},
         "branch": {"id": t.warehouse_id, "name": branches[t.warehouse_id]} if t.warehouse_id in branches else None,
         "price": P.out(price), "unbilled": t.unbilled_at and {"reason": t.unbilled_reason, "by": t.unbilled_by_name, "at": t.unbilled_at.isoformat()},
+        "warranty": W.out(t, stages, price), "warranty_days": t.warranty_days or usual,
         "moves": S.moves_from(stages, stage), "public_note": t.public_note, "internal_note": t.internal_note,
         "cancelled": t.cancelled_at is not None,
         "created_at": t.created_at.isoformat() if t.created_at else None,
@@ -122,7 +125,7 @@ async def _price(db: AsyncSession, t: RepairTicket) -> RepairPrice | None:
 
 async def _answer(db: AsyncSession, t: RepairTicket, stages: list[dict], user) -> dict:
     price = await _price(db, t)
-    return {"ok": True, "item": out(t, stages, await F.masker(db, RECORD, user), price, B.names(await B.of_shop(db)))}
+    return {"ok": True, "item": out(t, stages, await F.masker(db, RECORD, user), price, B.names(await B.of_shop(db)), await W.usual(db))}
 
 
 async def _in_use(db: AsyncSession, stages: list[dict], user) -> set[str]:
@@ -197,15 +200,17 @@ async def list_tickets(db: AsyncSession, user, *, stage: str | None, now: str | 
     mask = await F.masker(db, RECORD, user)
     prices = await P.current(db, _tenant(user), [t.id for t in rows])
     branches = await B.of_shop(db)
-    names = B.names(branches)
-    return {"items": [out(t, stages, mask, prices.get(t.id), names) for t in rows], **await _page(db, stages, fields, branches, await _in_use(db, stages, user))}
+    names, usual = B.names(branches), await W.usual(db)
+    return {"items": [out(t, stages, mask, prices.get(t.id), names, usual) for t in rows], **await _page(db, stages, fields, branches, await _in_use(db, stages, user))}
 
 
 async def ticket_detail(db: AsyncSession, ticket_id: uuid.UUID, user) -> dict:
     ticket = await own_ticket(db, ticket_id, user)
     stages, fields = await stages_of(db), await fields_of(db)
     prices, branches = await P.of_ticket(db, ticket.tenant_id, ticket.id), await B.of_shop(db)
-    return {"item": out(ticket, stages, await F.masker(db, RECORD, user), prices[0] if prices else None, B.names(branches)),
+    last = prices[0] if prices else None
+    return {"item": out(ticket, stages, await F.masker(db, RECORD, user), last, B.names(branches), await W.usual(db)),
+            "handed_over_on": await W.handed_over_on(db, ticket) if W.out(ticket, stages, last) else None,
             "prices": [P.out(p) for p in prices], "has_bill": await parts.shown(db, ticket), **await _page(db, stages, fields, branches)}
 
 
@@ -304,7 +309,7 @@ async def move_ticket(db: AsyncSession, ticket_id: uuid.UUID, data: StageMoveIn,
         named = await P.stage_ids(db) if price is not None else {}
         if data.stage in (named.get("approved"), named.get("declined")) and data.stage != named.get(P.state(price)):
             raise HTTPException(status_code=409, detail=PRICE_ANSWER_FIRST)
-        await to_stage(db, ticket, stages, data.stage, user, unbilled_reason=data.unbilled_reason,
+        await to_stage(db, ticket, stages, data.stage, user, unbilled_reason=data.unbilled_reason, warranty=W.said(data),
                        public_note=changed.get("public_note"), internal_note=changed.get("internal_note"))
     for field, value in notes.items():
         setattr(ticket, field, value)
@@ -312,18 +317,23 @@ async def move_ticket(db: AsyncSession, ticket_id: uuid.UUID, data: StageMoveIn,
 
 
 async def to_stage(db: AsyncSession, ticket: RepairTicket, stages: list[dict], stage: str, user, *, unbilled_reason: str | None = None,
-                   held_known: bool = False, **notes) -> None:
+                   held_known: bool = False, warranty: int | str | None = W.USUAL, **notes) -> None:
     """Move a locked ticket, by S.check_move's rules. It doesn't close over parts nobody paid for, nor without the
-    invoice of an agreed price unless they said why, which the ticket and the activity log keep (parts.py)."""
+    invoice of an agreed price unless they said why, which the ticket and the activity log keep (parts.py). `warranty`: the days
+    given on the repair it hands over (warranty.py)."""
     to = await S.move(db, RECORD, ticket.id, ticket.stage, stage, user=user, stages=stages, **notes)
     if to["kind"] in S.CLOSED:
         await parts.check_closing(db, ticket, to["kind"], held_known=held_known)
     parts.gone_unbilled(ticket)
-    if to["kind"] == "done" and await parts.check_billed(db, ticket, price := await _price(db, ticket), unbilled_reason):
+    price = await _price(db, ticket) if to["kind"] == "done" else None
+    if to["kind"] == "done" and await parts.check_billed(db, ticket, price, unbilled_reason):
         parts.gone_unbilled(ticket, unbilled_reason, user)
         await audit_log(db, RECORD, "hand_over_unbilled", user.id, user.full_name, ticket.id,
                         {"unbilled_reason": unbilled_reason, "agreed_price": money.exact(price.amount)}, ticket.tracking_code, branch_id=ticket.warehouse_id)
     ticket.stage = stage
+    ticket.warranty_until = None  # moved back, it is given again at the next handover
+    if W.repaired(stages, stage, price):
+        W.give(ticket, ticket.warranty_days or await W.usual(db) if warranty == W.USUAL else warranty, clock.today())
     if to["kind"] == "cancelled":
         ticket.cancelled_at = datetime.now(UTC)
     else:
@@ -342,6 +352,23 @@ async def cancel_ticket(db: AsyncSession, ticket_id: uuid.UUID, data: CancelIn |
         raise HTTPException(status_code=409, detail=NO_CANCEL)
     await to_stage(db, ticket, stages, target, user, internal_note=data.internal_note if data else None,
                    held_known=bool(data and data.held))
+    return await _written(db, ticket, stages, user)
+
+
+async def set_warranty(db: AsyncSession, ticket_id: uuid.UUID, data: WarrantyIn, user) -> dict:
+    """Put the warranty of a repair that was handed over right, or give it one after all; it still runs from the day it was
+    handed over. The activity log keeps the last day it had and the one it has now."""
+    ticket = await own_ticket(db, ticket_id, user, lock=True)
+    stages = await stages_of(db)
+    if W.out(ticket, stages, await _price(db, ticket)) is None:
+        raise HTTPException(status_code=409, detail=W.NOTHING_REPAIRED)
+    was = ticket.warranty_until
+    W.give(ticket, data.days, await W.handed_over_on(db, ticket))
+    if ticket.warranty_until == was:
+        return await _answer(db, ticket, stages, user)
+    await audit_log(db, RECORD, "change_warranty", user.id, user.full_name, ticket.id,
+                    {"warranty_until": {"from": was and was.isoformat(), "to": ticket.warranty_until and ticket.warranty_until.isoformat()}},
+                    ticket.tracking_code, branch_id=ticket.warehouse_id)
     return await _written(db, ticket, stages, user)
 
 

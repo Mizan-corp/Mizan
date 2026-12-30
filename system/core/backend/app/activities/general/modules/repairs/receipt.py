@@ -10,7 +10,7 @@ other; A5 and the rolls are one copy that both sign.
 
 The handover receipt is on the same paper: the day it was handed over, what was done and its price, or how the ticket
 ended when it wasn't repaired and what the inspection cost, if the shop charged for it. The amount is the invoice's once
-there is one. It never says the price was paid.
+there is one, and the last day its warranty covers when it was given one. It never says the price was paid.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.repairs import parts, prices
+from app.activities.general.modules.repairs import parts, prices, warranty
 from app.activities.general.modules.repairs.messages import lang_of
 from app.activities.general.modules.repairs.models import RepairTicket
 from app.activities.general.modules.repairs.schemas import ReceiptSettings
@@ -75,6 +75,7 @@ _SHEET = """.copies{background:#fff;margin:5mm auto}
 .facts{border-top:.45mm solid #111}.facts>div{display:flex;align-items:baseline;padding:1.5mm 0;border-bottom:.2mm solid #c9c9c9;break-inside:avoid}
 .facts dt{flex:none;color:#4d4d4d;font-size:9.5pt;line-height:1.35}.facts dd{flex:1;min-width:0;font-weight:600;white-space:pre-line;overflow-wrap:anywhere}
 .terms{font-size:9.5pt;white-space:pre-line;overflow-wrap:anywhere}
+.cover{margin-top:3.5mm;padding:1.8mm 3mm;border:.4mm solid #111;text-align:center;break-inside:avoid}.cover b{display:block}.cover span{font-size:9pt;color:#4d4d4d}
 .sign{border-top:.3mm solid #111;padding-top:1.5mm;text-align:center;font-size:9.5pt}
 @media print{html{background:#fff}.copies{margin:0}}
 """
@@ -104,6 +105,7 @@ _LOOK = "html{background:#fff}.copies{margin:0}"  # a sample fills its frame, as
 _ROLL = """.track{border:solid #000;border-width:.5mm 0;text-align:center;margin:2mm 0;padding:1.5mm 0}
 .track b{display:block;font-size:19pt;font-weight:700;line-height:1.35}
 .facts>div{padding:1mm 0}.facts dt{font-size:9pt}.facts dd{font-weight:600;white-space:pre-line}
+.cover{border:.4mm solid #000;margin-top:2.5mm;padding:1.5mm;text-align:center}.cover b{display:block}.cover span{font-size:9pt}
 .terms{border-top:.3mm solid #000;margin-top:2mm;padding-top:2mm;font-size:9pt;white-space:pre-line}
 .signs{display:flex;justify-content:space-between}.sign{width:47%;border-top:.3mm solid #000;padding-top:1.5mm;margin-top:13mm;text-align:center;font-size:9pt}
 """
@@ -249,6 +251,8 @@ async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None 
     # The shop's conditions speak of a repair («ضمان التصليح…»): not on the paper of a device that had none.
     said = ((en and own.terms_en) or own.terms) if repaired else ""
     terms = f'<p class="terms" dir="auto">{h(said)}</p>' if said else ""
+    until = ticket.warranty_until if over else None
+    cover = f'<p class="cover"><b>{h(warranty.on_paper(until, lang))}</b><span>{h(warranty.length(ticket.warranty_days, lang))}</span></p>' if until else ""
     link = None if over else await tracking.page_url(db, lang)  # nothing left to follow
     page = f'<bdi class="link" dir="ltr">{h(link.removeprefix("https://"))}</bdi>' if link else ""
     label = f"<span>{w('code')}</span><b>{code(number)}</b>"
@@ -258,7 +262,7 @@ async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None 
         follow = f'<footer>{qr(link, 26)}<p>{w("track_short")} {page}</p></footer>' if link else ""
         others = Html(" · ".join(f"{h(who)} {code(phone)}".strip() for who, phone in shop.contacts if phone != shop.phone))
         return roll.page(shop, title, number, roll.heading(shop, others), roll.about(title, "", (roll.moment(at, lang, zone) if at else "",), void),
-                         f'<div class="track">{label}</div>', facts, terms, signs, follow,
+                         f'<div class="track">{label}</div>', facts, cover, terms, signs, follow,
                          width=own.paper, dialog=not sample_of, css=_ROLL + (_ROLL_58 if own.paper == "58mm" else ""))
 
     def top(whose: str = "") -> Html:
@@ -267,14 +271,14 @@ async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None 
     follow = f"<p>{w('track')} {page}</p>" if link else ""
     ticket_of_customer = f'<div class="ticket"><div>{label}{follow}</div>{qr(link, 22) if link else ""}</div>'
     if own.paper == "A5":
-        body, css, fit = f"{top()}{ticket_of_customer}{facts}{terms}{signs}", _A5, ""
+        body, css, fit = f"{top()}{ticket_of_customer}{facts}{cover}{terms}{signs}", _A5, ""
     else:
         def agree(sign: str) -> str:
             return f'<div class="agree">{terms}<p class="sign">{w(sign)}</p></div>'
 
-        body = (f'<section class="copy">{top(WORDS["customer_copy"][en])}{ticket_of_customer}{facts}{agree("shop_sign")}</section>'
+        body = (f'<section class="copy">{top(WORDS["customer_copy"][en])}{ticket_of_customer}{facts}{cover}{agree("shop_sign")}</section>'
                 f'<div class="cut"><span>{w("cut")}</span></div>'
-                f'<section class="copy">{top(WORDS["shop_copy"][en])}<div class="ticket"><div>{label}</div></div>{facts}{agree(customer_sign)}</section>')
+                f'<section class="copy">{top(WORDS["shop_copy"][en])}<div class="ticket"><div>{label}</div></div>{facts}{cover}{agree(customer_sign)}</section>')
         css, fit = _A4, _FIT
     copies = f'<main class="copies">{body}</main>'
     return sheet.shell(shop, f"{title} {number}", sheet.style(shop, sheet.BASE + _SHEET + css + (_LOOK if sample_of else "")),
