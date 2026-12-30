@@ -206,6 +206,7 @@ async def _steps(shop: Shop):
         if "wallet_id" in where:
             await _post(env, f"/expenses/{spent['id']}/cancel", reason="twice")
             yield "an expense cancelled"
+    await _sql(env, "UPDATE tenants SET active_modules = active_modules - 'hr' || CAST(:hr AS jsonb) WHERE id = :t", hr='["hr"]', t=env["tenant_id"])
     staff = await _payroll(env, month := clock.today().strftime("%Y-%m"))
     yield BEFORE
     for undo in (False, True):

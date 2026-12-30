@@ -104,7 +104,7 @@ it("reads the days once recorded from the employee's report, with attendance off
   get.mockClear();
   show(ALL);
   fireEvent.click(await screen.findByRole("button", { name: "تقرير منى" }));
-  expect(await screen.findByRole("button", { name: /التقرير التفصيلي/ })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: /تقرير المرتب بالتفصيل/ })).toBeTruthy();
   expect(get.mock.calls.some(([path]) => path === "/hr/attendance")).toBe(false); // it has its own tab
 });
 

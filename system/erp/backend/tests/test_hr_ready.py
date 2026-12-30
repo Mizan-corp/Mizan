@@ -298,6 +298,7 @@ async def test_the_attendance_report_has_the_hours_the_salary_counted():
     """A day with no check-out was left empty there, and paid to the shift's end."""
     from app.activities.general.modules.hr.routes import hr as routes
     from app.activities.general.modules.hr.services import payroll
+    from app.framework import features
 
     ws = await _workspace()
     db, user = await _session(ws)
@@ -318,9 +319,16 @@ async def test_the_attendance_report_has_the_hours_the_salary_counted():
         await db.execute(text("UPDATE hr_employees SET shift_schedule = '09:00-12:00' WHERE id = :e"), {"e": ws["emps"][0]})
         await db.commit()
         assert await said() == now, "an approved month's hours stay as they were paid"
-        # A shop that pays whole salaries has only what was punched.
+        # Closed while attendance is off. A month approved then paid whole salaries, so it has only what was punched.
         await db.execute(text("UPDATE hr_payroll_periods SET status = 'draft' WHERE tenant_id = :t"), {"t": ws["tid"]})
-        await db.execute(text("INSERT INTO hr_settings (tenant_id, key, value) VALUES (:t, 'records_attendance', 'False')"), {"t": ws["tid"]})
+        await features.turn(db, "hr.attendance", False, user)
+        await db.commit()
+        with pytest.raises(features.FeatureOff):
+            await said()
+        await payroll.calculate_payroll_month(db, MONTH, str(user.id))
+        await payroll.submit_payroll_period(db, MONTH, str(user.id))
+        await payroll.approve_payroll_period(db, MONTH, str(user.id))
+        await features.turn(db, "hr.attendance", True, user)
         await db.commit()
         assert "ماسجّلش انصراف" in await said() and "اتحسب" not in await said()
 
