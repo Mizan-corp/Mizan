@@ -56,7 +56,7 @@ function Item({item,onFix,onAction,busy}:{item:CheckItem;onFix:(fix:SimpleFix)=>
             onClick={()=>onAction({kind:'action',action:'title_bands',page_id:p.id})}>{t('حطّ شريط العنوان')}</button>
    </li>)}</ul>}
    {item.may_hide&&<button type="button" className="sm-textbtn sm-ck-no" disabled={busy} onClick={()=>onAction({kind:'action',action:'services_off'})}>{t('مش عايز أعرضها')}</button>}
-   {item.off&&(item.in_menu||item.taken_out)&&<button type="button" className="sm-textbtn sm-ck-no" disabled={busy} onClick={()=>onAction({kind:'action',action:'services_menu',shown:!item.in_menu})}>{t(item.in_menu?'شيلها من القائمة':'رجّعها')}</button>}
+   {item.off&&(item.in_menu||item.taken_out)&&<button type="button" className="sm-textbtn sm-ck-no" disabled={busy} onClick={()=>onAction({kind:'action',action:'services_menu',shown:!item.in_menu})}>{t(item.in_menu?'شيلها من القائمة':'رجّعها للقائمة')}</button>}
   </span>
   {action}
  </li>;

@@ -151,7 +151,7 @@ describe('one-button publish',()=>{
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'شيلها من القائمة'}))});
   expect(calls.at(-2)).toMatchObject({path:'/site/simple/services/menu',body:{state_token:'c'.repeat(64),shown:false}});
   routes['POST /site/simple/services/menu']=inMenu(true);
-  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'رجّعها'}))});
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'رجّعها للقائمة'}))});
   expect(calls.at(-2)).toMatchObject({body:{shown:true}});
   expect(screen.getByRole('button',{name:'شيلها من القائمة'})).toBeTruthy();
   expect(screen.getByRole('button',{name:'اعرضها في الموقع'})).toBeTruthy();

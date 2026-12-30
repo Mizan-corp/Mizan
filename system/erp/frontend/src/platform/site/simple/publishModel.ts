@@ -122,7 +122,7 @@ export function createPublishClient(options:{baseUrl:string;fetchImpl?:FetchLike
   showServices:(stateToken:string,agree=false)=>call<PublishState>('POST',agree?{state_token:stateToken,consent_version:SERVICES_CONSENT_VERSION}:{state_token:stateToken},'/site/simple/services'),
   /** «مش عايز أعرضها»: the site goes out without the services. */
   hideServices:(stateToken:string)=>call<{shown:boolean}>('POST',{state_token:stateToken},'/site/simple/services/off'),
-  /** «شيلها من القائمة» / «رجّعها»: the services page's links, the page stays. */
+  /** «شيلها من القائمة» / «رجّعها للقائمة»: the services page's links, the page stays. */
   servicesInMenu:(stateToken:string,shown:boolean)=>call<{shown:boolean}>('POST',{state_token:stateToken,shown},'/site/simple/services/menu'),
   /** «ضيف خانة الموبايل»: the phone field on in every contact form's draft; answers the list again. */
   contactPhone:(stateToken?:string)=>call<PublishState>('POST',stateToken?{state_token:stateToken}:{},'/site/simple/contact-phone'),
