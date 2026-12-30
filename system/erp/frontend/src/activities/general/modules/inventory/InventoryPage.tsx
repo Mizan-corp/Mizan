@@ -168,7 +168,7 @@ export default function InventoryPage() {
       <div className="grid grid-cols-2 gap-3 max-md:hidden sm:grid-cols-3 lg:grid-cols-5">
         <Card className="p-4">
           <p className="text-[11px] font-medium text-muted-foreground">{t("قيمة المخزون بالتكلفة")}</p>
-          <p className="num mt-1 text-xl font-bold tracking-tight text-foreground">
+          <p className="num mt-1 self-start text-xl font-bold tracking-tight text-foreground">
             {moneyEGP(costVal)}
           </p>
           <p className="mt-1 text-[10px] text-muted-foreground/80">{t("رأس المال المستثمر")}</p>
@@ -176,7 +176,7 @@ export default function InventoryPage() {
 
         <Card className="p-4">
           <p className="text-[11px] font-medium text-muted-foreground">{t("قيمة المخزون بالبيع")}</p>
-          <p className="num mt-1 text-xl font-bold tracking-tight text-primary">
+          <p className="num mt-1 self-start text-xl font-bold tracking-tight text-primary">
             {moneyEGP(retailVal)}
           </p>
           <p className="mt-1 text-[10px] text-muted-foreground/80">{t("العائد البيعي المتوقع")}</p>
@@ -184,10 +184,10 @@ export default function InventoryPage() {
 
         <Card className="p-4">
           <p className="text-[11px] font-medium text-muted-foreground">{t("الربح المتوقع لو اتباع كله")}</p>
-          <p className="num mt-1 text-xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
+          <p className="num mt-1 self-start text-xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
             {moneyEGP(expectedProfit)}
           </p>
-          <p className="num text-xs font-semibold text-emerald-600/80 dark:text-emerald-400/80">{profitMarginPercent}%</p>
+          <p className="num self-start text-xs font-semibold text-emerald-600/80 dark:text-emerald-400/80">{profitMarginPercent}%</p>
           <p className="mt-1 flex items-center gap-1 text-[10px] text-muted-foreground/80">
             <TrendingUp className="size-2.5 text-emerald-500" />
             {t("هامش التجزئة الإجمالي")}
@@ -196,7 +196,7 @@ export default function InventoryPage() {
 
         <Card className="p-4">
           <p className="text-[11px] font-medium text-muted-foreground">{t("أصناف اتجردت")}</p>
-          <p className="num mt-1 text-xl font-bold tracking-tight text-foreground">
+          <p className="num mt-1 self-start text-xl font-bold tracking-tight text-foreground">
             {valuationQuery.data?.product_count ?? 0}
           </p>
           {uncounted > 0 ? (
