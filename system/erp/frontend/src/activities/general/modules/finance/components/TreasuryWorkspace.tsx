@@ -72,10 +72,10 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
   const openMove = (m: Move) => {
     setMove(m);
     setClientId(newClientId());
-    setAmount(m.kind === "carry" ? D(m.safe.balance ?? 0).toFixed(2) : "");
+    setAmount(m.kind !== "transfer" && m.safe.safe_type === "person" ? D(m.safe.balance ?? 0).toFixed(2) : "");
     setNote("");
     setIncome(false);
-    setToSafe(m.kind === "carry" && activeSafes.length === 1 ? activeSafes[0].id : "");
+    setToSafe(m.kind === "carry" ? (cashSafes[0] ?? (banks.length === 1 ? banks[0] : null))?.id ?? "" : "");
   };
 
   const needs = [move?.kind === "transfer" && !toSafe && "الخزنة المستلمة", move?.kind === "carry" && !toSafe && "المكان اللي هتروحه الفلوس",
@@ -167,6 +167,11 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
   const people = (safes.data ?? []).filter((s) => s.safe_type === "person");
   const holding = people.filter((s) => showStopped || !D(s.balance ?? 0).isZero());
   const activeSafes = places.filter((s) => s.is_active);
+  // Cash in somebody's hand goes to a cash safe first: the shop's main one, which is its first, then the shifts' own.
+  const banks = activeSafes.filter((s) => s.safe_type === "bank");
+  const cashSafes = activeSafes.filter((s) => s.safe_type !== "bank")
+    .sort((a, b) => Number(a.safe_type === "temporary") - Number(b.safe_type === "temporary") || (a.created_at ?? "").localeCompare(b.created_at ?? ""));
+  const byOwner = move?.kind === "withdraw" && move.safe.safe_type === "person";
   const loading = safes.isLoading || wallets.isLoading;
   const failed = safes.isError ? safes : wallets.isError ? wallets : null;
 
@@ -290,7 +295,7 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
                         </Button>
                         {isManager && (
                           <Button variant="outline" size="sm" className="flex-1 font-bold text-xs" onClick={() => openMove({ kind: "withdraw", safe: s })}>
-                            {en ? "Withdraw" : "سحب"}
+                            {t("خدها المالك")}
                           </Button>
                         )}
                       </div>
@@ -365,7 +370,8 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
       <Modal open={!!move} onClose={() => setMove(null)}
              title={!move ? "" : move.kind === "transfer" ? tf("تحويل من {name} إلى خزنة", { name: move.wallet.name })
                : move.kind === "carry" ? tf("نقل فلوس من {name}", { name: move.safe.name })
-               : move.kind === "deposit" ? tf("إيداع في {name}", { name: move.safe.name }) : tf("سحب من {name}", { name: move.safe.name })}>
+               : move.kind === "deposit" ? tf("إيداع في {name}", { name: move.safe.name })
+               : byOwner ? tf("فلوس مع {name} خدها المالك", { name: move.safe.name }) : tf("سحب من {name}", { name: move.safe.name })}>
         <form className="flex flex-col gap-4"
               onSubmit={(e) => {
                 e.preventDefault();
@@ -385,7 +391,7 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
               <label htmlFor="move-to" className="mb-1 block text-xs font-semibold text-muted">{t("بتروح فين *")}</label>
               <Select id="move-to" value={toSafe} onChange={(e) => setToSafe(e.target.value)}>
                 <option value="">{t("— اختر المكان —")}</option>
-                {activeSafes.map((s) => <option key={s.id} value={s.id} lang={lang(s.name)}>{s.name}</option>)}
+                {[...cashSafes, ...banks].map((s) => <option key={s.id} value={s.id} lang={lang(s.name)}>{s.name}</option>)}
                 {people.length > 1 && (
                   <optgroup label={t("مع شخص تاني")}>
                     {people.filter((s) => s.id !== move.safe.id && s.is_active).map((s) => <option key={s.id} value={s.id} lang={lang(s.name)}>{s.name}</option>)}
@@ -401,7 +407,7 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
           <div>
             <label htmlFor="move-note" className="mb-1 block text-xs font-semibold text-muted">{t("البيان")}</label>
             <Input id="move-note" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)}
-                   placeholder={move?.kind === "withdraw" ? t("سبب السحب ومن استلم المبلغ") : move?.kind === "carry" ? undefined : t("مصدر المبلغ")} />
+                   placeholder={move?.kind === "carry" || byOwner ? undefined : move?.kind === "withdraw" ? t("سبب السحب ومن استلم المبلغ") : t("مصدر المبلغ")} />
           </div>
           {move?.kind === "deposit" && (
             <div>
@@ -416,7 +422,8 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
             <p className="text-[11px] text-muted">
               {move?.kind === "carry" ? tf("الرصيد {amount}. النقل مش مصروف، ومش بيقلّل الربح.", { amount: moneyEGP(move.safe.balance ?? 0) })
                 : move?.kind === "deposit" ? (income ? t("هتتحسب في الأرباح كإيراد آخر.") : t("مش هتتحسب في الأرباح. نقدية الوردية بتتورّد من شاشة الوردية."))
-                : <>{t("السحب مش بيقلّل الربح. لو الفلوس دي اتصرفت على المحل، اختار")}{" "}
+                : <>{byOwner ? t("اللي خده المالك مش مصروف، ومش بيقلّل الربح. لو الفلوس دي اتصرفت على المحل، اختار")
+                      : t("السحب مش بيقلّل الربح. لو الفلوس دي اتصرفت على المحل، اختار")}{" "}
                     <button type="button" className="font-bold text-primary underline"
                             onClick={() => move?.kind === "withdraw" && onExpense({ amount, description: note, source: `safe:${move.safe.id}` })}>{t("«مصروف»")}</button>.</>}
             </p>

@@ -59,7 +59,7 @@ describe("the finance page in English", () => {
 
   it("counts what it shows, each number with its word", async () => {
     await open("Expenses", "Bill 1");
-    for (const text of ["Safes + wallets + cash with people", "2 safes", "1 wallet", "60 expenses", "Page 1 of 3"]) expect(screen.getByText(text)).toBeTruthy();
+    for (const text of ["Safes + wallets + people", "2 safes", "1 wallet", "60 expenses", "Page 1 of 3"]) expect(screen.getByText(text)).toBeTruthy();
     expect(screen.getAllByText("Tax included: 36.84 EGP")).toHaveLength(4);
   });
 
@@ -67,6 +67,7 @@ describe("the finance page in English", () => {
     ["Safes and wallets", "Main safe", "Deposit", 0, /doesn't count in the profit/], ["Safes and wallets", "Main safe", "Withdraw", 0, /doesn't lower the profit/],
     ["Safes and wallets", "Main safe", "Move to a safe", 0, "Receiving safe *"], ["Safes and wallets", "Main safe", "History of Main safe", 0, "Collection"],
     ["Safes and wallets", "Ahmed Samir", "Put in a safe", 0, "Balance 350.00 EGP. Moving it isn't an expense and doesn't lower the profit."],
+    ["Safes and wallets", "Ahmed Samir", "Owner took it", 0, /^What the owner takes isn't an expense and doesn't lower the profit/],
     ["Safes and wallets", "Main safe", "Edit Main safe", 0, "Place or account number"], ["Safes and wallets", "Main safe", "Stop Main safe", 0, /only be stopped with a zero balance/],
     ["Safes and wallets", "Main safe", "Set the balance of Shop wallet to zero", 0, /The difference \(75\.00 EGP\)/],
     ["Safes and wallets", "Main safe", "Wallet", 0, "Wallet number"], ["Expenses", "Bill 1", "Record a new expense", 0, "Note *"], ["Expenses", "Bill 1", "Approve", 0, "Approve and pay"],

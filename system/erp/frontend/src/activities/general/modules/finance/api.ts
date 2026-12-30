@@ -9,6 +9,7 @@ export interface Safe {
   name: string;
   /** `person`: somebody who holds the shop's cash by name. Only `?people=true` lists them. */
   safe_type: "permanent" | "temporary" | "bank" | "person";
+  created_at?: string;
   location?: string | null;
   balance?: string;
   is_active: boolean;

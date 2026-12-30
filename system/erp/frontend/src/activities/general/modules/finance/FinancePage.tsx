@@ -127,7 +127,7 @@ export default function FinancePage() {
               <span className="flex items-center gap-1.5 font-medium">
                 <Coins className="size-4 text-amber-500" /> {t("إجمالي السيولة النقدية المتاحة")}
               </span>
-              <span className="text-[11px] font-semibold">{withPeople.isZero() ? t("خزائن + محافظ") : t("خزائن + محافظ + فلوس مع أشخاص")}</span>
+              <span className="text-[11px] font-semibold">{withPeople.isZero() ? t("خزائن + محافظ") : t("خزائن + محافظ + أشخاص")}</span>
             </div>
             <p className="num text-2xl font-black text-primary">
               {moneyIn(totalLiquidity, cur)}

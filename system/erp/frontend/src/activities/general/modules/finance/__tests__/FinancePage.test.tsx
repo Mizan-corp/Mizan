@@ -28,6 +28,7 @@ it("takes a withdrawal that was spent on the shop to the expense form, with what
     <MemoryRouter><ToastProvider><FinancePage /></ToastProvider></MemoryRouter></QueryClientProvider>);
   fireEvent.click(screen.getByRole("button", { name: "الخزائن والمحافظ النقدية" }));
   fireEvent.click(await screen.findByRole("button", { name: "سحب" }));
+  expect(screen.queryByText(/أشخاص/), "nobody holds cash: no section, and the total says nothing of it").toBeNull();
   fireEvent.change(screen.getByLabelText(/^المبلغ/), { target: { value: "350" } });
   fireEvent.change(screen.getByLabelText("البيان"), { target: { value: "تصليح التكييف" } });
   expect(screen.getByText(/السحب مش بيقلّل الربح/).textContent).toBe("السحب مش بيقلّل الربح. لو الفلوس دي اتصرفت على المحل، اختار «مصروف».");
@@ -40,10 +41,11 @@ it("takes a withdrawal that was spent on the shop to the expense form, with what
 });
 
 it("clears the cash somebody holds for the shop: into the safe in one step, or as an expense paid from it", async () => {
-  const main = { id: "s1", name: "الخزينة الرئيسية", balance: "5000.00", is_active: true, safe_type: "permanent", location: null };
-  const held = { id: "p1", name: "أحمد سمير", balance: "350.00", is_active: true, safe_type: "person" };
+  const main = { id: "s1", name: "الخزينة الرئيسية", balance: "5000.00", is_active: true, safe_type: "permanent", location: null, created_at: "2026-03-01T08:00:00Z" };
+  const bank = { ...main, id: "s2", name: "البنك الأهلي", safe_type: "bank", created_at: "2026-01-01T08:00:00Z" }, branch = { ...main, id: "s3", name: "خزنة الفرع", created_at: "2026-09-01T08:00:00Z" };
+  const held = { id: "p1", name: "أحمد سمير", balance: "350.00", is_active: true, safe_type: "person" }, settled = { ...held, id: "p2", name: "هالة فؤاد", balance: "0.00" };
   api.get.mockImplementation(async (path: string, query?: { people?: string }) =>
-    path === "/safes" ? (query?.people ? [main, held] : [main]) : path === "/expenses" ? { data: [], total: 0, page: 1, page_size: 25 }
+    path === "/safes" ? [bank, branch, main, ...(query?.people ? [held, settled] : [])] : path === "/expenses" ? { data: [], total: 0, page: 1, page_size: 25 }
       : path.startsWith("/reports") || path === "/financial-ledger" ? {} : []);
   api.post.mockResolvedValue({ ok: true });
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -52,14 +54,24 @@ it("clears the cash somebody holds for the shop: into the safe in one step, or a
   const people = (await screen.findByRole("heading", { name: "فلوس مع أشخاص" })).closest("section")!;
   expect(within(people).getByText("أحمد سمير")).toBeTruthy();
   expect(within(people).queryByRole("button", { name: "إيداع" })).toBeNull();
-  expect(screen.getByText("خزنة واحدة")).toBeTruthy();
+  expect(screen.getByText("3 خزائن")).toBeTruthy();
+  expect(screen.queryByText("هالة فؤاد"), "who holds nothing").toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: "إظهار الخزائن والمحافظ الموقوفة" }));
+  expect(await screen.findByRole("button", { name: "سجل هالة فؤاد" })).toBeTruthy();
 
-  fireEvent.click(within(people).getByRole("button", { name: "انقل لخزنة" }));
+  const card = () => screen.getByRole("button", { name: "سجل أحمد سمير" }).closest("section")!;
+  fireEvent.click(within(card()).getByRole("button", { name: "انقل لخزنة" }));
+  expect([...screen.getByLabelText<HTMLSelectElement>("بتروح فين *").options].map((o) => o.text)).toEqual(["— اختر المكان —", "الخزينة الرئيسية", "خزنة الفرع", "البنك الأهلي", "هالة فؤاد"]);
   fireEvent.click(await screen.findByRole("button", { name: "تأكيد العملية" }));
   await waitFor(() => expect(api.post).toHaveBeenCalledWith("/safes/p1/move", expect.objectContaining({ to_safe_id: "s1", amount: "350.00" })));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-  fireEvent.click(within(people).getByRole("button", { name: "مصروف" }));
+  fireEvent.click(within(card()).getByRole("button", { name: "خدها المالك" }));
+  expect((await screen.findByRole("dialog")).textContent).toContain("اللي خده المالك مش مصروف، ومش بيقلّل الربح.");
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  fireEvent.click(within(card()).getByRole("button", { name: "مصروف" }));
   await waitFor(() => expect(document.querySelector<HTMLSelectElement>("#ex-source")?.selectedOptions[0]?.textContent).toContain("أحمد سمير"));
 });
 
