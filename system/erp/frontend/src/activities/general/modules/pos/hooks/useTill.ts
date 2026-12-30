@@ -806,7 +806,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     mutationFn: async (given: Payment | undefined): Promise<{ id: string; sale: SaleResult; before: Before | null } | { id: string; saved: { change: string; receipt: Sold } }> => {
       const paid = given ? fromPanel(given, total) : inWindow;
       const catalogue = await keptCatalogue(warehouseId);
-      const payload = body(paid, tillTime(catalogue));
+      const payload = body(paid, tillTime(catalogue)); // without `given.buyer`: the server doesn't read it yet
       const online = isReachable();
       if (!online) refuseHere(catalogue, payload, paid);
       beingPaid(payload.local_id);

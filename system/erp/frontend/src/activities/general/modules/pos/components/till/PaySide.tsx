@@ -52,7 +52,7 @@ export function Paying({ till, beside = false, onBack, onCharged }: { till: Till
       key={billNo} bill={bill} above={above} headed={!beside} columns={!!onBack} beside={beside} hotkeys={till.payOpen || !till.dialogOpen} blocked={till.rxMissing} waiting={till.scans.waiting} stop={till.tooFew} ready={(go) => till.start({ go: till.tooFew ? till.sellable : go })} start={start} onChoice={(choice) => setPaidBy({ choice, total: bill.total })}
       onCustomer={(id) => { setCustomerId(id ?? ""); if (beside) barcodeRef.current?.focus(); }}
       save={(payment) => {
-        onCharged({ payment: payment, total: bill.total, customer: till.customers.data?.find((c) => c.id === payment.customerId)?.name ?? null });
+        onCharged({ payment: { ...payment, buyer: undefined }, total: bill.total, customer: till.customers.data?.find((c) => c.id === payment.customerId)?.name ?? null });
         return save(payment);
       }}
       onSaved={() => undefined /* SaleDone says it, from the till's own state */}

@@ -34,6 +34,7 @@ it('no number is typed in a type="number" box', () => {
 const READ_BESIDE = [
   "activities/general/modules/pos/PosPage.tsx",                   // pos/lib.ts, pos/money.ts
   "activities/general/modules/pos/components/AmountBox.tsx",
+  "activities/general/modules/pos/components/BuyerDetails.tsx",   // a national ID
   "activities/general/modules/pos/components/DiscountControl.tsx",
   "activities/general/modules/pos/components/PriceField.tsx",
   "activities/general/modules/pos/components/PriceNow.tsx",
