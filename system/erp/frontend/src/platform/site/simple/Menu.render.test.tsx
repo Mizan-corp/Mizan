@@ -65,7 +65,7 @@ describe('the menu and page bottom',()=>{
   const summary=await screen.findByRole('region',{name:'القائمة فوق'});
   expect(within(summary).getByText('التغيير بيظهر للناس لما تنشر.',{exact:false})).toBeTruthy();
   fireEvent.click(within(summary).getByRole('checkbox',{name:'تواصل معنا'}));
-  await waitFor(()=>expect(puts().length).toBe(1),{timeout:2000});
+  await waitFor(()=>expect(puts().length).toBe(1));
   const body=puts()[0].body as {header:{links:{href:string}[]};token:string};
   expect(body.token).toBe('t'.repeat(64));
   expect(body.header.links.map(l=>l.href)).toEqual(['/','/shop']);
@@ -82,9 +82,9 @@ describe('the menu and page bottom',()=>{
   const track=rows()[3];
   fireEvent.click(within(track).getByRole('button',{name:'لفوق'}));
   fireEvent.change(within(rows()[2]).getByRole('textbox',{name:'الاسم بالإنجليزي'}),{target:{value:'Repair tracking'}});
-  await waitFor(()=>expect(puts().length).toBeGreaterThan(0),{timeout:2000});
+  await waitFor(()=>expect(puts().length).toBeGreaterThan(0));
   const last=()=>puts()[puts().length-1].body as {header:{links:{href:string;labels:{en?:string}}[]};footer:{links:{href:string}[]}};
-  await waitFor(()=>expect(last().header.links.map(l=>l.href)).toEqual(['/','/shop','/track','/contact']),{timeout:2000});
+  await waitFor(()=>expect(last().header.links.map(l=>l.href)).toEqual(['/','/shop','/track','/contact']));
   expect(last().header.links[2].labels.en).toBe('Repair tracking');
   await waitFor(()=>expect(screen.getByText('اتحفظت، وهتظهر للناس لما تنشر')).toBeTruthy());
   // The keyboard alternative: the handle moves its row with the arrow keys.
@@ -94,7 +94,7 @@ describe('the menu and page bottom',()=>{
   fireEvent.click(within(screen.getByRole('list',{name:'روابط آخر الصفحة'}).parentElement!).getByRole('button',{name:/أضف رابط/}));
   fireEvent.click(screen.getByRole('button',{name:/^واتساب/}));
   fireEvent.click(screen.getByRole('button',{name:'أضف'}));
-  await waitFor(()=>expect(last().footer.links.map(l=>l.href)).toEqual(['/policies','https://wa.me/201067790350']),{timeout:2000});
+  await waitFor(()=>expect(last().footer.links.map(l=>l.href)).toEqual(['/policies','https://wa.me/201067790350']));
   fireEvent.click(screen.getByRole('button',{name:'رجوع لموقعك'}));
   await screen.findByRole('region',{name:'القائمة فوق'});
  });

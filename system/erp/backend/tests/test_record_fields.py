@@ -1,7 +1,7 @@
 """One typed field system (ERP-GAPS G4, PLAN E1-04): the type list, the `sensitive` and `public`
 flags, the records the site and service modules keep, expression indexes for searchable fields,
-the owner's field editor in Settings, and sensitive values masked in lists and exports for a role
-without the `privacy` permission (SYSTEM-REVIEW R19)."""
+the owner's field editor in Settings, and sensitive values masked in lists for a role without the
+`privacy` permission (SYSTEM-REVIEW R19), and in every file."""
 import io
 import os
 import re
@@ -196,10 +196,14 @@ async def test_every_record_with_a_table_has_an_extra_column(ws):
 
 @NEEDS_DB
 async def test_the_owner_adds_renames_hides_and_removes_a_field(ws):
+    from tests.test_reporting import _sql
+
     async with _client() as c:
         assert (await c.get("/settings/fields", headers=ws["cashier"])).status_code == 403
+        await _sql(ws, "UPDATE tenants SET active_modules = '[\"core\", \"inventory\", \"contacts\", \"purchases\"]' WHERE id = :t", t=ws["tenant_id"])
         listing = (await c.get("/settings/fields", headers=ws["admin"])).json()
-        assert {"product", "customer", "supplier"} <= {r["record"] for r in listing["records"]}
+        # The records of modules that are on: repairs are off here.
+        assert {r["record"] for r in listing["records"]} == {"product", "customer", "supplier"}
         assert "structured" not in listing["types"] and "long_text" in listing["types"]
 
         r = await c.post("/settings/fields/product", json={"label": "رقم IMEI", "label_en": "IMEI", "type": "text",
@@ -299,7 +303,8 @@ async def test_a_sensitive_field_is_masked_without_the_privacy_permission(ws):
             col = [c.value for c in ws_[1]].index("الرقم القومي")
             return [row[col].value for row in ws_.iter_rows(min_row=2)]
 
-        assert cells((await c.get("/export/customers", headers=ws["manager"])).content) == [F.MASK]
-        assert cells((await c.get("/export/customers", headers=ws["admin"])).content) == ["29801011234512"]
+        # A file leaves the shop: nobody's holds it, not even one who may read it on the screen.
+        for who in ("manager", "admin"):
+            assert cells((await c.get("/export/customers", headers=ws[who])).content) == [F.MASK]
         assert (await c.get(f"/reports/fields/customer/{key}", headers=ws["manager"])).status_code == 403
         assert (await c.get(f"/reports/fields/customer/{key}", headers=ws["admin"])).status_code == 200

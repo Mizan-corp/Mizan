@@ -9,6 +9,7 @@ from app.activities.general.modules.inventory.models.product import Category
 from app.activities.restaurant.modules.restaurant import schemas
 from app.activities.restaurant.modules.restaurant.models import RestaurantStation, RestaurantStationItem
 from app.activities.restaurant.modules.restaurant.services.branch import branch, record
+from app.activities.restaurant.modules.restaurant.services.in_use import station_is_busy
 from app.core.exceptions import ConflictError, NotFoundError
 from app.framework.features import must_have
 from app.platform.auth.models.user import User
@@ -49,6 +50,8 @@ async def save_main(db: AsyncSession, user: User, data: schemas.MainStationIn) -
     if main is None:
         main = RestaurantStation(branch_id=data.branch_id, main=True, name=data.name)
         db.add(main)
+    else:
+        await _may_become(db, main, data.how)
     main.name, main.how = data.name, data.how
     await _saved(db, data.name)
     return await stations(db, user, data.branch_id)
@@ -85,12 +88,19 @@ async def add_station(db: AsyncSession, user: User, data: schemas.StationNew) ->
     return await stations(db, user, data.branch_id)
 
 
+async def _may_become(db: AsyncSession, station: RestaurantStation, how: str | None) -> None:
+    """Orders waiting on its screen have to be finished there."""
+    if how != station.how and how in ("paper", "none") and await station_is_busy(db, station.id):
+        raise ConflictError(f"«{station.name}» عنده طلبات لسه ما خلصتش. خلّصها الأول وبعدين غيّر الطريقة.")
+
+
 async def save_station(db: AsyncSession, user: User, station_id: uuid.UUID, data: schemas.StationIn) -> schemas.StationsOut:
     station = await record(db, user, RestaurantStation, station_id, NO_STATION, "المكان ده")
     branch_id = station.branch_id
     if not station.main:
         await must_have(db, FEATURE, branch_id)
         await _give(db, station, data.sections)
+    await _may_become(db, station, data.how)
     station.name, station.how = data.name, data.how
     await _saved(db, data.name)
     return await stations(db, user, branch_id)
@@ -102,6 +112,8 @@ async def remove_station(db: AsyncSession, user: User, station_id: uuid.UUID) ->
     if station.main:
         raise ConflictError(f"«{station.name}» هو اللي بيجهز كل حاجة مالهاش مكان، فمينفعش يتشال.")
     await must_have(db, FEATURE, station.branch_id)
+    if await station_is_busy(db, station.id):
+        raise ConflictError(f"«{station.name}» عنده طلبات لسه ما خلصتش. خلّصها الأول.")
     await db.execute(delete(RestaurantStationItem).where(RestaurantStationItem.tenant_id == bound_tenant_id(),
                                                          RestaurantStationItem.station_id == station.id))
     station.archived = True

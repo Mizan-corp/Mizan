@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -16,6 +15,7 @@ from app.db.base import get_db
 from app.dependencies import require_perm
 from app.framework.loader import registry
 from app.platform.auth.models.user import User
+from app.platform.tenancy import clock
 from app.activities.restaurant.modules.restaurant.models import (
     RestaurantRecipe,
     RestaurantRecipeItem,
@@ -355,7 +355,7 @@ async def record_food_waste(
     user: User = Depends(require_perm("restaurant:waste")),
 ):
     """Record a new food waste or spoilage event."""
-    today = datetime.now().strftime("%Y-%m-%d")
+    today = clock.today().isoformat()
     waste = RestaurantWasteLog(
         item_name=data.item_name,
         qty=data.qty,

@@ -14,6 +14,7 @@ cashier, who would lower his own shortage, unless he is the owner.
 """
 import uuid
 from dataclasses import dataclass
+from datetime import UTC
 from decimal import Decimal
 
 from sqlalchemy import text
@@ -75,15 +76,16 @@ async def corrections(db: AsyncSession, shift: Shift) -> list[dict]:
 async def _unsure(db: AsyncSession, shift: Shift) -> bool:
     """Whether a deduction that names no shift may be this one's: the same cashier's, for a drawer, and of the day this shift
     was opened or the minute it was closed. Not when what its closing charged is known."""
-    day = f"{shift.started_at:%Y-%m-%d}"  # as service._record_payroll_variance writes it
+    # As service._record_payroll_variance writes it. Until 30 December 2026 it wrote the day in UTC, and those stand as they are.
+    days = {local_date(shift.started_at), shift.started_at.astimezone(UTC).date()}
     return await db.scalar(text("""
-        SELECT NOT EXISTS (SELECT 1 FROM hr_advances WHERE tenant_id = :t AND shift_id = :s AND note LIKE :closing)
+        SELECT NOT EXISTS (SELECT 1 FROM hr_advances WHERE tenant_id = :t AND shift_id = :s AND note LIKE ANY(:closing))
            AND EXISTS (SELECT 1 FROM hr_advances a JOIN hr_employees e ON e.id = a.employee_id AND e.tenant_id = :t
                  WHERE a.tenant_id = :t AND a.shift_id IS NULL AND a.status <> 'cancelled' AND a.record_type IN ('خصم', 'deduction')
                    AND a.note LIKE 'فرق عجز/زيادة الدرج — وردية %' AND (e.user_id = :cashier OR e.emp_code = :code)
-                   AND (a.note LIKE :day OR a.created_at BETWEEN CAST(:closed AS timestamptz) - interval '1 minute' AND CAST(:closed AS timestamptz) + interval '1 minute'))"""),
+                   AND (a.note LIKE ANY(:day) OR a.created_at BETWEEN CAST(:closed AS timestamptz) - interval '1 minute' AND CAST(:closed AS timestamptz) + interval '1 minute'))"""),
         {"t": bound_tenant_id(), "s": shift.id, "cashier": shift.cashier_id, "code": str(shift.cashier_id), "closed": shift.closed_at,
-         "closing": f"% {day}", "day": f"% {day}%"})
+         "closing": [f"% {d}" for d in days], "day": [f"% {d}%" for d in days]})
 
 
 async def effect(db: AsyncSession, shift: Shift, amount: Decimal, user) -> Effect:

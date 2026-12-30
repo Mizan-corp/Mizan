@@ -147,7 +147,12 @@ modules/general/pos/
      screens that use them
    - plus a security check: typing `delete`
    - then the owner chooses: **delete the data** (immediately, after a backup), or **keep it
-     hidden for 30 days** (reinstalling restores it).
+     hidden** (reinstalling restores it).
+
+   **Amended 2026-12-30: nothing is deleted by itself.** What is kept used to be deleted after 30 days, at night, with no copy and no
+   word before it, while everywhere else the shop is told that what it turns off stays. Now it stays until the shop deletes it. The
+   nightly job is gone, no date is written, and `purge_after` stays empty for the releases before, which delete by it.
+   `test_nothing_is_deleted_by_itself.py` runs every scheduled job.
 
    **Amended 2026-12-28.** The typed word and the choice are only for modules whose data can be deleted (an activity's
    own, such as the clinic). The word is in the user's language: «مسح» or `delete`. The data of a `general` module
@@ -565,8 +570,8 @@ POS's `pharmacy` variant (dispensing is a sale), and fields are fully customisab
 - **Composition** (`framework/composition.py`): new workspaces start with `general`'s defaults
   plus the activity's; modules can be added from `general`, the activity, its family, or another
   activity's module with a variant for it. Removal: preview, typed `delete` (only where data can be
-  deleted; D2, amended 2026-12-28), keep 30 days
-  (reinstall restores; nightly purge) or delete now after an export stored with the record
+  deleted; D2, amended 2026-12-28), keep hidden
+  (reinstall restores; no end date since 2026-12-30) or delete now after an export stored with the record
   (v64). Core ERP data is never deleted; modules the activity's variants `use` can't be removed.
   "Apply preset" is retired.
 - **Storage** (`framework/storage.py`, v65): rows x average row size per table, grouped by
@@ -661,7 +666,7 @@ Changing a workspace's activity, for Mizan's own activities (`app/platform/tenan
 - **What changes**: `tenants.sector` and `business_type`. Variants, menus and home screens,
   terms and positions are read from the activity, so they follow. Modules the new activity can't
   run (`installable`) leave with the modules that need them, through the same rules as removing a
-  module: kept hidden 30 days (`module_retention`, restored if they come back) or deleted after
+  module: kept hidden (`module_retention`, restored if they come back) or deleted after
   an export; core ERP data is never deleted. The new activity's own modules join (general's
   defaults the workspace removed stay removed). The settings preset follows; a theme that belonged
   to the old activity switches to the new activity's default or Mizan's.
@@ -692,7 +697,7 @@ Answers as given by the owner; *italics* = how this ADR applies them.
 | 9 | Does `standard` fit every activity? | **Yes**, unless marked otherwise |
 | 10 | Several roles: who switches? | **The owner assigns roles; the user switches between them** |
 | 11 | Changing activity later | **Yes, with a guided conversion**, approved by the SaaS team (price may differ) |
-| 12 | Data on uninstall | The owner chooses: delete now, or keep 30 days. Plus a **storage quota** the owner can see analysed, free or export |
+| 12 | Data on uninstall | The owner chooses: delete now, or keep it (30 days at first; since 2026-12-30 with no end). Plus a **storage quota** the owner can see analysed, free or export |
 | 13 | Builder scope | **Layouts + custom fields + forms** |
 | 14 | Who uses the builder | **Owner + a `designer` permission** |
 | 15 | Plans and families | **Paid per module** |

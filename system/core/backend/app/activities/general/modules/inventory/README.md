@@ -86,7 +86,8 @@ Documents copy it onto their lines when they are made; changing it never changes
   balance) or an open shift can't be deactivated (409).
 - **Valuation** (`GET /stock/valuation`) is at the weighted average cost (`avg_cost`, ADR-014 D5), the
   listed `cost_price` only for a product that never had a costed receipt; it needs `inventory` or
-  `reports`. It leaves out what the branch hasn't counted and says how many products that is (`uncounted`). Movements need `inventory`, low stock `inventory` or `purchases`.
+  `reports`. Of a product the branch hasn't counted it has only what is recorded
+  (goods bought or received after it sold some), as the ledger does, and says how many such products there are (`uncounted`). Movements need `inventory`, low stock `inventory` or `purchases`.
 
 ## Who reads the catalogue (INV-8)
 - Products (`GET /products`, `/products/{id}`, `/products/barcode/{code}`), categories, subcategories,

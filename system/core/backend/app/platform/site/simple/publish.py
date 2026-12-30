@@ -36,7 +36,7 @@ from app.platform.site.storefront.shop import CATEGORY_PAGE
 from app.platform.tenancy.context import current_tenant_id
 
 from . import contact_phone, kit, menu, search, titles
-from .service import MSG_STALE, Snapshot, _marks, load_snapshot, state_token
+from .service import MSG_STALE, SITE_LIMIT, Snapshot, _marks, load_snapshot, state_token
 
 log = logging.getLogger(__name__)
 
@@ -373,7 +373,10 @@ SIMPLE_PRODUCTS = {"kind": "simple", "screen": "products", "filter": "off"}
 SIMPLE_NO_PHOTO = {"kind": "simple", "screen": "products", "filter": "no_photo"}
 ERP_PRODUCTS = {"kind": "erp", "path": "/products"}
 ERP_HELPDESK = {"kind": "erp", "path": "/helpdesk"}
+ERP_CATALOGUE = {"kind": "erp", "path": "/settings/services"}  # where helpdesk/settings.json puts `service_catalog`
+ERP_MODULES = {"kind": "erp", "path": "/modules"}
 ACTION_SERVICES = {"kind": "action", "action": "services"}
+SERVICES_PAGE = "services"  # the kit's page of services, in its address
 
 
 def _advanced(page=None) -> dict:
@@ -396,7 +399,7 @@ async def _products_item(db: AsyncSession, snap: Snapshot) -> list[dict]:
     reason = None if v4 and on_site else ("consent" if not v4 else "none_on_site")
     items = [_item("products", "must", reason is None, count=len(on_site), categories=len(categories),
                    reason=reason, fix=SIMPLE_ANSWERS if reason == "consent" else SIMPLE_PRODUCTS)]
-    if not v4:
+    if reason:  # with no product on the site there is no price or photo to speak of
         return items
     policy = records.policy
     items.append(_item("prices", "can_wait", policy["show_price"], value=policy.get("currency"), fix=SIMPLE_ANSWERS))
@@ -422,7 +425,47 @@ def _phone(snap: Snapshot) -> str:
     return (number or snap.store_phone or "").strip()
 
 
-async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey) -> list[dict]:
+def _services_item(snap: Snapshot, user) -> dict:
+    """The site has a services block: what it shows, and else the one place that mends it. It stops the publish only
+    when this user can open that place: nobody is asked for something he has no way to give."""
+    from app.activities.general.modules.helpdesk.storefront import provider
+    from app.framework.storefront_runtime import SourceUnavailable
+    from app.platform.permissions.access import can
+
+    def may(perm: str) -> bool:
+        return user is None or can(user, perm)
+    active = {str(x) for x in snap.offerings} if snap.has_helpdesk else set()
+    try:
+        policy = provider.service_policy(snap.h_row.value if snap.h_row else None)
+        offered = len(active & {str(x) for x in (policy or {}).get("offerings", ())})
+    except SourceUnavailable:
+        policy, offered = None, 0
+    on = snap.has_helpdesk and snap.helpdesk_catalog_on
+    if not snap.has_helpdesk:
+        fix, able = ERP_MODULES, False  # a module is the owner's choice: the site goes out without its services
+    elif not on:
+        fix, able = ERP_CATALOGUE, may("settings")
+    elif active:  # services the site was built before, or without: one tap shows them (service.show_services)
+        fix, able = ACTION_SERVICES, may("helpdesk:manage") and len(active) <= SITE_LIMIT
+    else:
+        fix, able = ERP_HELPDESK, may("helpdesk:manage")
+    ok = on and offered > 0
+    # Added after the site was made, or taken off it: never put there by themselves, only by the same tap.
+    left = len(active) - offered if ok else 0
+    if left:
+        return _item("services", "can_wait", False, count=offered, module=True, catalog=True, existing=len(active), left=left,
+                     fix=ACTION_SERVICES if able else None, agree=policy["schema"] != provider.SCHEMA_V1)
+    if not ok and snap.services_off:  # his word, not a fault; the page made for them stays in the menu until he takes it out
+        return _item("services", "can_wait", True, count=0, module=snap.has_helpdesk, catalog=snap.helpdesk_catalog_on, existing=len(active),
+                     off=True, page_left=any(p.slug == SERVICES_PAGE and p.status != "archived" for p in snap.pages), fix=fix if able else None,
+                     agree=(policy or {}).get("schema") != provider.SCHEMA_V1)
+    # `agree`: the owner never said services may show, so the tap is that word and says what will show.
+    return _item("services", "must" if ok or able else "can_wait", ok, count=offered, module=snap.has_helpdesk,
+                 catalog=snap.helpdesk_catalog_on, existing=len(active), fix=fix if ok or able or fix is ERP_MODULES else None,
+                 may_hide=not ok, agree=(policy or {}).get("schema") != provider.SCHEMA_V1)
+
+
+async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey, user=None) -> list[dict]:
     live = [page for page, _ in sv.live_pages]
     sources = {source for page in live for source in data_read_sources(_tree(page))}
     reads_inventory = any(s.startswith("inventory.") for s in sources)
@@ -522,23 +565,7 @@ async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey) -> list[dict]:
                                page=(first.titles or {}).get("ar") or (first.titles or {}).get("en") or first.slug))
 
     if reads_helpdesk:
-        offered = 0
-        if snap.has_helpdesk:
-            from app.activities.general.modules.helpdesk.storefront import provider
-            from app.framework.storefront_runtime import SourceUnavailable
-            try:
-                policy = provider.service_policy(snap.h_row.value if snap.h_row else None)
-                active = {str(x) for x in snap.offerings}
-                offered = len([x for x in (policy or {}).get("offerings", ()) if str(x) in active])
-            except SourceUnavailable:
-                offered = 0
-        ok = snap.has_helpdesk and offered > 0 and snap.helpdesk_catalog_on
-        # `existing`: none yet, so the owner adds one; some, but the site was built before them, so
-        # one tap shows them (service.show_services).
-        existing = len(snap.offerings) if snap.has_helpdesk else 0
-        show = not ok and snap.helpdesk_catalog_on and existing > 0 and snap.h_row is not None
-        items.append(_item("services", "must", ok, count=offered, catalog=snap.helpdesk_catalog_on,
-                           existing=existing, fix=ACTION_SERVICES if show else ERP_HELPDESK))
+        items.append(_services_item(snap, user))
 
     # «يظهر في جوجل» (search.py): the owner's choice, off by default, so never a warning. `on` is
     # what «انشر» puts out, `live_on` what visitors get now.
@@ -562,11 +589,11 @@ def public_url(host: str, slug: str | None) -> str | None:
     return site_service.public_address(host, slug) if host and slug else None
 
 
-async def publish_view(db: AsyncSession) -> dict:
+async def publish_view(db: AsyncSession, user=None) -> dict:
     snap = await load_snapshot(db)
     host, slug = await _host_and_slug(db)
     sv = survey(snap, host, slug, await _activations(db, host, slug))
-    items = await checklist(db, snap, sv)
+    items = await checklist(db, snap, sv, user)
     return _view(snap, sv, items)
 
 
@@ -677,11 +704,11 @@ async def publish_all(db: AsyncSession, body, user) -> dict:
         # Nothing to do: a second press (or a double tap) gets the same answer as the first.
         await db.rollback()
         return {"result": "nothing_to_publish", "pages": [], "home": None,
-                **(await publish_view(db))}
+                **(await publish_view(db, user))}
     if body.state_token != state_token(snap):
         await db.rollback()
         raise PublishFailed(409, MSG_STALE)
-    items = await checklist(db, snap, sv)
+    items = await checklist(db, snap, sv, user)
     blocking = [i for i in items if i["level"] == "must" and not i["ok"]]
     if blocking:
         await db.rollback()
@@ -744,7 +771,7 @@ async def publish_all(db: AsyncSession, body, user) -> dict:
         log.exception("simple publish failed on %s", (current or {}).get("slug"))
         await _audit_failure(db, uid, user_name, current, "internal error")
         raise PublishFailed(500, MSG_FAILED, page=current) from None
-    view = await publish_view(db)
+    view = await publish_view(db, user)
     return {"result": "published", "pages": results, "home": home, **view, "menu": chrome}
 
 

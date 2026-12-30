@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import require_perm
-from app.framework.sheets import download, to_excel
+from app.framework.sheets import Cut, download, to_excel
 from app.platform.audit import activity
 from app.platform.audit.schemas import ActivityOut, FiltersOut
 
@@ -36,6 +36,6 @@ async def activity_filters(lang: Lang = "ar", db: AsyncSession = Depends(get_db)
 
 
 @router.get("/activity/export", response_class=StreamingResponse)
-async def export_activity(filters: activity.Asked = Depends(asked), db: AsyncSession = Depends(get_db), user=Depends(can_read)):
-    rows, note = await activity.sheet(db, user, filters)
+async def export_activity(filters: activity.Asked = Depends(asked), cut: Cut = False, db: AsyncSession = Depends(get_db), user=Depends(can_read)):
+    rows, note = await activity.sheet(db, user, filters, cut)
     return download(await to_excel(rows, "مين عمل إيه", COLUMNS, note), "who-did-what.xlsx")

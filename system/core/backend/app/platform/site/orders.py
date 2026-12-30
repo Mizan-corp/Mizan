@@ -37,6 +37,7 @@ from app.platform.messaging import consent, queue
 from app.platform.settings import countries
 from app.platform.tenancy.context import current_tenant_id
 from app.platform.settings.countries import money
+from app.platform.site.arrivals import unfinished_orders
 from app.platform.site.order_messages import RECORD, messages_of
 from app.platform.site.order_names import english_today, line_arabic, line_english, zone_english
 
@@ -58,6 +59,10 @@ class OrderStatusIn(BaseModel):
 async def _stages(db: AsyncSession) -> list[dict]:
     """The website orders' stages as this workspace runs them (hidden ones too)."""
     return await S.stages_for(db, RECORD)
+
+
+class Unfinished(BaseModel):
+    n: int
 
 
 class StockWarehouseIn(BaseModel):
@@ -301,6 +306,12 @@ async def order_history(
             "since": since.isoformat() if since else None,
             "older": bool(since and found.created_at and found.created_at < since),
             "time_zone": await countries.workspace_time_zone(db)}
+
+
+@orders_router.get("/unfinished", response_model=Unfinished)
+async def unfinished(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.orders"))):
+    """How many orders aren't finished yet, for the website's page while the site is off."""
+    return {"n": await unfinished_orders(db, _tenant_id(user), await _stages(db))}
 
 
 @orders_router.get("/stock-warehouse")

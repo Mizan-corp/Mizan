@@ -38,7 +38,6 @@ import logging
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlsplit
@@ -47,6 +46,8 @@ import nh3
 from jinja2 import FunctionLoader, StrictUndefined, TemplateNotFound, pass_context
 from jinja2.sandbox import SandboxedEnvironment
 from markupsafe import Markup, escape
+
+from app.platform.tenancy import clock
 
 from . import form_posts, shop_details, themes
 from .documents import TEMPLATES, is_schema2
@@ -369,7 +370,7 @@ class PageRender:
         found = self.pick(value)
         if found is None:
             return Markup("")
-        words = {"year": str(datetime.now(UTC).year), "shop.name": self.plain(self.identity.get("name"))}
+        words = {"year": str(clock.today().year), "shop.name": self.plain(self.identity.get("name"))}
         return self.text({self.lang: TOKEN.sub(lambda m: words.get(m[1], ""), found[0])})
 
     def plain(self, value) -> str:

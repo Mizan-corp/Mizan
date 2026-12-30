@@ -668,7 +668,8 @@ def _return_lots(item, qty: Decimal, skip: Decimal = Decimal("0")) -> list[tuple
     return out
 
 
-async def _take_stock(db: AsyncSession, item, warehouse_id, sale_id, user_id, allow_negative: bool = False, sold_at=None) -> list:
+async def _take_stock(db: AsyncSession, item, warehouse_id, sale_id, user_id, allow_negative: bool = False, sold_at=None,
+                      sold_on=None) -> list:
     """A sale line leaves stock through the one stock path (apply_movement), at the product's
     average cost. A service has no stock and costs nothing here. The batches it came from (if the workspace tracks batches) are kept on the
     line's extra values."""
@@ -679,6 +680,7 @@ async def _take_stock(db: AsyncSession, item, warehouse_id, sale_id, user_id, al
         db, product_id=item.product_id, warehouse_id=warehouse_id, movement_type=MovementType.sale,
         qty=item.qty, unit_price=item.unit_price, created_by=user_id,
         ref_id=sale_id, ref_type="sale", sale_id=sale_id, allow_negative=allow_negative, happened_at=sold_at,
+        sold_on=sold_on,
     )
     # The cost of the line is the product's average cost now, never what the client sent (D5).
     item.unit_cost = mv.unit_cost
@@ -727,6 +729,7 @@ async def till_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None) -
     with the same `local_id` (the POS's offline queue, a retry) is the sale recorded the first time (SAL-2), and
     the answer says so, with how that one was paid.
     `actor` is someone else only when a manager sends a stopped cashier's sale (pos/stopped_till.py)."""
+    from app.activities.general.modules.pos.offline import saved_at
     from app.activities.general.modules.sales.services import record
     from app.platform.tenancy.context import current_tenant_id
 
@@ -736,7 +739,7 @@ async def till_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None) -
     done = await record.record_sale(
         db, user=actor, seller=cashier_id, branch=data.warehouse_id, customer=data.customer_id, lines=data.items, discount=data.discount_amount,
         payments=data.payments or None, sale_mode=data.sale_mode, notes=data.notes, request=data.local_id, shift=data.shift_id,
-        till_time=data.created_at, extra=getattr(data, "extra", None),
+        till_time=data.created_at, kept_at=saved_at(data), extra=getattr(data, "extra", None),
         till=record.TillMoney(getattr(data, "payment_method", None) or "cash", getattr(data, "wallet_id", None),
                               getattr(data, "paid_amount", None), data.is_credit))
     await db.commit()

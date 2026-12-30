@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.inventory.models import Product, StockTransfer, StockTransferEvent, StockTransferLine, Warehouse
 from app.activities.general.modules.inventory.models.transfer import OPEN, SHORT
 from app.activities.general.modules.inventory.services.products import PRODUCT_NOT_FOUND
-from app.activities.general.modules.inventory.transfers.service import DECIDE, RECEIVE, SEND, ZERO, counted_since, lines_of
+from app.activities.general.modules.inventory.transfers.service import DECIDE, RECEIVE, REF_COUNTED, REF_FIRST_COUNT, SEND, ZERO, counted_since, lines_of
 from app.core.exceptions import NotFoundError
 from app.platform.auth.models.user import User, user_warehouses
 from app.platform.permissions.access import can
@@ -107,6 +107,7 @@ async def one(db: AsyncSession, t: StockTransfer, user) -> dict:
     undecided = {x.product_id for x in lines if x.on_the_way or x.extra}
     there = await counted_since(db, t.to_warehouse_id, undecided, t.sent_at) if undecided else {}
     source = await counted_since(db, t.from_warehouse_id, undecided, t.sent_at) if undecided else {}
+    known = {r["product_id"] for r in await sendable(db, t.to_warehouse_id, list(products)) if r["counted"]}
     events = (await db.execute(select(StockTransferEvent, User.full_name).outerjoin(User, User.id == StockTransferEvent.user_id)
                                .where(StockTransferEvent.transfer_id == t.id).order_by(StockTransferEvent.at, StockTransferEvent.id))).all()
     out = []
@@ -115,11 +116,35 @@ async def one(db: AsyncSession, t: StockTransfer, user) -> dict:
         out.append({"id": x.id, "product_id": x.product_id, "name": p.name, "name_en": p.name_en, "unit": p.unit,
                     "batch_number": lot.get("batch_number"), "expiry_date": lot.get("expiry_date"), "sent": x.sent, "arrived": x.arrived,
                     "back": x.back, "lost": x.lost, "extra": x.extra, "on_the_way": x.on_the_way,
-                    "counted_there_at": there.get(x.product_id), "counted_at_source_at": source.get(x.product_id),
+                    "counted_there_at": there.get(x.product_id), "known_there": x.product_id in known, "counted_at_source_at": source.get(x.product_id),
                     "value": ((x.on_the_way or ZERO) * Decimal(str(p.cost))).quantize(CENT) if sees else None})
     return {**row, "version": t.version, "ended": t.ended, "note": t.note, "lines": out,
             "events": [{"kind": e.kind, "at": e.at, "by": name, "quantities": e.quantities, "responsible": e.responsible, "note": e.note}
                        for e, name in events]}
+
+
+async def coming(db: AsyncSession, warehouse_id: uuid.UUID, product_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[dict]]:
+    """Per product, the goods a count of this branch may have that its balance doesn't: sent to it and not received, or
+    more than was sent and not decided (`at`: when they were sent); and those someone received and said a count had
+    (`received`, `at`: when), which left the balance as it was."""
+    rows = (await db.execute(text("""
+        SELECT l.product_id, x.id AS transfer_id, x.number, SUM(l.sent - l.arrived - l.back - l.lost + l.extra) AS qty, false AS received, x.sent_at AS at
+          FROM stock_transfer_lines l JOIN stock_transfers x ON x.id = l.transfer_id
+         WHERE l.tenant_id = :t AND x.tenant_id = :t AND x.to_warehouse_id = :w AND x.status = ANY(:open) AND l.product_id = ANY(:ids)
+           AND l.sent + l.extra > l.arrived + l.back + l.lost
+         GROUP BY l.product_id, x.id
+        UNION ALL
+        SELECT m.product_id, x.id, x.number, SUM(m.qty), true, MAX(m.created_at)
+          FROM stock_movements m JOIN stock_transfers x ON x.id = m.ref_id
+         WHERE m.tenant_id = :t AND x.tenant_id = :t AND x.to_warehouse_id = :w AND m.warehouse_id = :w AND m.ref_type = ANY(:counted)
+           AND m.product_id = ANY(:ids)
+         GROUP BY m.product_id, x.id
+         ORDER BY at"""), {"t": bound_tenant_id(), "w": warehouse_id, "open": list(OPEN), "ids": product_ids,
+                           "counted": [REF_FIRST_COUNT, REF_COUNTED]})).all()
+    out: dict[uuid.UUID, list[dict]] = {}
+    for r in rows:
+        out.setdefault(r.product_id, []).append({k: v for k, v in r._mapping.items() if k != "product_id"})
+    return out
 
 
 async def sendable(db: AsyncSession, warehouse_id: uuid.UUID, product_ids: list[uuid.UUID]) -> list[dict]:

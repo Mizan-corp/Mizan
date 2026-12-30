@@ -60,6 +60,9 @@ NOTES = (
 _STATUS = {"present": ("present", "regular", "حاضر", "حضور"), "absent": ("absent", "absence", "غائب", "غياب"), "leave": ("leave", "vacation", "اجازه"),
            "mission": ("mission", "errand", "ماموريه"), "excuse": ("excuse", "excused", "عذر", "اذن")}
 STATUS = {normalize_header(word): status for status, words in _STATUS.items() for word in words}
+# What a file writes where there was no punch, beside a dash, an empty cell and a status.
+NO_TIME = {normalize_header(word) for word in ("none", "null", "nan", "n/a", "na", "no", "x", "off", "rest", "holiday", "weekend", "missed", "missing",
+                                               "لا يوجد", "لا", "مفيش", "بدون", "راحة", "عطلة", "إجازة رسمية")}
 OUT = {"c out", "check out", "clock out", "out", "exit", "خروج", "انصراف"}
 # attlog.dat: the employee's number on the device, the time, the device, the state, how they were known, a work code. The states
 # that leave are check-out, break-out and overtime-out. 0 is check-in, and also what a device writes when nobody chose one.
@@ -216,8 +219,10 @@ def read(content: bytes, filename: str, day_start_hour: int) -> tuple[list[Day],
     for line, cells in table.rows:
         code, name = cell(cells, "emp_code").lstrip("'"), cell(cells, "emp_name")
         said, given = cell(cells, "date"), {k: cell(cells, k) for k in timed}
-        given = {k: v for k, v in given.items() if re.search(r"\d", v)}  # «-» and «غياب» are no time
-        if not (code or name) or not (said or given):
+        # «-» and «غياب» are no time; «تسعة» is one, and can't be read.
+        in_words = next((v for v in given.values() if not re.search(r"\d", v) and normalize_header(v) not in {"", *STATUS, *NO_TIME}), None)
+        given = {k: v for k, v in given.items() if re.search(r"\d", v)}
+        if not (code or name) or not (said or given or in_words):
             if code or name or not given:
                 left += 1
             else:
@@ -228,8 +233,8 @@ def read(content: bytes, filename: str, day_start_hour: int) -> tuple[list[Day],
             leave(line, f"التاريخ «{said}» مش مقروء.", f"the date “{said}” can't be read.")
             continue
         stamps: dict[str, datetime] = {}
-        wrong = None
-        for k, v in given.items():
+        wrong = in_words
+        for k, v in given.items() if not wrong else ():
             clock, own = _clock(v), _day(v, month_first)
             if not clock or not (own or on):
                 wrong = v

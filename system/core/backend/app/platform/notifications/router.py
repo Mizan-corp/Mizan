@@ -317,7 +317,6 @@ async def generate_system_alerts(
     # 2. Storefront pending orders
     try:
         from app.activities.general.modules.storefront.models import StorefrontOrder
-        from app.framework.activation import get_active_modules
         pending_stmt = select(func.count(StorefrontOrder.id)).where(
             StorefrontOrder.tenant_id == current_user.tenant_id,
             StorefrontOrder.status == "pending",
@@ -325,9 +324,8 @@ async def generate_system_alerts(
         pending_orders_count = (await db.execute(pending_stmt)).scalar() or 0
         if pending_orders_count > 0:
             if await claim_alert(db, current_user.tenant_id, "storefront_order", ALERT_AGAIN_AFTER):
-                site = "website" in await get_active_modules(db)
                 told += await notify_people(
-                    db, "site.orders" if site else "sales",
+                    db, "site.orders",
                     tenant_id=current_user.tenant_id,
                     type="storefront_order",
                     severity="info",
@@ -336,7 +334,7 @@ async def generate_system_alerts(
                           "افتح الطلبات وأكّد قبل التجهيز والشحن.",
                           f"You have {count(pending_orders_count, 'online shop order')} waiting to be approved for "
                           "preparing and shipping."),
-                    link="/website/orders" if site else "/storefront",
+                    link="/website/orders",  # open while the site is off too: what came in is finished there
                     data={"pending_count": pending_orders_count},
                 )
     except Exception as e:

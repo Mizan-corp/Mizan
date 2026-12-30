@@ -43,9 +43,10 @@ import { callableNumber, type PhoneRule } from "@app/lib/phone";
 import { useStudioWords } from "@app/lib/studioWords";
 import { useTenantNav } from "@app/lib/tenant";
 import { useModulesStore } from "@app/stores/modules";
-import { createRepairsClient, type OpenIn, type Ticket } from "../api";
+import { type Branch, createRepairsClient, type OpenIn, type Ticket } from "../api";
 import CancelDialog from "../components/CancelDialog";
 import { NameInput, PhoneInput } from "../components/CustomerFields";
+import { BookingBranch } from "../components/Branches";
 import { ForCustomerDialog } from "../components/ForCustomer";
 import ReceiptSettingsDialog from "../components/ReceiptSettingsDialog";
 import StageDialog from "../components/StageDialog";
@@ -83,7 +84,12 @@ export default function RepairsPage() {
   const [address, setAddress] = useSearchParams();
   const now = address.get("now") as OpenIn | null, card = now && now in OPEN_IN ? now : undefined;
   const filter = card ? `now:${card}` : address.get("stage") ?? "all";
-  const setFilter = (value: string) => setAddress(value === "all" ? {} : value.startsWith("now:") ? { now: value.slice(4) } : { stage: value }, { replace: true });
+  const branch = address.get("branch") ?? "";
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const show = (value: string, where: string) => setAddress({
+    ...(value === "all" ? {} : value.startsWith("now:") ? { now: value.slice(4) } : { stage: value }), ...(where ? { branch: where } : {}),
+  }, { replace: true });
+  const setFilter = (value: string) => show(value, branch);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const api = useMemo(() => createRepairsClient({ baseUrl: API_BASE }), []);
@@ -97,7 +103,8 @@ export default function RepairsPage() {
   const load = useCallback(async () => {
     setStatus("loading");
     try {
-      const out = await api.list({ ...(card ? { now: card } : filter === UNBILLED ? { unbilled: true } : { stage: filter }), search: query });
+      const out = await api.list({ ...(card ? { now: card } : filter === UNBILLED ? { unbilled: true } : { stage: filter }), ...(branch ? { branch } : {}), search: query });
+      setBranches(out.branches ?? []);
       setRows(out.items);
       setStages(out.stages?.length ? out.stages : STANDARD);
       setFields((out.fields ?? []).filter((f) => !f.hidden));
@@ -109,7 +116,7 @@ export default function RepairsPage() {
       setStatus("error");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, filter, query]);
+  }, [api, filter, branch, query]);
 
   useEffect(() => {
     void load();
@@ -124,6 +131,7 @@ export default function RepairsPage() {
   const [deviceOwn, setDeviceOwn] = useState(false);
   // Their answer to being messaged about the device; null while they haven't been asked.
   const [messagesOk, setMessagesOk] = useState<boolean | null>(null);
+  const [takenIn, setTakenIn] = useState("");
   const [createBusy, setCreateBusy] = useState(false);
   const [createError, setCreateError] = useState("");
   const editable = fields.filter((f) => !f.readonly && f.type !== "reference" && f.type !== "structured");
@@ -183,6 +191,7 @@ export default function RepairsPage() {
     setExtra({});
     setDeviceOwn(false);
     setMessagesOk(null);
+    setTakenIn("");
     setCreateError("");
     setCreateOpen(true);
   };
@@ -211,6 +220,7 @@ export default function RepairsPage() {
         fault: draft.fault.trim(),
         ...(Object.keys(values).length ? { extra: values } : {}),
         ...(messagesOk === null ? {} : { messages_ok: messagesOk }),
+        ...(branches.length && takenIn ? { warehouse_id: takenIn } : {}),
       });
       setCreateOpen(false);
       setTell({ ticket: out.item, title: t("اتسجلت التذكرة") });
@@ -244,7 +254,7 @@ export default function RepairsPage() {
     ...(bills ? [{ value: UNBILLED, label: t("من غير فاتورة") }] : []),
   ];
 
-  const narrowed = filter !== "all" || !!query;
+  const narrowed = filter !== "all" || !!branch || !!query;
 
   return (
     <section dir={dir} aria-label={t("تذاكر الصيانة")} className="flex flex-col gap-3 sm:p-6">
@@ -284,7 +294,7 @@ export default function RepairsPage() {
       </div>
 
       {/* On a phone the stages would push the tickets off the screen: they wait behind the filter button. */}
-      <ListFilters active={filter === "all" ? 0 : 1} search={
+      <ListFilters active={(filter === "all" ? 0 : 1) + (branch ? 1 : 0)} search={
         <SearchField value={search} onChange={setSearch} placeholder={t("ابحث بالكود أو الرقم أو الجهاز")} label={t("ابحث بالكود أو الرقم أو الجهاز")} />
       }>
         <Select className="col-span-2 h-11 md:hidden" aria-label={t("فلتر المرحلة")} value={filter} onChange={(e) => setFilter(e.target.value)}>
@@ -294,6 +304,12 @@ export default function RepairsPage() {
           <Choices label={t("فلتر المرحلة")} picked={filter} onPick={(value) => value !== null && setFilter(value)}
             options={chipFilters.map((chip) => ({ id: chip.value, name: chip.label }))} />
         </div>
+        {branches.length > 0 && (
+          <Select className="col-span-2 h-11 md:h-9 md:w-auto" aria-label={t("فلتر الفرع")} value={branch} onChange={(e) => show(filter, e.target.value)}>
+            <option value="">{t("كل الفروع")}</option>
+            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </Select>
+        )}
       </ListFilters>
 
       <ListState
@@ -311,6 +327,7 @@ export default function RepairsPage() {
               <TableHead>{t("العميل")}</TableHead>
               <TableHead>{t("الجهاز")}</TableHead>
               <TableHead>{t("المرحلة")}</TableHead>
+              {branches.length > 0 && <TableHead>{t("الفرع")}</TableHead>}
               <TableHead>{t("آخر تحديث")}</TableHead>
               <TableHead className="text-end">{t("إجراءات")}</TableHead>
             </TableRow>
@@ -331,7 +348,7 @@ export default function RepairsPage() {
                       </span>
                     </div>
                   </TableCell>
-                  <TableCell className="min-w-48 max-w-sm whitespace-normal">
+                  <TableCell className="min-w-44 max-w-sm whitespace-normal">
                     <div className="flex flex-col">
                       <span>{row.device_label}</span>
                       {extraSummary(fields, row.extra, lang) && (
@@ -348,8 +365,8 @@ export default function RepairsPage() {
                   <TableCell>
                     <Badge variant={badgeVariant(stages, key)}>{name(key)}</Badge>
                     {row.price && (
-                      <span className="mt-1 block text-xs text-muted-foreground">
-                        <bdi>{priceText(row.price, lang)}</bdi> · {t(PRICE_STATE[row.price.state].label)}
+                      <span className="mt-1 block whitespace-normal text-xs text-muted-foreground">
+                        <bdi className="whitespace-nowrap">{priceText(row.price, lang)}</bdi> · {t(PRICE_STATE[row.price.state].label)}
                       </span>
                     )}
                     {row.unbilled && (
@@ -358,7 +375,8 @@ export default function RepairsPage() {
                       </span>
                     )}
                   </TableCell>
-                  <TableCell>{updatedLabel(row.updated_at ?? row.created_at)}</TableCell>
+                  {branches.length > 0 && <TableCell className="whitespace-normal">{row.branch ? <bdi>{row.branch.name}</bdi> : <span className="text-muted-foreground">{t("مش متسجل")}</span>}</TableCell>}
+                  <TableCell className="whitespace-normal">{updatedLabel(row.updated_at ?? row.created_at)}</TableCell>
                   <TableCell className="text-end">
                     {!manage || !canChange(row) ? (
                       <span className="text-muted-foreground text-sm">—</span>
@@ -399,11 +417,12 @@ export default function RepairsPage() {
                 amount={row.price && <bdi>{priceText(row.price, lang)}</bdi>}
                 details={[
                   <bdi>{row.customer_name}</bdi>,
+                  row.branch && <bdi>{row.branch.name}</bdi>,
                   row.price && unsettled(row)
                     && <span className={row.price.state === "declined" ? "text-destructive-ink" : undefined}>{t(PRICE_STATE[row.price.state].label)}</span>,
                   row.unbilled && <span className="text-warning-ink">{tf("من غير فاتورة: {reason}", { reason: row.unbilled.reason })}</span>,
                   // One of the two fits; search and the ticket have the code.
-                  !unsettled(row) && !row.unbilled && <bdi dir="ltr">{row.tracking_code}</bdi>,
+                  !unsettled(row) && !row.unbilled && !row.branch && <bdi dir="ltr">{row.tracking_code}</bdi>,
                 ]}
                 aside={name(currentKey(row))} />
             ))}
@@ -421,6 +440,7 @@ export default function RepairsPage() {
             <div className="flex flex-col gap-3">
               <NameInput value={draft.customer_name} onChange={(v) => setDraft((d) => ({ ...d, customer_name: v }))} />
               <PhoneInput value={draft.customer_phone} rule={phoneRule} onChange={(v) => setDraft((d) => ({ ...d, customer_phone: v }))} />
+              {branches.length > 0 && <BookingBranch value={takenIn} onChange={setTakenIn} />}
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span id="maint-messages">{t("يحب نبعتله أخبار جهازه على واتساب؟")}</span>
                 <Choices labelledBy="maint-messages" picked={messagesOk === null ? null : messagesOk ? "yes" : "no"}

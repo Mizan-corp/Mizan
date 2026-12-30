@@ -41,6 +41,7 @@ from app.models.registry import load_all_models
 from app.platform.auth.models.user import User
 from app.platform.auth.security import hash_password
 from app.platform.settings import vat
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bind_tenant, current_tenant_id, install_tenancy_events
 from app.platform.tenancy.models import Tenant
 
@@ -380,8 +381,8 @@ async def test_expense_input_vat_and_the_vat_report():
         eid = uuid.uuid4()
         await s.execute(text(
             "INSERT INTO expenses (id, tenant_id, amount, tax_amount, description, safe_id, payment_method, date, status) "
-            "VALUES (:id, :t, 114, :tax, 'صيانة', :s, 'cash', CURRENT_DATE, 'draft')"),
-            {"id": eid, "t": env["tenant_id"], "tax": tax, "s": env["safe_id"]})
+            "VALUES (:id, :t, 114, :tax, 'صيانة', :s, 'cash', :on, 'draft')"),
+            {"id": eid, "t": env["tenant_id"], "tax": tax, "s": env["safe_id"], "on": clock.today()})
         await s.commit()
     async with AsyncSessionLocal() as s:
         await expense_service.decide(s, eid, True, None, await _user(s, env))

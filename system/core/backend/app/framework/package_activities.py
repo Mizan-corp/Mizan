@@ -59,8 +59,10 @@ def all_defs() -> dict[str, PackageActivity]:
 
 def from_package(pkg) -> PackageActivity:
     """A verified activity package's parts, in the shapes the platform's code expects."""
+    from app.catalog import canonical_module, canonical_modules, canonical_name
     from app.framework.loader import manifest_index
     from app.framework.package import Package
+    from app.framework.screens import current
 
     files, m = pkg.files, pkg.manifest
     builtin = set(manifest_index())
@@ -75,7 +77,7 @@ def from_package(pkg) -> PackageActivity:
 
     variants = {}
     for name in sorted(n for n in files if n.startswith("variants/")):
-        module = name.split("/")[1]
+        module = canonical_module(name.split("/")[1])
         variants[module] = {**json.loads(files[name]), "id": m["id"], "module": module, "status": "active", "_package": m["id"]}
 
     themes: dict[str, object] = {}
@@ -88,11 +90,13 @@ def from_package(pkg) -> PackageActivity:
 
     seed = [json.loads(b) for n, b in sorted(files.items()) if n.startswith("seed/")]
     activity = {
-        **{k: v for k, v in m.items() if k not in ("modules", "optional")},
-        "modules": [x for x in m.get("modules") or [] if x in builtin],
-        "optional": [x for x in m.get("optional") or [] if x in builtin],
+        **{k: v for k, v in current(m).items() if k not in ("modules", "optional")},
+        "modules": [x for x in canonical_modules(m.get("modules") or []) if x in builtin],
+        "optional": [x for x in canonical_modules(m.get("optional") or []) if x in builtin],
         "own_modules": [x for x in (m.get("modules") or []) + (m.get("optional") or []) if x in own],
         "variants": {module: m["id"] for module in variants},
+        "settings": {canonical_name(key): value for key, value in (m.get("settings") or {}).items()},
+        "roles": {code: current(role) for code, role in (m.get("roles") or {}).items()},
         "source": "package",
         "developer": pkg.developer,
     }

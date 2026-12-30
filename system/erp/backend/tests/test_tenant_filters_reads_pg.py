@@ -16,6 +16,7 @@ from importlib import import_module
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from inspect import signature
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -290,8 +291,8 @@ def _export(name, module):
         """The sheet's cells."""
         from openpyxl import load_workbook
 
-        export = import_module(f"app.activities.general.modules.{module}.routes.export")
-        answer = await getattr(export, name)(db=s, user=w.person)
+        export = getattr(import_module(f"app.activities.general.modules.{module}.routes.export"), name)
+        answer = await export(db=s, **{who: w.person for who in ("user", "_") if who in signature(export).parameters})
         data = b"".join([part async for part in answer.body_iterator])
         return [[str(c) for c in row] for row in load_workbook(io.BytesIO(data)).active.iter_rows(values_only=True)]
     READS[name] = run
@@ -322,7 +323,7 @@ async def r_payroll_inputs(s, w):
 async def r_payslips(s, w):
     from app.activities.general.modules.hr.services import payslips
 
-    return [await payslips._stored_entries(s, w.month), await payslips.currency(s)]
+    return [await payslips._stored_entries(s, w.month)]
 
 
 @read

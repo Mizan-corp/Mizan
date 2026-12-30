@@ -12,7 +12,7 @@ import json
 import re
 import uuid
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -20,14 +20,14 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.framework.sheets import EXPORT_LIMIT
+from app.framework import sheets
 from app.platform.audit import actions
 from app.platform.audit.actions import Action, Declared, Detail
 from app.platform.permissions import rights
 from app.platform.permissions.access import can
 from app.platform.permissions.branches import Branches, readable
 from app.platform.permissions.roles import ROLE_LABELS, ROLE_LABELS_EN, role_name_en
-from app.platform.tenancy.clock import TZ, day_bounds
+from app.platform.tenancy.clock import day_bounds
 from app.platform.tenancy.context import bound_tenant_id
 
 LOOK, MAIN = "look", "main"  # «محتاج مراجعة» and «المهم», beside the kinds
@@ -154,8 +154,7 @@ async def page(db: AsyncSession, user, asked: Asked, lang: str, number: int, siz
     where, params = await _where(db, user, asked)
     total = await _count(db, where, params)
     rows = await _rows(db, where, params, size, (number - 1) * size) if total else []
-    return {"items": _in_words(rows, user, lang, await _names(db, rows, lang)), "total": total, "in_file": min(total, EXPORT_LIMIT),
-            "page": number, "page_size": size}
+    return {"items": _in_words(rows, user, lang, await _names(db, rows, lang)), "total": total, "page": number, "page_size": size}
 
 
 async def _count(db: AsyncSession, where: str, params: dict) -> int:
@@ -325,7 +324,9 @@ class _Row:
 
     def _detail(self, key: str) -> Detail | None:
         detail = self.what.detail(key) if self.what else None
-        return detail if detail and (not detail.needs or can(self.user, *detail.needs)) else None
+        if not detail or (detail.needs and not can(self.user, *detail.needs)):
+            return None
+        return replace(detail, sign="") if detail.sign and "|" not in self.action.shows else detail  # the action's name says which
 
     def _line(self, name: str, detail: Detail, value) -> dict:
         if detail.private or (isinstance(value, dict) and value.get("hidden")):
@@ -471,18 +472,14 @@ def _role(person, lang: str) -> str | None:
 
 
 # ── The Excel file ────────────────────────────────────────────────────────
-async def sheet(db: AsyncSession, user, asked: Asked) -> tuple[list[dict], str | None]:
-    """The page's rows for its download, in Arabic like every other one, and what to write above them when
-    they aren't all there: how many are, and the days they cover."""
+async def sheet(db: AsyncSession, user, asked: Asked, cut: bool) -> tuple[list[dict], str | None]:
+    """The page's rows for its download, in Arabic like every other one, and what to write above them (sheets.left_out)."""
     where, params = await _where(db, user, asked)
-    rows = await _rows(db, where, params, EXPORT_LIMIT)
-    note = None
-    if len(rows) == EXPORT_LIMIT and (total := await _count(db, where, params)) > EXPORT_LIMIT:
-        newest, oldest = (f"{r['created_at'].astimezone(TZ):%d/%m/%Y %H:%M}" for r in (rows[0], rows[-1]))
-        note = f"أحدث {EXPORT_LIMIT:,} سطر من {total:,}، من {oldest} لحد {newest}. قلّل المدة عشان تاخد الباقي."
+    rows = await _rows(db, where, params, sheets.EXPORT_LIMIT)
+    note = await sheets.left_out(rows, lambda: _count(db, where, params), sheets.PERIOD, cut, "created_at")
     said = await asyncio.to_thread(_in_words, rows, user, "ar", await _names(db, rows, "ar"), isolate=False)
     return [{"date": r["at"], "who": r["who"] or "مش معروف مين", "what": r["what"], "was": _cell((r["change"] or {}).get("was")),
-             "now": _cell((r["change"] or {}).get("now")), "all_details": _in_a_line(r), "warehouse": r["branch"], "reason": r["reason"]} for r in said], note
+             "now": _cell((r["change"] or {}).get("now")), "all_details": _in_a_line(r), "warehouse": r["branch"], "reason": r["reason"]} for r in said], note and note.ar
 
 
 def _cell(value: dict | None) -> Decimal | str | None:

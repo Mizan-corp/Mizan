@@ -27,6 +27,8 @@ from app.dependencies import require_perm
 from app.platform.auth.models.user import User
 from app.platform.site.models import SiteDeliveryZone
 
+# {"enabled", "place", "address", "address_en", "show_ready"}: on the settings page these are pickup, pickup_place,
+# pickup_address, pickup_address_en and pickup_ready.
 PICKUP_KEY = "site_pickup"
 # The days of the week the shop doesn't deliver (sf6 trial): delivery dates skip them. Empty by
 # default, so the dates are calendar days from today, as allwirya.live counts them.
@@ -41,6 +43,7 @@ MAX_ZONES = 50
 MONEY_MAX = Decimal("9999999999")
 NO_ZONE = "المنطقة دي مش موجودة."
 NO_REGION = "المحافظة دي مش من محافظات البلد."
+NO_SHOP_ADDRESS = ("اكتب عنوان المحل في «بيانات المحل» الأول، أو اختار عنوان تاني.", "Write the shop's address in Shop details first, or choose another address.")
 ZONE_TAKEN = "فيه منطقة بنفس الاسم «{name}»."
 
 delivery_router = APIRouter(prefix="/site/delivery", tags=["Site delivery"])
@@ -134,32 +137,63 @@ async def zones(db: AsyncSession, *, active_only: bool = False) -> list[SiteDeli
     return list((await db.execute(q)).scalars().all())
 
 
-async def pickup(db: AsyncSession) -> dict:
+async def _kept(db: AsyncSession, key: str) -> dict:
+    """What is kept under `key`; anything unreadable is empty."""
     from app.platform.settings.models import StoreSetting
 
-    raw = await db.scalar(select(StoreSetting.value).where(StoreSetting.key == PICKUP_KEY))
+    raw = await db.scalar(select(StoreSetting.value).where(StoreSetting.key == key))
     try:
         value = json.loads(raw) if raw else {}
     except (TypeError, ValueError):
-        value = {}
-    if not isinstance(value, dict):
-        value = {}
-    return {"enabled": value.get("enabled") is True, "address": value.get("address") or None,
-            "address_en": value.get("address_en") or None,
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+async def _keep(db: AsyncSession, user, key: str, value: dict, what: str, label: str) -> None:
+    from app.platform.settings.branding import upsert_setting
+
+    await upsert_setting(db, key, json.dumps(value, ensure_ascii=False))
+    await _audit(db, user, what, None, value, label)
+
+
+async def shop_address(db: AsyncSession) -> tuple[str, str]:
+    """The shop's address in its details, in Arabic and in English."""
+    from app.platform.settings import business_profile
+
+    details, _ = await business_profile.load(db)
+    return details["address"].strip(), details["address_en"].strip()
+
+
+async def pickup(db: AsyncSession) -> dict:
+    """Whether customers can collect, and where. `place` "shop": the shop's address, as its details have it now."""
+    value = await _kept(db, PICKUP_KEY)
+    written = value.get("address") or value.get("address_en")
+    place = value["place"] if value.get("place") in ("shop", "other") else "other" if written else "shop"
+    address, address_en = await shop_address(db) if place == "shop" else (value.get("address"), value.get("address_en"))
+    return {"enabled": value.get("enabled") is True, "place": place, "address": address or None, "address_en": address_en or None,
             # Absent on shops saved before the switch: on, as they behaved.
             "show_ready": value.get("show_ready") is not False}
 
 
+async def set_pickup(db: AsyncSession, user, *, enabled: bool, place: str, address: str | None, address_en: str | None, show_ready: bool) -> None:
+    """Keep how customers collect; the caller commits. The shop's address isn't copied: it is read where it is."""
+    here = place == "shop"
+    await _keep(db, user, PICKUP_KEY, {"enabled": enabled, "place": place, "address": None if here else address or None,
+                                       "address_en": None if here else address_en or None, "show_ready": show_ready},
+                "pickup", "الاستلام من المحل" + (" شغال" if enabled else " مقفول"))
+
+
+async def set_closed_days(db: AsyncSession, user, days: list[str]) -> None:
+    await _keep(db, user, CALENDAR_KEY, {"closed_days": days}, "calendar", "أيام من غير توصيل")
+
+
+async def set_promises(db: AsyncSession, user, lines: dict[str, str | None]) -> None:
+    await _keep(db, user, PROMISES_KEY, {k: lines.get(k) or None for k in PROMISE_FIELDS}, "promises", "الضمان والاسترجاع")
+
+
 async def closed_days(db: AsyncSession) -> list[str]:
     """The weekdays the shop doesn't deliver ("fri", ...), in week order."""
-    from app.platform.settings.models import StoreSetting
-
-    raw = await db.scalar(select(StoreSetting.value).where(StoreSetting.key == CALENDAR_KEY))
-    try:
-        value = json.loads(raw) if raw else {}
-    except (TypeError, ValueError):
-        value = {}
-    days = value.get("closed_days") if isinstance(value, dict) else None
+    days = (await _kept(db, CALENDAR_KEY)).get("closed_days")
     days = {d for d in days if d in WEEKDAYS} if isinstance(days, list) else set()
     return [d for d in WEEKDAYS if d in days][:6]
 
@@ -179,15 +213,7 @@ async def calendar(db: AsyncSession) -> dict:
 
 async def promises(db: AsyncSession) -> dict:
     """{warranty, warranty_en, returns, returns_en}: each the owner's text or None."""
-    from app.platform.settings.models import StoreSetting
-
-    raw = await db.scalar(select(StoreSetting.value).where(StoreSetting.key == PROMISES_KEY))
-    try:
-        value = json.loads(raw) if raw else {}
-    except (TypeError, ValueError):
-        value = {}
-    if not isinstance(value, dict):
-        value = {}
+    value = await _kept(db, PROMISES_KEY)
     return {k: (value.get(k).strip()[:160] or None) if isinstance(value.get(k), str) else None for k in PROMISE_FIELDS}
 
 
@@ -536,16 +562,11 @@ async def delete_zone(zone_id: uuid.UUID, db: AsyncSession = Depends(get_db), us
 
 @delivery_router.put("/pickup")
 async def put_pickup(data: PickupIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.settings"))):
-    from app.platform.settings.models import StoreSetting
-
-    value = json.dumps({"enabled": data.enabled, "address": data.address or None, "address_en": data.address_en or None,
-                        "show_ready": data.show_ready}, ensure_ascii=False)
-    row = (await db.execute(select(StoreSetting).where(StoreSetting.key == PICKUP_KEY))).scalar_one_or_none()
-    if row is None:
-        db.add(StoreSetting(key=PICKUP_KEY, value=value))
-    else:
-        row.value = value
-    await _audit(db, user, "pickup", None, json.loads(value), "الاستلام من المحل" + (" شغال" if data.enabled else " مقفول"))
+    # The shop's own address stays its own: when it changes in the shop's details, it changes here too.
+    ar, en = await shop_address(db)
+    shops = (data.address or "") == ar and (data.address_en or "") in ("", en)
+    place = "shop" if shops or not (data.address or data.address_en) else "other"
+    await set_pickup(db, user, enabled=data.enabled, place=place, address=data.address, address_en=data.address_en, show_ready=data.show_ready)
     await db.commit()
     return await view(db)
 
@@ -553,15 +574,7 @@ async def put_pickup(data: PickupIn, db: AsyncSession = Depends(get_db), user: U
 @delivery_router.put("/calendar")
 async def put_calendar(data: CalendarIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.settings"))):
     """The weekdays the shop doesn't deliver: the delivery dates skip them."""
-    from app.platform.settings.models import StoreSetting
-
-    value = json.dumps({"closed_days": data.closed_days})
-    row = (await db.execute(select(StoreSetting).where(StoreSetting.key == CALENDAR_KEY))).scalar_one_or_none()
-    if row is None:
-        db.add(StoreSetting(key=CALENDAR_KEY, value=value))
-    else:
-        row.value = value
-    await _audit(db, user, "calendar", None, {"closed_days": data.closed_days}, "أيام من غير توصيل")
+    await set_closed_days(db, user, data.closed_days)
     await db.commit()
     return await view(db)
 
@@ -573,15 +586,6 @@ async def get_promises(db: AsyncSession = Depends(get_db), _: User = Depends(req
 
 @delivery_router.put("/promises")
 async def put_promises(data: PromisesIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.settings"))):
-    from app.platform.settings.models import StoreSetting
-
-    clean = {k: getattr(data, k) or None for k in PROMISE_FIELDS}
-    value = json.dumps(clean, ensure_ascii=False)
-    row = (await db.execute(select(StoreSetting).where(StoreSetting.key == PROMISES_KEY))).scalar_one_or_none()
-    if row is None:
-        db.add(StoreSetting(key=PROMISES_KEY, value=value))
-    else:
-        row.value = value
-    await _audit(db, user, "promises", None, clean, "الضمان والاسترجاع")
+    await set_promises(db, user, {k: getattr(data, k) for k in PROMISE_FIELDS})
     await db.commit()
     return await promises(db)

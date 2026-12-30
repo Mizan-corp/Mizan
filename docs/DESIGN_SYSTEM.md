@@ -23,6 +23,7 @@ Screens never write a colour. They use the **design tokens**, the CSS variables 
 | `secondary`, `muted`, `accent` (+ `-foreground`) | Quiet surfaces, hovers, selected rows | `#E7D6C1`, `#EFE4D6`, `#EFE4D6` | `#481D26`, `#3D161F`, `#4D1B26` |
 | `muted-foreground` | Labels, help, metadata | `#625C59` | `#BCA39B` |
 | `destructive`, `success`, `warning` | Status: refused/overdue, done/paid, waiting/expiring | `#C14E50`, `#27835C`, `#C58A35` | `#FF7452`, `#34A876`, `#E0A346` |
+| `warning-loud` | Behind `warning-ink`, where a wait has to be seen from across a room (a table that wants its bill) | `#FBE6BC` | 22% of `warning` on the card |
 | `border`, `input`, `ring` | Lines, fields, focus ring | `#E6DCD2`, `#E6DCD2`, `#651E2C` | `rgba(231, 214, 193, 0.15)`, `rgba(231, 214, 193, 0.18)`, `#D4626E` |
 | `sidebar`, `sidebar-foreground`, `sidebar-primary`, `sidebar-accent`, `sidebar-border`, `sidebar-ring` | The side rail | `#FFFFFF`, `#262321`, `#651E2C`, `#EFE4D6`, `#E6DCD2`, `#651E2C` | `#1F0A11`, `#FAF6F0`, `#D4626E`, `#2E1018`, `rgba(255, 255, 255, 0.08)`, `#D4626E` |
 | `brand-deep` / `brand-deep-foreground` | The deep brand surface: the login page's cover panel | `#35151D` / `#FAF6F0` | `#1F0A11` / `#FAF6F0` |
@@ -125,15 +126,12 @@ A list is a table where the table fits and two lines a record where it doesn't
 
 ## 7. Module colours that are not tokens, on purpose
 
-Section 1 says tokens, never colours. Two screens under `system/erp/frontend/src/activities` name colours
-directly, and are listed here so the next reader knows it was decided rather than missed.
+Section 1 says tokens, never colours. One screen under `system/erp/frontend/src/activities` names colours
+directly, and is listed here so the next reader knows it was decided rather than missed.
 
 The finance category swatches
 (`general/modules/finance/components/CategoriesVendorsWorkspace.tsx`) are colour values a user picks
-and the app stores per category, so they are data, not styling. The kitchen display
-(`restaurant/modules/kitchen_display/KitchenDisplayPage.tsx`) is a deliberately dark screen with red,
-green and amber tints on the tickets that show late versus ready; its ground and surfaces are part
-of that screen's design.
+and the app stores per category, so they are data, not styling.
 
 A decorative red or rose in a module comes from the token set, never from a literal: outside the
 tokens, red means error, destructive and late.

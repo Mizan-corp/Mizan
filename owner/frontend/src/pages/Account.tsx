@@ -63,11 +63,11 @@ function Profile({ me }: { me: Owner }) {
         <Field label="رقم الموبايل">
           <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} inputMode="tel" dir="ltr" className="text-start" />
         </Field>
-        <Field label="البريد الإلكتروني" hint="تصلك عليه إيصالات الدفع والتذكيرات، ورمز استعادة كلمة المرور. يبقى بريدك الحالي معتمدًا حتى تؤكد الجديد برمز نرسله إليه.">
+        <Field label="البريد الإلكتروني" hint="تصلك عليه إيصالات الدفع والتذكيرات، ورمز استعادة كلمة السر. يبقى بريدك الحالي معتمدًا حتى تؤكد الجديد برمز نرسله إليه.">
           <Input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} type="email" dir="ltr" className="text-start" />
         </Field>
         {emailChanged && (
-          <Field label="كلمة المرور الحالية" hint="لتغيير البريد نحتاج كلمة مرورك الحالية، لأنه البريد الذي تُستعاد به كلمة المرور.">
+          <Field label="كلمة السر الحالية" hint="لتغيير البريد نحتاج كلمة سرك الحالية، لأنه البريد الذي تُستعاد به كلمة السر.">
             <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)}
                    required dir="ltr" className="text-start" />
           </Field>
@@ -103,7 +103,7 @@ function Password() {
     setError(null);
     change.mutateAsync({ current_password: current, new_password: next }).then(
       (r) => {
-        toast.success(r.workspace_logins_updated ? "تم تغيير كلمة المرور هنا وفي مساحات عملك" : "تم تغيير كلمة المرور");
+        toast.success(r.workspace_logins_updated ? "تم تغيير كلمة السر هنا وفي مساحات عملك" : "تم تغيير كلمة السر");
         setCurrent("");
         setNext("");
       },
@@ -112,18 +112,18 @@ function Password() {
   }
 
   return (
-    <Panel title="كلمة المرور">
+    <Panel title="كلمة السر">
       <form onSubmit={submit} className="grid max-w-lg gap-4">
-        <Field label="كلمة المرور الحالية">
+        <Field label="كلمة السر الحالية">
           <Input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required dir="ltr" className="text-start" />
         </Field>
-        <Field label="كلمة المرور الجديدة" hint="8 أحرف على الأقل. تتغير أيضًا لحسابك في كل مساحات عملك.">
+        <Field label="كلمة السر الجديدة" hint="8 أحرف على الأقل. تتغير أيضًا لحسابك في كل مساحات عملك.">
           <Input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} required minLength={8} dir="ltr" className="text-start" />
         </Field>
         {error && <ErrorNote>{error}</ErrorNote>}
         <div>
           <Button type="submit" variant="primary" busy={change.isPending}>
-            غيّر كلمة المرور
+            غيّر كلمة السر
           </Button>
         </div>
       </form>
