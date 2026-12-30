@@ -2,14 +2,12 @@
 after a reload was lost, and nobody was told: a lost count is a wrong stock."""
 import time
 
+from conftest import erp_sign_in, workspace_url
 from playwright.sync_api import Page, Route, expect
 from test_till_offline import shop  # noqa: F401  (a fixture)
 from test_till_scanning import _scan, goods  # noqa: F401  (a fixture)
 
-from conftest import erp_sign_in, workspace_url
-
 KEPT = "اللي مسحته محفوظ، وهيتعدّ أول ما القايمة تفتح: {n}"
-SLOW = 2.0
 
 
 def test_scans_from_the_first_moment_after_a_reload_are_all_counted(page: Page, shop, goods):  # noqa: F811
@@ -29,21 +27,27 @@ def test_scans_from_the_first_moment_after_a_reload_are_all_counted(page: Page, 
     page.goto(address)
     page.locator("#st-scan").wait_for()
 
-    # A slow line: every answer comes late, so the app itself is slow to start.
-    def late(route: Route) -> None:
-        time.sleep(0.4)
-        route.continue_()
-
+    # A slow line: the page's own code comes late, and its list later still.
+    code: list[Route] = []
     held: list[Route] = []
+    page.route("**/CountPage*", lambda route: code.append(route))
     page.route("**/inventory/stocktakes/*/products**", lambda route: held.append(route))
-    page.route("**/me/**", late)
+
+    def scans(seconds: float, so_far: int = 0) -> int:
+        began = time.monotonic()
+        while time.monotonic() - began < seconds:
+            _scan(page, (first, second)[so_far % 2])
+            so_far += 1
+            page.wait_for_timeout(200)
+        return so_far
+
     page.reload(wait_until="commit")
     page.locator("#root > *").first.wait_for(state="attached")  # the app has begun; its page hasn't
-    began, n = time.monotonic(), 0
-    while time.monotonic() - began < SLOW or not held:
-        _scan(page, (first, second)[n % 2])
-        n += 1
-        page.wait_for_timeout(200)
+    n = scans(1.5)
+    page.unroute("**/CountPage*")
+    for route in code:
+        route.continue_()
+    n = scans(1.5, n)
     expect(page.get_by_text(KEPT.format(n=n))).to_be_visible()
 
     page.reload(wait_until="commit")  # and once more before the list ever came
