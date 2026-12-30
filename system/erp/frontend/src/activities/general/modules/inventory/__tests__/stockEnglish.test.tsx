@@ -66,13 +66,13 @@ it("says Mizan's own notes in the reader's language, and leaves what someone typ
 it("says which transfer a movement belongs to, and leaves what someone typed", () => {
   const say = (ref_type: string, note: string | null, transfer_number: string | null = "DSP-000004") => movementNote({ note, ref_type, transfer_number },
     { t: (s) => erpText("en", s), tf: (s, v) => erpFormat("en", s, v) });
-  expect(say("dispatch", null)).toBe("Transfer DSP-000004");
-  expect(say("dispatch", "مع سيد")).toBe("Transfer DSP-000004 · مع سيد");
-  expect(say("dispatch", "صرف طلب المخزون REQ-000002")).toBe("Transfer DSP-000004 · for request REQ-000002");
-  expect(say("transfer_back", null)).toBe("Transfer DSP-000004: came back");
-  expect(say("transfer_lost", "ضاع أو اتكسر في التحويل DSP-000004، المسؤول: سيد")).toBe("Transfer DSP-000004: lost or broken · Responsible: \u2068سيد\u2069");
-  expect(say("transfer_counted", "تحويل DSP-000004: كانت محسوبة في الجرد")).toBe("Transfer DSP-000004: already in the count");
-  expect(say("dispatch_cancel", "إلغاء إذن الصرف DSP-000004 — غلطة — مني")).toBe("Transfer DSP-000004: cancelled · غلطة — مني");
-  expect(say("dispatch_cancel", "إلغاء إذن الصرف DSP-000004")).toBe("Transfer DSP-000004: cancelled");
+  expect(say("dispatch", null)).toBe("Transfer\u00a0DSP-000004");
+  expect(say("dispatch", "مع سيد")).toBe("Transfer\u00a0DSP-000004 · مع سيد");
+  expect(say("dispatch", "صرف طلب المخزون REQ-000002")).toBe("Transfer\u00a0DSP-000004 · for request\u00a0REQ-000002");
+  expect(say("transfer_back", null)).toBe("Transfer\u00a0DSP-000004: came back");
+  expect(say("transfer_lost", "ضاع أو اتكسر في التحويل DSP-000004، المسؤول: سيد")).toBe("Transfer\u00a0DSP-000004: lost or broken · Responsible: \u2068سيد\u2069");
+  expect(say("transfer_counted", "تحويل DSP-000004: كانت محسوبة في الجرد")).toBe("Transfer\u00a0DSP-000004: already in the count");
+  expect(say("dispatch_cancel", "إلغاء إذن الصرف DSP-000004 — غلطة — مني")).toBe("Transfer\u00a0DSP-000004: cancelled · غلطة — مني");
+  expect(say("dispatch_cancel", "إلغاء إذن الصرف DSP-000004")).toBe("Transfer\u00a0DSP-000004: cancelled");
   expect(say("adjustment", "تحويل DSP-000004", null)).toBe("تحويل DSP-000004"); // typed by someone
 });
