@@ -53,7 +53,7 @@ async def test_a_stage_that_says_the_customer_is_asked_counts_without_a_price(sh
     _, h = await _shop(shops, "electronics")
     async with _client() as c:
         ticket = await _book(c, h["desk"])
-        for stage in ("diagnosing", "quote_sent"):
+        for stage in ("diagnosis", "quote_sent"):
             r = await c.post(f"/repairs/tickets/{ticket['id']}/stage", json={"stage": stage}, headers=h["desk"])
             assert r.status_code == 200, r.text
         assert (await c.get("/repairs/tickets/open", headers=h["viewer"])).json() == {"ready": 0, "answer": 1, "workshop": 0}

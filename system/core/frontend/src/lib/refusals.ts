@@ -152,6 +152,8 @@ export const REFUSALS: Record<string, string> = {
   "التذكرة غير موجودة": "There is no such ticket.",
   "التذكرة اتلغت، فمالهاش فاتورة": "This ticket was cancelled, so it has no invoice.",
   "التذكرة خلصت، فمش هينفع تغيّر سعرها أو رد العميل عليه": "The ticket is over, so its price and the customer's answer can't change.",
+  "الكشف اتعمله فاتورة. رجّعها الأول عشان تحدد سعر الإصلاح": "The inspection has its invoice. Return that invoice first to price the repair.",
+  "العميل وافق على كشف قبل كده. اختار الأول: يتخصم من سعر الإصلاح ولا يتدفع فوقه": "The customer agreed to an inspection before. Choose first: it comes off the repair’s price, or is paid on top of it.",
   "السعر اتغيّر من ساعة ما فتحت التذكرة. راجع السعر الجديد مع العميل الأول.": "The price has changed since you opened the ticket. Go over the new price with the customer first.",
   "المرحلة دي بتتغيّر لما تسجّل رد العميل على السعر. سجّله من خانة «السعر» في التذكرة.": "This stage changes when you record the customer's answer to the price. Record it under “Price” on the ticket.",
   "مراحل الصيانة هنا مفيهاش مرحلة إلغاء": "The repair stages here have no cancelled stage.",

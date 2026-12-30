@@ -26,13 +26,21 @@ _FOLLOW = "[ تابعه من هنا بالكود ورقم تليفونك: {link}
 _FOLLOW_EN = "[ Follow it here with the code and your phone number: {link}]"
 WORDS = (
     Message("repair.received", "استلمنا الجهاز", "We received it",
-            f"{_AR} استلمنا جهازك {{device}}، وكود التذكرة {{code}}.{_FOLLOW}",
-            f"{_EN} We received your device {{device}}. Your ticket code is {{code}}.{_FOLLOW_EN}", on=False),
+            f"{_AR} استلمنا جهازك {{device}}، وكود التتبع {{code}}.{_FOLLOW}",
+            f"{_EN} We received your device {{device}}. Your tracking code is {{code}}.{_FOLLOW_EN}", on=False, version=2),
     Message("repair.price", "موافقته على السعر", "Approve the price",
-            f"{_AR} تكلفة إصلاح {_HIS}: {{amount}}[ {{covers}}] موافق نبدأ؟ رد علينا هنا."
+            f"{_AR} تكلفة إصلاح {_HIS}: {{amount}}[ {{inspection}}][ {{covers}}] موافق نبدأ؟ رد علينا هنا."
             "[ أو وافق من الموقع بالكود ورقم تليفونك: {link}]",
-            f"{_EN} The repair of your device {{device}} (code {{code}}) costs {{amount}}[ {{covers}}] Shall we start? Reply here."
+            f"{_EN} The repair of your device {{device}} (code {{code}}) costs {{amount}}[ {{inspection}}][ {{covers}}] Shall we start? Reply here."
+            "[ Or approve it on our site with the code and your phone number: {link}]", on=True, lasts=timedelta(days=7), version=2),
+    Message("repair.inspection", "موافقته على سعر الكشف", "Approve the inspection price",
+            f"{_AR} تكلفة الكشف على {_HIS}: {{amount}}[ {{covers}}] موافق؟ رد علينا هنا."
+            "[ أو وافق من الموقع بالكود ورقم تليفونك: {link}]",
+            f"{_EN} The inspection of your device {{device}} (code {{code}}) costs {{amount}}[ {{covers}}] Do you agree? Reply here."
             "[ Or approve it on our site with the code and your phone number: {link}]", on=True, lasts=timedelta(days=7)),
+    Message("repair.inspection_agreed", "وافق على سعر الكشف", "Agreed to the inspection price",
+            f"{_AR} بخصوص {_HIS}، وافقت على تكلفة الكشف: {{amount}}{_FOLLOW}",
+            f"{_EN} About your device {{device}} (code {{code}}), you agreed to the inspection cost: {{amount}}{_FOLLOW_EN}"),
     Message("repair.update", "وصل لفين", "Where it is now",
             f"{_AR} {_HIS} دلوقتي: {{stage}}[ {{note}}]{_FOLLOW}", f"{_EN} {_ITS} is now: {{stage}}[ {{note}}]{_FOLLOW_EN}"),
     Message("repair.ready", "الجهاز جاهز", "Device is ready",
@@ -55,6 +63,17 @@ def _sentence(text: str) -> str:
     return text if text[-1] in ".!?؟" else f"{text}."
 
 
+def _with_inspection(price, lang: str) -> str | None:
+    """What a repair's price says of the inspection its customer had agreed to: how much of it that is, or that it is no more
+    to pay."""
+    if price is None or price.inspection_amount is None:
+        return None
+    if not price.inspection_amount:
+        return "The inspection isn’t charged on top." if lang == "en" else "ومش هتدفع الكشف فوقه."
+    part = money.format(price.inspection_amount, lang, price.currency)
+    return f"That includes {part} for the inspection." if lang == "en" else f"منهم {part} للكشف."
+
+
 def suggested(stages: list[dict], stage: str) -> tuple[str, dict | None]:
     """The message that fits a ticket at `stage`, and that stage as the customer reads it. A stage the
     customer doesn't see counts as the one they last saw, so a message never names it."""
@@ -75,7 +94,7 @@ def values(ticket: RepairTicket, shop: str, stage: dict | None, price, link: str
         "code": ticket.tracking_code, "stage": _sentence(named), "note": note and _sentence(note), "link": link,
         # The exact amount the customer is asked to approve, and what it covers.
         "amount": _sentence(money.format(price.amount, lang, price.currency)) if price else None,
-        "covers": covers and _sentence(covers),
+        "covers": covers and _sentence(covers), "inspection": _with_inspection(price, lang),
         # The branch to come to, in a shop of several (branch.py). A full stop follows each in the words.
         "branch": collect.get("name"), "address": collect.get("address", "").rstrip(". "), "branch_phone": collect.get("phone")}
 
@@ -85,6 +104,7 @@ async def ready_of(db: AsyncSession, tickets: list[RepairTicket]) -> dict[uuid.U
     prices = await P.current(db, bound_tenant_id(), [t.id for t in tickets])
     shop = {lang: (await shop_of(db, lang))["name"] for lang in LANGS}
     links = {lang: await tracking.page_url(db, lang) for lang in LANGS}
+    named = await P.stage_ids(db) if any(p.purpose == P.INSPECTION for p in prices.values()) else {}
     collect = await B.to_collect(db)
     # A device sent to another branch after it was ready: the message is offered again, once for each time it was moved.
     moved = await B.moved_since_ready(db, RECORD, [t.id for t in tickets if suggested(stages, t.stage)[0] == "repair.ready"] if collect else [])
@@ -92,9 +112,11 @@ async def ready_of(db: AsyncSession, tickets: list[RepairTicket]) -> dict[uuid.U
     def one(ticket: RepairTicket) -> Ready:
         fits, stage = suggested(stages, ticket.stage)
         price = prices.get(ticket.id)
+        if P.agreed_after_refusal(price, ticket.stage, named):
+            fits = "repair.inspection_agreed"
         asked = price is not None and P.state(price) == P.ASKED and not closed(ticket, stages)
         # A message about a stage the ticket hasn't reached is never offered.
-        says = (*(["repair.price"] if asked else []), fits, *([] if fits == "repair.general" else ["repair.received"]), "repair.general")
+        says = (*([f"repair.{'inspection' if price.purpose == P.INSPECTION else 'price'}"] if asked else []), fits, *([] if fits == "repair.general" else ["repair.received"]), "repair.general")
         return Ready(
             customer=ticket.customer_name, phone=ticket.customer_phone, lang=lang_of(ticket), ref=ticket.tracking_code,
             link=f"/repairs/tickets/{ticket.id}", says=tuple(dict.fromkeys(says)), about=str(price.id) if asked else moved.get(ticket.id, ""),

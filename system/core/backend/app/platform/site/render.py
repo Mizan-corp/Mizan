@@ -53,6 +53,11 @@ TRACK_STEP_LABELS = {
 }
 _TRACK_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _TRACK_CODE = re.compile(r"^MNT-[0-9A-HJKMNP-TV-Z]{8}$")
+# Under each box of the tracking form: where the customer has the code, and which of his numbers it goes with.
+_TRACK_HINTS = {"code": ("مكتوب على إيصال الاستلام، زي {code}.", "It’s on the receipt you got, like {code}."),
+                "phone": ("الرقم اللي سبته لما سلّمت الجهاز.", "The number you left with the device.")}
+_TRACK_EXAMPLE = '<bdi dir="ltr">MNT-7K3Q9X2M</bdi>'
+_TRACK_HINT_CSS = ".mz-track-hint{margin:6px 0 0;font-size:.875em;color:color-mix(in srgb,var(--foreground,#262321) 72%,transparent)}.mz-track-hint bdi{white-space:nowrap}"
 
 # Rich text (the text block) may use these; the html block adds EXTRA_TAGS. No inline styles,
 # no event handlers, no scripts: the runtime CSP forbids them, so the sanitizer drops them.
@@ -908,6 +913,16 @@ _TRACK_PRICE_CSS = (".mz-track-price{margin-top:14px;padding:14px 16px;border:1p
                     ".mz-track-answer .mz-button{min-height:44px;margin:0;font:inherit;font-weight:600;border:0;cursor:pointer}")
 
 
+def _track_day(value: object, lang: str) -> str:
+    """A day in a tracking result («2026-12-29») as it is written, «29 ديسمبر 2026»; "" for anything else."""
+    from app.platform.printing.sheet import day
+
+    try:
+        return day(value, lang) if isinstance(value, str) and _TRACK_DATE.fullmatch(value) else ""
+    except ValueError:
+        return ""
+
+
 def _track_branch(result: dict, lang: str) -> str:
     """Which of the shop's branches to collect it from, when the module says (`branch`: name, address, phone)."""
     where = result.get("branch")
@@ -938,11 +953,17 @@ def _track_price(result: dict, track, lang: str) -> str:
     parts = []
     if isinstance(track, dict) and track.get("price_changed") is True:
         parts.append(f'<p role="alert">{"تغيّر السعر قبل تسجيل ردك. هذا هو السعر الحالي." if ar else "The price changed before your answer was saved. This is the current one."}</p>')
-    parts.append(f'<p class="mz-track-amount">{"تكلفة الإصلاح" if ar else "Repair cost"}: <bdi>{_esc(amount)}</bdi></p>')
+    inspection = price.get("purpose") == "inspection"
+    what = ("تكلفة الكشف" if inspection else "تكلفة الإصلاح") if ar else ("Inspection cost" if inspection else "Repair cost")
+    parts.append(f'<p class="mz-track-amount">{_esc(what)}: <bdi>{_esc(amount)}</bdi></p>')
+    if (part := price.get("inspection")) is not None:  # one the customer had agreed to before the repair
+        shown = money.format(part, lang, price.get("currency"))
+        parts.append(f'<p>{_esc(f"منها {shown} للكشف" if ar else f"Including {shown} for the inspection")}</p>' if part else
+                     f'<p>{"الكشف محسوب ضمن هذا المبلغ" if ar else "The inspection is included in this amount"}</p>')
     note = price.get("note")
     if isinstance(note, str) and note:
         parts.append(f'<p class="mz-track-covers">{_esc(note)}</p>')
-    on = price.get("on") if isinstance(price.get("on"), str) and _TRACK_DATE.fullmatch(price["on"]) else ""
+    on = _track_day(price.get("on"), lang)
     state, token = price.get("state"), result.get("answer_token")
     base = track.get("post_base") if isinstance(track, dict) else None
     if state == "approved":
@@ -1946,16 +1967,15 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                     and isinstance(total, int) and not isinstance(total, bool) and 1 <= pos <= total <= 20):
                 step_text = (f"الخطوة {pos} من {total}" if ar else f"Step {pos} of {total}") + f" · {name}"
             code = result.get("tracking_code")
-            code_html = (f' <span class="mz-track-code" dir="ltr">· {_esc(code)}</span>'
+            code_html = (f' · <bdi class="mz-track-code" dir="ltr">{_esc(code)}</bdi>'
                          if isinstance(code, str) and _TRACK_CODE.fullmatch(code) else "")
-            parts.append(f'<p class="mz-track-device">{_esc(result["device_label"])}{code_html}</p>')
+            parts.append(f'<p class="mz-track-device"><bdi>{_esc(result["device_label"])}</bdi>{code_html}</p>')
             parts.append(f'<p class="mz-track-step" role="status">{_esc(step_text)}</p>')
             parts.append(_track_branch(result, lang))
             note = result.get("public_note")
             if isinstance(note, str) and note:
                 parts.append(f'<p class="mz-track-note">{_esc(note)}</p>')
-            updated = result.get("updated_on")
-            if isinstance(updated, str) and _TRACK_DATE.fullmatch(updated):
+            if updated := _track_day(result.get("updated_on"), lang):
                 parts.append(f'<p class="mz-track-updated">{"آخر تحديث" if ar else "Last update"}: {_esc(updated)}</p>')
             parts.append(_track_price(result, track, lang))
             return '<div class="mz-form mz-track mz-track-result">' + "".join(parts) + '</div>'
@@ -1975,8 +1995,10 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             field_id = f"mz-f-{node_id}-{fname}"
             label_html = f'<label class="mz-form-label" for="{_esc(field_id)}">{_esc(flabel)}</label>'
             extra = ' autocapitalize="characters" spellcheck="false" autocomplete="off"' if fname == "code" else ""
+            hint = _TRACK_HINTS[fname][0 if ar else 1].format(code=_TRACK_EXAMPLE)
             control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}"'
-                       f'{_input_type(fkind)} maxlength="{fmax}" required{extra}>')
+                       f'{_input_type(fkind)} maxlength="{fmax}" required{extra} aria-describedby="{_esc(field_id)}-hint">'
+                       f'<p class="mz-track-hint" id="{_esc(field_id)}-hint">{hint}</p>')
             parts.append(f'<div class="mz-form-field">{label_html}{control}</div>')
         submit = _esc(c.get("submit_label") or ("تتبع جهازي" if ar else "Track my device"))
         post_base = track.get("post_base") if isinstance(track, dict) else None
@@ -3210,6 +3232,10 @@ def _tab_bar(theme: dict, sf: dict, lang: str, link_base: str | None, link_lang:
     return f'<nav class="mz-tabbar" aria-label="{_esc(_ui(lang, _TABS_LABEL))}">{"".join(items)}</nav>'
 
 
+# What the kit wrote under «تتبع جهازك» before the code had one name. A site keeps the words it was built with, so they are read as today's.
+_TRACK_BAND = {"برقم التذكرة من الموقع": "بكود التتبع من الموقع", "With your ticket code on the site": "With your tracking code on the site"}
+
+
 def _trust_strip(sf: dict, lang: str) -> str:
     items = []
     for row in (sf.get("trust") or [])[:4]:
@@ -3217,6 +3243,7 @@ def _trust_strip(sf: dict, lang: str) -> str:
             continue
         title = _chrome_label(row.get("title_labels"), lang, str(row.get("title") or "")).strip()[:40]
         text = _chrome_label(row.get("text_labels"), lang, str(row.get("text") or "")).strip()[:80]
+        text = _TRACK_BAND.get(text, text)
         if not title:
             continue
         icon = row.get("icon") if row.get("icon") in _ICON_MARKUP else "Check"
@@ -3657,6 +3684,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                  + (f"<style>{CATEGORY_PHOTO_CSS}</style>" if category_photos else "")
                                  + (f"<style>{CATEGORY_ROW_CSS}</style>" if category_rows(tree) else "")
                                  + (_PAGER_CSS if pager_html(pagination, lang) else "")
+                                 + (f"<style>{_TRACK_HINT_CSS}</style>" if 'class="mz-track-hint"' in page_html else "")
                                  + (f"<style>{_TRACK_PRICE_CSS}</style>" if isinstance(track, dict) and (track.get("result") or {}).get("price") else "")
                                  + (f"<style>{_DELIVERY_CSS}</style>" if isinstance(checkout, dict) and checkout.get("delivery") else "")
                                  + (f"<style>{_UPDATES_CSS}</style>" if isinstance(checkout, dict) and checkout.get("updates") else "")
