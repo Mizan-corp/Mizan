@@ -11,7 +11,7 @@ interface Kind { unclear: boolean; title: Text; about: Text; stay: [Text, Text];
 const KINDS: Kind[] = [
   {
     unclear: false,
-    title: ["أصناف من غير باركود، واسمها موجود عندك", "Found by name, no barcode"],
+    title: ["من غير باركود، واسمها موجود عندك", "Found by name, no barcode"],
     about: ["لقيناها بالاسم. هي نفس الأصناف؟", "Products with these names are already there. Are they the same?"],
     stay: [["أيوه، نفس الأصناف", "Yes, the same products"],
            ["مش هتتكرر، والرصيد الافتتاحي المسجل مش هيتضاف تاني", "They aren't added again, nor is opening stock already recorded"]],
