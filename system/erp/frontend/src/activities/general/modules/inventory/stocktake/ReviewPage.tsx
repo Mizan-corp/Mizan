@@ -137,7 +137,7 @@ export default function ReviewPage() {
         <aside className="grid gap-4 lg:sticky lg:top-24">
           <Panel title={t("لما تعتمد")}>
             <dl className="text-[14px]">
-              {first.length > 0 && <Sum strong={r.first_time} label={t(r.first_time ? "قيمة اللي عندك" : "أول مرة")} n={r.totals.first.products}>{worth(r.totals.first.value)}</Sum>}
+              {first.length > 0 && <Sum strong={r.first_time} label={t(r.first_time ? "قيمة اللي عندك" : "أول مرة")} n={r.totals.first.products}><span className="whitespace-nowrap">{worth(r.totals.first.value)}</span></Sum>}
               {!r.first_time && <>
                 <Sum label={t("ناقص")} n={r.totals.short.products} tone="text-destructive-ink"><SignedMoney value={r.totals.short.value} /></Sum>
                 <Sum label={t("زيادة")} n={r.totals.over.products} tone="text-success-ink"><SignedMoney value={r.totals.over.value} /></Sum>
