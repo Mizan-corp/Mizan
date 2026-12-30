@@ -4,8 +4,7 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import datetime, timedelta, UTC
-from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import JSONResponse
@@ -13,14 +12,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.framework import features
 from app.framework.activation import require_module
-from app.framework.events import notify
 from app.db.base import get_db
 from app.dependencies import get_current_user
-from app.activities.general.modules.inventory.models.product import Category, Product
-from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleMode, SaleStatus
-from app.activities.general.modules.sales.services.sales import _add_payment as add_sale_payment
-from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
 from app.platform.auth.models.user import User
 from app.platform.audit.service import log as audit_log
 from app.platform.notifications.write import isolated
@@ -44,10 +39,11 @@ from app.activities.healthcare.modules.clinic.schemas import (
     CareTeamAdd,
 )
 from app.activities.general.modules.scheduling import service as scheduling
-from app.activities.healthcare.modules.clinic import allergies, bookings, branches
+from app.activities.healthcare.modules.clinic import allergies, billing, bookings, branches, visits
 from app.activities.healthcare.modules.clinic import scheduling as sched
 from app.activities.healthcare.modules.clinic.routes import charts as chart_routes
 from app.activities.healthcare.modules.clinic.routes import consents as consent_routes
+from app.activities.healthcare.modules.clinic.routes import day as day_routes
 from app.activities.healthcare.modules.clinic.routes import imaging as imaging_routes
 from app.activities.healthcare.modules.clinic.routes import media as media_routes
 from app.activities.healthcare.modules.clinic.routes import referrals as referral_routes
@@ -217,7 +213,10 @@ class InvoiceCreate(InBranch):
 
 class InvoicePayRequest(InBranch):
     amount: float
-    payment_method: str = "cash"
+    payment_method: Literal["cash"] = "cash"  # a card or a transfer names the account it went into, which says how it was paid
+    # Where the money went. Cash with neither goes into the user's own open drawer in the bill's branch.
+    safe_id: uuid.UUID | None = None
+    wallet_id: uuid.UUID | None = None
 
 
 class ClaimCreate(BaseModel):
@@ -238,163 +237,6 @@ class ClaimStatusUpdate(BaseModel):
 
 
 # ─── Internal Financial & Billing Integration Helpers ───────────────────────
-async def _ensure_insurance_claim(
-    db: AsyncSession,
-    tenant_id: str,
-    patient: ClinicPatient,
-    invoice: ClinicInvoice,
-    current_user: User,
-) -> ClinicInsuranceClaim | None:
-    """Auto-generate an insurance claim if the invoice has an insurance covered amount."""
-    if invoice.insurance_amount <= 0 or not patient.insurance_provider or "نقدي" in patient.insurance_provider:
-        return None
-
-    # Check if a claim already exists for this invoice
-    existing = await db.execute(
-        select(ClinicInsuranceClaim).where(
-            ClinicInsuranceClaim.invoice_id == invoice.id,
-            ClinicInsuranceClaim.tenant_id == tenant_id,
-        )
-    )
-    if existing.scalar_one_or_none():
-        return None
-
-    claim = ClinicInsuranceClaim(
-        tenant_id=tenant_id,
-        claim_ref=f"CLM-{uuid.uuid4().hex[:6].upper()}",
-        patient_id=patient.id,
-        patient_name=patient.full_name,
-        invoice_id=invoice.id,
-        insurance_provider=patient.insurance_provider,
-        policy_no=patient.insurance_policy_no or "N/A",
-        copay_percent=patient.copay_percent,
-        claimed_amount=invoice.insurance_amount,
-        approved_amount=0.0,
-        status="submitted",
-        created_by=current_user.full_name,
-        notes=f"مطالبة تأمينية تلقائية لفاتورة الخدمات رقم {invoice.invoice_ref}",
-    )
-    db.add(claim)
-    await audit_log(
-        db,
-        "clinic_insurance_claim",
-        "create_auto_claim",
-        current_user.id,
-        current_user.full_name,
-        None,
-        {"claim_ref": claim.claim_ref, "claimed_amount": invoice.insurance_amount},
-        f"إنشاء مطالبة تأمينية تلقائية {claim.claim_ref}",
-    )
-    return claim
-
-
-async def _record_invoice_payment(
-    db: AsyncSession,
-    tenant_id: str,
-    inv: ClinicInvoice,
-    amount: Decimal,
-    method: str,
-    current_user: User,
-) -> Sale | None:
-    """A clinic invoice is one sale (the patient's share), made at its first payment; every payment
-    is a payment line on it, and cash goes into the cashier's open drawer as at the POS (ADR-014 D4)."""
-    try:
-        t_uuid = uuid.UUID(str(tenant_id))
-    except Exception:
-        return None
-
-    sale = await db.get(Sale, inv.sale_id) if inv.sale_id else None
-    if sale is None:
-        sale = await _invoice_sale(db, t_uuid, inv, current_user)
-        inv.sale_id = sale.id
-    sale.paid_amount = (sale.paid_amount or Decimal("0")) + amount
-    sale.last_paid_at = datetime.now(UTC)
-    payment_id = await add_sale_payment(db, sale.id, method, amount)
-    shift = None
-    if method == "cash":
-        shift = (await db.execute(
-            select(Shift).where(
-                Shift.warehouse_id == sale.warehouse_id, Shift.cashier_id == current_user.id,
-                Shift.status == ShiftStatus.open,
-            ).order_by(Shift.started_at.desc()).limit(1)
-        )).scalar_one_or_none()
-        if shift:
-            db.add(DrawerTransaction(shift_id=shift.id, type=DrawerTxType.sale, amount=amount, ref_id=sale.id,
-                                     created_by=current_user.id, note=f"سداد فاتورة {inv.invoice_ref}"))
-            if not sale.shift_id:
-                sale.shift_id = shift.id
-    # The ledger posts the invoice (once) and this payment, in this transaction (ADR-014 D3).
-    await db.flush()
-    await notify("clinic.invoice_paid", db, user_id=current_user.id, invoice={
-        "id": uuid.UUID(str(inv.id)), "tenant_id": t_uuid, "invoice_ref": inv.invoice_ref, "patient_name": inv.patient_name,
-        "patient_amount": Decimal(str(inv.patient_amount or 0)), "insurance_amount": Decimal(str(inv.insurance_amount or 0)),
-        "paid_before": Decimal(str(inv.paid_amount or 0)) - amount, "warehouse_id": sale.warehouse_id,
-    }, payment={"id": payment_id, "amount": amount, "method": method, "shift_id": shift.id if shift else None})
-    return sale
-
-
-async def _invoice_sale(db: AsyncSession, t_uuid: uuid.UUID, inv: ClinicInvoice, current_user: User) -> Sale:
-
-    # Find or create a Service Product for Medical Services
-    prod = (await db.execute(
-        select(Product).where(Product.tenant_id == t_uuid, Product.name == "خدمات واستشارات طبية").limit(1)
-    )).scalar_one_or_none()
-    if not prod:
-        cat = (await db.execute(
-            select(Category).where(Category.tenant_id == t_uuid).limit(1)
-        )).scalar_one_or_none()
-        if not cat:
-            cat = Category(tenant_id=t_uuid, name="الخدمات الطبية والسريرية")
-            db.add(cat)
-            await db.flush()
-        prod = Product(
-            tenant_id=t_uuid,
-            category_id=cat.id,
-            name="خدمات واستشارات طبية",
-            code="SRV-MED-01",
-            kind="service",
-            unit="خدمة",
-            retail_price=Decimal("0.0"),
-            wholesale_price=Decimal("0.0"),
-        )
-        db.add(prod)
-        await db.flush()
-
-    sale = Sale(
-        tenant_id=t_uuid,
-        invoice_number=inv.invoice_ref,
-        warehouse_id=await branches.of(db, current_user, inv),
-        cashier_id=current_user.id,
-        created_by=current_user.id,
-        sale_mode=SaleMode.retail,
-        status=SaleStatus.confirmed,
-        total=Decimal(str(round(inv.total, 2))),
-        discount_amount=Decimal("0.0"),
-        net_total=Decimal(str(round(inv.patient_amount, 2))),
-        paid_amount=Decimal("0"),
-        payment_method=inv.payment_method or "cash",
-        notes=f"سداد فاتورة عيادات/مستشفى — المريض: {inv.patient_name} — {inv.invoice_ref}",
-    )
-    db.add(sale)
-    await db.flush()
-
-    # Add charges as sale items
-    for c in inv.charges:
-        amt = Decimal(str(round(float(c.get("amount", 0.0)), 2)))
-        si = SaleItem(
-            tenant_id=t_uuid,
-            sale_id=sale.id,
-            product_id=prod.id,
-            qty=Decimal("1.0"),
-            unit_price=amt,
-            unit_cost=Decimal("0.0"),
-            discount=Decimal("0.0"),
-        )
-        db.add(si)
-
-    return sale
-
-
 # ─── Summary / KPIs ─────────────────────────────────────────────────────────
 @router.get("/summary")
 async def get_clinic_summary(
@@ -995,87 +837,7 @@ async def create_appointment(
     current_user: User = Depends(get_current_user),
     _: User = Depends(require_clinic_booking),
 ):
-    # Referential integrity check
-    patient = (await db.execute(
-        select(ClinicPatient).where(ClinicPatient.id == payload.patient_id, ClinicPatient.tenant_id == tenant_id)
-    )).scalar_one_or_none()
-    if not patient:
-        raise HTTPException(status_code=404, detail="المريض غير مسجل في قاعدة البيانات الطبية")
-
-    doctor = await access.clinician(db, tenant_id, payload.doctor_user_id) if payload.doctor_user_id else None
-    if doctor:
-        await access.refuse_self_assignment(db, current_user, patient.id, doctor["id"])
-    doctor_name = doctor["full_name"] if doctor else payload.doctor_name.strip()
-    if not doctor_name:
-        raise HTTPException(status_code=400, detail="اختر الطبيب المعالج للموعد")
-
-    # Department and room from the master (#36); the roster decides them for a rostered doctor.
-    dep = await sched.department(db, tenant_id, payload.department_id) if payload.department_id else None
-    if payload.room_id:
-        await sched.room(db, tenant_id, payload.room_id)
-    slot = sched.normalize_slot(payload.time_slot)
-    sched.parse_date(payload.appointment_date)
-    doctor_uuid = uuid.UUID(doctor["id"]) if doctor else None
-    await bookings.catch_up(db, doctor_id=doctor_uuid, day=payload.appointment_date, room_id=payload.room_id)
-    who = await scheduling.person(db, name=doctor_name, user_id=doctor_uuid)
-    where = await bookings.where(db, tenant_id, who=who.id, doctor_id=doctor_uuid, day=payload.appointment_date, slot=slot,
-                                 department_id=dep.id if dep else None, room_id=payload.room_id)
-    if where["department_id"] and (not dep or dep.id != where["department_id"]):
-        dep = await sched.department(db, tenant_id, where["department_id"], active_only=False)
-    if not dep and payload.department.strip():
-        dep = await sched.department_by_name(db, tenant_id, payload.department)
-    department_name = dep.name if dep else payload.department.strip()
-    if not department_name:
-        raise HTTPException(status_code=400, detail="اختر القسم / العيادة")
-
-    branch = await branches.said(db, current_user, payload.warehouse_id)
-    booking = await scheduling.book(
-        db, name=patient.full_name, phone=patient.phone, by=current_user.id, resource_id=who.id, warehouse_id=branch,
-        place_id=bookings.place(where), start=where["start"], minutes=where["minutes"])
-    ref = f"APT-{uuid.uuid4().hex[:6].upper()}"
-    q_count = await db.execute(
-        select(func.count(ClinicAppointment.id)).where(
-            ClinicAppointment.tenant_id == tenant_id,
-            ClinicAppointment.appointment_date == payload.appointment_date,
-            ClinicAppointment.doctor_name == doctor_name,
-            ClinicAppointment.warehouse_id == branch,
-        )
-    )
-    queue_no = (q_count.scalar() or 0) + 1
-
-    appt = ClinicAppointment(
-        id=str(booking.id),
-        tenant_id=tenant_id,
-        appointment_ref=ref,
-        warehouse_id=branch,
-        patient_id=patient.id,
-        patient_name=patient.full_name,
-        doctor_name=doctor_name,
-        doctor_user_id=doctor_uuid,
-        department=department_name,
-        department_id=dep.id if dep else None,
-        room_id=where["room_id"],
-        queue_number=queue_no,
-        consultation_fee=payload.consultation_fee,
-        chief_complaint=payload.chief_complaint,
-        created_by=current_user.full_name,
-    )
-    await bookings.write_down(db, appt, booking)
-    db.add(appt)
-    if doctor:
-        await access.add_to_care_team(db, tenant_id, patient.id, appt.doctor_user_id,
-                                      "attending" if doctor["is_doctor"] else "nurse", current_user.id)
-    await audit_log(
-        db,
-        "clinic_appointment",
-        "create_appointment",
-        current_user.id,
-        current_user.full_name,
-        None,
-        {"appointment_ref": ref, "patient_name": appt.patient_name, "doctor": appt.doctor_name},
-        f"حجز موعد جديد: {appt.patient_name} مع {appt.doctor_name} بتاريخ {appt.appointment_date}",
-        branch_id=appt.warehouse_id,
-    )
+    appt = await visits.book(db, current_user, **payload.model_dump(exclude={"patient_name"}))
     await db.commit()
     await db.refresh(appt)
     return appt
@@ -1101,6 +863,8 @@ async def update_appointment_status(
     if payload.status not in bookings.STEP:
         raise HTTPException(status_code=400, detail="حالة الموعد غير معروفة")
     old_status = appt.status
+    if payload.status == "waiting" and old_status != "in_consultation":  # back from the doctor undoes a mistake, list or no list
+        await features.must_have(db, "clinic.waiting_list", appt.warehouse_id)
     if await bookings.has_booking(db, appt):
         await scheduling.set_status(db, uuid.UUID(appt.id), bookings.STEP[payload.status], by=current_user.id)
     else:
@@ -1108,42 +872,8 @@ async def update_appointment_status(
     appt.updated_by = current_user.full_name
 
     # Auto-billing when appointment is marked completed
-    if payload.status == "completed" and appt.consultation_fee > 0:
-        inv_existing = (await db.execute(
-            select(ClinicInvoice).where(ClinicInvoice.appointment_id == appt.id, ClinicInvoice.tenant_id == tenant_id)
-        )).scalar_one_or_none()
-
-        if not inv_existing:
-            patient = (await db.execute(
-                select(ClinicPatient).where(ClinicPatient.id == appt.patient_id, ClinicPatient.tenant_id == tenant_id)
-            )).scalar_one_or_none()
-
-            copay = patient.copay_percent if patient else 0.0
-            total = round(appt.consultation_fee, 2)
-            ins_amt = round(total * (copay / 100.0), 2)
-            pat_amt = round(total - ins_amt, 2)
-
-            inv = ClinicInvoice(
-                tenant_id=tenant_id,
-                invoice_ref=f"INV-{uuid.uuid4().hex[:6].upper()}",
-                patient_id=appt.patient_id,
-                patient_name=appt.patient_name,
-                appointment_id=appt.id,
-                warehouse_id=appt.warehouse_id,
-                charges=[{"description": f"رسوم كشف واستشارة — {appt.doctor_name} ({appt.department})", "amount": appt.consultation_fee}],
-                total=total,
-                copay_percent=copay,
-                insurance_amount=ins_amt,
-                patient_amount=pat_amt,
-                paid_amount=0.0,
-                status="pending",
-                created_by=current_user.full_name,
-            )
-            db.add(inv)
-            await db.flush()
-
-            if patient and ins_amt > 0:
-                await _ensure_insurance_claim(db, tenant_id, patient, inv, current_user)
+    if payload.status == "completed" and appt.fee:
+        await billing.of_visit(db, current_user, appt)
 
     await audit_log(
         db,
@@ -1483,7 +1213,7 @@ async def dispense_prescription(
     await db.flush()
 
     if patient and ins_share > 0:
-        await _ensure_insurance_claim(db, tenant_id, patient, inv, current_user)
+        await billing.claim(db, tenant_id, patient, inv, current_user)
 
     await audit_log(
         db,
@@ -1636,7 +1366,7 @@ async def record_lab_result(
             await db.flush()
 
             if patient and ins_amt > 0:
-                await _ensure_insurance_claim(db, tenant_id, patient, inv, current_user)
+                await billing.claim(db, tenant_id, patient, inv, current_user)
 
     await audit_log(
         db,
@@ -1782,7 +1512,7 @@ async def discharge_bed(
         await db.flush()
 
         if patient and ins_amt > 0:
-            await _ensure_insurance_claim(db, tenant_id, patient, inv, current_user)
+            await billing.claim(db, tenant_id, patient, inv, current_user)
 
     bed.status = "cleaning"
     bed.current_patient_id = None
@@ -1904,7 +1634,7 @@ async def create_invoice(
         select(ClinicPatient).where(ClinicPatient.id == payload.patient_id, ClinicPatient.tenant_id == tenant_id)
     )).scalar_one_or_none()
     if patient and insurance_amount > 0:
-        await _ensure_insurance_claim(db, tenant_id, patient, inv, current_user)
+        await billing.claim(db, tenant_id, patient, inv, current_user)
 
     await audit_log(
         db,
@@ -1938,42 +1668,9 @@ async def bill_appointment(
         raise HTTPException(status_code=404, detail="الموعد الطبي غير موجود")
     await branches.must_change_visit(db, current_user, appt)
 
-    existing = await db.execute(
-        select(ClinicInvoice).where(ClinicInvoice.appointment_id == appt_id, ClinicInvoice.tenant_id == tenant_id)
-    )
-    if existing.scalar_one_or_none():
+    if await billing.existing(db, appt):
         raise HTTPException(status_code=409, detail="تم إصدار فاتورة لهذا الموعد مسبقاً")
-
-    patient = (await db.execute(
-        select(ClinicPatient).where(ClinicPatient.id == appt.patient_id, ClinicPatient.tenant_id == tenant_id)
-    )).scalar_one_or_none()
-
-    copay = patient.copay_percent if patient else 0.0
-    total = round(appt.consultation_fee, 2)
-    insurance_amount = round(total * (copay / 100.0), 2)
-    patient_amount = round(total - insurance_amount, 2)
-
-    inv = ClinicInvoice(
-        tenant_id=tenant_id,
-        invoice_ref=f"INV-{uuid.uuid4().hex[:6].upper()}",
-        patient_id=appt.patient_id,
-        patient_name=appt.patient_name,
-        appointment_id=appt.id,
-        warehouse_id=appt.warehouse_id,
-        charges=[{"description": f"رسوم كشف — {appt.doctor_name} ({appt.department})", "amount": appt.consultation_fee}],
-        total=total,
-        copay_percent=copay,
-        insurance_amount=insurance_amount,
-        patient_amount=patient_amount,
-        paid_amount=0.0,
-        status="pending",
-        created_by=current_user.full_name,
-    )
-    db.add(inv)
-    await db.flush()
-
-    if patient and insurance_amount > 0:
-        await _ensure_insurance_claim(db, tenant_id, patient, inv, current_user)
+    inv = await billing.of_visit(db, current_user, appt)
 
     await audit_log(
         db,
@@ -2007,38 +1704,8 @@ async def pay_invoice(
     if not inv:
         raise HTTPException(status_code=404, detail="الفاتورة غير موجودة")
     await branches.must_change_in(db, current_user, inv.warehouse_id, missing="الفاتورة غير موجودة", what="الفاتورة دي")
-    await branches.of(db, current_user, inv, payload.warehouse_id)
-
-    remaining = round(inv.patient_amount - inv.paid_amount, 2)
-    if payload.amount <= 0:
-        raise HTTPException(status_code=400, detail="المبلغ المدفوع يجب أن يكون أكبر من صفر")
-    if payload.amount > remaining + 0.001:
-        raise HTTPException(status_code=400, detail=f"المبلغ أكبر من المتبقي على الفاتورة ({remaining})")
-
-    inv.paid_amount = round(inv.paid_amount + payload.amount, 2)
-    inv.payment_method = payload.payment_method
-    inv.paid_by = current_user.full_name
-
-    if inv.paid_amount >= inv.patient_amount - 0.001:
-        inv.status = "paid"
-        inv.paid_at = datetime.now(UTC)
-    elif inv.paid_amount > 0:
-        inv.status = "partial"
-
-    await _record_invoice_payment(db, tenant_id, inv, Decimal(str(round(payload.amount, 2))),
-                                  payload.payment_method or "cash", current_user)
-
-    await audit_log(
-        db,
-        "clinic_invoice",
-        "pay_invoice",
-        current_user.id,
-        current_user.full_name,
-        None,
-        {"invoice_ref": inv.invoice_ref, "amount": payload.amount, "status": inv.status},
-        f"تحصيل وسداد مبلغ {payload.amount} لفاتورة {inv.invoice_ref} ({inv.status})",
-        branch_id=inv.warehouse_id,
-    )
+    await billing.pay(db, current_user, inv, payload.amount, payload.warehouse_id,
+                      safe_id=payload.safe_id, wallet_id=payload.wallet_id)
     await db.commit()
     await db.refresh(inv)
     return inv
@@ -2168,6 +1835,7 @@ async def seed_clinic_data(
 
 # ─── Route areas in routes/ (under /clinic, behind the same guards) ─────────
 router.include_router(scheduling_routes.router)
+router.include_router(day_routes.router)
 router.include_router(referral_routes.router)
 router.include_router(chart_routes.router)
 router.include_router(consent_routes.router)

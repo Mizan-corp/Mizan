@@ -47,6 +47,16 @@ async def cleanup_db_connections():
     await engine.dispose()
 
 
+async def _safe(env, kind: str) -> str:
+    """A safe, or with kind "bank" a bank account."""
+    safe = str(uuid.uuid4())
+    async with AsyncSessionLocal() as session:
+        await session.execute(text("INSERT INTO safes (id, tenant_id, name, safe_type, balance, is_active) VALUES (:i, :t, :n, :k, 0, true)"),
+                              {"i": safe, "t": env["tenant_id"], "n": f"{kind} {safe[:4]}", "k": kind})
+        await session.commit()
+    return safe
+
+
 async def _create_test_env():
     """Helper to set up isolated tenant, doctor, and cashier users."""
     async with AsyncSessionLocal() as session:
@@ -340,11 +350,12 @@ async def test_p0_1_sales_and_gl_posting_on_invoice_payment():
         assert inv["total"] == 500.0
         assert inv["patient_amount"] == 500.0
 
-        # Pay Invoice
+        # Pay Invoice, by card: into the bank account it is named for
+        bank = await _safe(env, "bank")
         pay_res = await c.post(
             f"/clinic/invoices/{inv_id}/pay",
             headers=env["doc_headers"],
-            json={"amount": 500.0, "payment_method": "card"},
+            json={"amount": 500.0, "safe_id": bank},
         )
         assert pay_res.status_code == 200
         paid_inv = pay_res.json()
@@ -378,14 +389,17 @@ async def test_invoice_paid_in_parts_is_one_sale_with_payment_lines():
             "charges": [{"description": "كشف", "amount": 300.0}], "copay_percent": 0.0,
         })).json()
 
+        safe = await _safe(env, "permanent")  # nobody has a shift open here
         for bad in (0, 301):
             r = await c.post(f"/clinic/invoices/{inv['id']}/pay", headers=env["doc_headers"],
                              json={"amount": bad, "payment_method": "cash"})
             assert r.status_code == 400, r.text
-        r = await c.post(f"/clinic/invoices/{inv['id']}/pay", headers=env["doc_headers"], json={"amount": 100, "payment_method": "cash"})
+        r = await c.post(f"/clinic/invoices/{inv['id']}/pay", headers=env["doc_headers"], json={"amount": 100, "payment_method": "cash", "safe_id": safe})
         assert r.status_code == 200 and r.json()["status"] == "partial"
         r = await c.post(f"/clinic/invoices/{inv['id']}/pay", headers=env["doc_headers"], json={"amount": 200, "payment_method": "card"})
-        assert r.status_code == 200 and r.json()["status"] == "paid"
+        assert r.status_code == 422, "a card with no account named would land in the default one"
+        r = await c.post(f"/clinic/invoices/{inv['id']}/pay", headers=env["doc_headers"], json={"amount": 200, "safe_id": await _safe(env, "bank")})
+        assert r.status_code == 200 and (r.json()["status"], r.json()["paid_amount"], r.json()["payment_method"]) == ("paid", 300, "bank")
         r = await c.post(f"/clinic/invoices/{inv['id']}/pay", headers=env["doc_headers"], json={"amount": 1, "payment_method": "cash"})
         assert r.status_code == 400, "nothing is left to pay"
 
@@ -396,7 +410,7 @@ async def test_invoice_paid_in_parts_is_one_sale_with_payment_lines():
         assert float(sales[0].net_total) == 300.0 and float(sales[0].paid_amount) == 300.0
         lines = (await session.execute(text(
             "SELECT method, amount FROM sale_payments WHERE sale_id = :s ORDER BY amount"), {"s": sales[0].id})).all()
-        assert [(m, float(a)) for m, a in lines] == [("cash", 100.0), ("card", 200.0)]
+        assert [(m, float(a)) for m, a in lines] == [("cash", 100.0), ("bank", 200.0)]
 
 
 @pytest.mark.asyncio

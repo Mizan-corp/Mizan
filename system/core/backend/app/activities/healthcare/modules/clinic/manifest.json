@@ -101,6 +101,14 @@
   ],
   "screens": [
     {
+      "id": "clinic.clinic_day",
+      "path": "/clinic/day",
+      "label_en": "Today at the clinic",
+      "label": "يوم العيادة",
+      "icon": "CalendarCheck",
+      "permission": ""
+    },
+    {
       "id": "clinic.clinic",
       "path": "/clinic",
       "label_en": "Clinics and hospitals",
@@ -187,6 +195,19 @@
       "label": "الإحالات بين الأقسام",
       "icon": "ArrowLeftRight",
       "permission": "clinic|clinic:doctor|clinic:manage"
+    }
+  ],
+  "features": [
+    {
+      "id": "waiting_list",
+      "name": "قايمة الانتظار",
+      "name_en": "Waiting list",
+      "opens": "الاستقبال يسجّل مين وصل، ويبان مين مستني ومن إمتى.",
+      "opens_en": "Reception marks who has arrived, and the day shows who is waiting and since when.",
+      "per": "branch",
+      "default": "on",
+      "open_work": true,
+      "stays": false
     }
   ],
   "widgets": [],
