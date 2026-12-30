@@ -29,6 +29,7 @@ import { type Before, recordedBefore, type SaleResult } from "../alreadyRecorded
 import { useOpenCart } from "../openCart";
 import { CASH, changeOf, type Choice } from "../paying";
 import { prescriptionNeeds } from "@activities/pharmacy/variants/pos";
+import { useUsedNumber } from "@activities/pharmacy/variants/pos/usedNumber";
 import { useWorkspaceProfile, variantOf } from "@app/lib/workspace";
 import { documentTaxes, sumTaxes, useVat, type TaxCode } from "@app/lib/vat";
 import { useAuth } from "@/stores/auth";
@@ -186,6 +187,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   const profile = useWorkspaceProfile();
   const pharmacy = variantOf(profile.data, "pos") === "pharmacy";
   const [rx, setRx] = useState<Record<string, string>>({});
+  const rxAsked = useUsedNumber();
 
   const { branchId, branchName, noBranch, warehouses, branchError, reloadBranches } = useBranch();
   const warehouseId = branchId ?? "";
@@ -431,7 +433,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   const [hardwareModalOpen, setHardwareModalOpen] = useState(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
 
-  const scannable = !ended && (panel || !payOpen) && !moreOpen && !resumeOpen && !confirmClear && !hardwareModalOpen && !shortcutsModalOpen && (panel || !savedSale) && !queueOpen && !unfinished;
+  const scannable = !ended && (panel || !payOpen) && !moreOpen && !resumeOpen && !confirmClear && !hardwareModalOpen && !shortcutsModalOpen && (panel || !savedSale) && !queueOpen && !unfinished && !rxAsked.used;
   useBarcodeReader((code, sure, last, putBack) => {
     if (busyPaying()) return;
     if (offered.current?.moved) pick(offered.current.product);
@@ -445,7 +447,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   const rxNeeds = pharmacy ? prescriptionNeeds(cart.map((i) => i.product)) : { rx: [], controlled: [], required: [] };
   const rxMissing = rxNeeds.required.some((k) => !rx[k]?.trim());
   // One patient's prescription is never the next one's, however the cart was emptied.
-  useEffect(() => { if (!cart.length) setRx({}); }, [cart.length]);
+  useEffect(() => { if (!cart.length) { setRx({}); rxAsked.forget(); } }, [cart.length]);
 
   const inFractions = (p: Product) => soldInFractions(p, settings.fractionalUnits);
   const unitPrice = (i: CartItem) => linePrice(i, mode, override);
@@ -594,7 +596,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     document.getElementById(discountControlId(what))?.click();
   }
 
-  const dialogOpen = payOpen || !!sheet || moreOpen || resumeOpen || confirmClear || hardwareModalOpen || shortcutsModalOpen || queueOpen || !!unfinished || !!priceNow
+  const dialogOpen = payOpen || !!sheet || moreOpen || resumeOpen || confirmClear || hardwareModalOpen || shortcutsModalOpen || queueOpen || !!unfinished || !!priceNow || !!rxAsked.used
     || (!panel && (!!savedSale || !!saleDone));
 
   // Keyboard navigation & hardware hotkeys. In place as soon as the cart is on screen: an effect that runs
@@ -602,7 +604,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   useLayoutEffect(() => {
     function onKey(e: KeyboardEvent) {
       // While a sale is being recorded, or one is waiting to be read about, nothing changes under it.
-      if (checkout.isPending || unfinished) {
+      if (paying || checkout.isPending || unfinished) {
         if (/^F([1-46-9]|10)$/.test(e.key)) e.preventDefault();
         return;
       }
@@ -856,7 +858,19 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     putBack(open, t("السلة المفتوحة في نافذة أُغلقت وُضعت في الفواتير المعلقة"), localId);
   }, () => sentRef.current);
 
-  const payBlocked = checkout.isPending || rxMissing || payment.blocked;
+  const payBlocked = paying || checkout.isPending || rxMissing || payment.blocked;
+
+  /** False when the cashier corrects the prescription's number instead: he is back in its box. The till is busy till he says. */
+  async function numberStands(): Promise<boolean> {
+    // Sent once already, it may be its own number that is found.
+    if (!rxNeeds.rx.length || !rx.rx_number?.trim() || sentRef.current || !isReachable()) return true;
+    setPaying(true);
+    const goOn = await rxAsked.goesOn(rx);
+    if (goOn) return true;
+    setPaying(false);
+    setTimeout(() => document.getElementById("rx-rx_number")?.focus(), 0); // once the window has given the focus back
+    return false;
+  }
 
   /** Completes the sale; with auto_print_receipt on, the receipt opens in a tab made now (inside
    * the click or the key press, so the browser allows it) and filled once the sale is recorded. */
@@ -889,13 +903,14 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   }
 
   function pay() {
-    if (sellable()) void record().catch(() => undefined); // said in the window
+    if (sellable()) void numberStands().then((ok) => ok && record()).catch(() => undefined); // said in the window
   }
 
   /** The panel's: what it throws, the panel says. */
   async function save(given: Payment): Promise<Saved> {
     const issue = refusedNow();
     if (issue) { sound.error(); throw new Error(issue); }
+    if (!(await numberStands())) throw new Error(t("صحّح رقم الروشتة، وبعدها أكّد الدفع."));
     const r = await record(given);
     return "saved" in r ? { waiting: true } : { id: r.sale.id, number: r.sale.invoice_number };
   }
@@ -967,7 +982,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     search, setSearch, asked, missed, setMissed, answerMissed, cart, setCart, mode, setMode, saleDiscount, setSaleDiscount, maxDiscount, discounts, payOpen,
     setPayOpen, customerId, setCustomerId, saleDone, setSaleDone, lastSale, selectedId, setSelectedId, held, resumeOpen, setResumeOpen, openShiftFor,
     setOpenShiftFor, initialAmount, setInitialAmount, leftInDrawer, barcodeRef, confirmClear, setConfirmClear, toast, t, tf, can, reachable, keys, savedSale,
-    setSavedSale, settings, override, pricing, setPricing, priceNow, setPriceNow, profile, pharmacy, rx, setRx, branchName, noBranch, warehouses,
+    setSavedSale, settings, override, pricing, setPricing, priceNow, setPriceNow, profile, pharmacy, rx, setRx, rxAsked, branchName, noBranch, warehouses,
     branchError, reloadBranches, warehouseId, customers, wallets, kept, shift, products, customer, shiftMissing, gate, ended, canOpenShift, setQty,
     addToCart, scanBarcode, queueOpen, setQueueOpen, unfinished, hardwareModalOpen, setHardwareModalOpen, shortcutsModalOpen, setShortcutsModalOpen,
     scannable, rxNeeds, inFractions, unitPrice, vat, sums, vatTotals, total, subtotalBeforeDiscount, totalDiscount, payment, isCredit, cashInput,

@@ -16,6 +16,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.pharmacy.modules.pharmacy.schemas import UsedNumber
+from app.activities.pharmacy.modules.pharmacy.service import used_before, with_repeats
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.permissions.branches import readable
@@ -170,11 +172,20 @@ async def list_prescriptions(limit: int = Query(200, le=1000), db: AsyncSession 
     theirs = (await readable(db, user)).sql("s.warehouse_id", params)
     rows = (await db.execute(text(f"""
         SELECT rx.id, rx.rx_number, rx.patient_name, rx.patient_national_id, rx.doctor_name, rx.doctor_license,
-               rx.total_amount, rx.status, rx.dispensed_at, rx.sale_id, s.invoice_number
+               rx.total_amount, CASE WHEN s.status = 'cancelled' THEN 'cancelled' ELSE rx.status END AS status,
+               rx.dispensed_at, rx.sale_id, s.invoice_number
         FROM pharmacy_prescriptions rx LEFT JOIN sales s ON s.id = rx.sale_id
         WHERE rx.tenant_id = :tid AND (rx.sale_id IS NULL OR (true{theirs})) ORDER BY rx.dispensed_at DESC LIMIT :n
     """), params)).mappings().all()
-    return [dict(r) for r in rows]
+    return await with_repeats(db, [dict(r) for r in rows])
+
+
+@router.get("/prescriptions/used", response_model=UsedNumber | None)
+async def used_number(number: str = Query(min_length=1, max_length=64), doctor: str = Query(min_length=1, max_length=255),
+                      db: AsyncSession = Depends(get_db), user=Depends(require_perm("pos"))):
+    """Whether this doctor's prescription with this number is on an invoice that stands: the till asks before the money
+    is taken, and the cashier goes on or corrects it."""
+    return await used_before(db, number, doctor)
 
 
 @router.post("/prescriptions")

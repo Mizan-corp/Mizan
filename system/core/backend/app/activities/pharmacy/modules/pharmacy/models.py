@@ -53,9 +53,9 @@ class PharmacyBatch(TenantScoped, Base):
 
 class PharmacyPrescription(TenantScoped, Base):
     __tablename__ = "pharmacy_prescriptions"
-    __table_args__ = (UniqueConstraint("tenant_id", "rx_number", name="uq_pharmacy_prescriptions_rx_number"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    # The doctor's own number, from his pad: another doctor has the same one (service.py).
     rx_number: Mapped[str] = mapped_column(String(32), index=True)
     patient_name: Mapped[str] = mapped_column(String(128))
     patient_phone: Mapped[str | None] = mapped_column(String(32), nullable=True)

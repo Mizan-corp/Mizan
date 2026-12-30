@@ -14,4 +14,6 @@ addErpStrings({
   "لا توجد تشغيلات منتهية أو قريبة الانتهاء": "No batch has expired or is close to it", "لا توجد تشغيلات": "No batches",
   "الدواء": "Medicine", "التشغيلة": "Batch", "الصلاحية": "Expiry", "الكمية": "Quantity", "الفرع": "Branch",
   "حجز": "Hold", "إلغاء الحجز": "Release", "محجوزة": "On hold", "منتهية": "expired", "{n} يوم": "{n} days",
+  "مكررة: نفس الرقم والطبيب على الفاتورة {invoice}": "Repeated: same number and doctor on invoice {invoice}",
+  "مكررة: نفس الرقم والطبيب على روشتة من العيادة": "Repeated: same number and doctor on a clinic prescription",
 });
