@@ -25,7 +25,7 @@ are not built yet.
 |---|---|
 | `/reports/sales/daily`, `/reports/sales/trend` (the "today's revenue" widget) | `reports` or `pos` |
 | `/reports/sales/monthly`, `top-products`, `by-cashier`, `/reports/ledger/daily-items`, `/reports/ledger/periodic`, `/reports/fields/{record}/{key}`, `/export/sales` | `reports` |
-| `/reports/profit`, `/reports/cash-flow`, `/reports/aging` | `reports:finance` |
+| `/reports/profit`, `/reports/profit/stock`, `/reports/profit/shifts`, `/reports/cash-flow`, `/reports/aging` | `reports:finance` |
 | `/admin/overview` | `reports:finance` and every branch (manager or `supervise`) |
 | `/reports/inventory/print` (print token) | `reports` or `inventory`; costs only with `reports:finance` |
 | `/export/products`, `/export/stock` | `inventory` (stock costs only with `reports:finance`) |
@@ -66,8 +66,21 @@ ledger dates its entries in; there is no workspace time zone setting yet). `to` 
   included) without their VAT, and the drawer's expense rows. Deposits and withdrawals entered by hand
   are the shop's own money moving: only one with a category counts, as other income or an expense.
   Expenses (paid from a safe or wallet) and drawer rows are separate records, so nothing is counted
-  twice. Not in the operational figure: shift shortages and surpluses, other income put in a safe and
-  wallet resets entered by hand.
+  twice. Not in the operational figure: other income put in a safe and wallet resets entered by hand.
+- **What drawers were short of** («عجز الورديات», an expense) **and over by** (other income) is in the profit either
+  way (`_shift_differences`): what a shift closed or was counted with, and on its own day, in the shift's branch, what
+  changed it later: a sale that arrived after closing, a payment found never taken, what a cashier who left is owed
+  back. The line is below zero where only corrections are in the dates. What a salary was charged for a shortage is
+  already in the salaries line, which is what was paid. `/reports/profit/shifts` lists what is behind the line.
+- **What the stock lost** (`stock_results`) is in the profit either way: shortages and damage («عجز وتلف المخزون»)
+  and goods lost on a transfer («بضاعة ضاعت في النقل») are expenses; what a count or a hand adjustment adds
+  is other income (`stock_surplus`), less what a transfer brought after a count that already had it. Each is
+  the quantity at the movement's own cost, rounded per movement, on its date, in its branch. A branch's first
+  count of a product is its opening stock and never here, more or less (`stock_movements.first_count`). Which
+  movement is what is `service.STOCK_RESULT`, and it must stay as the ledger posts them
+  (`accounting/posting/inventory.py`). `without_cost` counts the products in a line with no known cost: the line
+  is there for them even at 0.00. A cost found later is on the movement's day from the documents and on the
+  day it was found in the ledger. `/reports/profit/stock` lists the movements behind a line.
 - **Cash flow** (REP-8), as `lines` keyed like the ledger's sources (`sale`, `sale_return`,
   `customer_payment`, `expense`, `supplier_tx`, `payroll`, `hr_advance`, `drawer_tx`,
   `safe_movement`…), each with what came in, went out and the net, and the totals:
@@ -127,7 +140,7 @@ staying as they are; a change to one of them must update `service.py`, `routes/`
 |---|---|
 | sales | `sales` (status, return_of, warehouse_id, cashier_id, customer_id, net_total, tax_amount, discount_amount, is_credit, paid_amount, created_at), `sale_items` (net_amount, unit_cost), `sale_payments` |
 | pos | `shifts`, `drawer_transactions` (type, category_id, cancelled_at) |
-| inventory | `products` (avg_cost, cost_price, retail_price), `categories`, `subcategories`, `stock_movements` (movement_type, `IN_TYPES`), `stock_balances`, `warehouses` |
+| inventory | `products` (avg_cost, cost_price, retail_price), `categories`, `subcategories`, `stock_movements` (movement_type, `IN_TYPES`, unit_cost, ref_type, ref_id, first_count), `stock_transfers`, `stocktakes` (number), `stock_balances`, `warehouses` |
 | purchases | `purchase_orders`, `purchase_order_items`, `purchase_returns`, `suppliers`, `supplier_transactions` |
 | finance | `expenses` (status, date, payment_method, tax_amount, warehouse_id), `expense_vendors`, `financial_categories`, `safes` |
 | contacts | `customers`, `customer_payments`, `customer_adjustments`, `customer_settlements` |

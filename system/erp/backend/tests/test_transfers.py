@@ -71,7 +71,7 @@ async def _books_agree(env) -> None:
 
 
 async def _ledger(env) -> dict:
-    return {r: await _account(env, r) for r in ("inventory", "inventory_loss", "other_income", "opening_equity")}
+    return {r: await _account(env, r) for r in ("inventory", "inventory_loss", "transfer_loss", "other_income", "opening_equity")}
 
 
 @pytest.fixture
@@ -251,9 +251,10 @@ async def test_lost_goods_are_the_sending_branchs_loss_with_who_answers_for_them
         t = await _decide(c, env, t, "lost", responsible="carrier", note="وقع في الطريق")
     assert (t["status"], t["events"][-1]["responsible"], t["events"][-1]["note"]) == ("less", "سيد السواق", "وقع في الطريق")
     assert await _have(env) == (5, 23) and before - await _value(env) == 120
-    assert (await _ledger(env))["inventory_loss"] - books["inventory_loss"] == 120
+    now = await _ledger(env)
+    assert (now["transfer_loss"] - books["transfer_loss"], now["inventory_loss"] - books["inventory_loss"]) == (120, 0)
     await _books_agree(env)
-    where = await _sql(env, "SELECT l.warehouse_id FROM acc_lines l JOIN acc_accounts a ON a.id = l.account_id WHERE a.role = 'inventory_loss' AND l.debit = 120")
+    where = await _sql(env, "SELECT l.warehouse_id FROM acc_lines l JOIN acc_accounts a ON a.id = l.account_id WHERE a.tenant_id = :t AND a.role = 'transfer_loss' AND l.debit = 120", t=env["tenant_id"])
     assert [r.warehouse_id for r in where] == [env["a"]]
 
 

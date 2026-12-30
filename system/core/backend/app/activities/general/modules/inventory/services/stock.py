@@ -282,7 +282,7 @@ async def first_costs(db: AsyncSession, costs: dict[uuid.UUID, Decimal], user_id
         UPDATE stock_movements m SET unit_cost = v.cost
           FROM unnest(CAST(:ids AS uuid[]), CAST(:costs AS numeric[])) AS v(id, cost)
          WHERE m.tenant_id = :t AND m.product_id = v.id AND COALESCE(m.unit_cost, 0) = 0
-        RETURNING m.id, m.product_id, m.warehouse_id, m.movement_type::text AS kind, m.qty, m.sale_id, m.ref_type, m.ref_id, m.created_at"""),
+        RETURNING m.id, m.product_id, m.warehouse_id, m.movement_type::text AS kind, m.qty, m.sale_id, m.ref_type, m.ref_id, m.first_count, m.created_at"""),
         {**ids, "costs": [costs[i] for i in ids["ids"]]})).all()
     if not movements:
         return
@@ -440,6 +440,7 @@ class Difference:
     unit_cost: Decimal | None
     note: str
     lot: dict | None = None
+    first: bool = False  # a first count that found less than was recorded
 
 
 @dataclass
@@ -505,7 +506,7 @@ async def apply_differences(db: AsyncSession, warehouse_id: uuid.UUID, lines: li
             cost = Decimal(str(line.unit_cost))
             averages[p.id] = _average_with(Decimal(str(p.on_hand)), Decimal(str(p.avg)), line.qty, cost)
         movements.append(StockMovement(id=uuid.uuid4(), product_id=p.id, warehouse_id=warehouse_id, movement_type=line.movement_type,
-                                       qty=line.qty, unit_cost=cost, note=line.note, created_by=created_by, ref_type=ref_type, ref_id=ref_id))
+                                       qty=line.qty, unit_cost=cost, note=line.note, created_by=created_by, ref_type=ref_type, ref_id=ref_id, first_count=line.first))
     db.add_all(movements)
     await db.flush()
     await db.execute(text("""
