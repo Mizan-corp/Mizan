@@ -3,8 +3,7 @@
 // Each receipt is its own document and posts its own ledger entry; the order is partly received
 // until every line has arrived.
 import { useEffect, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { useQueryClient } from "@tanstack/react-query";
 import { D, moneyEGP } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { ResponsiveList } from "@/components/app/list";
@@ -16,6 +15,7 @@ import { QtyUnit } from "@app/components/QtyUnit";
 import { TwoReadings } from "@app/components/TwoReadings";
 import { readsTwoWays } from "@app/lib/quantity";
 import { useVat } from "@app/lib/vat";
+import { useWriteOnce } from "@app/lib/writeOnce";
 import { readAmount } from "@activities/general/modules/inventory/lib";
 import type { PurchaseDetail } from "../api";
 import { type ReceiveRow, receiveIssues, receivePayload, receiveRows, receiveTotal } from "../lib";
@@ -32,8 +32,8 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
   const [rows, setRows] = useState<ReceiveRow[]>([]);
   const [paid, setPaid] = useState("");
   const [chosen, setSource] = useState("");
-  const source = useOnlySource() || chosen;
-  const held = useSourceBalance(source);
+  const source = useOnlySource(order?.warehouse_id) || chosen;
+  const held = useSourceBalance(source, order?.warehouse_id);
   const [notes, setNotes] = useState("");
   const [inclusive, setInclusive] = useState<boolean | null>(null);
   // An order without a supplier: paid in full, or on the account of one chosen here.
@@ -51,6 +51,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
     setInclusive(order.prices_include_vat);
     setOnAccount(!canPay);
     choice.clear();
+    receive.reset();
   }, [order]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const all = nobody && !onAccount;
@@ -73,8 +74,8 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
   const expiry = (r: ReceiveRow, i: number, width: string) => (
     <Input type="date" className={width} aria-label={tf("صلاحية {name}", { name: r.product_name })} value={r.expiry_date} onChange={(e) => set(i, { expiry_date: e.target.value })} />);
 
-  const receive = useMutation({
-    mutationFn: async () => api.post<{ receipt_number: string; status: string }>(`/purchases/${order!.id}/receive`, {
+  const receive = useWriteOnce({
+    mutationFn: async (_: void, once) => once.post<{ receipt_number: string; status: string }>(`/purchases/${order!.id}/receive`, {
       items: receivePayload(rows),
       ...(all ? { pay_all: true } : { amount_paid: paying ? readAmount(paid, 2)!.toString() : "0" }),
       ...(nobody && !all ? { supplier_id: await choice.save() } : {}),
@@ -176,7 +177,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
           {paying && (
             <div>
               <label htmlFor="rc-source" className="mb-1 block text-xs font-semibold text-muted">{t("دُفع من *")}</label>
-              <PaySourceSelect id="rc-source" className="h-11 sm:h-9" value={source} onChange={setSource} />
+              <PaySourceSelect id="rc-source" branch={order?.warehouse_id} className="h-11 sm:h-9" value={source} onChange={setSource} />
               {short && <p id="rc-short" role="alert" className="mt-1 text-[13px] font-medium text-destructive-ink">{all ? tf("فيها {held} بس، والبضاعة بـ {total}. اختار مكان تاني، أو سجّلها على حساب مورد.", { held: moneyEGP(held!), total: moneyEGP(receiveTotal(rows)) })
                 : tf("فيها {held} بس. قلّل المدفوع أو اختار مكان تاني، والباقي يفضل على حساب المورد.", { held: moneyEGP(held) })}</p>}
               {all && !short && <p className="mt-1 text-[13px] text-muted">{t(vat.data?.vat_registered ? "تمن البضاعة كله وضريبتها هيخرجوا من المكان ده." : "تمن البضاعة كله هيخرج من المكان ده.")}</p>}

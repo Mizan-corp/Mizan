@@ -112,8 +112,12 @@ function form(file: File, settings: ImportSettings): FormData {
 export const previewImport = (path: string, file: File, settings: ImportSettings) =>
   api.postForm<ImportPreview>(`${path}/preview`, form(file, settings));
 
-export const runImport = (path: string, file: File, settings: ImportSettings) =>
-  api.postForm<ImportResult>(`${path}/run`, form(file, settings));
+/** `clientId` names the attempt: sent again with the same one, the server answers what the first did and writes nothing. */
+export function runImport(path: string, file: File, settings: ImportSettings, clientId: string) {
+  const data = form(file, settings);
+  data.append("client_id", clientId);
+  return api.postForm<ImportResult>(`${path}/run`, data);
+}
 
 export const downloadTemplate = (path: string, entity: string) =>
   downloadExport(`${path}/template`, undefined, `${entity}-template.xlsx`);

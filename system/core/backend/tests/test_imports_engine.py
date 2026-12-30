@@ -6,6 +6,7 @@ import io
 import os
 import sys
 import unittest
+import uuid
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
@@ -21,6 +22,7 @@ from app.platform.imports.reader import MAX_ROWS, FileProblem, read_table
 from app.platform.imports.spec import Column, Msg, Option, auto_map, checked_mapping, read_cell
 from app.platform.imports.values import Marks, UnclearNumber, clean_phone, clean_text, column_marks, header_parts, normalize_name, parse_number
 from app.platform.imports.workbook import errors_xlsx, template_xlsx
+from app.platform.tenancy.context import current_tenant_id
 
 D = Decimal
 
@@ -237,6 +239,9 @@ class FakeDb:
     def __init__(self):
         self.commits = self.rollbacks = 0
 
+    async def execute(self, *args):
+        pass
+
     async def commit(self):
         self.commits += 1
 
@@ -263,6 +268,9 @@ def run(coro):
 
 class Flow(unittest.TestCase):
     FILE = xlsx([["Name", "Price"], ["شاي", "10"], ["موجود", "٥"], ["سكر", "غالي"], ["رفض", "1"]])
+
+    def setUp(self):
+        self.addCleanup(current_tenant_id.reset, current_tenant_id.set(uuid.uuid4()))
 
     def test_preview_counts_and_lists_issues(self):
         out = run(engine.preview(FakeDb(), None, FakeImporter(), self.FILE, "f.xlsx", {}))

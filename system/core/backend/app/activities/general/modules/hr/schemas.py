@@ -107,6 +107,7 @@ class AdvanceCreate(BaseModel):
     # An advance is paid out now: from a safe (or bank account) or a wallet.
     safe_id: uuid.UUID | None = None
     wallet_id: uuid.UUID | None = None
+    client_id: uuid.UUID | None = None  # or the Idempotency-Key header
 
 
 class AdvanceCancel(BaseModel):

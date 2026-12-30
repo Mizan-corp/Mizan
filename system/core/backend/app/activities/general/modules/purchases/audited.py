@@ -41,6 +41,7 @@ AUDITED = {
     "supplier.activate": Action("تشغيل مورد[: {record}]", "Turned a supplier back on[: {record}]"),
     "supplier.payment": Action("دفع للمورد[ {record}]", "Paid the supplier[ {record}]", shows="amount", reason="note", kind=MONEY),
     "supplier.charge": Action("تسجيل مبلغ علينا للمورد[ {record}]", "Added an amount owed to the supplier[ {record}]", shows="amount", reason="note", kind=MONEY),
+    "supplier.owe": Action("تسجيل مبلغ علينا[ لـ«{record}»]", "Added an amount owed[ to {record}]", shows="amount", reason="note", kind=MONEY),
     "supplier.opening": Action("رصيد أول المدة للمورد[ {record}]", "Opening balance of the supplier[ {record}]", shows="amount", kind=MONEY),
     "supplier_transactions.undo_opening": Action("إلغاء رصيد أول المدة للمورد[ {record}]", "Undid the opening balance of the supplier[ {record}]", shows="amount", kind=MONEY),
 }

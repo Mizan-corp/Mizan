@@ -139,7 +139,7 @@ async def tell(db: AsyncSession, stocktake_id: uuid.UUID, user) -> None:
 
     more, who = len(found) - NAMED, isolated(user.full_name)
     await notify_people(
-        db, APPROVE, tenant_id=s.tenant_id, type=TYPE, severity="warning", link=link, data={"from": str(user.id)},
+        db, APPROVE, tenant_id=s.tenant_id, branch=s.warehouse_id, type=TYPE, severity="warning", link=link, data={"from": str(user.id)},
         title=(f"عدّ وصل بعد اعتماد جرد رقم {s.number}", f"Counts arrived after stocktake no. {s.number} was approved"),
         body=(f"من {who}: {said('ar')}{f'، و{counted(more, 'صنف واحد', 'صنفين', 'أصناف', 'صنف')} كمان' if more > 0 else ''}. الرصيد ما اتغيّرش: افتح الجرد وقرر تضيفهم ولا لأ.",
               f"From {who}: {said('en')}{f' and {count(more, 'more product')}' if more > 0 else ''}. Stock didn't change: open the stocktake to add them or not."))

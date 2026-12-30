@@ -1,6 +1,6 @@
 """A user limited to some branches neither reads nor changes another branch's records, through any
 address. The shop has two branches with the same records in each; the users hold their role's standard
-permissions and work in the first only."""
+permissions and work in the first only, the manager with everything a role can hold."""
 import os
 import uuid
 from datetime import timedelta
@@ -78,10 +78,13 @@ async def _shop(c):
     await _ok(c.post("/stock/movements", headers=boss, json={"product_id": str(env["product"]), "warehouse_id": str(env["wh3"]), "movement_type": "opening_stock", "qty": "20", "unit_cost": "60"}))
     here, there = await _records(c, env, boss, "wh"), await _records(c, env, boss, "wh2")
     people = {"bookkeeper": await _user(env["tid"], "cashier", BOOKKEEPER), "setup": await _user(env["tid"], "cashier", ["settings"]),
-              **{role: await _user(env["tid"], role) for role in ("storekeeper", "cashier", "pharmacist", "accountant")}}
+              **{role: await _user(env["tid"], role) for role in ("storekeeper", "cashier", "pharmacist", "accountant")},
+              # Everything a role can hold, in the first branch: every address below is asked by them too.
+              "manager": await _user(env["tid"], "admin")}
     for who in people.values():
         user_id = (await _ok(c.get("/auth/me", headers=who)))["id"]
         await _ok(c.put(f"/users/{user_id}/warehouses", headers=boss, json={"warehouse_ids": [str(env["wh"])]}))
+        await _sql(env, "UPDATE users SET all_branches = false WHERE tenant_id = :t AND id = :u", t=env["tid"], u=uuid.UUID(user_id))
     return env, boss, people, here, there
 
 
@@ -156,7 +159,7 @@ async def test_a_list_holds_only_the_users_branches():
     async with _client() as c:
         env, boss, people, here, there = await _shop(c)
         wrong = []
-        for who, path, own in LISTS:
+        for who, path, own in [(who, path, own) for asked, path, own in LISTS for who in (asked, "manager")]:
             path = path.format(product=env["product"], supplier=env["supplier"])
             r = await c.get(path, headers=people[who])
             if r.status_code != 200:
@@ -189,91 +192,93 @@ async def test_a_record_of_another_branch_answers_like_one_that_doesnt_exist():
             missing = await _ask(c, people[who], method, path.format(**nothing), body)
             if (theirs.status_code, theirs.text) != (404, missing.text) or missing.status_code != 404:
                 wrong.append(f"{method} {path}: {theirs.status_code} {theirs.text[:90]} for a {who} of another branch, {missing.status_code} {missing.text[:90]} for none")
+            missing, theirs = [await _ask(c, people["manager"], method, path.format(**x), body) for x in (nothing, there)]
+            if (theirs.status_code, theirs.text) != (404, missing.text) or missing.status_code != 404:
+                wrong.append(f"{method} {path}: {theirs.status_code} {theirs.text[:90]} for a manager of another branch, {missing.status_code} {missing.text[:90]} for none")
             if own and (r := await _ask(c, people[who], method, path.format(**here), body)).status_code != own:
                 wrong.append(f"{method} {path}: {r.status_code} in his own branch: {r.text[:120]}")
         for who, method, path, body in NAMED:
             body = body and {k: v.format(**there) if isinstance(v, str) else v for k, v in body.items()}
-            if (r := await _ask(c, people[who], method, path.format(**there), body)).status_code != 403:
-                wrong.append(f"{method} {path}: {r.status_code} for a {who} of another branch: {r.text[:90]}")
+            for asker in (who, "manager"):
+                if (r := await _ask(c, people[asker], method, path.format(**there), body)).status_code != 403:
+                    wrong.append(f"{method} {path}: {r.status_code} for a {asker} of another branch: {r.text[:90]}")
         assert not wrong, "\n" + "\n".join(wrong)
 
 
-async def test_the_accountant_reads_every_branch_and_works_in_their_own():
+async def _give_every_branch(c, boss, who, every: bool = True) -> str:
+    user_id = (await _ok(c.get("/auth/me", headers=who)))["id"]
+    now = await _ok(c.get(f"/users/{user_id}/work", headers=boss))
+    await _ok(c.put(f"/users/{user_id}/work", headers=boss, json={**{k: v for k, v in now.items() if k not in ("locked", "role_code")}, "all_branches": every}))
+    return user_id
+
+
+async def test_a_branchs_accountant_and_the_head_offices():
+    """The same rights: in the branch they work in, or, with «كل الفروع», in every one. The mark is taken back in the end."""
     async with _client() as c:
         env, boss, people, here, there = await _shop(c)
         who = people["accountant"]
-        for user, may in (("accountant", 200), ("storekeeper", 403)):
-            for path in ("/products", "/inventory/stock/export"):
-                r = await c.get(path, params={"warehouse_id": there["branch"]}, headers=people[user])
-                assert r.status_code == may, (user, path, r.text[:200])
-        for path, own in (("/purchases", "bought"), ("/archive", "paper"), ("/stock/movements", "movement"), ("/accounting/drafts", "entry"),
-                          (f"/suppliers/{env['supplier']}/ledger", "order")):
-            answer = (await _ok(c.get(path, headers=who)), (await c.get(path, headers=who)).text)[1]
-            assert here[own] in answer and there[own] in answer, path
-        await _ok(c.get(f"/purchases/{there['bought']}", headers=who))
-        await _ok(c.get("/stock/valuation", params={"warehouse_id": there["branch"]}, headers=who))
-        # Read, so it exists; but its branch isn't theirs to change, and the answer says which and what to do.
-        assert await _refused(c.post(f"/purchases/{there['draft']}/cancel", headers=who)) == f"أمر الشراء ده على {AWAY}"
-        places = {w["id"]: (w["mine"], w["seen"]) for w in await _ok(c.get("/stock/warehouses", headers=who))}
-        assert places[here["branch"]] == (True, True) and places[there["branch"]] == (False, True)
-        places = {w["id"]: (w["mine"], w["seen"]) for w in await _ok(c.get("/stock/warehouses", headers=people["storekeeper"]))}
-        assert places[here["branch"]] == (True, True) and places[there["branch"]] == (False, False)
+        lists = (("/purchases", "bought"), ("/archive", "paper"), ("/stock/movements", "movement"), ("/accounting/drafts", "entry"),
+                 (f"/suppliers/{env['supplier']}/ledger", "order"))
+        named = ("/products", "/inventory/stock/export", "/stock/valuation", "/reports/sales/by-cashier?from_date=2026-01-01&to_date=2026-01-31")
+
+        async def reach() -> tuple[set, set, tuple]:
+            shown = {path for path, own in lists if there[own] in (await c.get(path, headers=who)).text}
+            asked = {path for path in named if (await c.get(path, params={"warehouse_id": there["branch"]} | dict(x.split("=") for x in path.partition("?")[2].split("&") if x), headers=who)).status_code == 200}
+            place = next(w for w in await _ok(c.get("/stock/warehouses", headers=who)) if w["id"] == there["branch"])
+            return shown, asked, (place["mine"], place["seen"])
+
+        for path, own in lists:
+            assert here[own] in (await c.get(path, headers=who)).text, path
+        assert await reach() == (set(), set(), (False, False))
+        assert (await c.post(f"/purchases/{there['draft']}/cancel", headers=who)).status_code == 404
+
+        user_id = await _give_every_branch(c, boss, who)
+        assert await reach() == ({p for p, _ in lists}, set(named), (True, True))
+        assert next(u for u in await _ok(c.get("/users", headers=boss)) if u["id"] == user_id)["all_branches"] is True
+        await _ok(c.post(f"/purchases/{there['draft']}/cancel", headers=who))
+        await _give_every_branch(c, boss, who, False)
+        assert await reach() == (set(), set(), (False, False))
 
 
-AWAY = "الفرع الثاني، وانت مش مضاف عليه. اطلب من المدير يضيفك."
+async def test_a_branchs_money_is_run_there():
+    """Its expenses and its journal, by who works in it. Another branch's, and the company's, are ones that aren't there."""
+    async with _client() as c:
+        env, boss, people, here, there = await _shop(c)
+        who, day = people["accountant"], clock.today().isoformat()
+        for branch, name in ((here["branch"], "mine"), (there["branch"], "theirs")):
+            env[name] = (await _ok(c.post("/wallets", headers=boss, json={"name": name, "type": "vodafone", "warehouse_id": branch})))["id"]
+        await _sql(env, "UPDATE payment_wallets SET balance = 1000 WHERE tenant_id = :t", t=env["tid"])
+        new = {"amount": "50", "description": "نور", "date": day, "payment_method": "wallet"}
+        mine, theirs, company, paid = [await _ok(c.post("/expenses", headers=boss, json={**new, "warehouse_id": b, "wallet_id": w})) for b, w in (
+            (here["branch"], env["mine"]), (there["branch"], env["theirs"]), (None, str(env["wallet"])), (there["branch"], env["theirs"]))]
+        await _ok(c.post(f"/expenses/{paid['id']}/approve", headers=boss, json={"approved": True}))
+        listed = (await c.get("/expenses", headers=who)).text
+        assert mine["id"] in listed and not any(x["id"] in listed for x in (theirs, company, paid))
+        for x in (theirs, company, paid):
+            for method, path, body in (("PUT", "", {"notes": "x"}), ("POST", "/approve", {"approved": True}), ("DELETE", "", None), ("POST", "/cancel", {"reason": "x"})):
+                assert (await c.request(method, f"/expenses/{x['id']}{path}", headers=who, json=body)).status_code == 404, path
+        naming = "انت مش مضاف على الفرع الثاني. اطلب من المدير يضيفك."
+        assert await _refused(c.post("/expenses", headers=who, json={**new, "wallet_id": env["mine"], "warehouse_id": there["branch"]})) == naming
+        assert await _refused(c.put(f"/expenses/{mine['id']}", headers=who, json={"warehouse_id": there["branch"]})) == naming
+        await _ok(c.put(f"/expenses/{mine['id']}", headers=who, json={"notes": "x"}))
+        await _ok(c.post(f"/expenses/{mine['id']}/approve", headers=who, json={"approved": True}))
+        await _ok(c.post(f"/expenses/{mine['id']}/cancel", headers=who, json={"reason": "x"}))
+
+        # The journal: another branch's draft isn't there; naming that branch, or its money, is refused by name.
+        assert await _refused(c.post("/accounting/drafts", headers=who, json={**NEW_ENTRY, "warehouse_id": there["branch"]})) == naming
+        await _ok(c.put(f"/accounting/drafts/{here['entry']}", headers=who, json={**NEW_ENTRY, "warehouse_id": here["branch"]}))
+
+        # Put on the branch too, they run it.
+        user_id = (await _ok(c.get("/auth/me", headers=who)))["id"]
+        await _ok(c.put(f"/users/{user_id}/warehouses", headers=boss, json={"warehouse_ids": [here["branch"], there["branch"]]}))
+        await _ok(c.post(f"/expenses/{paid['id']}/cancel", headers=who, json={"reason": "x"}))
+        await _ok(c.delete(f"/expenses/{theirs['id']}", headers=who))
 
 
 async def _refused(call) -> str:
     r = await call
     assert r.status_code == 403, f"{r.status_code} {r.text}"
     return r.json()["detail"]
-
-
-async def test_finance_reads_every_branch_and_changes_only_their_own():
-    """A head-office accountant is put on the branches they work for; the refusal says so instead of hiding the record."""
-    async with _client() as c:
-        env, boss, people, here, there = await _shop(c)
-        who, day = people["accountant"], clock.today().isoformat()
-        await _sql(env, "UPDATE payment_wallets SET balance = 1000 WHERE tenant_id = :t AND id = :w", t=env["tid"], w=env["wallet"])
-        new = {"amount": "50", "description": "نور", "date": day, "payment_method": "wallet", "wallet_id": str(env["wallet"])}
-        mine, theirs, company = [await _ok(c.post("/expenses", headers=boss, json={**new, "warehouse_id": b})) for b in (here["branch"], there["branch"], None)]
-        paid = await _ok(c.post("/expenses", headers=boss, json={**new, "warehouse_id": there["branch"]}))
-        await _ok(c.post(f"/expenses/{paid['id']}/approve", headers=boss, json={"approved": True}))
-        listed = (await c.get("/expenses", headers=who)).text
-        assert all(x["id"] in listed for x in (mine, theirs, company, paid))
-
-        for method, path, body in (("PUT", f"/expenses/{theirs['id']}", {"notes": "x"}), ("POST", f"/expenses/{theirs['id']}/approve", {"approved": True}),
-                                   ("POST", f"/expenses/{theirs['id']}/approve", {"approved": False}), ("DELETE", f"/expenses/{theirs['id']}", None),
-                                   ("POST", f"/expenses/{paid['id']}/cancel", {"reason": "x"})):
-            assert await _refused(c.request(method, path, headers=who, json=body)) == f"المصروف ده على {AWAY}", path
-        naming = "انت مش مضاف على الفرع الثاني. اطلب من المدير يضيفك."
-        assert await _refused(c.post("/expenses", headers=who, json={**new, "warehouse_id": there["branch"]})) == naming
-        assert await _refused(c.put(f"/expenses/{mine['id']}", headers=who, json={"warehouse_id": there["branch"]})) == naming
-        rows = await _sql(env, "SELECT status FROM expenses WHERE id = ANY(:i) ORDER BY status", i=[uuid.UUID(theirs["id"]), uuid.UUID(paid["id"])])
-        assert [r[0] for r in rows] == ["approved", "draft"]
-
-        # Their own branch, and what the company pays for no branch, stay theirs to run.
-        for x in (mine, company):
-            await _ok(c.put(f"/expenses/{x['id']}", headers=who, json={"notes": "x"}))
-            await _ok(c.post(f"/expenses/{x['id']}/approve", headers=who, json={"approved": True}))
-            await _ok(c.post(f"/expenses/{x['id']}/cancel", headers=who, json={"reason": "x"}))
-
-        # The journal: a draft of the other branch, or one with a line on it, is read and not changed.
-        entry = f"/accounting/drafts/{there['entry']}"
-        await _ok(c.get(entry, headers=who))
-        for method, path, body in (("PUT", entry, NEW_ENTRY), ("POST", f"{entry}/post", None), ("DELETE", entry, None)):
-            assert await _refused(c.request(method, path, headers=who, json=body)) == f"القيد ده على {AWAY}", (method, path)
-        assert await _refused(c.post("/accounting/drafts", headers=who, json={**NEW_ENTRY, "warehouse_id": there["branch"]})) == naming
-        await _ok(c.put(f"/accounting/drafts/{here['entry']}", headers=who, json={**NEW_ENTRY, "warehouse_id": here["branch"]}))
-
-        # Put on the branch, they work there; the Users page says what being on one means for them.
-        user_id = (await _ok(c.get("/auth/me", headers=who)))["id"]
-        keeper_id = (await _ok(c.get("/auth/me", headers=people["storekeeper"])))["id"]
-        rows = {u["id"]: (u["all_branches"], u["sees_accounts"]) for u in await _ok(c.get("/users", headers=boss))}
-        assert rows[user_id] == (False, True) and rows[keeper_id] == (False, False)
-        await _ok(c.put(f"/users/{user_id}/warehouses", headers=boss, json={"warehouse_ids": [here["branch"], there["branch"]]}))
-        await _ok(c.post(f"/expenses/{paid['id']}/cancel", headers=who, json={"reason": "x"}))
-        await _ok(c.delete(f"/expenses/{theirs['id']}", headers=who))
 
 
 def test_a_branch_is_called_what_people_call_it():

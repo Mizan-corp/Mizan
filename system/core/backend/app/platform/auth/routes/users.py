@@ -89,7 +89,9 @@ async def list_users(include_stopped: bool = False, db: AsyncSession = Depends(g
     # Explicit workspace filter on top of RLS (#112). The legacy per-user permissions column no
     # longer decides anything (roles do), and password hashes never leave the server.
     branches = await branches_service.branches_of_users(db)
-    return [{**_listed(dict(r._mapping)), **branches[r.id]} for r in rows.fetchall()]
+    rows = rows.fetchall()
+    shown = await rights.here(db, current_user, [r.id for r in rows])
+    return [{**_listed(dict(r._mapping)), **branches[r.id]} for r in rows if r.id in shown]
 
 
 def _listed(row: dict) -> dict:
@@ -116,33 +118,27 @@ async def create_user(data: UserCreate, db: AsyncSession = Depends(get_db), curr
 
 
 @router.get("/{user_id}", response_model=UserOut)
-async def get_user(user_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("users"))):
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
-    if not user:
-        raise NotFoundError("User not found")
-    return user
+async def get_user(user_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("users"))):
+    return await rights.person(db, current_user, user_id)
 
 
 @router.put("/{user_id}", response_model=UserOut)
 async def update_user(user_id: uuid.UUID, data: UserUpdate, db: AsyncSession = Depends(get_db),
                       current_user: User = Depends(require_perm("users"))):
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
-    if not user:
-        raise NotFoundError("User not found")
+    user = await rights.person(db, current_user, user_id)
     from app.platform.permissions.roles import ROLE_LABELS
     await rights.may_change(db, current_user, user)
     fields = data.model_dump(exclude_unset=True)
     before = {k: getattr(user, k) for k in fields}
     for k, v in fields.items():
         if k == "is_manager":
-            rights.set_manager(current_user, user, bool(v))
+            await rights.set_manager(db, current_user, user, bool(v))
         elif k == "role":
             continue  # below
         elif k == "default_warehouse_id":
             if v is not None:
                 await _workspace_warehouses(db, [v])
+                await rights.may_place(db, current_user, [v])
             user.default_warehouse_id = v
         elif v is not None:
             setattr(user, k, str(v) if isinstance(v, str) and v != "" else v)
@@ -163,10 +159,7 @@ async def update_user(user_id: uuid.UUID, data: UserUpdate, db: AsyncSession = D
 @router.post("/{user_id}/reset-password", status_code=204)
 async def reset_password(user_id: uuid.UUID, data: PasswordReset, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("users"))):
     from app.platform.auth.security import hash_password
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
-    if not user:
-        raise NotFoundError()
+    user = await rights.person(db, current_user, user_id)
     if user.owner_account_id:
         # The owner's own login: its password is the owner account's, changed in the owner panel (#75).
         from fastapi import HTTPException
@@ -190,7 +183,7 @@ async def reset_password(user_id: uuid.UUID, data: PasswordReset, db: AsyncSessi
 
 @router.delete("/{user_id}", status_code=204)
 async def delete_user(user_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user=Depends(require_perm("users"))):
-    await _set_access(db, current_user, await _workspace_user(db, user_id), active=False)
+    await _set_access(db, current_user, await rights.person(db, current_user, user_id), active=False)
 
 
 @router.put("/{user_id}/access", response_model=UserOut)
@@ -198,20 +191,20 @@ async def set_user_access(user_id: uuid.UUID, data: UserAccess, db: AsyncSession
                           current_user: User = Depends(require_perm("users"))):
     """Stop someone's access, or let them back in. Stopped, they are signed out everywhere at once;
     their name, their work and an open shift stay as they are."""
-    return await _set_access(db, current_user, await _workspace_user(db, user_id), active=data.active)
+    return await _set_access(db, current_user, await rights.person(db, current_user, user_id), active=data.active)
 
 
 @router.get("/{user_id}/work", response_model=WorkOut)
 async def get_user_work(user_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("users"))):
     """Where someone works, as what, and what they may do."""
-    return await person.work_of(db, current_user, await _workspace_user(db, user_id))
+    return await person.work_of(db, current_user, await rights.person(db, current_user, user_id))
 
 
 @router.put("/{user_id}/work", response_model=WorkOut)
 async def put_user_work(user_id: uuid.UUID, data: WorkIn, db: AsyncSession = Depends(get_db),
                         current_user: User = Depends(require_perm("users"))):
     """Save it whole. It holds from their next request on, on every device they have open."""
-    user = await _workspace_user(db, user_id)
+    user = await rights.person(db, current_user, user_id)
     await person.save_work(db, current_user, user, data)
     out = await person.work_of(db, current_user, user)
     await db.commit()
@@ -239,15 +232,6 @@ async def _set_access(db: AsyncSession, by: User, user: User, *, active: bool) -
     return user
 
 
-async def _workspace_user(db: AsyncSession, user_id: uuid.UUID) -> User:
-    """A user of the bound workspace (RLS), else a 404: `user_warehouses` has no workspace column of
-    its own, so the user's workspace is what keeps another workspace's rows out of reach."""
-    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
-    if user is None:
-        raise NotFoundError("المستخدم غير موجود")
-    return user
-
-
 async def _workspace_warehouses(db: AsyncSession, ids: list[uuid.UUID]) -> None:
     wanted = set(ids)
     found = set((await db.execute(text("SELECT id FROM warehouses WHERE id = ANY(:ids)"),
@@ -260,9 +244,10 @@ async def _workspace_warehouses(db: AsyncSession, ids: list[uuid.UUID]) -> None:
 async def set_user_warehouses(user_id: uuid.UUID, data: SetUserWarehouses, db: AsyncSession = Depends(get_db),
                               current_user: User = Depends(require_perm("users"))):
     """Set which branches a user works in: the user and every branch must be this workspace's (404)."""
-    user = await _workspace_user(db, user_id)
+    user = await rights.person(db, current_user, user_id)
     await rights.may_change(db, current_user, user)
     await _workspace_warehouses(db, data.warehouse_ids)
+    await rights.may_place(db, current_user, data.warehouse_ids)
     before = (await db.execute(select(user_warehouses.c.warehouse_id).where(user_warehouses.c.user_id == user_id))).scalars().all()
     await branches_service.set_branches(db, user_id, data.warehouse_ids)
     await audit_log(db, "user", "set_branches", current_user.id, current_user.full_name, user_id,
@@ -274,9 +259,9 @@ async def set_user_warehouses(user_id: uuid.UUID, data: SetUserWarehouses, db: A
 
 
 @router.get("/{user_id}/warehouses")
-async def get_user_warehouses(user_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("users"))):
+async def get_user_warehouses(user_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("users"))):
     """Get warehouse IDs assigned to a user."""
-    await _workspace_user(db, user_id)
+    await rights.person(db, current_user, user_id)
     result = await db.execute(
         select(user_warehouses.c.warehouse_id).where(user_warehouses.c.user_id == user_id)
     )

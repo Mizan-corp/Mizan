@@ -10,10 +10,14 @@ another branch.
 """
 import ast
 import re
+import typing
 from functools import cached_property
 from pathlib import Path
 
-import main  # noqa: F401  (loads every model)
+from fastapi.routing import APIRoute
+from pydantic import BaseModel
+
+import main  # it loads every model
 from app.db.base import Base
 
 BACKEND = Path(__file__).resolve().parents[4] / "system" / "core" / "backend"
@@ -27,7 +31,12 @@ COMPANY = {
     "clinic_encounters": "a patient's file is one for every branch: whoever treats them reads it (clinic/service.py)",
     "clinic_lab_orders": "one lab may work for every branch, so its queue is whole; the bill goes to the branch that asked",
     "user_warehouses": "who works where; written by whoever may (platform/permissions/rights.py)",
+    "safes": "a safe's branch has a question of its own (finance/services/accounts.py), asked wherever somebody names one: below",
+    "payment_wallets": "the same",
 }
+# What asks about a safe or a wallet somebody named. It isn't followed to the rule: asking where the money goes says nothing of
+# whose record it is for.
+ACCOUNT_RULE = {"must_reach", "must_run", "offered"}
 # Records that reach their branch through another row.
 THROUGH = {"archived_documents"}
 
@@ -67,6 +76,7 @@ OPEN = {
     "inventory/routes/products.py:update_product": "a product and its cost are the company's: a first cost reaches its movements",
     "inventory/routes/branches.py:list_branches": "the company's branches, for `settings`: only whether a drawer is open in each",
     "inventory/routes/stock.py:update_warehouse": "a branch is stopped by `settings`, and not while a drawer is open in it",
+    "purchases/routes/suppliers.py:add_transaction": "a supplier's account is the company's: a line typed on it names no branch",
     "purchases/routes/suppliers.py:delete_supplier": "only whether the supplier has orders",
     "sales/routes/sales.py:update_sale_item_qty": "always refused",
     "sales/routes/sales.py:delete_sale_item": "always refused",
@@ -97,11 +107,11 @@ OPEN = {
     "repairs/router.py:set_consent": REPAIR,
     "repairs/router.py:ticket_receipt": REPAIR,
     "repairs/router.py:move_ticket": REPAIR,
-    "repairs/router.py:cancel_ticket": REPAIR,
     "repairs/router.py:set_price": REPAIR,
     "repairs/router.py:answer_price": REPAIR,
     "repairs/router.py:get_bill": REPAIR,
     "repairs/router.py:ticket_invoice": REPAIR,
+    "repairs/router.py:correct_deposit": "only by whoever took the money, in their own shift, the one it was taken in and still open",
     "eta_einvoice/router.py:get_setup": ETA,
     "eta_einvoice/router.py:put_profile": ETA,
     "eta_einvoice/router.py:put_branch": ETA,
@@ -189,6 +199,17 @@ class Source:
                 names.add(found)
         return names, tables, any(name in RULE for _, name in names)
 
+    def reaches(self, route: tuple[str, str], rule: set[str]) -> bool:
+        """The route calls one of `rule`, itself or through what it names."""
+        seen, todo = {route}, [route]
+        while todo:
+            names = self._read(todo.pop())[0]
+            if any(name in rule for _, name in names):
+                return True
+            todo += names - seen
+            seen |= names
+        return False
+
     def unlimited(self) -> dict[str, str]:
         """The routes that reach a branch's records and never the rule: {"file:function": where}."""
         read, out = {}, {}
@@ -201,6 +222,7 @@ class Source:
                 if key not in read:
                     read[key] = self._read(key)
                 names, found, asks = read[key]
+                names = {n for n in names if n[1] not in ACCOUNT_RULE}
                 limited |= asks
                 tables |= {t: key[1] for t in found}
                 todo += names - seen
@@ -223,6 +245,42 @@ def test_every_address_that_reaches_a_branchs_records_asks_the_rule():
                      + "\n".join(f"  {k}: {v}" for k, v in new.items()))
     gone = [place for o, place in open_.items() if not any(f".{k}".endswith(f".{o}") for k in found)]
     assert not gone, f"no longer needed in OPEN: {gone}"
+
+
+ACCOUNT_FIELDS = {"safe_id", "wallet_id", "from_wallet_id", "to_safe_id", "wid"}
+
+
+def _fields(kind, seen: set) -> set[str]:
+    """The names of the fields of a request's body, and of what is inside it."""
+    out = set()
+    for inner in typing.get_args(kind):
+        out |= _fields(inner, seen)
+    if isinstance(kind, type) and issubclass(kind, BaseModel) and kind not in seen:
+        seen.add(kind)
+        for name, field in kind.model_fields.items():
+            out |= {name} | _fields(field.annotation, seen)
+    return out
+
+
+def _names_an_account(route: APIRoute) -> bool:
+    asked = {p.name for p in (*route.dependant.path_params, *route.dependant.query_params)}
+    for p in route.dependant.body_params:
+        asked |= {p.name} | _fields(p.field_info.annotation, set())
+    return bool(asked & ACCOUNT_FIELDS)
+
+
+def test_every_address_that_names_a_safe_or_a_wallet_asks_whether_its_user_may_use_it():
+    source, new, named = Source(_backend(), _tables()), [], set()
+    for route in main.app.routes:
+        if not isinstance(route, APIRoute) or not _names_an_account(route):
+            continue
+        at = (route.endpoint.__module__, route.endpoint.__name__)
+        place = f"{'/'.join(at[0].split('.'))}.py:{at[1]}"
+        named.add(at)
+        if not source.reaches(at, {"must_reach", "must_run"}):
+            new.append(f"{sorted(route.methods)} {route.path} ({place})")
+    assert len(named) > 15, f"it found too few: {named}"
+    assert not new, "these take a safe or a wallet somebody names, and never ask accounts.must_reach() or must_run():\n" + "\n".join(f"  {n}" for n in new)
 
 
 def test_it_follows_a_route_to_what_it_reads():

@@ -1,8 +1,9 @@
 // Goods sent back to the supplier from what an order's receipts brought in: at the order's own
 // cost (and VAT, in proportion), lowering the supplier's balance or refunded into a safe or wallet.
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Skeleton } from "@/components/kit/skeleton";
+import { useWriteOnce } from "@app/lib/writeOnce";
 import { api } from "@/lib/api";
 import { D, money, moneyEGP } from "@/lib/format";
 import { AmountInput, StillNeeded } from "@app/components/AmountInput";
@@ -40,10 +41,10 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
   const refunding = canPay && (readAmount(refund, 2)?.gt(0) ?? false);
   const badRefund = canPay && !!refund.trim() && !readAmount(refund, 2);
   const needs = [!lines.length && "كمية صنف واحد على الأقل", bad && "الكميات", badRefund && "المسترد نقداً", refunding && !source && "استُلم في"].filter(Boolean) as string[];
-  const close = () => { setQty({}); setRefund(""); setSource(""); setNotes(""); onClose(); };
+  const close = () => { setQty({}); setRefund(""); setSource(""); setNotes(""); send.reset(); onClose(); };
 
-  const send = useMutation({
-    mutationFn: () => api.post<{ return_number: string }>(`/purchases/${order!.id}/returns`, {
+  const send = useWriteOnce({
+    mutationFn: (_: void, once) => once.post<{ return_number: string }>(`/purchases/${order!.id}/returns`, {
       items: lines.map((r) => ({ product_id: r.product_id, qty: readAmount(qty[r.product_id])!.toString() })),
       notes: notes.trim() || null,
       ...(refunding ? { refund_amount: readAmount(refund, 2)!.toString(), ...sourceFields(source) } : {}),
@@ -109,7 +110,7 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
           {refunding && (
             <div>
               <label htmlFor="ret-source" className="mb-1 block text-xs font-semibold text-muted">{t("استُلم في *")}</label>
-              <PaySourceSelect id="ret-source" value={source} onChange={setSource} />
+              <PaySourceSelect into id="ret-source" branch={order?.warehouse_id} value={source} onChange={setSource} />
             </div>
           )}
           <div className="sm:col-span-2">

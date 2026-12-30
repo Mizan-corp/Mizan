@@ -81,9 +81,9 @@ def _ensure_user(admin_api: Api, username: str, full_name: str, role: str, passw
 
 @pytest.fixture(scope="session")
 def owner(admin_api: Api, reg: Registry, db: DB):
-    """A user acting as admin: every permission (the admin role holds them explicitly)."""
+    """A user acting as a general manager: every permission (the admin role holds them explicitly), in every branch."""
     uid_owner = _ensure_user(admin_api, OWNER_USER, "E2E Owner", "admin", "E2eOwner9!", reg)
-    db.q("UPDATE users SET is_manager = TRUE WHERE id = %s", (uid_owner,))
+    db.q("UPDATE users SET is_manager = TRUE, all_branches = TRUE WHERE id = %s", (uid_owner,))
     return uid_owner
 
 

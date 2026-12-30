@@ -118,6 +118,7 @@ class PartyImporter:
     """The shared half; a module's importer sets the table, the nouns and the three record steps."""
     entity = ""
     table = ""
+    only = ""  # " AND …": the rows of the table that a file may be about
     record = ""  # the custom fields' record ("customer", "supplier")
     noun = ""
     noun_en = ""
@@ -129,7 +130,7 @@ class PartyImporter:
     def own_columns(self) -> list[Column]:
         return []
 
-    def can_balance(self, user) -> bool:
+    async def can_balance(self, db: AsyncSession, user) -> bool:
         raise NotImplementedError
 
     def balance_problem(self) -> Msg:
@@ -147,7 +148,7 @@ class PartyImporter:
 
     async def prepare(self, db: AsyncSession, user, options: dict, rows: list[Row]) -> PartyCtx:
         found = (await db.execute(text(
-            f"SELECT id, name, phone, balance, extra FROM {self.table} WHERE tenant_id = :tid AND is_active"),
+            f"SELECT id, name, phone, balance, extra FROM {self.table} WHERE tenant_id = :tid AND is_active{self.only}"),
             {"tid": bound_tenant_id()})).mappings().all()
         records = {r["id"]: {**dict(r), "has_history": False} for r in found}
         if records:
@@ -162,7 +163,7 @@ class PartyImporter:
                 by_phone.setdefault(phone_key(r["phone"]), []).append(rid)
             by_name.setdefault(normalize_name(r["name"]), []).append(rid)
         return PartyCtx(user=user, options=options, fields=self._fields, records=records, by_phone=by_phone,
-                        by_name=by_name, can_balance=self.can_balance(user), file_name=getattr(self, "file_name", ""))
+                        by_name=by_name, can_balance=await self.can_balance(db, user), file_name=getattr(self, "file_name", ""))
 
     async def check(self, db: AsyncSession, ctx: PartyCtx, row: Row) -> None:
         v = row.values
@@ -301,7 +302,7 @@ class PartyImporter:
             shown_en = ", ".join(f"«{n}»" for n in names[:5]) + ("…" if len(names) > 5 else "")
             out.append(Msg(f"{self.label} من الاستيراد ليهم حركات بعده (فواتير أو دفعات أو تسويات): {shown}",
                            f"{self.label_en} from the import have movements since (invoices, payments or adjustments): {shown_en}"))
-        if balances and not self.can_balance(user):
+        if balances and not await self.can_balance(db, user):
             out.append(self.balance_problem())
         return out
 

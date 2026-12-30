@@ -318,6 +318,7 @@ class StageTests(Workspace):
         StageMoveIn(stage="ready", public_note="x" * 2000, internal_note="x" * 2000)
 
 
+@patch.object(service.parts, "check_closing", AsyncMock())  # erp/backend/tests/test_repairs_deposit.py has its rules
 class ElectronicsStageTests(Workspace):
     """The electronics activity's own stages: the quote waits on the customer, and `step` keeps
     the place of each stage's public step."""

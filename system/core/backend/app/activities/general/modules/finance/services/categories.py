@@ -1,5 +1,6 @@
 """The financial categories the system names itself."""
 import uuid
+from dataclasses import dataclass
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,6 +8,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.platform.tenancy.context import bound_tenant_id
 
 OTHER_INCOME = "إيرادات أخرى"
+
+
+@dataclass(frozen=True)
+class Category:
+    """An expense category a module declares. The key never changes; the shop may rename it, stop it and give it an
+    account of its own (without one it posts to other expenses)."""
+    key: str
+    name: str
+
+
+async def of_module(db: AsyncSession, category: Category) -> uuid.UUID:
+    """The shop's category for a module's key, made at its first use, or its own category of that name."""
+    params = {"tid": bound_tenant_id(), "key": category.key, "name": category.name}
+    by_key = text("SELECT id FROM financial_categories WHERE tenant_id = :tid AND key = :key")
+    return (await db.scalar(by_key, params)
+            or await db.scalar(text("""
+                UPDATE financial_categories SET key = :key WHERE tenant_id = :tid AND key IS NULL AND id = (
+                    SELECT id FROM financial_categories WHERE tenant_id = :tid AND type = 'expense' AND name = :name AND key IS NULL
+                    ORDER BY created_at, id LIMIT 1)
+                RETURNING id"""), params)
+            or await db.scalar(text("""
+                INSERT INTO financial_categories (tenant_id, name, type, key) VALUES (:tid, :name, 'expense', :key)
+                ON CONFLICT (tenant_id, key) WHERE key IS NOT NULL DO NOTHING RETURNING id"""), params)
+            or await db.scalar(by_key, params))
 
 
 async def other_income(db: AsyncSession) -> uuid.UUID:

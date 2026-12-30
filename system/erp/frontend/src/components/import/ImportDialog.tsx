@@ -13,6 +13,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Info, Upload, XCircle } from "lucide-react";
 import { Button, ErrorBox, Modal, Select, Spinner } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
+import { useWriteOnce } from "@app/lib/writeOnce";
 import {
   type DecimalMark,
   type ImportMapping,
@@ -78,8 +79,11 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
     },
   });
   const qc = useQueryClient();
-  const run = useMutation({
-    mutationFn: () => runImport(path, file!, { mapping, options, numbers, mode }),
+  const run = useWriteOnce({
+    mutationFn: (_: void, once) => {
+      const settings = { mapping, options, numbers, mode };
+      return runImport(path, file!, settings, once.idFor(settings));
+    },
     onSuccess: (r) => {
       setResult(r);
       if (r.committed) {

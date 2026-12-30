@@ -13,12 +13,14 @@ import uuid
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.purchases.owed import PERSON
 from app.activities.general.modules.purchases.service import record_supplier_transaction
 from app.platform.imports.engine import Row
 from app.platform.imports.parties import PartyCtx, PartyImporter, balance_column, opening_note
 from app.platform.imports.spec import Column, Msg
 from app.platform.imports.values import normalize_header
 from app.platform.permissions.access import can
+from app.platform.permissions.branches import runs_company
 
 OPENING_REF = "رصيد افتتاحي"
 TYPES = {
@@ -35,6 +37,7 @@ class SupplierImporter(PartyImporter):
     label = "الموردين"
     label_en = "Suppliers"
     table = "suppliers"
+    only = f" AND type <> '{PERSON}'"  # someone a module owes (owed.py) isn't in a file of suppliers
     record = "supplier"
     noun = "المورد"
     noun_en = "Supplier"
@@ -68,8 +71,8 @@ class SupplierImporter(PartyImporter):
                            "What we owed the supplier on the first day. Empty or zero: nothing.", signed=True),
         ]
 
-    def can_balance(self, user) -> bool:
-        return can(user, "finance")
+    async def can_balance(self, db: AsyncSession, user) -> bool:
+        return can(user, "finance") and await runs_company(db, user)
 
     def balance_problem(self) -> Msg:
         return Msg("الملف فيه أرصدة افتتاحية للموردين، وتسجيلها محتاج صلاحية المالية — امسح عمود الرصيد أو اطلبها من المدير",

@@ -79,6 +79,25 @@ async def test_the_bill_and_the_cash_are_the_visits_branchs():
         assert float(cash.amount) == bill["patient_amount"]
 
 
+async def test_reception_never_puts_money_in_another_branchs_account():
+    async with _client() as c:
+        env = await _two_branches(c)
+        desk, tid = env["h"]["desk_new"], env["tenant_id"]
+        safes = {b: str(uuid.uuid4()) for b in ("old", "new")}
+        for b, i in safes.items():
+            await _sql("INSERT INTO safes (id, tenant_id, name, safe_type, balance, is_active, warehouse_id) VALUES (:i, :t, :n, 'permanent', 0, true, :b)",
+                       i=i, t=tid, n=f"خزنة {b}", b=env[b])
+        visit = await _booked(c, env, "desk_new")
+        refused = await c.post(f"/clinic/day/{visit['id']}/collect", headers=desk, json={"amount": 100, "safe_id": safes["old"]})
+        assert refused.status_code == 403 and refused.json()["code"] == "account_elsewhere"
+        bill = await _ok(c.post(f"/clinic/appointments/{visit['id']}/bill", headers=desk, json={}))
+        refused = await c.post(f"/clinic/invoices/{bill['id']}/pay", headers=desk, json={"amount": 100, "safe_id": safes["old"]})
+        assert refused.status_code == 403 and refused.json()["code"] == "account_elsewhere"
+        await _ok(c.post(f"/clinic/day/{visit['id']}/collect", headers=desk, json={"amount": 100, "safe_id": safes["new"]}))
+        held = {str(r.id): float(r.balance) for r in await _sql("SELECT id, balance FROM safes WHERE tenant_id = :t AND warehouse_id IS NOT NULL", t=tid)}
+        assert held == {safes["old"]: 0, safes["new"]: 100}
+
+
 async def test_reception_takes_money_into_the_visits_branch_or_where_it_says():
     async with _client() as c:
         env = await _two_branches(c)

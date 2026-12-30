@@ -98,12 +98,12 @@ describe("a ticket's parts and invoice", () => {
     await waitFor(() => expect(onBilled).toHaveBeenCalled());
     const [first, second] = calls.invoice.mock.calls.map(([, draft]) => draft);
     expect(first).toEqual({ request_id: expect.any(String), price_id: "p1", free_reason: null, warehouse_id: "b2", customer_id: null,
-      payments: [{ method: "cash", wallet_id: null }], stage: "delivered" });
+      payments: [{ method: "cash", wallet_id: null, safe_id: null }], stage: "delivered" });
     expect(second.request_id).toBe(first.request_id); // pressed again: the same request
   });
 
   it("puts it on an account only for a customer of the shop, and on a wallet only when one is chosen", async () => {
-    erp.get.mockImplementation(async (path: string) => (path === "/wallets" ? [{ id: "w1", name: "فودافون كاش" }] : [{ id: "c1", name: "منى سالم", phone: "01012345678" }]));
+    erp.get.mockImplementation(async (path: string) => (path === "/wallets" ? [{ id: "w1", name: "فودافون كاش" }, { id: "w2", name: "أورنج كاش" }] : [{ id: "c1", name: "منى سالم", phone: "01012345678" }]));
     calls.invoice.mockResolvedValue({ already_recorded: true, payments: [{ method: "cash", amount: "1850.00", wallet_id: null }] });
     open();
     fireEvent.click(button("اعمل الفاتورة"));
@@ -113,7 +113,7 @@ describe("a ticket's parts and invoice", () => {
     fireEvent.click(go);
     expect(dialog.getByRole("alert").textContent).toBe("اختار المحفظة الأول.");
     await dialog.findByRole("option", { name: "فودافون كاش" });
-    fireEvent.change(dialog.getByRole("combobox"), { target: { value: "w1" } });
+    fireEvent.change(dialog.getByLabelText("المحفظة"), { target: { value: "wallet:w1" } });
     expect(dialog.queryByRole("alert")).toBeNull();
     fireEvent.click(dialog.getByRole("button", { name: "على الحساب" }));
     fireEvent.click(go);
@@ -121,7 +121,7 @@ describe("a ticket's parts and invoice", () => {
     expect(calls.invoice).not.toHaveBeenCalled();
     fireEvent.click(await dialog.findByRole("radio"));
     fireEvent.click(go);
-    await waitFor(() => expect(calls.invoice).toHaveBeenCalledWith("t1", expect.objectContaining({ customer_id: "c1", payments: [{ method: "credit", wallet_id: null }] })));
+    await waitFor(() => expect(calls.invoice).toHaveBeenCalledWith("t1", expect.objectContaining({ customer_id: "c1", payments: [{ method: "credit", wallet_id: null, safe_id: null }] })));
     // An earlier press had recorded it, and in cash: say so.
     expect((await screen.findByRole("status")).textContent).toBe("الفاتورة كانت اتسجلت من أول مرة: كاش 1,850 ج.م.");
   });
@@ -131,6 +131,7 @@ describe("a ticket's parts and invoice", () => {
     shift.here.mockResolvedValue(null);
     calls.invoice.mockRejectedValueOnce(new Error("لا توجد وردية مفتوحة لك في هذا الفرع — افتح وردية لتسجيل النقدية"))
       .mockRejectedValueOnce(new Error("إعدادات نقطة البيع تشترط وردية مفتوحة للبيع — افتح وردية أولاً"));
+    erp.get.mockResolvedValue([]); // no bank account written down: a transfer names none
     open();
     fireEvent.click(button("اعمل الفاتورة"));
     const dialog = within(await screen.findByRole("dialog"));
@@ -143,6 +144,7 @@ describe("a ticket's parts and invoice", () => {
     fireEvent.click(dialog.getByRole("button", { name: "على الحساب" }));
     expect(dialog.queryByText(NO_SHIFT)).toBeNull();
     fireEvent.click(dialog.getByRole("button", { name: "تحويل بنكي" }));
+    await waitFor(() => expect(dialog.queryByRole("combobox")).toBeNull());
     fireEvent.click(dialog.getByRole("button", { name: "اعمل الفاتورة" }));
     expect((await dialog.findByRole("alert")).textContent).toBe(NO_SHIFT);
     expect(dialog.getByRole("button", { name: "افتح وردية" })).toBeTruthy();

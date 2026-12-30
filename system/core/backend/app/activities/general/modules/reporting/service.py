@@ -37,6 +37,8 @@ DOCS = "(s.status = 'confirmed' OR (s.status = 'returned' AND s.return_of IS NOT
 # The invoices counted: work a module billed at zero (Sale.nothing_paid) keeps its costs and is no sale.
 SOLD = "s.status = 'confirmed' AND NOT (s.from_module IS NOT NULL AND s.net_total = 0)"
 SIGN = "(CASE WHEN s.status = 'confirmed' THEN 1 ELSE -1 END)"
+# What a module owes someone (purchases/owed.py): less owed is less spent.
+OWED = "(CASE WHEN st.type = 'debit' THEN st.amount ELSE -st.amount END)"
 LOCAL_DAY = f"(s.created_at AT TIME ZONE '{TZ_NAME}')::date"
 
 
@@ -128,11 +130,11 @@ async def _sales_totals(db: AsyncSession, start: datetime, end: datetime, scope:
             "warehouse_ids": scope.out()}
 
 
-async def workspace_day_sales(db: AsyncSession, tenant_id: uuid.UUID, day: date) -> dict:
-    """A workspace's sales of a day over every branch, by the rule of the daily report and the home's
+async def workspace_day_sales(db: AsyncSession, tenant_id: uuid.UUID, day: date, branches: tuple[uuid.UUID, ...] | None = None) -> dict:
+    """A workspace's sales of a day over every branch, or over these, by the rule of the daily report and the home's
     card, without its sample sales. It names the workspace itself: the nightly digest runs with none
     bound (#517)."""
-    return await _sales_totals(db, *day_range(day, day), Scope(None), tenant_id, samples=False)
+    return await _sales_totals(db, *day_range(day, day), Scope(branches), tenant_id, samples=False)
 
 
 # What was taken off a document, its lines' discounts and its own, as given at the counter (with VAT where
@@ -533,6 +535,7 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
       shortage is an expense, and is on that line instead of its own.
       Expenses and drawer rows are separate records (an expense is paid from a safe or wallet, a drawer row from the drawer), so
       nothing is counted twice. A branch report leaves out expenses with no branch.
+    - what a module owes someone (purchases/owed.py), on its own day and branch, paid or not.
     - what the stock lost and what counts found over the record (_stock_results), by the ledger's rules, dated when they
       happened. A product that gets its first cost later gives it to its old movements: here they count on their day,
       in the ledger on the day the cost was found.
@@ -580,8 +583,17 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
         GROUP BY 1, 2
     """), params)).all()
 
+    params = {"tid": bound_tenant_id(), "start": start, "end": end}
+    owed_rows = (await db.execute(text(f"""
+        SELECT COALESCE(fc.name, 'مصروفات أخرى') AS note, SUM({OWED}) AS total
+        FROM supplier_transactions st LEFT JOIN financial_categories fc ON fc.id = st.category_id
+        WHERE st.tenant_id = :tid AND st.from_module IS NOT NULL
+          AND st.created_at >= :start AND st.created_at < :end{scope.sql('st.warehouse_id', params)}
+        GROUP BY 1
+    """), params)).all()
+
     detail: dict[str, Decimal] = {}
-    for r in expense_rows:
+    for r in [*expense_rows, *owed_rows]:
         detail[r.note] = detail.get(r.note, ZERO) + D(r.total)
     other_income = D(docs.delivery) + stock["surplus"][0] + over
     for m in salaries if scope.everything else ():
@@ -720,7 +732,7 @@ def _periods_since(period: str) -> date:
 
 async def periodic_ledger(db: AsyncSession, period: str, scope: Scope) -> list[dict[str, Any]]:
     """The last 52 weeks / months / years, newest first: sales, returns (both without VAT, after
-    every discount), expenses (approved expenses and drawer expenses) and the net."""
+    every discount), expenses (approved expenses, drawer expenses and what modules owe people) and the net."""
     trunc, label = PERIODS[period]
     since = _periods_since(period)
     v = await _vat_sql(db)
@@ -751,11 +763,19 @@ async def periodic_ledger(db: AsyncSession, period: str, scope: Scope) -> list[d
         WHERE e.tenant_id = :tid AND e.status = 'approved' AND e.date >= :since_d{scope.sql('e.warehouse_id', params)}
         GROUP BY 1
     """), params)).all()
+    params = {"tid": bound_tenant_id(), "since": day_start(since)}
+    olocal = f"(st.created_at AT TIME ZONE '{TZ_NAME}')"
+    owed = (await db.execute(text(f"""
+        SELECT TO_CHAR(DATE_TRUNC('{trunc}', {olocal}), '{label}') AS period, MIN({olocal}) AS first, SUM({OWED}) AS total
+        FROM supplier_transactions st
+        WHERE st.tenant_id = :tid AND st.from_module IS NOT NULL AND st.created_at >= :since{scope.sql('st.warehouse_id', params)}
+        GROUP BY 1
+    """), params)).all()
     table: dict[str, dict] = {}
     for r in sales:
         table.setdefault(r.period, {"first": r.first, "income": ZERO, "returns": ZERO, "expenses": ZERO})
         table[r.period].update(income=D(r.income), returns=D(r.returns))
-    for r in [*drawer, *approved]:
+    for r in [*drawer, *approved, *owed]:
         row = table.setdefault(r.period, {"first": r.first, "income": ZERO, "returns": ZERO, "expenses": ZERO})
         row["expenses"] += D(r.total)
         row["first"] = min(row["first"], r.first)
@@ -932,7 +952,7 @@ async def _cash_flow_from_operations(db: AsyncSession, date_from: date, date_to:
         "AND created_at >= :start AND created_at < :end", p) if whole else ZERO
     supplier_payments = await scalar(
         # A return is a credit too: it takes goods off his account, not money out. So is a journal entry's (below, by hand).
-        "SELECT COALESCE(SUM(st.amount), 0) FROM supplier_transactions st WHERE st.tenant_id = :tid AND st.type = 'credit' "
+        "SELECT COALESCE(SUM(st.amount), 0) FROM supplier_transactions st WHERE st.tenant_id = :tid AND st.type = 'credit' AND st.from_module IS NULL "
         "AND st.created_at >= :start AND st.created_at < :end AND NOT EXISTS (SELECT 1 FROM purchase_returns r "
         "WHERE r.tenant_id = :tid AND r.po_id = st.purchase_id AND r.return_number = st.reference_doc) AND NOT EXISTS "
         "(SELECT 1 FROM acc_entries e WHERE e.tenant_id = :tid AND e.number = st.reference_doc AND e.created_at = st.created_at)",

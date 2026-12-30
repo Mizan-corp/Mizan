@@ -26,7 +26,7 @@ are not built yet.
 | `/reports/sales/daily`, `/reports/sales/trend` (the "today's revenue" widget) | `reports` or `pos` |
 | `/reports/sales/monthly`, `top-products`, `by-cashier`, `/reports/ledger/daily-items`, `/reports/ledger/periodic`, `/reports/fields/{record}/{key}`, `/export/sales` | `reports` |
 | `/reports/profit`, `/reports/profit/stock`, `/reports/profit/shifts`, `/reports/cash-flow`, `/reports/aging` | `reports:finance` |
-| `/admin/overview` | `reports:finance` and every branch (manager or `supervise`) |
+| `/admin/overview` | `reports:finance` and every branch |
 | `/reports/inventory/print` (print token) | `reports` or `inventory`; costs only with `reports:finance` |
 | `/export/products`, `/export/stock` | `inventory` (stock costs only with `reports:finance`) |
 | `/export/customers` / `suppliers` / `expenses` / `purchases` | `customers` / `purchases` / `finance` / `purchases` |
@@ -36,7 +36,7 @@ are not built yet.
 `finance` or `admin`.
 
 ## Branches
-A manager or a holder of `supervise` sees every branch, or the one they pick. Anyone else sees only
+Whoever reaches every branch (`permissions/branches.py`) sees them all, or the one they pick. Anyone else, a branch manager too, sees only
 the branches assigned to them (`user_warehouses`) when no branch is picked, and gets a 403 for
 another branch; with no branch assigned their reports are empty. An unknown branch is a 404.
 Expenses with no branch (company expenses, salaries), customers' and suppliers' payments and

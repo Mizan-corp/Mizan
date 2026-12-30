@@ -37,6 +37,8 @@ class User(Base, TenantScoped):
     password_hash: Mapped[str] = mapped_column(String(256), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_manager: Mapped[bool] = mapped_column(Boolean, default=False)
+    # «كل الفروع»: what they manage, they manage in every branch, and what is the whole company's with it (permissions/branches.py).
+    all_branches: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     # The role the user acts as now, one of their assigned roles (ADR-006 phase 3).
     active_role_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("sys_roles.id", ondelete="SET NULL"), nullable=True)
     # Tokens issued before this are refused (password change or reset ends every session, #77).

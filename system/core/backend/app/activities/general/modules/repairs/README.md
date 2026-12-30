@@ -51,6 +51,16 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   plan's limit. The page's «القطع
   والفاتورة» card (`BillCard.tsx`) does all of this, and isn't there when the feature is off. `/repairs/tickets/{id}/invoice/print`
   is the invoice on the paper the intake receipt prints on, for whoever works on tickets.
+- **Money before the invoice** (`deposits.py`): taken, put right and given back on `repairs:manage` with `repairs:bill`
+  (`/repairs/tickets/{id}/deposits`, `…/{payment}/correct`, `…/give-back`). Sales holds it (`services/held.py`): it is in the
+  drawer of the branch where it is taken at once, wherever the device is, nobody's income, and the ticket's invoice takes it off
+  by itself, in any branch. First use: an inspection's money, which so needs no invoice before the repair is priced. Never more
+  than the price, once there is one they haven't declined. A device isn't handed over with money held and no invoice, and a ticket
+  isn't cancelled until someone says what becomes of it (`409 money_held`, then `held`: `back` or `later`); an inspection that was
+  done is billed instead (`inspection_only`), which makes it the ticket's price again with the customer's yes. What an invoice
+  leaves of it is given back, put on the customer's account (`rest`), or stays on the ticket. Whoever took it may give it back
+  alone until something was done for it: a part, the repair's stage or, for an inspection, its own. The word is «مقدم», never the
+  one that has a meaning in law, and the intake receipt says what was paid.
 - **What it needs.** Tickets need only `core`. Parts and invoice are the feature `repairs.parts_invoice` (ADR-024), which
   needs `inventory` and `sales`: on wherever a shop has both, and there is nothing to see of it in a shop that has only repairs.
   It is new and starts on; `why_on` in the manifest says why. Off, no part is put on a ticket, one without parts gets no

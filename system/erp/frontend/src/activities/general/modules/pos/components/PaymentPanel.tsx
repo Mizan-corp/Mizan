@@ -1,12 +1,13 @@
 import type Decimal from "decimal.js";
 import { useQuery } from "@tanstack/react-query";
 import { Banknote, CircleAlert, Landmark, NotebookPen, ReceiptText, Smartphone, Split, User } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button, ErrorBox, Spinner } from "@/components/ui";
 import { Kbd } from "@/components/kit/kbd";
 import { D, money, moneyEGP } from "@/lib/format";
 import { useHasKeys } from "@/lib/keyboard";
+import { type Account, ofBranch } from "@app/components/accounts";
 import { REMEMBERED, remembered } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
 import { useCurrentShift, useDiscountLimit, usePosSettings } from "../api";
@@ -95,7 +96,8 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
 }) {
   const { t, tf } = useErpText();
   const keys = useHasKeys();
-  const wallets = useQuery({ queryKey: ["pos-wallets"], queryFn: () => remembered<{ id: string; name: string }[]>("/wallets"), ...REMEMBERED });
+  const listed = useQuery({ queryKey: ["pos-wallets"], queryFn: () => remembered<Account[]>("/wallets"), ...REMEMBERED }).data;
+  const wallets = useMemo(() => ofBranch(listed, bill.warehouseId), [listed, bill.warehouseId]);
   const shift = useCurrentShift(bill.warehouseId);
   const maxDiscount = useDiscountLimit();
   const { requireActiveShift, buyerDetailsFrom } = usePosSettings();
@@ -130,7 +132,7 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
   const theirs = bill.customer?.id ?? null, first = useRef(true);
   useEffect(() => { if (first.current) first.current = false; else setCustomerId(theirs); }, [theirs]);
   // One wallet needs no choosing.
-  const only = wallets.data?.length === 1 ? wallets.data[0].id : "";
+  const only = wallets.length === 1 ? wallets[0].id : "";
   useEffect(() => { if (only) setChoice((c) => (c.walletId ? c : { ...c, walletId: only })); }, [only]);
 
   const change = (c: Partial<Choice>) => { chosen.current = true; setError(""); setChoice((was) => ({ ...was, ...c })); onChoice?.({ ...choice, ...c }); };
@@ -212,7 +214,7 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
   const splitting = <button type="button" className={`${link} shrink-0 whitespace-nowrap`} onClick={() => choose(split ? (cashAllowed ? "cash" : "wallet") : "split")}><Split className="size-4" aria-hidden />{split ? t("ادفع بطريقة واحدة") : t("قسّم الدفع")}</button>;
   const rows: [string, string, typeof Banknote][] = [
     ...(cashAllowed ? [["cash", t("كاش"), Banknote] as [string, string, typeof Banknote]] : []),
-    ...(wallets.data ?? []).map((w): [string, string, typeof Banknote] => [walletRow(w.id), w.name, Smartphone]),
+    ...wallets.map((w): [string, string, typeof Banknote] => [walletRow(w.id), w.name, Smartphone]),
     ["bank", t("بنك"), Landmark], ["cheque", t("شيك"), ReceiptText],
   ];
   const cashBox = (
@@ -320,12 +322,12 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
         </div>}
       </>)}
 
-      {choice.way === "wallet" && (wallets.data?.length ? (<>
+      {choice.way === "wallet" && (wallets.length ? (<>
         {!only && <div role="radiogroup" aria-label={t("اختار المحفظة")} className="grid grid-cols-2 gap-2">
-          {wallets.data.map((w) => <button key={w.id} type="button" role="radio" aria-checked={choice.walletId === w.id} onClick={() => change({ walletId: w.id })} className={`min-h-13 px-2 py-1.5 ${pick(choice.walletId === w.id)}`}>{w.name}</button>)}
+          {wallets.map((w) => <button key={w.id} type="button" role="radio" aria-checked={choice.walletId === w.id} onClick={() => change({ walletId: w.id })} className={`min-h-13 px-2 py-1.5 ${pick(choice.walletId === w.id)}`}>{w.name}</button>)}
         </div>}
         <p className="text-sm text-muted-foreground">{t("استنى رسالة التحويل قبل ما تأكد.")}</p>
-      </>) : wallets.data && <p className="text-sm text-muted-foreground">{t("مفيش محافظ متسجّلة. ضيفها من «الخزن والمحافظ».")}</p>)}
+      </>) : listed && <p className="text-sm text-muted-foreground">{t(listed.length ? "مفيش محفظة للفرع ده. ضيفها من «الخزن والمحافظ»." : "مفيش محافظ متسجّلة. ضيفها من «الخزن والمحافظ».")}</p>)}
       {choice.way === "bank" && <p className="text-sm text-muted-foreground">{t("الفلوس تدخل حساب البنك، مش الدرج.")}</p>}
 
       {split && <div className="flex flex-col gap-2">{!columns && splitRows}{splitRest}</div>}
