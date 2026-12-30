@@ -18,7 +18,8 @@ export interface Role extends Named {
   made_from: string | null;
 }
 export interface Permission extends Named { id: string; installed: boolean; area: { id: string; name: string; name_en: string } }
-export interface JobTitle extends Named { id: string; activity: string | null; standard: boolean; suggested_role_ids: string[] }
+/** `here`: false for one of another activity, listed only because someone has it from before the shop changed. */
+export interface JobTitle extends Named { id: string; activity: string | null; standard: boolean; here: boolean; suggested_role_ids: string[] }
 
 export interface Work {
   /** Goes back with a change: refused when something else changed them meanwhile. */

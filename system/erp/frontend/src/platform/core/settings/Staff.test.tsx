@@ -39,8 +39,8 @@ const PERMISSIONS = [
   { id: "supervise", name: "يشرف على الفروع", name_en: "Supervise branches", installed: true, area: OFFICE }, { id: "users", name: "يدير الموظفين", name_en: "Manage staff", installed: true, area: OFFICE },
   { id: "clinic", name: "يكشف على المرضى", name_en: "Examine patients", installed: false, area: area("module:clinic", "العيادة", "Clinic") },
 ];
-const TITLES = [{ id: "t1", name: "بائع", name_en: "Salesperson", activity: "general", standard: true, suggested_role_ids: ["r-cashier"] },
-  { id: "t2", name: "أمين المخزن", name_en: "Stock clerk", activity: "general", standard: true, suggested_role_ids: ["r-keeper"] }];
+const TITLES = [{ id: "t1", name: "بائع", name_en: "Salesperson", activity: "general", standard: true, here: true, suggested_role_ids: ["r-cashier"] },
+  { id: "t2", name: "أمين المخزن", name_en: "Stock clerk", activity: "general", standard: true, here: true, suggested_role_ids: ["r-keeper"] }];
 const person = (id: string, full_name: string, code: string, more: Partial<Person> = {}): Person => {
   const { id: rid, name, name_en } = ROLES.find((r) => r.code === code)!;
   return { id, username: full_name.split(" ")[0].toLowerCase(), full_name, is_active: true, is_manager: false, roles: [{ id: rid, code, name, name_en }], branches: [], ...more };
@@ -55,7 +55,7 @@ const LIMIT = { page: "staff", id: "discounts", order: 1, each: "role", settings
   ...say("أقصى خصم", "Most off", "label"), ...say("نسبة من السعر.", "A share of the price.", "help"), ...say("%", "%", "unit"),
   grant: "sales:discount", ...say("الخصم مقفول عنده", "Discounts are off for them", "not_granted") }] };
 
-let people: Person[], work: Record<string, Work>, branches: { id: string; name: string }[], sections: unknown[], shifts: unknown[], wide: boolean;
+let people: Person[], work: Record<string, Work>, branches: { id: string; name: string }[], sections: unknown[], shifts: unknown[], titles: unknown[], wide: boolean;
 
 async function mount(at = "", locale: "ar" | "en" = "ar") {
   useI18nStore.getState().setLocale(locale);
@@ -86,6 +86,7 @@ beforeEach(() => {
     person("u3", "Karim Saad", "cashier-0000000a", { branches: [branches[0]] }), person("u4", "Salma Hassan", "cashier", { is_active: false, branches: [branches[0]] })];
   work = { u1: workOf("admin"), u2: workOf("cashier"), u3: workOf("cashier-0000000a", { warehouse_ids: ["w1"] }), u4: workOf("cashier", { warehouse_ids: ["w1"] }) };
   sections = [LIMIT];
+  titles = TITLES;
   shifts = [];
   api.get.mockReset();
   api.get.mockImplementation(async (path: string) => {
@@ -93,7 +94,7 @@ beforeEach(() => {
       values: { "sales.discount_limits@admin": 100, "sales.discount_limits@cashier": 10, "sales.discount_limits@cashier-0000000a": 10 } };
     const one = path.match(/^\/users\/(.+)\/work$/);
     if (one) return work[one[1]];
-    return { "/users": people, "/authz/access/roles": ROLES, "/authz/access/permissions": PERMISSIONS, "/authz/access/positions": TITLES, "/stock/warehouses": branches, "/shifts": shifts }[path] ?? {};
+    return { "/users": people, "/authz/access/roles": ROLES, "/authz/access/permissions": PERMISSIONS, "/authz/access/positions": titles, "/stock/warehouses": branches, "/shifts": shifts }[path] ?? {};
   });
   api.put.mockReset();
   api.put.mockImplementation(async (path: string, body: Work) => {
@@ -264,6 +265,20 @@ describe("one person", () => {
     expect(screen.getByText("1 unsaved change")).toBeTruthy();
     fireEvent.click(await button(/The usual role is “Storekeeper”/));
     expect(screen.getByText("Role: from Cashier to Storekeeper")).toBeTruthy();
+  });
+
+  it("a job title of another activity shows on whoever has it, apart, and is offered to nobody else", async () => {
+    titles = [...TITLES, { id: "t3", name: "صيدلي", name_en: "Pharmacist", activity: "pharmacy", standard: true, here: false, suggested_role_ids: [] }];
+    work.u2 = workOf("cashier", { position_id: "t3" });
+    await mount("/u2", "en");
+    fireEvent.click(await button(/^Advanced.*Pharmacist/));
+    expect(screen.getByLabelText<HTMLSelectElement>("Job title").selectedOptions[0].text).toBe("Pharmacist");
+    expect(within(screen.getByRole("group", { name: "Not for your kind of shop" })).getAllByRole("option")).toHaveLength(1);
+    cleanup();
+    await mount("/u3", "en");
+    fireEvent.click(await button(/^Advanced/));
+    expect(screen.queryByRole("option", { name: "Pharmacist" })).toBeNull();
+    expect(screen.getByRole("option", { name: "Salesperson" })).toBeTruthy();
   });
 });
 
