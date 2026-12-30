@@ -6,8 +6,9 @@ import { ApiError, isUnreachable } from "@/lib/api";
 import { noteConnection } from "@app/lib/connection";
 import { newLocalId } from "@app/lib/offline";
 import { type Entry, type NewProduct, send, type Sent } from "./api";
+import { age, heard, inOrder, type Stamp, stamp } from "./clock";
 
-export interface Pending extends Entry {
+export interface Pending extends Omit<Entry, "age">, Stamp {
   stocktake_id: string;
   user_id: string;
   /** Theirs, for whoever signs in on this device after them. */
@@ -56,7 +57,6 @@ interface State {
 }
 export const useQueue = create<State>(() => ({ entries: [], loaded: false, unsafe: false, late: [], error: null }));
 const set = useQueue.setState;
-const inOrder = (a: Pending, b: Pending) => a.counted_at.localeCompare(b.counted_at);
 
 /** What is on this device of other people, per person: only they can send it. */
 export function heldOfOthers(entries: Pending[], me: string, stocktake?: string): { user_id: string; name?: string; waiting: number }[] {
@@ -80,15 +80,8 @@ export async function loadQueue(): Promise<void> {
   }
 }
 
-let last = 0;
-/** Times that only go up, on this device: the server puts entries in the same order. */
-function now(): string {
-  last = Math.max(Date.now(), last + 1);
-  return new Date(last).toISOString();
-}
-
-export function keep(entry: Omit<Pending, "id" | "counted_at">): void {
-  const e: Pending = { ...entry, id: newLocalId(), counted_at: now() };
+export function keep(entry: Omit<Pending, "id" | keyof Stamp>): void {
+  const e: Pending = { ...entry, id: newLocalId(), ...stamp() };
   set((q) => ({ entries: [...q.entries, e] }));
   void work("readwrite", (s) => s.put(e)).catch(() => set({ unsafe: true }));
 }
@@ -114,8 +107,10 @@ export async function sendQueue(user: string, took: (stocktake: string, sent: Pe
       const stocktake = mine[0].stocktake_id;
       const here = mine.filter((e) => e.stocktake_id === stocktake), batch = here.slice(0, BATCH);
       const named = new Map(batch.flatMap((e) => (e.product ? [[e.product.id, e.product] as const] : [])));
-      const answer = await send(stocktake, batch.map(({ id, product_id, op, qty, round, counted_at, elsewhere }) => ({ id, product_id, op, qty, round, counted_at, elsewhere })), [...named.values()], here.length - batch.length);
+      const answer = await send(stocktake, batch.map((e) => ({ id: e.id, product_id: e.product_id, op: e.op, qty: e.qty, round: e.round, elsewhere: e.elsewhere,
+        counted_at: e.counted_at, age: age(e), heard_at: e.heard_at, heard_by: e.heard_by })), [...named.values()], here.length - batch.length);
       noteConnection(true);
+      heard(answer.now);
       const why = new Map(answer.refused.map((r) => [r.id, r.reason]));
       const done = new Set([...answer.saved, ...why.keys()]);
       if (!batch.some((e) => done.has(e.id))) break; // an answer about nothing we sent: try again later

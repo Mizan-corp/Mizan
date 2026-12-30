@@ -15,6 +15,13 @@ from .addresses import split_language
 _MAX = 2000  # longer than any address a page links to; a longer one switches to the page alone
 
 
+def title_languages(titles) -> tuple[str, ...]:
+    """The languages a page's titles carry, the one at its bare address first: Arabic when it has it."""
+    found = [k for k in (titles if isinstance(titles, dict) else {}) if isinstance(k, str) and k] or ["en"]
+    first = "ar" if "ar" in found else found[0]
+    return (first, *(k for k in found if k != first))
+
+
 def switch_href(here: str | None, code: str, default: str, fallback: str, *, prefixed: bool = False) -> str:
     """`here` (the path and query the visitor asked for) in language `code`; `fallback` (the
     page's address) when `here` is not a path of this site. `prefixed`: clean addresses, so both

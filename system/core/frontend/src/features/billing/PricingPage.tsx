@@ -1,12 +1,10 @@
-import { useState, useEffect, type ComponentProps, type ComponentType, type ReactNode } from "react";
+import { useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Check,
   Sparkles,
   ChevronDown,
 } from "lucide-react";
-import { api } from "@/lib/api";
-import { useAuth } from "@/stores/auth";
 import {
   ALL_ACTIVITIES,
   ANNUAL_MONTHS,
@@ -18,39 +16,17 @@ import {
   SETUP,
   TRIAL_DAYS,
   TRIAL_SUMMARY,
-  isUnlimited,
   limitText,
   type ComparisonValue,
   type Plan,
   type PlanLimits,
 } from "@/lib/plans";
 import { APP_KIND, appUrl } from "@/lib/urls";
-import { Button, buttonVariants } from "@/components/kit/button";
-import { Badge } from "@/components/kit/badge";
-import { toast as sonnerToast } from "sonner";
+import { Button } from "@/components/kit/button";
 import { useTranslation } from "@/i18n";
 import { motion } from "motion/react";
 import { MizanMagnetic } from "@/components/motion/MizanMagnetic";
-import { InvoiceLimitNotice, upgradeLabel, type InvoiceQuota } from "./InvoiceLimitNotice";
 import { PRICING_FAQS } from "./pricingFaqs";
-
-interface SubscriptionInfo {
-  plan: string;
-  limits: {
-    max_users: number;
-    max_branches: number;
-    max_monthly_sales: number;
-  };
-  usage: {
-    current_users: number;
-    current_branches: number;
-    current_monthly_sales: number;
-  };
-  is_trial: boolean;
-  trial_remaining_days: number | null;
-  is_writable: boolean;
-  quotas?: { monthly_sales: InvoiceQuota };
-}
 
 function PlainLayout({ children }: { children: ReactNode }) {
   return <>{children}</>;
@@ -65,7 +41,7 @@ const samePath = (path: string) => path;
 
 /**
  * Plans & checkout. The website renders it inside its marketing layout for
- * visitors; the system app renders it inside the app shell for upgrades.
+ * visitors. A workspace's own plan is a page of its settings.
  */
 export default function PricingPage({
   layout: Layout = PlainLayout,
@@ -78,7 +54,6 @@ export default function PricingPage({
   /** On the website: a page's address in the visitor's language ("/signup" → "/en/signup"). */
   sitePath?: (path: string) => string;
 }) {
-  const { user, tenant } = useAuth();
   const navigate = useNavigate();
   const { locale } = useTranslation();
   const isAr = locale === "ar";
@@ -87,23 +62,7 @@ export default function PricingPage({
   // The price animates when the visitor changes the billing cycle, not on the first paint.
   const [priceChanged, setPriceChanged] = useState(false);
 
-  // Live Subscription Status (if logged in)
-  const [subInfo, setSubInfo] = useState<SubscriptionInfo | null>(null);
-  const trialDays = subInfo?.trial_remaining_days ?? 0; // the server's count: 1 is the last day
-
   const [openFaq, setOpenFaq] = useState<number | null>(null);
-
-  // Load tenant subscription info if logged in
-  useEffect(() => {
-    if (user && tenant) {
-      api
-        .get<SubscriptionInfo>("/billing/subscription")
-        .then((res) => setSubInfo(res))
-        .catch(() => {
-          /* ignore error if not tenant admin */
-        });
-    }
-  }, [user, tenant]);
 
   function handlePlanClick(p: Plan) {
     if (p.price_egp == null) {
@@ -112,30 +71,14 @@ export default function PricingPage({
       else window.location.assign(appUrl("website", "/contact"));
       return;
     }
-    if (!user && ownerPanel) {
+    if (ownerPanel) {
       // A signed-in owner chooses the workspace, then pays in the owner panel.
       ownerPanel(p.id === "trial" ? "/" : `/?plan=${p.id}&cycle=${billingCycle}`);
       return;
     }
-    if (!user) {
-      if (APP_KIND === "website") navigate(sitePath("/signup"));
-      else window.location.assign(appUrl("website", "/signup"));
-      return;
-    }
-    if (p.id === "trial") {
-      sonnerToast.info(
-        isAr
-          ? "أنت مفعّل بالفعل على المنصة أو يمكنك اختيار إحدى الباقات الإنتاجية"
-          : "You are already active or can choose an active production plan"
-      );
-      return;
-    }
-    // Subscribing happens from the owner panel, never inside a workspace.
-    const target = tenant?.id ? `/workspaces/${tenant.id}?plan=${p.id}&cycle=${billingCycle}` : "/";
-    window.location.assign(appUrl("owner", target));
+    if (APP_KIND === "website") navigate(sitePath("/signup"));
+    else window.location.assign(appUrl("website", "/signup"));
   }
-
-  const isCurrentPlan = (planId: string) => tenant?.plan === planId;
 
   // Filter the 3 paid commercial plans for the main luxury cards
   const commercialPlans = PLANS.filter((p) => p.id !== "trial");
@@ -254,57 +197,6 @@ export default function PricingPage({
 
             {/* Plans are sold in Egyptian pounds only: the price shown is the price charged. */}
           </div>
-
-          {/* Active Tenant Workspace Quota Status */}
-          {tenant && subInfo && (
-            <div className="mx-auto mt-6 max-w-2xl rounded-2xl border border-primary/30 bg-card p-4 text-start shadow-xs">
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border pb-3">
-                <div className="flex items-center gap-2">
-                  <span className="size-2 rounded-full bg-emerald-600 animate-pulse" />
-                  <span className="text-xs font-semibold text-foreground">
-                    {isAr ? "المساحة النشطة:" : "Active Workspace:"}{" "}
-                    <span className="font-bold text-primary">{tenant.name}</span>
-                  </span>
-                  <Badge variant="outline" className="text-[10px] text-primary border-primary/40">
-                    {tenant.plan.toUpperCase()}
-                  </Badge>
-                </div>
-                {subInfo.is_trial && trialDays > 0 && (
-                  <span className="text-xs font-medium text-amber-700">
-                    {trialDays === 1 ? (isAr ? "آخر يوم في التجربة" : "Last day of the trial")
-                      : isAr ? `متبقٍ ${trialDays === 2 ? "يومان" : `${trialDays} ${trialDays <= 10 ? "أيام" : "يومًا"}`} من التجربة`
-                      : `${trialDays} days left in the trial`}
-                  </span>
-                )}
-              </div>
-              <div className="mt-3 grid grid-cols-3 gap-3 text-xs">
-                <div className="rounded-xl border border-border bg-background p-2.5">
-                  <span className="text-[11px] text-muted-foreground block">{isAr ? "المستخدمون:" : "Users:"}</span>
-                  <span className="font-bold font-mono text-foreground">
-                    {subInfo.usage.current_users} / {isUnlimited("max_users", subInfo.limits.max_users) ? "∞" : subInfo.limits.max_users}
-                  </span>
-                </div>
-                <div className="rounded-xl border border-border bg-background p-2.5">
-                  <span className="text-[11px] text-muted-foreground block">{isAr ? "الفروع:" : "Branches:"}</span>
-                  <span className="font-bold font-mono text-foreground">
-                    {subInfo.usage.current_branches} / {isUnlimited("max_branches", subInfo.limits.max_branches) ? "∞" : subInfo.limits.max_branches}
-                  </span>
-                </div>
-                <div className="rounded-xl border border-border bg-background p-2.5">
-                  <span className="text-[11px] text-muted-foreground block">{isAr ? "فواتير البيع هذا الشهر:" : "Sales invoices this month:"}</span>
-                  <span className="font-bold font-mono text-foreground">
-                    {subInfo.usage.current_monthly_sales} / {isUnlimited("max_monthly_sales", subInfo.limits.max_monthly_sales) ? "∞" : subInfo.limits.max_monthly_sales}
-                  </span>
-                </div>
-              </div>
-              {subInfo.quotas?.monthly_sales.notice && (
-                <div className="mt-3">
-                  <InvoiceLimitNotice quota={subInfo.quotas.monthly_sales} lang={isAr ? "ar" : "en"}
-                    action={<a href={appUrl("owner", `/workspaces/${tenant.id}`)} className={buttonVariants({ size: "sm" })}>{upgradeLabel(isAr ? "ar" : "en")}</a>} />
-                </div>
-              )}
-            </div>
-          )}
         </div>
 
         {/* 2. Three Editorial Luxury Pricing Cards matching Screen 6 (06_pricing.png) */}
@@ -312,7 +204,6 @@ export default function PricingPage({
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-3 items-stretch">
             {commercialPlans.map((plan) => {
               const isPopular = plan.popular;
-              const isCurrent = isCurrentPlan(plan.id);
 
               const annual = billingCycle === "annual";
               // The amount paid at once, in full: a year isn't shown as a rounded monthly figure.
@@ -404,14 +295,6 @@ export default function PricingPage({
                           ? isAr
                             ? "تواصل معنا"
                             : "Contact us"
-                          : isCurrent
-                          ? isAr
-                            ? "باقتك الحالية"
-                            : "Current Active Plan"
-                          : user
-                          ? isAr
-                            ? "الترقية والاشتراك"
-                            : "Upgrade & Subscribe"
                           : ownerPanel
                           ? isAr
                             ? "اختر الباقة من لوحتك"

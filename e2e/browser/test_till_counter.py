@@ -138,14 +138,16 @@ def test_the_open_sale_is_the_same_on_any_screen_and_after_a_reload(till: Page, 
     expect(_lines(till)).to_have_count(2)
     till.reload()
     expect(_lines(till)).to_have_count(2, timeout=30_000)
-    for width, height in ((390, 844), (800, 1100)):  # drawn for a counter so far: a narrower screen gets today's till
-        till.set_viewport_size({"width": width, "height": height})
-        expect(till).to_have_url(re.compile("/pos$"))
-        expect(till.get_by_role("button", name="إتمام الدفع")).to_be_visible()
-        expect(till.get_by_text("125.00").filter(visible=True).first).to_be_visible()
-        till.set_viewport_size({"width": 1366, "height": 768})
-        till.goto(workspace_url(shop["slug"], "/pos/new"))
-        expect(_lines(till)).to_have_count(2, timeout=30_000)
+    till.set_viewport_size({"width": 390, "height": 844})
+    expect(till.get_by_role("button", name=re.compile("^ادفع"))).to_contain_text("125.00")
+    till.set_viewport_size({"width": 800, "height": 1100})
+    expect(_lines(till)).to_have_count(2)
+    expect(till.get_by_role("button", name="شيل الصنف المختار")).to_be_visible()
+    till.goto(workspace_url(shop["slug"], "/pos"))  # today's till
+    expect(till.get_by_text("125.00").filter(visible=True).first).to_be_visible()
+    till.set_viewport_size({"width": 1366, "height": 768})
+    till.goto(workspace_url(shop["slug"], "/pos/new"))
+    expect(_lines(till)).to_have_count(2, timeout=30_000)
 
 
 def test_a_sale_is_kept_offline_and_a_lost_answer_sells_once(till: Page, shop, goods):  # noqa: F811

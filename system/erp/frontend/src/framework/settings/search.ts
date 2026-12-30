@@ -37,7 +37,11 @@ const forms = (word: string) => (word.length > 3 && word.startsWith("ال") ? [w
 const split = (text: string) => spelling(text).split(" ").filter(Boolean);
 const wordsOf = (...texts: (string | undefined)[]) => split(texts.filter(Boolean).join(" ")).flatMap(forms);
 
-export function entriesOf({ pages, sections }: SettingsAnswer): Entry[] {
+/** Everything that can be found, in the order of the settings' list: of two that count the same, the one higher there comes first. */
+export function entriesOf({ groups, ...answer }: SettingsAnswer): Entry[] {
+  const group = (p?: SettingsPageInfo) => { const at = groups.findIndex((g) => g.id === p?.group); return at < 0 ? groups.length : at; };
+  const pages = [...answer.pages].sort((a, b) => group(a) - group(b)), place = new Map(pages.map((p, i) => [p.id, i]));
+  const sections = [...answer.sections].sort((a, b) => (place.get(a.page) ?? 0) - (place.get(b.page) ?? 0));
   const pageOf = new Map(pages.map((p) => [p.id, p]));
   const within = (p: SettingsPageInfo): [string[], number] => [wordsOf(p.title, p.title_en), 1.2];
   const out: Entry[] = pages.map((p) => (

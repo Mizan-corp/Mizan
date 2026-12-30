@@ -236,7 +236,7 @@ function Details({ id, line: l, busy, onAgain, onChoose, onClose }: { id: string
         {events.isError && <li className="text-destructive-ink">{(events.error as Error).message}</li>}
         {events.data?.map((e, i) => <li key={i} className="flex gap-3"><span className="w-20 shrink-0 text-muted-foreground">{formatTime(e.at)}</span><span className={cn("min-w-0", e.who === null && "font-medium text-primary")}>{say(e.what, num(e.qty), e.who)}{e.ref && <span className="text-muted-foreground"> · {tf("فاتورة {ref}", { ref: "" }).trim()} <bdi dir="ltr">{e.ref}</bdi></span>}</span></li>)}
       </ol>
-      {look ? <p className="rounded-lg bg-warning/10 px-3 py-2 text-[14px] text-warning-ink">{t("البيعة حصلت بين عدّتين، فمش معروف هي قبل ولا بعد. عِدّه تاني أضمن.")}</p>
+      {look ? <p className="rounded-lg bg-warning/10 px-3 py-2 text-[14px] text-warning-ink">{t("البيعة حصلت قريب من وقت العد، فمش معروف هي قبله ولا بعده. عِدّه تاني أضمن.")}</p>
         : l.status !== "look" && <p className="text-[14px] text-muted-foreground">{tf(moved ? "اللي اتحرك بعد العد محسوب: عندك منه {n}." : "لما تعتمد، رصيده هيبقى {n}.", { n: num(l.on_hand) })}</p>}
     </Box>
   );

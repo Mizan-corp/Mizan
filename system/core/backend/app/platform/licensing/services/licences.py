@@ -66,6 +66,7 @@ async def payload(db: AsyncSession, tenant: Tenant, lic: Licence) -> dict:
             "slug": tenant.slug,
             "sector": tenant.sector,
             "scale": tenant.scale,
+            "size": tenant.size,
             "modules": list(tenant.active_modules or []),
             "palette": tenant.palette or {},
         },

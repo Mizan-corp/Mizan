@@ -30,6 +30,7 @@ NAMES = {"cash": ("كاش", "Cash"), "bank": ("تحويل بنكي", "Bank trans
 # Lists that leave the card out, each with its reason. A new one is a decision, not a slip.
 WITHOUT_CARD = {
     "activities/general/modules/sales/schemas.py": "the till's own ways: its buttons get the card with the new till",
+    "activities/restaurant/modules/restaurant/schemas.py": "paid in the till's own panel: the card comes with its button there",
 }
 
 

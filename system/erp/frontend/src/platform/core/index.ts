@@ -15,6 +15,8 @@ const definition: ModuleDefinition = {
   routes: [{ path: "users", perm: "users", component: movedTo("/settings/staff") }],
   settings: {
     "core.staff": lazy(() => import("./settings/Staff")),
+    "core.my-screen": lazy(() => import("./settings/MyScreen")),
+    "core.my-account": lazy(() => import("./settings/MyAccount")),
   },
 };
 

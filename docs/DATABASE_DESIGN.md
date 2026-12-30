@@ -236,6 +236,11 @@ How to write one, step by step: [writing-a-migration.md](writing-a-migration.md)
   rolls that migration back, stops the run and fails the command: nothing is skipped and nothing
   is recorded that did not apply (SYSTEM-REVIEW R2; the old runner skipped "already exists" and
   similar errors and recorded the migration anyway).
+- A migration's transaction runs **without the statement timeout** every connection otherwise carries
+  (`app/db/base.py`: a request's statement is cancelled after 15 s so a slow database cannot drain the
+  connection pool). `app/db/migrate.py` lifts it with `SET LOCAL statement_timeout = 0` around the
+  baseline, the foundation SQL and each migration, so a `CREATE INDEX` or a backfill over a real
+  table is not killed; nothing that serves a request lifts it.
 - Every migration must be **idempotent by its SQL**, never by error handling: `CREATE TABLE IF NOT
   EXISTS`, `ADD COLUMN IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, `DROP POLICY IF EXISTS` before
   `CREATE POLICY`, guarded `DO` blocks. It runs on a new database (built from the baseline, the

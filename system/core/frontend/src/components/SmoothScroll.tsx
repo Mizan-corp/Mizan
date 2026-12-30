@@ -9,8 +9,15 @@ interface SmoothScrollProps {
 // Lenis and GSAP load once the page is idle, and only for a mouse or trackpad (touch screens
 // scroll smoothly on their own): they never hold up the first paint or the first tap.
 const loadScrollKit = () => Promise.all([import("lenis"), import("@/lib/gsap")]);
-const whenIdle = (fn: () => void) =>
-  typeof window.requestIdleCallback === "function" ? window.requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 1500);
+/** Runs it once the page is idle; returns what calls it off. */
+const whenIdle = (fn: () => void): (() => void) => {
+  if (typeof window.requestIdleCallback === "function") {
+    const idle = window.requestIdleCallback(fn, { timeout: 3000 });
+    return () => window.cancelIdleCallback(idle);
+  }
+  const timer = setTimeout(fn, 1500);
+  return () => clearTimeout(timer);
+};
 
 export function SmoothScroll({ children }: SmoothScrollProps) {
   const location = useLocation();
@@ -28,7 +35,7 @@ export function SmoothScroll({ children }: SmoothScrollProps) {
 
     let cancelled = false;
     let cleanup = () => {};
-    whenIdle(() => void loadScrollKit().then(([{ default: LenisClass }, { gsap, ScrollTrigger }]) => {
+    const callOff = whenIdle(() => void loadScrollKit().then(([{ default: LenisClass }, { gsap, ScrollTrigger }]) => {
       if (cancelled) return;
       const lenis = new LenisClass({
         duration: 1.1,
@@ -61,6 +68,7 @@ export function SmoothScroll({ children }: SmoothScrollProps) {
 
     return () => {
       cancelled = true;
+      callOff();
       cleanup();
     };
   }, []);

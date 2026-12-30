@@ -39,8 +39,8 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); localStorage.clear(); sessionStorage.clear(); });
 
 // «كابل 1» is in 11 names (all shown at today's till), «كابل 4» in 2.
-it.each([["today's", PosPage, "كابل 1"], ["the new one", TillPage, "كابل 4"]] as const)("%s", async (_, Page, fewer) => {
-  vi.stubGlobal("matchMedia", (q: string) => ({ matches: /1024|fine/.test(q), addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} }));
+it.each([["today's", PosPage, true, "كابل 1"], ["the new one at a counter", TillPage, true, "كابل 4"], ["the new one on a phone", TillPage, false, "كابل 4"]] as const)("%s", async (_, Page, wide, fewer) => {
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: wide && /1024|fine/.test(q), addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} }));
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><ToastProvider><Page /></ToastProvider></MemoryRouter></QueryClientProvider>);
   const box = await screen.findByLabelText(Page === PosPage ? /بحث أو باركود/ : "امسح أو ابحث");
   expect(screen.queryByText(MORE)).toBeNull();

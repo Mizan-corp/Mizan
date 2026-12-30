@@ -29,6 +29,25 @@
     "inventory",
     "finance"
   ],
+  "sizes": [
+    {
+      "id": "tables",
+      "name": "فيه ترابيزات",
+      "name_en": "With tables",
+      "on": [
+        "restaurant",
+        "restaurant.tables"
+      ]
+    },
+    {
+      "id": "takeaway",
+      "name": "تيك أواي بس",
+      "name_en": "Takeaway only",
+      "on": [
+        "restaurant"
+      ]
+    }
+  ],
   "home": "/restaurant/tables",
   "variants": {
     "pos": "restaurant"
@@ -59,11 +78,6 @@
         },
         {
           "screen": "restaurant.recipes"
-        },
-        {
-          "screen": "pos.pos",
-          "label_en": "Restaurant POS and orders",
-          "label": "نقطة بيع المطعم والطلبات"
         },
         {
           "screen": "pos.sales",

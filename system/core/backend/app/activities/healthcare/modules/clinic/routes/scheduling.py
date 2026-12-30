@@ -9,6 +9,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.scheduling import service as S
+from app.activities.healthcare.modules.clinic import bookings
 from app.activities.healthcare.modules.clinic import scheduling as sched
 from app.activities.healthcare.modules.clinic import service as access
 from app.activities.healthcare.modules.clinic.guards import require_clinic_manage
@@ -140,8 +142,9 @@ async def create_room(
 ):
     if payload.department_id:
         await sched.department(db, current_user.tenant_id, payload.department_id)
-    r = ClinicRoom(tenant_id=current_user.tenant_id, name=payload.name.strip(), department_id=payload.department_id or None,
-                   active=payload.active)
+    room = await S.save_resource(db, kind="room", name=payload.name, active=payload.active)
+    r = ClinicRoom(id=str(room.id), tenant_id=current_user.tenant_id, name=room.name, department_id=payload.department_id or None,
+                   active=room.active)
     db.add(r)
     await db.flush()
     await _audit(db, current_user, "clinic_room", "create", {"id": r.id}, f"إضافة غرفة كشف {r.name}")
@@ -161,7 +164,11 @@ async def update_room(
         raise HTTPException(status_code=404, detail="غرفة الكشف غير موجودة")
     if payload.department_id:
         await sched.department(db, current_user.tenant_id, payload.department_id)
-    r.name, r.department_id, r.active = payload.name.strip(), payload.department_id or None, payload.active
+    if bookings.shared(r.id):
+        await S.save_resource(db, resource_id=uuid.UUID(r.id), kind="room", name=payload.name, active=payload.active)
+    else:
+        r.name, r.active = payload.name.strip(), payload.active
+    r.department_id = payload.department_id or None
     await _audit(db, current_user, "clinic_room", "update", {"id": r.id, "active": r.active}, f"تعديل غرفة الكشف {r.name}")
     await db.commit()
     return _out(r)
@@ -220,10 +227,8 @@ async def create_schedule(
 ):
     v = await _validated(db, current_user.tenant_id, payload)
     name = v.pop("_doctor_name")
-    if v["active"]:
-        await sched.check_schedule_free(db, current_user.tenant_id, v["doctor_user_id"], v["room_id"], v["weekday"],
-                                        v["start_time"], v["end_time"])
-    s = ClinicDoctorSchedule(tenant_id=current_user.tenant_id, **v)
+    hours = await bookings.save_hours(db, name, v)
+    s = ClinicDoctorSchedule(id=str(hours.id), tenant_id=current_user.tenant_id, **v)
     db.add(s)
     await db.flush()
     await _audit(db, current_user, "clinic_schedule", "create", {"id": s.id, "doctor": name},
@@ -250,9 +255,8 @@ async def update_schedule(
     s = await _schedule_or_404(db, current_user.tenant_id, schedule_id)
     v = await _validated(db, current_user.tenant_id, payload)
     name = v.pop("_doctor_name")
-    if v["active"]:
-        await sched.check_schedule_free(db, current_user.tenant_id, v["doctor_user_id"], v["room_id"], v["weekday"],
-                                        v["start_time"], v["end_time"], exclude_id=s.id)
+    if bookings.shared(s.id):
+        await bookings.save_hours(db, name, v, uuid.UUID(s.id))
     for k, val in v.items():
         setattr(s, k, val)
     await _audit(db, current_user, "clinic_schedule", "update", {"id": s.id, "doctor": name}, f"تعديل جدول الطبيب {name}")
@@ -270,6 +274,8 @@ async def delete_schedule(
     await _audit(db, current_user, "clinic_schedule", "delete", {"id": s.id, "doctor_user_id": str(s.doctor_user_id)},
                  f"حذف جدول يوم {sched.WEEKDAYS_AR[s.weekday]} من {s.start_time} إلى {s.end_time}")
     await db.delete(s)
+    if bookings.shared(s.id):
+        await S.stop_hours(db, uuid.UUID(s.id))
     await db.commit()
 
 
@@ -283,5 +289,8 @@ async def list_slots(
 ):
     """The doctor's roster slots on that date and whether each is free; empty when the doctor has
     no roster that day (the booking form then takes a free time)."""
-    return {"slots": await sched.slots(db, current_user.tenant_id, doctor_user_id, date, department_id),
-            "has_roster": bool(await sched.schedules_for(db, current_user.tenant_id, [doctor_user_id]))}
+    tenant_id = current_user.tenant_id
+    if await bookings.catch_up(db, doctor_id=doctor_user_id, day=sched.parse_date(date).isoformat()):
+        await db.commit()
+    return {"slots": await bookings.slots(db, tenant_id, doctor_user_id, date, department_id),
+            "has_roster": bool(await sched.schedules_for(db, tenant_id, [doctor_user_id]))}

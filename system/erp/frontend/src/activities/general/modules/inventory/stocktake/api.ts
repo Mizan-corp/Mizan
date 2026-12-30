@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, isUnreachable } from "@/lib/api";
 import { deviceKey, noteConnection, remembered, REMEMBERED } from "@app/lib/connection";
 import { kvGet, kvSet } from "@app/lib/deviceStore";
+import { heard } from "./clock";
 import { phoneId, type PhoneKind, phoneKind } from "./phone";
 
 const URL = "/inventory/stocktakes";
@@ -34,13 +35,15 @@ export interface CountedProduct {
   /** The system's number: null when hidden (`shows_recorded` is false) or never counted in this branch. */
   recorded: string | null;
 }
-export interface Products { shows_recorded: boolean; products: CountedProduct[] }
+export interface Products { now?: string; shows_recorded: boolean; products: CountedProduct[] }
 export interface NewProduct { id: string; name: string; barcode: string | null; same_as: string | null }
 export interface Entry { id: string; product_id: string; op: "add" | "set"; qty: string; round: number; counted_at: string;
   /** Of a typed number: what the person's other phones showed then. It replaces the rest. */
   elsewhere?: string;
+  /** What places it when this device's clock has changed since (clock.ts). */
+  age?: number; heard_at?: string; heard_by?: string;
 }
-export interface Sent { saved: string[]; refused: { id: string; reason: string }[]; products: { id: string; product_id: string }[]; late: boolean }
+export interface Sent { saved: string[]; refused: { id: string; reason: string }[]; products: { id: string; product_id: string }[]; late: boolean; now?: string }
 
 export type Ask = "slip" | "two_people" | "sold_while_counting" | "sold_more_than_counted" | "none_left_phones_out";
 export interface Line {
@@ -120,6 +123,7 @@ export const useProducts = (id: string) => useQuery({
     try {
       const value = await api.get<Products>(`${URL}/${id}/products`, { device_id: phoneId() }, { timeoutMs: 20_000 });
       noteConnection(true);
+      heard(value.now);
       keepProducts(id, value);
       return value;
     } catch (e) {

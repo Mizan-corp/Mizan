@@ -180,6 +180,8 @@
 @media(max-width:700px){.entry-new-page.entry-page-kit{width:calc(100% - 20px);padding:15px;margin:10px}.kit-preview-tools{align-items:start;flex-direction:column}.entry-page-kit .entry-kit-pages li{flex:1 1 40%}.entry-page-kit .entry-kit-pages button{min-width:0;overflow-wrap:anywhere;font-size:11px}.kit-site-preview .mz-site{font-size:16px}}
 /* Preview links are handled locally by NativeStudio, never visitor navigation. */
 .preview-only .studio-canvas .preview-frame{pointer-events:auto}
+/* a video's or a map's own page would take the press that chooses its block; in the preview it plays */
+.native-studio:not(.preview-only) .studio-canvas .preview-frame iframe{pointer-events:none}
 
 /* Explicit heading scale prevents workspace h2 styles leaking into native pages. */
 .preview-frame h2.mz-heading{font-size:clamp(26px,3cqw,38px)}.preview-frame h3.mz-heading{font-size:clamp(21px,2.2cqw,27px)}
