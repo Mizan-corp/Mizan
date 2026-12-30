@@ -1,3 +1,4 @@
+import { hearEarlyScans } from "@app/lib/earlyScans";
 import { lazy } from "react";
 import { movedTo } from "@app/framework/moved";
 import type { ModuleDefinition } from "@app/framework/types";
@@ -26,7 +27,7 @@ const definition: ModuleDefinition = {
     { path: "inventory/stocktakes", perm: `${COUNT}|${BOOKS}`, module: "inventory", component: lazy(() => import("./stocktake/StocktakesPage")) },
     { path: "inventory/stocktakes/start", perm: APPROVE, module: "inventory", component: lazy(() => import("./stocktake/StartPage")) },
     { path: "inventory/stocktakes/unfinished", perm: APPROVE, module: "inventory", component: lazy(() => import("./stocktake/UnfinishedPage")) },
-    { path: "inventory/stocktakes/:id/count", perm: COUNT, module: "inventory", component: lazy(() => import("./stocktake/CountPage")) },
+    { path: "inventory/stocktakes/:id/count", perm: COUNT, module: "inventory", component: lazy(() => { hearEarlyScans(); return import("./stocktake/CountPage"); }) },
     { path: "inventory/stocktakes/:id", perm: `${APPROVE}|${BOOKS}`, module: "inventory", component: lazy(() => import("./stocktake/ReviewPage")) },
     { path: "inventory/transfers", perm: SEE, module: "inventory", component: lazy(() => import("./transfers/TransfersPage")) },
     { path: "inventory/transfers/new", perm: SEND, module: "inventory", component: lazy(() => import("./transfers/SendPage")) },

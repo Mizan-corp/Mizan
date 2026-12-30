@@ -1,8 +1,8 @@
 import { type RefObject, useEffect, useRef } from "react";
 
 /** The keys of one code come closer than this; a slow reader or a busy computer may still pause longer. */
-const PAUSE_MS = 1000;
-const FORGET_MS = 10_000;
+export const PAUSE_MS = 1000;
+export const FORGET_MS = 10_000;
 /** No quantity, price or discount is written this long, and no printed barcode is shorter. */
 const BARCODE = 8;
 
