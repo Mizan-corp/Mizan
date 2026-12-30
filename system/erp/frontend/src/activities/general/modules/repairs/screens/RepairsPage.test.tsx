@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock("@app/lib/samples", () => ({ useIsSample: () => (id: string) => id === "sample" }));
 vi.mock("@app/lib/documents", () => ({ printDocument: state.print }));
+vi.mock("@app/components/AppShell", () => ({ useBranch: () => ({ branchId: "b1", warehouses: [] }) }));
 
 const access = vi.hoisted(() => ({ manage: true, invoices: true }));
 vi.mock("@app/lib/nav", () => ({ useFeature: (name: string) => name === "repairs.parts_invoice" && access.invoices }));
@@ -34,6 +35,7 @@ vi.mock("../api", async (original) => ({
     create: state.create,
     setStage: state.setStage,
     cancel: state.cancel,
+    bill: () => Promise.reject(new Error("no bill")),
     history: state.history,
     messages: state.messages,
     receiptSettings: state.receiptSettings,
@@ -391,7 +393,7 @@ describe("RepairsPage", () => {
     expect(await screen.findByText("إلغاء تذكرة الصيانة؟")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("سبب الإلغاء (اختياري)"), { target: { value: " العميل لغى " } });
     fireEvent.click(screen.getByRole("button", { name: "أيوه، الغِ التذكرة" }));
-    await waitFor(() => expect(state.cancel).toHaveBeenCalledWith("m1", "العميل لغى"));
+    await waitFor(() => expect(state.cancel).toHaveBeenCalledWith("m1", { internal_note: "العميل لغى" }));
     expect(within(screen.getByRole("table")).getByText("ملغي")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "تغيير مرحلة MNT-7K3Q9X2M" })).toBeNull();
   });

@@ -3,7 +3,7 @@ import { stageName, type Stage } from "@app/framework/stages";
 import { MASK, optionLabel, optionValue, type FieldDef } from "@app/lib/workspace";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { moneyText } from "@app/platform/site/money";
-import type { OpenIn, Ticket, TicketPrice } from "./api";
+import type { HeldMoney, OpenIn, Ticket, TicketBill, TicketPrice } from "./api";
 import { dayMonth, formatTime, readAmount } from "@/lib/format";
 
 // The standard ladder's words (app/platform/site/render.py TRACK_STEP_LABELS, ar), which are the
@@ -146,6 +146,19 @@ export const agreedInspection = (prices: TicketPrice[]): TicketPrice | null => {
   return last?.state === "approved" ? last : null;
 };
 
+const NOTHING_HELD: HeldMoney = { total: "0.00", left: null, over: null, payments: [] };
+/** What was paid before the invoice. */
+export const heldOf = (bill: Pick<TicketBill, "held">): HeldMoney => bill.held ?? NOTHING_HELD;
+
+/** What is left to pay of `price` once `held` is taken off it, or what is over of `held`. */
+export function settle(price: string, held: string): { left: string; over: string | null } {
+  const left = readAmount(price, 2)!.minus(readAmount(held, 2)!);
+  return left.lt(0) ? { left: "0.00", over: left.neg().toFixed(2) } : { left: left.toFixed(2), over: null };
+}
+
+/** The button that takes money before the invoice. */
+export const takeWord = (price: TicketPrice | null | undefined): string => (forInspection(price) ? "استلم الكشف" : "استلم مقدم");
+
 /** They said no to the repair's last price: nothing is left but the inspection, if they agreed to one. */
 export const repairRefused = (prices: TicketPrice[]): boolean => prices.find((p) => !forInspection(p))?.state === "declined";
 
@@ -157,10 +170,9 @@ export const ladderOf = (stages: Stage[], at: string | undefined): Stage[] =>
 /** The stage that hands the device over, when the ticket may move to it: the first that closes it or, when only the
  * inspection is charged, the one after it, where the shop has one («تم التسليم دون إصلاح»). `next`: it is what comes now: the
  * very next stage or, for an inspection, whenever the repair was refused. Before that a repair may still follow it. */
-export function handOver(ticket: Ticket, stages: Stage[], prices: TicketPrice[] = []): { stage: Stage; next: boolean } | null {
+export function handOver(ticket: Ticket, stages: Stage[], prices: TicketPrice[] = [], inspected = forInspection(ticket.price)): { stage: Stage; next: boolean } | null {
   const ladder = ladderOf(stages, currentKey(ticket));
   const at = ladder.findIndex((s) => s.id === currentKey(ticket));
-  const inspected = forInspection(ticket.price);
   const over = ladder.filter((s, i) => i > at && s.kind === "done");
   const stage = (inspected && over[1]) || over[0];
   if (!stage || !ticket.moves?.some((m) => m.id === stage.id && m.how === "forward")) return null;

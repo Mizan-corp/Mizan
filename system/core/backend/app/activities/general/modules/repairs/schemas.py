@@ -44,6 +44,42 @@ class StageMoveIn(BaseModel):
 
 class CancelIn(BaseModel):
     internal_note: str | None = Field(default=None, max_length=2000)
+    # What becomes of the money held for it (deposits.py): given back now, from `warehouse_id`, or still to be collected.
+    held: Literal["back", "later"] | None = None
+    request_id: uuid.UUID | None = None
+    warehouse_id: uuid.UUID | None = None
+
+    @model_validator(mode="after")
+    def says_from_where(self):
+        if self.held == "back" and not (self.request_id and self.warehouse_id):
+            raise ValueError("money given back says its request and its branch")
+        return self
+
+
+class DepositIn(BaseModel):
+    """Money taken before the invoice."""
+    request_id: uuid.UUID  # made by the screen for one press of the button
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    method: Literal["cash", "wallet", "bank", "card"]
+    wallet_id: uuid.UUID | None = None
+    safe_id: uuid.UUID | None = None  # the bank account a transfer or a card's payment went into
+    warehouse_id: uuid.UUID  # where it is taken: the branch the person works in now
+
+
+class DepositFixIn(BaseModel):
+    request_id: uuid.UUID
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    method: Literal["cash", "wallet", "bank", "card"]
+    wallet_id: uuid.UUID | None = None
+    safe_id: uuid.UUID | None = None  # the bank account a transfer or a card's payment went into
+    reason: Reason
+
+
+class GiveBackIn(BaseModel):
+    request_id: uuid.UUID
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)  # all of it when left out
+    warehouse_id: uuid.UUID
+    reason: Reason
 
 
 class AgreedInspectionIn(BaseModel):
@@ -74,25 +110,29 @@ class PartPriceIn(BaseModel):
 
 class PaymentIn(BaseModel):
     """Money taken now, or `credit`: on the customer's account. Without an amount: the rest of the bill."""
-    method: Literal["cash", "wallet", "bank", "credit"]
+    method: Literal["cash", "wallet", "bank", "card", "credit"]
     amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
     wallet_id: uuid.UUID | None = None
+    safe_id: uuid.UUID | None = None  # the bank account a transfer or a card's payment went into
 
 
 class InvoiceIn(BaseModel):
     request_id: uuid.UUID  # made by the screen for one press of the button
     price_id: uuid.UUID | None = None  # the approved price on the screen
+    inspection_only: bool = False  # the repair isn't done: `price_id` is the inspection they agreed to before it
     free_reason: Reason | None = None  # a repair nobody pays for
     warehouse_id: uuid.UUID | None = None  # when the ticket has no parts: their branch counts
     customer_id: uuid.UUID | None = None
     payments: list[PaymentIn] = Field(default_factory=list, max_length=5)
     stage: str | None = Field(default=None, max_length=32)  # hand it over too: the stage it moves to
+    # What the invoice leaves of the money held: given back, or on the account of `customer_id`. Left out, it stays held.
+    rest: Literal["back", "account"] | None = None
 
     @model_validator(mode="after")
     def one_rest(self):
         if sum(p.amount is None for p in self.payments) > 1:
             raise ValueError("one payment at most can take the rest")
-        if self.free_reason and self.payments:
+        if self.free_reason and (self.payments or self.inspection_only):
             raise ValueError("a free repair takes no payment")
         return self
 
@@ -249,9 +289,35 @@ class BilledOut(BaseModel):
     number: str
     total: str
     paid: str
+    paid_before: str  # how much of it was held for the ticket before the invoice
     returned: str
     over_credit_limit: str | None  # how far it took the customer past his limit
     at: str
+
+
+class HeldPaymentOut(BaseModel):
+    id: uuid.UUID
+    amount: str
+    left: str  # what no invoice used and nobody gave back
+    method: str
+    place: str | None  # the wallet or bank account it went into, when one was named
+    safe_id: uuid.UUID | None
+    at: str
+    by: str | None
+    by_id: uuid.UUID | None
+
+
+class HeldOut(BaseModel):
+    """What was paid for the ticket before its invoice."""
+    total: str  # held now
+    left: str | None  # of the price, still to be paid; null with no price to count from, or once it is billed
+    over: str | None  # how far `total` goes past the price
+    payments: list[HeldPaymentOut]
+
+
+class AgreedInspectionOut(BaseModel):
+    id: uuid.UUID
+    amount: str
 
 
 class BillOut(BaseModel):
@@ -267,6 +333,14 @@ class BillOut(BaseModel):
     can_change: bool
     can_bill: bool
     invoice: BilledOut | None
+    held: HeldOut
+    takes_deposit: bool
+    agreed_inspection: AgreedInspectionOut | None  # can be billed alone when the repair isn't done
+
+
+class DepositOut(BaseModel):
+    payment_id: uuid.UUID  # its receipt is sales' own (/sales/held/{id}/receipt)
+    bill: BillOut
 
 
 class PaidOut(BaseModel):

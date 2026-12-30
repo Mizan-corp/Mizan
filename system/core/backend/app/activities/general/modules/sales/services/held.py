@@ -369,7 +369,7 @@ async def give_back(db: AsyncSession, source: Source, amount: Decimal | None, us
                                      held_payment_id=p.id))
         else:
             await _move(db, place, -step, "held_back", use.id, note, user)
-        await _audit(db, "give_back", user, p, step, reason)
+        await _audit(db, "give_back", user, p, step, reason, branch)
         await notify("held.given_back", db, use=use, payment=p, user_id=user.id)
         out.append(use)
     await db.flush()
@@ -457,6 +457,8 @@ async def waiting(db: AsyncSession, page: int, page_size: int, warehouses: Seque
     return {"items": [dict(r) for r in rows], "count": count, "total": total, "page": page, "page_size": page_size}
 
 
-async def _audit(db: AsyncSession, action: str, user, payment, amount: Decimal, note: str) -> None:
+async def _audit(db: AsyncSession, action: str, user, payment, amount: Decimal, note: str, branch: uuid.UUID | None = None) -> None:
+    """`branch`: where it happened, when that isn't the branch that took the money."""
     await audit_log(db, "held_payment", action, user.id, user.full_name, payment.id,
-                    {"module": payment.module, "record": str(payment.record), "amount": str(amount), "method": payment.method}, note)
+                    {"module": payment.module, "record": str(payment.record), "amount": str(amount), "method": payment.method}, note,
+                    branch_id=branch or payment.warehouse_id)

@@ -169,6 +169,10 @@ export const REFUSALS: Record<string, string> = {
   "الصيانة المجانية بيقررها اللي بيحدد السعر": "Only someone who sets prices can make a repair free.",
   "فيه قطع على التذكرة لسه من غير فاتورة. اعمل الفاتورة، أو شيل القطع اللي ما اتركبتش عشان ترجع المخزون.": "There are parts on this ticket with no invoice yet. Make the invoice, or take off the parts that weren't fitted so they go back to stock.",
   "التذكرة دي ليها فاتورة ({}). لو فيها غلط اعملها مرتجع من المبيعات الأول.": "This ticket has an invoice ({}). If it's wrong, return it in Sales first.",
+  "التذكرة خلصت، فمش هينفع تستلم عليها فلوس": "This ticket is finished, so no money can be taken for it.",
+  "السعر {} والمدفوع كده هيبقى {}. قلّل المبلغ.": "That would be more than the price. Enter a smaller amount.",
+  "رد الفلوس محتاج حد بيستلم فلوس الصيانة": "Giving money back needs someone who takes money for repairs.",
+  "العميل ما وافقش على كشف في التذكرة دي": "The customer didn't agree to an inspection on this ticket.",
 
   // Money taken before an invoice (sales/services/held.py)
   "المبلغ غير صحيح": "This amount isn't valid.",

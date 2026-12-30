@@ -48,17 +48,17 @@ class Desk:
     def __init__(self, env, who="desk", ticket=None):
         self.env, self.who, self.ticket = env, who, ticket
 
-    async def call(self, method, path, **body):
+    async def call(self, method, path, /, **body):
         async with _client() as c:
             return await c.request(method, f"/repairs/tickets{path}", headers=_auth(self.env[self.who], self.env["tenant_id"]),
                                    **({"json": body} if method == "POST" else {}))
 
-    async def ok(self, method, path, **body) -> dict:
+    async def ok(self, method, path, /, **body) -> dict:  # a body may have its own `method`: a payment's
         r = await self.call(method, path, **body)
         assert r.status_code == 200, r.text
         return r.json()
 
-    async def no(self, status, says, method, path, **body) -> None:
+    async def no(self, status, says, method, path, /, **body) -> None:
         r = await self.call(method, path, **body)
         assert (r.status_code, says in r.text) == (status, True), r.text
 
@@ -440,7 +440,7 @@ async def _turn(env, value: str) -> None:
                     "ON CONFLICT (tenant_id, name, place_id) DO UPDATE SET value = :v", t=env["tenant_id"], v=value)
 
 
-async def _off(desk, method, path, **body) -> None:
+async def _off(desk, method, path, /, **body) -> None:
     r = await desk.call(method, f"{desk.ticket}/{path}", **body)
     assert (r.status_code, r.json().get("code")) == (404, "feature_off"), r.text
 
@@ -593,7 +593,9 @@ def test_whatever_repairs_refuses_is_said_in_english_too():
         "core/frontend/src/lib/refusals.ts", "erp/frontend/src/activities/general/modules/repairs/repairsStrings.ts"))
     refusals = {k: v for m in (bill, parts, service) for k, v in vars(m).items() if k.isupper() and isinstance(v, str) and re.search("[\u0600-\u06ff]", v)}
     assert {"OVER_PRICE", "STILL_ON", "PRICE_CHANGED"} <= refusals.keys()
-    del refusals["NOT_BILLED"]  # the answer itself brings its English (NOT_BILLED_EN)
+    for own in ("NOT_BILLED", "HELD_CANCEL", "HELD_DONE"):  # the answer itself brings its English (NOT_BILLED_EN)
+        assert getattr(parts, f"{own}_EN") and refusals.pop(own)
+    del refusals["REST"]  # why money was given back, kept with it: no refusal
     assert [k for k, v in refusals.items() if '"' + re.sub(r"\{\w+\}", "{}", v) + '": "' not in words] == []
 
 
