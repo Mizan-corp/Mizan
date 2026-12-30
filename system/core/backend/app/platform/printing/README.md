@@ -79,8 +79,8 @@ Tests: `system/erp/backend/tests/test_print_documents.py`, `test_invoice_pdf.py`
 A device beside a printer keeps one page open and prints the papers of its places (a kitchen, a bar). The paper is the module's; the
 station only prints it.
 - A module names its places in its own `papers.py` (`PAPERS = Papers(places)`) and calls `send_paper(…)` in the transaction of what the paper
-  tells of. `key` is its name for the paper: sent twice, it is one paper. `withdraw(key)` takes back one that no device has had; when it
-  answers False, print another paper that says so.
+  tells of. `key` is its name for the paper: sent twice, it is one paper. `withdraw(key)` takes back one that no device has had and
+  nobody told the place of; when it answers False, print another paper that says so. `drop_waiting(place)` is for a place that stops printing.
 - One open page prints for a place. Another waits, and takes over when the first is closed or silent for 90 seconds, or by hand.
 - A page gets one paper at a time and reports it with its next question. A paper that may be out already, or is asked for again, is headed
   «نسخة تانية».

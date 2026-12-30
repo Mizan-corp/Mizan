@@ -14,6 +14,7 @@ from app.activities.restaurant.modules.restaurant.models import (
     RestaurantDish, RestaurantDishOption, RestaurantHallTable, RestaurantOption, RestaurantOptionGroup, RestaurantOrder, RestaurantOrderLine,
     RestaurantOrderLineOption, RestaurantSoldOut, RestaurantStation, RestaurantStationItem, RestaurantTicket, RestaurantTicketLine,
 )
+from app.activities.restaurant.modules.restaurant.services import paper
 from app.activities.restaurant.modules.restaurant.services.branch import branch, record
 from app.activities.restaurant.modules.restaurant.services.floor import FEATURE as TABLES
 from app.activities.restaurant.modules.restaurant.services.floor import NO_TABLE
@@ -54,14 +55,14 @@ async def _out(db: AsyncSession, orders: Sequence[RestaurantOrder]) -> list[sche
     for x in await db.scalars(select(RestaurantOrderLine).where(RestaurantOrderLine.order_id.in_(ids)).order_by(RestaurantOrderLine.sent_at, RestaurantOrderLine.position)):
         lines.setdefault(x.order_id, []).append(x)
     options = await picked(db, [x.id for rows in lines.values() for x in rows])
-    paper = {t.order_id for t, _ in await _on_paper(db, ids)}
+    carry = {t.order_id for t, _ in await _on_paper(db, ids)}
     due = await owed(db, {o.id: lines.get(o.id, []) for o in orders})
     tables = dict((await db.execute(select(RestaurantHallTable.id, RestaurantHallTable.name).where(RestaurantHallTable.id.in_({o.table_id for o in orders if o.table_id})))).all())
     people = {o.waiter_id for o in orders} | {x.cancelled_by for rows in lines.values() for x in rows}
     names = dict((await db.execute(select(User.id, User.full_name).where(User.id.in_({p for p in people if p})))).all())
     return [schemas.OrderOut(
         id=o.id, kind=o.kind, table_id=o.table_id, table=tables.get(o.table_id), number=o.number, people=o.people, call_out=o.call_out, waiter=names.get(o.waiter_id),
-        opened_at=o.opened_at, state=_state(o, lines.get(o.id, [])), to_carry=o.id in paper or any(x.state == "ready" for x in lines.get(o.id, [])), paid=o.paid_at is not None, handed_over=o.handed_over_at is not None,
+        opened_at=o.opened_at, state=_state(o, lines.get(o.id, [])), to_carry=o.id in carry or any(x.state == "ready" for x in lines.get(o.id, [])), paid=o.paid_at is not None, handed_over=o.handed_over_at is not None,
         total=due[o.id].total, tax=due[o.id].tax,
         lines=[schemas.OrderLineOut(id=x.id, product_id=x.product_id, name=x.name, name_en=x.name_en, options=options.get(x.id, []), note=x.note, qty=x.qty, price=x.price,
                                     state=x.state, cancel_reason=x.cancel_reason, cancelled_by=names.get(x.cancelled_by)) for x in lines.get(o.id, [])],
@@ -240,24 +241,28 @@ async def write(db: AsyncSession, user: User, data: schemas.SendIn) -> Restauran
     order.people = data.people or order.people
     order.bill_asked_at = None  # they want more
     await db.flush()
-    tickets: dict[uuid.UUID, RestaurantTicket] = {}
+    tickets: dict[uuid.UUID, tuple[RestaurantStation, RestaurantTicket, list[paper.Dish]]] = {}
     rows: list[RestaurantTicketLine] = []
     for place, x in enumerate(new):
         dish, price, options = priced[x.id]
         station = makers[dish.id]
         made = station.how == "none"  # whoever took the order makes it: nobody to tell, nothing to wait for
-        db.add(RestaurantOrderLine(id=x.id, order_id=order.id, product_id=dish.id, name=dish.name, name_en=dish.name_en, qty=x.qty.quantize(_GRAMS), price=price, note=x.note or None,
-                                   state="handed" if made else "sent", sent_at=moment, sent_by=user.id, position=place))
+        line = RestaurantOrderLine(id=x.id, order_id=order.id, product_id=dish.id, name=dish.name, name_en=dish.name_en, qty=x.qty.quantize(_GRAMS), price=price, note=x.note or None,
+                                   state="handed" if made else "sent", sent_at=moment, sent_by=user.id, position=place)
+        db.add(line)
         await db.flush()
         db.add_all(RestaurantOrderLineOption(line_id=x.id, option_id=o.id, name=o.name, name_en=o.name_en, price=o.price, position=i) for i, o in enumerate(options))
         if not made:
-            ticket = tickets.get(station.id)
-            if ticket is None:
-                ticket = tickets[station.id] = RestaurantTicket(id=uuid.uuid4(), order_id=order.id, station_id=station.id, added=added, sent_at=moment)
-                db.add(ticket)
+            if station.id not in tickets:
+                tickets[station.id] = (station, RestaurantTicket(id=uuid.uuid4(), order_id=order.id, station_id=station.id, added=added, sent_at=moment), [])
+                db.add(tickets[station.id][1])
+            _, ticket, dishes = tickets[station.id]
+            dishes.append((line, options))
             rows.append(RestaurantTicketLine(ticket_id=ticket.id, line_id=x.id))
     await db.flush()
     db.add_all(rows)
+    for station, ticket, dishes in tickets.values():
+        await paper.sent(db, user, order, station, ticket, dishes)
     await settle(db, order)
     return order
 
@@ -286,11 +291,11 @@ async def _on_paper(db: AsyncSession, orders: list[uuid.UUID]) -> list[tuple[Res
 
 async def carried(db: AsyncSession, user: User, order: RestaurantOrder, ready: bool = True) -> None:
     """What is on paper reached them and, with `ready`, what the kitchen finished."""
-    paper = await _on_paper(db, [order.id])
+    printed = await _on_paper(db, [order.id])
     for x in await db.scalars(select(RestaurantOrderLine).where(RestaurantOrderLine.order_id == order.id, or_(
-            RestaurantOrderLine.id.in_([line for _, line in paper]), RestaurantOrderLine.state == "ready" if ready else false()))):
+            RestaurantOrderLine.id.in_([line for _, line in printed]), RestaurantOrderLine.state == "ready" if ready else false()))):
         x.state = "handed"
-    for ticket, _ in paper:
+    for ticket, _ in printed:
         ticket.done_at, ticket.done_by = clock.now(), user.id
 
 
@@ -347,7 +352,10 @@ async def cancel(db: AsyncSession, user: User, order_id: uuid.UUID, line_id: uui
         for ticket in (await db.scalars(select(RestaurantTicketLine.ticket_id).where(RestaurantTicketLine.line_id == line.id))).all():
             db.add(RestaurantTicketLine(ticket_id=ticket, line_id=part.id))
         line = part
+    making = line.state == "sent"
     line.state, line.cancelled_at, line.cancelled_by, line.cancel_reason = "cancelled", clock.now(), user.id, data.reason
+    if making:
+        await paper.cancelled(db, user, order, line, (await picked(db, [line.id])).get(line.id, []))
     await audit_log(db, "restaurant_order", "cancel_line", user.id, user.full_name, order.id,
                     {"line": str(line.id), "name": line.name, "qty": str(many), "amount": str(amount(line)), "reason": data.reason, "bill_printed": order.bill_printed},
                     f"إلغاء {many.normalize():f} {line.name} من طلب {order.number}{' بعد ما الحساب اتطبع' if order.bill_printed else ''}: {data.reason}", branch_id=order.branch_id)

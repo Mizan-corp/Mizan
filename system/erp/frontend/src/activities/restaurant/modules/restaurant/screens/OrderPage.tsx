@@ -15,6 +15,7 @@ import { noteConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
 import { useFeature, useRoleScreens } from "@app/lib/nav";
 import { useTenantNav } from "@app/lib/tenant";
+import { LATE } from "@app/platform/printing/api";
 import { CallOutBox, SentCallOut } from "../components/CallOut";
 import { CancelLine } from "../components/CancelLine";
 import { NextStep, useMayPay } from "../components/NextStep";
@@ -95,6 +96,7 @@ function Writing({ branch, menu, order, table, at, now, reachable, kitchen }: {
     onSuccess: async (sent) => {
       clear();
       noteConnection(true);
+      void qc.invalidateQueries({ queryKey: LATE });
       await leave(tf(kitchen ? "{name}: الطلب وصل المطبخ" : "{name}: الطلب اتسجّل", { name: words.title(sent) }));
     },
     onError: (e, { lines }) => {
@@ -167,7 +169,7 @@ function Writing({ branch, menu, order, table, at, now, reachable, kitchen }: {
   const live = paying && !paying.send && order && !order.paid ? owing.ofOrder(order) : paying;
   const taking = live && (
     <Pay key={live.id} owing={live} title={title} inSheet={!wide()} branch={branch} onBack={() => setPaying(null)}
-         onPaid={(paid) => { if (paying?.send) change((d) => without(d, paid.order.lines)); void fresh(); }} onChanged={(lost) => { if (lost && paying?.send) change(tried); void fresh(); }}
+         onPaid={(paid) => { if (paying?.send) { change((d) => without(d, paid.order.lines)); void qc.invalidateQueries({ queryKey: LATE }); } void fresh(); }} onChanged={(lost) => { if (lost && paying?.send) change(tried); void fresh(); }}
          onUnsent={(why, message) => { setPaying(null); setUnsent(why); setOpen(true); toast("error", message); }} onClose={() => { setPaying(null); hall(); }} />
   );
   return (

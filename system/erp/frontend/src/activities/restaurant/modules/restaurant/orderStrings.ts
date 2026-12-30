@@ -114,7 +114,7 @@ addErpStrings({
   "اتأخر": "It took too long",
   "اتكتب غلط": "Written by mistake",
   "أو اكتب السبب": "Or write the reason",
-  "بيتسجل باسمك، والمطبخ بيشوفه متشطب.": "Saved under your name, and the kitchen sees it crossed out.",
+  "بيتسجل باسمك، والمطبخ بيعرف لو لسه بيجهزه.": "Saved under your name. The kitchen is told if it is still being made.",
   "الغيه": "Cancel it",
 
   // The kitchen
@@ -128,5 +128,6 @@ addErpStrings({
   "{name} خلص": "{name} is sold out",
   "{name} رجع تاني": "{name} is back",
   "الطلبات مش بتوصل على شاشة في الفرع ده.": "Orders don't reach a screen in this branch.",
+  "افتح صفحة الطباعة": "Open the printing page",
   "مفيش نت، والطلبات الجديدة مش بتوصل. آخر حاجة وصلت {time}.": "No connection: new orders aren't arriving. The last came at {time}.",
 });
