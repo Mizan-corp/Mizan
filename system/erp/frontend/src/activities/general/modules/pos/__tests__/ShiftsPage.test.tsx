@@ -235,6 +235,17 @@ describe("the shifts screen", () => {
     expect(document.body.textContent).not.toMatch(/[\u0600-\u06ff]/);
   });
 
+  it.each([[0, "Shift closed, the drawer matches"], [-5, /^Shift closed, short by .*5/], [5, /^Shift closed, over by .*5/]])("says the shift is closed, and by how much it is off: %s", async (variance, says) => {
+    shift = SHIFT;
+    await mount("en");
+    await screen.findByText("Cash expected in the drawer");
+    fireEvent.click(screen.getByRole("button", { name: "Close the shift" }));
+    fireEvent.change(await screen.findByLabelText("Cash counted in the drawer *"), { target: { value: "200" } });
+    api.post.mockImplementation(async () => { shift = null; return { variance }; });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close the shift" }));
+    await screen.findByText(says);
+  });
+
   it("lets a manager close a colleague's shift, always with their own password", async () => {
     const theirs = { ...SHIFT, id: "s2", cashier_id: "u2", cashier_name: "Mona Ali" };
     const me = { id: "u1", full_name: "Hana Aly" };
