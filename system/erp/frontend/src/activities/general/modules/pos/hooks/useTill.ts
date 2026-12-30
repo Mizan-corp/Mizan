@@ -903,7 +903,8 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   }
 
   function pay() {
-    if (sellable()) void numberStands().then((ok) => ok && record()).catch(() => undefined); // said in the window
+    if (!sellable()) return;
+    void (async () => { if (await numberStands()) await record(); })().catch(() => undefined); // said in the window
   }
 
   /** The panel's: what it throws, the panel says. */
