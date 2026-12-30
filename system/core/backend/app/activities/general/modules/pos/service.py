@@ -161,9 +161,10 @@ async def _deposit_to_safe(db: AsyncSession, shift: Shift, amount: Decimal, mana
         return
     user = await db.get(User, user_id)
     note = "إيداع نقدية وردية عند الإغلاق بحضور المدير"
+    movement_id = uuid.uuid4()
     await safes.deposit(db, safe_ids[0], amount, user, shift_id=shift.id, warehouse_id=shift.warehouse_id,
-                        received_by_id=manager_id, notes=note)
-    await notify("safe.deposited", db, movement_id=uuid.uuid4(), safe_id=safe_ids[0], amount=amount,
+                        received_by_id=manager_id, notes=note, movement_id=movement_id)
+    await notify("safe.deposited", db, movement_id=movement_id, safe_id=safe_ids[0], amount=amount,
                  shift_id=shift.id, note=note, user_id=user_id)
 
 

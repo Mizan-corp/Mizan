@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Search } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -7,6 +7,7 @@ import { Button, buttonVariants } from "@/components/kit/button";
 import { useToast } from "@/components/ui";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { moduleDefinitions } from "@app/framework/registry";
 import { useSettings } from "@app/framework/settings/data";
 import { FIELD, HELP, PANEL, ROW, RowsLoading } from "@app/framework/settings/SettingRow";
 import type { SettingsAnswer } from "@app/framework/settings/types";
@@ -45,6 +46,7 @@ export default function Modules() {
   const [turning, setTurning] = useState("");
   const [adding, setAdding] = useState<ModuleManifest | null>(null);
   const [removing, setRemoving] = useState<ModuleManifest | null>(null);
+  const [justOn, setJustOn] = useState<string[]>([]);
   useEffect(() => { void fetchModules(); }, [fetchModules]);
 
   /** The page, the side menu and the settings, which each module changes. */
@@ -61,6 +63,7 @@ export default function Modules() {
       const added = await toggleModule(m.id, true);
       const others = catalog.filter((x) => x.id !== m.id && added.includes(x.id)).map(called);
       setAdding(null);
+      setJustOn([m.id, ...added]);
       toast("success", tf(others.length ? "اشتغلت «{name}»، ومعاها: {names}" : "اشتغلت «{name}»", { name: called(m), names: others.join(t("، ")) }));
       readAgain();
     } catch (e) {
@@ -147,6 +150,8 @@ export default function Modules() {
       )}
       <InstallDialog module={adding} comesWith={catalog.filter((m) => adding?.comes_with?.includes(m.id))} busy={!!turning} onClose={() => setAdding(null)} onInstall={turnOn} />
       <UninstallDialog module={removing} onClose={() => setRemoving(null)} onDone={(said) => { setRemoving(null); toast("success", said); readAgain(); }} />
+      {moduleDefinitions.map(({ id, turnedOn: Waiting }) => Waiting && justOn.includes(id)
+        ? <Suspense key={id} fallback={null}><Waiting onClose={() => setJustOn((ids) => ids.filter((x) => x !== id))} /></Suspense> : null)}
     </div>
   );
 }

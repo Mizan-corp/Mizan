@@ -158,8 +158,9 @@ async def reset_wallet_balance(wid: uuid.UUID, data: WalletReset | None = None, 
     wallet = await _lock(db, wid)
     old_balance = wallet["balance"]
     if old_balance != 0:
-        await wallets_service.record_wallet_tx(db, wid, -old_balance, "adjustment", None, "تصفير الرصيد", current_user.id)
-        await notify("wallet.balance_reset", db, movement_id=uuid.uuid4(), wallet_id=wid, old_balance=old_balance,
+        movement_id = uuid.uuid4()
+        await wallets_service.record_wallet_tx(db, wid, -old_balance, "adjustment", None, "تصفير الرصيد", current_user.id, id=movement_id)
+        await notify("wallet.balance_reset", db, movement_id=movement_id, wallet_id=wid, old_balance=old_balance,
                      user_id=current_user.id)
         await audit_log(db, "wallet", "reset", current_user.id, current_user.full_name, wid,
                         {"wallet": wallet["name"], **changed({"balance": old_balance}, {"balance": 0})})

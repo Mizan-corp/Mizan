@@ -9,9 +9,9 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.accounting.models import Account
-from app.activities.general.modules.accounting.schemas import (AccountCreate, AccountUpdate, CategoryAccount, DraftIn, OpeningCreate,
-                                                               ReverseIn, SettingsUpdate)
-from app.activities.general.modules.accounting.services import chart, closing, journal, ledger, opening, posting, reports
+from app.activities.general.modules.accounting.schemas import (AccountCreate, AccountUpdate, CategoryAccount, DayPosted, DaysIn, DayTotals, DraftIn, MissingDays,
+                                                               OpeningCreate, PostDay, ReverseIn, SettingsUpdate)
+from app.activities.general.modules.accounting.services import catch_up, chart, closing, journal, ledger, opening, posting, reports
 from app.activities.general.modules.accounting.services import settings as acc_settings
 from app.activities.general.modules.reporting.scope import branch_scope, company_scope
 from app.core.exceptions import BusinessError, ConflictError, ForbiddenError, NotFoundError
@@ -384,6 +384,60 @@ async def update_settings(data: SettingsUpdate, db: AsyncSession = Depends(get_d
     out = await acc_settings.update(db, user.tenant_id, fiscal_year_start=data.fiscal_year_start)
     await db.commit()
     return out
+
+
+@router.get("/missing-days", response_model=MissingDays)
+async def missing_days(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("accounting:view"))):
+    """The days whose records have no entries (accounting was off), what was recorded on each, and which wait
+    for a closed month or were entered by hand."""
+    await company_scope(db, user)
+    return await catch_up.overview(db, user.tenant_id)
+
+
+@router.get("/missing-days/totals", response_model=list[DayTotals])
+async def missing_day_totals(day: list[date] = Query(..., max_length=31), db: AsyncSession = Depends(get_db),
+                             user: User = Depends(require_perm("accounting:view"))):
+    """What posting each of these days would move each account by. Nothing is saved."""
+    await company_scope(db, user)
+    out = await catch_up.totals(db, user.tenant_id, day, user.id)
+    await db.rollback()
+    return out
+
+
+@router.post("/missing-days/{day}", response_model=DayPosted)
+async def post_missing_day(day: date, data: PostDay, db: AsyncSession = Depends(get_db),
+                           user: User = Depends(require_perm("accounting:settings"))):
+    """Post the day, whole or not at all. Refused when what is recorded on it isn't what was shown."""
+    from app.platform.audit.service import log as audit_log
+
+    await company_scope(db, user)
+    out = await catch_up.post_day(db, user.tenant_id, day, data.token, user.id)
+    if not out["already"]:
+        await audit_log(db, "acc_day", "post", user.id, user.full_name, None, {"day": str(day), "records": out["records"]})
+    await db.commit()
+    return out
+
+
+@router.put("/missing-days", status_code=204)
+async def days_by_hand(data: DaysIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("accounting:settings"))):
+    """The shop entered these days itself: they aren't offered again."""
+    from app.platform.audit.service import log as audit_log
+
+    await company_scope(db, user)
+    if said := await catch_up.say_by_hand(db, user.tenant_id, data.days, user.id):
+        await audit_log(db, "acc_day", "by_hand", user.id, user.full_name, None, {"days": [str(d) for d in said]})
+    await db.commit()
+
+
+@router.put("/missing-days/back", status_code=204)
+async def days_back(data: DaysIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("accounting:settings"))):
+    """Put days said to be entered by hand back on the list."""
+    from app.platform.audit.service import log as audit_log
+
+    await company_scope(db, user)
+    if back := await catch_up.take_back(db, user.tenant_id, data.days):
+        await audit_log(db, "acc_day", "back", user.id, user.full_name, None, {"days": [str(d) for d in back]})
+    await db.commit()
 
 
 @router.get("/opening/preview")

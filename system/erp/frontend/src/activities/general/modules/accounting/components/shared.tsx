@@ -13,7 +13,8 @@ import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { useFile } from "@app/lib/useDownload";
 import type { AccountingState, AccountNode, Branch, PartyType } from "../api";
-import { type AccountInfo, type Cell, type ChartRow, downloadCsv, flattenChart, openPrint, PARTY_LABEL, TYPE_LABEL } from "../lib";
+import { type AccountInfo, type Cell, type ChartRow, downloadCsv, flattenChart, monthLabel, openPrint, PARTY_LABEL, TYPE_LABEL } from "../lib";
+import { byMonth, isOpen, useMissingDays, useMissingWords } from "../missingDays";
 import "../accountingStrings";
 
 export const PERM = {
@@ -103,7 +104,37 @@ export function AccountingHeader({ title, subtitle, actions }: { title: string; 
           )}
         </div>
       )}
+      <MissingDaysNotice quiet={location.pathname.endsWith("/accounting/periods")} />
     </div>
+  );
+}
+
+/** One line on every accounting screen while a day isn't in the books. Days that wait for a closed month, and those the shop entered
+ * itself, are only said where months are closed (`quiet`). */
+function MissingDaysNotice({ quiet }: { quiet: boolean }) {
+  const { t, tf, en, days, locale } = useMissingWords();
+  const can = useAuth((s) => s.can);
+  const { tenantTo } = useTenantNav();
+  const all = useMissingDays().data?.days ?? [];
+  const open = all.filter(isOpen), waiting = all.filter((d) => d.waits_for).length, ours = all.filter((d) => d.said_at).length;
+  const to = tenantTo("/accounting/missing-days");
+  if (open.length) {
+    const months = byMonth(open);
+    return (
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm">
+        <p>{months.length === 1 ? tf("فيه {days} من {month} مش في الدفاتر، لأن المحاسبة كانت مقفولة.", { days: days(open.length), month: monthLabel(months[0][0], locale) })
+          : tf("فيه {days} مش في الدفاتر، لأن المحاسبة كانت مقفولة.", { days: days(open.length) })}</p>
+        <Button asChild variant="outline"><Link to={to} className="inline-flex h-9 items-center rounded-md px-4 text-sm font-medium pointer-coarse:h-11">{can(PERM.settings) ? t("شوفهم وسجّلهم") : t("شوف الأيام")}</Link></Button>
+      </div>
+    );
+  }
+  if (!quiet || !(waiting || ours)) return null;
+  const what = [waiting && tf("{days} مستنيين شهر مقفول يتفتح", { days: days(waiting) }), ours && tf("{days} سجّلتوهم بإيديكم", { days: days(ours) })].filter(Boolean);
+  return (
+    <p className="no-print flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+      {tf("فيه أيام مش في الدفاتر: {what}.", { what: what.join(en ? ", and " : "، و") })}
+      <Link to={to} className="font-semibold text-primary underline-offset-4 hover:underline pointer-coarse:py-2.5">{t("شوف الأيام")}</Link>
+    </p>
   );
 }
 

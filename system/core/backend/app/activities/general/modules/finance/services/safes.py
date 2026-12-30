@@ -103,8 +103,8 @@ def _active(safe: dict) -> dict:
 
 
 async def transfer_from_wallet(db: AsyncSession, wallet_id: uuid.UUID, safe_id: uuid.UUID, amount: Decimal,
-                               note: str | None, user) -> None:
-    """Move money from a payment wallet into a safe."""
+                               note: str | None, user, movement_id: uuid.UUID | None = None) -> None:
+    """Move money from a payment wallet into a safe. The wallet's row is `movement_id`."""
     wallet = (await db.execute(text("SELECT * FROM payment_wallets WHERE id = :id FOR UPDATE"), {"id": wallet_id})).mappings().fetchone()
     if not wallet:
         raise HTTPException(404, "المحفظة غير موجودة")
@@ -114,7 +114,7 @@ async def transfer_from_wallet(db: AsyncSession, wallet_id: uuid.UUID, safe_id: 
         raise HTTPException(400, f"رصيد المحفظة غير كافٍ ({wallet['balance']} ج.م)")
     safe = _active(await _lock_safe(db, safe_id))
     await record_wallet_tx(db, wallet_id, -amount, "safe_transfer", safe_id,
-                           note or f"تحويل إلى خزنة {safe['name']}", user.id)
+                           note or f"تحويل إلى خزنة {safe['name']}", user.id, id=movement_id)
     balance = await _post(db, safe_id, "deposit", amount, note or f"تحويل من {wallet['name']}", user.id)
     await audit_log(db, "safe", "transfer", user.id, user.full_name, safe_id,
                     {"amount": str(amount), "wallet": wallet["name"], "safe": safe["name"],
@@ -122,10 +122,11 @@ async def transfer_from_wallet(db: AsyncSession, wallet_id: uuid.UUID, safe_id: 
 
 
 async def deposit(db: AsyncSession, safe_id: uuid.UUID, amount: Decimal, user, *, shift_id=None, warehouse_id=None,
-                  received_by_id=None, notes: str | None = None) -> dict:
+                  received_by_id=None, notes: str | None = None, movement_id: uuid.UUID | None = None,
+                  income: bool = False) -> dict:
     """A cash deposit into a safe, with its numbered document archived. `shift_id` is for the
     shift flows only (the cash comes out of that shift's drawer); the branch and the receiver must
-    be the workspace's."""
+    be the workspace's. The deposit's row is `movement_id` when it is given."""
     safe = _active(await _lock_safe(db, safe_id))
     tid = safe["tenant_id"]
     wh_name = ""
@@ -146,11 +147,11 @@ async def deposit(db: AsyncSession, safe_id: uuid.UUID, amount: Decimal, user, *
 
     await db.execute(text("""
         INSERT INTO safe_deposits
-            (safe_id, shift_id, warehouse_id, amount, received_by, received_by_name,
-             deposited_by, deposited_by_name, notes, doc_number)
-        VALUES (:sid, :shift, :wh, :amt, :recv, :recv_name, :dep, :dep_name, :notes, :doc)
-    """), {"sid": safe_id, "shift": shift_id, "wh": warehouse_id, "amt": amount, "recv": received_by_id,
-           "recv_name": received_by_name, "dep": user.id, "dep_name": user.full_name, "notes": notes or "", "doc": doc_number})
+            (id, safe_id, shift_id, warehouse_id, amount, received_by, received_by_name,
+             deposited_by, deposited_by_name, notes, doc_number, income)
+        VALUES (COALESCE(:id, gen_random_uuid()), :sid, :shift, :wh, :amt, :recv, :recv_name, :dep, :dep_name, :notes, :doc, :income)
+    """), {"id": movement_id, "sid": safe_id, "shift": shift_id, "wh": warehouse_id, "amt": amount, "recv": received_by_id,
+           "recv_name": received_by_name, "dep": user.id, "dep_name": user.full_name, "notes": notes or "", "doc": doc_number, "income": income})
     await _post(db, safe_id, "deposit", amount, notes or "", user.id)
 
     await db.execute(text("""
@@ -163,11 +164,12 @@ async def deposit(db: AsyncSession, safe_id: uuid.UUID, amount: Decimal, user, *
     return {"doc_number": doc_number, "amount": float(amount), "safe": safe["name"], "received_by": received_by_name}
 
 
-async def withdraw(db: AsyncSession, safe_id: uuid.UUID, amount: Decimal, note: str | None, user) -> Decimal:
+async def withdraw(db: AsyncSession, safe_id: uuid.UUID, amount: Decimal, note: str | None, user,
+                   movement_id: uuid.UUID | None = None) -> Decimal:
     safe = _active(await _lock_safe(db, safe_id))
     if Decimal(safe["balance"]) < amount:
         raise HTTPException(400, f"رصيد الخزنة غير كافٍ ({safe['balance']} ج.م)")
-    balance = await _post(db, safe_id, "withdraw", -amount, note or "", user.id)
+    balance = await _post(db, safe_id, "withdraw", -amount, note or "", user.id, row=movement_id)
     await audit_log(db, "safe", "withdraw", user.id, user.full_name, safe_id,
                     {"amount": str(amount), "safe": safe["name"], **changed(safe, {"balance": balance})}, note)
     return balance
@@ -239,11 +241,12 @@ async def held_by(db: AsyncSession, tenant_id: uuid.UUID, holder_id: uuid.UUID) 
 
 async def hold(db: AsyncSession, shift, amount: Decimal, holder_id: uuid.UUID, user, notes: str | None = None) -> dict:
     """What somebody took out of a drawer when its shift closed, by name: a deposit of that shift's, into their own safe."""
-    safe_id = await held_by(db, shift.tenant_id, holder_id)
-    out = await deposit(db, safe_id, amount, user, shift_id=shift.id, warehouse_id=shift.warehouse_id, received_by_id=holder_id, notes=notes)
+    safe_id, movement_id = await held_by(db, shift.tenant_id, holder_id), uuid.uuid4()
+    out = await deposit(db, safe_id, amount, user, shift_id=shift.id, warehouse_id=shift.warehouse_id, received_by_id=holder_id, notes=notes,
+                        movement_id=movement_id)
     await audit_log(db, "safe", "hold", user.id, user.full_name, safe_id,
                     {"amount": str(amount), "doc_number": out["doc_number"], "safe": out["safe"]}, notes, branch_id=shift.warehouse_id)
-    await notify("safe.deposited", db, movement_id=uuid.uuid4(), safe_id=safe_id, amount=amount, shift_id=shift.id,
+    await notify("safe.deposited", db, movement_id=movement_id, safe_id=safe_id, amount=amount, shift_id=shift.id,
                  note=f"{out['doc_number']} مع {out['safe']}", user_id=user.id)
     return {**out, "safe_id": safe_id}
 
@@ -264,7 +267,7 @@ async def move(db: AsyncSession, from_id: uuid.UUID, to_id: uuid.UUID, amount: D
     balance = await _post(db, to_id, "deposit", amount, note or f"تحويل من {source['name']}", user.id, *ref)
     await audit_log(db, "safe", "move", user.id, user.full_name, to_id,
                     {"amount": str(amount), "from_safe": source["name"], "safe": into["name"], **changed(into, {"balance": balance})}, note)
-    await notify("safe.moved", db, movement_id=movement, from_safe_id=from_id, safe_id=to_id, amount=amount, note=note, user_id=user.id)
+    await notify("safe.moved", db, movement_id=row, from_safe_id=from_id, safe_id=to_id, amount=amount, note=note, user_id=user.id)
     return row
 
 
@@ -295,7 +298,7 @@ async def settle_held(db: AsyncSession, shift, holder_id: uuid.UUID, amount: Dec
         raise HTTPException(400, f"«{safe['name']}» معاه {safe['balance']} ج.م بس")
     await _post(db, held, "withdraw", -amount, note, user.id, f"held_{to}", shift.id, row=row)
     await audit_log(db, "safe", f"held_{to}", user.id, user.full_name, held, {"amount": str(amount), "safe": safe["name"]}, branch_id=shift.warehouse_id)
-    await notify("safe.held_settled", db, movement_id=uuid.uuid4(), safe_id=held, amount=amount, to=to, shift=shift, name=safe["name"], user_id=user.id)
+    await notify("safe.held_settled", db, movement_id=row, safe_id=held, amount=amount, to=to, shift=shift, name=safe["name"], user_id=user.id)
     return row
 
 

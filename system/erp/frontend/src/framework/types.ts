@@ -70,9 +70,11 @@ export interface ModuleDefinition {
   /** The page of one of its records, for a list that names records of any module (money paid before an
    * invoice). Without it the record is named and not linked. */
   recordPath?: (record: string) => string;
-  /** In the window that turns the module off: what this device still holds of its work, or nothing. What the server
-   * knows comes from the module's `open_work.py`. */
+  /** In the window that turns the module off: what this device still holds of its work, or what the shop goes without
+   * meanwhile. What the server knows to be unfinished comes from the module's `open_work.py`. */
   openWork?: ComponentType;
+  /** A window of its own once the module is on: what waits in it since it was off. Shows nothing when nothing does. */
+  turnedOn?: ComponentType<{ onClose: () => void }>;
   /** The samples its seeder writes, for the sample-data bar and its dialog. */
   samples?: ModuleSamples;
 }

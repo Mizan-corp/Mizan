@@ -89,7 +89,7 @@ async def on_sold_cost_changed(db: AsyncSession, *, movements, user_id=None, **_
                    warehouse_id=mv.warehouse_id, user_id=user_id or mv.created_by)
 
 
-async def on_cost_found(db: AsyncSession, *, costs, movements, on_hand, user_id=None, **_) -> None:
+async def on_cost_found(db: AsyncSession, *, costs, movements, on_hand, user_id=None, at=None, source=None, **_) -> None:
     """Products that moved without a cost got one: one entry, dated today, brings the ledger to where it would
     be had the cost been known. Per branch, at that cost:
         Dr  inventory: what is on hand, and what left for a record that has no invoice yet (reports.goods_out)
@@ -97,18 +97,24 @@ async def on_cost_found(db: AsyncSession, *, costs, movements, on_hand, user_id=
         Dr  inventory shortage and damage, goods lost in transfer / Cr other income: what was written off or up since the books began
         Cr  opening balance equity: all of that, which is what was there without a cost
     Before the ledger's opening entry the sales and write-offs come out of inventory instead: that entry
-    takes the stock in at its new cost. Its source is one of the movements (event 'cost')."""
+    takes the stock in at its new cost. Its source is one of the movements (event 'cost').
+    `at`: found then, and entered now (posting/later.py): what was sold since had its cost, and went out of inventory with it."""
     tid = tenant_of()
     opened = await opening_entry(db, tid)
+    then = {"t": tid, "at": at, "opened": opened and opened.created_at}
     kept_since = await db.scalar(text("SELECT MIN(created_at) FROM acc_accounts WHERE tenant_id = :t"), {"t": tid})
-    invoiced = set((await db.execute(text(
-        "SELECT source_id FROM acc_entries WHERE tenant_id = :t AND source_type IN ('sale', 'sale_return') AND source_id = ANY(:ids)"),
-        {"t": tid, "ids": list({m.sale_id for m in movements if m.sale_id})})).scalars())
+    # Its document is in the books, or will be when the days accounting was off are posted (services/gap.py).
+    booked = ("(COALESCE(s.received_at, s.created_at) > CAST(:opened AS timestamptz) OR EXISTS (SELECT 1 FROM acc_entries e "
+              "WHERE e.tenant_id = :t AND e.source_type IN ('sale', 'sale_return') AND e.source_id = s.id))")
+    since = "(COALESCE(s.received_at, s.created_at) > CAST(:at AS timestamptz))"
+    invoiced = dict((await db.execute(text(f"SELECT s.id, {booked} FROM sales s WHERE s.tenant_id = :t AND s.id = ANY(:ids) AND {since} IS NOT TRUE"),
+                                      {**then, "ids": list({m.sale_id for m in movements if m.sale_id})})).tuples().all())
     orders = {o.id: o for o in (await db.execute(text(
-        "SELECT o.id, o.status, EXISTS (SELECT 1 FROM sales s JOIN acc_entries e ON e.tenant_id = :t AND e.source_type = 'sale' "
-        "AND e.source_id = s.id WHERE s.tenant_id = :t AND s.status::text = 'confirmed' AND s.order_id = o.id) AS posted "
-        "FROM storefront_orders o WHERE o.tenant_id = :t AND o.id = ANY(:ids)"),
-        {"t": tid, "ids": list({m.ref_id for m in movements if m.ref_type in AHEAD})}))}
+        f"SELECT o.id, o.status = 'completed' AND NOT EXISTS (SELECT 1 FROM sales s WHERE s.tenant_id = :t AND s.order_id = o.id AND {since}) AS completed, "
+        f"EXISTS (SELECT 1 FROM sales s WHERE s.tenant_id = :t AND s.order_id = o.id AND {since} IS NOT TRUE AND {booked} AND (s.status::text = 'confirmed' "
+        "OR EXISTS (SELECT 1 FROM audit_log a WHERE a.tenant_id = :t AND a.entity_type = 'sale' AND a.action_type = 'cancel' AND a.entity_id = s.id "
+        "AND a.created_at > CAST(:at AS timestamptz)))) AS posted FROM storefront_orders o WHERE o.tenant_id = :t AND o.id = ANY(:ids)"),
+        {**then, "ids": list({m.ref_id for m in movements if m.ref_type in AHEAD})}))}
     sums: dict[tuple, Decimal] = {}
 
     def add(name: str, branch, amount: Decimal) -> None:
@@ -121,9 +127,9 @@ async def on_cost_found(db: AsyncSession, *, costs, movements, on_hand, user_id=
         if m.kind in ("sale", "return_in"):
             out = value if m.kind == "sale" else -value
             order = orders.get(m.ref_id) if m.ref_type in AHEAD else None
-            if m.sale_id in invoiced or (m.sale_id and later) or (order and order.posted):
+            if m.sale_id in invoiced and (invoiced[m.sale_id] or later) or (order and order.posted):
                 add("cogs", m.warehouse_id, out)
-            elif opened is not None and m.ref_type in AHEAD and not m.sale_id and not (order and order.status == "completed"):
+            elif opened is not None and m.ref_type in AHEAD and m.sale_id not in invoiced and not (order and order.completed):
                 add("inventory", m.warehouse_id, out)
         elif kept_since is None or m.created_at < kept_since:
             continue
@@ -144,7 +150,7 @@ async def on_cost_found(db: AsyncSession, *, costs, movements, on_hand, user_id=
             lines.append(_line(await role(db, tid, name), amount, branch))
         lines.append(_line(await role(db, tid, against), left, branch))
     names = (await db.execute(text("SELECT name FROM products WHERE tenant_id = :t AND id = ANY(:ids)"), {"t": tid, "ids": list(costs)})).scalars().all()
-    await post(db, tid, "stock_movement", min(m.id for m in movements), "cost", today(), lines,
+    await post(db, tid, "stock_movement", source or min(m.id for m in movements), "cost", today(), lines,
                memo="أول تكلفة لبضاعة اتحركت من غيرها — " + (names[0] if len(names) == 1 else f"عدد الأصناف: {len(names)}"), user_id=user_id)
 
 
@@ -154,15 +160,17 @@ def _line(account, amount: Decimal, branch):
 
 async def first_cost_shares(db: AsyncSession, tid, movement_ids) -> list:
     """What each of these movements has in the entry of its product's first cost (on_cost_found), which holds everything the product
-    did without one and can't be reversed for one of them. `opened`: the movement came after the opening entry in force then."""
+    did without one and can't be reversed for one of them. `opened`: the movement came after the opening entry in force then.
+    One found since the opening entry has it, or will when the days accounting was off are posted."""
+    opened = await opening_entry(db, tid)
     return (await db.execute(text("""
         SELECT m.id, m.warehouse_id, m.movement_type::text AS kind, m.qty * m.unit_cost AS value, m.cost_found_at,
                EXISTS (SELECT 1 FROM acc_entries o WHERE o.tenant_id = :t AND o.source_type = 'opening' AND o.event = 'opening' AND o.created_at < m.created_at
                        AND NOT EXISTS (SELECT 1 FROM acc_entries r WHERE r.reverses_id = o.id AND r.created_at < m.cost_found_at)) AS opened
           FROM stock_movements m
-         WHERE m.tenant_id = :t AND m.id = ANY(:ids) AND EXISTS (
-               SELECT 1 FROM acc_entries c WHERE c.tenant_id = :t AND c.source_type = 'stock_movement' AND c.event = 'cost' AND c.created_at = m.cost_found_at)
-         ORDER BY m.id"""), {"t": tid, "ids": list(movement_ids)})).all()
+         WHERE m.tenant_id = :t AND m.id = ANY(:ids) AND (m.cost_found_at > CAST(:opened AS timestamptz) OR EXISTS (
+               SELECT 1 FROM acc_entries c WHERE c.tenant_id = :t AND c.source_type = 'stock_movement' AND c.event = 'cost' AND c.created_at = m.cost_found_at))
+         ORDER BY m.id"""), {"t": tid, "ids": list(movement_ids), "opened": opened and opened.created_at})).all()
 
 
 async def on_cost_changed(db: AsyncSession, *, changes, user_id=None, **_) -> None:
