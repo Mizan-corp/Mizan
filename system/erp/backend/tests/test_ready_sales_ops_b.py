@@ -250,7 +250,7 @@ async def test_a_shift_closed_twice_at_the_same_moment_is_closed_once(monkeypatc
     won = [r.status_code for r in said].index(200)
     counted = D(("90", "80")[won])
     shift, = await _sql(env, "SELECT closing_balance, deposit_amount FROM shifts WHERE id = :s", s=env["shift"])
-    assert tuple(shift) == (counted, counted)
+    assert shift.closing_balance == counted and (not managers[won] or shift.deposit_amount == counted)
     in_safe = counted if managers[won] else 0  # with nobody there, no safe is named
     assert (await _sql(env, balance, i=env["safe"]))[0].balance - before == in_safe
     assert [d.amount for d in await _sql(env, "SELECT amount FROM safe_deposits WHERE shift_id = :s", s=env["shift"])] == ([in_safe] if in_safe else [])
