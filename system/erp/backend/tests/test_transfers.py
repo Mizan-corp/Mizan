@@ -389,6 +389,17 @@ async def test_the_stock_permission_alone_moves_goods_between_ones_own_branches(
         await _decide(c, env, t, "found", who="cashier", ok=403)
 
 
+async def test_a_page_left_open_with_the_old_form_moves_nothing(env):
+    """The one-step routes are gone. A page opened before that is told so (404: «refresh the page») and no stock moves."""
+    a, b = str(env["a"]), str(env["b"])
+    async with _client() as c:
+        for path, body in (("/stock/transfer", {"product_id": str(env["product"]), "qty": "3"}),
+                           ("/operations/dispatch", {"items": [{"product_id": str(env["product"]), "qty": "3"}]})):
+            r = await c.post(path, headers=env["h"]["manager"], json={"from_warehouse_id": a, "to_warehouse_id": b, **body})
+            assert r.status_code == 404, (path, r.text)
+    assert await _have(env) == (10, 20)
+
+
 async def test_two_people_at_once_and_a_repeated_request(env):
     async with _client() as c:
         t = await _send(c, env, {env["product"]: 4})

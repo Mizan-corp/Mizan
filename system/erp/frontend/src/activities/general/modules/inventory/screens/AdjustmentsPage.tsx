@@ -57,7 +57,7 @@ export default function AdjustmentsPage() {
   const branch = wid || branchId || warehouses.data?.[0]?.id || "";
   return (
     <div className="flex flex-col gap-6">
-      <InventoryHeader title={t("التسويات")} subtitle={t("عدّ صنف واحد، وتسوية الرصيد والتالف والرصيد الافتتاحي يدوياً بسبب مكتوب")} />
+      <InventoryHeader title={t("التسويات")} subtitle={t("عدّ صنف واحد، وتسوية الرصيد والتالف والرصيد الافتتاحي يدوياً")} />
       {warehouses.isError ? (
         <ErrorBox message={(warehouses.error as Error).message} onRetry={() => warehouses.refetch()} />
       ) : (

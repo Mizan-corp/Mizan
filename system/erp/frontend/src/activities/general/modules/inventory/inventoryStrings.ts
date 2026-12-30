@@ -416,7 +416,7 @@ addErpStrings({
   "ننبّهك لما اللي في كل الفروع يوصل للعدد ده. فاضية: ننبّهك لما يخلص بس.": "We tell you when all branches together are down to this many. Empty: only when it runs out.",
 
   // Adjustments
-  "عدّ صنف واحد، وتسوية الرصيد والتالف والرصيد الافتتاحي يدوياً بسبب مكتوب": "Count one product, or enter an adjustment, damage or opening stock by hand, with its reason",
+  "عدّ صنف واحد، وتسوية الرصيد والتالف والرصيد الافتتاحي يدوياً": "Count one product, or enter an adjustment, damage or opening stock by hand",
   "آخر حركات المخزن": "Latest movements",
   "وُجدت كمية زائدة في الجرد: تدخل المخزن وتُسجَّل ربح تسوية.": "More was found than recorded: it goes into stock and is booked as an adjustment gain.",
   "عجز في الجرد: تخرج من المخزن وتُسجَّل خسارة مخزون.": "Less was found than recorded: it leaves stock and is booked as a stock loss.",
