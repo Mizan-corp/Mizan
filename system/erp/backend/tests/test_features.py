@@ -1,5 +1,5 @@
 """Features and variations of a module (ADR-024 D2 to D6): what a manifest may declare, what is on in a shop,
-and what "off" closes. No real module declares any yet, so the tests give `hr` and `inventory` some.
+and what "off" closes. The tests give `hr` and `inventory` some of their own, over what they really declare.
 """
 import json
 import os
@@ -8,7 +8,7 @@ import uuid
 from pathlib import Path
 
 import pytest
-from fastapi import Depends
+from fastapi import Depends, HTTPException
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select
 
@@ -409,3 +409,81 @@ async def test_what_is_part_of_a_feature_goes_with_it(shop, declare, monkeypatch
     await _pick(shop, "hr.attendance", "off")
     assert await seen("manager") == ({"hr.people"}, {})
     assert await grantable() == {"hr.days": False, "payroll": True}
+
+
+# ── Turning one on or off ─────────────────────────────────────────────────────
+
+@needs_db
+async def test_turning_one_writes_only_another_answer_and_tells_its_module(shop, monkeypatch):
+    from app.platform.auth.models.user import User
+
+    heard = []
+
+    async def hears(db, *, name, on, was, place, user):
+        heard.append((name, on, was, place, (await of_workspace(db)).answered(name, place)))  # already the new answer
+    monkeypatch.setattr(events, "_listeners", lambda: {"feature.turned": [("hr", hears)]})
+
+    async def turn(name: str, on: bool, place=None) -> bool:
+        async with AsyncSessionLocal() as db:
+            changed = await features.turn(db, name, on, await db.get(User, shop["users"]["manager"]), place)
+            await db.commit()
+            return changed
+
+    async def rows() -> dict:
+        async with AsyncSessionLocal() as db:
+            return {(r.name, r.place_id): (r.value, r.changed_at) for r in (await db.execute(select(WorkspaceChoice))).scalars()}
+
+    # Saying "on" for the first time is an answer, though it was on by default.
+    assert await turn("hr.attendance", True) and heard == [("hr.attendance", True, None, None, True)]
+    first = await rows()
+    assert [k for k in first] == [("hr.attendance", shop["tenant_id"])]
+    assert not await turn("hr.attendance", True) and len(heard) == 1 and await rows() == first
+    assert await turn("hr.attendance", False) and heard[-1] == ("hr.attendance", False, True, None, False)
+    assert (await rows())["hr.attendance", shop["tenant_id"]][1] > first["hr.attendance", shop["tenant_id"]][1]
+
+    # A branch's own answer, of a branch of this shop; and none for what is the company's.
+    assert await turn("hr.rota", True, shop["warehouse2_id"]) and heard[-1][3:] == (shop["warehouse2_id"], True)
+    with pytest.raises(HTTPException) as gone:
+        await turn("hr.rota", True, uuid.uuid4())
+    assert gone.value.status_code == 404
+    with pytest.raises(TypeError):
+        await turn("hr.attendance", True, shop["warehouse2_id"])
+    with pytest.raises(LookupError):
+        await turn("hr.nothing", True)
+    await _sql(shop, "UPDATE tenants SET active_modules = active_modules - 'hr' WHERE id = :t", t=shop["tenant_id"])
+    with pytest.raises(events.ModuleOff):
+        await turn("hr.attendance", True)
+
+
+@needs_db
+async def test_one_with_work_unfinished_isnt_turned_off(shop, declare, monkeypatch):
+    from app.platform.auth.models.user import User
+
+    monkeypatch.setattr(events, "_listeners", lambda: {})
+    features.declared.cache_clear()
+    real = features.manifest_index()
+    monkeypatch.setattr(features, "manifest_index", lambda: {**real, "hr": {**real["hr"], "features": [{**FEATURE, "id": "leave", "open_work": True}]}})
+    left = [{"text": "طلبين إجازة مستنيين رد", "text_en": "2 leave requests waiting"}]
+
+    async def left_by(db, name, place=None):
+        return left
+    monkeypatch.setattr(features, "left_by", left_by)
+    async with AsyncSessionLocal() as db:
+        user = await db.get(User, shop["users"]["manager"])
+        with pytest.raises(HTTPException) as kept:
+            await features.turn(db, "hr.leave", False, user)
+        assert kept.value.status_code == 409 and left[0]["text"] in kept.value.detail and left[0]["text_en"] in kept.value.en
+        assert await features.turn(db, "hr.leave", True, user)
+        left.clear()
+        assert await features.turn(db, "hr.leave", False, user)
+
+
+def test_one_that_can_leave_work_unfinished_says_what(declare):
+    declare({"hr": {"features": [{**FEATURE, "id": "leave", "open_work": True}]}}, {})
+    assert any(p.startswith("hr.leave: can leave work unfinished") for p in features.problems())
+
+
+def test_a_listener_of_the_turning_itself_is_never_part_of_a_feature(declare, monkeypatch):
+    declare({"hr": HR}, OPTIONS)
+    monkeypatch.setattr(events, "_listeners", lambda: {"feature.turned": [("hr", of_feature("attendance", lambda db: None))]})
+    assert any("never hear" in p for p in features.problems())

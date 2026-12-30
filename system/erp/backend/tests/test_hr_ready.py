@@ -109,6 +109,13 @@ async def _attend(db, emp, day: int, ci=9, co=17):
            "ci": datetime(d.year, d.month, d.day, ci, tzinfo=UTC), "co": datetime(d.year, d.month, d.day, co, tzinfo=UTC)})
 
 
+async def _records(db, yes: bool) -> None:
+    """The shop's answer to «المحل بيسجّل حضور؟», as if given long ago."""
+    await db.execute(text("INSERT INTO workspace_choices (tenant_id, name, place_id, value) VALUES (:t, 'hr.attendance', :t, :v) "
+                          "ON CONFLICT (tenant_id, name, place_id) DO UPDATE SET value = EXCLUDED.value"),
+                     {"t": current_tenant_id.get(), "v": "on" if yes else "off"})
+
+
 async def _scalar(db, sql: str, **params):
     return (await db.execute(text(sql), params)).scalar()
 

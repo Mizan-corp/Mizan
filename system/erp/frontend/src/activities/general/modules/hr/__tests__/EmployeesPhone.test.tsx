@@ -46,6 +46,15 @@ it("shows each employee whole, with who stopped and when in words", async () => 
   expect(list.querySelector("[class*=opacity]")).toBeNull();
 });
 
+it("cuts neither a long name nor the code after a long job", async () => {
+  show();
+  const list = await screen.findByRole("list", { name: "الموظفون" });
+  expect(within(list).getByText("محمد").className).toContain("line-clamp-3");
+  const code = within(within(list).getAllByRole("listitem")[0]).getByText("104");
+  expect(code.closest(".whitespace-normal")).not.toBeNull();
+  expect(code.closest(".inline-block")).not.toBeNull();
+});
+
 it("prints the payslip and stops someone from their own details", async () => {
   show();
   let dialog = await open("بيانات محمد");

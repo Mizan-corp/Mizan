@@ -46,6 +46,17 @@ class EmployeeUpdate(BaseModel):
     max_lateness_before_overtime_cancellation: int | None = Field(None, ge=0, le=1440)
 
 
+class Said(BaseModel):
+    ar: str
+    en: str
+
+
+class TurningOut(BaseModel):
+    """`records`: whether the shop records attendance now (null: it never said). `then`: what changing that does to its months."""
+    records: bool | None
+    then: Said | None
+
+
 class AttendanceCreate(BaseModel):
     """A day of attendance saved by hand: it is marked edited (by whom, why), and a later CSV
     import doesn't overwrite it."""

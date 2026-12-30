@@ -12,7 +12,7 @@ from sqlalchemy import text
 
 from app.core.exceptions import ConflictError
 from app.platform.tenancy.context import bound_tenant_id, current_tenant_id
-from tests.test_hr_ready import MONTH, _attend, _client, _headers, _session, _workspace
+from tests.test_hr_ready import MONTH, _attend, _client, _headers, _records, _session, _workspace
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -31,7 +31,7 @@ async def cleanup_db_connections():
 
 async def _whole_salaries(db) -> None:
     """The shop pays 2600 whole to each: nothing here is about attendance."""
-    await db.execute(text("INSERT INTO hr_settings (key, value) VALUES ('records_attendance', 'False')"))
+    await _records(db, False)
     await db.commit()
 
 
@@ -287,7 +287,7 @@ async def test_whole_salaries_go_by_no_rule_but_by_the_start_date():
                          {"t": ws["tid"], "e": ws["emps"][0]})
         await db.commit()
         assert [p["changes"] for p in (await now())["changed"]] == [[{"what": "hired"}]]
-        await db.execute(text("UPDATE hr_settings SET value = 'True' WHERE tenant_id = :t AND key = 'records_attendance'"), {"t": ws["tid"]})
+        await _records(db, True)
         await db.commit()
         assert (await now())["changed_rules"] == ["records_attendance"]
 

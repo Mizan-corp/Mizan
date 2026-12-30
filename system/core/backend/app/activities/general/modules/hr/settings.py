@@ -13,10 +13,9 @@ from app.framework.settings import Refused
 
 
 async def values(db: AsyncSession) -> dict[str, Any]:
-    """Whether attendance is recorded is shown as the months are really paid: from it, whole, or not said yet (null)."""
+    """`records_attendance` is the feature hr.attendance; null while a shop that never recorded any hasn't said."""
     stored = await payroll.load_hr_settings(db)
-    basis = await payroll.pay_basis(db, stored)
-    return {**as_said(effective_settings(stored)), "records_attendance": {"attendance": "yes", "full": "no"}.get(basis)}
+    return {**as_said(effective_settings(stored)), "records_attendance": {True: "yes", False: "no"}.get(await payroll.records_attendance(db, stored))}
 
 
 async def save(db: AsyncSession, changes: dict[str, Any], user) -> None:
@@ -31,7 +30,7 @@ async def save(db: AsyncSession, changes: dict[str, Any], user) -> None:
                    else ("اكتب رقم. المرتبات بتتحسب بيه.", "Write a number. Salaries are worked out with it.")
                    for key in ANSWERS if changes.get(key, "") is None}:
         raise Refused(emptied)
-    await payroll.save_rules(db, as_kept(changes), user)
+    await payroll.save_rules(db, as_kept(changes), user, logged=True)
 
 
 async def now(db: AsyncSession) -> dict[str, tuple[str, str]]:
