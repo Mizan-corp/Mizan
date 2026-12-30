@@ -12,7 +12,7 @@ TYPED = frozenset(ManualDrawerTxType)
 # one, is put right in the same step.
 FILLED = frozenset({
     "id", "tenant_id", "shift_id", "type", "amount", "note", "category_id", "payment_method", "wallet_id", "created_by", "created_at",
-    "cancelled_at", "cancelled_by", "shift_status", "warehouse_id"})
+    "cancelled_at", "cancelled_by", "is_demo", "shift_status", "warehouse_id"})
 
 OF_A_SALE = "هذه العملية تخص فاتورة — ألغِ الفاتورة أو سجّل مرتجعاً بدلاً من حذفها"
 BEFORE_A_BILL = "دي فلوس مدفوعة قبل الفاتورة. صحّحها أو ردّها من الشغل اللي اتدفعت عليه، مش من هنا"

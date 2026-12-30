@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from app.activities.general.modules.pos import by_hand
-from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType
+from app.activities.general.modules.pos.models import DrawerTxType
 from tests.test_accounting_ledger import _balances
 from tests.test_cancel_a_drawer_payment import BOTH, _paid
 from tests.test_give_back_after_closing import _back as _give_customer_back
@@ -90,7 +90,8 @@ async def test_only_what_was_typed_and_a_customers_payment_is_cancelled(accounti
     assert rows.keys() == CANCELLED | REFUSED.keys()
     # A type, or a link to something else, that is added later needs a row of its own above.
     assert {str(r.type) for r in rows.values()} == {str(t) for t in DrawerTxType}
-    linked = {c.name for c in DrawerTransaction.__table__.columns if c.name not in by_hand.FILLED}
+    columns = await _sql(env, "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'drawer_transactions'")
+    linked = {c.column_name for c in columns} - by_hand.FILLED
     assert linked == LINKS == {name for name in linked if any(getattr(r, name) for r in rows.values())}
 
     before = await _money(env, shift)
