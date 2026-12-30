@@ -89,6 +89,12 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   `/warranty` puts it right later, still from the handover's day, and the audit trail keeps both days. The date is on the handover
   receipt, in every shop, and on the repair's invoice (`printed.py`, which sales finds through `framework/printed.py`), and on the
   tracking page. Covered doesn't mean free: whoever bills decides.
+- **A device that comes back** (`returns.py`, `repair_tickets.returned_from` and `returned_covered`): «الجهاز رجع» on a repaired ticket that
+  was handed over opens a new one with the customer and the device's own fields, those the activity names in `device_fields`; the
+  fault, the password and what came with it belong to the day and are asked again. The new ticket names the one before it and keeps
+  whether its warranty covered the device on the day it came back, whatever is done to that warranty later. Covered doesn't mean free:
+  the free repair's window has the reason written already, and still takes `repairs:price`. While a device is taken in,
+  `/repairs/tickets/earlier?phone=&serial=` finds what was repaired before, among the tickets this person may see.
 - **Messages** (`messages.py`): `/repairs/tickets/{id}/messages` writes, in Arabic and in English, what
   fits the ticket's stage as the customer sees it. The same texts wait in the shop's queue
   (`platform/messaging`). A person sends them: the screen opens WhatsApp. The

@@ -48,7 +48,8 @@ function InvoiceForm({ free, alone, ticket, prices, bill, stages, api, onBilled,
   const [request] = useState(newLocalId);
   const pay = usePay(), { method } = pay;
   const [customer, setCustomer] = useState("");
-  const [reason, setReason] = useState("");
+  // Back under its warranty, that is the reason; it is still theirs to decide.
+  const [reason, setReason] = useState(free && ticket.returned?.covered ? tf("ضمان {code}", { code: ticket.returned.tracking_code }) : "");
   const [rest, setRest] = useState<Rest | null>(null);
   const over = handOver(ticket, stages, prices);
   const [hand, setHand] = useState(alone ? !!over : !!over?.next);

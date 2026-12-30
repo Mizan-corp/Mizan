@@ -24,6 +24,8 @@ class TicketIn(BaseModel):
     messages_ok: bool | None = None
     # The branch taking the device in. An app from before this leaves it out.
     warehouse_id: uuid.UUID | None = None
+    # The ticket it was handed over on before, when it came back. Whether it is still covered is worked out here.
+    returned_from: uuid.UUID | None = None
 
 
 class BranchMoveIn(BaseModel):
@@ -205,6 +207,27 @@ class WarrantyOut(BaseModel):
     over: bool
 
 
+class ReturnedOut(BaseModel):
+    """The ticket this device was handed over on before it came back."""
+    id: uuid.UUID
+    tracking_code: str
+    covered: bool  # by its warranty, on the day it came back
+
+
+class CameBackOut(ReturnedOut):
+    """A ticket this one's device came back on, and the day it did."""
+    on: date
+
+
+class EarlierOut(BaseModel):
+    """A device handed over before."""
+    id: uuid.UUID
+    tracking_code: str
+    device_label: str
+    handed_over_on: date
+    warranty: WarrantyOut | None
+
+
 class TicketOut(BaseModel):
     id: uuid.UUID
     tracking_code: str
@@ -220,6 +243,7 @@ class TicketOut(BaseModel):
     branch: BranchOut | None  # where the device is; None also in a shop of one branch
     unbilled: UnbilledOut | None  # handed over without the invoice of its agreed price
     warranty: WarrantyOut | None  # null until it is handed over repaired
+    returned: ReturnedOut | None
     warranty_days: int | None  # what a handover starts from; null: the shop has no usual length, and nobody is asked
     moves: list[MoveOut]
     public_note: str | None
@@ -250,11 +274,13 @@ class TicketPageOut(BaseModel):
     stages: list[StageOut]
     fields: list[dict[str, Any]]
     label_from: list[str]
+    device_fields: list[str]  # the device's own, the same when it comes back
     branches: list[BranchOut]  # to choose from; none in a shop that works in one
 
 
 class TicketListOut(TicketPageOut):
     items: list[TicketOut]
+    any_returned: bool  # one came back under its warranty, so the list may be asked for those
 
 
 class OpenTicketsOut(BaseModel):
@@ -270,6 +296,7 @@ class TicketDetailOut(TicketPageOut):
     message_waiting: bool  # the message that fits it waits for someone to open WhatsApp
     has_bill: bool  # its parts and invoice are there to read (parts.shown)
     handed_over_on: date | None  # what its warranty runs from; null until it is handed over repaired
+    came_back: list[CameBackOut]
 
 
 class TicketWriteOut(BaseModel):

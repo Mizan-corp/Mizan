@@ -16,6 +16,7 @@ from app.activities.general.modules.repairs.schemas import (
     DepositFixIn,
     DepositIn,
     DepositOut,
+    EarlierOut,
     GiveBackIn,
     HistoryOut,
     InvoiceIn,
@@ -58,11 +59,12 @@ def _held(e: MoneyHeld) -> JSONResponse:
 @tickets.get("", response_model=TicketListOut)
 async def list_tickets(stage: Annotated[str | None, Query(max_length=32)] = None,
                        now: Literal["ready", "answer", "workshop"] | None = None,
-                       search: Annotated[str | None, Query(max_length=128)] = None, unbilled: bool = False,
+                       search: Annotated[str | None, Query(max_length=128)] = None, unbilled: bool = False, returned: bool = False,
                        branch: uuid.UUID | None = None, page: Annotated[int, Query(ge=1)] = 1, page_size: Annotated[int, Query(ge=1, le=200)] = 50,
                        db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(VIEW, MANAGE))):
-    """`unbilled`: only those handed over without the invoice of their agreed price."""
-    return await service.list_tickets(db, user, stage=stage, now=now, search=search, unbilled=unbilled, branch=branch, page=page, page_size=page_size)
+    """`unbilled`: only those handed over without the invoice of their agreed price; `returned`: only those that came back under
+    their warranty."""
+    return await service.list_tickets(db, user, stage=stage, now=now, search=search, unbilled=unbilled, returned=returned, branch=branch, page=page, page_size=page_size)
 
 
 @tickets.post("", response_model=TicketWriteOut)
@@ -74,6 +76,13 @@ async def create_ticket(data: TicketIn, db: AsyncSession = Depends(get_db), user
 async def open_tickets(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(VIEW, MANAGE))):
     """How many devices are ready, how many wait for their customer's answer, and how many are in the workshop."""
     return await service.open_tickets(db, user)
+
+
+@tickets.get("/earlier", response_model=list[EarlierOut])
+async def earlier_repairs(phone: Annotated[str | None, Query(max_length=32)] = None, serial: Annotated[str | None, Query(max_length=128)] = None,
+                          db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(VIEW, MANAGE))):
+    """What was repaired before for this phone number, or with this serial, for the desk that takes a device in."""
+    return await service.earlier_repairs(db, user, number=phone, serial=serial)
 
 
 @tickets.get("/{ticket_id}", response_model=TicketDetailOut)
