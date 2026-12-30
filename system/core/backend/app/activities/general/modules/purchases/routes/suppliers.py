@@ -9,8 +9,10 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pagination import Page
+from app.activities.general.modules.purchases.owed import PERSON
 from app.dependencies import get_db, require_perm
 from app.platform.audit.service import changed, log as audit_log
+from app.platform.permissions.access import can
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/suppliers", tags=["suppliers"])
@@ -59,15 +61,25 @@ async def _clean_extra(db: AsyncSession, extra: dict | None, current: dict | Non
     return await clean_extra(db, "supplier", extra, await workspace_activity(db), current=current, partial=partial)
 
 
+def _people(user, asked: bool) -> bool:
+    """Someone a module owes (owed.py: a doctor's share) isn't a supplier to buy from. Those who pay him ask for him
+    by name of the parameter; whoever only buys never sees what he is owed."""
+    if asked and not can(user, "finance", "accounting:view"):
+        raise HTTPException(403, "المستحقات دي محتاجة صلاحية المالية")
+    return asked
+
+
 def supplier_filters(type: str | None, include_inactive: bool, search: str | None,
-             inactive_with_balance: bool = False) -> tuple[str, dict]:
+             inactive_with_balance: bool = False, people: bool = False) -> tuple[str, dict]:
     """The list's filter. `inactive_with_balance`: only stopped suppliers whose account is not
-    settled (what the list's «أرصدة على حسابات موقوفة» line opens)."""
+    settled (what the list's «أرصدة على حسابات موقوفة» line opens). `people`: with those a module owes."""
     if inactive_with_balance:
         where = "NOT is_active AND balance <> 0"
     else:
         where = "true" if include_inactive else "is_active=true"
     params: dict = {"tid": bound_tenant_id()}
+    if not people:
+        where += f" AND type <> '{PERSON}'"
     if type:
         where += " AND type=:type"
         params["type"] = type
@@ -79,15 +91,15 @@ def supplier_filters(type: str | None, include_inactive: bool, search: str | Non
 
 @router.get("")
 async def list_suppliers(type: SupplierType | None = None, include_inactive: bool = False,
-                         inactive_with_balance: bool = False,
+                         inactive_with_balance: bool = False, people: bool = False,
                          search: str | None = Query(None, max_length=128),
                          page: int = Query(1, ge=1), page_size: int = Query(200, ge=1, le=1000),
                          db: AsyncSession = Depends(get_db), user=Depends(require_perm("purchases", "finance", "accounting:view"))):
     """Suppliers with their balances: for purchasing, finance and the ledger's party picker (which
-    loads up to 1,000). `search`: part of the name or the phone."""
+    loads up to 1,000). `search`: part of the name or the phone. `people`: also those a module owes (finance)."""
     from app.framework.fields import masker
 
-    where, params = supplier_filters(type, include_inactive, search, inactive_with_balance)
+    where, params = supplier_filters(type, include_inactive, search, inactive_with_balance, _people(user, people))
     total = (await db.execute(text(f"SELECT COUNT(*) FROM suppliers WHERE tenant_id = :tid AND {where}"), params)).scalar()
     r = await db.execute(text(f"SELECT * FROM suppliers WHERE tenant_id = :tid AND {where} ORDER BY name OFFSET :offset LIMIT :limit"),
                          {**params, "offset": (page - 1) * page_size, "limit": page_size})
@@ -97,9 +109,9 @@ async def list_suppliers(type: SupplierType | None = None, include_inactive: boo
 
 
 @router.get("/summary")
-async def suppliers_summary(type: SupplierType | None = None, include_inactive: bool = False,
+async def suppliers_summary(type: SupplierType | None = None, include_inactive: bool = False, people: bool = False,
                             search: str | None = Query(None, max_length=128),
-                            db: AsyncSession = Depends(get_db), _=Depends(require_perm("purchases", "finance", "accounting:view"))):
+                            db: AsyncSession = Depends(get_db), user=Depends(require_perm("purchases", "finance", "accounting:view"))):
     """What the supplier list's cards show, over every supplier of the search (not one page).
 
     `total` counts the suppliers the list shows (active ones unless `include_inactive`). What we owe
@@ -108,8 +120,8 @@ async def suppliers_summary(type: SupplierType | None = None, include_inactive: 
     open is not counted as settled), and `inactive_with_balance` / `inactive_balance` say how many
     stopped suppliers still have an open balance, and its sum. `owes_us_count` / `owes_us` are the suppliers
     we paid more than we owed, and by how much: they are not settled."""
-    where, params = supplier_filters(type, include_inactive, search)
-    everyone, _ = supplier_filters(type, True, search)
+    where, params = supplier_filters(type, include_inactive, search, people=_people(user, people))
+    everyone, _ = supplier_filters(type, True, search, people=people)
     row = (await db.execute(text(f"""
         SELECT (SELECT COUNT(*) FROM suppliers WHERE tenant_id = :tid AND {where}) AS total,
                COUNT(*) FILTER (WHERE balance > 0) AS due_count,
@@ -138,7 +150,7 @@ async def create_supplier(data: SupplierIn, db: AsyncSession = Depends(get_db), 
 @router.put("/{sid}")
 async def update_supplier(sid: uuid.UUID, data: SupplierIn, db: AsyncSession = Depends(get_db), user=Depends(require_perm("purchases"))):
     payload = data.model_dump()
-    before = (await db.execute(text("SELECT * FROM suppliers WHERE id=:id FOR UPDATE"), {"id": sid})).mappings().first()
+    before = (await db.execute(text("SELECT * FROM suppliers WHERE id=:id AND type<>:person FOR UPDATE"), {"id": sid, "person": PERSON})).mappings().first()
     if before is None:
         raise HTTPException(404, SUPPLIER_NOT_FOUND)
     extra = await _clean_extra(db, payload.get("extra"), current=before["extra"] or {}, partial=data.extra is None)
@@ -178,7 +190,8 @@ async def activate_supplier(sid: uuid.UUID, db: AsyncSession = Depends(get_db), 
 
 
 async def _set_active(db: AsyncSession, sid: uuid.UUID, active: bool, user) -> dict:
-    row = (await db.execute(text("SELECT name, is_active FROM suppliers WHERE id=:id FOR UPDATE"), {"id": sid})).first()
+    row = (await db.execute(text("SELECT name, is_active FROM suppliers WHERE id=:id AND type<>:person FOR UPDATE"),
+                            {"id": sid, "person": PERSON})).first()
     if row is None:
         raise HTTPException(404, SUPPLIER_NOT_FOUND)
     if row.is_active != active:
@@ -198,7 +211,10 @@ async def supplier_ledger(sid: uuid.UUID, page: int = Query(1, ge=1), page_size:
     from app.activities.general.modules.purchases.service import supplier_statement
     from app.platform.permissions.branches import readable
 
-    return await supplier_statement(db, sid, page, page_size, newest_first, branches=await readable(db, user, also=("finance",)))
+    account = await supplier_statement(db, sid, page, page_size, newest_first, branches=await readable(db, user, also=("finance",)))
+    if account["supplier"]["type"] == PERSON and not can(user, "finance"):
+        raise HTTPException(404, SUPPLIER_NOT_FOUND)
+    return account
 
 
 @router.post("/{sid}/transactions", status_code=201)

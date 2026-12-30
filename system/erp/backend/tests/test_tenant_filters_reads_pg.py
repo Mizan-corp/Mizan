@@ -370,7 +370,7 @@ async def r_suppliers(s, w):
     from app.activities.general.modules.purchases.routes import suppliers
 
     return [await suppliers.list_suppliers(search=None, page=1, page_size=200, db=s, user=w.person),
-            await suppliers.suppliers_summary(search=None, db=s, _=w.person)]
+            await suppliers.suppliers_summary(search=None, db=s, user=w.person)]
 
 
 @read

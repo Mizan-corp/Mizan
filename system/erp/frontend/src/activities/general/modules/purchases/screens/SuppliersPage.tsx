@@ -42,7 +42,8 @@ interface Supplier {
   email?: string | null;
   tax_id?: string | null;
   address?: string | null;
-  type?: SupplierType;
+  /** "person": someone a module owes (a doctor's share), kept by its own screen. Here he is only paid. */
+  type?: SupplierType | "person";
   notes?: string | null;
   extra?: ExtraValues;
   balance: string;
@@ -128,20 +129,21 @@ export default function SuppliersPage() {
   const [importing, setImporting] = useState(false);
 
   const list = useQuery({
-    queryKey: ["suppliers", search, showInactive, inactiveOwing],
+    queryKey: ["suppliers", search, showInactive, inactiveOwing, canPay],
     queryFn: async () => {
       const res = await api.get<{ items: Supplier[] } | Supplier[]>("/suppliers", {
         search: search.trim() || undefined,
         include_inactive: showInactive ? "true" : undefined,
         inactive_with_balance: inactiveOwing ? "true" : undefined,
+        people: canPay ? "true" : undefined,
       });
       return Array.isArray(res) ? res : res.items ?? [];
     },
   });
   const summary = useQuery({
-    queryKey: ["suppliers", "summary", search, showInactive],
+    queryKey: ["suppliers", "summary", search, showInactive, canPay],
     queryFn: () => api.get<Summary>("/suppliers/summary", {
-      search: search.trim() || undefined, include_inactive: showInactive ? "true" : undefined,
+      search: search.trim() || undefined, include_inactive: showInactive ? "true" : undefined, people: canPay ? "true" : undefined,
     }),
   });
 
@@ -164,16 +166,15 @@ export default function SuppliersPage() {
     setTxAmount(owed(s) ? s.balance : "");
     setTxType("credit"); // a payment lowers what we owe
   };
-  /** `opened`: beside the title of an opened supplier; what it opens takes the statement's place. */
-  const rowMenu = (s: Supplier, opened = false) => (canManage || canPay) && (
+  const edits = (s: Supplier) => canManage && s.type !== "person";
+  /** On its row, and beside the title of an opened one, where what it opens takes the statement's place. */
+  const rowMenu = (s: Supplier) => (edits(s) || canPay && !owed(s)) && (
     <RowMenu label={tf("إجراءات {name}", { name: s.name })}>
-      {(canManage || !owed(s) || opened) && (
-        <DropdownMenuGroup>
-          {canPay && !owed(s) && <DropdownMenuItem onClick={() => openTx(s)}><HandCoins /> {t("حركة حساب")}</DropdownMenuItem>}
-          {canManage && <DropdownMenuItem onClick={() => { setLedgerFor(null); openForm(s); }}><Pencil /> {t("تعديل")}</DropdownMenuItem>}
-        </DropdownMenuGroup>
-      )}
-      {canManage && <>
+      <DropdownMenuGroup>
+        {canPay && !owed(s) && <DropdownMenuItem onClick={() => openTx(s)}><HandCoins /> {t("حركة حساب")}</DropdownMenuItem>}
+        {edits(s) && <DropdownMenuItem onClick={() => { setLedgerFor(null); openForm(s); }}><Pencil /> {t("تعديل")}</DropdownMenuItem>}
+      </DropdownMenuGroup>
+      {edits(s) && <>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuItem disabled={setActive.isPending} onClick={() => { setLedgerFor(null); setActive.mutate(s); }}><Power /> {s.is_active ? t("إيقاف") : t("تفعيل")}</DropdownMenuItem>
@@ -190,7 +191,7 @@ export default function SuppliersPage() {
       setExtra({});
     } else {
       setForm({ name: target.name, phone: target.phone ?? "", email: target.email ?? "", tax_id: target.tax_id ?? "",
-                address: target.address ?? "", type: target.type ?? "supplier", notes: target.notes ?? "" });
+                address: target.address ?? "", type: (target.type as SupplierType) ?? "supplier", notes: target.notes ?? "" });
       setExtra(target.extra ?? {});
     }
   };
@@ -374,6 +375,7 @@ export default function SuppliersPage() {
                         <span className="flex items-center gap-2">
                           <bdi lang={lang(s.name)} title={s.name} className="min-w-0 truncate">{s.name}</bdi>
                           <SampleTag show={s.is_demo} />
+                          {s.type === "person" && <StatusBadge status="شخص له مستحقات" label={t("شخص له مستحقات")} tone="secondary" />}
                           {!s.is_active && <StatusBadge status="موقوف" label={t("موقوف")} tone="secondary" />}
                         </span>
                       </TableCell>
@@ -406,7 +408,7 @@ export default function SuppliersPage() {
               return (
                 <ListRow key={s.id} title={<span lang={lang(s.name)}>{s.name}</span>} openLabel={`${s.name} · ${t("كشف حساب")}`} onOpen={() => openLedger(s)}
                          amount={tone === "success" ? <span className="text-[13px] font-normal text-muted-foreground">{t(word)}</span> : balance(s)}
-                         details={[s.is_demo && <SampleTag show />, s.phone && <Num value={s.phone} />, !s.is_active && t("موقوف")]}
+                         details={[s.is_demo && <SampleTag show />, s.type === "person" && t("شخص له مستحقات"), s.phone && <Num value={s.phone} />, !s.is_active && t("موقوف")]}
                          aside={owed(s) && canPay ? <RowAction aria-label={tf("سداد لـ {name}", { name: s.name })} onClick={() => openTx(s)}>{t("سداد")}</RowAction>
                            : tone === "info" && t(word)} />
               );
@@ -555,7 +557,7 @@ export default function SuppliersPage() {
             </span>
             <span className="flex items-center gap-1">
               {owed(ledgerFor) && canPay && <Button className="h-11" onClick={() => openTx(ledgerFor)}><HandCoins className="size-4" /> {t("سداد")}</Button>}
-              {rowMenu(ledgerFor, true)}
+              {rowMenu(ledgerFor)}
             </span>
           </div>
         )}
@@ -577,7 +579,7 @@ export default function SuppliersPage() {
                     <TableHead className="p-3 text-start">{t("التاريخ والوقت")}</TableHead>
                     <TableHead className="p-3 text-start">{t("البيان / الفاتورة")}</TableHead>
                     <TableHead className="p-3 text-start">{t("مستحق للمورد (+)")}</TableHead>
-                    <TableHead className="p-3 text-start">{t("مسدد للمورد (−)")}</TableHead>
+                    <TableHead className="p-3 text-start">{t("اتسدد أو رجع (−)")}</TableHead>
                     <TableHead className="p-3 text-start">{t("الرصيد بعدها")}</TableHead>
                   </TableRow>
                 </TableHeader>
