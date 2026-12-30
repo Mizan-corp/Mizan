@@ -73,7 +73,6 @@ OPEN = {
     "notifications/router.py:generate_system_alerts": COUNT,
     "site/orders.py:update_order_status": WEBSITE,
     "sales/routes/orders.py:orders_without_invoice": ORDER_SALE,
-    "sales/routes/orders.py:make_order_invoice": ORDER_SALE,
     "sales/routes/orders.py:order_recorded_by_hand": ORDER_SALE,
     "sales/routes/orders.py:order_not_recorded_by_hand": ORDER_SALE,
     "repairs/router.py:list_tickets": REPAIR,

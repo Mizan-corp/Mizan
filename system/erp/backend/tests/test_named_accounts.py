@@ -14,10 +14,11 @@ from app.activities.general.modules.accounting.services import reports
 from app.activities.general.modules.pos.service import compute_summary
 from app.activities.general.modules.sales.services import held, papers
 from app.activities.general.modules.sales.services.payment_receipt import payment_receipt
-from app.activities.general.modules.sales.services.record import Line, Payment, Source, record_sale, undo_sale
+from app.activities.general.modules.sales.services.record import COD, Line, Payment, Source, record_sale, undo_sale
 from app.db.base import AsyncSessionLocal
 from app.platform.printing.routes import ar_egp
 from app.platform.tenancy.context import bind_tenant
+from tests import test_order_is_a_sale as orders
 from tests.test_money_before_bill import TICKET, _back, _do, _held, _key, _open_shift, _reports, _shift, _take
 from tests.test_own_money import _post
 from tests.test_ready_finance import _client, _one, _sql, _ws, cleanup_db_connections, pytestmark  # noqa: F401
@@ -114,6 +115,31 @@ async def test_cash_with_no_safe_named_needs_his_own_drawer_in_that_branch(by):
 
     await _in(env, "cash", by=by, where={"safe_id": None})
     assert await _drawer(env) == 100
+
+
+async def test_a_website_order_to_collect_and_a_sale_into_a_named_safe_with_no_shift_open_at_all():
+    """The two sales that need no shift, in one shop: what is to be collected is in no account yet, what was paid is in the one named."""
+    env = await orders._shop()
+    env["cashier_id"] = await _one(env, "SELECT id FROM users WHERE username LIKE 'own%'")
+    safe = uuid.UUID((await _post({**env, "h": {"admin": env["h"]}}, "/safes", name="خزنة المكتب", safe_type="permanent"))["id"])
+    env["safe_id"] = None  # `_account` takes 1000 off the ledger tests' own safe
+    await _sql(env, "UPDATE shifts SET status = 'closed', closed_at = now() WHERE tenant_id = :t", t=env["tenant_id"])
+
+    _, order = await orders._completed(env)
+    assert (order.shift_id, order.payment_method, order.net_total) == (None, COD, 335)
+    assert (await orders._to_collect(env), await _account(env, {"safe_id": safe})) == (335, (0, 0))
+
+    sale = (await _bill(env, Payment("cash", safe_id=safe), prices_include_vat=True)).sale
+    assert (sale.shift_id, sale.payment_method, sale.paid_amount) == (None, "cash", 100)
+    assert (await orders._to_collect(env), await _account(env, {"safe_id": safe})) == (335, (100, 100))
+    assert await _one(env, "SELECT COUNT(*) FROM drawer_transactions") == 0
+
+    # Neither way opens a door for the other: money to collect names no safe, and cash that names none needs a drawer.
+    before = await _written(env)
+    assert (await _refusal(_bill(env, Payment(COD, safe_id=safe), record=uuid.uuid4()))).code == "account_kind"
+    assert (await _refusal(_bill(env, Payment("cash"), record=uuid.uuid4()))).status_code == 400
+    assert (await _refusal(_bill(env, Payment("cash", safe_id=safe), record=uuid.uuid4(), shift_needed=True))).status_code == 400
+    assert await _written(env) == before
 
 
 async def test_with_a_shift_open_each_is_on_its_report_and_only_unnamed_cash_is_in_its_drawer():

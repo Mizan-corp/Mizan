@@ -161,6 +161,16 @@ async def _apply_vat(db, sale: Sale, items, amounts=None, inclusive: bool | None
         sale.net_total = sum((t.gross for t in taxes), Decimal("0"))
 
 
+async def _add_delivery(db, sale: Sale, fee: Decimal) -> None:
+    """What the customer pays to have it brought, beside the goods and with its VAT inside it."""
+    from app.platform.settings import vat
+
+    line = vat.line_tax(fee, "standard", (await vat.vat_settings(db)).registered, True)
+    sale.delivery_fee, sale.delivery_tax = line.gross, line.tax
+    sale.net_total += line.gross
+    sale.tax_amount += line.tax
+
+
 async def _add_payment(db, sale_id, method: str, amount: Decimal, wallet_id=None, safe_id=None, at=None) -> uuid.UUID:
     """One line of how a sale was paid (or, on a return document, refunded), now or `at`. Returns its id."""
     payment_id = uuid.uuid4()
@@ -223,7 +233,7 @@ async def _accept_gap(db, sale: Sale, items, payments=None, paid_amount=None, in
     """A sale that isn't on credit and was paid less than its total: a few piastres become a rounding
     discount, outside the cashier's own limit, and the sale costs what was received; more is refused.
     No amount, or 0, means the exact total."""
-    if sale.is_credit or any(p.method == "credit" for p in payments or []):
+    if sale.is_credit or sale.delivery_fee or any(p.method == "credit" for p in payments or []):
         return
     received = sum((_d(p.amount) for p in payments), Decimal("0")) if payments else _d(paid_amount or 0)
     received = received.quantize(_CENT)
@@ -1095,7 +1105,7 @@ async def cancel_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, 
         raise BusinessError("لا يُلغى إلا فاتورة مؤكدة")
     if sale.order_id is not None and not of_order:
         raise BusinessError("هذه فاتورة طلب من الموقع: أرجِع الطلب خطوة من «طلبات الموقع» فتُلغى فاتورته معه")
-    if sale.from_module:
+    if sale.from_module and not of_order:
         raise BusinessError("الفاتورة دي جاية من شغل متسجّل في شاشة تانية، فما تتلغيش من هنا. لو فيها غلط، اعملها مرتجع.")
     if sale.returns_total and Decimal(str(sale.returns_total)) > 0:
         raise BusinessError("تم إرجاع أجزاء من هذه الفاتورة مسبقاً — لا يمكن إلغاء الفاتورة")
