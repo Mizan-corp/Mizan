@@ -694,12 +694,14 @@ async def apply_differences(db: AsyncSession, warehouse_id: uuid.UUID, lines: li
                                        **_priced(sold_before)))
     db.add_all(movements)
     await db.flush()
+    deltas: dict[uuid.UUID, Decimal] = {}  # one row of a balance is updated once by a statement, however many deltas it has
+    for m in movements:
+        deltas[m.product_id] = deltas.get(m.product_id, Decimal("0")) + (m.qty if is_inbound(m.movement_type) else -m.qty)
     await db.execute(text("""
         UPDATE stock_balances b SET qty = b.qty + v.delta, updated_at = now()
-          FROM (SELECT product_id, SUM(delta) AS delta FROM unnest(CAST(:ids AS uuid[]), CAST(:deltas AS numeric[])) AS u(product_id, delta)
-                 GROUP BY product_id) v
+          FROM unnest(CAST(:ids AS uuid[]), CAST(:deltas AS numeric[])) AS v(product_id, delta)
          WHERE b.tenant_id = :t AND b.warehouse_id = :w AND b.product_id = v.product_id"""),
-                     {**ids, "w": warehouse_id, "deltas": [m.qty if is_inbound(m.movement_type) else -m.qty for m in movements]})
+                     {"t": ids["t"], "w": warehouse_id, "ids": list(deltas), "deltas": list(deltas.values())})
     if averages:
         await db.execute(text("UPDATE products p SET avg_cost = v.avg FROM unnest(CAST(:ids AS uuid[]), CAST(:avgs AS numeric[])) AS v(id, avg) "
                               "WHERE p.tenant_id = :t AND p.id = v.id"), {"t": ids["t"], "ids": list(averages), "avgs": list(averages.values())})
