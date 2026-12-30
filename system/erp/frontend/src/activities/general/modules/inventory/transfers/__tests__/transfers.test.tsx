@@ -263,6 +263,11 @@ describe("receiving", () => {
     one = transfer({ status: "received", ended: true, lines: [line({ arrived: "10", on_the_way: "0" }), line({ id: "l2", product_id: "p2", name: "رز", arrived: "4", sent: "4", on_the_way: "0", known_there: false })] });
     show("/inventory/transfers/t1");
     expect(await screen.findByText(/وصل واتسجل، ورصيده في .* هيبان بعد أول جرد/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "اكتب فيه كام" })).toBeNull();
+    cleanup();
+    grant("inventory");
+    show("/inventory/transfers/t1");
+    await screen.findByText(/هيبان بعد أول جرد/);
     fireEvent.click(screen.getByRole("button", { name: "اكتب فيه كام" })); // one: only the rice
     fireEvent.change(await screen.findByLabelText(/فيه كام دلوقتي في/), { target: { value: "9" } });
     fireEvent.click(screen.getByRole("button", { name: "سجّل" }));
