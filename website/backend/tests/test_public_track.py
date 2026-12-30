@@ -299,7 +299,7 @@ class ConsumeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(view, {"device_label": "HP EliteBook", "tracking_code": "MNT-7K3Q9X2M", "step_key": "waiting_parts",
                                 "step_name": "بانتظار قطع غيار", "step_name_en": "Waiting for parts",
                                 "step_position": 3, "step_total": 6,
-                                "public_note": "بانتظار القطعة", "price": None, "updated_on": "2026-12-02"})
+                                "public_note": "بانتظار القطعة", "price": None, "branch": None, "updated_on": "2026-12-02"})
         sql = db.calls[0][0]
         self.assertIn("used_at IS NULL", sql)
         self.assertIn("expires_at > now()", sql)
