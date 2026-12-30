@@ -53,7 +53,9 @@ export interface Product {
   /** What the branch can sell (from /products with warehouse_id); undefined when not known. */
   current_qty?: string | number | null;
   /** What the branch has beside that and can't sell. */
-  expired_qty?: string | number | null; held_qty?: string | number | null;
+  expired_qty?: string | number | null; held_qty?: string | number | null; needs_date_qty?: string | number | null;
+  /** How much of what it can sell has no expiry date written: it goes out last. */
+  undated_qty?: string | number | null;
   /** Values of the activity's product fields (a drug's scientific name, prescription flags…). */
   extra?: Record<string, unknown>;
 }
@@ -277,9 +279,9 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     }
     const left = available ?? p.current_qty;
     if (nothingToSell(left, p)) {
-      const error = tf("{why}. ما اتضافش للفاتورة.", { why: stockWords(D(left), p.unit, p, en, p.name) });
+      const why = stockWords(D(left), p.unit, p, en, p.name);
+      const error = tf(D(p.needs_date_qty).gt(0) ? "{why}. ما اتضافش للفاتورة. اكتبهم من صفحة الصيدلية، «التشغيلات والصلاحية»." : "{why}. ما اتضافش للفاتورة.", { why });
       miss({ code: p.name, why: "unsold", error, product: p });
-      if (!panel) toast("warning", error); // the new till's list is always in sight
       return false;
     }
     const line = cart.find((x) => x.product.id === p.id);

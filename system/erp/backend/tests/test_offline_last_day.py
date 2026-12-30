@@ -25,6 +25,9 @@ async def _shelf(**batches: date) -> dict:
                         "VALUES (gen_random_uuid(), :t, :p, :w, :b, :e, 2, 'active')",
                    t=env["tenant_id"], p=env["product_id"], w=env["warehouse_id"], b=name, e=last_day)
     await _sql(env, "UPDATE shifts SET started_at = now() - interval '2 days' WHERE tenant_id = :t", t=env["tenant_id"])
+    # Counted before that too: a sale from before a count changes no batch.
+    await _sql(env, "UPDATE warehouse_product_status SET known_since = now() - interval '3 days', counted_at = now() - interval '3 days' WHERE tenant_id = :t",
+               t=env["tenant_id"])
     return env
 
 

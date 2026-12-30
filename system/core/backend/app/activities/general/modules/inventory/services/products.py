@@ -395,11 +395,14 @@ async def list_products(
                 po.stock_status = "tracked" if str(po.id) in balances else "untracked"
         if warehouse_id and for_sale:
             unsold = await stock.not_for_sale(db, product_ids, warehouse_id) or {}
+            undated = await stock.sold_undated(db, product_ids, warehouse_id)
             for po in items_out:
                 cut = unsold.get((po.id, warehouse_id))
                 if cut and po.current_qty is not None:
-                    po.expired_qty, po.held_qty = cut["expired"], cut["held"]
+                    po.expired_qty, po.held_qty, po.needs_date_qty = cut["expired"], cut["held"], cut["needs_date"]
                     po.current_qty -= sum(cut.values())
+                if n := undated.get((po.id, warehouse_id)):
+                    po.undated_qty = n
 
     return Page(items=items_out, total=total, page=page, size=page_size, pages=pages)
 

@@ -33,6 +33,8 @@ const ANSWERS: Record<string, unknown> = {
 afterEach(() => { cleanup(); localStorage.clear(); });
 
 it("a medicine with nothing left to sell stays off the bill, tapped or scanned, and the till says why", async () => {
+  const shown = vi.fn();
+  Element.prototype.scrollIntoView = shown; // jsdom has none
   api.get.mockImplementation(async (path: string) => {
     const scanned = path.startsWith("/pos/scan/") && PRODUCTS.find((p) => path.endsWith(p.id));
     return scanned ? { product: scanned, qty: "1", available: scanned.current_qty } : ANSWERS[path] ?? null;
@@ -50,6 +52,8 @@ it("a medicine with nothing left to sell stays off the bill, tapped or scanned, 
 
   fireEvent.click(await screen.findByRole("button", { name: /منتهي/ }));
   await (await missed()).findByText("«منتهي» مفيش منه حاجة تتباع في الفرع ده: الـ3 علب صلاحيتها منتهية. ما اتضافش للفاتورة.");
+  expect(screen.getAllByText(/^«منتهي» مفيش منه حاجة/)).toHaveLength(1); // said once, where it stays
+  expect(shown).toHaveBeenCalled(); // and brought into sight: the product may be far below it
   scan("22222222"); // on hold, and with no price: it isn't asked for one
   await (await missed()).findByText("«محجوز» مفيش منه حاجة تتباع في الفرع ده: العلبتين محجوزين. ما اتضافش للفاتورة.");
   expect(screen.queryByRole("textbox", { name: "سعر «محجوز»" })).toBeNull();

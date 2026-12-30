@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { ScanBarcode, X } from "lucide-react";
 import { TwoReadings } from "@app/components/TwoReadings";
 import { useErpText } from "@app/lib/erpStrings";
@@ -14,11 +15,14 @@ export function MissedCodes({ codes, onSeen, onPick }: {
   codes: MissedCode[]; onSeen: (code: string) => void; onPick: (code: string, qty: string) => void;
 }) {
   const { t, tf } = useErpText();
+  // On a phone the product tapped may be far below this list, which alone says why it wasn't added.
+  const newest = useRef<HTMLLIElement>(null), last = codes.at(-1);
+  useEffect(() => { if (last) newest.current?.scrollIntoView?.({ block: "nearest" }); }, [last]);
   if (!codes.length) return null;
   return (
     <ul role="alert" className="mt-2 max-h-40 space-y-1 overflow-y-auto">
       {codes.map(({ code, why, error, of }) => (
-        <li key={code} className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 ps-3 text-sm text-destructive-ink">
+        <li key={code} ref={code === last?.code ? newest : undefined} className="scroll-mt-20 flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 ps-3 text-sm text-destructive-ink">
           <ScanBarcode className="size-4 shrink-0" aria-hidden />
           {of ? (
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 py-2">

@@ -43,7 +43,7 @@ import { OpeningCashSource } from "./components/OpeningCashSource";
 import { Under, wrong } from "./components/Under";
 import { UnfinishedSale } from "./components/UnfinishedSale";
 import { PosKeyboardShortcutsModal } from "./components/PosKeyboardShortcutsModal";
-import { DrugInfo, PrescriptionPanel } from "@activities/pharmacy/variants/pos";
+import { DrugInfo, PrescriptionPanel, UndatedNote } from "@activities/pharmacy/variants/pos";
 import { PAGE } from "./customers";
 import { temporaryNumber } from "./temporaryReceipt";
 import "./posStrings";
@@ -450,6 +450,7 @@ export default function PosPage() {
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-bold text-foreground">{i.product.name}</p>
                           {pharmacy && <DrugInfo product={i.product} compact />}
+                          {pharmacy && <UndatedNote product={i.product} qty={i.qty} />}
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 font-mono text-[11px] text-muted-foreground">
                             {override && pricing === i.product.id ? (
                               <PriceField
