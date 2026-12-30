@@ -15,7 +15,11 @@ export interface Dish {
   station_id: string | null;
   image_url: string | null; is_demo: boolean;
 }
-export interface Menu { sections: Section[]; dishes: Dish[]; groups: Group[] }
+export interface Menu {
+  sections: Section[]; dishes: Dish[]; groups: Group[];
+  /** What the branch sent most in the last 30 days, most first. */
+  top: string[];
+}
 export interface HallTable { id: string; name: string; seats: number }
 export interface Hall { id: string; name: string; tables: HallTable[] }
 export type How = "screen" | "paper" | "both" | "none";

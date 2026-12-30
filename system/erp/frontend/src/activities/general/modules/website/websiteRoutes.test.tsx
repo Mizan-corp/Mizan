@@ -19,7 +19,6 @@ const panel = (id: string) => ({ default: () => <div data-testid="panel">{id}</d
 vi.mock("./WebsiteOrders", () => panel("orders"));
 vi.mock("./WebsiteSubmissions", () => panel("messages"));
 vi.mock("./WebsiteCustomers", () => panel("customers"));
-vi.mock("./WebsiteDelivery", () => panel("delivery"));
 vi.mock("./WebsitePublishedProducts", () => panel("site"));
 
 import { useI18nStore } from "@/i18n";
@@ -33,7 +32,8 @@ const routes = definition.routes ?? [];
 
 function open(path: string) {
   const router = createMemoryRouter(
-    routes.map((r) => ({ path: `/c/shop/${r.path}`, element: <Suspense fallback={null}><r.component /></Suspense> })),
+    [...routes.map((r) => ({ path: `/c/shop/${r.path}`, element: <Suspense fallback={null}><r.component /></Suspense> })),
+      { path: "/c/shop/settings/delivery", element: <div data-testid="panel">delivery</div> }],
     { initialEntries: [`/c/shop${path}`] });
   render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
   return router;
@@ -56,7 +56,7 @@ describe("the Website module's screens", () => {
     ]);
   });
 
-  it.each(WEBSITE_SCREENS.map((s) => [s.path, s.id, s.label] as const))("%s shows only its own part, marked in the menu", async (path, id, label) => {
+  it.each(WEBSITE_SCREENS.filter((s) => s.id !== "delivery").map((s) => [s.path, s.id, s.label] as const))("%s shows only its own part, marked in the menu", async (path, id, label) => {
     open(path);
     await shown(id);
     expect(screen.getAllByTestId("panel")).toHaveLength(1);
@@ -90,7 +90,6 @@ describe("the Website module's screens", () => {
     [["site.orders"], "/website/orders", "orders", []],
     [["site.messages"], "/website/messages", "messages", []],
     [["site.customers", "site.messages"], "/website/messages", "messages", ["الرسائل", "العملاء"]],
-    [["site.settings"], "/website/delivery", "delivery", []],
   ] as const)("a role with %j opens /website on its first screen, and Back leaves it", async (perms, path, id, links) => {
     auth.perms = new Set(perms);
     const router = open("/website");
@@ -102,6 +101,14 @@ describe("the Website module's screens", () => {
     expect(screen.queryByRole("button", { name: /موقعك/ })).toBeNull();
     // One screen has no menu to name it, so the page does.
     if (!links.length) expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(WEBSITE_SCREENS.find((s) => s.id === id)!.label);
+  });
+
+  it.each(["/website", "/website/delivery"])("opens delivery on its settings page, from %s", async (path) => {
+    auth.perms = new Set(["site.settings"]);
+    const router = open(path);
+    await shown("delivery");
+    expect(router.state.location.pathname).toBe("/c/shop/settings/delivery");
+    expect(router.state.historyAction).toBe("REPLACE");
   });
 
   it("keeps the other screens in view on the site's own, so a phone shows what came in", async () => {
@@ -128,8 +135,8 @@ describe("the Website module's screens", () => {
 
   it("is in English on an English screen", async () => {
     useI18nStore.getState().setLocale("en");
-    open("/website/delivery");
-    await shown("delivery");
+    open("/website/messages");
+    await shown("messages");
     await waitFor(() => expect(within(menu()).getAllByRole("link", { hidden: true }).map((a) => a.textContent)).toEqual(
       ["Site", "Orders", "Messages", "Customers", "Delivery"]));
   });

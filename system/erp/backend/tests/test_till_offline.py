@@ -2,7 +2,7 @@
 prices of its last sync is taken at them. Nothing else about prices is trusted (SAL-1)."""
 import os
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -11,6 +11,7 @@ from sqlalchemy import text
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.pos import offline
 from app.db.base import AsyncSessionLocal
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import current_tenant_id
 from tests.test_ready_sales_pos import _body, _client, _env, _setting, _sql
 
@@ -69,7 +70,7 @@ async def test_expired_and_held_packs_are_said_apart_from_what_can_be_sold():
         await s.commit()
     await _sql(env, "INSERT INTO product_barcodes (id, tenant_id, product_id, barcode, is_primary) VALUES (:i, :t, :p, '622998', false)",
                i=uuid.uuid4(), t=env["tid"], p=env["product"])
-    today = date.today()
+    today = clock.today()
     for batch, expiry, qty, status in (("LAST-DAY", today, 8, "active"), ("EXPIRED", today - timedelta(days=1), 3, "active"),
                                        ("HELD", today + timedelta(days=90), 1, "quarantined")):
         await _sql(env, "INSERT INTO batches_lots (id, tenant_id, product_id, warehouse_id, batch_number, expiry_date, qty, status) "

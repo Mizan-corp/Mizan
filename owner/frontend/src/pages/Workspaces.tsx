@@ -147,7 +147,7 @@ function NewWorkspace({ open, onClose }: { open: boolean; onClose: () => void })
       open={open}
       onClose={close}
       title="مساحة عمل جديدة"
-      description="لفرع آخر أو نشاط مختلف. لها بياناتها وموظفوها واشتراكها، وتبدأ بفترة تجريبية 14 يومًا. تدخلها بنفس اسم المستخدم وكلمة المرور."
+      description="لفرع آخر أو نشاط مختلف. لها بياناتها وموظفوها واشتراكها، وتبدأ بفترة تجريبية 14 يومًا. تدخلها بنفس اسم المستخدم وكلمة السر."
     >
       <form onSubmit={submit} className="grid gap-4">
         <fieldset>

@@ -106,6 +106,14 @@ async def waiting_orders(db: AsyncSession, tenant_id: uuid.UUID, stages: list[di
     return await _count(db, select(O.id).where(O.tenant_id == tenant_id, O.status == stages[0]["id"]))
 
 
+async def unfinished_orders(db: AsyncSession, tenant_id: uuid.UUID, stages: list[dict]) -> int:
+    """Orders the shop still has something to do about: neither done nor cancelled."""
+    from app.activities.general.modules.storefront.models import StorefrontOrder as O
+    from app.framework.stages import CLOSED
+
+    return await _count(db, select(O.id).where(O.tenant_id == tenant_id, O.status.not_in([s["id"] for s in stages if s["kind"] in CLOSED])))
+
+
 async def waiting_messages(db: AsyncSession, tenant_id: uuid.UUID) -> int:
     from app.platform.site.models import SiteFormSubmission as F
 

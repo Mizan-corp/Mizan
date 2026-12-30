@@ -613,7 +613,7 @@ export default function SuppliersPage() {
             <ListRows label={t("كشف حساب")}>
               {ledger.data.items.map((l) => (
                 <ListRow key={l.id} title={<>{l.other_branch ? t("حركة من فرع تاني") : l.notes ?? t(l.type === "credit" ? "دفعة" : "مستحق")}{l.reference_doc && <> <span className="num font-normal text-muted-foreground">{l.reference_doc}</span></>}</>} wholeName
-                         amount={l.type === "credit" ? <span className="text-success-ink">− <Money value={Number(l.amount)} /></span> : <>+ <Money value={Number(l.amount)} /></>}
+                         amount={l.type === "credit" ? <Money sign="−" value={Number(l.amount)} className="text-success-ink" /> : <Money sign="+" value={Number(l.amount)} />}
                          details={[<Num value={date(l.date)} />, l.safe_name ?? l.wallet_name]}
                          aside={<>{t("الرصيد بعدها")} {balance(l)}{D(l.balance).lt(0) && <> {t(accountState(l).word)}</>}</>} />
               ))}

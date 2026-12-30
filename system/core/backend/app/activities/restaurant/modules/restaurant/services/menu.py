@@ -1,6 +1,7 @@
 """The menu: a dish is a product, so its name, price and section are changed where every product's are."""
 import uuid
 from collections.abc import Sequence
+from datetime import timedelta
 from decimal import Decimal
 
 from sqlalchemy import delete, func, select
@@ -13,19 +14,28 @@ from app.activities.general.modules.inventory.services.catalog import find_or_cr
 from app.activities.general.modules.inventory.services.stock import SERVICE
 from app.activities.restaurant.modules.restaurant import schemas
 from app.activities.restaurant.modules.restaurant.models import (
-    RestaurantDish, RestaurantDishOption, RestaurantOption, RestaurantOptionGroup, RestaurantSoldOut, RestaurantStationItem,
+    RestaurantDish, RestaurantDishOption, RestaurantOption, RestaurantOptionGroup, RestaurantOrder, RestaurantOrderLine, RestaurantSoldOut,
+    RestaurantStationItem,
 )
 from app.activities.restaurant.modules.restaurant.services.branch import branch
+from app.activities.restaurant.modules.restaurant.services.in_use import option_in_use
 from app.activities.restaurant.modules.restaurant.services.stations import set_dish_station
 from app.core.exceptions import ConflictError, NotFoundError
 from app.platform.audit.service import log as audit_log
 from app.platform.auth.models.user import User
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
 NO_DISH, NO_GROUP = "الصنف ده مش في المنيو.", "المجموعة دي مش موجودة. افتح الصفحة تاني."
 
 
 # ── Reading it ──────────────────────────────────────────────────────────────────────────────────
+
+async def _most_sent(db: AsyncSession, branch_id: uuid.UUID) -> Sequence[uuid.UUID]:
+    return (await db.scalars(select(RestaurantOrderLine.product_id).join(RestaurantOrder, RestaurantOrder.id == RestaurantOrderLine.order_id)
+                             .where(RestaurantOrder.branch_id == branch_id, RestaurantOrder.day >= clock.today() - timedelta(days=30), RestaurantOrderLine.state != "cancelled")
+                             .group_by(RestaurantOrderLine.product_id).order_by(func.sum(RestaurantOrderLine.qty).desc(), RestaurantOrderLine.product_id).limit(20))).all()
+
 
 async def menu(db: AsyncSession, user: User, branch_id: uuid.UUID) -> schemas.MenuOut:
     """The company's menu, with what ran out and who makes what in this branch."""
@@ -57,6 +67,7 @@ async def menu(db: AsyncSession, user: User, branch_id: uuid.UUID) -> schemas.Me
     return schemas.MenuOut(
         sections=[schemas.SectionOut(id=c.id, name=c.name, name_en=c.name_en) for c in sections],
         dishes=[dish(p) for p, _ in rows],
+        top=[p for p in await _most_sent(db, branch_id) if p in listed][:12],
         groups=[schemas.GroupOut(id=g.id, name=g.name, name_en=g.name_en, pick="one" if g.at_most == 1 and g.at_least else "any",
                                  choices=[schemas.ChoiceOut(id=c.id, name=c.name, name_en=c.name_en, price=c.price) for c in choices.get(g.id, [])],
                                  dishes=[link.product_id for link in links if link.group_id == g.id and link.product_id in listed])
@@ -128,6 +139,9 @@ async def write_sizes(db: AsyncSession, product_id: uuid.UUID, sizes: list[schem
         found = RestaurantOptionGroup(id=uuid.uuid4(), name="الحجم", sizes=True, at_least=1, at_most=1)
         db.add(found)
         await db.flush()
+    gone = set(await db.scalars(select(RestaurantOption.id).where(RestaurantOption.group_id == found.id, RestaurantOption.archived.is_(False)))) - {s.id for s in sizes}
+    if busy := await option_in_use(db, gone):
+        raise ConflictError(f"في طلب مفتوح عليه الحجم «{busy}». اقفله الأول وبعدين شيل الحجم.")
     await _write_choices(db, found.id, [(s, s.price - lowest) for s in sizes])
     return found.id if sizes else None
 

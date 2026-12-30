@@ -11,6 +11,7 @@ import { useAuth } from "@/stores/auth";
 import { Button, Input, Select } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
+import { useFile } from "@app/lib/useDownload";
 import type { AccountingState, AccountNode, Branch, PartyType } from "../api";
 import { type AccountInfo, type Cell, type ChartRow, downloadCsv, flattenChart, openPrint, PARTY_LABEL, TYPE_LABEL } from "../lib";
 import "../accountingStrings";
@@ -149,18 +150,40 @@ export function RangeFilters({ value, onChange, single = false, branch = true, c
   );
 }
 
-export function ExportButtons({ filename, title, subtitle, columns, rows, disabled }: {
-  filename: string; title: string; subtitle: string; columns: string[]; rows: Cell[][]; disabled?: boolean;
+export interface Sheet {
+  columns: string[];
+  rows: Cell[][];
+  /** Above it all: what the file leaves out. */
+  above?: string;
+}
+
+/** The CSV and the print of a table: `columns` and `rows`, or `whole` when the screen shows a page of it. */
+export function ExportButtons({ filename, title, subtitle, columns = [], rows = [], whole, disabled }: {
+  filename: string; title: string; subtitle: string; columns?: string[]; rows?: Cell[][]; whole?: (cut: boolean) => Promise<Sheet>; disabled?: boolean;
 }) {
   const { t } = useErpText();
+  const { making, make, asks } = useFile();
+  const off = disabled || !!making || (!whole && !rows.length);
+  const save = (s: Sheet) => (s.above ? downloadCsv(filename, [s.above], [s.columns, ...s.rows]) : downloadCsv(filename, s.columns, s.rows));
+  const print = (s: Sheet, tab?: Window | null) => openPrint(title, [subtitle, s.above].filter(Boolean).join(" · "), s.columns, s.rows, tab);
+  const printWhole = (get: NonNullable<typeof whole>) => make(async (cut) => {
+    const tab = window.open("", "_blank");  // now, while the browser still counts it as the user's press
+    try {
+      print(await get(cut), tab);
+    } catch (err) {
+      tab?.close();
+      throw err;
+    }
+  });
   return (
     <div className="no-print flex gap-2">
-      <Button variant="outline" size="sm" disabled={disabled || !rows.length} onClick={() => downloadCsv(filename, columns, rows)}>
-        <Download className="size-4" /> CSV
+      <Button variant="outline" size="sm" disabled={off} onClick={() => (whole ? void make(async (cut) => save(await whole(cut))) : save({ columns, rows }))}>
+        <Download className="size-4" /> {making ?? "CSV"}
       </Button>
-      <Button variant="outline" size="sm" disabled={disabled || !rows.length} onClick={() => openPrint(title, subtitle, columns, rows)}>
+      <Button variant="outline" size="sm" disabled={off} onClick={() => (whole ? void printWhole(whole) : print({ columns, rows }))}>
         <Printer className="size-4" /> {t("طباعة")}
       </Button>
+      {asks}
     </div>
   );
 }

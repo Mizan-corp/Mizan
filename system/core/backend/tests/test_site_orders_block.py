@@ -63,6 +63,14 @@ class InertSampleTests(unittest.TestCase):
         self.assertNotIn("/address/", render(None))
 
 
+class DayTests(unittest.TestCase):
+    def test_an_order_made_after_midnight_in_cairo_has_that_day(self):
+        made = datetime(2026, 12, 31, 22, 30, tzinfo=timezone.utc)
+        html = render({**BASE, "orders": [{**ORDERS[0], "created_at": made}]})
+        self.assertIn("2027-01-01", html)
+        self.assertNotIn("2026-12-31", html)
+
+
 class SignedOutTests(unittest.TestCase):
     def test_it_asks_the_visitor_to_sign_in(self):
         html = render({**BASE, "state": "signed_out"})

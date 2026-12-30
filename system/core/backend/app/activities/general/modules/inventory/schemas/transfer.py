@@ -112,6 +112,7 @@ class LineOut(BaseModel):
     on_the_way: Decimal
     # When that branch last counted the product, if after it was sent: ask whether these goods were in it.
     counted_there_at: datetime | None
+    known_there: bool  # that branch knows its quantity of the product; where it doesn't, goods join its value only
     counted_at_source_at: datetime | None
     value: Decimal | None  # of what is on the way, at cost; for who decides
 

@@ -29,8 +29,8 @@ export function AddPartDialog({ open, bill, ...rest }: Common & { open: boolean;
 function AddPartForm({ ticket, bill, api, onSaved, onClose }: Common & { bill: TicketBill }) {
   const lang = useUILang();
   const { warehouses, branchId } = useBranch();
-  // The parts of a ticket all leave one branch, the one it is billed in.
-  const branch = bill.branch_id ?? branchId;
+  // The parts of a ticket all leave one branch, the one it is billed in. The first leaves where the device is, for who works there.
+  const branch = bill.branch_id ?? warehouses.find((w) => w.id === ticket.branch?.id)?.id ?? branchId;
   // The part's own id: pressed twice, or sent again after the network dropped, it is still one part.
   const [picked, setPicked] = useState<{ id: string; product: FoundPart } | null>(null);
   const [typed, setTyped] = useState("1");
@@ -63,7 +63,7 @@ function AddPartForm({ ticket, bill, api, onSaved, onClose }: Common & { bill: T
       <DialogHeader>
         <DialogTitle>{t("ضيف قطعة")}</DialogTitle>
         <DialogDescription className="text-start">
-          {branch ? tf("القطعة بتخرج من مخزون {branch} أول ما تضيفها.", { branch: warehouses.find((w) => w.id === branch)?.name ?? t("الفرع") }) : t("اختار الفرع من فوق الأول.")}
+          {branch ? tf("القطعة بتخرج من مخزون {branch} أول ما تضيفها.", { branch: warehouses.find((w) => w.id === branch)?.name ?? t("الفرع ده") }) : t("اختار الفرع من فوق الأول.")}
         </DialogDescription>
       </DialogHeader>
       {product ? (

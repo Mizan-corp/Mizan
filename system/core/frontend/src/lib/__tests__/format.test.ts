@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { D, date, dateTime, dayMonth, formatTime, longDate, money, moneyEGP, qty } from "@/lib/format";
+import { D, date, dateTime, dayMonth, formatTime, longDate, money, moneyEGP, qty, signedMoney } from "@/lib/format";
 
 /** A date without the marks that keep it whole. */
 const bare = (text: string) => text.replace(/[\u2066-\u2069]/g, "");
@@ -78,6 +78,17 @@ describe("dates and money in the page's language", () => {
       expect(text).not.toMatch(/[\u0660-\u0669]/);
     }
     expect(moneyEGP("48")).toBe("48.00 ج.م");
+  });
+
+  it("keeps a sign with its number, whatever is written after it", () => {
+    expect(money("-350")).toBe("\u2066-350.00\u2069");
+    expect(moneyEGP("-350.5")).toBe("\u2066-350.50\u2069 ج.م");
+  });
+
+  it("writes what comes in and goes out with its sign on the number's left", () => {
+    expect(signedMoney("+", "1850")).toBe("\u2066+1,850.00\u2069");
+    expect(signedMoney("−", 350.5)).toBe("\u2066−350.50\u2069");
+    expect(signedMoney("+", "-20")).toBe("\u2066−20.00\u2069");
   });
 
   it("stays Arabic where there is no page", () => {

@@ -123,11 +123,12 @@ async def test_a_calculated_months_slip_keeps_the_days_it_was_divided_by():
         await _attend(db, emp, 3)
         await payroll.calculate_payroll_month(db, MONTH, str(user.id))
         before = await payslips.employee_report(db, emp, MONTH)
-        assert "26.00 × 8" in before
+        divided_by = "<span>أيام الشغل في الشهر</span><b>26</b>"
+        assert divided_by in before and "<b>208 ساعة</b>" in before
         await db.execute(text("UPDATE hr_settings SET value = '30' WHERE tenant_id = :t AND key = 'days_in_month'"), {"t": ws["tid"]})
         await db.commit()
         after = await payslips.employee_report(db, emp, MONTH)
-        assert "26.00 × 8" in after and "30.00 ×" not in after
+        assert divided_by in after and "<b>208 ساعة</b>" in after
 
 
 async def test_the_whole_salary_less_advances_and_what_was_typed():
@@ -402,10 +403,10 @@ async def test_the_reports_say_how_it_was_calculated_and_show_no_attendance():
         await _says(db, False)
         month = await payslips.monthly_report(db, MONTH)
         assert month.count("من غير حضور") == 1 and "14 يوم من 28" in month and "3,900.00" in month
-        assert "أيام العمل الفعلي" not in month
+        assert "حضور" not in month.replace("من غير حضور", "")
         detailed = await payslips.employee_report(db, ws["emps"][1], MONTH)
         assert "2,600.00 × 14 ÷ 28" in detailed and "1,300.00" in detailed
-        for counted in ("ساعات المناوبة", "أيام العمل الفعلي", "خصم التأخير", "تفاصيل الحضور"):
+        for counted in ("ساعات الوردية", "أيام الشغل في الشهر", "خصم التأخير", "أيام الشهر"):
             assert counted not in detailed
 
         # Nothing deducted: no heading over nothing. No code given: the paper doesn't print our own id.

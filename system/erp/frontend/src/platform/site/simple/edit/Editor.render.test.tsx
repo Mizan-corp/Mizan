@@ -118,7 +118,7 @@ describe('the on-page editor',()=>{
   fireEvent.change(ar,{target:{value:'صيانة اللابتوب في السويس'}});
   expect(doc.querySelector(`#${title.id} h2`)!.textContent).toBe('صيانة اللابتوب في السويس');
   expect(screen.getByText('بيتحفظ…')).toBeTruthy();
-  await waitFor(()=>expect(saves().length).toBe(1),{timeout:3000});
+  await waitFor(()=>expect(saves().length).toBe(1));
   const put=saves()[0].body as {tree:PageNode;expected_token:string};
   expect(put.expected_token).toBe('t0');
   expect(readText(findNode(put.tree,title.id)!,'text','ar')).toBe('صيانة اللابتوب في السويس');
@@ -129,11 +129,11 @@ describe('the on-page editor',()=>{
   fireEvent.click(screen.getByRole('button',{name:'تمام'}));
   // undo is one step for the whole typing, and is saved too, with the new token
   fireEvent.click(screen.getByRole('button',{name:/تراجع/}));
-  await waitFor(()=>expect(saves().length).toBe(2),{timeout:3000});
+  await waitFor(()=>expect(saves().length).toBe(2));
   const back=saves()[1].body as {tree:PageNode;expected_token:string};
   expect(back.expected_token).toBe('t1');
   expect(readText(findNode(back.tree,title.id)!,'text','ar')).toBe(readText(title,'text','ar'));
- },10000);
+ });
 
  it('says so when the page changed elsewhere, and does not overwrite it',async()=>{
   routes['PUT /site/pages/pg-home/draft']=()=>({status:409,json:{detail:'changed'}});
@@ -141,9 +141,9 @@ describe('the on-page editor',()=>{
   const doc=await loadFrame();
   fireEvent.click(doc.querySelector(`#${title.id} h2`)!);
   fireEvent.change(await screen.findByDisplayValue(readText(title,'text','ar')),{target:{value:'x'}});
-  await waitFor(()=>expect(screen.getByRole('alert').textContent).toContain('اتعدّلت من مكان تاني'),{timeout:3000});
+  await waitFor(()=>expect(screen.getByRole('alert').textContent).toContain('اتعدّلت من مكان تاني'));
   expect(screen.getByRole('button',{name:'افتحها تاني'})).toBeTruthy();
- },8000);
+ });
 
  it('opens the product sheet from a card: the till price, the photo and «يظهر في الموقع»',async()=>{
   mount();
@@ -178,16 +178,16 @@ describe('the on-page editor',()=>{
   fireEvent.click(doc.getElementById(why.id)!);
   const bar=await screen.findByRole('toolbar');
   fireEvent.click(screen.getByRole('button',{name:'لفوق'}));
-  await waitFor(()=>expect(saves().length).toBe(1),{timeout:3000});
+  await waitFor(()=>expect(saves().length).toBe(1));
   expect(sections((saves()[0].body as {tree:PageNode}).tree)[5].id).toBe(why.id);
   expect(bar).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:/امسح/}));
   expect(screen.getByText('اتمسح القسم')).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'رجّعه'}));
   // back to what is already saved: nothing more to write, and the status says it is saved
-  await waitFor(()=>expect(screen.getByText(/^اتحفظ/)).toBeTruthy(),{timeout:3000});
+  await waitFor(()=>expect(screen.getByText(/^اتحفظ/)).toBeTruthy());
   expect(sections((saves().at(-1)!.body as {tree:PageNode}).tree).some(r=>r.id===why.id)).toBe(true);
- },8000);
+ });
 
  it('keeps the section around a tapped product chosen once its sheet closes',async()=>{
   mount();
@@ -206,10 +206,10 @@ describe('the on-page editor',()=>{
   fireEvent.click(doc.getElementById(sections(home)[0].id)!);
   fireEvent.click(await screen.findByRole('button',{name:/صورة/}));
   fireEvent.click(await screen.findByRole('button',{name:'hero'}));
-  await waitFor(()=>expect(saves().length).toBe(1),{timeout:3000});
+  await waitFor(()=>expect(saves().length).toBe(1));
   const col=(saves()[0].body as {tree:PageNode}).tree.children![0].children![0];
   expect(col.settings.desktop).toMatchObject({background_image:'/uploads/hero.jpg',background_dim:'strong'});
- },8000);
+ });
 
  it('replaces a picture from the site photos and asks what it shows, per language',async()=>{
   const img:PageNode={id:'n_ownerimage00001',type:'image',settings:{},content:{ar:{src:'/uploads/old.png',alt:'صورة'},en:{src:'/uploads/old.png',alt:'Photo'}}};
@@ -222,10 +222,10 @@ describe('the on-page editor',()=>{
   fireEvent.click(await screen.findByRole('button',{name:'hero'}));
   fireEvent.change(screen.getByDisplayValue('صورة'),{target:{value:'فني بيصلّح لابتوب'}});
   fireEvent.change(screen.getByDisplayValue('Photo'),{target:{value:'A technician repairing a laptop'}});
-  await waitFor(()=>expect(saves().length).toBeGreaterThanOrEqual(1),{timeout:3000});
+  await waitFor(()=>expect(saves().length).toBeGreaterThanOrEqual(1));
   await waitFor(()=>expect(findNode((saves().at(-1)!.body as {tree:PageNode}).tree,img.id)!.content).toEqual({
-   ar:{src:'/uploads/hero.jpg',alt:'فني بيصلّح لابتوب'},en:{src:'/uploads/hero.jpg',alt:'A technician repairing a laptop'}}),{timeout:3000});
- },8000);
+   ar:{src:'/uploads/hero.jpg',alt:'فني بيصلّح لابتوب'},en:{src:'/uploads/hero.jpg',alt:'A technician repairing a laptop'}}));
+ });
 
  it('adds a ready section from the gallery after the chosen one, and saves it',async()=>{
   mount();
@@ -244,15 +244,15 @@ describe('the on-page editor',()=>{
   await screen.findByText('اتضاف القسم');
   const post=calls.find(c=>c.path==='/site/simple/sections/why')!;
   expect(post.body).toMatchObject({page_id:'pg-home',at:1,lang:'ar',options:{}});
-  await waitFor(()=>expect(saves().length).toBe(1),{timeout:3000});
+  await waitFor(()=>expect(saves().length).toBe(1));
   const saved=(saves()[0].body as {tree:PageNode}).tree;
   expect(sections(saved)[1].id).toBe('n_newwhyrow000001');
   expect(sections(saved).length).toBe(sections(home).length+1);
   // «رجّعه» takes it out again
   fireEvent.click(screen.getByRole('button',{name:'رجّعه'}));
-  await waitFor(()=>expect(saves().length).toBe(2),{timeout:3000});
+  await waitFor(()=>expect(saves().length).toBe(2));
   expect(sections((saves()[1].body as {tree:PageNode}).tree).length).toBe(sections(home).length);
- },10000);
+ });
 
  it('moves a title band and its cards as one section',async()=>{
   mount();
@@ -261,12 +261,12 @@ describe('the on-page editor',()=>{
   fireEvent.click(doc.getElementById(cardsRow.id)!);
   await screen.findByRole('toolbar');
   fireEvent.click(screen.getByRole('button',{name:'لفوق'}));
-  await waitFor(()=>expect(saves().length).toBe(1),{timeout:3000});
+  await waitFor(()=>expect(saves().length).toBe(1));
   const saved=sections((saves()[0].body as {tree:PageNode}).tree).map(r=>r.id);
   const at=saved.indexOf(cardsRow.id);
   expect(saved[at-1]).toBe(rows[3].id);
   expect(saved.length).toBe(rows.length);
- },8000);
+ });
 
  it('keeps «رجّعه» on the screen long enough, and «تراجع» in the bar does the same',async()=>{
   mount();
@@ -283,10 +283,10 @@ describe('the on-page editor',()=>{
   // «تراجع» in the bar undoes it too, and puts the note away
   fireEvent.click(screen.getByRole('button',{name:'تراجع'}));
   expect(screen.queryByText('اتمسح القسم')).toBeNull();
-  await waitFor(()=>expect(saves().length).toBe(2),{timeout:3000});
+  await waitFor(()=>expect(saves().length).toBe(2));
   expect(sections((saves()[0].body as {tree:PageNode}).tree).some(r=>r.id===why.id)).toBe(false);
   expect(sections((saves()[1].body as {tree:PageNode}).tree).some(r=>r.id===why.id)).toBe(true);
- },12000);
+ });
 
  it('goes through the examples in turn, skipping the ones kept for now',async()=>{
   const n=(id:string,type:string,content:PageNode['content']={},settings:PageNode['settings']={},children?:PageNode[]):PageNode=>({id,type,settings,content,...(children?{children}:{})});
@@ -318,7 +318,7 @@ describe('the on-page editor',()=>{
   // after the last, back to the first one not kept
   fireEvent.click(pill());
   expect(opened()).toBe(second);
- },12000);
+ });
 
  it('marks starter content and replaces or removes it in one tap',async()=>{
   const n=(id:string,type:string,content:PageNode['content']={},settings:PageNode['settings']={},children?:PageNode[]):PageNode=>({id,type,settings,content,...(children?{children}:{})});
@@ -339,7 +339,7 @@ describe('the on-page editor',()=>{
   expect(await screen.findByText('ده صورة مثال',{selector:'h2'})).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'حط صورة من منتجاتك'}));
   fireEvent.click(screen.getByRole('button',{name:'ماوس'}));
-  await waitFor(()=>expect(saves().length).toBe(1),{timeout:3000});
+  await waitFor(()=>expect(saves().length).toBe(1));
   const img=findNode((saves()[0].body as {tree:PageNode}).tree,'n_heroimage000001')!;
   expect(img.content.ar).toEqual({src:'/uploads/t/x/product_image/m.webp',alt:'ماوس'});
   expect(img.settings.desktop.art).toBeUndefined();
@@ -349,7 +349,7 @@ describe('the on-page editor',()=>{
   await waitFor(()=>expect(doc.querySelectorAll('.mzx-starter').length).toBe(2));
   fireEvent.click(doc.querySelector('#n_titlehead000001 h2')!);
   fireEvent.click(await screen.findByRole('button',{name:'شيل'}));
-  await waitFor(()=>expect(saves().length).toBe(2),{timeout:3000});
+  await waitFor(()=>expect(saves().length).toBe(2));
   expect(sections((saves()[1].body as {tree:PageNode}).tree).map(r=>r.id)).toEqual(['n_herorow00000001','n_ownrow000000001']);
   // the placeholder line: «اكتب كلامك» opens the text sheet
   await waitFor(()=>expect(calls.filter(c=>c.path==='/site/simple/preview').length).toBeGreaterThanOrEqual(3));
@@ -357,7 +357,7 @@ describe('the on-page editor',()=>{
   fireEvent.click(doc.querySelector('#n_herop0000000001 .mz-text')!);
   fireEvent.click(await screen.findByRole('button',{name:'اكتب كلامك'}));
   expect(await screen.findByText('بالعربي')).toBeTruthy();
- },12000);
+ });
 
  it('opens «المنتجات» from the tools and draws the page again on the way back',async()=>{
   routes['GET /site/module-settings/inventory/simple/products']=()=>({json:{items:[],total:0,page:1,pages:1}});

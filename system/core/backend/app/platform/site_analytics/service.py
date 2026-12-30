@@ -11,6 +11,8 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.platform.tenancy import clock
+
 from .models import SiteAnalyticsDaily as Row
 
 EVENTS = frozenset({"whatsapp_click", "phone_click", "contact_submit", "demo_request", "signup_start", "signup_complete"})
@@ -39,7 +41,7 @@ def clean_host(raw: str | None) -> str:
 
 async def record(db: AsyncSession, *, kind: str, name: str, path: str, lang: str, ref_host: str = "",
                  day: date | None = None) -> None:
-    stmt = insert(Row).values(day=day or date.today(), kind=kind, name=name, path=path, lang=lang,
+    stmt = insert(Row).values(day=day or clock.today(), kind=kind, name=name, path=path, lang=lang,
                               ref_host=ref_host, count=1)
     stmt = stmt.on_conflict_do_update(
         index_elements=[Row.day, Row.kind, Row.name, Row.path, Row.lang, Row.ref_host],
@@ -51,7 +53,7 @@ async def record(db: AsyncSession, *, kind: str, name: str, path: str, lang: str
 
 async def summary(db: AsyncSession, days: int = 30) -> dict:
     """Totals over the last `days` days (today included)."""
-    since = date.today() - timedelta(days=days - 1)
+    since = clock.today() - timedelta(days=days - 1)
     recent = Row.day >= since
     views = (Row.kind == "pageview") & recent
 

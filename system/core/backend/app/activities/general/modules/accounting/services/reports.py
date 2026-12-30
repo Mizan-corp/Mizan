@@ -24,6 +24,7 @@ from app.activities.general.modules.accounting.services import settings as acc_s
 from app.activities.general.modules.accounting.services.chart import ensure_chart
 from app.activities.general.modules.accounting.services.posting import today
 from app.core.exceptions import BusinessError, NotFoundError
+from app.framework import sheets
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
@@ -325,11 +326,14 @@ def _line_row(r, sign: int, opening: Decimal) -> dict:
 
 
 async def _lines_page(db: AsyncSession, tenant_id: uuid.UUID, where: str, params: dict, sign: int, opening: Decimal,
-                      page: int, page_size: int) -> tuple[list[dict], dict]:
-    """One page of lines in date order with the running balance (over the whole range), and the
-    range's totals. `where` filters acc_lines `l` joined to acc_entries `e`; `sign` is +1 when the
-    balance is debit minus credit, -1 for credit minus debit."""
-    params = {**params, "t": tenant_id, "lim": page_size, "off": (page - 1) * page_size}
+                      page: int, page_size: int, whole: bool, cut: bool) -> dict:
+    """One page of lines in date order with the running balance (over the whole range), the balance before the
+    first of them all, and the range's totals. `where` filters acc_lines `l` joined to acc_entries `e`; `sign` is
+    +1 when the balance is debit minus credit, -1 for credit minus debit.
+
+    `whole` is every line of the range, for its file. Past what a file holds they are the newest, once the app asks
+    for them (`cut`, sheets.left_out), and the opening balance and the totals are theirs: the file adds up."""
+    params = {**params, "t": tenant_id, "lim": sheets.EXPORT_LIMIT if whole else page_size, "off": 0 if whole else (page - 1) * page_size}
     order = "e.date, e.number, (l.credit > 0), l.id"
     rows = (await db.execute(text(f"""
         SELECT * FROM (
@@ -342,15 +346,24 @@ async def _lines_page(db: AsyncSession, tenant_id: uuid.UUID, where: str, params
             FROM acc_lines l JOIN acc_entries e ON e.id = l.entry_id JOIN acc_accounts a ON a.id = l.account_id
             {_PARTY_JOINS}
             WHERE l.tenant_id = :t AND {where}
-        ) x ORDER BY rn LIMIT :lim OFFSET :off
+        ) x ORDER BY rn {"DESC" if whole else ""} LIMIT :lim OFFSET :off
     """), params)).all()  # noqa: S608 (fixed filters, bound values)
     totals = (await db.execute(text(
         f"SELECT COUNT(*) AS n, COALESCE(SUM(l.debit), 0) AS d, COALESCE(SUM(l.credit), 0) AS c FROM acc_lines l "  # noqa: S608
         f"JOIN acc_entries e ON e.id = l.entry_id WHERE l.tenant_id = :t AND {where}"), params)).one()
-    net = Decimal(totals.d) - Decimal(totals.c)
-    return ([_line_row(r, sign, opening) for r in rows],
-            {"count": totals.n, "total_debit": money(totals.d), "total_credit": money(totals.c),
-             "closing_balance": money(opening + sign * net)})
+    count, debit, credit = totals.n, Decimal(totals.d), Decimal(totals.c)
+    closing, start, note = opening + sign * (debit - credit), opening, None
+    if whole:
+        async def all_of_them() -> int:
+            return totals.n
+
+        rows = rows[::-1]
+        if note := await sheets.left_out([r._mapping for r in rows], all_of_them, sheets.PERIOD, cut):
+            count, debit, credit = len(rows), sum(Decimal(r.debit) for r in rows), sum(Decimal(r.credit) for r in rows)
+            start = closing - sign * (debit - credit)
+    return {"opening_balance": money(start), "lines": [_line_row(r, sign, opening) for r in rows], "count": count,
+            "total_debit": money(debit), "total_credit": money(credit), "closing_balance": money(closing),
+            "page": page, "page_size": page_size, "left_out": note and note._asdict()}
 
 
 def _range_sql(date_from, date_to, warehouse_id, include_closing, params: dict) -> str:
@@ -383,7 +396,7 @@ async def _balance_before(db: AsyncSession, tenant_id, where_extra: str, params:
 
 async def general_ledger(db: AsyncSession, tenant_id: uuid.UUID, account_id: uuid.UUID, date_from: date | None = None,
                          date_to: date | None = None, warehouse_id: uuid.UUID | None = None, include_closing: bool = True,
-                         page: int = 1, page_size: int = 200) -> dict:
+                         page: int = 1, page_size: int = 200, whole: bool = False, cut: bool = False) -> dict:
     """The lines of one account (a group account takes all its sub-accounts) in date order, each with
     a running balance in the account's natural direction, starting from the opening balance (before
     `date_from`). Every line names its entry, its source document (source_type / source_id / event)
@@ -398,10 +411,9 @@ async def general_ledger(db: AsyncSession, tenant_id: uuid.UUID, account_id: uui
     where = _range_sql(date_from, date_to, warehouse_id, include_closing, params) + " AND l.account_id = ANY(:ids)"
     opening = sign * await _balance_before(db, tenant_id, "l.account_id = ANY(:ids)", {"ids": ids}, date_from,
                                            warehouse_id, include_closing)
-    lines, totals = await _lines_page(db, tenant_id, where, params, sign, opening, page, page_size)
+    lines = await _lines_page(db, tenant_id, where, params, sign, opening, page, page_size, whole, cut)
     return {"account": {**_name(acc), "is_group": acc["is_group"]}, "normal_side": "debit" if sign > 0 else "credit",
-            "from": date_from, "to": date_to, "warehouse_id": warehouse_id, "include_closing": include_closing,
-            "opening_balance": money(opening), "lines": lines, "page": page, "page_size": page_size, **totals}
+            "from": date_from, "to": date_to, "warehouse_id": warehouse_id, "include_closing": include_closing, **lines}
 
 
 # ── party statement ───────────────────────────────────────────────────────────────────────────
@@ -419,7 +431,7 @@ async def _party(db: AsyncSession, party_type: str, party_id: uuid.UUID):
 
 async def party_statement(db: AsyncSession, tenant_id: uuid.UUID, party_type: str, party_id: uuid.UUID,
                           date_from: date | None = None, date_to: date | None = None,
-                          warehouse_id: uuid.UUID | None = None, page: int = 1, page_size: int = 200) -> dict:
+                          warehouse_id: uuid.UUID | None = None, page: int = 1, page_size: int = 200, whole: bool = False, cut: bool = False) -> dict:
     """The lines carrying this party, oldest first, with a running balance and the balance before
     `date_from`. The balance is what the party owes us (debit minus credit) for a customer or an
     employee, and what we owe them (credit minus debit) for a supplier: the same sign as the
@@ -433,14 +445,13 @@ async def party_statement(db: AsyncSession, tenant_id: uuid.UUID, party_type: st
     where = _range_sql(date_from, date_to, warehouse_id, True, params) + " AND l.party_type = :pt AND l.party_id = :pid"
     opening = sign * await _balance_before(db, tenant_id, "l.party_type = :pt AND l.party_id = :pid", params, date_from,
                                            warehouse_id, True)
-    lines, totals = await _lines_page(db, tenant_id, where, params, sign, opening, page, page_size)
+    lines = await _lines_page(db, tenant_id, where, params, sign, opening, page, page_size, whole, cut)
     ledger_now = sign * await _balance_before(db, tenant_id, "l.party_type = :pt AND l.party_id = :pid", params,
                                               today() + timedelta(days=1), None, True)
     operational = None if party.balance is None else Decimal(party.balance or 0)
     return {"party": {"type": party_type, "id": party.id, "name": party.name},
             "meaning": "what_they_owe_us" if sign > 0 else "what_we_owe_them",
-            "from": date_from, "to": date_to, "warehouse_id": warehouse_id, "opening_balance": money(opening),
-            "lines": lines, "page": page, "page_size": page_size, **totals,
+            "from": date_from, "to": date_to, "warehouse_id": warehouse_id, **lines,
             "ledger_balance": money(ledger_now),
             "operational_balance": None if operational is None else money(operational),
             "difference": None if operational is None else money(operational - ledger_now),

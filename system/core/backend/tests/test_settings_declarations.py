@@ -74,7 +74,7 @@ def test_only_known_keys_and_types():
               if set(o.declared) - {"groups", "pages", "sections"}]
     wrong += [f"{_name(o, s)}: type {s.get('type')}" for o, _, s in SETTINGS if s.get("type") not in TYPES]
     wrong += [f"{_name(o, s)}: key" for o, _, s in SETTINGS if not KEY.match(s["key"])]
-    wrong += [f"{_name(o, s)}: a choice needs its options" for o, _, s in SETTINGS if (s["type"] == "choice") != bool(s.get("options"))]
+    wrong += [f"{_name(o, s)}: a choice needs its options" for o, _, s in SETTINGS if (s["type"] in ("choice", "many")) != bool(s.get("options"))]
     wrong += [f"{_name(o, s)}: a link needs where it goes" for o, _, s in SETTINGS if (s["type"] == "link") != bool(s.get("to"))]
     assert wrong == []
 
@@ -127,8 +127,9 @@ def test_what_is_asked_about_each_thing_has_a_page_that_lists_it():
     assert wrong == []
 
 
-def test_what_a_setting_needs_is_a_switch_on_its_page():
+def test_what_a_setting_needs_is_a_switch_or_a_choice_on_its_page():
     switches = {_name(o, s): sec["page"] for o, sec, s in SETTINGS if s["type"] == "boolean"}
+    switches |= {f"{_name(o, s)}={option['value']}": sec["page"] for o, sec, s in SETTINGS if s["type"] == "choice" for option in s["options"]}
     paired = [(_name(o, s), s["needs"], sec["page"]) for o, sec, s in SETTINGS if "needs" in s]
     assert paired and not [name for name, needs, page in paired if needs == name or switches.get(needs) != page]
 
@@ -320,7 +321,7 @@ def test_every_name_used_exists():
 
 def test_every_screen_led_to_exists():
     table = json.loads((FRONT / "framework/routeTable.baseline.json").read_text(encoding="utf-8"))
-    screens = {f"/{r['path'].strip('/')}" for r in table}
+    screens = {f"/{r['path'].strip('/')}" for r in table} | {f"/settings/{p['id']}" for _, p in PAGES}
     led = [(f"page {p['id']}", p["to"]) for _, p in PAGES if p.get("to")] + [(_name(o, s), s["to"]) for o, _, s in SETTINGS if s.get("to")]
     assert [f"{where}: {to}" for where, to in led if to not in screens] == []
     # A page is a screen of its owner's, one elsewhere, or sections: never two of them.

@@ -20,6 +20,7 @@
     "inventory"
   ],
   "is_core": false,
+  "brings_roles": ["waiter", "kitchen"],
   "nav_items": [
     {
       "label": "إدارة الصالة والطاولات",
@@ -95,8 +96,28 @@
     },
     {
       "id": "restaurant:serve",
-      "name": "الصالة: فتح الطاولات وإخلاؤها وطباعة حسابها",
-      "name_en": "Dining room: open and clear tables, print their bill",
+      "name": "الصالة: أخد الطلبات وإرسالها للمطبخ",
+      "name_en": "Dining room: take orders and send them to the kitchen",
+      "roles": [
+        "manager",
+        "cashier",
+        "waiter"
+      ]
+    },
+    {
+      "id": "restaurant:kitchen",
+      "name": "المطبخ: الطلبات اللي بتتجهز، واللي خلص",
+      "name_en": "Kitchen: orders being made, and what ran out",
+      "roles": [
+        "manager",
+        "cashier",
+        "kitchen"
+      ]
+    },
+    {
+      "id": "restaurant:cancel",
+      "name": "إلغاء صنف بعد ما اتبعت للمطبخ",
+      "name_en": "Cancel a dish after it was sent to the kitchen",
       "roles": [
         "manager",
         "cashier"
@@ -132,18 +153,26 @@
     {
       "id": "restaurant.restaurant_kitchen",
       "path": "/restaurant/kitchen",
-      "label_en": "Kitchen display (KDS)",
-      "label": "شاشة المطبخ (KDS)",
+      "label_en": "Kitchen",
+      "label": "المطبخ",
       "icon": "ChefHat",
-      "permission": "kitchen_display:orders"
+      "permission": "restaurant:kitchen"
     },
     {
       "id": "restaurant.restaurant_tables",
       "path": "/restaurant/tables",
-      "label_en": "Tables and dining room",
-      "label": "إدارة الطاولات والصالة",
+      "label_en": "Tables and orders",
+      "label": "الصالة والطلبات",
       "icon": "LayoutGrid",
-      "permission": "restaurant:serve|restaurant:recipes|restaurant:waste"
+      "permission": "restaurant:serve"
+    },
+    {
+      "id": "restaurant.recipes",
+      "path": "/restaurant/recipes",
+      "label_en": "Recipes and waste",
+      "label": "الوصفات والهادر",
+      "icon": "BookOpen",
+      "permission": "restaurant:recipes|restaurant:waste"
     }
   ],
   "widgets": [],

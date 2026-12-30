@@ -81,7 +81,7 @@ export function Record({ s, r, just }: { s: Stocktake; r: Review; just: boolean 
         <section role="status" className="flex items-center gap-4 py-2">
           <span className="grid size-12 shrink-0 place-items-center rounded-full bg-success text-success-foreground"><Check className="size-6" aria-hidden /></span>
           <div><h2 className="text-lg font-semibold">{t(fresh ? "بقى عندك رصيد" : "الجرد اتعتمد")}</h2>
-            <p className="text-[15px] text-muted-foreground md:text-sm">{fresh ? tf(Number(r.totals.first.value) ? "{items}، القيمة {value}." : "{items}. القيمة لما تكتب التكلفة.", { items: items(first.length), value: money(r.totals.first.value) }) : tf("رصيد {items} اتظبط على اللي عدّيتوه، ناقص اللي اتباع بعد العد.", { items: items(posted) })}</p></div>
+            {(fresh || changed.length > 0) && <p className="text-[15px] text-muted-foreground md:text-sm">{fresh ? tf(Number(r.totals.first.value) ? "{items}، القيمة {value}." : "{items}. القيمة لما تكتب التكلفة.", { items: items(first.length), value: money(r.totals.first.value) }) : tf("رصيد {items} اتظبط على اللي عدّيتوه، ناقص اللي اتباع بعد العد.", { items: items(changed.length) })}</p>}</div>
         </section>
       )}
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-5">

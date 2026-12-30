@@ -7,9 +7,8 @@ so the conversion itself is small:
 
 - the workspace's activity (`tenants.sector`, `business_type`) becomes the new one;
 - modules the new activity can't run leave, with the modules that need them: their data is kept
-  hidden for 30 days (coming back restores it) or deleted after an export, as the owner chose,
-  through the same rules as removing a module (`framework.composition`); core ERP data is never
-  deleted;
+  hidden (coming back restores it) or deleted after an export, as the owner chose, through the
+  same rules as removing a module (`framework.composition`); core ERP data is never deleted;
 - the new activity's own modules are added (data kept from an earlier stint comes back);
 - the settings preset follows, and a theme that belonged to the old activity gives way to the new
   activity's (or Mizan's).
@@ -25,7 +24,7 @@ Plans don't depend on the activity, so the price doesn't change.
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 
 from fastapi import HTTPException
 from sqlalchemy import DateTime, ForeignKey, String, Text, select, text
@@ -33,6 +32,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.catalog import canonical_modules, stored_ids
 from app.db.base import Base
 
 DATA_MODES = ("keep", "delete")
@@ -106,7 +106,7 @@ def plan(tenant, to: str) -> dict:
 
     manifests = manifest_index()
     old = tenant.sector
-    active = list(tenant.active_modules or [])
+    active = canonical_modules(tenant.active_modules or [])
     leaving = [m for m in active if m not in always_on() and not installable(m, to)[0]]
     for m in list(leaving):
         for d in dependents(m, active):
@@ -181,7 +181,7 @@ def theme_after(tenant, to: str) -> str | None:
 async def preview(db: AsyncSession, tenant, to: str, offered_only: bool = False) -> dict:
     """What changing to `to` does, for the owner before asking (`offered_only`) and the team before
     approving. Binds the workspace to count records; the caller rolls back before writing platform rows."""
-    from app.framework.composition import KEEP_DAYS, keeps_data, module_tables
+    from app.framework.composition import keeps_data, module_tables
     from app.platform.tenancy.context import bind_tenant
 
     to = check_target(tenant, to, offered_only)
@@ -204,7 +204,6 @@ async def preview(db: AsyncSession, tenant, to: str, offered_only: bool = False)
         "to": {"id": to, "name": _name(to), "name_en": _activity(to).get("name_en", "")},
         **p,
         "data": data,
-        "keep_days": KEEP_DAYS,
         "theme": {"from": (tenant.palette or {}).get("name"), "to": new_theme} if new_theme else None,
         "price_changes": False,
     }
@@ -233,7 +232,7 @@ async def apply(db: AsyncSession, change: ActivityChange, tenant, admin_user_id)
     """Carry out an approved change. Binds the workspace and commits its changes; the caller then
     records the decision on `change` (unbound)."""
     from app.framework.activation import SECTOR_TO_PRESET, set_active_modules
-    from app.framework.composition import KEEP_DAYS, ModuleRetention, _delete_data, _export, restore_on_install
+    from app.framework.composition import ModuleRetention, _delete_data, _export, restore_on_install
     from app.catalog.sectors import PALETTE_HUES
     from app.platform.tenancy.context import bind_tenant
 
@@ -246,18 +245,16 @@ async def apply(db: AsyncSession, change: ActivityChange, tenant, admin_user_id)
     old = tenant.sector
 
     await bind_tenant(db, tenant.id)
-    now = datetime.now(UTC)
     if leaving:
         export = None
         if change.data_mode == "delete":
             export = await _export(db, tenant.id, leaving)
             await _delete_data(db, tenant.id, leaving)
         for mid in leaving:
-            await db.execute(text("DELETE FROM module_retention WHERE tenant_id = :t AND module_id = :m AND mode = 'kept'"),
-                             {"t": tenant.id, "m": mid})
+            await db.execute(text("DELETE FROM module_retention WHERE tenant_id = :t AND module_id = ANY(:m) AND mode = 'kept'"),
+                             {"t": tenant.id, "m": stored_ids(mid)})
             db.add(ModuleRetention(
                 module_id=mid, mode="deleted" if change.data_mode == "delete" else "kept", removed_by=None,
-                purge_after=None if change.data_mode == "delete" else now + timedelta(days=KEEP_DAYS),
                 export=export if mid == leaving[0] else None,
             ))
     restored = [m["id"] for m in p["joining"] if await restore_on_install(db, m["id"])]
@@ -326,7 +323,7 @@ async def follow_update(db: AsyncSession, activity_id: str) -> list[str]:
     for t in tenants:
         await bind_tenant(db, t.id)
         await _apply_own(db, t, activity_id, {"own_leaving": []})
-        active = list(t.active_modules or [])
+        active = canonical_modules(t.active_modules or [])
         new = [m for m in base_modules(activity_id) if m not in active and installable(m, activity_id)[0]]
         if new:
             await set_active_modules(db, active + new)  # commits

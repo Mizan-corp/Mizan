@@ -104,7 +104,7 @@ async def test_approving_converts_the_workspace():
         assert not leaving & set(t.active_modules) and joining <= set(t.active_modules)
         kept = set((await db.execute(text(
             "SELECT module_id FROM module_retention WHERE tenant_id = :t AND mode = 'kept'"), {"t": tenant.id})).scalars())
-        assert leaving <= kept  # hidden for 30 days, not deleted
+        assert leaving <= kept  # hidden, not deleted
         change = await db.get(changes.ActivityChange, change_id)
         assert change.result["removed"] and set(change.result["added"]) == joining
         note = (await db.execute(text("SELECT title, title_en, body_en FROM notifications WHERE tenant_id = :t"
