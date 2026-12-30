@@ -87,6 +87,7 @@ it("deleting one asks why first, and a scan into the box deletes nothing", async
   show(<SavedSalesDialog open onClose={vi.fn()} />);
   fireEvent.click(screen.getByRole("button", { name: "حذفها من الجهاز" }));
   const why = await screen.findByLabelText("بتحذفها ليه؟");
+  await waitFor(() => expect(screen.getAllByRole("button", { name: "حذفها من الجهاز" })).toHaveLength(1)); // the list it was pressed in has gone
   const press = () => screen.getByRole("button", { name: "حذفها من الجهاز" }) as HTMLButtonElement;
   expect(press().disabled).toBe(true);
   fireEvent.change(why, { target: { value: "6221033101234" } });
