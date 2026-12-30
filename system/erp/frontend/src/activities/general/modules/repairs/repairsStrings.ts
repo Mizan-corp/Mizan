@@ -153,6 +153,9 @@ addStrings({
   "المرحلة الحالية:": "Current stage:",
   "المرحلة الحالية": "Current stage",
   "المرحلة الجديدة": "New stage",
+  "المرحلة دي مش متاحة من هنا.": "This stage can’t be reached from here.",
+  "من هنا تقدر ترجع لمرحلة «{stage}» بس.": "From here you can only go back to “{stage}”.",
+  "من هنا تقدر ترجع لمرحلة «{stage}» بس، أو تكمّل لقدام.": "From here you can go back only to “{stage}”, or move forward.",
   "الرجوع مرحلة لازم معاه ملاحظة جديدة: اكتب السبب في ملاحظة للعميل أو ملاحظة داخلية.":
     "Going back a stage needs a new note: write the reason in the note for the customer or the internal note.",
   "ملاحظة للعميل (اختياري)": "Note for the customer (optional)",

@@ -81,6 +81,33 @@ describe("a repair ticket's page", () => {
     expect(screen.getAllByText("جارٍ الإصلاح").length).toBeGreaterThan(0);
   });
 
+  it("says why a stage out of reach is, when it is pressed", async () => {
+    const closed = [stage("ready", "جاهز للاستلام", "Ready for pickup", "active"), stage("delivered", "تم التسليم", "Delivered", "done")];
+    const at = (id: string, moves: { id: string; how: string }[]) => state.get.mockResolvedValue({ ...DETAIL, item: { ...ITEM, stage: id, moves }, stages: [...DETAIL.stages, ...closed] });
+    const press = async (label: string) => {
+      fireEvent.click(await screen.findByRole("button", { name: "تغيير المرحلة" }));
+      const choice = await screen.findByRole<HTMLInputElement>("radio", { name: label });
+      expect(choice.disabled && choice.closest("label")?.dataset.off).toBe("true");
+      fireEvent.click(screen.getByText(label, { selector: "label span" }));
+      expect(choice.checked).toBe(false);
+    };
+    const shown = vi.fn();
+    Element.prototype.scrollIntoView = shown; // jsdom has none
+    at("delivered", [{ id: "ready", how: "back" }]);
+    open();
+    await press("جارٍ الإصلاح");
+    fireEvent.click(screen.getByText("جارٍ الإصلاح", { selector: "label span" }));
+    expect(shown.mock.contexts.map((e) => (e as Element).getAttribute("role"))).toEqual(["alert", "alert"]); // brought into view, each time
+    expect((await screen.findByRole("alert")).textContent).toBe("من هنا تقدر ترجع لمرحلة «جاهز للاستلام» بس.");
+    fireEvent.click(screen.getByRole("radio", { name: "جاهز للاستلام" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    cleanup();
+    at("repairing", [{ id: "waiting_parts", how: "back" }, { id: "ready", how: "forward" }]);
+    open();
+    await press("تم الاستلام");
+    expect((await screen.findByRole("alert")).textContent).toBe("من هنا تقدر ترجع لمرحلة «بانتظار قطع غيار» بس، أو تكمّل لقدام.");
+  });
+
   it("asks before a device whose price was agreed goes with no invoice: the invoice, back, or why without it", async () => {
     const done = stage("delivered", "تم التسليم", "Delivered", "done");
     const ready = { ...ITEM, stage: "repairing", moves: [{ id: "delivered", how: "forward" }] };
