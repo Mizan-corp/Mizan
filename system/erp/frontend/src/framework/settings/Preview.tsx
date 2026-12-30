@@ -11,7 +11,7 @@ import { Desk, Paper, type PaperPage, Ways } from "./Paper";
 import type { SettingsAnswer, SettingsPageInfo, SettingsSection, SettingValue } from "./types";
 
 /** What a page's settings make, drawn by their owner from what is on the page, saved or not. */
-export function Preview({ page, sections, answer, values, shown, onShow }: {
+export function Preview({ page, sections, answer, values, shown, onShow, titled }: {
   page: SettingsPageInfo;
   /** The sections that make something. */
   sections: SettingsSection[];
@@ -21,6 +21,8 @@ export function Preview({ page, sections, answer, values, shown, onShow }: {
   /** The id of the section whose document is showing. */
   shown: string;
   onShow: (section: string) => void;
+  /** Something around it already says what it is. */
+  titled?: boolean;
 }) {
   const { t, en } = useErpText();
   const tx = useDeclared();
@@ -51,7 +53,7 @@ export function Preview({ page, sections, answer, values, shown, onShow }: {
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         {sections.length > 1
           ? <Ways label={tx(box, "title")} value={section.id} onChange={onShow} ways={sections.map((s) => ({ value: s.id, label: tx(s.preview!, "title") }))} />
-          : <p className="font-medium">{tx(section.preview!, "title")}</p>}
+          : !titled && <p className="font-medium">{tx(section.preview!, "title")}</p>}
         <Ways label={t("لغة المعاينة")} value={lang} onChange={setLang} ways={[{ value: "ar", label: "عربي", lang: "ar" }, { value: "en", label: "English", lang: "en" }]} />
       </div>
       <Desk className="max-h-[calc(100dvh-13.5rem)] max-xl:max-h-[55dvh]">

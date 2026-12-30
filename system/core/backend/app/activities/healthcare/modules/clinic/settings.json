@@ -1,0 +1,58 @@
+{
+  "pages": [
+    {
+      "id": "patients",
+      "group": "services",
+      "order": 10,
+      "icon": "Stethoscope",
+      "title": "ملفات المرضى",
+      "title_en": "Patient files",
+      "intro": "مين من الدكاترة والتمريض بيفتح ملف مين.",
+      "intro_en": "Which doctors and nurses open whose file."
+    }
+  ],
+  "sections": [
+    {
+      "page": "patients",
+      "id": "access",
+      "order": 10,
+      "permission": "settings",
+      "title": "الوصول للملفات",
+      "title_en": "Opening files",
+      "settings": [
+        {
+          "key": "patient_access",
+          "type": "choice",
+          "order": 10,
+          "default": "team",
+          "options": [
+            {
+              "value": "team",
+              "label": "فريق رعايته بس",
+              "label_en": "Their care team only",
+              "help": "والباقي بالوصول الطارئ، وبيتسجّل.",
+              "help_en": "Everyone else by emergency access, which is recorded."
+            },
+            {
+              "value": "all",
+              "label": "كل الدكاترة والتمريض",
+              "label_en": "Every doctor and nurse",
+              "help": "للعيادات الصغيرة.",
+              "help_en": "For small clinics."
+            }
+          ],
+          "label": "مين يفتح ملف المريض",
+          "label_en": "Who opens a patient's file",
+          "help": "اللي معاه صلاحية «جميع المرضى» بيفتحهم كلهم في الحالتين.",
+          "help_en": "Whoever holds the “all patients” permission opens every file either way.",
+          "words": "مريض ملف طبي دكتور ممرض خصوصية patient record privacy doctor nurse",
+          "read_by": [
+            "core/backend/app/activities/healthcare/modules/clinic/service.py"
+          ],
+          "now": "{value}",
+          "now_en": "{value}"
+        }
+      ]
+    }
+  ]
+}

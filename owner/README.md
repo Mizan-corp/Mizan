@@ -108,8 +108,8 @@ keys, or for owners outside `PAYMOB_TEST_OWNERS`, checkout answers 503 and the p
 online payment isn't available.
 
 **Changing activity (#107)**: workspace settings → «تغيير النشاط». The owner sees what leaves,
-joins and works differently, chooses whether leaving modules' data is kept hidden 30 days or
-deleted, and asks; the Mizan team approves (applied at once) or rejects with a reason in the admin
+joins and works differently, chooses whether leaving modules' data is kept hidden (nothing
+deletes it by itself) or deleted now after an export, and asks; the Mizan team approves (applied at once) or rejects with a reason in the admin
 panel. Routes in `owner_api/routers/activity.py`; logic in `app.platform.tenancy.activity_change`.
 
 **Changing plan (#68)**, in `app.platform.billing.services.subscriptions` (`checkout_quote`,

@@ -83,7 +83,7 @@ class Detail:
     gap: bool = False  # counted less expected, in money: «عجز 5.00» or «زيادة 5.00»
     times: bool = False
     private: bool = False  # only that it changed is ever shown, whatever the row holds
-    sign: str = ""  # before each of a list: "+" for what was added
+    sign: str = ""  # before each of a list, "+" for what was added: only in an action that `shows` one or the other ("added|removed")
     # The names of stored values: {value: (Arabic, English)}, or what gives them.
     words: Mapping[str, tuple[str, str]] | Callable[[], Mapping[str, tuple[str, str]]] | None = None
     lines: str | None = None  # a list of lines, each named by its "product": the field of each to show, or "" for the line itself

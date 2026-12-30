@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.restaurant.modules.restaurant import schemas
 from app.activities.restaurant.modules.restaurant.models import RestaurantHall, RestaurantHallTable
 from app.activities.restaurant.modules.restaurant.services.branch import branch, record
+from app.activities.restaurant.modules.restaurant.services.in_use import table_is_busy
 from app.core.exceptions import ConflictError
 from app.framework.features import must_have
 from app.platform.auth.models.user import User
@@ -122,6 +123,8 @@ async def save_table(db: AsyncSession, user: User, table_id: uuid.UUID, data: sc
 
 async def remove_table(db: AsyncSession, user: User, table_id: uuid.UUID) -> schemas.FloorOut:
     table = await _table(db, user, table_id)
+    if await table_is_busy(db, table.id):
+        raise ConflictError(f"ترابيزة {table.name} عليها طلب مفتوح. اقفله الأول.")
     table.archived = True
     await db.commit()
     return await floor(db, user, table.branch_id)

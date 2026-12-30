@@ -36,7 +36,7 @@ function Lang({ lang, children }: { lang: "ar" | "en"; children: ReactNode }) {
 const Points = ({ children }: { children: ReactNode }) => <ol className="grid list-decimal gap-1 ps-5">{children}</ol>;
 
 /** The Arabic label, as the (Arabic) sign-in page shows it, inside English text. */
-const Forgot = () => <>"Forgot password" (<bdi lang="ar">نسيت كلمة المرور</bdi>)</>;
+const Forgot = () => <>"Forgot password" (<bdi lang="ar">نسيت كلمة السر</bdi>)</>;
 
 export default function EmailUndo() {
   const [token] = useState(() => undoToken(window.location.hash));
@@ -77,11 +77,11 @@ export default function EmailUndo() {
                 </p>
                 {done.new_password_needed ? (
                   <p>
-                    من غيّر بريدك كان يعرف كلمة مرورك، فأوقفناها. اختر كلمة مرور جديدة الآن من «نسيت كلمة المرور»؛ نرسل رمزها إلى هذا البريد.
+                    من غيّر بريدك كان يعرف كلمة سرك، فأوقفناها. اختر كلمة سر جديدة الآن من «نسيت كلمة السر»؛ نرسل رمزها إلى هذا البريد.
                     لا تعمل حسابات دخولك إلى مساحات العمل حتى تفعل ذلك.
                   </p>
                 ) : (
-                  <p>كلمة مرور هذا الحساب لم تتغير لأنه مرتبط بحساب في فريق ميزان. إن ظننت أن أحدًا عرفها فاطلب من زميل في الفريق أن يغيّرها.</p>
+                  <p>كلمة سر هذا الحساب لم تتغير لأنه مرتبط بحساب في فريق ميزان. إن ظننت أن أحدًا عرفها فاطلب من زميل في الفريق أن يغيّرها.</p>
                 )}
               </Lang>
               <Lang lang="en">
@@ -104,7 +104,7 @@ export default function EmailUndo() {
               {done.new_password_needed && (
                 <Link to={`/login?forgot=1&login=${encodeURIComponent(done.login)}`}>
                   <Button variant="primary" className="w-full">
-                    اختر كلمة مرور جديدة · <span lang="en" dir="ltr">Choose a new password</span>
+                    اختر كلمة سر جديدة · <span lang="en" dir="ltr">Choose a new password</span>
                   </Button>
                 </Link>
               )}
@@ -123,8 +123,8 @@ export default function EmailUndo() {
                 </p>
                 <Points>
                   <li>يُسجَّل خروجك من كل مكان: لوحة المالك وكل مساحات العمل.</li>
-                  <li>تختار كلمة مرور جديدة من «نسيت كلمة المرور»، ويصل رمزها إلى ذلك البريد (الحسابات المرتبطة بفريق ميزان تحتفظ بكلمة مرورها).</li>
-                  <li>لا تعمل حسابات دخولك إلى مساحات العمل حتى تفعل ذلك، لأنها تستخدم كلمة المرور نفسها.</li>
+                  <li>تختار كلمة سر جديدة من «نسيت كلمة السر»، ويصل رمزها إلى ذلك البريد (الحسابات المرتبطة بفريق ميزان تحتفظ بكلمة سرها).</li>
+                  <li>لا تعمل حسابات دخولك إلى مساحات العمل حتى تفعل ذلك، لأنها تستخدم كلمة السر نفسها.</li>
                 </Points>
               </Lang>
               <Lang lang="en">

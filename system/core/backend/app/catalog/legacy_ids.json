@@ -3,7 +3,7 @@
   "legacy_ids": {
     "retail-pos": "pos",
     "restaurant-pos": "restaurant",
-    "clinic": "healthcare_clinic",
+    "healthcare_clinic": "clinic",
     "hlt_accounting": "medical_accounting",
     "hlt_admissions": "admissions",
     "hlt_analytics": "hospital_analytics",

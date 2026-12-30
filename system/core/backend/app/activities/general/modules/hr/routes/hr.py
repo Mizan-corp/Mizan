@@ -20,6 +20,7 @@ from app.activities.general.modules.hr.schemas import (
     AdvanceCancel,
     AdvanceCreate,
     AttendanceCreate,
+    AttendanceImported,
     EarlierRecord,
     EarlierRecordDecided,
     EmployeeCreate,
@@ -253,15 +254,16 @@ async def attendance_sample_file(_: User = Depends(require_perm(PAYROLL))):
                     headers={"Content-Disposition": "attachment; filename=attendance-sample.xlsx"})
 
 
-@router.post("/attendance/import-csv")
+@router.post("/attendance/import-csv", response_model=AttendanceImported)
 async def import_attendance_csv(
     file: UploadFile = File(...),
     lang: Annotated[str, Query(pattern="^(ar|en)$")] = "ar",
+    check: Annotated[bool, Query(description="Say what the file would do, and save nothing")] = False,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_perm(PAYROLL)),
 ):
     content = await file.read(hr_attendance_service.MAX_BYTES + 1)
-    return await hr_attendance_service.import_attendance_csv_stream(db, content, current_user, file.filename or "", lang)
+    return await hr_attendance_service.import_attendance_csv_stream(db, content, current_user, file.filename or "", lang, check=check)
 
 
 # ── Payroll ────────────────────────────────────────────────────────────────
@@ -457,9 +459,9 @@ async def _report_auth(user=Depends(get_print_user)):
 
 
 @router.get("/payroll/report/monthly")
-async def payroll_monthly_report(month: Month, db: AsyncSession = Depends(get_db), _=Depends(_report_auth)):
+async def payroll_monthly_report(month: Month, lang: Literal["ar", "en"] = "ar", db: AsyncSession = Depends(get_db), _=Depends(_report_auth)):
     """The month's payroll: the stored entries (the only source once the month is approved)."""
-    return HTMLResponse(content=await payslips.monthly_report(db, month))
+    return HTMLResponse(content=await payslips.monthly_report(db, month, lang))
 
 
 @router.get("/payroll/report/employee/{emp_id}")
@@ -471,5 +473,5 @@ async def employee_report(emp_id: uuid.UUID, month: Month, report_type: str = Qu
 
 
 @router.get("/attendance/report")
-async def attendance_report(month: Month, db: AsyncSession = Depends(get_db), _=Depends(_report_auth)):
-    return HTMLResponse(content=await payslips.attendance_report(db, month))
+async def attendance_report(month: Month, lang: Literal["ar", "en"] = "ar", db: AsyncSession = Depends(get_db), _=Depends(_report_auth)):
+    return HTMLResponse(content=await payslips.attendance_report(db, month, lang))

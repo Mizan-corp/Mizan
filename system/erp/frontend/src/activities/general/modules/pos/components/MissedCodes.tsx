@@ -1,12 +1,13 @@
 import { ScanBarcode, X } from "lucide-react";
 import { TwoReadings } from "@app/components/TwoReadings";
 import { useErpText } from "@app/lib/erpStrings";
+import type { Product } from "../hooks/useTill";
 import "../posStrings";
 
 /** A scanned code that added nothing. `unknown`: no product has it. `cut`: none does, and it came with a long pause
- * in it, so it may be a part of one. `error`: it couldn't be looked up. `two`: «1,500*code» of something weighed, where 1,500 may be 1.5.
- * `unsold`: all there is of it has expired or is on hold; `code` is its name, and `error` says so. */
-export interface MissedCode { code: string; why: "unknown" | "cut" | "error" | "two" | "unsold"; error?: string; of?: { typed: string; name: string; unit: string } }
+ * in it, so it may be a part of one. `error`: it couldn't be looked up. `two`: «1,500*code» of something weighed, where 1,500 may be 1.5;
+ * `product`: picked by its name, which is then the `code`. `unsold`: all there is of it has expired or is on hold; `code` is its name, and `error` says so. */
+export interface MissedCode { code: string; why: "unknown" | "cut" | "error" | "two" | "unsold"; error?: string; of?: { typed: string; name: string; unit: string }; product?: Product }
 
 /** They stay until the cashier has read them: he looks at the goods while scanning, not at the screen. */
 export function MissedCodes({ codes, onSeen, onPick }: {

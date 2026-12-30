@@ -5,7 +5,7 @@
  * Outcome: فتح وردية، تسجيل حركات الدرج، توريد الإيرادات، تسليم العهدة، إغلاق الوردية بعد مراجعة الملخص
  * Primary information: حالة الوردية، النقدية المتوقعة في الدرج، حركات الدرج، سجل الورديات
  * Permissions: الشاشة لـ shifts، ولـ shifts:own فتح ورديته وإغلاقها فقط؛ إلغاء حركة الدرج لمن يعتمد في الكاشير (supervise، أو مدير يملك shifts)؛
- *   اعتماد الإغلاق والتوريد بكلمة مرور مدير؛ ملخص وردية زميل وإغلاقها للمشرف وحده.
+ *   اعتماد الإغلاق والتوريد بكلمة سر مدير؛ ملخص وردية زميل وإغلاقها للمشرف وحده.
  * Required states: loading, error (retry), no open shift (open form), open shift, empty history
  */
 import { useEffect, useState } from "react";
@@ -15,7 +15,7 @@ import { ArrowLeftRight, Banknote, Clock, CloudOff, LockKeyhole, Printer, Shoppi
 import { Button as KitButton } from "@/components/kit/button";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
-import { D, dateTime, money, moneyEGP } from "@/lib/format";
+import { D, dateTime, money, moneyEGP, signedMoney } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Badge, Button, Card, ConfirmDialog, Empty, ErrorBox, Input, Select, Spinner, useToast } from "@/components/ui";
 import { printDocument } from "@app/lib/documents";
@@ -372,7 +372,7 @@ export default function ShiftsPage() {
                             <bdi>{[catName(row.category_id), row.note].filter(Boolean).join(" · ") || "—"}</bdi>
                           </td>
                           <td className={`num whitespace-nowrap p-2 text-end font-bold ${cancelled ? "line-through" : ""}`}>
-                            {txIn(row.type) ? "+" : "−"} {money(row.amount)}
+                            {signedMoney(txIn(row.type) ? "+" : "−", row.amount)}
                           </td>
                           <td className="p-2 text-end">
                             {!ended && canCancelTx(row, shift.status === "open", approver) && (

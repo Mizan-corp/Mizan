@@ -10,7 +10,7 @@ import { useAuth } from "@/stores/auth";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
 import type { MovementRow, Paged, ProductDetail as Product } from "../api";
 import { useErpText } from "@app/lib/erpStrings";
-import { NO_QUANTITY, imageSrc, movementLabel, unitCost } from "../lib";
+import { NO_QUANTITY, imageSrc, movementLabel, movementNote, unitCost } from "../lib";
 import "../inventoryStrings";
 import { LabelsDialog } from "./LabelsDialog";
 import { NOT_A_PICTURE, opensAsPicture } from "@app/lib/pictures";
@@ -259,7 +259,7 @@ function Movements({ productId }: { productId: string }) {
               </thead>
               <tbody>
                 {list.data.items.map((m) => {
-                  const meta = movementLabel(m.movement_type);
+                  const meta = movementLabel(m.movement_type), note = movementNote(m, { t, tf });
                   return (
                     <tr key={m.id} className="border-b border-line/60 last:border-0">
                       <td className="num p-2 text-xs text-muted">{dateTime(m.created_at)}</td>
@@ -269,7 +269,7 @@ function Movements({ productId }: { productId: string }) {
                         {meta.inbound ? "+" : "−"}{fq(m.qty)}
                       </td>
                       <td className="num p-2 text-end text-xs">{Number(m.unit_cost) > 0 ? money(m.unit_cost) : "—"}</td>
-                      <td className="max-w-56 truncate p-2 text-xs text-muted" lang={lang(m.note)}>{m.note || "—"}{m.created_by_name ? ` · ${m.created_by_name}` : ""}</td>
+                      <td className="max-w-56 truncate p-2 text-xs text-muted" lang={lang(note)}>{note || "—"}{m.created_by_name ? ` · ${m.created_by_name}` : ""}</td>
                     </tr>
                   );
                 })}

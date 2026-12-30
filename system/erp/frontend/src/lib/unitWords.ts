@@ -29,20 +29,27 @@ export function inUnits(n: Decimal, typed: string, the = false): string {
 export const nothingToSell = (left: string | number | null | undefined, p: NotForSale): boolean =>
   left != null && D(left).lte(0) && (D(p.expired_qty).gt(0) || D(p.held_qty).gt(0));
 
+/** The same on a screen in either language: «8 علب»، "8 علبة" (a unit has no English). */
+export const quantity = (n: Decimal, unit: string, en: boolean): string =>
+  (en ? `${fq(n)}${unit.trim() === "عدد" ? "" : ` ${unit}`}` : inUnits(n, unit));
+
+/** What a branch has of a product and can't sell: «3 علب صلاحيتها منتهية، وعلبتين محجوزين»; "" when nothing. `the`: it's all there is. */
+export function cannotSell(unit: string, p: NotForSale, en: boolean, the = false): string {
+  const cut = (["expired_qty", "held_qty"] as const).map((why) => ({ why, n: D(p[why]) })).filter((x) => x.n.gt(0));
+  if (en) return cut.map((x) => `${fq(x.n)} ${x.why === "expired_qty" ? "expired" : "on hold"}`).join(", and ");
+  return cut.map(({ why, n }) => {
+    const form = formOf(n, unit.trim());
+    return `${inUnits(n, unit, the)} ${CANNOT[why][form === 0 ? (unit.trim().endsWith("ة") ? 0 : 1) : form === 1 ? 2 : 3]}`;
+  }).join("، و");
+}
+
 /** What a branch can sell of a product and what it has beside that. With its `name`, a sentence of its own. */
 export function stockWords(left: Decimal, unit: string, p: NotForSale, en: boolean, name?: string): string {
-  const cut = (["expired_qty", "held_qty"] as const).map((why) => ({ why, n: D(p[why]) })).filter((x) => x.n.gt(0));
-  const none = left.lte(0) && cut.length > 0;
+  const none = left.lte(0), cut = cannotSell(unit, p, en, none), has = quantity(left.lt(0) ? D(0) : left, unit, en);
   if (en) {
-    const apart = cut.map((x) => `${fq(x.n)} ${x.why === "expired_qty" ? "expired" : "on hold"}`);
-    if (none) return `${name ? `None of “${name}”` : "none of it"} can be sold in this branch: ${apart.join(", and ")}`;
-    const has = [`${fq(left.lt(0) ? 0 : left)}${unit.trim() === "عدد" ? "" : ` ${unit}`}`, ...apart];
-    return name ? `“${name}” available in this branch: ${has.join(", and ")}` : `available: ${has.join(", and ")}`;
+    if (none && cut) return `${name ? `None of “${name}”` : "none of it"} can be sold in this branch: ${cut}`;
+    return `${name ? `“${name}” available in this branch` : "available"}: ${[has, cut].filter(Boolean).join(", and ")}`;
   }
-  const apart = cut.map(({ why, n }) => {
-    const form = formOf(n, unit.trim());
-    return `${inUnits(n, unit, none)} ${CANNOT[why][form === 0 ? (unit.trim().endsWith("ة") ? 0 : 1) : form === 1 ? 2 : 3]}`;
-  });
-  if (none) return `${name ? `«${name}» ` : ""}مفيش منه حاجة تتباع في الفرع ده: ${apart.join("، و")}`;
-  return [`المتاح ${name ? `من «${name}» في الفرع ده: ` : ""}${inUnits(left.lt(0) ? D(0) : left, unit)}`, ...apart].join("، و");
+  if (none && cut) return `${name ? `«${name}» ` : ""}مفيش منه حاجة تتباع في الفرع ده: ${cut}`;
+  return `المتاح ${name ? `من «${name}» في الفرع ده: ` : ""}${[has, cut].filter(Boolean).join("، و")}`;
 }

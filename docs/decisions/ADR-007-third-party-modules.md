@@ -54,7 +54,7 @@ the module, or to a built-in record such as a customer or product) and `money`. 
 validates every write against the entity, and indexes searchable fields with expression indexes.
 The app renders generic list, detail and form screens from the entity and the module's form
 layouts (the same `{"sections": [...]}` shape the screen builder uses), so owners can rearrange
-them in the builder too. Uninstalling follows ADR-006 D2 (kept 30 days, then purged).
+them in the builder too. Uninstalling follows ADR-006 D2 (kept hidden, or deleted when the owner asks).
 
 ### D3. Scopes
 

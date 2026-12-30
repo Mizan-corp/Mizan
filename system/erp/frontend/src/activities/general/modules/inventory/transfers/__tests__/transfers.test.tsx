@@ -12,6 +12,7 @@ import type { Ask, Branch, Line, Row, Stock, Transfer } from "../api";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/lib/api", async (real) => ({ ...(await real<typeof import("@/lib/api")>()), api: { get, post, put: vi.fn() } }));
+import { OnTheirWay } from "../OnTheirWay";
 import ReceivePage from "../ReceivePage";
 import SendPage from "../SendPage";
 import TransferPage from "../TransferPage";
@@ -25,7 +26,7 @@ const row = (more: Partial<Row> = {}): Row => ({
 });
 const line = (more: Partial<Line> = {}): Line => ({
   id: "l1", product_id: "p1", name: "ماوس", name_en: null, unit: "عدد", batch_number: null, expiry_date: null, sent: "10", arrived: "0", back: "0", lost: "0", extra: "0",
-  on_the_way: "10", counted_there_at: null, counted_at_source_at: null, value: null, ...more,
+  on_the_way: "10", counted_there_at: null, known_there: true, counted_at_source_at: null, value: null, ...more,
 });
 const transfer = (more: Partial<Transfer> = {}): Transfer => ({ ...row(), version: 1, ended: false, note: null, lines: [line()], events: [{ kind: "sent", at: "2026-12-28T10:00:00Z", by: "منى", quantities: { l1: "10" }, responsible: null, note: null }], ...more });
 
@@ -192,11 +193,37 @@ describe("sending", () => {
   });
 });
 
+describe("before a count", () => {
+  const notice = (branch: string) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><OnTheirWay branch={branch} /></MemoryRouter></QueryClientProvider>);
+  it("says what is on its way to the branch being counted, and to no other", async () => {
+    open = [row(), row({ id: "t2", status: "short" })];
+    notice("b");
+    expect(await screen.findByText("فيه بضاعة جاية للفرع ده")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: "استلمها" }).map((a) => a.getAttribute("href"))).toEqual([expect.stringContaining("/inventory/transfers/t1/receive")]);
+    cleanup();
+    notice("a");
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText("فيه بضاعة جاية للفرع ده")).toBeNull();
+  });
+  it("asks nothing of the server for who may not see transfers", async () => {
+    grant("inventory:approve_count");
+    notice("b");
+    expect(get).not.toHaveBeenCalled();
+  });
+});
+
 describe("receiving", () => {
   it("takes one press when everything came", async () => {
     show("/inventory/transfers/t1/receive");
     fireEvent.click(await screen.findByRole("button", { name: "وصل كله" }));
     await waitFor(() => expect(sent("/inventory/transfers/t1/receive")).toMatchObject({ version: 1, more_coming: false, lines: [{ line_id: "l1", qty: "10", in_count: null }] }));
+  });
+  it("says which goods the branch hasn't counted, instead of saying they are in its stock", async () => {
+    one = transfer({ lines: [line(), line({ id: "l2", product_id: "p2", known_there: false })] });
+    show("/inventory/transfers/t1/receive");
+    fireEvent.click(await screen.findByRole("button", { name: "وصل كله" }));
+    expect(await screen.findByText("استلمتها. لسه ما اتجردش في الفرع: صنف واحد. الكمية هتبان بعد الجرد.")).toBeTruthy();
+    expect(screen.queryByText("استلمتها. بقت في رصيد الفرع.")).toBeNull();
   });
   it("asks whether the rest is coming when less came", async () => {
     show("/inventory/transfers/t1/receive");

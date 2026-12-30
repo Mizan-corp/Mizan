@@ -254,7 +254,7 @@ describe("the shifts screen", () => {
     const close = () => screen.getByRole("button", { name: "إغلاق الوردية" }) as HTMLButtonElement;
     await waitFor(() => expect((document.getElementById("close-mgr") as HTMLSelectElement | null)?.value).toBe("u1"));
     fireEvent.click(close());
-    expect(await screen.findByText("المدير يكتب كلمة مروره")).toBeTruthy();
+    expect(await screen.findByText("المدير يكتب كلمة سره")).toBeTruthy();
     expect(api.post).not.toHaveBeenCalled();
     fireEvent.change(document.querySelector('input[type="password"]')!, { target: { value: "secret" } });
     fireEvent.click(close());

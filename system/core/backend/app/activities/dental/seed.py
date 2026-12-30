@@ -5,7 +5,6 @@ modules/general/inventory/seed.py: the oral care products a clinic sells at its 
 adds the clinic's own records: the dental department, a few patients and today's appointments, and
 the treatments the clinic lists on its site with their starting prices (helpdesk offerings).
 """
-from datetime import date
 from decimal import Decimal
 
 CATALOG: list[tuple[str, list]] = [
@@ -44,9 +43,10 @@ APPOINTMENTS = [
 async def seed(db, ctx) -> None:
     """Units for the demo products, then the clinic's department, patients, appointments and treatments."""
     from app.activities.general.modules.helpdesk.models import HelpdeskOffering
-    from app.activities.healthcare.modules.healthcare_clinic import scheduling
-    from app.activities.healthcare.modules.healthcare_clinic.models import ClinicAppointment, ClinicDepartment, ClinicPatient
+    from app.activities.healthcare.modules.clinic import scheduling
+    from app.activities.healthcare.modules.clinic.models import ClinicAppointment, ClinicDepartment, ClinicPatient
     from app.framework import samples
+    from app.platform.tenancy import clock
 
     for product in ctx.products:
         product.unit = "عدد"
@@ -67,7 +67,7 @@ async def seed(db, ctx) -> None:
                                       allergies=allergies, insurance_provider=insurance, created_by="بيانات تجريبية"))
     db.add_all(patients)
     await db.flush()
-    today = date.today().isoformat()
+    today = clock.today().isoformat()
     appointments = [ClinicAppointment(tenant_id=tenant_id, appointment_ref=f"APT-{i:04d}", patient_id=patients[p].id,
                                   patient_name=patients[p].full_name, doctor_name="د. ريم فؤاد",
                                   department=dent.name if dent else "الأسنان", department_id=dent.id if dent else None,

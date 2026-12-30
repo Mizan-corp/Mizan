@@ -40,7 +40,6 @@ export interface ActivityChange {
     joining: { id: string; name: string; name_en: string }[];
     variants_changed: { id: string; name: string; name_en: string; from: string; to: string }[];
     data: { id: string; name: string; name_en: string; rows: number; kept_always: boolean }[];
-    keep_days: number;
     theme: { from: string | null; to: string } | null;
     own_joining: OwnModule[];
     own_leaving: (OwnModule & { rows?: number })[];

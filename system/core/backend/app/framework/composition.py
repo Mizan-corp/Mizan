@@ -6,10 +6,9 @@
   always; planned modules never.
 - Removing a module: a preview of the consequences (`uninstall_preview`), with what is unfinished in it
   (`open_work.py` in its folder: `async def open_work(db) -> list[dict]`, each {"text", "text_en"}), then `uninstall`: the
-  modules that depend on it go too, and the owner chooses to keep the data hidden for 30 days
-  (reinstalling restores it) or delete it now, after an export. `purge_due` deletes kept data
-  after 30 days. Data of the core ERP modules (`general`) is never deleted: everything else
-  relies on it.
+  modules that depend on it go too, and the owner chooses to keep the data hidden (reinstalling
+  restores it) or delete it now, after an export. What is kept stays: nothing deletes it by
+  itself. Data of the core ERP modules (`general`) is never deleted: everything else relies on it.
 """
 from __future__ import annotations
 
@@ -17,7 +16,7 @@ import gzip
 import importlib
 import json
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -27,12 +26,11 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.catalog import activities, canonical_modules, family_of, removed_modules
+from app.catalog import activities, canonical_module, canonical_modules, family_of, stored_ids
 from app.db.base import Base
 from app.framework import variants
 from app.platform.tenancy.context import TenantScoped
 
-KEEP_DAYS = 30
 ALWAYS = ("core",)
 
 
@@ -47,13 +45,14 @@ def always_on() -> tuple[str, ...]:
 
 
 class ModuleRetention(TenantScoped, Base):
-    """A removed module's data: kept hidden until purge_after (no date: for good), or deleted (with an export)."""
+    """A removed module's data: kept hidden, or deleted (with an export)."""
     __tablename__ = "module_retention"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     module_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    mode: Mapped[str] = mapped_column(String(16), nullable=False)  # kept, deleted, purged, restored
+    mode: Mapped[str] = mapped_column(String(16), nullable=False)  # kept, deleted, restored; purged: by the nightly job there was until r704
     removed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Neither written nor read. r704 and before delete what has a date here that passed, so it stays, empty, while one of them may run again.
     purge_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Delete now: a gzip JSON copy of the rows, kept with the record (works where files don't persist).
     export: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
@@ -201,7 +200,6 @@ async def uninstall_preview(db: AsyncSession, module_id: str, active: list[str],
         "open_work": await open_work(db, going),
         "roles": roles,
         "data_kept_always": [mid for mid in going if keeps_data(mid)],
-        "keep_days": KEEP_DAYS,
         "blocked_by": [u for mid in going for u in used_by_variants(mid, activity_id)],
     }
 
@@ -237,11 +235,11 @@ async def _delete_data(db: AsyncSession, tenant_id, module_ids: list[str]) -> No
 
 
 async def uninstall(db: AsyncSession, tenant, module_id: str, mode: str, user_id) -> dict:
-    """Remove the module (and those needing it); keep its data 30 days or delete it now. The data of a general module
-    (`keeps_data`) stays whatever is chosen, and its record says so: kept, with no date."""
+    """Remove the module (and those needing it); keep its data or delete it now. The data of a general module
+    (`keeps_data`) stays whatever is chosen, and its record says so."""
     if module_id in always_on():
         raise HTTPException(400, "لا يمكن إزالة النواة الأساسية للنظام")
-    active = list(tenant.active_modules or [])
+    active = canonical_modules(tenant.active_modules or [])
     if module_id not in active:
         raise HTTPException(404, "الوحدة غير مثبتة")
     going = going_with(module_id, active)
@@ -249,21 +247,20 @@ async def uninstall(db: AsyncSession, tenant, module_id: str, mode: str, user_id
     if blocked:
         raise HTTPException(409, f"لا يمكن إزالتها: نشاط المنشأة يعتمد عليها ({'، '.join(blocked)})")
     tenant.active_modules = [m for m in active if m not in going]
-    until = datetime.now(UTC) + timedelta(days=KEEP_DAYS)
     ends = [mid for mid in going if not keeps_data(mid)]  # whose data can be deleted
     export = None
     if mode == "delete" and ends:
         export = await _export(db, tenant.id, ends)
         await _delete_data(db, tenant.id, ends)
     for mid in going:
-        await db.execute(text("DELETE FROM module_retention WHERE tenant_id = :t AND module_id = :m AND mode = 'kept'"),
-                         {"t": tenant.id, "m": mid})
+        await db.execute(text("DELETE FROM module_retention WHERE tenant_id = :t AND module_id = ANY(:m) AND mode = 'kept'"),
+                         {"t": tenant.id, "m": stored_ids(mid)})
         deleted = mode == "delete" and mid in ends
         db.add(ModuleRetention(
             module_id=mid, mode="deleted" if deleted else "kept", removed_by=user_id,
-            purge_after=until if mid in ends and not deleted else None, export=export if deleted and mid == ends[0] else None,
+            export=export if deleted and mid == ends[0] else None,
         ))
-    return {"removed": going, "mode": mode, "purge_after": until.isoformat() if ends and mode != "delete" else None}
+    return {"removed": going, "mode": mode if ends else "keep"}
 
 
 async def stopped(db: AsyncSession) -> dict[str, set[str]]:
@@ -273,7 +270,8 @@ async def stopped(db: AsyncSession) -> dict[str, set[str]]:
 
     rows = (await db.execute(text("SELECT module_id, mode, removed_at FROM module_retention WHERE tenant_id = :t"),
                              {"t": bound_tenant_id()})).all()
-    return {r.module_id: {o.module_id for o in rows if o.removed_at == r.removed_at} for r in rows if r.mode == "kept"}
+    return {canonical_module(r.module_id): {canonical_module(o.module_id) for o in rows if o.removed_at == r.removed_at}
+            for r in rows if r.mode == "kept"}
 
 
 def coming_back(adding: list[str], active: list[str], off: dict[str, set[str]], activity_id: str | None) -> list[str]:
@@ -290,32 +288,10 @@ def coming_back(adding: list[str], active: list[str], off: dict[str, set[str]], 
 
 
 async def restore_on_install(db: AsyncSession, module_id: str) -> bool:
-    """Reinstalling within 30 days brings the kept data back (it was only hidden)."""
+    """Reinstalling brings the kept data back (it was only hidden)."""
     from app.platform.tenancy.context import bound_tenant_id
 
     res = await db.execute(text(
-        "UPDATE module_retention SET mode = 'restored' WHERE tenant_id = :t AND module_id = :m AND mode = 'kept' RETURNING id"
-    ), {"t": bound_tenant_id(), "m": module_id})
+        "UPDATE module_retention SET mode = 'restored' WHERE tenant_id = :t AND module_id = ANY(:m) AND mode = 'kept' RETURNING id"
+    ), {"t": bound_tenant_id(), "m": stored_ids(module_id)})
     return res.first() is not None
-
-
-async def purge_due(db: AsyncSession) -> int:
-    """Delete kept data whose 30 days are over (all workspaces; run by the nightly job)."""
-    from app.platform.tenancy.context import bind_tenant, current_tenant_id
-
-    due = (await db.execute(text(
-        "SELECT id, tenant_id, module_id FROM module_retention WHERE mode = 'kept' AND purge_after < now()"
-    ))).all()
-    for rid, tid, mid in due:
-        if mid in removed_modules():  # no models to find its rows by: never recorded as purged
-            continue
-        await bind_tenant(db, tid)
-        active = await db.scalar(text("SELECT active_modules FROM tenants WHERE id = :t"), {"t": tid}) or []
-        if mid not in active:  # reinstalled meanwhile: nothing to purge
-            await _delete_data(db, tid, [mid])
-        await db.execute(text("UPDATE module_retention SET mode = 'purged' WHERE id = :r"), {"r": rid})
-    await db.commit()
-    # Unbound again, as the other nightly jobs end: the runner then updates its log (tenant_id NULL),
-    # which a transaction still bound to the last workspace cannot see where that table has RLS.
-    current_tenant_id.set(None)
-    return len(due)

@@ -1,15 +1,17 @@
 """The restaurant: what its routes accept and return."""
 import uuid
+from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from app.activities.general.modules.inventory.schemas.product import PRICE_MAX
 
 _TRIM = {"str_strip_whitespace": True}
 Price = Annotated[Decimal, Field(ge=0, le=PRICE_MAX, max_digits=12, decimal_places=2)]
 Name = Annotated[str, Field(min_length=1, max_length=64)]
+CallOut = Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)]
 
 
 # ── The menu ──
@@ -111,8 +113,10 @@ class SectionOut(BaseModel):
 
 
 class MenuOut(BaseModel):
+    """`top`: what this branch sent most in the last 30 days, most first."""
     sections: list[SectionOut]
     dishes: list[DishOut]
+    top: list[uuid.UUID]
     groups: list[GroupOut]
 
 
@@ -214,3 +218,135 @@ class StationOut(BaseModel):
 class StationsOut(BaseModel):
     """Empty: nobody saved one yet, and the kitchen makes everything."""
     stations: list[StationOut]
+
+
+# ── Orders ──
+class LineIn(BaseModel):
+    """A dish as it was written on the device. `price`: what the screen showed for one, so a price that changed since is said
+    before it is sent."""
+    model_config = _TRIM
+    id: uuid.UUID
+    product_id: uuid.UUID
+    qty: Annotated[Decimal, Field(gt=0, le=999, max_digits=6, decimal_places=3)] = Decimal(1)
+    options: list[uuid.UUID] = Field(default=[], max_length=40)
+    note: str | None = Field(None, max_length=200)
+    price: Price | None = None
+
+
+class SendIn(BaseModel):
+    """What is new on an order. `id` and each line's are made on the device, so sending again adds nothing. A table that has an
+    open order takes the lines on that one, unless `apart`: another party at the same table."""
+    id: uuid.UUID
+    branch_id: uuid.UUID
+    table_id: uuid.UUID | None = None
+    people: int | None = Field(None, ge=1, le=500)
+    call_out: CallOut | None = None  # a new takeaway's
+    lines: list[LineIn] = Field(min_length=1, max_length=100)
+    apart: bool = False
+    samples: bool = False  # yes, sell the example menu's dishes
+
+
+class Unsent(BaseModel):
+    """Why a line can't go. `price`: what one costs now."""
+    id: uuid.UUID
+    why: Literal["gone", "sold_out", "no_price", "price", "options", "sample"]
+    name: str | None = None
+    price: Decimal | None = None
+
+
+class Refused(BaseModel):
+    """Nothing was sent: these lines are to be put right or left out, then the rest can go."""
+    detail: str
+    lines: list[Unsent]
+
+
+class Picked(BaseModel):
+    name: str
+    name_en: str | None
+
+
+class OrderLineOut(BaseModel):
+    """`name`, `name_en` and the options' are what the menu said when it was sent."""
+    id: uuid.UUID
+    product_id: uuid.UUID
+    name: str
+    name_en: str | None
+    options: list[Picked]
+    note: str | None
+    qty: Decimal
+    price: Decimal
+    state: Literal["sent", "ready", "handed", "cancelled"]
+    cancel_reason: str | None
+    cancelled_by: str | None
+
+
+class OrderOut(BaseModel):
+    """`state`: what the hall shows. `bill` they asked for it, `ready` something waits to be carried, `made` nothing does.
+    `to_carry`: «الأكل وصلهم» means something now, which on paper is as soon as it is sent."""
+    id: uuid.UUID
+    kind: Literal["table", "takeaway", "delivery"]
+    table_id: uuid.UUID | None
+    table: str | None
+    number: int
+    people: int | None
+    call_out: str | None
+    waiter: str | None
+    opened_at: datetime
+    state: Literal["making", "ready", "made", "bill", "cancelled"]
+    to_carry: bool
+    paid: bool
+    handed_over: bool
+    total: Decimal
+    lines: list[OrderLineOut]
+
+
+class OrdersOut(BaseModel):
+    now: datetime
+    orders: list[OrderOut]
+
+
+class CancelIn(BaseModel):
+    """`id` is made on the device. `qty`: how many of the line; all of them without it."""
+    model_config = _TRIM
+    id: uuid.UUID
+    qty: Annotated[Decimal, Field(gt=0, max_digits=6, decimal_places=3)] | None = None
+    reason: str = Field(min_length=2, max_length=200)
+
+
+class CallOutIn(BaseModel):
+    call_out: CallOut | None
+
+
+class BillIn(BaseModel):
+    asked: bool = True
+
+
+# ── The kitchen ──
+class TicketLineOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    name_en: str | None
+    options: list[Picked]
+    note: str | None
+    qty: Decimal
+    cancelled: bool
+
+
+class TicketOut(BaseModel):
+    id: uuid.UUID
+    station_id: uuid.UUID
+    kind: Literal["table", "takeaway", "delivery"]
+    table: str | None
+    number: int
+    call_out: str | None
+    waiter: str | None
+    added: bool
+    sent_at: datetime
+    lines: list[TicketLineOut]
+
+
+class KitchenOut(BaseModel):
+    """What is still to be made, oldest first. `last`: the one finished last, to call back."""
+    now: datetime
+    tickets: list[TicketOut]
+    last: TicketOut | None

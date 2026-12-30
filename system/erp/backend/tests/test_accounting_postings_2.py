@@ -45,7 +45,7 @@ install_tenancy_events()
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
-MODULES = ["sales", "pos", "shifts", "inventory", "finance", "contacts", "purchases", "hr", "healthcare_clinic"]
+MODULES = ["sales", "pos", "shifts", "inventory", "finance", "contacts", "purchases", "hr", "clinic"]
 D = Decimal
 SAFE = "خزنة — الخزينة الرئيسية"
 DRAWER = "درج كاشير — فرع وسط البلد"
@@ -431,8 +431,8 @@ async def test_reopening_an_approved_month_reverses_its_entry_once_and_it_can_be
 
 
 async def test_clinic_invoice_paid_in_two_parts_posts_revenue_once():
-    from app.activities.healthcare.modules.healthcare_clinic import models as clinic
-    from app.activities.healthcare.modules.healthcare_clinic import router as clinic_router
+    from app.activities.healthcare.modules.clinic import models as clinic
+    from app.activities.healthcare.modules.clinic import router as clinic_router
 
     env = await _env()
     tid = env["tenant_id"]

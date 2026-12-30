@@ -51,15 +51,17 @@
 .mz-pc-name a::after{content:"";position:absolute;inset:0;z-index:1}
 .mz-pc-name a:hover{color:var(--sf-link)}
 .mz-pc-specs{margin:0;font-size:12px;color:var(--sf-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mz-pc-buy{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:auto;padding-top:8px}
-.mz-pc-price{margin:0;white-space:nowrap;font-size:16px;font-weight:700;line-height:1.3;color:var(--sf-foreground);font-variant-numeric:tabular-nums}
+/* The price and the button share a line while both fit; else the button takes the next one, whole. */
+.mz-pc-buy{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:auto;padding-top:8px}
+.mz-pc-price{flex:99 0 auto;margin:0;white-space:nowrap;font-size:16px;font-weight:700;line-height:1.3;color:var(--sf-foreground);font-variant-numeric:tabular-nums}
 .mz-pc-price s{display:block;font-size:12px;font-weight:400;color:var(--sf-muted)}
 .mz-pc-add{position:relative;z-index:2;flex:none}
+.mz-pc-price+.mz-pc-add{flex:1 0 auto}
+.mz-pc-price+.mz-pc-add .mz-btn{width:100%}
 .mz-pc-add form{margin:0}
 .mz-pc-add .mz-btn{min-height:40px;padding:0 12px;font-size:14px}
 p.mz-ask{margin:0;font-size:14px;font-weight:700;line-height:40px}
-.mz-pc-buy:has(.mz-rx){flex-wrap:wrap}
-.mz-pc-add:has(.mz-rx){flex:1 0 100%}
+.mz-pc-buy .mz-pc-add:has(.mz-rx){flex:1 0 100%}
 .mz-pc-add p.mz-rx{font-size:13px;line-height:1.5}
 .mz-pc-stock{margin:6px 0 0}
 .mz-pc-out .mz-pc-plate img{opacity:.55;filter:grayscale(1)}
@@ -75,7 +77,8 @@ p.mz-ask{margin:0;font-size:14px;font-weight:700;line-height:40px}
   .mz-pc-body{padding:8px 10px 10px}
   .mz-pc-name{font-size:13px}
   .mz-pc-price{font-size:15px}
-  .mz-pc-add .mz-btn{width:40px;padding:0}
+  .mz-pc-price+.mz-pc-add{flex:none;margin-inline-start:auto}
+  .mz-pc-add .mz-btn,.mz-pc-price+.mz-pc-add .mz-btn{width:40px;padding:0}
   .mz-pc-add .mz-btn span{display:none}
   .mz-pc-add .mz-ask{width:auto;padding:0 8px}
   .mz-pc-add .mz-ask span{display:inline}

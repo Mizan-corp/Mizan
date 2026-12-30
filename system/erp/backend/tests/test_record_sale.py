@@ -20,6 +20,7 @@ from app.activities.general.modules.sales.services.record import Agreed, Already
 from app.db.base import AsyncSessionLocal
 from app.platform.auth.models.user import User
 from app.platform.auth.security import hash_password
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bind_tenant
 from tests.conftest import give_roles
 from tests.test_accounting_vat import _env as _books
@@ -452,7 +453,7 @@ async def test_a_day_of_a_repair_agrees_everywhere(books):
     assert drawer + owed == 114
     assert await _sql(env, "SELECT qty FROM stock_balances WHERE product_id = :p", p=env["product_id"]) == [(D("49.000"),)]
     async with _client() as c:
-        today = datetime.now(UTC).date().isoformat()
+        today = clock.today().isoformat()
         r = await c.get("/reports/profit", params={"from_date": today, "to_date": today}, headers=_auth(env["cashier_id"], env["tenant_id"]))
     assert r.status_code == 200, r.text
     assert (D(str(r.json()["net_revenue"])), D(str(r.json()["gross_profit"]))) == (100, 40)

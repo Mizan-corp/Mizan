@@ -85,7 +85,7 @@
       "title": "خانات زيادة",
       "title_en": "Extra fields",
       "intro": "خانات تضيفها على الأصناف والعملاء والموردين وتذاكر الصيانة.",
-      "intro_en": "Fields you add to items, customers, suppliers and repair tickets.",
+      "intro_en": "Fields you add to products, customers, suppliers and repair tickets.",
       "words": "حقل حقول خانة اضافية نموذج سيريال custom field form serial"
     },
     {

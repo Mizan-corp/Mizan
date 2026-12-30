@@ -19,11 +19,11 @@ import { readQuantity, readsTwoWays } from "@app/lib/quantity";
 import { useTenantNav } from "@app/lib/tenant";
 import { parseNumber } from "../lib";
 import { APPROVE, type NewProduct, sayDone, useStocktake } from "./api";
-import { Alert, Box, Failed, FOOT, Head, Num, PAGE, Panel, PAD, TAP, Waiting } from "./parts";
+import { Alert, Box, Failed, FOOT, Head, Num, PAGE, Panel, PAD, Signed, TAP, Waiting } from "./parts";
 import { HeldHere } from "./HeldHere";
 import { phoneId, UNNAMED } from "./phone";
 import { forgetRefused, type Pending, useQueue } from "./queue";
-import { byCode, type Counted, isCounted, looksLikeBarcode, search, total } from "./tally";
+import { blank, byCode, type Counted, isCounted, lateSums, looksLikeBarcode, search, total } from "./tally";
 import { useCounting } from "./useCounting";
 import { num, useWords } from "./words";
 
@@ -41,7 +41,7 @@ export default function CountPage() {
   const owner = useAuth((s) => s.can)(APPROVE);
   const myName = useAuth((s) => s.user?.full_name ?? "");
   const reachable = useConnection((s) => s.reachable);
-  const { unsafe, error } = useQueue();
+  const { unsafe, error, late } = useQueue();
   const [asked] = useSearchParams(); // the product a recount was asked for
   const [current, setCurrent] = useState<string | null>(() => asked.get("product"));
   const [adding, setAdding] = useState<{ code: string | null; name?: string } | null>(null);
@@ -124,7 +124,17 @@ export default function CountPage() {
   if (s.status !== "open" && !c.waiting) return (
     <div className="grid gap-4">
       <Head back="/inventory/stocktakes" title={title(s)} />
-      <Panel><p className={cn(PAD, "text-[15px]")}>{t("الجرد ده اتقفل. اللي اتعدّ بعد كده محفوظ في المحضر، بس مش محسوب.")}</p></Panel>
+      <Panel><p className={cn(PAD, "text-[15px]")}>{t("الجرد ده اتقفل. اللي اتعدّ بعد كده محفوظ في المحضر، بس مش محسوب.")}</p>
+        <ul>{lateSums(late.filter((e) => e.stocktake_id === id && e.user_id === c.me)).map((l) => {
+          const made = late.find((e) => e.product_id === l.product_id)?.product, of = c.find(l.product_id) ?? (made && blank(made));
+          return of && (
+            <li key={l.product_id} className="flex items-baseline justify-between gap-3 border-t border-line px-4 py-3 md:px-5">
+              <span className="min-w-0 font-medium [overflow-wrap:anywhere]" lang={lang(name(of))}>{name(of)}</span>
+              <span className="shrink-0 font-semibold">{l.more ? <Signed value={l.qty} /> : <Num>{l.qty}</Num>}{unit(of) && <> <bdi lang={lang(unit(of))}>{unit(of)}</bdi></>}</span>
+            </li>
+          );
+        })}</ul>
+      </Panel>
     </div>
   );
 
