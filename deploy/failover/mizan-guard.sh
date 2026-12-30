@@ -13,6 +13,18 @@
 #     latitude didn't promote: latitude's standby is streaming from homie again, or the flag is still
 #     absent CONFIRM_AFTER seconds after Cloudflare answered again (KV reads can lag ~60 s).
 #
+# The guard also owns the API's *health*, not just its container. Docker's healthcheck is /healthz
+# (liveness: the process answers), so a container that is up but cannot serve - an exhausted
+# connection pool after the disk held up every query, 2026-12-30 - stays "running" and takes 503s
+# from the edge until a person notices. So the guard polls readiness (/api/health, which needs the
+# database, this release's migrations and the workspace role; deploy/server/README.md):
+#   - a container younger than BOOT_GRACE is booting, not wedged (the API needs about 2.5 minutes to
+#     bind its port on this box), and is left alone;
+#   - HEALTH_FAILS checks in a row without a 200: restart the container once;
+#   - still not ready a BOOT_GRACE after that restart: alarm (journald and the owner's mailbox, at
+#     most once per ALERT_EVERY) and restart nothing more. A restart loop would take the site down
+#     for good; past this point the decision is a person's.
+#
 # Runs as root under systemd (mizan-guard.service). Settings: /etc/mizan-failover.env.
 #   mizan-guard.sh --status   what the guard sees now, changes nothing
 set -uo pipefail
@@ -35,6 +47,19 @@ STATE_DIR=${STATE_DIR:-/var/lib/mizan}
 FENCED="$STATE_DIR/fenced"
 API=https://api.cloudflare.com/client/v4
 
+# The API's health (see the header). The defaults are for this box: 5 minutes covers a slow boot,
+# three checks 45 s apart is long enough that a single slow probe is not an incident, and 10 s is
+# the answer time a wedged API does not have.
+BOOT_GRACE=${BOOT_GRACE:-300}
+HEALTH_FAILS=${HEALTH_FAILS:-3}
+HEALTH_TIMEOUT=${HEALTH_TIMEOUT:-10}
+# The alarm email reads the SMTP settings mizan-cron.sh already uses (mizan.env).
+MAIL_ENV=${MAIL_ENV:-$ROOT/mizan.env}
+ALERT_TO=${ALERT_TO:-ammar0xf@gmail.com}
+ALERT_EVERY=${ALERT_EVERY:-21600}
+RESTARTED="$STATE_DIR/health-restarted"   # "<container> <epoch>": the restart of the open incident
+ALERTED="$STATE_DIR/health-alerted"       # when the alarm last went out
+
 log() { echo "$(date -Is) $*" >&2; }
 running() { [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]; }
 
@@ -49,6 +74,82 @@ app_container() {
 # tried to start a container compose was in the middle of replacing. deploy.sh holds this lock
 # for the whole release; flock -n fails while it does.
 release_running() { [ -f "$DEPLOY_LOCK" ] && ! flock -n "$DEPLOY_LOCK" true 2>/dev/null; }
+
+# The loopback port the serving slot publishes (deploy/server/compose.yaml); empty on a host that
+# has not been cut over to slots, which publishes none.
+api_port() {
+  case "$(cat "$SLOT_FILE" 2>/dev/null || true)" in
+    a) echo 18010 ;;
+    b) echo 18011 ;;
+    *) echo "" ;;
+  esac
+}
+
+api_answer() {  # the body of /api/health, short: what the alarm email quotes
+  local port
+  port=$(api_port)
+  if [ -n "$port" ]; then
+    curl -sS -m "$HEALTH_TIMEOUT" -H "Host: api.allmizan.live" "http://127.0.0.1:$port/api/health" 2>&1 | head -c 400
+  else
+    echo "(no slot port: asked from inside the container only)"
+  fi
+}
+
+api_health() {  # 0 when the container that serves answers /api/health with 200
+  local app=$1 port
+  port=$(api_port)
+  if [ -n "$port" ]; then
+    curl -fsS -m "$HEALTH_TIMEOUT" -H "Host: api.allmizan.live" "http://127.0.0.1:$port/api/health" >/dev/null 2>&1 && return 0
+    return 1
+  fi
+  # No slot port to knock on: ask from inside the container, at the address its own healthcheck uses.
+  timeout "$HEALTH_TIMEOUT" docker exec "$app" python -c '
+import urllib.request
+request = urllib.request.Request("http://127.0.0.1:8000/api/health", headers={"Host": "api.allmizan.live"})
+urllib.request.urlopen(request, timeout=5)' >/dev/null 2>&1
+}
+
+api_age() {  # seconds since the container started; fails when docker cannot say
+  local started epoch
+  started=$(docker inspect -f '{{.State.StartedAt}}' "$1" 2>/dev/null) || return 1
+  [ -n "$started" ] || return 1
+  epoch=$(date -d "${started%%.*}Z" +%s 2>/dev/null) || return 1
+  echo $(( $(date +%s) - epoch ))
+}
+
+alarm() {  # journald, and the owner's mailbox at most once per ALERT_EVERY (mizan-cron.sh's rule)
+  local why=$1 answer minutes
+  log "ALARM: $why"
+  minutes=$(( ALERT_EVERY / 60 )); [ "$minutes" -ge 1 ] || minutes=1
+  if [ -f "$ALERTED" ] && [ -z "$(find "$ALERTED" -mmin +"$minutes" 2>/dev/null)" ]; then
+    log "an alarm already went out within ${ALERT_EVERY}s: not emailing again"
+    return 0
+  fi
+  mkdir -p "$STATE_DIR"; touch "$ALERTED"
+  answer=$(api_answer)
+  MAIL_ENV="$MAIL_ENV" ALERT_TO="$ALERT_TO" WHY="$why" ANSWER="$answer" python3 - <<'PY' || log "alarm email could not be sent"
+import os, smtplib, ssl
+from email.message import EmailMessage
+env = {}
+for line in open(os.environ["MAIL_ENV"]):
+    if "=" in line and not line.lstrip().startswith("#"):
+        k, v = line.rstrip("\n").split("=", 1)
+        env[k] = v.strip().strip("\"'")
+m = EmailMessage()
+m["Subject"] = "Mizan: the API is running but not ready"
+m["From"] = env["EMAIL_FROM"]; m["To"] = os.environ["ALERT_TO"]
+m.set_content(os.environ["WHY"] + "\n\nLast /api/health answer: " + os.environ["ANSWER"] +
+              "\n\nThe guard restarted the API once and it did not come back, so it stopped restarting it."
+              "\nOn homie: journalctl -u mizan-guard, docker logs <slot>, /srv/mizan/edge/active.conf."
+              "\nThis email is sent at most once per 6 hours; see deploy/failover/README.md.")
+port = int(env.get("EMAIL_SMTP_PORT", "587"))
+if port == 465:
+    s = smtplib.SMTP_SSL(env["EMAIL_SMTP_HOST"], port, timeout=20, context=ssl.create_default_context())
+else:
+    s = smtplib.SMTP(env["EMAIL_SMTP_HOST"], port, timeout=20); s.starttls(context=ssl.create_default_context())
+s.login(env["EMAIL_SMTP_USER"], env["EMAIL_SMTP_PASSWORD"]); s.send_message(m); s.quit()
+PY
+}
 
 # "latitude" / "none" / "unknown"
 flag() {
@@ -79,13 +180,55 @@ fence_for_good() {
   done
 }
 
+# One health check of the serving container. Called only when it is running and no release holds
+# the lock; may restart it once per incident, then alarm (see the header).
+watch_health() {
+  local app=$1 age restarted_app restarted_at
+  age=$(api_age "$app") || age=
+  if [ -n "$age" ] && [ "$age" -lt "$BOOT_GRACE" ]; then
+    HEALTH_FAILS_N=0
+    [ "$BOOTED" = "$app" ] || { BOOTED=$app; log "API ($app) started ${age}s ago: health is not judged for ${BOOT_GRACE}s"; }
+    return 0
+  fi
+  if api_health "$app"; then
+    BOOTED=
+    HEALTH_FAILS_N=0
+    if [ -f "$RESTARTED" ]; then
+      rm -f "$RESTARTED" "$ALERTED"
+      log "API ($app) is ready again after the guard restarted it"
+    fi
+    return 0
+  fi
+  BOOTED=
+  HEALTH_FAILS_N=$(( HEALTH_FAILS_N + 1 ))
+  log "API ($app) is running but /api/health is not ready ($HEALTH_FAILS_N of $HEALTH_FAILS)"
+  [ "$HEALTH_FAILS_N" -ge "$HEALTH_FAILS" ] || return 0
+  if [ ! -f "$RESTARTED" ]; then
+    mkdir -p "$STATE_DIR"
+    echo "$app $(date +%s)" > "$RESTARTED"
+    HEALTH_FAILS_N=0
+    if docker restart "$app" >/dev/null 2>&1; then
+      log "restarted $app: running but not ready for $HEALTH_FAILS checks"
+    else
+      log "could not restart $app"
+    fi
+    return 0
+  fi
+  read -r restarted_app restarted_at < "$RESTARTED" || return 0
+  [ $(( $(date +%s) - restarted_at )) -ge "$BOOT_GRACE" ] || return 0
+  alarm "API ($app) is running but /api/health has not answered 200 since the guard restarted it at $(date -d "@$restarted_at" -Is 2>/dev/null || echo "$restarted_at")."
+}
+
 if [ "${1:-}" = --status ]; then
-  echo "flag: $(flag); latitude streaming: $(latitude_streaming && echo yes || echo no); tunnel running: $(running "$TUNNEL" && echo yes || echo no); api $(app_container) running: $(running "$(app_container)" && echo yes || echo no); release running: $(release_running && echo yes || echo no); fenced: $([ -f "$FENCED" ] && cat "$FENCED" || echo no)"
+  app=$(app_container)
+  echo "flag: $(flag); latitude streaming: $(latitude_streaming && echo yes || echo no); tunnel running: $(running "$TUNNEL" && echo yes || echo no); api $app running: $(running "$app" && echo yes || echo no); api health: $(api_health "$app" && echo ready || echo 'not ready'); release running: $(release_running && echo yes || echo no); fenced: $([ -f "$FENCED" ] && cat "$FENCED" || echo no)"
   exit 0
 fi
 
 LOST_SINCE=; CONFIRM_SINCE=; NEED_CONFIRM=1   # a fresh start (boot) proves nothing yet
 START_FAILED=   # the slot we could not start, so the log says it once and not every 15 s
+HEALTH_FAILS_N=0   # consecutive failed health checks of the serving slot
+BOOTED=            # the container whose boot window was already reported
 log "guard started"
 while true; do
   f=$(flag)
@@ -121,8 +264,10 @@ while true; do
         app=$(app_container)
         if running "$app"; then
           START_FAILED=
+          watch_health "$app"
         elif docker start "$app" >/dev/null 2>&1; then
           START_FAILED=
+          HEALTH_FAILS_N=0; BOOTED=
           log "API started ($app)"
         elif [ "$START_FAILED" != "$app" ]; then
           # With slots this means the container the slot file names is gone. Never fall back to
