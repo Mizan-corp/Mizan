@@ -545,15 +545,18 @@ class ProductImporter:
             if previous is not None:
                 changes["previous_slugs"] = previous
             effects = {"product": str(p.id), "changes": {k: [_j(getattr(p, k)), _j(val)] for k, val in changes.items()}}
-            had_cost = p.avg_cost or p.cost_price
+            if not p.avg_cost and p.cost_price:
+                effects["valued_at_typed"] = True  # until the file's opening stock gives it an average
             logged = changed({k: getattr(p, k) for k in changes}, {k: v for k, v in changes.items() if k != "previous_slugs"})
             named = p.name
             for key, value in changes.items():
-                setattr(p, key, value)
+                if key != "cost_price":
+                    setattr(p, key, value)
             if changes:
                 await db.flush()
-                if not had_cost and p.cost_price:
-                    await stock_service.first_costs(db, {p.id: p.cost_price}, user.id)
+                if "cost_price" in changes:
+                    await stock_service.type_costs(db, {p.id: changes["cost_price"]}, user.id)
+                    await db.refresh(p, ["cost_price", "avg_cost"])
                 await audit_log(db, "product", "update", user.id, user.full_name, p.id,
                                 {"product": named, **await with_names(db, logged, FILED_IN)}, "تعديل المنتج (استيراد من ملف)")
                 from app.platform.community.events import publish
@@ -708,8 +711,12 @@ class ProductImporter:
                 DELETE FROM stock_balances b WHERE b.tenant_id = :tid AND b.product_id = ANY(:ids) AND b.qty = 0
                   AND NOT EXISTS (SELECT 1 FROM stock_movements m WHERE m.product_id = b.product_id AND m.warehouse_id = b.warehouse_id)
             """), {"tid": bound_tenant_id(), "ids": touched})
+            typed = {uuid.UUID(e["product"]) for e in items if e.get("valued_at_typed")} & set(touched)
             for pid in touched:
-                await stock_service.recompute_avg_cost(db, pid)
+                if pid not in typed:
+                    await stock_service.recompute_avg_cost(db, pid)
+            if typed:
+                await stock_service.value_at_typed(db, typed, user.id)
             off = [uuid.UUID(e.get("created") or e["product"]) for e in items if e.get("tracking_was_off")]
             if off:
                 await db.execute(text("""
@@ -734,7 +741,11 @@ class ProductImporter:
             logged = changed({k: getattr(p, k) for k in back}, {k: v for k, v in back.items() if k != "previous_slugs"})
             named = p.name
             for key, value in back.items():
-                setattr(p, key, value)
+                if key != "cost_price":
+                    setattr(p, key, value)
+            if "cost_price" in back:
+                await stock_service.type_costs(db, {p.id: back["cost_price"]}, user.id)
+                await db.refresh(p, ["cost_price", "avg_cost"])
             for spec_id, (old, new) in (e.get("specs") or {}).items():
                 current = await db.get(ProductAttribute, (p.id, uuid.UUID(spec_id)))
                 if (current.value if current is not None else None) != new:

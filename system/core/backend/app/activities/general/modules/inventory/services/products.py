@@ -751,15 +751,14 @@ async def update_product(
     changes = changed({k: getattr(p, k) for k in sent}, sent)
     named = p.name
     await _set_stock_kind(db, p, payload)
-    had_cost = p.avg_cost or p.cost_price
+    if (cost := payload.pop("cost_price", None)) is not None and cost != p.cost_price:
+        await stock.type_costs(db, {p.id: cost}, current_user.id)
+        await db.refresh(p, ["cost_price", "avg_cost"])
     filed = (p.category_id, p.subcategory_id)
     for k, v in payload.items():
         setattr(p, k, v)
     if (p.category_id, p.subcategory_id) != filed:
         await _bring_to_site(db, products={p.id})
-    if not had_cost and p.cost_price:
-        await db.flush()
-        await stock.first_costs(db, {p.id: p.cost_price}, current_user.id)
     if changes:
         await audit_log(db, "product", "update", current_user.id, current_user.full_name, product_id,
                         {"product": named, **await with_names(db, changes, FILED_IN)}, "تعديل المنتج")
