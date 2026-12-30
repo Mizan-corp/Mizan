@@ -12,7 +12,8 @@ Return document (source 'sale_return', event 'confirm'):
     Dr  sales returns (without VAT), Dr VAT output (the return's tax_amount) / Cr each refund
         line's money account or receivables; Dr delivery income for a delivery fee refunded
     Dr  inventory / Cr cost of goods sold, at the cost the lines left at
-Sale cancelled: the reversing entry of the sale's entry.
+Sale cancelled: the reversing entry of the sale's entry. Goods whose cost was found after it (event 'cost_undone'):
+    Dr  inventory / Cr cost of goods sold, what they have in their product's first cost entry (posting/inventory.py)
 """
 from decimal import Decimal
 from types import SimpleNamespace
@@ -21,8 +22,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.accounting.posting import site_orders
-from app.activities.general.modules.accounting.posting.common import payment_account, role, shift_warehouse, tenant_of, undo
-from app.activities.general.modules.accounting.services.posting import cr, dr, post, today
+from app.activities.general.modules.accounting.posting.common import AHEAD, payment_account, role, shift_warehouse, tenant_of, undo
+from app.activities.general.modules.accounting.posting.inventory import first_cost_shares
+from app.activities.general.modules.accounting.services.posting import cr, dr, find, post, today
 from app.platform.tenancy.clock import local_date
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -131,3 +133,23 @@ async def on_sale_cancelled(db: AsyncSession, *, sale, user_id=None, **_) -> Non
     tid = tenant_of(sale)
     await undo(db, tid, "sale", sale.id, "confirm", made_at=sale.created_at, lines=lambda bank: _sale_lines(db, tid, sale, bank),
                memo=f"إلغاء فاتورة {sale.invoice_number}", warehouse_id=sale.warehouse_id, user_id=user_id)
+    await _cost_found_since(db, tid, sale, user_id)
+
+
+async def _cost_found_since(db: AsyncSession, tid, sale, user_id) -> None:
+    """A cancelled sale whose goods had no cost when it was posted, and took one since: its own entry never held it, so what they
+    have in their product's shared entry comes out of the cost of goods sold too. A website order's goods left with the order."""
+    of_order = " OR (ref_id = :o AND ref_type = ANY(:ahead))" if sale.order_id else ""
+    left = (await db.execute(text(
+        "SELECT id FROM stock_movements WHERE tenant_id = :t AND cost_found_at IS NOT NULL AND movement_type IN ('sale', 'return_in') "
+        f"AND (sale_id = :s{of_order})"), {"t": tid, "s": sale.id, **({"o": sale.order_id, "ahead": list(AHEAD)} if sale.order_id else {})})).scalars().all()
+    if not left:
+        return
+    own, back = await find(db, tid, "sale", sale.id, "confirm"), {}
+    for mv in await first_cost_shares(db, tid, left):
+        if own.created_at < mv.cost_found_at if own else mv.opened:
+            back[mv.warehouse_id] = back.get(mv.warehouse_id, Decimal("0")) + (mv.value if mv.kind == "sale" else -mv.value)
+    inventory, cogs = await role(db, tid, "inventory"), await role(db, tid, "cogs")
+    lines = [line for branch, value in back.items() for line in (dr(inventory, value, warehouse_id=branch), cr(cogs, value, warehouse_id=branch))]
+    await post(db, tid, "sale", sale.id, "cost_undone", today(), lines, memo=f"إلغاء فاتورة {sale.invoice_number}: تكلفة بضاعة اتعرفت بعدها",
+               warehouse_id=sale.warehouse_id, user_id=user_id)

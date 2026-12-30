@@ -9,6 +9,7 @@
 """
 import os
 import uuid
+from contextlib import nullcontext
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
@@ -452,6 +453,26 @@ async def test_posting_twice_is_idempotent_and_unbalanced_entries_are_refused():
         with pytest.raises(DBAPIError, match="acc_posted_immutable"):
             await s.execute(text("UPDATE acc_lines SET debit = 20 WHERE tenant_id = :t AND entry_id = :e AND debit > 0"),
                             {"t": tid, "e": first.id})
+
+
+@pytest.mark.parametrize("held", [False, True])
+async def test_another_entry_of_a_source_already_reversed_is_never_left_quietly(held):
+    """A source has one reversal. The same entry reversed again is that reversal; another one, still standing, is refused."""
+    env = await _env()
+    tid, src = env["tenant_id"], uuid.uuid4()
+    async with AsyncSessionLocal() as s:
+        cash = await chart.money_account(s, tid, "safe", env["safe_id"])
+        income = (await chart.account_by_role(s, tid, "other_income")).id
+        with posting.holding(posting.Held()) if held else nullcontext():
+            one, two = [await posting.post(s, tid, "stock_movement", src, event, posting.today(), [posting.dr(cash, amount), posting.cr(income, amount)])
+                        for event, amount in (("adjust", 10), ("cost", 4))]
+            back = await posting.reverse_source(s, tid, "stock_movement", src, "adjust")
+            assert back.reverses_id == one.id
+            assert (await posting.reverse_source(s, tid, "stock_movement", src, "adjust")).id == back.id
+            with pytest.raises(BusinessError, match="لسه في الدفاتر"):
+                await posting.reverse_source(s, tid, "stock_movement", src, "cost")
+            assert (await posting.find(s, tid, "stock_movement", src, "cost")).id == two.id
+            assert await posting.reverse_source(s, tid, "stock_movement", src, "never posted") is None
 
 
 async def test_a_workspace_without_accounting_posts_nothing():

@@ -55,4 +55,9 @@ class StockMovement(TenantScoped, Base):
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     # A branch's first count of the product found less than was recorded: opening stock put right, not a shortage.
     first_count: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Pieces of it that had been sold already, below zero, and the change in their cost (services/stock.py SoldBefore).
+    already_sold: Mapped[Decimal | None] = mapped_column(Numeric(12, 3), nullable=True)
+    sold_cost_change: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    # Recorded without a cost: when it took the first its product got. The ledger's one entry for them all has the same time.
+    cost_found_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)

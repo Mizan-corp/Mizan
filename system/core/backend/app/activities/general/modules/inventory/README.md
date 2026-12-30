@@ -84,6 +84,10 @@ Documents copy it onto their lines when they are made; changing it never changes
   The workspace average cost of the products concerned is rebuilt from their remaining movements.
 - **Warehouses:** codes are unique per workspace (409); a warehouse holding stock (any non-zero
   balance) or an open shift can't be deactivated (409).
+- **Goods that come in while the product is below zero** (over all branches) were partly sold already, at the average of
+  then. The movement keeps how many (`already_sold`) and the change in their cost (`sold_cost_change`), told as
+  `stock.sold_cost_changed`: it is cost of goods sold that day, never a change in an old sale. What is still missing keeps its old
+  average. Goods sent back to the supplier take their part of it back (`stock._sent_back`).
 - **Valuation** (`GET /stock/valuation`) is at the weighted average cost (`avg_cost`, ADR-014 D5), the
   listed `cost_price` only for a product that never had a costed receipt; it needs `inventory` or
   `reports`. Of a product the branch hasn't counted it has only what is recorded

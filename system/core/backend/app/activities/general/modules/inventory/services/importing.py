@@ -685,10 +685,12 @@ class ProductImporter:
         #    balances they made, and the average cost is rebuilt from what is left.
         recorded = [m for e in items for m in e.get("movements") or []]
         existing = (await db.execute(text(
-            "SELECT id, product_id, warehouse_id, qty FROM stock_movements WHERE id = ANY(:ids)"),
+            "SELECT id, product_id, warehouse_id, qty, unit_cost, cost_found_at FROM stock_movements WHERE id = ANY(:ids)"),
             {"ids": [uuid.UUID(m["id"]) for m in recorded]})).all() if recorded else []
         if existing:
-            await notify("import.undoing", db, entries=[("stock_movement", r.id, event) for r in existing for event in ("adjust", "cost")], user_id=user.id)
+            posted = [("stock_movement", "adjust"), ("sold_cost", "confirm")]
+            await notify("import.undoing", db, entries=[(source, r.id, event) for r in existing for source, event in posted],
+                         costed_later=[r for r in existing if r.cost_found_at], file_name=self.file_name, user_id=user.id)
         for r in existing:
             await db.execute(text("DELETE FROM stock_movements WHERE id = :id"), {"id": r.id})
             await db.execute(text("UPDATE stock_balances SET qty = qty - :q WHERE product_id = :p AND warehouse_id = :w"),

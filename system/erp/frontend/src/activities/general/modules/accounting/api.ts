@@ -162,6 +162,8 @@ export interface ReconciliationItem {
   operational: number;
   difference: number;
   ok: boolean;
+  /** inventory: products a branch sold more of than it had recorded */
+  below_zero?: number;
 }
 
 /** GET /accounting/reconciliation: flags only, nothing is changed. */

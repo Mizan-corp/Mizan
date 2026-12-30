@@ -8,13 +8,16 @@ unit cost (the product's average cost when none was given, see inventory stock._
     opening stock entered after the ledger's opening entry: Dr inventory / Cr opening balance equity
     a first count that found less than was recorded: Dr opening balance equity / Cr inventory
     (before it, the opening entry itself takes the stock in at average cost, so nothing is posted)
+The difference in the cost of goods sold before they came in, or gone back since (`stock.sold_cost_changed`, source 'sold_cost', id: the movement's.
+A source of its own, as only one entry of a source can be reversed): what they cost more than they were sold at,
+    Dr cost of goods sold / Cr inventory (the other way when they cost less)
 The first cost of a product that had none (`product.cost_found`): one entry, see on_cost_found.
 Movements made together (a count of many products) share one entry.
 Not posted here: purchases and sales (posted with their documents), purchase returns (with the
 return), transfers between branches (one inventory account).
 
-A stock reset (`stock.resetting`) is refused once any of the warehouse's movements is in the ledger
-or the ledger has its opening entry (the stock is then part of the books).
+A stock reset (`stock.resetting`) is refused once any of the warehouse's movements is in the ledger,
+under its own id or as a part of the entry of a product's first cost, or the ledger has its opening entry (the stock is then part of the books).
 """
 from decimal import Decimal
 
@@ -68,6 +71,16 @@ async def on_stock_adjusted(db: AsyncSession, *, movements, user_id=None, **_) -
         memo.append(f"عدد الأصناف: {len(posted)}")
     await post(db, tid, "stock_movement", first.id, "adjust", today(), lines, memo=" — ".join(memo),
                warehouse_id=first.warehouse_id, user_id=user_id or first.created_by)
+
+
+async def on_sold_cost_changed(db: AsyncSession, *, movements, user_id=None, **_) -> None:
+    tid = tenant_of(movements[0])
+    cogs, inventory = await role(db, tid, "cogs"), await role(db, tid, "inventory")
+    for mv in movements:
+        change = Decimal(str(mv.sold_cost_change))
+        lines = [dr(cogs, change), cr(inventory, change)] if change > 0 else [dr(inventory, -change), cr(cogs, -change)]
+        await post(db, tid, "sold_cost", mv.id, "confirm", today(), lines, memo="فرق تكلفة بضاعة اتباعت قبل ما تدخل المخزون",
+                   warehouse_id=mv.warehouse_id, user_id=user_id or mv.created_by)
 
 
 async def on_cost_found(db: AsyncSession, *, costs, movements, on_hand, user_id=None, **_) -> None:
@@ -133,11 +146,27 @@ def _line(account, amount: Decimal, branch):
     return (dr if amount >= 0 else cr)(account, abs(amount), warehouse_id=branch)
 
 
+async def first_cost_shares(db: AsyncSession, tid, movement_ids) -> list:
+    """What each of these movements has in the entry of its product's first cost (on_cost_found), which holds everything the product
+    did without one and can't be reversed for one of them. `opened`: the movement came after the opening entry in force then."""
+    return (await db.execute(text("""
+        SELECT m.id, m.warehouse_id, m.movement_type::text AS kind, m.qty * m.unit_cost AS value, m.cost_found_at,
+               EXISTS (SELECT 1 FROM acc_entries o WHERE o.tenant_id = :t AND o.source_type = 'opening' AND o.event = 'opening' AND o.created_at < m.created_at
+                       AND NOT EXISTS (SELECT 1 FROM acc_entries r WHERE r.reverses_id = o.id AND r.created_at < m.cost_found_at)) AS opened
+          FROM stock_movements m
+         WHERE m.tenant_id = :t AND m.id = ANY(:ids) AND EXISTS (
+               SELECT 1 FROM acc_entries c WHERE c.tenant_id = :t AND c.source_type = 'stock_movement' AND c.event = 'cost' AND c.created_at = m.cost_found_at)
+         ORDER BY m.id"""), {"t": tid, "ids": list(movement_ids)})).all()
+
+
 async def on_stock_resetting(db: AsyncSession, *, warehouse_id, movement_ids, **_) -> None:
     tid = tenant_of()
     if movement_ids and await db.scalar(text(
-            "SELECT 1 FROM acc_entries WHERE tenant_id = :t AND source_type = 'stock_movement' "
-            "AND source_id = ANY(:ids) LIMIT 1"), {"t": tid, "ids": list(movement_ids)}):
+            "SELECT 1 FROM acc_entries WHERE tenant_id = :t AND source_type IN ('stock_movement', 'sold_cost') AND source_id = ANY(:ids) "
+            # Theirs in the entry of a product's first cost, which may be under another branch's movement.
+            "UNION ALL SELECT 1 FROM stock_movements m JOIN acc_entries c ON c.tenant_id = :t AND c.source_type = 'stock_movement' AND c.event = 'cost' "
+            "AND c.created_at = m.cost_found_at JOIN acc_lines l ON l.tenant_id = :t AND l.entry_id = c.id AND l.warehouse_id = :w "
+            "WHERE m.tenant_id = :t AND m.id = ANY(:ids) LIMIT 1"), {"t": tid, "ids": list(movement_ids), "w": warehouse_id}):
         raise ConflictError("لا يمكن تصفير مخزون هذا المخزن: بعض حركاته مُرحّلة في الدفاتر — "
                             "استخدم تسوية المخزون لتصحيح الكميات")
     if movement_ids and await opening_entry(db, tid) is not None:
