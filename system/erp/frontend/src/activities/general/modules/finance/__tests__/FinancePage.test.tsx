@@ -28,6 +28,7 @@ it("takes a withdrawal that was spent on the shop to the expense form, with what
     <MemoryRouter><ToastProvider><FinancePage /></ToastProvider></MemoryRouter></QueryClientProvider>);
   fireEvent.click(screen.getByRole("button", { name: "الخزائن والمحافظ النقدية" }));
   fireEvent.click(await screen.findByRole("button", { name: "سحب" }));
+  expect(screen.queryByText(/أشخاص/), "nobody holds cash: no section, and the total says nothing of it").toBeNull();
   fireEvent.change(screen.getByLabelText(/^المبلغ/), { target: { value: "350" } });
   fireEvent.change(screen.getByLabelText("البيان"), { target: { value: "تصليح التكييف" } });
   expect(screen.getByText(/السحب مش بيقلّل الربح/).textContent).toBe("السحب مش بيقلّل الربح. لو الفلوس دي اتصرفت على المحل، اختار «مصروف».");
@@ -37,6 +38,41 @@ it("takes a withdrawal that was spent on the shop to the expense form, with what
   const typed = [...document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[role=dialog] input, [role=dialog] select")].map((e) => e.value);
   expect(typed).toEqual(expect.arrayContaining(["350", "تصليح التكييف", "safe:s1"]));
   expect(api.post).not.toHaveBeenCalled();
+});
+
+it("clears the cash somebody holds for the shop: into the safe in one step, or as an expense paid from it", async () => {
+  const main = { id: "s1", name: "الخزينة الرئيسية", balance: "5000.00", is_active: true, safe_type: "permanent", location: null, created_at: "2026-03-01T08:00:00Z" };
+  const bank = { ...main, id: "s2", name: "البنك الأهلي", safe_type: "bank", created_at: "2026-01-01T08:00:00Z" }, branch = { ...main, id: "s3", name: "خزنة الفرع", created_at: "2026-09-01T08:00:00Z" };
+  const held = { id: "p1", name: "أحمد سمير", balance: "350.00", is_active: true, safe_type: "person" }, settled = { ...held, id: "p2", name: "هالة فؤاد", balance: "0.00" };
+  api.get.mockImplementation(async (path: string, query?: { people?: string }) =>
+    path === "/safes" ? [bank, branch, main, ...(query?.people ? [held, settled] : [])] : path === "/expenses" ? { data: [], total: 0, page: 1, page_size: 25 }
+      : path.startsWith("/reports") || path === "/financial-ledger" ? {} : []);
+  api.post.mockResolvedValue({ ok: true });
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryRouter><ToastProvider><FinancePage /></ToastProvider></MemoryRouter></QueryClientProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "الخزائن والمحافظ النقدية" }));
+  const people = (await screen.findByRole("heading", { name: "فلوس مع أشخاص" })).closest("section")!;
+  expect(within(people).getByText("أحمد سمير")).toBeTruthy();
+  expect(within(people).queryByRole("button", { name: "إيداع" })).toBeNull();
+  expect(screen.getByText("3 خزائن")).toBeTruthy();
+  expect(screen.queryByText("هالة فؤاد"), "who holds nothing").toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: "إظهار الخزائن والمحافظ الموقوفة" }));
+  expect(await screen.findByRole("button", { name: "سجل هالة فؤاد" })).toBeTruthy();
+
+  const card = () => screen.getByRole("button", { name: "سجل أحمد سمير" }).closest("section")!;
+  fireEvent.click(within(card()).getByRole("button", { name: "انقل لخزنة" }));
+  expect([...screen.getByLabelText<HTMLSelectElement>("بتروح فين *").options].map((o) => o.text)).toEqual(["— اختر المكان —", "الخزينة الرئيسية", "خزنة الفرع", "البنك الأهلي", "هالة فؤاد"]);
+  fireEvent.click(await screen.findByRole("button", { name: "تأكيد العملية" }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith("/safes/p1/move", expect.objectContaining({ to_safe_id: "s1", amount: "350.00" })));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  fireEvent.click(within(card()).getByRole("button", { name: "خدها المالك" }));
+  expect((await screen.findByRole("dialog")).textContent).toContain("اللي خده المالك مش مصروف، ومش بيقلّل الربح.");
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  fireEvent.click(within(card()).getByRole("button", { name: "مصروف" }));
+  await waitFor(() => expect(document.querySelector<HTMLSelectElement>("#ex-source")?.selectedOptions[0]?.textContent).toContain("أحمد سمير"));
 });
 
 it("says why an expense isn't cancelled, and leaves neither the refusal nor the reason on the next one", async () => {
@@ -166,7 +202,8 @@ it("opens on the expense a link names, and says whose it is before anything is d
 
 it("puts the movements' totals in one short summary on a phone, the period's sales and profit under them", async () => {
   api.get.mockImplementation(async (path: string) =>
-    path === "/safes" ? [{ id: "s1", name: "الخزينة الرئيسية", balance: "5000.00", is_active: true, safe_type: "permanent", location: null }]
+    path === "/safes" ? [{ id: "s1", name: "الخزينة الرئيسية", balance: "5000.00", is_active: true, safe_type: "permanent", location: null },
+      { id: "p1", name: "أحمد سمير", balance: "350.00", is_active: true, safe_type: "person" }]
       : path === "/wallets" ? [{ id: "w1", name: "فودافون كاش", balance: "750.25", is_active: true }]
       : path === "/periods" ? [{ month: "2026-12", status: "open", current: true }]
       : path === "/financial-ledger" ? { total_income: "12900.00", total_expense: "1850.50", net: "11049.50", categories: [] }
@@ -176,7 +213,7 @@ it("puts the movements' totals in one short summary on a phone, the period's sal
   await screen.findAllByText(/48,250\.75/);
   const plain = (e: Element) => e.textContent!.replace(/[\u2066\u2069]/g, "");
   const [cash, summary] = [...document.querySelectorAll("dl")].map((dl) => dl.parentElement!);
-  expect(plain(cash)).toBe("كل الفلوس المتاحة5,750.25ج.مفي الخزن والبنك 5,000.00ج.م · في المحافظ 750.25ج.م");
+  expect(plain(cash)).toBe("كل الفلوس المتاحة6,100.25ج.مفي الخزن والبنك 5,000.00ج.م · في المحافظ 750.25ج.م · مع أشخاص 350.00ج.م");
   expect([...summary.querySelectorAll("dl > div")].map(plain)).toEqual(["إجمالي الوارد12,900.00ج.م", "إجمالي المنصرف1,850.50ج.م", "الصافي11,049.50ج.م"]);
   expect(plain(summary.querySelector("p")!)).toBe("صافي إيرادات الفترة 48,250.75ج.م · مجمل الربح 20,100.00ج.م · صافي الربح -9,300.25ج.م · من القيود المحاسبية");
   expect(screen.getByText("الشهر الحالي:").parentElement!.textContent).toMatch(/ديسمبر 2026.*مفتوح$/);

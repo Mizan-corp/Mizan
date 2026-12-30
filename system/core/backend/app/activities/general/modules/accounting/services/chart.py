@@ -143,6 +143,8 @@ async def _money_name(db: AsyncSession, kind: str, ref_id: uuid.UUID) -> tuple[s
             raise BusinessError("الخزنة غير موجودة")
         if row.safe_type == "bank":
             return "bank_group", f"بنك — {row.name}", f"Bank — {row.name}"
+        if row.safe_type == "person":
+            return "cash_group", f"نقدية مع — {row.name}", f"Cash with — {row.name}"
         return "cash_group", f"خزنة — {row.name}", f"Safe — {row.name}"
     if kind == "wallet":
         name = await db.scalar(text("SELECT name FROM payment_wallets WHERE id = :id"), {"id": ref_id})
