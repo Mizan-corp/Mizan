@@ -27,9 +27,9 @@ export type How = "screen" | "paper" | "both" | "none";
 export interface Station { id: string; name: string; how: How | null; main: boolean; sections: string[] }
 
 export interface DishBody {
-  name: string; price: string | null; section: string | null; made_here: boolean;
-  sizes: { id?: string; name: string; price: string }[];
-  groups: { id?: string; name: string; pick: "one" | "any"; choices: { id?: string; name: string; price: string }[] }[];
+  name: string; name_en: string | null; price: string | null; section: string | null; made_here: boolean;
+  sizes: { id?: string; name: string; name_en: string | null; price: string }[];
+  groups: { id?: string; name: string; name_en: string | null; pick: "one" | "any"; choices: { id?: string; name: string; name_en: string | null; price: string }[] }[];
   station?: { branch_id: string; station_id: string | null };
 }
 

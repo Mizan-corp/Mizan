@@ -143,7 +143,7 @@ export const useMe = (enabled = true) =>
   });
 
 export const useWorkspaces = () =>
-  useQuery({ queryKey: ["workspaces"], queryFn: () => api.get<{ items: Workspace[]; offered: string[] }>("/account/workspaces") });
+  useQuery({ queryKey: ["workspaces"], queryFn: () => api.get<{ items: Workspace[]; offered: string[]; sizes: Record<string, { id: string; name: string; name_en: string }[]> }>("/account/workspaces") });
 
 export const useWorkspace = (id: string) =>
   useQuery({ queryKey: ["workspace", id], queryFn: () => api.get<WorkspaceDetail>(`/account/workspaces/${id}`) });
@@ -311,7 +311,7 @@ export const actions = {
   },
   sendEmailCode: () => api.post<{ ok: boolean; to?: string; already?: boolean }>("/account/email/send-code"),
   verifyEmail: (code: string) => api.post<Owner>("/account/email/verify", { code }),
-  createWorkspace: (v: { name: string; sector: string; scale: string; demo_data: boolean; mode: DeploymentMode }) =>
+  createWorkspace: (v: { name: string; sector: string; scale: string; size?: string; demo_data: boolean; mode: DeploymentMode }) =>
     api.post<Workspace>("/account/workspaces", v),
   download: (id: string) => api.get<Download>(`/account/workspaces/${id}/download`),
   open: (id: string) => api.post<{ access_token: string; slug: string | null; username: string }>(`/account/workspaces/${id}/open`),

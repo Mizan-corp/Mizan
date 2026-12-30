@@ -15,9 +15,9 @@ import {createSimpleClient,type SimplePage,type SimpleState} from '../simpleApi'
 import {createEditClient} from './editApi';
 import {backgroundOf,backgroundSlot,change,findNode,groupAt,groupIndexOf,groupLocked,groupNode,groupRows,groups,history,iconItems,imageAlt,imageSrc,
  insertRows,moveGroup,readText,redo,removeGroup,resolveTap,rowAfter,sectionHeading,sectionKind,sections,setAlt,setBackground,setIconText,
- setImage,setText,textIsPlain,undo,
+ setImage,setText,textIsPlain,undo,walk,
  type History,type Lang,type Target,type TextField} from './editModel';
-import {dropIndex,iconRow,inChrome,injectStyle,linkOf,markAddHere,markEditable,markSection,patchIcon,patchText,sectionBoxes,tapChain} from './frameDoc';
+import {drawnInOrder,dropIndex,iconRow,inChrome,injectStyle,linkOf,markAddHere,markEditable,markSection,patchIcon,patchText,sectionBoxes,tapChain} from './frameDoc';
 import {PhotoSheet,ProductSheet,Sheet,StarterSheet,TextSheet} from './Sheets';
 import {photoForSample,removeNode,sampleArt,starterNodes,type StarterKind} from './starter';
 import {markStarter} from './frameDoc';
@@ -293,6 +293,9 @@ export default function Editor({apiBase,state,names,initialPageId,initialScreen=
  const selRows=sel!==null&&hist?groupRows(hist.tree,sel):[];
  const selRow=selRows.length?groupNode(selRows):null;
  function sectionLabel(row:PageNode){
+  const strip=walk(row).find(n=>n.type==='module_strip')?.settings?.desktop?.pages;
+  const brought=strip&&gallery?.kinds.find(k=>k.kind==='module:'+strip)?.name;
+  if(brought)return (uiLang==='en'&&brought.en)||brought.ar;
   const kind=sectionKind(row);
   const heading=sectionHeading(row,lang);
   if(kind!=='text'&&kind!=='list')return t(KIND_LABEL[kind]);
@@ -400,8 +403,7 @@ export default function Editor({apiBase,state,names,initialPageId,initialScreen=
   markAddHere(doc,selRows.length&&!sheet?selRows[selRows.length-1].id:null,t('+ أضف قسم هنا'));
   const frame=frameEls.current.get(shownRef.current);
   // only once the page is drawn in its new order: the section then sits at its new place
-  const drawnAt=el?.parentElement?Array.from(el.parentElement.children).filter(c=>c.classList.contains('mz-node')).indexOf(el):-1;
-  if(reveal.current&&el&&frame&&sel!==null&&drawnAt===spans[sel]?.start){
+  if(reveal.current&&el&&frame&&drawnInOrder(el,rows.map(r=>r.id))){
    reveal.current=false;
    const top=frame.getBoundingClientRect().top+el.getBoundingClientRect().top;
    if(top<80||top>innerHeight*0.6)scrollBy?.({top:top-90,behavior:'smooth'});

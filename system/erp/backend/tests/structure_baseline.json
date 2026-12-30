@@ -602,8 +602,8 @@
   "activities/general/modules/purchases/service.py -> finance",
   "activities/general/modules/reporting/routes/admin_overview.py -> inventory",
   "activities/general/modules/reporting/service.py -> accounting",
-  "activities/healthcare/modules/clinic/router.py -> pharmacy",
-  "activities/healthcare/modules/clinic/router.py -> pos",
-  "activities/healthcare/modules/clinic/router.py -> sales"
+  "activities/healthcare/modules/clinic/billing.py -> pos",
+  "activities/healthcare/modules/clinic/billing.py -> sales",
+  "activities/healthcare/modules/clinic/router.py -> pharmacy"
  ]
 }

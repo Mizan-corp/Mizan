@@ -24,7 +24,7 @@ const TICKET = {
   moves: [{ id: "delivered", how: "forward" }], price: { id: "p1", amount: "1850.00", currency: "EGP", state: "approved" },
 } as unknown as Ticket;
 const PART = { id: "x1", product_id: "s1", name: "شاشة", name_en: "Screen", unit: "قطعة", qty: "2", list_price: "450.00", price: "400.00", total: "800.00", added_by: "منى", added_at: "2026-12-28T10:00:00Z" };
-const BILL: TicketBill = { parts: [PART], parts_total: "800.00", labour: "1050.00", over_by: null, branch_id: "b2", adds: true, bills: true, can_change: true, can_bill: true, invoice: null };
+const BILL: TicketBill = { parts: [PART], parts_total: "800.00", labour: "1050.00", inspection: null, over_by: null, branch_id: "b2", adds: true, bills: true, can_change: true, can_bill: true, invoice: null };
 const INVOICE = { id: "i1", number: "INV-7", total: "1850.00", paid: "1850.00", returned: "0.00", over_credit_limit: null, at: "2026-12-28T12:00:00Z" };
 const EVERYTHING = ["repairs:manage", "repairs:bill", "repairs:price", "sales:discount", "sales", "shifts"];
 
@@ -37,7 +37,7 @@ function open(bill: Partial<TicketBill> = {}, { can = EVERYTHING, ticket = TICKE
   allowed.now = new Set(can);
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[at]}>
-      <BillCard ticket={ticket} bill={{ ...BILL, ...bill }} stages={STAGES} next={next} api={calls as unknown as RepairsClient} onBill={onBill} onBilled={onBilled} onPriced={onPriced} />
+      <BillCard ticket={ticket} prices={[]} bill={{ ...BILL, ...bill }} stages={STAGES} next={next} api={calls as unknown as RepairsClient} onBill={onBill} onBilled={onBilled} onPriced={onPriced} />
     </MemoryRouter></QueryClientProvider>,
   );
 }

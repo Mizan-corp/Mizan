@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
-const state = vi.hoisted(() => ({ locale: "ar" as "ar" | "en", answer: null as null | (() => void), fails: false, offered: undefined as string[] | undefined }));
+const state = vi.hoisted(() => ({ locale: "ar" as "ar" | "en", answer: null as null | (() => void), fails: false, offered: undefined as string[] | undefined, sizes: {} as Record<string, { id: string; name: string; name_en: string }[]> }));
 const OFFERED = ["retail", "pharmacy", "plumbing", "electrical", "tiles", "paint"];
 
 const { BRANDING, sent } = vi.hoisted(() => ({
@@ -28,7 +28,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   api: {
     get: vi.fn(() => new Promise((resolve, reject) => {
-      state.answer = () => (state.fails ? reject(new Error("offline")) : resolve({ ...BRANDING, offered: state.offered }));
+      state.answer = () => (state.fails ? reject(new Error("offline")) : resolve({ ...BRANDING, offered: state.offered, sizes: state.sizes }));
     })),
     post: sent,
   },
@@ -42,7 +42,7 @@ import { startingSector } from "../sectorCards";
 import OnboardingWizard from "../OnboardingWizard";
 
 beforeEach(() => {
-  Object.assign(state, { locale: "ar", answer: null, fails: false, offered: OFFERED });
+  Object.assign(state, { locale: "ar", answer: null, fails: false, offered: OFFERED, sizes: {} });
   sessionStorage.clear();
   sessionStorage.setItem("mizan.owner", JSON.stringify({ full_name: "x", username: "x", password: "x", email: "x@example.com", phone: "0100" }));
 });
@@ -234,5 +234,22 @@ describe("how a new shop starts", () => {
     fireEvent.click(screen.getByRole("button", { name: /صيدليات/ }));
     toLastStep();
     await vi.waitFor(() => expect(sent).toHaveBeenCalledWith("/platform/signup", expect.objectContaining({ sector: "pharmacy", palette: "ruby" })));
+  });
+
+  it("asks how they work only where the activity has more than one way, with the first one picked", async () => {
+    state.sizes = { pharmacy: [{ id: "one", name: "صيدلية واحدة", name_en: "One pharmacy" }, { id: "chain", name: "سلسلة", name_en: "A chain" }] };
+    sent.mockClear();
+    open();
+    await answered();
+    fireEvent.click(screen.getByRole("button", { name: /التالي/ }));
+    expect(screen.queryByRole("group", { name: "شغلك شكله إيه؟" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /السابق|رجوع/ }));
+    fireEvent.click(screen.getByRole("button", { name: /صيدليات/ }));
+    fireEvent.click(screen.getByRole("button", { name: /التالي/ }));
+    expect((screen.getByRole("radio", { name: "صيدلية واحدة" }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "سلسلة" }));
+    fireEvent.click(screen.getByRole("button", { name: /السابق|رجوع/ }));
+    toLastStep();
+    await vi.waitFor(() => expect(sent).toHaveBeenCalledWith("/platform/signup", expect.objectContaining({ sector: "pharmacy", size: "chain" })));
   });
 });

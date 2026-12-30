@@ -13,15 +13,16 @@ import { useFeature, useRoleScreens } from "@app/lib/nav";
 import { useTenantNav } from "@app/lib/tenant";
 import { SentCallOut } from "../components/CallOut";
 import { CancelLine } from "../components/CancelLine";
-import { NextStep } from "../components/NextStep";
-import { beside, filled, mainButton, plain, SentLines, Stale, Tab, Tabs, useOrderWords } from "../components/orderParts";
+import { NextStep, useMayPay } from "../components/NextStep";
+import { Pay, useOwing } from "../components/Pay";
+import { PrintBill } from "../components/PrintBill";
+import { beside, filled, mainButton, plain, SentLines, Stale, Tab, Tabs, useOrderWords, wide } from "../components/orderParts";
 import { Idle, useCounts } from "../components/setupParts";
 import { setPeople } from "../draft";
 import { liveKeys, type Order, type OrderLine, useHalls, useOrders } from "../ordersApi";
 import type { HallTable } from "../setupApi";
 
 const OUT = "out";
-const wide = () => window.matchMedia("(min-width: 64rem)").matches;
 
 const LOOK = {
   free: "border-dashed text-muted-foreground",
@@ -37,8 +38,9 @@ function Tile({ table, order, now, on, onPick }: { table: HallTable; order: Orde
   const words = useOrderWords();
   const is = look(order);
   const time = order && words.since(order.opened_at, now);
+  const people = order?.paid ? t("مدفوع") : order?.people && words.people(order.people);
   const said = is === "free" ? t("فاضية") : is === "ready" ? t("الأكل جاهز") : is === "bill" ? t("عايزين الحساب") : time;
-  const more = is === "free" ? chairs(table.seats) : is === "busy" ? order!.people && words.people(order!.people) : time;
+  const more = is === "free" ? chairs(table.seats) : is === "busy" ? people : time;
   return (
     <button type="button" aria-pressed={on} aria-label={[tf("ترابيزة {name}", { name: table.name }), said, more].filter(Boolean).join("، ")} onClick={onPick}
             className={cn("flex min-w-0 flex-col items-center justify-center rounded-xl border-[1.5px] border-input bg-card px-1.5 py-2 text-center leading-snug outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",
@@ -61,9 +63,10 @@ function OutRow({ order, now, on, onPick }: { order: Order; now: string; on: boo
         <b className="num min-w-10 text-2xl">{order.number}</b>
         <span className="min-w-0 flex-1"><strong className="block font-semibold wrap-break-word"><bdi>{order.call_out ?? dishes(n)}</bdi></strong>
           <small className="block text-muted-foreground">{beside(order.call_out && dishes(n), words.since(order.opened_at, now))}</small></span>
-        <span className={cn("rounded-md px-2 py-0.5 text-sm font-semibold", order.to_carry && order.state === "ready" && "bg-success/12 text-success-ink")}>
-          {order.state === "ready" ? t("جاهز") : order.state === "made" ? t("اتسلّم") : t("بيتجهز")}</span>
-        <span className="num font-bold">{plain(order.total)}</span>
+        {order.handed_over && !order.paid ? <span className="rounded-md bg-warning-loud px-2 py-0.5 font-semibold text-warning-ink">{t("عليه")} <b className="num">{plain(order.total)}</b></span> : <>
+          <span className={cn("rounded-md px-2 py-0.5 text-sm font-semibold", order.state === "ready" && "bg-success/12 text-success-ink")}>{order.state === "ready" ? t("جاهز") : t("بيتجهز")}</span>
+          {order.paid ? <span className="text-sm font-semibold">{t("مدفوع")}</span> : <span className="num font-bold">{plain(order.total)}</span>}
+        </>}
       </button>
     </li>
   );
@@ -91,12 +94,13 @@ function FreeTable({ table, branch, onOpen }: { table: HallTable; branch: string
   );
 }
 
-function OrderPanel({ order, now, branch, onAdd }: { order: Order; now: string; branch: string; onAdd: () => void }) {
+function OrderPanel({ order, now, branch, onAdd, onPay }: { order: Order; now: string; branch: string; onAdd: () => void; onPay: () => void }) {
   const { t, tf } = useErpText();
   const words = useOrderWords();
   const { toast } = useToast();
   const qc = useQueryClient();
   const mayCancel = useAuth((s) => s.can("restaurant:cancel"));
+  const pays = useMayPay();
   const [cancelling, setCancelling] = useState<OrderLine | null>(null);
   const fresh = () => qc.invalidateQueries({ queryKey: liveKeys.orders(branch) });
   const since = words.since(order.opened_at, now);
@@ -105,10 +109,13 @@ function OrderPanel({ order, now, branch, onAdd }: { order: Order; now: string; 
     <aside aria-label={words.title(order)} className={panel}>
       <header className="border-b border-border pb-3"><h2 className="text-xl font-bold">{words.title(order)}</h2><p className="text-sm text-muted-foreground">{sub}</p></header>
       <div className="-mt-4 min-h-0 flex-1 overflow-y-auto"><SentLines lines={order.lines} onCancel={mayCancel && !order.paid ? setCancelling : undefined} othersCan={!mayCancel && !order.paid} /></div>
-      <p className="flex items-baseline justify-between text-lg font-bold"><span>{t("الإجمالي")}</span><span className="num text-2xl">{plain(order.total)}</span></p>
+      {(!pays || order.paid) && <p className="flex items-baseline justify-between text-lg font-bold"><span>{order.paid ? t("مدفوع") : t("الإجمالي")}</span><span className="num text-2xl">{plain(order.total)}</span></p>}
       {order.kind !== "table" && <SentCallOut key={order.call_out} order={order} branch={branch} />}
-      <Button type="button" variant="outline" className="h-11" onClick={onAdd}><Plus className="size-5" />{t("ضيف للطلب")}</Button>
-      <NextStep order={order} onDone={(said) => { toast("success", said); void fresh(); }} />
+      {!order.paid && <div className="flex gap-2">
+        <Button type="button" variant="outline" className="h-11 flex-1" onClick={onAdd}><Plus className="size-5" />{t("ضيف للطلب")}</Button>
+        {pays && <PrintBill order={order} onAsked={fresh} className="h-11 flex-1" />}
+      </div>}
+      <NextStep order={order} onPay={onPay} onDone={(said) => { toast("success", said); void fresh(); }} />
       {cancelling && <CancelLine order={order} line={cancelling} onDone={fresh} onClose={() => setCancelling(null)} />}
     </aside>
   );
@@ -122,6 +129,12 @@ function Hall({ branch, branchName, tables }: { branch: string; branchName: stri
   const setsUp = useAuth((s) => s.can("restaurant:setup"));
   const [pick, setPick] = useState(came);
   const [tab, setTab] = useState<string | null>(null);
+  /** The order being paid: once it is, it leaves the list and stays here until it has been read. */
+  const [paying, setPaying] = useState<Order | null>(null);
+  const qc = useQueryClient();
+  const words = useOrderWords();
+  const owing = useOwing();
+  const fresh = () => void qc.invalidateQueries({ queryKey: liveKeys.orders(branch) });
   const halls = useHalls(branch, tables);
   const live = useOrders(branch);
   const failed = [halls, live].find((q) => q.isError && !q.data);
@@ -137,8 +150,13 @@ function Hall({ branch, branchName, tables }: { branch: string; branchName: stri
   const orderOf = (table: string) => orders.find((o) => o.table_id === table);
   const picked = orders.find((o) => o.id === pick || (pick && o.table_id === pick));
   const free = !picked && rooms.flatMap((h) => h.tables).find((x) => x.id === pick);
+  const go = (tab: string) => { setTab(tab); setPick(null); setPaying(null); };
   const to = (kind: string, id?: string) => navigate(tenantTo(`/restaurant/orders/${kind}${id ? `/${id}` : ""}`));
-  const press = (kind: "table" | "order", id: string) => (wide() ? setPick(id) : to(kind, id));
+  const press = (kind: "table" | "order", id: string) => {
+    if (!wide()) return to(kind, id);
+    setPaying(null);
+    setPick(id);
+  };
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
       <section aria-label={tables ? t("صالة المطعم") : t("الطلبات")} className="flex min-w-0 flex-col rounded-xl border border-border bg-card max-lg:min-h-[calc(100dvh-7rem)] lg:h-[calc(100dvh-7.5rem)] lg:overflow-hidden">
@@ -146,8 +164,8 @@ function Hall({ branch, branchName, tables }: { branch: string; branchName: stri
         {rooms.length > 0 ? (
           <div className="border-b border-border p-2 lg:p-3">
             <Tabs label={t("صالة المطعم")}>
-              {rooms.map((h) => <Tab key={h.id} on={at === h.id} onPick={() => { setTab(h.id); setPick(null); }}><bdi>{h.name}</bdi></Tab>)}
-              <Tab on={at === OUT} onPick={() => { setTab(OUT); setPick(null); }}>{t("تيك أواي")}{out.length > 0 && <span className="ms-2 opacity-75"><span className="num">{out.length}</span></span>}</Tab>
+              {rooms.map((h) => <Tab key={h.id} on={at === h.id} onPick={() => go(h.id)}><bdi>{h.name}</bdi></Tab>)}
+              <Tab on={at === OUT} onPick={() => go(OUT)}>{t("تيك أواي")}{out.length > 0 && <span className="ms-2 opacity-75"><span className="num">{out.length}</span></span>}</Tab>
             </Tabs>
           </div>
         ) : <h1 className="border-b border-border p-4 text-lg font-bold">{t("الطلبات")}</h1>}
@@ -166,7 +184,12 @@ function Hall({ branch, branchName, tables }: { branch: string; branchName: stri
           <Button type="button" variant="outline" className="h-11 px-4 max-lg:flex-1 lg:ms-auto" onClick={() => to("new")}><ShoppingBag className="size-5" />{t("طلب تيك أواي")}</Button>
         </footer>
       </section>
-      {picked ? <OrderPanel key={picked.id} order={picked} now={now} branch={branch} onAdd={() => (picked.table_id ? to("table", picked.table_id) : to("order", picked.id))} />
+      {paying ? (
+        <aside aria-label={words.title(paying)} className={panel}>
+          <Pay key={paying.id} owing={owing.ofOrder(orders.find((o) => o.id === paying.id && !o.paid) ?? paying)} title={words.title(paying)} branch={branch}
+               onBack={() => setPaying(null)} onPaid={fresh} onChanged={fresh} onClose={() => { setPaying(null); setPick(null); }} />
+        </aside>
+      ) : picked ? <OrderPanel key={picked.id} onPay={() => setPaying(picked)} order={picked} now={now} branch={branch} onAdd={() => (picked.table_id ? to("table", picked.table_id) : to("order", picked.id))} />
         : free ? <FreeTable key={free.id} table={free} branch={branch} onOpen={() => to("table", free.id)} />
         : <Idle>{hall ? t("دوس على ترابيزة تشوف طلبها، أو تفتح لها طلب.") : t("دوس على طلب تشوف اللي فيه.")}</Idle>}
     </div>

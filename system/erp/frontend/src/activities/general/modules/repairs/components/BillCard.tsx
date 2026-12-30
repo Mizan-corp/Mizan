@@ -11,16 +11,16 @@ import { useTenantNav } from "@app/lib/tenant";
 import { moneyText } from "@app/platform/site/money";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
-import type { BilledResult, RepairsClient, Ticket, TicketBill, TicketPart } from "../api";
-import { said, type Step, TOUCH, TOUCH_LINK } from "../ticketView";
+import type { BilledResult, RepairsClient, Ticket, TicketBill, TicketPart, TicketPrice } from "../api";
+import { forInspection, said, type Step, TOUCH, TOUCH_LINK } from "../ticketView";
 import InvoiceDialog, { PAID_BY } from "./InvoiceDialog";
 import { AddPartDialog, LowerPriceDialog } from "./PartDialogs";
 import { PriceDialog } from "./TicketPriceCard";
 
 /** The parts on the ticket and its invoice, which is the price the customer approved: the parts, and the rest is
  * labour. Turned off, it only finishes what is already on the ticket. */
-export default function BillCard({ ticket, bill, stages, next, api, onBill, onBilled, onPriced }: {
-  ticket: Ticket; bill: TicketBill; stages: Stage[]; next: Step | null; api: RepairsClient;
+export default function BillCard({ ticket, prices, bill, stages, next, api, onBill, onBilled, onPriced }: {
+  ticket: Ticket; prices: TicketPrice[]; bill: TicketBill; stages: Stage[]; next: Step | null; api: RepairsClient;
   onBill: (bill: TicketBill) => void; onBilled: (done: BilledResult) => void; onPriced: () => void;
 }) {
   const can = useAuth((s) => s.can);
@@ -104,10 +104,11 @@ export default function BillCard({ ticket, bill, stages, next, api, onBill, onBi
           })}
         </ul>
       )}
-      {parts.length > 0 && !free && (
+      {(parts.length > 0 || bill.inspection) && !free && (
         <dl className="m-0 flex flex-col gap-1 border-t border-border/60 pt-3">
-          <Sum label={t("القطع")}>{money(bill.parts_total)}</Sum>
-          {bill.labour !== null && <Sum label={t("المصنعية")}>{money(bill.labour)}</Sum>}
+          {parts.length > 0 && <Sum label={t("القطع")}>{money(bill.parts_total)}</Sum>}
+          {bill.labour !== null && <Sum label={t(forInspection(ticket.price) ? "الكشف" : "المصنعية")}>{money(bill.labour)}</Sum>}
+          {bill.inspection && <Sum label={t("الكشف")}>{money(bill.inspection)}</Sum>}
         </dl>
       )}
       {bill.over_by !== null && !invoice && (
@@ -169,9 +170,9 @@ export default function BillCard({ ticket, bill, stages, next, api, onBill, onBi
         </div>
       )}
       <AddPartDialog open={adding} ticket={ticket} bill={bill} api={api} onSaved={onBill} onClose={() => setAdding(false)} />
-      <PriceDialog open={pricing} ticket={ticket} api={api} onClose={() => setPricing(false)} onChanged={onPriced} />
+      <PriceDialog open={pricing} ticket={ticket} prices={prices} bills={bill.bills} api={api} onClose={() => setPricing(false)} onChanged={onPriced} />
       <LowerPriceDialog part={lowering} ticket={ticket} api={api} onSaved={onBill} onClose={() => setLowering(null)} />
-      <InvoiceDialog kind={billing} ticket={ticket} bill={bill} stages={stages} api={api} onBilled={billed} onClose={() => setBilling(null)} />
+      <InvoiceDialog kind={billing} ticket={ticket} prices={prices} bill={bill} stages={stages} api={api} onBilled={billed} onClose={() => setBilling(null)} />
     </div>
   );
 }

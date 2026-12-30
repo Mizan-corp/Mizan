@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.repairs import branch as B
 from app.activities.general.modules.repairs import prices as P
 from app.activities.general.modules.repairs.models import RepairTicket
-from app.activities.general.modules.repairs.service import LADDER, RECORD, answer_from_site, closed, stages_of
+from app.activities.general.modules.repairs.service import RECORD, answer_from_site, closed, stages_of
 from app.framework import stages as S
 from app.framework.tracking import Tracker, digits
 from app.platform.tenancy import clock
@@ -65,8 +65,14 @@ async def visitor_view(db: AsyncSession, ticket_id: uuid.UUID) -> dict | None:
     price = (await P.current(db, bound_tenant_id(), [ticket_id])).get(ticket_id)
     # A price nobody answered before the ticket closed asks nothing any more.
     if price is not None and not (P.state(price) == P.ASKED and closed(t, stages)):
-        view["price"] = {"id": price.id, "amount": price.amount, "currency": price.currency, "note": price.note,
+        view["price"] = {"id": price.id, "amount": price.amount, "currency": price.currency, "purpose": price.purpose, "inspection": price.inspection_amount, "note": price.note,
                          "state": P.state(price), "on": clock.local_date(price.decided_at or price.created_at).isoformat()}
+        # The line above the price speaks of the same thing it does, not of the repair refused before it.
+        if price.purpose == P.INSPECTION and view["step_key"] != "ready":
+            if P.state(price) == P.ASKED:
+                view |= {"step_name": "بانتظار موافقتك على تكلفة الكشف", "step_name_en": "Waiting for your answer on the inspection cost"}
+            elif P.agreed_after_refusal(price, t.stage, await P.stage_ids(db)):
+                view |= {"step_name": "وافقت على تكلفة الكشف", "step_name_en": "You agreed to the inspection cost"}
     return view
 
 
@@ -75,8 +81,8 @@ async def team_view(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, d
         return {}
     rows = (await db.execute(select(RepairTicket).where(
         RepairTicket.tenant_id == bound_tenant_id(), RepairTicket.id.in_(ids)))).scalars().all()
-    # The shop's names for the stages the screen's own words (the standard ladder's) can't name.
-    names = S.stage_names(await stages_of(db), (*LADDER, "cancelled")) if rows else {}
+    # Each stage in this shop's words: an activity may call one the screen knows something else.
+    names = S.stage_names(await stages_of(db), ()) if rows else {}
     return {t.id: {"ref": t.tracking_code, "status": t.stage or "received", "name": t.customer_name or "",
                    "phone": t.customer_phone or "", "device": t.device_label or "", "names": names} for t in rows}
 

@@ -22,7 +22,7 @@ MAY_SAY = {
     "full_name", "patient_name", "current_patient_name", "doctor_name", "name", "insurance_provider", "role",
     "appointment_date", "new_date", "time_slot", "old_slot", "start_time", "end_time", "weekday", "WEEKDAYS_AR", "expires_at", "days",
     "status", "old_status", "active", "data",  # `data`: an image's bytes, for its size
-    "amount", "total", "total_charge", "total_med_cost", "insurance_amount", "claimed_amount", "approved_amount", "qty_dispensed",
+    "amount", "total", "total_charge", "total_med_cost", "insurance_amount", "claimed_amount", "approved_amount", "qty_dispensed", "safe_id", "wallet_id",
 }
 
 

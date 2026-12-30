@@ -46,6 +46,12 @@ cluster's API, if it runs, reconnects by itself (`pool_pre_ping`).
   `deploy.sh` refuses to release.
 - After its own start (a boot) or a self-fence, the tunnel comes back only when latitude's standby
   streams from homie again, or the flag is still absent 120 s after Cloudflare answers.
+- It watches the API's **health**, not only its container: a slot that has been up for five minutes
+  and has not answered `/api/health` with 200 for three checks in a row is restarted once, and if it
+  is still not ready five minutes after that the guard emails `ALERT_TO` (at most once per six hours)
+  and restarts nothing more. Docker's healthcheck is `/healthz`, liveness only, so a wedged but
+  running container used to stay down until a person noticed (2026-12-30: an exhausted connection
+  pool while the disk held up every query).
 
 | Situation | Result (automatic promotion off) |
 |---|---|
@@ -54,7 +60,8 @@ cluster's API, if it runs, reconnects by itself (`pool_pre_ping`).
 | homie's internet down, homie running | homie stops its tunnel at 90 s; the watchdog emails at 3 min; when homie's internet returns the guard restarts the tunnel and nothing else changed |
 | Tailscale between them broken, both online | Cloudflare still sees homie: not counted as gone, no email |
 | Cloudflare API unreachable | not counted as gone; homie stops its own connector, which is only the witness (the public path is the A records to homie, unaffected) |
-| a release is running (`/srv/mizan/deploy.lock` held) | the guard starts nothing: the release is moving traffic between the two API slots, and a `docker start` in the middle of that is what logged "marked for removal" |
+| a release is running (`/srv/mizan/deploy.lock` held) | the guard starts and restarts nothing: the release is moving traffic between the two API slots, and a `docker start` in the middle of that is what logged "marked for removal" |
+| the API is up but `/api/health` fails (a wedged pool, a database that answers nothing) | the guard restarts it once, then emails and stops restarting: a restart cannot fix a database that is down, and a loop of them would take the site down for good |
 
 Still on homie only: uploads (NFS) and mail. After a failover they're unavailable until homie is back.
 Once configured, the uploads also have a nightly encrypted copy off the machine; getting them back from
@@ -77,8 +84,8 @@ systemctl daemon-reload && systemctl enable --now mizan-guard
 
 Check without changing anything: `mizan-db-watchdog.sh --once` (latitude; it says whether automatic
 promotion is on; `SIMULATE_GONE=1` also prints what a failover would do) and `mizan-guard.sh --status`
-(homie; it names the API container it watches - the slot in `/srv/mizan/active-slot` - and whether a
-release is running). Logs: `journalctl -u mizan-db-watchdog` / `-u mizan-guard`.
+(homie; it names the API container it watches - the slot in `/srv/mizan/active-slot` - says whether
+that slot answers `/api/health`, and whether a release is running). Logs: `journalctl -u mizan-db-watchdog` / `-u mizan-guard`.
 
 `AUTO_PROMOTE` in `/etc/mizan-failover.env` on latitude is `0` (or absent). Set it to `1` only once
 latitude can serve on its own: the cluster's `api`, `web` and `tunnel` run the current release as

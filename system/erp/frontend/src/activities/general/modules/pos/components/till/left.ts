@@ -11,6 +11,7 @@ export function leftText(p: Product, { t, tf, en }: ReturnType<typeof useErpText
   const left = D(p.current_qty), cut = cannotSell(p.unit, p, en, left.lte(0));
   if (left.lte(0)) return !cut ? t(where === "found" ? "خلصان" : "خلصان من الفرع ده") : where === "found" ? cut : tf("مفيش منه حاجة تتباع في الفرع ده: {n}", { n: cut });
   if (where === "line" && !cut) return tf("المتاح {n} بس", { n: fq(left) });
-  const n = `\u2068${quantity(left, p.unit, en)}\u2069`, say = tf(where === "found" ? "متاح {n}" : "المتاح {n}", { n });
+  // The number comes first in the screen's own direction, whatever script the shop typed the unit in.
+  const n = `${en ? "\u2066" : "\u2067"}${quantity(left, p.unit, en)}\u2069`, say = tf(where === "found" ? "متاح {n}" : "المتاح {n}", { n });
   return cut ? tf("{left}، و{cut}", { left: say, cut }) : say;
 }

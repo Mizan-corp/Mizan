@@ -8,7 +8,7 @@ from app.activities.general.modules.inventory.models.product import Product
 from app.db.base import AsyncSessionLocal
 from app.platform.tenancy.context import current_tenant_id
 from tests.test_print_receipt import words
-from tests.test_reporting import _client, _scenario, _sql, _token
+from tests.test_reporting import _auth, _client, _scenario, _sql, _token
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -111,3 +111,25 @@ async def test_lines_stay_in_the_order_they_were_added():
         await _sql(env, "UPDATE purchase_order_items SET line_no = NULL WHERE tenant_id = :t AND po_id = :id", t=t, id=uuid.UUID(po))
         screen, paper = await said(po)
         assert screen == paper and sorted(screen) == sorted(names)
+
+
+async def test_the_suppliers_invoice_is_deleted_file_and_all_and_the_log_says_who():
+    env = await _order()
+    po, admin = env["po"], _auth(env["users"]["manager"], env["tenant_id"])
+    kept = """SELECT (SELECT invoice_image_url FROM purchase_orders WHERE id = :po),
+                     (SELECT count(*) FROM workspace_files WHERE kind = 'po_invoice' AND owner_id = CAST(:po AS text)),
+                     (SELECT count(*) FROM audit_log WHERE entity_id = :po AND user_id = :by AND action_type = 'delete_invoice'),
+                     (SELECT CONCAT(status, amount_paid) FROM purchase_orders WHERE id = :po)"""
+
+    async def now() -> tuple:
+        return tuple((await _sql(env, kept, po=po, by=env["users"]["manager"]))[0])
+
+    async with _client() as c:
+        sent = await c.post(f"/purchases/{po}/upload-invoice", headers=admin, files={"file": ("inv.pdf", b"%PDF-1.4 paper", "application/pdf")})
+        assert sent.status_code == 200, sent.text
+        url, files, logged, order = await now()
+        assert (url, files, logged) == (sent.json()["invoice_image_url"], 1, 0)
+        for _ in range(2):  # the second time there is nothing to delete, and nothing more to log
+            assert (await c.delete(f"/purchases/{po}/invoice-image", headers=admin)).status_code == 204
+            assert await now() == (None, 0, 1, order)
+        assert (await c.delete(f"/purchases/{uuid.uuid4()}/invoice-image", headers=admin)).status_code == 404

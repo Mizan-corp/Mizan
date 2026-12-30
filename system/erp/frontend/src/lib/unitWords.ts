@@ -4,6 +4,7 @@ import type Decimal from "decimal.js";
 import { D, qty as fq } from "@/lib/format";
 import { UNITS } from "@/lib/units";
 import { countForm } from "./countForm";
+import { unitName } from "./unitName";
 
 /** What a branch has of a product and can't sell. `needs_date_qty`: of a controlled medicine, with no batch number and date written yet. */
 export interface NotForSale { expired_qty?: string | number | null; held_qty?: string | number | null; needs_date_qty?: string | number | null }
@@ -15,7 +16,11 @@ const CANNOT = {
   needs_date_qty: ["محتاجة رقم تشغيلة وتاريخ صلاحية", "محتاج رقم تشغيلة وتاريخ صلاحية", "محتاجين رقم تشغيلة وتاريخ صلاحية", "محتاجة رقم تشغيلة وتاريخ صلاحية"],
 } as const;
 
-const formOf = (n: Decimal, unit: string) => (UNITS[unit] && n.isInteger() ? countForm(n.toNumber()) : 3);
+const formOf = (n: Decimal, unit: string) => (UNITS[unit]?.two && n.isInteger() ? countForm(n.toNumber()) : 3);
+
+/** A unit the shop made up with a number in it is kept apart from the count: «30 × كرتونة 24», not «30 24 كرتونة». */
+export const standsApart = (unit: string): boolean => !UNITS[unit.trim()] && /\p{Nd}/u.test(unit);
+const beside = (unit: string): string => (standsApart(unit) ? ` × \u2068${unit}\u2069` : ` ${unit}`);
 
 /** «علبة واحدة»، «علبتين»، «8 علب»، «11 علبة»; `the`: «العلبة»، «العلبتين»، «الـ8 علب». A unit nobody listed stays as
  * the shop typed it; «عدد» is no unit to say. */
@@ -23,7 +28,7 @@ export function inUnits(n: Decimal, typed: string, the = false): string {
   const unit = typed.trim(), form = formOf(n, unit);
   if (form === 0) return the ? `ال${unit}` : `${unit} ${unit.endsWith("ة") ? "واحدة" : "واحد"}`;
   if (form === 1) return `${the ? "ال" : ""}${UNITS[unit]!.two}`;
-  return `${the ? "الـ" : ""}${fq(n)}${unit === "عدد" ? "" : ` ${form === 2 ? UNITS[unit]!.few : unit}`}`;
+  return `${the ? "الـ" : ""}${fq(n)}${unit === "عدد" ? "" : beside(form === 2 ? UNITS[unit]!.few! : unit)}`;
 }
 
 const EN = { expired_qty: "expired", held_qty: "on hold", needs_date_qty: "with no batch number or expiry date yet" } as const;
@@ -32,9 +37,9 @@ const EN = { expired_qty: "expired", held_qty: "on hold", needs_date_qty: "with 
 export const nothingToSell = (left: string | number | null | undefined, p: NotForSale): boolean =>
   left != null && D(left).lte(0) && (D(p.expired_qty).gt(0) || D(p.held_qty).gt(0) || D(p.needs_date_qty).gt(0));
 
-/** The same on a screen in either language: «8 علب»، "8 علبة" (a unit has no English). */
+/** The same on a screen in either language: «8 علب»، "8 boxes". */
 export const quantity = (n: Decimal, unit: string, en: boolean): string =>
-  (en ? `${fq(n)}${unit.trim() === "عدد" ? "" : ` ${unit}`}` : inUnits(n, unit));
+  (en ? `${fq(n)}${unit.trim() === "عدد" ? "" : beside(unitName(unit, en, n))}` : inUnits(n, unit));
 
 /** What a branch has of a product and can't sell: «3 علب صلاحيتها منتهية، وعلبتين محجوزين»; "" when nothing. `the`: it's all there is. */
 export function cannotSell(unit: string, p: NotForSale, en: boolean, the = false): string {

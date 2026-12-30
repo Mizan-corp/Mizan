@@ -11,7 +11,8 @@ Actions > **Deploy (homie)** > Run workflow (`.github/workflows/deploy-server.ym
 
 1. `build` (hosted runner): builds `mizan-api` and `mizan-web`, pushes them to GHCR tagged with the commit.
 2. `verify` (hosted runner): the release guard, `deploy/server/verify-release.sh`. It refuses the
-   release unless the commit is the current master head and every required check on it is green.
+   release unless the commit is the current master head and every required check on it is green, or
+   has passed on exactly the same files (*The release guard*).
    It runs before the `deploy` job, so a refused commit never reaches the environment or the key.
 3. `deploy` (hosted runner): waits until a **required reviewer** approves the `production` Environment,
    then runs `ssh mizan-deploy@<homie> "deploy <commit sha>"`, sending the job's short-lived
@@ -127,6 +128,23 @@ starts nothing, which ends the race that logged "marked for removal" and tried t
 container compose was in the middle of replacing. The guard resolves the container it watches
 from `/srv/mizan/active-slot` (`mizan-api-a-1` or `mizan-api-b-1`), falling back to
 `mizan-api-1` on a host that has not been cut over.
+
+A container that is running is not the same as an API that can serve. The guard also polls
+`/api/health` on the slot that serves (`127.0.0.1:18010` or `:18011`, with the API's host header;
+from inside the container on a host that has not been cut over). A slot younger than five minutes is
+booting, not wedged, and is left alone; three failed checks in a row restart it once; still not
+ready five minutes after that restart, the guard logs an alarm and emails the owner (at most once
+per six hours) and restarts nothing more. On 2026-12-30 heavy disk I/O slowed queries past the
+connection pool's timeout, every pooled connection stayed busy and the API answered 503 until
+someone restarted it, while Docker's healthcheck - `/healthz`, liveness only - kept saying the
+container was fine. The pool and statement limits that keep it from happening again are in
+`system/core/backend/app/db/base.py` and are set from the API's environment
+(`DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT`, `DB_STATEMENT_TIMEOUT_MS`,
+`DB_IDLE_IN_TRANSACTION_TIMEOUT_MS`).
+
+A restarted container can come back at another address while nginx keeps the old one: the API is ready
+and the public path answers 502. When the API is ready and the edge answers 502 or 504 for it, the
+guard reloads nginx, and emails when three reloads did not help.
 
 ## The one-time cutover to slots
 
@@ -267,6 +285,21 @@ non-zero, refusing the release, when:
 - a required check on the commit is missing, still running, or not successful;
 - any other check-run on the commit failed (this workflow's own in-flight jobs are ignored,
   and skipped or neutral checks do not refuse the release).
+
+**A check that hasn't finished on the commit may have passed on the same files elsewhere.** A release is
+one pull request, and its branch and its merge hold the same tree, so *CI full* run by hand on the branch
+stands for master's own, which starts at the merge and takes about 50 minutes. `deploy/server/green-tree.sh <commit>`
+finds such a run and says why it leaves out another. It counts only when, as GitHub tells it:
+
+- it is this repository's own *CI full*, not a fork's and not a pull request's;
+- its commit has exactly the tree of the commit being released;
+- its commit holds the released commit's parent: the migrations' history and the structure list are compared with
+  the master of the moment, so it has to be the master the release was added to;
+- it finished green, with every job green or skipped.
+
+Its jobs stand only for those of the same name that haven't finished on the commit. One that finished there and isn't
+green refuses the release as before, and so does an unfinished check the other run doesn't have. Without such a run,
+master's own is waited for.
 
 Required check names are matched as they arrive, which is two shapes: a pull request run gives
 the bare name (`Unit tests (backends · installer · sdk)`), a master run wraps it in the reusable
