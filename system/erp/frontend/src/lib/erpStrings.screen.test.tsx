@@ -13,7 +13,7 @@ import SuppliersPage from "@app/activities/general/modules/purchases/screens/Sup
 vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: { get: async (path: string) =>
   path === "/suppliers/summary" ? { total: 1, due_count: 1, total_payables: "500", settled_count: 0, owes_us_count: 0, owes_us: "0", inactive_with_balance: 0, inactive_balance: "0" }
     : path === "/suppliers" ? { items: [{ id: "1", name: "Nasr Trading", phone: "01000000031", balance: "500", is_active: true }] } : [] } }));
-vi.mock("@/stores/auth", () => ({ useAuth: (pick: (s: unknown) => unknown) => pick({ can: () => true, user: { is_manager: true } }) }));
+vi.mock("@/stores/auth", () => ({ useAuth: (pick: (s: unknown) => unknown = (s) => s) => pick({ can: () => true, user: { is_manager: true } }) }));
 
 configure({ asyncUtilTimeout: 10_000 });
 afterEach(() => useI18nStore.setState({ locale: "ar" }));
