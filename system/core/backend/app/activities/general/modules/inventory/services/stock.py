@@ -244,14 +244,6 @@ ADJUSTMENT_TYPES = ("adjustment_in", "adjustment_out", "damage")
 HAND_TYPES = ADJUSTMENT_TYPES
 OPENING_TYPE = "opening_stock"
 UNCOUNTED_NOTE = "خرج من غير ما يكون محسوب في الجرد"
-# What a movement `m` is to the profit, as the ledger posts it (accounting/posting/inventory.py): 'loss' (a count's
-# shortage, damage), 'transfer_loss', 'surplus' (goods a count had that a transfer brought after it are taken off
-# it: STOCK_SIGN), or NULL. Opening stock is none of them, nor is a first count that found less than was recorded.
-LOSS, TRANSFER_LOSS, SURPLUS = "loss", "transfer_loss", "surplus"
-STOCK_RESULT = """(CASE WHEN m.movement_type::text = 'adjustment_in' OR (m.movement_type::text = 'adjustment_out' AND m.ref_type = 'transfer_counted') THEN 'surplus'
-        WHEN m.movement_type::text NOT IN ('adjustment_out', 'damage') OR m.first_count OR m.ref_type = 'transfer_first_count' THEN NULL
-        WHEN m.ref_type = 'transfer_lost' THEN 'transfer_loss' ELSE 'loss' END)"""
-STOCK_SIGN = "(CASE WHEN m.ref_type = 'transfer_counted' THEN -1 ELSE 1 END)"
 
 
 def _average_with(on_hand: Decimal, avg: Decimal, qty, cost: Decimal) -> Decimal:

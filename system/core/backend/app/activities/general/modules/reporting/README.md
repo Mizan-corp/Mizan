@@ -77,7 +77,7 @@ ledger dates its entries in; there is no workspace time zone setting yet). `to` 
   is other income (`stock_surplus`), less what a transfer brought after a count that already had it. Each is
   the quantity at the movement's own cost, rounded per movement, on its date, in its branch. A branch's first
   count of a product is its opening stock and never here, more or less (`stock_movements.first_count`). Which
-  movement is what is `inventory/services/stock.STOCK_RESULT`, and it must stay as the ledger posts them
+  movement is what is `service.STOCK_RESULT`, and it must stay as the ledger posts them
   (`accounting/posting/inventory.py`). `without_cost` counts the products in a line with no known cost: the line
   is there for them even at 0.00. A cost found later is on the movement's day from the documents and on the
   day it was found in the ledger. `/reports/profit/stock` lists the movements behind a line.

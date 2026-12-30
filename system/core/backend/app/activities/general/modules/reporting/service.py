@@ -266,12 +266,19 @@ OWN_LINES = {"loss": ("عجز وتلف المخزون", "Inventory shortage and 
              "shift_shortage": ("عجز الورديات", "Shift shortages", "cash_shortage")}
 
 
+# What a movement `m` is to the profit, as the ledger posts it (accounting/posting/inventory.py): 'loss' (a count's
+# shortage, damage), 'transfer_loss', 'surplus' (goods a count had that a transfer brought after it are taken off
+# it: STOCK_SIGN), or NULL. Opening stock is none of them, nor is a first count that found less than was recorded.
+STOCK_RESULT = """(CASE WHEN m.movement_type::text = 'adjustment_in' OR (m.movement_type::text = 'adjustment_out' AND m.ref_type = 'transfer_counted') THEN 'surplus'
+        WHEN m.movement_type::text NOT IN ('adjustment_out', 'damage') OR m.first_count OR m.ref_type = 'transfer_first_count' THEN NULL
+        WHEN m.ref_type = 'transfer_lost' THEN 'transfer_loss' ELSE 'loss' END)"""
+STOCK_SIGN = "(CASE WHEN m.ref_type = 'transfer_counted' THEN -1 ELSE 1 END)"
+
+
 def _stock_results(scope: Scope, params: dict) -> str:
     """FROM and WHERE of the stock movements `m`, of products `p`, that are a loss or a surplus in [:start, :end): `r.line`
     says which, `r.value` how much (NULL where no cost is known), as the ledger posts them. A movement whose own cost is
     NULL puts a balance right when sample goods are cleared (stock.settle_own_stock): no loss, and not in the ledger."""
-    from app.activities.general.modules.inventory.services.stock import STOCK_RESULT, STOCK_SIGN
-
     return f"""FROM stock_movements m JOIN products p ON p.id = m.product_id AND p.tenant_id = :tid
          CROSS JOIN LATERAL (SELECT {STOCK_RESULT} AS line, CASE WHEN COALESCE(m.unit_cost, 0) = 0 AND COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) = 0
                                    THEN NULL ELSE {STOCK_SIGN} * ROUND(m.qty * COALESCE(m.unit_cost, 0), 2) END AS value) r
