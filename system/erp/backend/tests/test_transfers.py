@@ -639,3 +639,16 @@ async def test_a_branchs_request_is_sent_and_then_received(env):
         assert (t["request_number"], t["carrier"]) == (doc["doc_number"], "سيد")
         await _receive(c, env, await _call(c, env, "GET", f"/{t['id']}", "cashier"))
         assert await _have(env) == (6, 24)
+
+
+async def test_a_movement_says_which_transfer_it_belongs_to(env):
+    """For the screen to write its note in the reader's language; a note someone typed on another movement names none."""
+    h, a = env["h"]["manager"], str(env["product"])
+    async with _client() as c:
+        await _count(env, c, {env["product"]: 9})
+        t = await _receive(c, env, await _send(c, env, {env["product"]: 2}))
+        for path in ("/stock/movements", f"/products/{a}/movements"):
+            rows = (await c.get(path, params={"product_id": a}, headers=h)).json()["items"]
+            said = {m["movement_type"]: m["transfer_number"] for m in rows if m["ref_type"] == "dispatch"}
+            assert said == {"transfer_out": t["number"], "transfer_in": t["number"]}, path
+            assert {m["transfer_number"] for m in rows if m["ref_type"] != "dispatch"} == {None}, path

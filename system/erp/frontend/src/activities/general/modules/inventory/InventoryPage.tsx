@@ -78,6 +78,7 @@ interface Movement {
   note?: string | null;
   ref_type?: string | null;
   stocktake_number?: number | null;
+  transfer_number?: string | null;
 }
 
 /** One of the page's own tabs; on a phone they are one row that scrolls. */

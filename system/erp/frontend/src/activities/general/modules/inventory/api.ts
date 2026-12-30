@@ -93,6 +93,8 @@ export interface MovementRow {
   note: string | null;
   /** The stocktake it came from: its note is Mizan's own words. */
   stocktake_number: number | null;
+  /** The transfer it belongs to: the screen says which, and what someone typed follows. */
+  transfer_number: string | null;
   created_by_name?: string | null;
   created_at: string;
 }
