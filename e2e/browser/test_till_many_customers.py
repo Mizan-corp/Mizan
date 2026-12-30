@@ -48,7 +48,8 @@ def test_todays_till_finds_one_past_the_first_two_hundred(page: Page, shop, far)
 def test_the_new_till_finds_one_past_the_first_two_hundred(page: Page, shop, far):  # noqa: F811
     page.set_viewport_size({"width": 1366, "height": 768})
     assert erp_sign_in(page, shop).ok
-    with page.expect_response(lambda r: "/api/pos/offline" in r.url and r.ok) as kept:
+    offline = lambda r: "/api/pos/offline" in r.url and r.ok  # noqa: E731  the till is open, and its products are on the device
+    with page.expect_response(offline) as kept:
         page.goto(workspace_url(shop["slug"], "/pos/new"))
     kept.value.finished()
     lines = page.get_by_role("list", name="الفاتورة").get_by_role("listitem")
@@ -66,7 +67,9 @@ def test_the_new_till_finds_one_past_the_first_two_hundred(page: Page, shop, far
     assert _owes(shop, far) == 45
 
     # He is one of the till's own now: there without a connection, where the others past the list can't be looked for.
-    page.reload()
+    with page.expect_response(offline) as kept:
+        page.reload()
+    kept.value.finished()
     page.wait_for_load_state("networkidle")
     page.context.set_offline(True)
     account("ياسر")
