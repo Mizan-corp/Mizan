@@ -27,6 +27,10 @@ from app.activities.general.modules.purchases.schemas.supplier_price import (
 from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, lines_first, lock_many, no_stock, record_movement, settle
 from app.platform.tenancy.context import bound_tenant_id
 
+# What a supplier is owed is changed under this. A receipt or a return that has named him holds his row against FOR UPDATE, and two of
+# them would wait for one another; this one lets them name him.
+OWED = "SELECT 1 FROM suppliers WHERE id = :sid FOR NO KEY UPDATE"
+
 # ── Purchase Suggestions ────────────────────────────────────────────────────
 
 SUGGESTIONS_LIMIT = 500
@@ -525,7 +529,7 @@ async def receive_purchase(
         po.safe_id, po.wallet_id = safe_id, wallet_id
 
     if po.supplier_id:
-        await db.execute(text("SELECT 1 FROM suppliers WHERE id = :sid FOR UPDATE"), {"sid": po.supplier_id})
+        await db.execute(text(OWED), {"sid": po.supplier_id})
         # The receipt's value as a debit (we owe them), the payment as a credit.
         await db.execute(text("""
             INSERT INTO supplier_transactions (id, supplier_id, amount, type, reference_doc, notes, purchase_id, created_by)
@@ -1026,7 +1030,7 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
                                 ref_id=ret.id, note=f"استرداد من مورد — مرتجع {ret.return_number}", user_id=current_user.id)
     owed_less = total - refund
     if po.supplier_id and owed_less > 0:
-        await db.execute(text("SELECT 1 FROM suppliers WHERE id = :sid FOR UPDATE"), {"sid": po.supplier_id})
+        await db.execute(text(OWED), {"sid": po.supplier_id})
         await db.execute(text("""
             INSERT INTO supplier_transactions (id, supplier_id, amount, type, reference_doc, notes, purchase_id, created_by)
             VALUES (gen_random_uuid(), :sid, :amt, 'credit', :ref, 'مرتجع مشتريات', :po, :uid)

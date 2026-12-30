@@ -202,11 +202,11 @@ async def test_the_average_is_of_what_there_is_when_the_money_is_locked(monkeypa
     assert await _average(env, "b") == ((120 * D(60) + 15 * D(66)) / 135).quantize(D("0.0001"))
 
 
-@pytest.mark.parametrize("lines", [
-    [("a", 5, 66), ("b", 2, 0), ("a", 3, "70.5"), ("whole", 4, 50), ("a", 1, 0), ("b", 1, 90)],
-    [("a", 5, 66), ("new", 3, 45), ("new", 1, 0)], [("new", 1, 0), ("b", 2, 70), ("new", 3, 45)]])
-async def test_it_costs_what_it_did_with_the_money_locked_first(monkeypatch, lines):
-    """The same purchase and the same count after it, with the money locked before the first line, as it was: the same costs, averages and books."""
+@pytest.mark.parametrize("arrived", [
+    [[("a", 5, 66), ("b", 2, 0), ("whole", 4, 50)], [("b", 1, 90), ("a", 3, "70.5")]],
+    [[("a", 5, 66), ("new", 3, 45)], [("new", 1, 0)]], [[("new", 1, 0), ("b", 2, 70)], [("new", 3, 45)]]])
+async def test_it_costs_what_it_did_with_the_money_locked_first(monkeypatch, arrived):
+    """The same purchases and the same count after them, with the money locked before the first line, as it was: the same costs, averages and books."""
     async def money_first(db, product_ids, *, free=()):
         await stock.lock_values(db, product_ids)
 
@@ -217,7 +217,8 @@ async def test_it_costs_what_it_did_with_the_money_locked_first(monkeypatch, lin
             if first:
                 m.setattr(stock, "lines_first", money_first)
                 m.setattr(purchases, "lines_first", money_first)
-            await _call(env, "POST", f"/purchases/{await _order(env, *lines)}/receive", 200, "manager", json={})
+            for lines in arrived:
+                await _call(env, "POST", f"/purchases/{await _order(env, *lines)}/receive", 200, "manager", json={})
             await _call(env, "POST", "/inventory/stock/counts", 200, "manager", json={"warehouse_id": str(env["wh"]), "items": [
                 {"product_id": str(env[p]), "qty": q, "unit_cost": "80"} for p, q in (("a", 40), ("b", 3), ("whole", 70))]})
         name = {env[k]: k for k in ("product", "second", "whole", "new")}
