@@ -13,7 +13,7 @@ import MenuOffer from "./MenuOffer";
 
 const mount = () => render(
   <QueryClientProvider client={new QueryClient()}><MenuOffer address="notes" name="الملاحظات" /></QueryClientProvider>);
-const yes = () => screen.findByRole("button", { name: "حطها في القائمة" });
+const yes = () => screen.findByRole("button", { name: "ضيفها للقائمة" });
 
 describe("a module's pages offered for the site's menu", () => {
   beforeEach(() => { http.get.mockResolvedValue({ offered: true }); auth.perms = ["site.design"]; });

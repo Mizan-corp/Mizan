@@ -11,8 +11,8 @@ import { addErpStrings, useErpText } from "@app/lib/erpStrings";
 
 addErpStrings({
   "صفحة «{name}» مش في قائمة موقعك": "“{name}” isn't in your site's menu",
-  "حطها فيها عشان زوارك يلاقوها. بتظهر على طول.": "Add it so your visitors can find it. It shows at once.",
-  "حطها في القائمة": "Add it to the menu",
+  "ضيفها عشان زوارك يلاقوها. بتظهر على طول.": "Add it so your visitors can find it. It shows at once.",
+  "ضيفها للقائمة": "Add it to the menu",
   "لأ، شكراً": "No, thanks",
   "بنضيفها…": "Adding…",
   "«{name}» بقت في قائمة موقعك.": "“{name}” is in your site's menu now.",
@@ -58,12 +58,12 @@ export default function MenuOffer({ address, name }: { address: string; name: st
     <section aria-labelledby={title} className={box}>
       <div className="min-w-0 flex-1 basis-72">
         <h2 id={title} className="text-base font-semibold">{tf("صفحة «{name}» مش في قائمة موقعك", { name })}</h2>
-        <p className="m-0 text-sm text-muted-foreground">{t("حطها فيها عشان زوارك يلاقوها. بتظهر على طول.")}</p>
+        <p className="m-0 text-sm text-muted-foreground">{t("ضيفها عشان زوارك يلاقوها. بتظهر على طول.")}</p>
         {answer.isError && <p role="alert" className="m-0 mt-1 text-sm text-destructive-ink">{t("ما اتضافتش. جرّب تاني.")}</p>}
       </div>
       <div className="flex gap-2 max-sm:w-full">
         <Button type="button" className="h-11 max-sm:flex-1 md:h-10" disabled={answer.isPending} onClick={() => answer.mutate(true)}>
-          {answer.isPending && answer.variables ? t("بنضيفها…") : t("حطها في القائمة")}
+          {answer.isPending && answer.variables ? t("بنضيفها…") : t("ضيفها للقائمة")}
         </Button>
         <Button type="button" variant="ghost" className="h-11 max-sm:flex-1 md:h-10" disabled={answer.isPending} onClick={() => answer.mutate(false)}>{t("لأ، شكراً")}</Button>
       </div>
