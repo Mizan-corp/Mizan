@@ -120,7 +120,7 @@ function DeleteSale({ sale, onClose }: { sale: QueuedSale; onClose: () => void }
                 className={`min-h-11 rounded-lg border px-3 font-medium ${why === t(w) ? "border-primary bg-primary/8 text-primary" : "border-input hover:border-primary/50"}`}>{t(w)}</button>
             ))}
           </div>
-          <Input aria-labelledby="delete-why" dir="auto" className="h-11" maxLength={200} value={why} placeholder={t("أو اكتب السبب")} onChange={(e) => setWhy(e.target.value)} />
+          <Input aria-labelledby="delete-why" dir={why ? "auto" : undefined} className="h-11" maxLength={200} value={why} placeholder={t("أو اكتب السبب")} onChange={(e) => setWhy(e.target.value)} />
         </div>
         <p className="text-[13px] text-muted-foreground">{t("هيتكتب باسمك في «مين عمل إيه» بالمبلغ والسبب، وصاحب المحل ومدير الفرع هيوصلهم خبر.")}</p>
         {!reachable && <p role="alert" className="text-[13px] font-medium text-warning-ink">{t("الحذف محتاج نت. استنى لما يرجع.")}</p>}
