@@ -57,7 +57,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); localStorage.clear(); sessionStorage.clear(); });
 
-it.each(["counter"])("a prescription is written before its sale, and is nobody else's (%s)", async (at) => {
+it.each(["counter", "tablet", "phone"])("a prescription is written before its sale, and is nobody else's (%s)", async (at) => {
   vi.stubGlobal("matchMedia", (q: string) => ({
     matches: at === "counter" ? /1024/.test(q) : at === "tablet" ? /768/.test(q) : false, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {},
   }));

@@ -19,7 +19,8 @@ interface Preview {
   removed: { id: string; name: string; name_en?: string | null }[];
   roles: { name: string; name_en: string | null }[];
   data_kept_always: string[];
-  blocked_by: string[];
+  /** Of those that go, the ones the shop's activity is built on: none goes. */
+  blocked_by: { id: string; name: string; name_en?: string | null }[];
   /** What is unfinished in them, each in both languages; `{at}` in it is its `at`. */
   open_work?: { module: string; text: string; text_en: string; at: string }[];
 }
@@ -65,7 +66,8 @@ export function UninstallDialog({ module, onClose, onDone }: {
       ) : p ? (
         <form className="flex flex-col gap-4 text-sm" onSubmit={(e) => { e.preventDefault(); if (ready) remove.mutate({ confirm: typed, data: ends.length ? mode : "keep" }); }}>
           {blocked ? (
-            <ErrorBox message={tf("مينفعش توقّفها، لأن نشاط المنشأة بيعتمد عليها ({names})", { names: p.blocked_by.join(t("، ")) })} />
+            <ErrorBox message={p.blocked_by.some((m) => m.id === module?.id) ? t("مينفعش توقّفها، لأن نشاط المنشأة بيعتمد عليها.")
+              : tf("مينفعش توقّفها، لأن «{names}» هتقف معاها، ونشاط المنشأة بيعتمد عليها.", { names: names(p.blocked_by) })} />
           ) : (
             <>
               {!!p.open_work?.length && (
@@ -109,7 +111,7 @@ export function UninstallDialog({ module, onClose, onDone }: {
                     <label className="flex items-start gap-2 rounded-lg border border-line p-2.5">
                       <input type="radio" name="data" checked={mode === "delete"} onChange={() => setMode("delete")} className="mt-1" />
                       <span><strong>{t("امسحها دلوقتي")}</strong><br />
-                        {t("بعد ما ناخد نسخة تقدر تنزّلها من «وحدات وقّفتها».")}</span>
+                        {t("بعد ما ناخد نسخة، تنزّلها من عند اسم الوحدة هنا.")}</span>
                     </label>
                   </fieldset>
                 </>

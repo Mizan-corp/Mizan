@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { ScanBarcode, X } from "lucide-react";
 import { TwoReadings } from "@app/components/TwoReadings";
 import { useErpText } from "@app/lib/erpStrings";
+import { unitName } from "@app/lib/unitName";
 import type { Product } from "../hooks/useTill";
 import "../posStrings";
 
@@ -14,7 +15,7 @@ export interface MissedCode { code: string; why: "unknown" | "cut" | "error" | "
 export function MissedCodes({ codes, onSeen, onPick }: {
   codes: MissedCode[]; onSeen: (code: string) => void; onPick: (code: string, qty: string) => void;
 }) {
-  const { t, tf } = useErpText();
+  const { t, tf, en } = useErpText();
   // On a phone the product tapped may be far below this list, which alone says why it wasn't added.
   const newest = useRef<HTMLLIElement>(null), last = codes.at(-1);
   useEffect(() => { if (last) newest.current?.scrollIntoView?.({ block: "nearest" }); }, [last]);
@@ -27,7 +28,7 @@ export function MissedCodes({ codes, onSeen, onPick }: {
           {of ? (
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 py-2">
               <p className="min-w-0">{tf("«{name}» لسه ما اتضافش. كتبت {typed}.", { name: of.name, typed: of.typed })}</p>
-              <TwoReadings typed={of.typed} unit={of.unit} onPick={(qty) => onPick(code, qty)} />
+              <TwoReadings typed={of.typed} unit={unitName(of.unit, en)} onPick={(qty) => onPick(code, qty)} />
             </div>
           ) : why === "unsold" ? <p className="min-w-0 flex-1 py-2">{error}</p> : (
             <p className="min-w-0 flex-1 py-2">

@@ -125,7 +125,7 @@ export default function RegisterPatientDialog({ onClose }: { onClose: () => void
               onChange={(e) => set({ insurance_provider: e.target.value })} className="h-9 text-xs" />
           </div>
           <div>
-            <label htmlFor="patient-copay" className={labelClass}>نسبة التحمل %</label>
+            <label htmlFor="patient-copay" className={labelClass}>التأمين بيدفع %</label>
             <NumberBox id="patient-copay" value={form.copay_percent} onChange={(copay_percent) => set({ copay_percent })}
               max={100} wrong="اكتب رقم من 0 لـ 100 بس." className="h-9 text-xs font-mono" />
           </div>

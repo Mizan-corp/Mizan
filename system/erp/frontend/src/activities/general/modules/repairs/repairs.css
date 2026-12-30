@@ -5,4 +5,7 @@
 .repairs-seg[data-done="true"]{background:var(--primary,#5b1533)}
 .repairs-choice{display:flex;align-items:center;gap:10px;border:1px solid var(--border,#d9cbea);border-radius:8px;background:var(--background,#fff);padding:9px 12px;font-size:13px;cursor:pointer}
 .repairs-choice[data-selected="true"]{background:var(--muted,#faf7ff);border-color:var(--primary,#5b1533)}
+/* A stage the ticket can't go to: a press on it says why, wherever it lands. */
+.repairs-choice[data-off="true"]{background:none;border-color:color-mix(in srgb,var(--border,#d9cbea) 55%,transparent);color:color-mix(in srgb,var(--muted-foreground,#6b6272) 70%,transparent);cursor:default}
+.repairs-choice[data-off="true"] input{pointer-events:none}
 .repairs-choice input{accent-color:var(--primary,#5b1533);margin:0}

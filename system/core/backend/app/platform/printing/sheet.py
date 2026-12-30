@@ -29,6 +29,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.framework.manifest import color_rgb, contrast
+from app.framework.units import UNITS, stands_apart
 from app.platform.printing import typefaces
 from app.platform.printing.amount_words import in_words
 from app.platform.printing.barcodes import encode
@@ -46,10 +47,6 @@ WORDS = {"ar": {"page": "صفحة", "of": "من", "tax_number": "رقم التس
          "en": {"page": "Page", "of": "of", "tax_number": "Tax registration no.", "item": "Item", "qty": "Qty", "price": "Price",
                 "less": "Discount", "line": "Total", "code": "Code", "notes": "Notes", "am": "AM", "pm": "PM"}}
 PIECE = "عدد"  # a product's unit when none was chosen: "3" says as much as "3 عدد"
-# The units Mizan itself offers (a new product's, the till's «وحدات بتتباع بالكسر», the import's examples), on an English paper.
-UNITS_EN = {"قطعة": "pcs", "علبة": "box", "كيلو": "kg", "كيلوجرام": "kg", "كجم": "kg", "كغ": "kg", "جرام": "g", "جم": "g", "طن": "ton",
-            "متر": "m", "م": "m", "سم": "cm", "متر مربع": "m²", "م2": "m²", "متر مكعب": "m³", "م3": "m³", "لتر": "L", "ل": "L", "مل": "ml",
-            "ياردة": "yd", "قدم": "ft"}
 INK = "#111111"
 HEIGHT_MM = 296  # of A4's 297: a sheet as tall as the page can push out an empty one
 WIDE_MM = 209  # the same, of a page on its side
@@ -293,9 +290,15 @@ def unit(line: Line, lang: str) -> str:
     """A line's unit, "" when it says nothing. One of Mizan's own is in the paper's language; the shop's own, as typed."""
     said = (line.unit or "").strip()
     said = "قطعة" if said == "Piece" else said  # what the English form gives a new product
-    if lang == "en" and said in UNITS_EN:
-        return "pc" if UNITS_EN[said] == "pcs" and dec(line.qty) == 1 else UNITS_EN[said]
-    return "" if said == PIECE else said
+    if said == PIECE:
+        return ""
+    en = UNITS.get(said, {}).get("en") if lang == "en" else None
+    return en[dec(line.qty) != 1] if en else said
+
+
+def beside(said: str) -> Html:
+    """A unit, after its count. One with a number in it stands apart from the count: «30 × كرتونة 24»."""
+    return Html(f"× <bdi>{h(said)}</bdi>" if stands_apart(said) else h(said))
 
 
 def lines(items: list[Line], lang: str, *, price: str = "", end: tuple[Html, ...] = ()) -> Html:
@@ -307,7 +310,7 @@ def lines(items: list[Line], lang: str, *, price: str = "", end: tuple[Html, ...
     rows = []
     for at, i in enumerate(items, 1):
         gross, off = dec(i.qty) * dec(i.price), dec(i.less)
-        of = f" <small>{h(unit(i, lang))}</small>" if unit(i, lang) else ""
+        of = f" <small>{beside(unit(i, lang))}</small>" if unit(i, lang) else ""
         share = percent(off, gross)
         off_cell = f'{amount(-off)}{f"<small>{share}</small>" if share else ""}' if off else ""
         rows.append(f'<tr><td class="ix">{at}</td><td class="nm"><b dir="auto">{h(i.name)}</b>{f"<small>{i.note}</small>" if i.note else ""}</td>'

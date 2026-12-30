@@ -80,7 +80,7 @@ async def list_modules(
         d["installable"], d["not_installable_reason"] = installable(m.id, activity)
         d["in_base"] = m.id in base
         # Mizan's own engine (its scheduler, the themes, this page) is never the shop's to turn on or off.
-        d["listed"] = m.kind != "platform" and (d["is_installed"] or listed(m.id, activity) or (d["installable"] and m.id in kept))
+        d["listed"] = m.offered and m.kind != "platform" and (d["is_installed"] or listed(m.id, activity) or (d["installable"] and m.id in kept))
         d["comes_with"] = []
         if not d["is_installed"]:  # said before it's turned on: what it needs, then what comes back with it
             needed = _comes_with(m.id, active_mods)

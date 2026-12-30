@@ -76,6 +76,12 @@ export const bodyOf = (draft: Draft, branch_id: string, table_id: string | null,
   lines: draft.lines.map((x) => ({ id: x.id, product_id: x.product_id, qty: String(x.qty), options: x.options, note: x.note || null, price: x.price })),
 });
 
+/** It may have arrived: it can only go again as it is. */
+export const tried = (draft: Draft): Draft => ({ ...draft, lines: draft.lines.map((x) => ({ ...x, tried: true })) });
+
+/** What is left to write once these lines are on an order that is closed to more: a new order. */
+export const without = (draft: Draft, lines: { id: string }[]): Draft => ({ ...none(), lines: draft.lines.filter((x) => !lines.some((y) => y.id === x.id)).map((x) => ({ ...x, tried: undefined })) });
+
 /** What can still go: a dish that can't is left out, and one whose price changed takes the new one. */
 export const mend = (draft: Draft, unsent: Unsent[]): Draft => ({
   ...draft,
