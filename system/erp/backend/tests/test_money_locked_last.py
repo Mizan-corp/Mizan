@@ -41,8 +41,8 @@ async def _shelf() -> dict:
     await _sql(env, "DELETE FROM stock_balances WHERE tenant_id = :t", t=env["tid"])
     for w in ("wh", "wh2"):
         for key in ("product", "second", "whole", "new"):
-            await _sql(env, "INSERT INTO stock_movements (id, tenant_id, product_id, warehouse_id, movement_type, qty, unit_cost, created_by) "
-                            "VALUES (gen_random_uuid(), :t, :p, :w, 'opening_stock', 60, :c, :u)", t=env["tid"], p=env[key], w=env[w], c=0 if key == "new" else 60, u=env["manager"])
+            await _sql(env, "INSERT INTO stock_movements (id, tenant_id, product_id, warehouse_id, movement_type, qty, unit_cost, unit_price, created_by) "
+                            "VALUES (gen_random_uuid(), :t, :p, :w, 'opening_stock', 60, :c, 0, :u)", t=env["tid"], p=env[key], w=env[w], c=0 if key == "new" else 60, u=env["manager"])
             await _sql(env, "INSERT INTO stock_balances (tenant_id, product_id, warehouse_id, qty) VALUES (:t, :p, :w, 60)", t=env["tid"], p=env[key], w=env[w])
             await _sql(env, "INSERT INTO warehouse_product_status (tenant_id, warehouse_id, product_id, status, known_since) VALUES (:t, :w, :p, 'tracked', now()) "
                             "ON CONFLICT (warehouse_id, product_id) DO UPDATE SET status = 'tracked'", t=env["tid"], w=env[w], p=env[key])
