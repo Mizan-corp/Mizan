@@ -6,12 +6,15 @@ approves counts there is told."""
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
+from types import SimpleNamespace
 
 import pytest
 
 from app.activities.general.modules.pos.offline import _sign
 from app.activities.general.modules.pos.service import compute_summary
+from app.activities.general.modules.sales.services import short
 from app.db.base import AsyncSessionLocal
+from app.platform.auth.models.user import User
 from app.platform.tenancy.clock import today
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 from tests.test_ready_sales_pos import _body, _client, _env, _setting, _sql, cleanup_db_connections, pytestmark  # noqa: F401
@@ -53,9 +56,9 @@ async def _notices(env) -> list:
     return await _sql(env, "SELECT user_id, body, body_en, link FROM notifications WHERE tenant_id = :t AND type = 'sold_short'", t=env["tid"])
 
 
-async def _worth_a_look(env) -> list[dict]:
+async def _worth_a_look(env, **more) -> list[dict]:
     async with _client() as c:
-        r = await c.get("/audit/activity", params={"kind": "look", "when": "today"}, headers=env["h"]["manager"])
+        r = await c.get("/audit/activity", params={"kind": "look", "when": "today", **more}, headers=env["h"]["manager"])
     assert r.status_code == 200, r.text
     return r.json()["items"]
 
@@ -83,10 +86,23 @@ async def test_the_last_piece_sold_on_two_tills_is_two_sales():
 
     row, = [x for x in await _worth_a_look(env) if "من غير نت" in x["what"]]
     assert row["branch"] == "الفرع الأول" and row["open"]["to"] == f"/inventory/adjustments?count={env['product']}&branch={env['wh']}"
-    said = str(row["details"])
-    assert "cashier" in said and late["invoice_number"] in said, said
+    assert row["who"] == "cashier" and row["change"]["now"]["text"] == "ناقص 1", row
+    assert late["invoice_number"] in str(row["details"]) and "الكاشير" not in str(row["details"]), row
     told, = await _notices(env)
     assert told.user_id == env["manager"] and late["invoice_number"] in told.body and "الفرع الأول" in told.body and told.link == row["open"]["to"]
+
+
+async def test_the_row_names_the_cashier_when_somebody_else_sent_the_sale():
+    env = await _shop("0")
+    sale = SimpleNamespace(id=uuid.uuid4(), tenant_id=env["tid"], warehouse_id=env["wh"], invoice_number="INV-9", sold_offline_at=None)
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tid"])
+        await short.record(s, sale, await s.get(User, env["manager"]), {env["product"]: D("2.500")}, env["cashier"], datetime.now(UTC))
+        await s.commit()
+    row, = [x for x in await _worth_a_look(env) if "من غير نت" in x["what"]]
+    assert row["who"] == "manager" and ("الكاشير", "cashier") in [(d["name"], d["now"]["text"]) for d in row["details"]], row
+    english, = [x for x in await _worth_a_look(env, lang="en") if "offline" in x["what"]]
+    assert (row["change"]["now"]["text"], english["change"]["now"]["text"]) == ("ناقص 2.5", "2.5 short")
 
 
 async def test_one_notice_for_a_sale_of_many_lines_and_the_next_count_puts_the_stock_right():

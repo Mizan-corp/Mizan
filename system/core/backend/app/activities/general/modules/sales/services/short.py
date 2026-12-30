@@ -33,8 +33,9 @@ async def record(db: AsyncSession, sale, actor, missing: dict[uuid.UUID, Decimal
     products = {r.id: r for r in (await db.execute(text("SELECT id, name, name_en, unit FROM products WHERE tenant_id = :t AND id = ANY(:p) ORDER BY name"), ids)).all()}
     cashier, branch = (await db.execute(text("SELECT (SELECT full_name FROM users WHERE id = :u), (SELECT name FROM warehouses WHERE id = :w)"), ids)).one()
     sold = (sale.sold_offline_at or kept_at).astimezone(TZ)
+    by_another = {"cashier": cashier} if seller != actor.id else {}  # the row has the name of who sent it
     await log_many(db, "sold_short", [("record", p, {
-        "product": r.name, "missing": str(missing[p]), "invoice": sale.invoice_number, "cashier": cashier, "sold_at": f"{sold:%d/%m/%Y %H:%M}",
+        "product": r.name, "missing": str(missing[p]), "invoice": sale.invoice_number, **by_another, "sold_at": f"{sold:%d/%m/%Y %H:%M}",
     }, f"«{r.name}» اتباع من غير نت، وناقص من المخزون {in_units(missing[p], r.unit)}") for p, r in products.items()],
         actor.id, actor.full_name, branch_id=sale.warehouse_id)
     names = [(f"{in_units(missing[p], r.unit)} من {isolated(r.name)}", f"{missing[p].normalize():f} of {isolated(r.name_en or r.name)}") for p, r in products.items()]

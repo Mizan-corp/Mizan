@@ -18,7 +18,7 @@ DETAILS = {
     "amount": Detail("المبلغ", "Amount", money=True),
     "return": Detail("المرتجع", "Return"),
     "sold_by": Detail("البائع", "Sold by"),
-    "missing": Detail("الناقص", "Missing", number=True),
+    "missing": Detail("الناقص", "Missing", number=True, listed=("ناقص {n}", "{n} short")),
     "invoice": Detail("الفاتورة", "Invoice"),
     "cashier": Detail("الكاشير", "Cashier"),
     "sold_at": Detail("وقت البيع", "Sold at"),
