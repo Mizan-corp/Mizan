@@ -50,7 +50,8 @@ export type Scan = (code: string, sure: boolean, behind?: string, putBack?: () =
  * - the box holds the code, and a key pressed with no field focused goes into it;
  * - in a cart field (`data-cart-number`: a quantity, a discount, a price), what is as long as a barcode is a
  *   scan, and the field goes back to what it was ("typed": to what was typed in it before the scan);
- * - in any other field, a printed barcode at the end of its text is a scan, and is taken out of it.
+ * - in any other field, a printed barcode at the end of its text is a scan, and is taken out of it. A field for a
+ *   long number (a national ID) says what fits it with `pattern`: that is its own, and only what comes after is a scan.
  */
 export function useBarcodeReader(onScan: Scan, { box, enabled = true, onLost }: {
   box?: RefObject<HTMLInputElement | null>; enabled?: boolean;
@@ -135,7 +136,8 @@ export function useBarcodeReader(onScan: Scan, { box, enabled = true, onLost }: 
         const whole = own ? code : text, after = short ? eight : printed ?? undefined;
         take(e, whole, certain, after === whole ? undefined : after, ...(short ? [() => { if (field.isConnected && !field.value) write(field, rest); }] : []));
       } else {
-        const printed = barcodeAtEnd(text);
+        const own = field.pattern && new RegExp(`^(?:${field.pattern})$`).test(text);
+        const printed = own ? null : field.pattern ? [text.slice(-13), text.slice(-12)].find((x) => barcodeAtEnd(x) === x) : barcodeAtEnd(text);
         if (!printed) return;
         write(field, field.value.trim().slice(0, -printed.length).trim());
         take(e, printed, true);

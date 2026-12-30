@@ -389,6 +389,8 @@ class _Row:
         value, detail = self.details.get(key), self._detail(key)
         if isinstance(value, list) and detail and detail.lines is None:
             return {"now": self.words.value(detail, value, whole=False)}
+        if detail and detail.listed[0] and value is not None:
+            return {"now": {"text": self.words.say(*detail.listed).format(n=_plain(value))}}
         return {k: v for k, v in line.items() if k in ("was", "now")}
 
     def reason(self) -> str | None:
@@ -411,7 +413,7 @@ class _Row:
             "branch": self.names["branches"].get(row["branch_id"]),
             "details": [{k: v for k, v in line.items() if k != "key"} for line in self.lines],
             "old": self.old, "reason": self.reason(),
-            "open": {"to": record.page.replace("{id}", str(about)), "name": self.words.say(record.open_ar, record.open_en)}
+            "open": {"to": record.page.replace("{id}", str(about)).replace("{branch}", str(row["branch_id"] or "")), "name": self.words.say(record.open_ar, record.open_en)}
             if there and record.page and can(self.user, *record.needs) else None,
         }
 

@@ -91,6 +91,8 @@ interface BrandingOptions {
   family_files: Record<string, ThemeFontFileEntry[]>;
   /** The activities sign-up offers (PLAN E1-08); the others aren't listed. */
   offered?: string[];
+  /** What to ask about the shop itself, for the activities that ask (activity.json "sizes"). */
+  sizes?: Record<string, { id: string; name: string; name_en: string }[]>;
 }
 
 const START_OPTIONS = [
@@ -155,6 +157,7 @@ export default function OnboardingWizard() {
   const [company, setCompany] = useState(kept.company ?? "");
   // Empty unless the owner asks for sample records: a new shop must not open on sales it never made.
   const [samples, setSamples] = useState(kept.samples ?? false);
+  const [size, setSize] = useState(kept.size ?? "");
   const [palette, setPalette] = useState<string>(kept.palette ?? "mizan");
   const [colorsOverride, setColorsOverride] = useState<string | null>(kept.colors ?? null); // independent palette pick (theme's own when null)
   const [branding, setBranding] = useState<BrandingOptions | null>(null);
@@ -168,6 +171,10 @@ export default function OnboardingWizard() {
   const logoInputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // The first one stands until another is picked, and again when the activity changes.
+  const sizes = branding?.sizes?.[sector] ?? [];
+  const chosenSize = (sizes.find((s) => s.id === size) ?? sizes[0])?.id;
 
   // Enriched sectors list: only the activities the server says sign-up offers, none before it answers.
   const offered = branding?.offered;
@@ -260,9 +267,9 @@ export default function OnboardingWizard() {
   }, [branding]);
 
   useEffect(() => {
-    if (sector) keepSetup({ step, sector, company, samples, palette, colors: colorsOverride, body: bodyFont, display: displayFont });
+    if (sector) keepSetup({ step, sector, company, size, samples, palette, colors: colorsOverride, body: bodyFont, display: displayFont });
     logoDraft.file = logoFile;
-  }, [step, sector, company, samples, palette, colorsOverride, bodyFont, displayFont, logoFile]);
+  }, [step, sector, company, size, samples, palette, colorsOverride, bodyFont, displayFont, logoFile]);
 
   // Leaving the wizard restores the site's own look.
   useEffect(
@@ -378,6 +385,7 @@ export default function OnboardingWizard() {
       const r = await api.post<{ access_token: string; owner_exchange: string; tenant: TenantInfo }>("/platform/signup", {
         company_name: company,
         sector,
+        size: chosenSize,
         demo_data: samples,
         palette,
         colors: colorsOverride ?? undefined,
@@ -750,6 +758,26 @@ export default function OnboardingWizard() {
                   className="h-11 text-sm font-medium"
                 />
               </div>
+
+              {sizes.length > 0 && (
+                <fieldset className="min-w-0">
+                  <legend className="mb-2 text-xs font-semibold text-foreground">{L("شغلك شكله إيه؟", "How do you work?")}</legend>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {sizes.map((o) => (
+                      <label
+                        key={o.id}
+                        className={cn(
+                          "flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border p-4 text-start transition-all has-focus-visible:ring-2 has-focus-visible:ring-primary/40",
+                          chosenSize === o.id ? "border-primary bg-primary/5 ring-1 ring-primary shadow-xs" : "border-line bg-card hover:border-primary/40 hover:bg-secondary/50"
+                        )}
+                      >
+                        <input type="radio" name="size" checked={chosenSize === o.id} onChange={() => setSize(o.id)} className="size-4 shrink-0 accent-primary" />
+                        <span className="text-sm font-bold text-foreground">{L(o.name, o.name_en)}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
 
               <div>
                 <label className="text-xs font-semibold text-foreground mb-1.5 block">

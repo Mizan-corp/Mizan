@@ -1,8 +1,9 @@
-import { ChevronLeft, ChevronRight, ExternalLink, ImagePlus, Upload } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, ImagePlus, Upload, Users } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { Button, EDGE } from "@/components/kit/button";
+import { Skeleton } from "@/components/kit/skeleton";
 import { Switch } from "@/components/kit/switch";
 import { useErpText } from "@app/lib/erpStrings";
 import { opensAsPicture } from "@app/lib/pictures";
@@ -15,7 +16,30 @@ import type { Setting, SettingOption, SettingsColumn, SettingValue } from "./typ
 export { EDGE };
 export const FIELD = cn("w-full rounded-lg border bg-card px-3 text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm",
   "focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-1 aria-invalid:ring-destructive", EDGE);
-const ROW = "border-t border-border px-4 py-3.5 text-sm leading-relaxed first:border-t-0 sm:px-5";
+export const PANEL = "overflow-hidden rounded-lg border border-border bg-card";
+/** How wide a page's panels are. A list with columns of its own may take more. */
+export const LINE = "max-w-[47.5rem]";
+export const HELP = "text-[13px] leading-relaxed text-muted-foreground";
+export const ROW = "border-t border-border px-4 py-3.5 text-sm leading-relaxed first:border-t-0 sm:px-5";
+
+/** While they are on their way: a panel for each of `panels`, with that many rows, grey where the words and controls will be. */
+export function RowsLoading({ panels = [4], className = LINE }: { panels?: number[]; className?: string }) {
+  const { t } = useErpText();
+  return (
+    <div role="status" aria-label={t("جاري التحميل")} className={cn("space-y-5", className)}>
+      {panels.map((rows, i) => (
+        <div key={i} className={PANEL}>
+          {Array.from({ length: rows }, (_, n) => (
+            <div key={n} className={cn(ROW, "flex items-center gap-6")}>
+              <div className="min-w-0 flex-1 space-y-2.5"><Skeleton className="h-4 w-36 max-w-[60%]" /><Skeleton className="h-3 w-72 max-w-[90%]" /></div>
+              <Skeleton className="h-6 w-14 shrink-0" />
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 const TEXT = "grid items-start gap-x-6 gap-y-2 md:grid-cols-[12.5rem_minmax(0,1fr)]";
 /** The width of a section's column of switches, for its heading and every row under it. */
@@ -25,22 +49,24 @@ export const SWITCH = cn("data-[size=default]:h-[26px] data-[size=default]:w-11 
   "after:-inset-y-2.5 [&_[data-slot=switch-thumb]]:size-5! [&_[data-slot=switch-thumb]]:mx-0.5");
 /** Types whose problem is said right under the field itself, before the switch beside it on a phone. */
 const WRITTEN = ["text", "long_text", "image"];
+/** A choice of more than these is a list to open. */
+const IN_SIGHT = 4;
 const PICTURES = ["image/png", "image/jpeg", "image/webp"], MOST_MB = 5;
 
 /** What stands in the section's column beside a field: its switch, or an empty place that keeps the fields in line. */
 export interface Beside { column: SettingsColumn; setting?: Setting; value?: SettingValue; onChange: (value: SettingValue) => void; problem?: string; lit?: boolean }
 
 /** One setting, on one line: its name, what it changes, its control. `idle`: the switch it needs is off.
- * `asked`: the shop is asked to write it, so an empty one says what it costs. */
-export function SettingRow({ setting, value, onChange, problem, lit, beside, idle, asked }: {
-  setting: Setting; value: SettingValue; onChange: (value: SettingValue) => void; problem?: string; lit?: boolean; beside?: Beside; idle?: boolean; asked?: boolean;
+ * `asked`: the shop is asked to write it, so an empty one says what it costs. `own`: its control, drawn by its owner. */
+export function SettingRow({ setting, value, onChange, problem, lit, beside, idle, asked, own }: {
+  setting: Setting; value: SettingValue; onChange: (value: SettingValue) => void; problem?: string; lit?: boolean; beside?: Beside; idle?: boolean; asked?: boolean; own?: React.ReactNode;
 }) {
   const id = useId();
   const tx = useDeclared();
   const shown = useShown();
   const { t } = useErpText();
   const label = tx(setting, "label"), help = tx(setting, "help"), missing = asked && !value ? tx(setting, "missing") : "";
-  const { type } = setting;
+  const { type } = setting, list = type === "choice" && setting.options!.length > IN_SIGHT;
   if (type === "link") return <GoRow to={setting.to!} name={setting.name} label={label} help={help} now={shown(setting, value)} away={!setting.to!.startsWith("/settings/")} lit={lit} />;
 
   const described = [help && `${id}-help`, missing && `${id}-missing`, problem && `${id}-problem`].filter(Boolean).join(" ") || undefined;
@@ -50,6 +76,7 @@ export function SettingRow({ setting, value, onChange, problem, lit, beside, idl
       {forInput ? <label htmlFor={id} className="font-medium">{label}</label> : <p id={`${id}-label`} className="font-medium">{label}</p>}
       {help && type !== "image" && <p id={`${id}-help`} className="text-[13px] leading-relaxed text-muted-foreground">{help}</p>}
       {missing && <p id={`${id}-missing`} className="text-[13px] leading-relaxed text-warning-ink">{missing}</p>}
+      {setting.told && <Told to={setting.told} />}
     </div>
   );
   const fields = beside ? TEXT_AND_COLUMN : TEXT;
@@ -63,8 +90,10 @@ export function SettingRow({ setting, value, onChange, problem, lit, beside, idl
   const why = problem && <p id={`${id}-problem`} role="alert" className="mt-1.5 text-[13px] text-destructive-ink">{problem}</p>;
   const text = String(value ?? "");
 
+  const row = cn(ROW, "scroll-my-28 transition-colors duration-1000", lit && "bg-secondary");
+  if (own) return <div data-setting={setting.name} role="group" aria-labelledby={`${id}-label`} aria-describedby={described} className={cn(row, "grid gap-3")}>{words(false)}{own}{why}</div>;
   return (
-    <div data-setting={setting.name} className={cn(ROW, "scroll-my-28 transition-colors duration-1000", lit && "bg-secondary")}>
+    <div data-setting={setting.name} className={row}>
       {type === "boolean" && (
         <div className="flex items-center justify-between gap-6">
           {words(true)}
@@ -78,6 +107,21 @@ export function SettingRow({ setting, value, onChange, problem, lit, beside, idl
             <input {...a11y} dir="ltr" inputMode="decimal" autoComplete="off" value={text} onChange={(e) => onChange(e.target.value)} className={cn(FIELD, "h-11 w-26 text-center md:h-10")} />
             {tx(setting, "unit")}
           </span>
+        </div>
+      )}
+      {list && (
+        <div className="flex items-center justify-between gap-6">
+          {words(true)}
+          <select {...a11y} value={text} onChange={(e) => onChange(e.target.value)} className={cn(FIELD, "h-11 w-auto min-w-34 shrink-0 cursor-pointer md:h-10")}>
+            {!text && <option value="" disabled>{t("اختار")}</option>}
+            {setting.options!.map((o) => <option key={o.value} value={o.value}>{tx(o, "label")}</option>)}
+          </select>
+        </div>
+      )}
+      {type === "hours" && (
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5">
+          {words(true)}
+          <Hours id={id} label={label} described={described} wrong={!!problem} value={text} onChange={onChange} />
         </div>
       )}
       {type === "text" && (
@@ -113,7 +157,7 @@ export function SettingRow({ setting, value, onChange, problem, lit, beside, idl
           {beside && <BesideSwitch {...beside} field={setting} written={!!text} />}
         </div>
       )}
-      {type === "choice" && (
+      {type === "choice" && !list && (
         <div role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={described}
           className={cn("grid gap-3", short && "sm:flex sm:items-center sm:justify-between sm:gap-6")}>
           {words(false)}
@@ -126,6 +170,7 @@ export function SettingRow({ setting, value, onChange, problem, lit, beside, idl
           <Several options={setting.options!} value={text} onChange={onChange} most={setting.max} />
         </div>
       )}
+      {type === "notice" && <div className="flex items-center justify-between gap-6">{words(false)}<span className="shrink-0 text-muted-foreground">{t("دايمًا")}</span></div>}
       {type === "fact" && (
         <div className="flex items-center justify-between gap-6">{words(false)}<span dir="auto" className="shrink-0 font-medium">{shown(setting, value)}</span></div>
       )}
@@ -212,6 +257,21 @@ function Picture({ id, what, help, described, value, onChange }: { id: string; w
   );
 }
 
+/** From when to when, as "10:00-18:00". One end alone goes as it is ("10:00-"), and the server says what is missing. */
+function Hours({ id, label, described, wrong, value, onChange }: { id: string; label: string; described?: string; wrong: boolean; value: string; onChange: (value: string) => void }) {
+  const { t } = useErpText();
+  const [from = "", to = ""] = value.split("-");
+  const box = (which: string, at: string, change: (at: string) => string, own?: string) => (
+    <input id={own} type="time" value={at} aria-label={`${label}: ${which}`} aria-describedby={described} aria-invalid={wrong || undefined}
+      onChange={(e) => { const next = change(e.target.value); onChange(next === "-" ? "" : next); }} className={cn(FIELD, "h-11 w-32 md:h-10")} />
+  );
+  return (
+    <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
+      {box(t("من"), from, (at) => `${at}-${to}`, id)}{t("لـ")}{box(t("لحد"), to, (at) => `${from}-${at}`)}
+    </span>
+  );
+}
+
 /** One of a few, each with what it means; `short` ones stand in a line. */
 export function Choices<T extends string>({ options, value, onChange, short }: { options: (SettingOption & { value: T })[]; value: T; onChange: (value: T) => void; short?: boolean }) {
   const name = useId();
@@ -219,7 +279,7 @@ export function Choices<T extends string>({ options, value, onChange, short }: {
   return (
     <div className={short ? "flex shrink-0 flex-wrap gap-2" : "grid grid-cols-2 gap-2"}>
       {options.map((o) => (
-        <label key={o.value} className={cn("relative flex min-h-11 cursor-pointer items-center gap-3.5 rounded-lg border px-3.5 py-2 transition-colors has-focus-visible:ring-3 has-focus-visible:ring-ring/50", short && "md:min-h-10",
+        <label key={o.value} className={cn("relative flex min-h-11 cursor-pointer items-center gap-3.5 rounded-lg border px-3.5 py-2 transition-colors has-focus-visible:ring-3 has-focus-visible:ring-ring/50", short ? "md:min-h-10" : !o.mm && "items-start",
           value === o.value ? "border-primary bg-secondary/50 text-primary ring-1 ring-primary" : cn(EDGE, "hover:bg-secondary/50"))}>
           <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className="absolute inset-0 cursor-pointer opacity-0" />
           {o.mm && <Roll mm={o.mm} />}
@@ -254,9 +314,21 @@ function Several({ options, value, onChange, most = options.length }: { options:
   );
 }
 
+/** Whoever a notice goes to, by name. */
+function Told({ to }: { to: { ar: string; en: string } }) {
+  const { t, en } = useErpText();
+  const names = en ? to.en : to.ar;
+  return (
+    <span className="flex gap-1.5 text-[13px] leading-relaxed text-muted-foreground">
+      <Users className="mt-1 size-3.5 shrink-0" role="img" aria-label={t("بيوصل لـ")} />
+      <span className="min-w-0">{names || t("مفيش حد معاه الصلاحية دي دلوقتي.")}</span>
+    </span>
+  );
+}
+
 /** A row that opens somewhere else: another settings page, or (`away`) a screen of the work. */
-export function GoRow({ to, name, label, help, now, away, lit }: {
-  to: string; name?: string; label: string; help?: string; now?: string; away?: boolean; lit?: boolean;
+export function GoRow({ to, name, label, help, now, away, told, lit }: {
+  to: string; name?: string; label: string; help?: string; now?: string; away?: boolean; told?: { ar: string; en: string }; lit?: boolean;
 }) {
   const { tenantTo } = useTenantNav();
   const { en } = useErpText();
@@ -266,6 +338,7 @@ export function GoRow({ to, name, label, help, now, away, lit }: {
       <span className="min-w-0">
         <span className="block font-medium">{label}</span>
         {help && <span className="block text-[13px] leading-relaxed text-muted-foreground">{help}</span>}
+        {told && <Told to={told} />}
       </span>
       <span className="flex min-w-0 max-w-[45%] shrink-0 items-center gap-2 text-end text-muted-foreground"><span className="line-clamp-2 min-w-0">{now}</span><Icon className="size-4 shrink-0" aria-hidden /></span>
     </Link>

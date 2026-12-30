@@ -392,7 +392,7 @@ class _Reader:
             inside = leaves(column)
             kinds = [n["type"] for n in inside]
             if kinds == ["text", "text"] and _desktop(inside[1]).get("variant") == "note":
-                said.append(column)
+                said.append({"id": self.id(), "quote": self.html(inside[:1]), "name": plain(self.html(inside[1:]))})
                 continue
             icon = _desktop(inside.pop(0)).get("icon") if kinds[:1] == ["icon"] else None
             if [n["type"] for n in inside] not in (["heading"], ["heading", "text"], ["heading", "text", "text"]):
@@ -400,7 +400,9 @@ class _Reader:
             items.append({"id": self.id(), "icon": icon, "title": self.words(inside[0], "text"), "text": self.html(inside[1:])})
         if said:
             self.title = self.title or NAMES["reviews"]
-            raise NoSection
+            if items:
+                raise NoSection
+            return self.add("reviews", "cards", {**self.take_title(), "items": said}, spacing="m", columns=min(3, max(2, len(said))))
         self.add("features", "icon-cards", {**self.take_title(), "items": [{k: v for k, v in i.items() if v} for i in items]},
                  spacing="m", columns=min(4, max(2, len(columns))))
 

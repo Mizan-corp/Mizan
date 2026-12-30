@@ -2,7 +2,7 @@ import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "motion/
 import { AlertTriangle, CheckCircle2, Info, Inbox, X, XCircle } from "lucide-react";
 import * as React from "react";
 import {
-  createContext, useCallback, useContext, useEffect, useState,
+  createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState,
   type ReactNode,
 } from "react";
 import { EDGE } from "@/components/kit/button";
@@ -323,7 +323,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const { t: tr } = useTranslation();
   const still = useReducedMotion();
   const [toasts, setToasts] = useState<Toast[]>([]);
+  // The messages' timers go with the page, and an answer that comes after it closed has nowhere to be shown.
+  const [timers] = useState(() => new Set<ReturnType<typeof setTimeout>>());
+  const closed = useRef(false);
+  useLayoutEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+      timers.forEach(clearTimeout);
+      timers.clear();
+    };
+  }, [timers]);
   const toast = useCallback((kind: ToastKind, message: string) => {
+    if (closed.current) return;
     if (kind === "success") {
       sound.success();
     } else if (kind === "error") {
@@ -336,8 +348,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
     const id = Date.now() + Math.random();
     setToasts((t) => [...t, { id, kind, message }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "error" ? 6000 : 3500);
-  }, []);
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      setToasts((t) => t.filter((x) => x.id !== id));
+    }, kind === "error" ? 6000 : 3500);
+    timers.add(timer);
+  }, [timers]);
 
   return (
     // One place for the whole app: a device that asks for less motion gets fades only; our CSS rule doesn't reach motion/react.

@@ -69,6 +69,9 @@ class RepairPrice(TenantScoped, Base):
     __table_args__ = (
         Index("ux_repair_prices_ticket_number", "tenant_id", "ticket_id", "number", unique=True),
         CheckConstraint("amount > 0", name="ck_repair_prices_amount"),
+        CheckConstraint("purpose IN ('repair', 'inspection')", name="ck_repair_prices_purpose"),
+        CheckConstraint("inspection_amount IS NULL OR (purpose = 'repair' AND inspection_amount >= 0 AND inspection_amount < amount)",
+                        name="ck_repair_prices_inspection"),
         CheckConstraint("decision IN ('approved', 'declined')", name="ck_repair_prices_decision"),
         CheckConstraint("decided_via IN ('counter', 'phone', 'site')", name="ck_repair_prices_via"),
         CheckConstraint("(decision IS NULL) = (decided_at IS NULL) AND (decision IS NULL) = (decided_via IS NULL)",
@@ -82,6 +85,10 @@ class RepairPrice(TenantScoped, Base):
     number: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    # The repair, or the inspection alone when nothing is repaired.
+    purpose: Mapped[str] = mapped_column(String(12), nullable=False, default="repair", server_default="repair")
+    # Of a repair's price, the inspection the customer had agreed to before it: 0 when the shop took it off, None without one.
+    inspection_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     # What the price covers, in the customer's sight: "تغيير الشاشة".
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)

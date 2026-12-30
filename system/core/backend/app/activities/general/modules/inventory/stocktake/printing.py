@@ -48,7 +48,7 @@ def record(shop: Shop, s: dict, review: dict) -> str:
         return _signed(f"{abs(value):,.2f}", value, sign)
 
     def unit(x: dict) -> str:
-        return "" if x["unit"].strip() in PIECES else f' <small>{h(x["unit"])}</small>'
+        return "" if x["unit"].strip() in PIECES else f' <small>{sheet.beside(x["unit"].strip())}</small>'
 
     def cells(kind: str, x: dict) -> list[str]:
         if kind == FIRST:

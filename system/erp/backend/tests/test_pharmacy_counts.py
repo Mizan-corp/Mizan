@@ -10,6 +10,7 @@ import pytest
 
 from app.activities.pharmacy.modules.batches import service as batches
 from app.platform.tenancy import clock
+from tests.test_offline_last_day import _offer
 from tests.test_order_is_a_sale import _sql
 from tests.test_prescription_every_road import CONTROLLED, PRESCRIPTION, _client, _pharmacy, cleanup_db_connections, pytestmark  # noqa: F401
 from tests.test_ready_sales_pos import _grant
@@ -296,11 +297,18 @@ async def test_only_who_works_with_the_branchs_stock_writes_a_date():
     assert await _shelf(env, new) == {"—": 5}
 
 
+def _waited_sale(env, qty: int) -> dict:
+    """What a till sends of a sale it kept half an hour ago, at the prices of an hour ago."""
+    now = datetime.now(UTC)
+    offer = _offer(env, now - timedelta(hours=1))
+    return {"warehouse_id": str(env["warehouse_id"]), "local_id": str(uuid.uuid4()), "created_at": (now - timedelta(minutes=30)).isoformat(),
+            "saved_seconds_ago": 1800, "items": [{"product_id": str(env["product_id"]), "qty": str(qty), "unit_price": "114", "offer": offer}]}
+
+
 async def _missed(env, counted: int, sold: int, expect=200, **shelf):
     """`sold` boxes sold without a connection ten minutes ago, then a count that finds `counted`, then the sale arrives."""
     drug = str(env["product_id"])
-    kept = await _call(env, "GET", "/pos/offline", params={"warehouse_id": str(env["warehouse_id"])})
-    p = next(x for x in kept["products"] if x["id"] == drug)
+    offer = _offer(env, datetime.now(UTC) - timedelta(minutes=20))
     sold_at = datetime.now(UTC) - timedelta(minutes=10)
     await _sql(env, "UPDATE shifts SET started_at = now() - interval '1 hour' WHERE tenant_id = :t", t=env["tenant_id"])
     await _count(env, **{drug: counted})
@@ -308,9 +316,7 @@ async def _missed(env, counted: int, sold: int, expect=200, **shelf):
         await _sql(env, "UPDATE batches_lots SET expiry_date = :e WHERE tenant_id = :t AND product_id = :p", e=shelf["expiry"], t=env["tenant_id"], p=env["product_id"])
     return await _call(env, "POST", "/sales", expect, json={
         "warehouse_id": str(env["warehouse_id"]), "local_id": str(uuid.uuid4()), "created_at": sold_at.isoformat(), "saved_seconds_ago": 600,
-        "sold_offline_at": kept["at"],
-        "items": [{"product_id": drug, "qty": str(sold), "unit_price": "114",
-                   "offer": {"at": kept["at"], "retail": p["retail_price"], "wholesale": p["wholesale_price"], "sig": p["offer_sig"]}}]})
+        "items": [{"product_id": drug, "qty": str(sold), "unit_price": "114", "offer": offer}]})
 
 
 @pytest.mark.parametrize("known", [False, True])
@@ -336,8 +342,31 @@ async def test_a_sale_of_the_last_boxes_is_recorded_after_a_count_found_none():
     assert line["extra"]["batch_number"] == "—"
 
 
-async def test_a_sale_a_count_missed_never_sells_what_has_expired():
+async def test_the_last_good_boxes_sold_before_a_count_that_found_only_expired_ones():
+    """The sale is recorded with no batch, for somebody to look at; nothing that has expired leaves its batch."""
     env = await _pharmacy(**PLAIN)
-    refused = await _missed(env, counted=47, sold=3, expect=409, expiry=clock.today() - timedelta(days=1))
-    assert "صلاحيتها منتهية" in refused["detail"]
-    assert (await _balance(env, env["product_id"]), await _shelf(env, env["product_id"])) == (47, {"B-1": 47})
+    drug = env["product_id"]
+    sale = await _missed(env, counted=47, sold=3, expiry=clock.today() - timedelta(days=1))
+    assert (await _balance(env, drug), await _shelf(env, drug)) == (47, {"B-1": 47})
+    line, = await _sql(env, "SELECT extra FROM sale_items WHERE sale_id = :s", s=uuid.UUID(sale["id"]))
+    assert line["extra"]["batch_number"] == "—"
+    look, = await _sql(env, "SELECT details::text AS said FROM audit_log WHERE tenant_id = :t AND entity_type = 'sold_short'", t=env["tenant_id"])
+    assert D(json.loads(look["said"])["missing"]) == 3
+
+
+async def test_the_last_box_sold_on_two_tills_of_a_pharmacy():
+    """One sold it with a connection, the other without: the batches give what they have, and the count after puts both right."""
+    env = await _pharmacy(**PLAIN)
+    drug = str(env["product_id"])
+    await _sql(env, "UPDATE warehouse_product_status SET known_since = now() - interval '2 hours', counted_at = now() - interval '2 hours' WHERE tenant_id = :t",
+               t=env["tenant_id"])
+    await _sql(env, "UPDATE shifts SET started_at = now() - interval '1 hour' WHERE tenant_id = :t", t=env["tenant_id"])
+    kept = _waited_sale(env, qty=3)
+    await _sell(env, drug, 48)
+    sale = await _call(env, "POST", "/sales", json=kept)
+    assert (await _call(env, "POST", "/sales", json=kept))["id"] == sale["id"]
+    assert (await _balance(env, drug), await _shelf(env, drug)) == (-1, {})
+    line, = await _sql(env, "SELECT extra, unit_cost FROM sale_items WHERE sale_id = :s", s=uuid.UUID(sale["id"]))
+    assert [(b["batch_number"], D(str(b["qty"]))) for b in line["extra"]["batches"]] == [("B-1", 2), ("—", 1)] and line["unit_cost"] > 0
+    await _count(env, **{drug: 4})
+    assert (await _balance(env, drug), await _shelf(env, drug)) == (4, {"—": 4})

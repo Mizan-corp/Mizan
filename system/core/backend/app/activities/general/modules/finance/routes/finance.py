@@ -1,9 +1,8 @@
-"""Financial categories, users' permissions, the drawer movements by category, the audit log."""
+"""Financial categories, users' permissions, the drawer movements by category."""
 import uuid
 from datetime import date
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -217,30 +216,3 @@ async def financial_ledger(
         'net': total_income - total_expense,
         'categories': categories_out,
     }
-
-
-# ── Audit Log ─────────────────────────────────────────────────────────────────
-@router.get("/audit-log")
-async def get_audit_log(
-    entity_type: Annotated[str | None, Query(max_length=64)] = None,
-    entity_id: uuid.UUID | None = None,
-    limit: int = Query(100, ge=1, le=500),
-    db: AsyncSession = Depends(get_db),
-    _=Depends(require_perm("admin"))
-):
-    conditions = ["1=1"]
-    params: dict = {"tid": bound_tenant_id(), "limit": limit}
-    if entity_type:
-        conditions.append("entity_type = :etype")
-        params["etype"] = entity_type
-    if entity_id:
-        conditions.append("entity_id = :eid")
-        params["eid"] = entity_id
-    rows = await db.execute(text(f"""
-        SELECT al.*, u.full_name as user_display
-        FROM audit_log al
-        LEFT JOIN users u ON u.id = al.user_id
-        WHERE al.tenant_id = :tid AND {' AND '.join(conditions)}
-        ORDER BY al.created_at DESC LIMIT :limit
-    """), params)
-    return [dict(r._mapping) for r in rows.fetchall()]

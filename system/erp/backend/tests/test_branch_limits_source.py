@@ -42,6 +42,8 @@ REPAIR = ("a repair ticket is the company's, whichever branch its device is in: 
           "and hands the device over. Of a branch's records it shows its own parts and its own invoice; changing its parts asks the rule")
 COUNT = "how many invoices the company's plan has left this month: a number"
 ETA = "the company's one registration with the tax authority: who runs the workspace (`settings`) fills in every branch"
+HOURS = ("the clinic's rooms and its doctors' hours name no branch yet: whoever manages the clinic (`clinic:manage`) sets them. A doctor's bookings "
+         "are read in every branch, so he is never in two at once")
 # "file:function" -> why it is right without the rule.
 OPEN = {
     "accounting/router.py:get_settings": BOOKS,
@@ -71,9 +73,16 @@ OPEN = {
     "sales/routes/sales.py:delete_sale_item": "always refused",
     "clinic/router.py:record_lab_result": "the lab may be another branch's: the bill is filed in the branch that asked for the test",
     "clinic/router.py:seed_clinic_data": "sample visits, in the shop's first branch",
+    "clinic/router.py:delete_patient": "a patient's file is one for every branch, and goes with all its visits: whoever manages the clinic",
+    "clinic/routes/scheduling.py:create_room": HOURS,
+    "clinic/routes/scheduling.py:update_room": HOURS,
+    "clinic/routes/scheduling.py:create_schedule": HOURS,
+    "clinic/routes/scheduling.py:update_schedule": HOURS,
+    "clinic/routes/scheduling.py:delete_schedule": HOURS,
     "clinic/routes/scheduling.py:list_slots": "when a doctor is busy, in any branch, so they aren't booked in two at once; it names no patient",
     "community/ext_api.py:sales": "an installed app, with a key of its own and the permissions the owner gave it: no user",
     "billing/router.py:get_my_subscription": COUNT,
+    "billing/router.py:plan_page": COUNT,
     "notifications/router.py:generate_system_alerts": COUNT,
     "site/orders.py:update_order_status": WEBSITE,
     "sales/routes/orders.py:orders_without_invoice": ORDER_SALE,

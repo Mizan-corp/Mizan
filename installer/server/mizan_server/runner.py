@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from mizan_server import postgres
+from mizan_server import closed, postgres
 from mizan_server.layout import Config
 
 logger = logging.getLogger("mizan.server")
@@ -77,7 +77,7 @@ def run(cfg: Config) -> int:
 
         advertiser = Advertiser(cfg.http_port)
         advertiser.start()
-    server = uvicorn.Server(uvicorn.Config(app, host=cfg.http_host, port=cfg.http_port, proxy_headers=False,
+    server = uvicorn.Server(uvicorn.Config(closed.guard(app, cfg), host=cfg.http_host, port=cfg.http_port, proxy_headers=False,
                                            log_level="info", access_log=False, **ssl))
     try:
         server.run()

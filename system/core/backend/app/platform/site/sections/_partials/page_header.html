@@ -1,7 +1,7 @@
 {#- The parts of a page header. -#}
 {% macro breadcrumbs() -%}
-{%- if s.settings.breadcrumbs %}{% set way = crumbs() %}{% if way | length > 1 %}
-<nav class="mz-crumbs" aria-label="{{ ui("you_are_here") }}"><ol>{% for x in way %}<li>{% if x.href %}<a href="{{ x.href }}">{{ x.label }}</a>{{ icon("chevron") }}{% else %}<span aria-current="page">{{ x.label }}</span>{% endif %}</li>{% endfor %}</ol></nav>
+{%- if s.settings.breadcrumbs %}{% set way = crumbs() %}{% if way and way[0].href %}
+<nav class="mz-crumbs" aria-label="{{ ui("you_are_here") }}"><ol>{% for x in way %}<li>{% if x.href %}<a href="{{ x.href }}">{{ x.label }}</a>{% if not loop.last %}{{ icon("chevron") }}{% endif %}{% else %}<span aria-current="page">{{ x.label }}</span>{% endif %}</li>{% endfor %}</ol></nav>
 {%- endif %}{% endif %}
 {%- endmacro %}
 {% macro words() -%}

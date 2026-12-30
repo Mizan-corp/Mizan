@@ -29,7 +29,6 @@ vi.mock("@app/lib/tenant", () => ({
     return { tenantTo: (p: string) => p, isPathActive: (p: string) => at === p || at.startsWith(`${p}/`) };
   },
 }));
-vi.mock("@app/components/AppearanceSettingsModal", () => ({ AppearanceSettingsModal: () => null }));
 vi.mock("@app/components/OnPremLicenceBanner", () => ({ OnPremLicenceBanner: () => null }));
 
 import { useUiStore } from "@/stores/ui";

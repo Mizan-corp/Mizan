@@ -33,7 +33,12 @@ class EntryIn(BaseModel):
     op: Literal["add", "set"]
     qty: Decimal = Field(..., ge=-MAX_QTY, le=MAX_QTY, max_digits=12, decimal_places=3)
     round: int = Field(0, ge=0, le=1000)
-    counted_at: AwareDatetime
+    counted_at: AwareDatetime  # by the device's clock
+    # What places it when that clock has changed since (stocktake/clock.py): the seconds since it by a timer that
+    # clock doesn't touch, gone once the page is reloaded; and the last time the server said, with the device's then.
+    age: float | None = Field(None, ge=0, le=366 * 86_400, allow_inf_nan=False)
+    heard_at: AwareDatetime | None = None
+    heard_by: AwareDatetime | None = None
     # Of a typed number: how much of this person's own number the screen showed from their other phones. It
     # replaces the rest. None: a page that didn't know of them; it replaces all of the person's.
     elsewhere: Decimal | None = Field(None, ge=-MAX_QTY, le=MAX_QTY, max_digits=12, decimal_places=3)
@@ -170,6 +175,7 @@ class CountedProduct(BaseModel):
 
 
 class CountedProducts(BaseModel):
+    now: datetime  # the server's: what the device's counts are placed by
     shows_recorded: bool
     products: list[CountedProduct]
 
@@ -189,6 +195,7 @@ class EntriesOut(BaseModel):
     saved: list[uuid.UUID]
     refused: list[RefusedEntry]
     late: bool
+    now: datetime  # the server's: what the device's next counts are placed by
 
 
 class RecountOut(BaseModel):

@@ -746,6 +746,24 @@ async def upload_invoice_image(
     return url
 
 
+async def delete_invoice_image(db: AsyncSession, po_id: uuid.UUID, user: User) -> None:
+    """Take the supplier's invoice off an order, file and all. The order and what it posted stay. Audited."""
+    po = (await db.execute(select(PurchaseOrder).where(PurchaseOrder.id == po_id).with_for_update())).scalar_one_or_none()
+    if not po:
+        raise NotFoundError(ORDER_NOT_FOUND)
+    await must_change(db, user, po.warehouse_id, missing=ORDER_NOT_FOUND, what=THIS_ORDER)
+    cleared = await db.execute(text("UPDATE purchase_orders SET invoice_image_url = NULL WHERE id = :id AND invoice_image_url IS NOT NULL"),
+                               {"id": po_id})
+    if not cleared.rowcount:
+        return  # someone deleted it a moment ago
+    from app.framework import files
+
+    await files.remove(db, kind="po_invoice", owner_id=str(po_id))
+    await audit_log(db, "purchase", "delete_invoice", user.id, user.full_name, po_id, {"po_number": po.po_number},
+                    f"مسح صورة فاتورة المورد من أمر الشراء {po.po_number}", branch_id=po.warehouse_id)
+    await db.commit()
+
+
 async def quick_add_product(
     db: AsyncSession,
     data: Any,

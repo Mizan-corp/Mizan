@@ -1,0 +1,96 @@
+{
+  "id": "s_reviewsfix01",
+  "type": "reviews",
+  "type_version": 1,
+  "variant": "cards",
+  "variant_phone": null,
+  "content": {
+    "eyebrow": {
+      "ar": "آراء العملاء",
+      "en": "Reviews"
+    },
+    "title": {
+      "ar": "قالوا عننا",
+      "en": "What customers say"
+    },
+    "lead": {
+      "ar": "<p>كلام عملاء زي ما بعتوه.</p>",
+      "en": "<p>What customers wrote, as they sent it.</p>"
+    },
+    "link": {
+      "label": {
+        "ar": "كل الخدمات",
+        "en": "All services"
+      },
+      "to": {
+        "kind": "template",
+        "template": "service-list"
+      },
+      "style": "link"
+    },
+    "items": [
+      {
+        "id": "i_rev001",
+        "quote": {
+          "ar": "<p>الجهاز رجع <strong>زي الجديد</strong>، وقالوا لي السعر قبل ما يبدأوا.</p>",
+          "en": "<p>It came back <strong>like new</strong>, and they told me the price before they started.</p>"
+        },
+        "name": {
+          "ar": "منى",
+          "en": "Mona"
+        },
+        "about": {
+          "ar": "تصليح لابتوب",
+          "en": "A laptop repair"
+        }
+      },
+      {
+        "id": "i_rev002",
+        "quote": {
+          "ar": "<p>الماوس وصل تاني يوم.</p>"
+        },
+        "name": {
+          "ar": "كريم"
+        }
+      },
+      {
+        "id": "i_rev003",
+        "quote": {
+          "ar": "<p>سألت على واتساب كتير قبل ما أشتري، وكل مرة كانوا بيردوا ويوضحوا الفرق بين الموديلات لحد ما اخترت اللي يناسب شغلي. وبعد أسبوع رجعت أسأل على حاجة في الإعدادات وساعدوني من غير ما أدفع حاجة زيادة.</p>",
+          "en": "<p>I asked a lot on WhatsApp before buying, and each time they answered and explained how the models differ until I chose the one that suits my work.</p>"
+        },
+        "name": {
+          "ar": "عبد الرحمن مصطفى السيد",
+          "en": "Abdelrahman Mostafa El-Sayed"
+        },
+        "about": {
+          "ar": "لابتوب للشغل",
+          "en": "A laptop for work"
+        }
+      }
+    ]
+  },
+  "data": {},
+  "settings": {
+    "columns": 3,
+    "surface": "soft"
+  },
+  "show_on": [
+    "phone",
+    "computer"
+  ],
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "motion": {
+    "entrance": "rise",
+    "stagger": "items"
+  },
+  "origin": {
+    "kit": "store-from-data",
+    "role": "home.reviews",
+    "hash": "fixture"
+  },
+  "retired": {}
+}
