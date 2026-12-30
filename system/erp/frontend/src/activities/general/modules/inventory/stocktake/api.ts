@@ -35,7 +35,10 @@ export interface CountedProduct {
   /** The system's number: null when hidden (`shows_recorded` is false) or never counted in this branch. */
   recorded: string | null;
 }
-export interface Products { now?: string; shows_recorded: boolean; products: CountedProduct[] }
+export interface Products { now?: string; shows_recorded: boolean; products: CountedProduct[];
+  /** This device's last entries that are in these numbers, for one it still holds: its answer was lost, or the page closed before it. */
+  has?: string[];
+}
 export interface NewProduct { id: string; name: string; barcode: string | null; same_as: string | null }
 export interface Entry { id: string; product_id: string; op: "add" | "set"; qty: string; round: number; counted_at: string;
   /** Of a typed number: what the person's other phones showed then. It replaces the rest. */

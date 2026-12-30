@@ -18,6 +18,7 @@ from app.activities.general.modules.inventory.models import (
 from app.activities.general.modules.inventory.models.product import Category, ProductBarcode
 from app.activities.general.modules.inventory.models.stocktake import CANCELLED, OPEN
 from app.activities.general.modules.inventory.schemas.product import ProductCreate
+from app.activities.general.modules.inventory.schemas.stocktake import A_LOT
 from app.activities.general.modules.inventory.services import products as catalogue
 from app.activities.general.modules.inventory.services import stock
 from app.activities.general.modules.inventory.services.counting import APPROVE
@@ -187,14 +188,28 @@ async def rounds(db: AsyncSession, stocktake_id: uuid.UUID) -> dict[uuid.UUID, i
         StocktakeLine.stocktake_id == stocktake_id))).tuples().all())
 
 
-async def counts(db: AsyncSession, stocktake_id: uuid.UUID, *, late: bool = False) -> dict[uuid.UUID, Tally]:
-    """`late`: with what arrived after the approval."""
+async def _entries(db: AsyncSession, stocktake_id: uuid.UUID, late: bool = False) -> list[Entry]:
     rows = (await db.execute(select(
         StocktakeEntry.id, StocktakeEntry.product_id, StocktakeEntry.user_id, StocktakeEntry.op, StocktakeEntry.qty,
         StocktakeEntry.round, StocktakeEntry.counted_at, StocktakeEntry.device_id, StocktakeEntry.elsewhere,
-        StocktakeEntry.counted_from).where(
+        StocktakeEntry.counted_from, StocktakeEntry.received_at).where(
         StocktakeEntry.stocktake_id == stocktake_id, or_(late, StocktakeEntry.late.is_(False))))).all()
-    return tally((Entry(*r) for r in rows), await rounds(db, stocktake_id))
+    return [Entry(*r) for r in rows]
+
+
+async def counts(db: AsyncSession, stocktake_id: uuid.UUID, *, late: bool = False) -> dict[uuid.UUID, Tally]:
+    """`late`: with what arrived after the approval."""
+    return tally(await _entries(db, stocktake_id, late), await rounds(db, stocktake_id))
+
+
+def _last_of(entries: list[Entry], device_id: uuid.UUID | None) -> list[uuid.UUID]:
+    """The last entries that came from a phone, per person on it: it may not know they arrived (the page was closed, or
+    the answer lost). It sends one lot at a time, and again until it is answered, so no older one can be in doubt."""
+    by: dict[uuid.UUID, list[Entry]] = {}
+    for e in entries:
+        if device_id and e.device_id == device_id:
+            by.setdefault(e.user_id, []).append(e)
+    return [e.id for theirs in by.values() for e in sorted(theirs, key=lambda e: e.received_at, reverse=True)[:A_LOT]]
 
 
 def _known_in(warehouse_id: uuid.UUID):
@@ -224,9 +239,11 @@ async def products(db: AsyncSession, stocktake_id: uuid.UUID, user, device_id: u
     """What the counting screen shows and keeps on the device: every product it may meet (`planned`: those
     this stocktake set out to count), what each person counted and the round each is in. Never a cost or a value; the recorded number only for who approves, or
     when the owner lets the counters see it (`shows_recorded`), and None if it was never counted here.
-    `elsewhere`: how much of this person's own number is from phones other than this one."""
+    `elsewhere`: how much of this person's own number is from phones other than this one.
+    `has`: the phone's last entries that are in these numbers, so it doesn't add one it still holds."""
     s = await find(db, stocktake_id)
-    done, now_in = await counts(db, s.id), await rounds(db, s.id)
+    entries, now_in = await _entries(db, s.id), await rounds(db, s.id)
+    done = tally(entries, now_in)
     rows = (await db.execute(select(
         Product.id, Product.name, Product.name_en, Product.code, Product.barcode, Product.unit, Product.shelf_number,
         Product.category_id, in_scope(s).label("planned")).where(or_(COUNTABLE, Product.id.in_(done))).order_by(Product.name, Product.id))).all()
@@ -237,7 +254,7 @@ async def products(db: AsyncSession, stocktake_id: uuid.UUID, user, device_id: u
     more: dict[uuid.UUID, list[str]] = {}
     for product_id, barcode in (await db.execute(select(ProductBarcode.product_id, ProductBarcode.barcode))).all():
         more.setdefault(product_id, []).append(barcode)
-    return {"now": datetime.now(UTC), "shows_recorded": shows, "products": [
+    return {"now": datetime.now(UTC), "shows_recorded": shows, "has": _last_of(entries, device_id), "products": [
         {**r._mapping, "barcodes": more.get(r.id, []), "round": now_in.get(r.id, 0), "recorded": recorded.get(r.id),
          "counted": done[r.id].by_person if r.id in done else {}, "last_at": done[r.id].last_at if r.id in done else None,
          "elsewhere": {user.id: q} if r.id in done and (q := done[r.id].elsewhere(user.id, device_id)) else {}} for r in rows]}
