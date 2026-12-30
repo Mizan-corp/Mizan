@@ -207,6 +207,11 @@ async def of_workspace(db: AsyncSession) -> Choices:
     return choices
 
 
+def forget(db: AsyncSession) -> None:
+    """What was read of the workspace's choices in this transaction: rows were just written."""
+    db.info.pop(_HELD, None)
+
+
 async def open_to(db: AsyncSession, user=None) -> tuple[list[str], dict[str, bool | list[str]]]:
     """The modules that are on, and the features: {name: True}, or for one that is per branch the ids of the branches
     where it is on. `user`: only the branches they read."""
