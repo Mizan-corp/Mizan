@@ -130,6 +130,11 @@ holders reach every branch. Anyone else whose role holds `pos`, `shifts`, `shift
 - **On the till and shifts:** only the user's branches are offered (`mine` in `GET /stock/warehouses`).
   With none, the screen says so and names who can set it (`GET /users/branch-setters`).
 
+## 1f. What the shop pays Mizan
+
+The plan, what is used of it, and what was paid with its receipts (Settings › Plan and payments) are read by whoever holds
+`settings`. There is no permission of their own yet: a manager who holds `settings` sees what the owner paid.
+
 ## 2a. Sales and the POS
 
 | Permission | Who holds it by default | What it allows |

@@ -9,6 +9,7 @@ vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/
 
 import { useAuth, type User } from "@/stores/auth";
 import LabOrderDialog from "./components/LabOrderDialog";
+import PayInvoiceDialog from "./components/PayInvoiceDialog";
 import RegisterPatientDialog from "./components/RegisterPatientDialog";
 import type { Invoice } from "./types";
 import { useClinicActions } from "./useClinicActions";
@@ -16,50 +17,57 @@ import { useClinicActions } from "./useClinicActions";
 const DOCTORS = [{ id: "d1", full_name: "د. سارة نبيل", role: "طبيب", is_doctor: true }];
 const type = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const show = (ui: React.ReactElement) => {
-  get.mockImplementation(async (url: string) => (url === "/stock/warehouses" ? [] : url === "/clinic/clinicians" ? DOCTORS : url === "/settings" ? { currency: "EGP" } : { items: [], total: 0 }));
+  get.mockImplementation(async (url: string, sent?: { warehouse_id?: string }) => (url === "/stock/warehouses" ? []
+    : url === "/clinic/drawer" ? { branch: "المعادي", open: sent?.warehouse_id !== "closed" }
+    : url === "/safes" ? [{ id: "s1", name: "الخزنة", safe_type: "permanent" }, { id: "s2", name: "البنك", safe_type: "bank" }] : url === "/wallets" ? []
+    : url === "/clinic/clinicians" ? DOCTORS : url === "/settings" ? { currency: "EGP" } : { items: [], total: 0 }));
   post.mockResolvedValue({});
   renderWithQuery(ui);
 };
 
-afterEach(() => { cleanup(); get.mockReset(); post.mockReset(); vi.restoreAllMocks(); useAuth.setState({ user: null }); });
+afterEach(() => { cleanup(); get.mockReset(); post.mockReset(); close.mockReset(); vi.restoreAllMocks(); useAuth.setState({ user: null }); });
 
 const Pay = ({ invoice }: { invoice: Partial<Invoice> }) => {
   const { payInvoice } = useClinicActions();
-  return <button onClick={() => payInvoice(invoice as Invoice)}>ادفع</button>;
+  return <PayInvoiceDialog invoice={invoice as Invoice} pay={payInvoice} onClose={close} />;
 };
-const pay = (answers: (string | null)[], invoice: Partial<Invoice> = { id: "i1", patient_amount: 2000, paid_amount: 0 }) => {
-  const prompt = vi.spyOn(window, "prompt");
-  for (const a of answers) prompt.mockImplementationOnce(() => a);
+const close = vi.fn();
+const pay = async (typed: string | null, invoice: Partial<Invoice> = { id: "i1", patient_amount: 2000, paid_amount: 0 }) => {
   show(<Pay invoice={invoice} />);
-  fireEvent.click(screen.getByText("ادفع"));
-  return prompt;
+  await screen.findByText(/الكاش هيدخل درج ورديتك المفتوحة في/);
+  if (typed !== null) type(/^المبلغ للدفع/, typed);
+  const send = screen.getByRole<HTMLButtonElement>("button", { name: "تسجيل دفع" });
+  fireEvent.click(send);
+  return send;
 };
 
 describe("an amount typed in the clinic", () => {
   it.each([["33,5", 33.5], ["٣٣٫٥", 33.5], ["1,234", 1234], ["1,234.50", 1234.5]])("a payment of %s is %d", async (typed, amount) => {
-    pay([typed]);
+    await pay(typed);
     await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/invoices/i1/pay", expect.objectContaining({ amount, payment_method: "cash" })));
+    await waitFor(() => expect(close).toHaveBeenCalled());
   });
 
-  it("a payment it can't read is asked for again with what was typed, and nothing is paid", () => {
-    const prompt = pay(["33.5 جنيه", null]);
-    expect(prompt).toHaveBeenCalledTimes(2);
-    expect(prompt.mock.calls[1]).toEqual(["اكتب المبلغ بالأرقام، زي 33.50 (المتبقي: 2000):", "33.5 جنيه"]);
-    expect(post).not.toHaveBeenCalled();
-  });
-
-  it("0 goes to the server, which says why it can't be paid; an empty answer pays nothing", async () => {
-    pay(["0"]);
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/invoices/i1/pay", expect.objectContaining({ amount: 0, payment_method: "cash" })));
-    cleanup(); post.mockReset();
-    pay([""]);
+  it.each(["33.5 جنيه", "0", "", "2000.01"])("«%s» pays nothing, and what was typed stays", async (typed) => {
+    expect((await pay(typed)).disabled).toBe(true);
+    expect(screen.getByLabelText<HTMLInputElement>(/^المبلغ للدفع/).value).toBe(typed);
     expect(post).not.toHaveBeenCalled();
   });
 
   it("offers what is left to the piastre, so accepting it pays it", async () => {
-    const prompt = pay(["33.4"], { id: "i1", patient_amount: 100.1, paid_amount: 66.7 });
-    expect(prompt.mock.calls[0][1]).toBe("33.4"); // 100.1 - 66.7 is 33.39999999999999 in floating point
-    await waitFor(() => expect(post).toHaveBeenCalled());
+    await pay(null, { id: "i1", patient_amount: 100.1, paid_amount: 66.7 }); // 33.39999999999999 in floating point
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/invoices/i1/pay", expect.objectContaining({ amount: 33.4 })));
+  });
+
+  it("with no shift open in the bill's branch, waits for the safe or the wallet it went into", async () => {
+    show(<Pay invoice={{ id: "i1", patient_amount: 50, paid_amount: 0, warehouse_id: "closed" }} />);
+    const where = await screen.findByLabelText("استلمت الفلوس في");
+    const send = screen.getByRole<HTMLButtonElement>("button", { name: "تسجيل دفع" });
+    expect(send.disabled).toBe(true);
+    await screen.findByRole("option", { name: "الخزنة" });
+    fireEvent.change(where, { target: { value: "safe:s1" } });
+    fireEvent.click(send);
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/invoices/i1/pay", expect.objectContaining({ amount: 50, safe_id: "s1", wallet_id: null })));
   });
 
   it("a price is read the same way, and one it can't read stops the form and says so", async () => {
@@ -78,11 +86,11 @@ describe("an amount typed in the clinic", () => {
     await waitFor(() => expect(post.mock.calls[0]?.[1]).toMatchObject({ test_fee: 33.5 }));
   });
 
-  it("a patient's share is a number up to 100", () => {
+  it("the insurer's share is a number up to 100", () => {
     show(<RegisterPatientDialog onClose={() => undefined} />);
-    type(/^نسبة التحمل/, "335");
+    type(/^التأمين بيدفع/, "335");
     expect(screen.getByRole("alert").textContent).toBe("اكتب رقم من 0 لـ 100 بس.");
-    type(/^نسبة التحمل/, "٣٣٫٥");
+    type(/^التأمين بيدفع/, "٣٣٫٥");
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });

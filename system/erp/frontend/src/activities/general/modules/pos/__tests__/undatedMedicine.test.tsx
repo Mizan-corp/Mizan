@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Medicines a count put in stock with no expiry date, on both tills: sold with a word on their line, except a controlled one.
+// Medicines a count put in stock with no expiry date, on both tills and at every size: sold with a word on their line, except a controlled one.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -32,12 +32,13 @@ const ANSWERS: Record<string, unknown> = {
 };
 
 const NOTE = "تاريخ الصلاحية مش متسجّل، بص عليه على العلبة";
-const TILLS = [["the till", PosPage, "بحث أو باركود", { matches: false }], ["the new till", TillPage, "امسح أو ابحث", { matches: true }]] as const;
+const NEW = "امسح أو ابحث";
+const TILLS = [["the till", PosPage, "بحث أو باركود", null], ["the new till", TillPage, NEW, /1024/], ["on a tablet", TillPage, NEW, /768/], ["on a phone", TillPage, NEW, null]] as const;
 
 afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); vi.unstubAllGlobals(); }); // the open cart is in either
 
-it.each(TILLS)("%s: the line asks to look at the box once those with a date are used up, and a controlled one stays off", async (_, Page, box, media) => {
-  vi.stubGlobal("matchMedia", (q: string) => ({ matches: media.matches && /1024/.test(q), addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} }));
+it.each(TILLS)("%s: the line asks to look at the box once those with a date are used up, and a controlled one stays off", async (_, Page, box, wide) => {
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: !!wide?.test(q), addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} }));
   Element.prototype.scrollIntoView = () => {}; // jsdom has none
   api.get.mockImplementation(async (path: string) => {
     const scanned = path.startsWith("/pos/scan/") && PRODUCTS.find((p) => path.endsWith(p.id));

@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fastapi import HTTPException
 
 from app.framework import stages as S
-from app.framework.manifest import activity_package_problems, stage_set_problems
+from app.framework.manifest import activity_package_problems, one_list_problems, stage_set_problems
 from app.framework.variants import all_variants
 
 
@@ -38,6 +38,35 @@ class ShippedSets(unittest.TestCase):
                     seen += 1
         self.assertGreaterEqual(seen, 1)
 
+    def test_no_activity_has_a_repair_stage_of_its_own(self):
+        """The ids are one list (S.ONE_LIST): an activity chooses the words, the order and which it shows."""
+        for record in S.ONE_LIST:
+            module = all_variants()[S.stage_records()[record]]
+            everyone = module["standard"]["stages"][record]
+            for activity, v in module.items():
+                if stages := (v.get("stages") or {}).get(record):
+                    self.assertEqual(one_list_problems(stages, everyone), [], (record, activity))
+            invented = [*everyone, {"id": "sent_out", "name": "عند ورشة تانية"}]
+            self.assertIn("sent_out: not one of", one_list_problems(invented, everyone)[0])
+            closed = next(s for s in everyone if s["kind"] == "done")
+            reopened = [{**s, "kind": "active"} if s is closed else s for s in everyone]
+            self.assertIn("is done in every activity", one_list_problems(reopened, everyone)[0])
+            for missing in ([s for s in everyone if s is not closed], [{**s, "shown": False} if s is closed else s for s in everyone]):
+                self.assertEqual(one_list_problems(missing, everyone), [f"stage {closed['id']}: every activity shows it"])
+
+    def test_a_stage_an_activity_leaves_out_stays_in_its_place_unshown(self):
+        from unittest.mock import patch
+
+        few = [{"id": i, "name": i, "kind": k, "public": n} for i, k, n in (
+            ("received", "open", 1), ("repairing", "active", 2), ("ready", "active", 3), ("delivered", "done", 4), ("cancelled", "cancelled", None))]
+        with patch("app.framework.stages.variants.variant", return_value={"stages": {"repair_ticket": few}}):
+            stages = S.declared("repair_ticket", "salon")
+        everyone = [s["id"] for s in S.declared("repair_ticket", None)]
+        self.assertEqual([s["id"] for s in stages], everyone)
+        self.assertEqual({s["id"]: s["public"] for s in stages if not s["shown"]}, {
+            "diagnosis": 1, "quote_sent": 1, "approved": 1, "declined": 1, "waiting_parts": 1, "returned_unrepaired": 4})
+        self.assertEqual([s["kind"] for s in stages if s["id"] == "returned_unrepaired"], ["done"])
+
     def test_website_orders_keep_their_status_ids(self):
         from app.activities.general.modules.storefront.service import ORDER_STATUSES
 
@@ -54,6 +83,8 @@ class ShippedSets(unittest.TestCase):
         self.assertTrue(stage_set_problems([{"id": "a", "name": "أ", "public": True}]))
         self.assertTrue(stage_set_problems([{"id": "a", "name": "أ", "colour": "red"}]))
         self.assertTrue(stage_set_problems([{"id": "done", "name": "خلص", "kind": "done"}]))
+        self.assertTrue(stage_set_problems([{"id": "new", "name": "جديد", "shown": False}]))
+        self.assertTrue(stage_set_problems([{"id": "new", "name": "جديد"}, {"id": "b", "name": "ب", "required": True, "shown": False}]))
         self.assertEqual(stage_set_problems([{"id": "new", "name": "جديد", "kind": "open", "public": 1},
                                              {"id": "done", "name": "خلص", "kind": "done", "notify": True}]), [])
 
@@ -78,6 +109,9 @@ class ShippedSets(unittest.TestCase):
                 {"id": "delivered", "name": "اتسلّم", "kind": "done", "public": 2}]
         self.assertTrue(any("no record 'website_order'" in p for p in problems({"website_order": good})))
         self.assertTrue(any("kind" in p for p in problems({"website_order": [{**good[0], "kind": "x"}]})))
+        # Nor one of its own for a record whose stages are one list everywhere.
+        own = json.dumps({"module": "repairs", "stages": {"repair_ticket": good}}).encode()
+        self.assertTrue(any("stage new: not one of" in p for p in activity_package_problems({**files, "variants/repairs/variant.json": own}, known)))
 
 
 class Moves(unittest.TestCase):

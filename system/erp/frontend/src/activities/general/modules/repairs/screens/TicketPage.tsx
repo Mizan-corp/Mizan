@@ -80,7 +80,7 @@ export default function TicketPage() {
   const stages = detail?.stages ?? [];
   const callable = !!ticket && (!detail?.phone || !!callableNumber(ticket.customer_phone, detail.phone));
   const canBill = !!bill && bill !== "failed" && bill.can_bill;
-  const next = ticket ? nextStep(ticket, stages, !!detail?.message_waiting, can, canBill) : null;
+  const next = ticket ? nextStep(ticket, stages, !!detail?.message_waiting, can, canBill, detail?.prices) : null;
   return (
     <section dir={lang === "en" ? "ltr" : "rtl"} aria-label={t("بيانات التذكرة")} className="flex flex-col gap-4 sm:p-6">
       <Link to={tenantTo("/repairs")} className="inline-flex items-center gap-1 self-start text-sm text-primary hover:underline pointer-coarse:min-h-11">
@@ -115,7 +115,7 @@ export default function TicketPage() {
             <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto_auto_1fr]">
               <Card className="gap-3 p-4">
                 <h2 className="m-0 text-xs font-semibold text-muted-foreground">{t("السعر")}</h2>
-                <TicketPriceCard ticket={ticket} prices={detail?.prices ?? []} stages={stages} next={next} api={api} onChanged={() => void load(true)} />
+                <TicketPriceCard ticket={ticket} prices={detail?.prices ?? []} bill={bill === "failed" ? null : bill} stages={stages} next={next} api={api} onChanged={() => void load(true)} />
               </Card>
               {billable && bill && (bill === "failed" || bill.adds || bill.parts.length > 0 || bill.invoice || ticket.unbilled) && (
                 <Card className="gap-3 p-4">
@@ -126,7 +126,7 @@ export default function TicketPage() {
                       <Button type="button" className={TOUCH} variant="outline" onClick={() => { setBill(null); readBill(); }}>{t("جرّب تاني")}</Button>
                     </div>
                   ) : (
-                    <BillCard ticket={ticket} bill={bill} stages={stages} next={next} api={api} onBill={setBill}
+                    <BillCard ticket={ticket} prices={detail?.prices ?? []} bill={bill} stages={stages} next={next} api={api} onBill={setBill}
                       onBilled={(done) => { setBill(done.bill); saved(done.item); }} onPriced={() => void load(true)} />
                   )}
                 </Card>

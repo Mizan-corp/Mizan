@@ -34,12 +34,14 @@ it('no number is typed in a type="number" box', () => {
 const READ_BESIDE = [
   "activities/general/modules/pos/PosPage.tsx",                   // pos/lib.ts, pos/money.ts
   "activities/general/modules/pos/components/AmountBox.tsx",
+  "activities/general/modules/pos/components/BuyerDetails.tsx",   // a national ID
   "activities/general/modules/pos/components/DiscountControl.tsx",
   "activities/general/modules/pos/components/PriceField.tsx",
   "activities/general/modules/pos/components/PriceNow.tsx",
   "activities/general/modules/pos/components/QuantityField.tsx",
   "activities/general/modules/pos/components/ShiftCount.tsx",
   "activities/general/modules/pos/components/ShiftDialogs.tsx",
+  "activities/general/modules/pos/components/till/EditSheet.tsx", // till/edit.ts
   "activities/general/modules/pos/screens/ShiftsPage.tsx",
   "activities/general/modules/reporting/screens/ReportsPage.tsx", // a year
   "activities/general/modules/sales/screens/SalesPage.tsx",       // returnItems, sales/lib.ts

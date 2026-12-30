@@ -65,15 +65,19 @@ export function themeCss(theme: ThemePack, apiBase: string): string {
   const mono = family(theme.fonts?.mono);
   if (mono) parts.push(`html[data-theme="workspace"] .font-mono, html[data-theme="workspace"] code { font-family: ${mono}, ui-monospace, monospace; }`);
   const base = theme.assets_base && /^\/themes\/assets\/[A-Za-z0-9._/-]+\/$/.test(theme.assets_base) ? apiBase + theme.assets_base : null;
-  for (const f of theme.fonts?.files ?? []) {
+  return [...fontFaces(theme.fonts?.files ?? [], base, apiBase).reverse(), ...parts].join("\n");
+}
+
+/** The @font-face rules of these files; one without its own address is under `base`. */
+export function fontFaces(files: ThemeFontFile[], base: string | null = null, apiBase = API): string[] {
+  return files.flatMap((f) => {
     const fam = family(f.family);
     const absolute = SAFE_ABS_SRC.test(f.src) || REGISTRY_SRC.test(f.src);
-    if (!fam || (!absolute && (!base || !SAFE_SRC.test(f.src)))) continue;
+    if (!fam || (!absolute && (!base || !SAFE_SRC.test(f.src)))) return [];
     const weight = /^[1-9]00( [1-9]00)?$/.test(f.weight ?? "400") ? f.weight ?? "400" : "400";
     const style = f.style === "italic" ? "italic" : "normal";
-    parts.unshift(`@font-face { font-family: ${fam}; src: url("${absolute ? apiBase + f.src : base + f.src}"); font-weight: ${weight}; font-style: ${style}; font-display: swap; }`);
-  }
-  return parts.join("\n");
+    return [`@font-face { font-family: ${fam}; src: url("${absolute ? apiBase + f.src : base + f.src}"); font-weight: ${weight}; font-style: ${style}; font-display: swap; }`];
+  });
 }
 
 /** Make `theme` the look of this app (null: back to the built-in default). */

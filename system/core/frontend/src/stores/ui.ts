@@ -111,8 +111,6 @@ interface UiState {
   toggleSound: () => void;
   commandOpen: boolean;
   setCommandOpen: (open: boolean) => void;
-  appearanceModalOpen: boolean;
-  setAppearanceModalOpen: (open: boolean) => void;
 }
 
 const DENSITY_KEY = "mizan.density";
@@ -182,7 +180,6 @@ export const useUiStore = create<UiState>((set, get) => ({
   themeMode: getInitialThemeMode(),
   soundMuted: isSoundMuted(),
   commandOpen: false,
-  appearanceModalOpen: false,
 
   setDensity: (density: ViewDensity) => {
     localStorage.setItem(DENSITY_KEY, density);
@@ -238,10 +235,5 @@ export const useUiStore = create<UiState>((set, get) => ({
   setCommandOpen: (open: boolean) => {
     if (open) sound.click();
     set({ commandOpen: open });
-  },
-
-  setAppearanceModalOpen: (open: boolean) => {
-    if (open) sound.click();
-    set({ appearanceModalOpen: open });
   },
 }));

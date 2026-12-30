@@ -96,12 +96,14 @@ def _discount(sale: Sale) -> Decimal:
     return sum((_d(i.discount) for i in sale.items), _d(sale.discount_amount))
 
 
-async def _check_stock(db, items, warehouse_id, actor, sold_at=None) -> bool:
+async def _check_stock(db, items, warehouse_id, actor, sold_at=None, missing: dict | None = None) -> bool:
     """What the branch has counted is in stock there for all the lines that sell it (every product's balance is locked,
     stock.lock_balances; a service, a product not counted yet and goods sold before a count that missed them have no number to
     go below), unless the server allows selling below it (SAL-1: never a flag from the client). A shortage that is
     allowed is recorded in the audit log. Returns whether one was allowed: the stock path
-    (inventory's apply_movement, which knows only the workspace setting) is then told so."""
+    (inventory's apply_movement, which knows only the workspace setting) is then told so.
+    With `missing` the sale waited on a till (short.py): a shortage is always allowed, and what was missing of each
+    product is put there."""
     allowed = None
     wanted: dict[uuid.UUID, Decimal] = {}
     for item in items:
@@ -117,13 +119,16 @@ async def _check_stock(db, items, warehouse_id, actor, sold_at=None) -> bool:
         name = here.name
         if allowed is None:
             allowed = await checks.negative_stock_allowed(db, actor)
+        if not allowed and missing is not None:
+            missing[product_id] = qty - max(balance, Decimal("0"))
+            continue
         if not allowed:
             raise BusinessError(f"المخزون غير كافي لـ {name} ({await stock.for_sale_words(db, product_id, warehouse_id, balance)})")
         await _audit(db, actor, "product", "inventory_discrepancy", product_id, {
             "product_name": name, "warehouse_id": str(warehouse_id), "balance_before": float(balance),
             "sold_qty": float(qty), "deficit": float(qty - balance),
         }, f"بيع بأكثر من الرصيد المتاح لـ {name}", warehouse_id)
-    return bool(allowed)
+    return bool(allowed or missing)
 
 
 _CENT = Decimal("0.01")
@@ -688,7 +693,7 @@ def _return_lots(item, qty: Decimal, skip: Decimal = Decimal("0")) -> list[tuple
 
 
 async def _take_stock(db: AsyncSession, item, warehouse_id, sale_id, user_id, allow_negative: bool = False, sold_at=None,
-                      sold_on=None) -> list:
+                      sold_on=None, waited: bool = False) -> list:
     """A sale line leaves stock through the one stock path (apply_movement), at the product's
     average cost. A service has no stock and costs nothing here. The batches it came from (if the workspace tracks batches) are kept on the
     line's extra values."""
@@ -699,7 +704,7 @@ async def _take_stock(db: AsyncSession, item, warehouse_id, sale_id, user_id, al
         db, product_id=item.product_id, warehouse_id=warehouse_id, movement_type=MovementType.sale,
         qty=item.qty, unit_price=item.unit_price, created_by=user_id,
         ref_id=sale_id, ref_type="sale", sale_id=sale_id, allow_negative=allow_negative, happened_at=sold_at,
-        sold_on=sold_on,
+        sold_on=sold_on, waited=waited,
     )
     # The cost of the line is the product's average cost now, never what the client sent (D5).
     item.unit_cost = mv.unit_cost

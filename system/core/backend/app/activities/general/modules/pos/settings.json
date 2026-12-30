@@ -171,6 +171,27 @@
           ]
         }
       ]
+    },
+    {
+      "page": "notifications",
+      "id": "work",
+      "permission": "settings",
+      "settings": [
+        {
+          "key": "told_difference",
+          "type": "notice",
+          "order": 40,
+          "label": "فرق وردية اتغيّر بعد ما اتقفلت",
+          "label_en": "A closed shift's difference changed",
+          "help": "ومعاهم اللي قفلها واللي عدّها.",
+          "help_en": "And whoever closed it and counted it.",
+          "told": "supervise",
+          "words": "وردية درج عجز زيادة فرق shift drawer difference short over",
+          "read_by": [
+            "core/backend/app/activities/general/modules/pos/recount.py"
+          ]
+        }
+      ]
     }
   ]
 }

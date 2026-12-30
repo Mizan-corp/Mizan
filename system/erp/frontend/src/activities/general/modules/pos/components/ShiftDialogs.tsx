@@ -14,6 +14,7 @@ import { unbroken } from "@app/lib/unbroken";
 import { closeDifference, HELD_LABEL, nextDayIssue } from "../lib";
 import { type Issue, moneyIssue, readAs } from "../money";
 import { useIssues } from "../hooks/useIssues";
+import { type Owed, StillOwed } from "./StillOwed";
 import { RED_WHEN_WRONG, Under, wrong } from "./Under";
 import "../shiftStrings";
 import { UnsentNotice, useUnsentSales } from "./SavedSales";
@@ -86,6 +87,7 @@ export interface ShiftSummary {
   held_lines?: HeldLine[];
   elsewhere?: Elsewhere[];
   elsewhere_total?: string;
+  still_owed?: Owed[];
 }
 
 interface Person { id: string; full_name: string }
@@ -357,6 +359,7 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
       <form className={`flex flex-col gap-4 max-sm:[&_input:not([type=checkbox])]:h-11 max-sm:[&_select]:h-11 ${RED_WHEN_WRONG}`} onSubmit={(e) => { e.preventDefault(); if (!blocked && form.ready()) close.mutate(); }} ref={form.form} noValidate>
         <UnsentNotice warehouseId={shift?.warehouse_id} cashierId={shift?.cashier_id} />
         <TillAway since={away} stopped={summary?.cashier_stopped} />
+        <StillOwed owed={summary?.still_owed} />
         {summary ? <SummaryView s={summary} /> : <p className="text-xs text-muted-foreground">{t("جارٍ حساب ملخص الوردية…")}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>

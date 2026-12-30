@@ -93,6 +93,10 @@
           "words": "نواقص تنبيه حد اعادة الطلب ناقص low stock alert reorder shortage",
           "read_by": [
             "core/backend/app/activities/general/modules/inventory/services/stock.py"
+          ],
+          "told": "inventory",
+          "also_on": [
+            "notifications/work"
           ]
         }
       ]
