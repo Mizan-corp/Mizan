@@ -33,6 +33,7 @@ import { useBranch } from "@app/components/AppShell";
 import { showBranches, useBranchView } from "@app/components/branchView";
 import { BranchNote } from "@app/components/BranchNote";
 import { useErpText } from "@app/lib/erpStrings";
+import { useSelling } from "@app/lib/selling";
 import { useTenantNav } from "@app/lib/tenant";
 import { useWriteOnce } from "@app/lib/writeOnce";
 import { useCurrentShift } from "../../pos/api";
@@ -108,6 +109,7 @@ export default function SalesPage() {
   // The same choice as the top bar's: every branch, or one.
   const branches = useBranchView();
   const { asked, nameOf } = branches;
+  const sellAt = useSelling(branchId)?.to ?? "/pos";
   const [searchInput, setSearchInput] = useState("");
   const search = useDebounced(searchInput.trim());
   const [view, setView] = useState<View>("invoices");
@@ -329,7 +331,7 @@ export default function SalesPage() {
               <ExcelActions list="sales" params={{ kind: view, ...filters }} />
             )}
             {can("pos") && (
-              <Button nativeButton={false} render={<Link to="/pos" />} size="sm" className="gap-1.5 text-xs font-bold shadow-xs">
+              <Button nativeButton={false} render={<Link to={tenantTo(sellAt)} />} size="sm" className="gap-1.5 text-xs font-bold shadow-xs">
                 <ShoppingCart className="size-3.5" />
                 <span>{t("فاتورة جديدة")}</span>
               </Button>
@@ -421,7 +423,7 @@ export default function SalesPage() {
         ) : startAtShift ? (
           <Button nativeButton={false} render={<Link to={tenantTo("/shifts")} />}>{t("افتح وردية")}</Button>
         ) : can("pos") ? (
-          <Button nativeButton={false} render={<Link to={tenantTo("/pos")} />}>
+          <Button nativeButton={false} render={<Link to={tenantTo(sellAt)} />}>
             <ShoppingCart data-icon="inline-start" />
             {t("ابدأ البيع")}
           </Button>

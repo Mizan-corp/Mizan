@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Boxes,
-  ChefHat,
   Clock,
   Plus,
   Receipt,
@@ -10,7 +9,6 @@ import {
   Settings,
   ShoppingCart,
   Users,
-  UtensilsCrossed,
   Calendar,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -19,6 +17,7 @@ import { useAuth } from "@/stores/auth";
 import { useModulesStore } from "@app/stores/modules";
 import { iconFor, menuLabel, useRoleScreens } from "@app/lib/nav";
 import { useErpText } from "@app/lib/erpStrings";
+import { useSelling } from "@app/lib/selling";
 import { useTenantNav } from "@app/lib/tenant";
 import { useDeclared, useSettings } from "@app/framework/settings/data";
 import { entriesOf, find, openAt } from "@app/framework/settings/search";
@@ -101,6 +100,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
 
 
   const roleScreens = useRoleScreens().data?.screens;
+  const sell = useSelling();
   // Static actions and navigation
   const staticItems = useMemo<PaletteAction[]>(() => {
     // The clinic's actions where the clinic is installed; the shop's where it isn't, or where the
@@ -138,12 +138,12 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     const shopActions: PaletteAction[] = [
       {
         id: "act-new-sale",
-        label: t("فاتورة بيع جديدة"),
-        hint: t("نقطة البيع السريعة"),
+        label: sell && sell.to !== "/pos" ? (locale === "en" ? sell.label_en : sell.label) : t("فاتورة بيع جديدة"),
+        hint: sell && sell.to !== "/pos" ? undefined : t("نقطة البيع السريعة"),
         kbd: "F2",
         group: "action",
         icon: <ShoppingCart className="size-4 text-primary" />,
-        run: () => nav("/pos"),
+        run: () => nav(sell?.to ?? "/pos"),
       },
       {
         id: "act-new-product",
@@ -175,28 +175,6 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     ];
     const list: PaletteAction[] = [...(clinic ? clinicActions : []), ...(!clinic || hasModule("pos") ? shopActions : [])];
 
-    if (hasModule("restaurant") && can("restaurant:serve")) {
-      list.push({
-        id: "act-dining-tables",
-        label: t("إدارة طاولات الصالة والضيافة"),
-        hint: t("المطاعم والكافيهات"),
-        group: "action",
-        icon: <UtensilsCrossed className="size-4 text-amber-500" />,
-        run: () => nav("/restaurant/tables"),
-      });
-    }
-    if (hasModule("restaurant") && can("restaurant:kitchen")) {
-      list.push({
-        id: "act-kds-kitchen",
-        label: t("شاشة تحضير المطبخ (KDS)"),
-        hint: t("المطاعم والكافيهات"),
-        group: "action",
-        icon: <ChefHat className="size-4 text-amber-500" />,
-        run: () => nav("/restaurant/kitchen"),
-      });
-    }
-
-
     // Every screen the acting role may open (ADR-006 phase 5).
     for (const n of roleScreens ?? []) {
       const Icon = iconFor(n.icon);
@@ -211,7 +189,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     }
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [can, hasModule, nav, activeModules, roleScreens, locale]);
+  }, [can, hasModule, nav, activeModules, roleScreens, locale, sell?.to]);
 
   // Combine static and live search results
   const allResults = useMemo<PaletteAction[]>(() => {

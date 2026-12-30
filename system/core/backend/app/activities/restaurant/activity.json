@@ -2,10 +2,9 @@
   "id": "restaurant",
   "family": "food_hospitality",
   "order": 2,
-  "offered": false,
   "name": "مطاعم، كافيهات، وضيافة",
   "name_en": "Restaurant",
-  "description": "إدارة صالة، طاولات، وشاشات مطبخ KDS تفاعلية وRestaurant-POS",
+  "description": "منيو وترابيزات وتيك أواي وشاشة مطبخ، ومعاها الكاشير والمخزون والحسابات",
   "branding": {
     "themes": [
       "tangerine",
@@ -48,6 +47,10 @@
       ]
     }
   ],
+  "first_steps": {
+    "title": "جهّز مطعمك",
+    "title_en": "Set up your restaurant"
+  },
   "home": "/restaurant/tables",
   "variants": {
     "pos": "restaurant"
@@ -64,8 +67,8 @@
   "menu": [
     {
       "id": "dining",
-      "label_en": "Dining room and service",
-      "label": "الصالة والتشغيل الفندقي",
+      "label_en": "The restaurant",
+      "label": "المطعم",
       "items": [
         {
           "screen": "restaurant.restaurant_tables"
@@ -81,47 +84,60 @@
         },
         {
           "screen": "pos.sales",
-          "label_en": "Order and service invoices",
-          "label": "فواتير الطلبات والضيافة"
+          "label_en": "Invoices and returns",
+          "label": "الفواتير والمرتجعات"
+        },
+        {
+          "screen": "pos.shifts",
+          "label_en": "Shifts",
+          "label": "الورديات"
         }
       ]
     },
     {
       "id": "kitchen_stock",
-      "label_en": "Kitchen and food stock",
-      "label": "المطبخ والمخزون الغذائي",
+      "label_en": "Stock and purchases",
+      "label": "المخزون والمشتريات",
       "items": [
         {
+          "screen": "inventory.products",
+          "label_en": "Items",
+          "label": "الأصناف"
+        },
+        {
           "screen": "inventory.inventory",
-          "label_en": "Ingredients and food stock",
-          "label": "المكونات والمخزون الغذائي"
+          "label_en": "Stock",
+          "label": "المخزون"
         },
         {
           "screen": "inventory.purchases",
-          "label_en": "Food and produce supplies",
-          "label": "توريدات الأغذية والخضار"
+          "label_en": "Purchases",
+          "label": "المشتريات"
+        },
+        {
+          "screen": "inventory.operations"
         }
       ]
     },
     {
       "id": "dining_finance",
-      "label_en": "Finance and customer accounts",
-      "label": "المالية وحسابات العملاء",
+      "label_en": "Finance",
+      "label": "المالية",
       "items": [
         {
           "screen": "finance.customers",
-          "label_en": "Corporate customers and loyalty",
-          "label": "حسابات عملاء الشركات والولاء"
+          "label_en": "Customers",
+          "label": "العملاء"
         },
         {
           "screen": "finance.suppliers",
-          "label_en": "Meat and food suppliers",
-          "label": "موردو اللحوم والأغذية"
+          "label_en": "Suppliers",
+          "label": "الموردين"
         },
         {
           "screen": "finance.finance",
-          "label_en": "Cash box and daily finance",
-          "label": "الخزينة والمالية اليومية"
+          "label_en": "Cash boxes and expenses",
+          "label": "الخزائن والمصروفات"
         },
         {
           "screen": "accounting.journal"
@@ -137,30 +153,34 @@
         },
         {
           "screen": "reporting.reports",
-          "label_en": "Sales and kitchen waste reports",
-          "label": "تقارير المبيعات وهدر المطبخ"
+          "label_en": "Reports",
+          "label": "التقارير"
         }
       ]
     },
     {
       "id": "dining_staff",
       "label_en": "Staff and management",
-      "label": "الكادر والإدارة",
+      "label": "الموظفين والإدارة",
       "items": [
         {
           "screen": "hr.hr",
-          "label_en": "Chefs and service staff",
-          "label": "الشيفات وطاقم الخدمة"
+          "label_en": "Restaurant team",
+          "label": "فريق المطعم"
         },
         {
-          "screen": "pos.shifts",
-          "label_en": "Work shifts",
-          "label": "ورديات العمل"
+          "screen": "hr.hr_payroll"
+        },
+        {
+          "screen": "core.users"
+        },
+        {
+          "screen": "core.audit"
         },
         {
           "screen": "core.settings",
-          "label_en": "Restaurant settings",
-          "label": "إعدادات المطعم"
+          "label_en": "Settings",
+          "label": "الإعدادات"
         }
       ]
     }

@@ -48,15 +48,15 @@ it("is in English for an English reader", async () => {
 
 const TICKETS = { id: "repairs.tickets", path: "/repairs", label: "تذاكر الصيانة", label_en: "Repair tickets", icon: null };
 const TILL = { id: "pos.pos", path: "/pos", label: "الكاشير", label_en: "Cashier", icon: null };
-function shop(permissions: string[], screens: object[], dashboard: object[] = []) {
+function shop(permissions: string[], screens: object[], dashboard: object[] = [], features: Record<string, string[]> = {}) {
   localStorage.setItem("mizan.branch", "w1");
   useAuth.setState({ token: "t", user: { id: "u1", permissions }, tenant: { id: "t1", name: "Nour", slug: "nour", sector: "electronics" } } as never);
-  get.mockImplementation((url: string) => url === "/settings/screens" ? Promise.resolve({ home: "/", custom: false, shell: null, menu: [], screens, dashboard })
+  get.mockImplementation((url: string) => url === "/settings/screens" ? Promise.resolve({ home: "/", custom: false, shell: null, menu: [], screens, dashboard, features })
     : url === "/stock/warehouses" ? Promise.resolve([{ id: "w1", name: "Main shop", mine: true }])
       : url === "/repairs/tickets/open" ? Promise.resolve({ ready: 2, answer: 1, workshop: 3 }) : Promise.reject(new Error("not in this test: " + url)));
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><DashboardPage /></MemoryRouter></QueryClientProvider>);
 }
-const starts = (name: string) => screen.queryAllByRole("button", { name }).concat(screen.queryAllByRole("link", { name }));
+const starts = (name: string | RegExp) => screen.queryAllByRole("button", { name }).concat(screen.queryAllByRole("link", { name }));
 
 it("starts a ticket from the top: the main button of who takes devices in, beside the till for who sells too", async () => {
   shop(["repairs:view", "repairs:manage"], [TICKETS]);
@@ -75,6 +75,20 @@ it("starts a ticket from the top: the main button of who takes devices in, besid
   shop(["repairs:view"], [TICKETS]);
   await screen.findByText("لا توجد مؤشرات لدورك");
   expect(screen.queryByText("استلم جهاز")).toBeNull();
+}, 20_000);
+
+it("opens a restaurant's orders from the main button, and a takeaway order where there are no tables", async () => {
+  const HALL = { id: "restaurant.restaurant_tables", path: "/restaurant/tables", label: "الصالة والطلبات", label_en: "Tables and orders", icon: null };
+  shop(["restaurant:serve", "pos"], [HALL], [], { "restaurant.tables": ["w1"] });
+  await screen.findByText("الصالة والطلبات");
+  expect(starts(/الصالة والطلبات/)[0].getAttribute("href")).toMatch(/\/restaurant\/tables$/);
+  expect(starts(/الصالة والطلبات/)[0].className).toContain("bg-primary");
+  expect(screen.queryByText("نقطة البيع")).toBeNull();
+  cleanup();
+
+  shop(["restaurant:serve", "pos"], [HALL], [], { "restaurant.tables": ["another"] });
+  await screen.findByText("طلب تيك أواي");
+  expect(starts(/طلب تيك أواي/)[0].getAttribute("href")).toMatch(/\/restaurant\/orders\/new$/);
 }, 20_000);
 
 it("puts the repair cards that are side by side in one card on a phone, and leaves the others as they are", async () => {

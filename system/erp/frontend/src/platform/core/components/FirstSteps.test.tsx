@@ -46,6 +46,14 @@ describe("the first steps of a new shop", () => {
     expect(screen.getByRole("link", { name: "استلم جهاز" }).getAttribute("href")).toMatch(/\/repairs\?new=1$/);
   });
 
+  it("shows a module's own steps with its words, each opening its screen, and skips one it doesn't know", async () => {
+    open(status([], { title: { title: "جهّز مطعمك", title_en: "Set up your restaurant" }, steps: [{ id: "restaurant.menu", done: true }, { id: "restaurant.paper", done: false }, { id: "restaurant.order", done: false }, { id: "restaurant.later", done: false }] }));
+    expect(await screen.findByText("خلصت 1 من 3")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "جهّز مطعمك" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "افتح صفحة الطباعة" }).getAttribute("href")).toMatch(/\/print$/);
+    expect(screen.getByRole("link", { name: "افتح الصالة" }).getAttribute("href")).toMatch(/\/restaurant\/tables$/);
+  });
+
   it("goes away when hidden", async () => {
     open(status([]));
     fireEvent.click(await screen.findByRole("button", { name: "اخفيها" }));
