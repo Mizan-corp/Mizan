@@ -86,11 +86,11 @@ describe("an amount typed in the clinic", () => {
     await waitFor(() => expect(post.mock.calls[0]?.[1]).toMatchObject({ test_fee: 33.5 }));
   });
 
-  it("a patient's share is a number up to 100", () => {
+  it("the insurer's share is a number up to 100", () => {
     show(<RegisterPatientDialog onClose={() => undefined} />);
-    type(/^نسبة التحمل/, "335");
+    type(/^التأمين بيدفع/, "335");
     expect(screen.getByRole("alert").textContent).toBe("اكتب رقم من 0 لـ 100 بس.");
-    type(/^نسبة التحمل/, "٣٣٫٥");
+    type(/^التأمين بيدفع/, "٣٣٫٥");
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
