@@ -203,6 +203,17 @@ async def test_goods_received_and_a_sale_of_them(monkeypatch):
     await _cross(monkeypatch, stock, "_update_stock_balance", received, _sell(env, env["pa"], env["pb"]))
 
 
+async def test_goods_returned_to_their_supplier_and_a_sale_of_them(monkeypatch):
+    """The sale has their balances when its lines come to name the products, which the return holds."""
+    env = await _shop(books=False)
+    supplier = await shop._call(env, "POST", "/suppliers", ok=201, name="مورد")
+    made = await shop._call(env, "POST", "/purchases", warehouse_id=str(env["a"]), supplier_id=supplier["id"],
+                            items=[{"product_id": str(p), "qty": 5, "unit_cost": 50} for p in (env["pa"], env["pb"])])
+    await shop._call(env, "POST", f"/purchases/{made['id']}/receive")
+    back = shop._call(env, "POST", f"/purchases/{made['id']}/returns", ok=201, items=[{"product_id": str(p), "qty": 1} for p in (env["pb"], env["pa"])])
+    await _cross(monkeypatch, stock, "lock_balances", _sell(env, env["pa"], env["pb"]), back)
+
+
 async def test_many_products_adjusted_at_once_and_a_sale_of_them(monkeypatch):
     env = await _shop()
     said = await shop._call(env, "POST", "/inventory/stock/counts", warehouse_id=str(env["a"]),
