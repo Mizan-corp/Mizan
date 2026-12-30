@@ -125,7 +125,7 @@ export function RecentSales() {
         </TableShell>}>
           <ListRows label={t("أحدث الفواتير والعمليات")}>
             {rows.map((inv) => (
-              <ListRow key={inv.id} title={inv.customer_name ? <span lang={lang(inv.customer_name)}>{inv.customer_name}</span> : t("عميل نقدي")}
+              <ListRow key={inv.id} wholeName title={inv.customer_name ? <span lang={lang(inv.customer_name)}>{inv.customer_name}</span> : t("عميل نقدي")}
                        amount={<Money value={Number(inv.net_total)} className={inv.status === "cancelled" ? "font-normal text-muted-foreground line-through" : ""} />}
                        details={[inv.is_demo && <SampleTag show />, <bdi className="num">{inv.invoice_number}</bdi>, formatDateTime(inv.created_at)]}
                        aside={Number(owedOn(inv)) > 0 ? <StatusBadge status="متبقي" tone="warning" label={t("متبقي")} /> : t(statusLabel(inv))} />

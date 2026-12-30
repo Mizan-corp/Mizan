@@ -151,7 +151,7 @@ describe("money taken before the invoice", () => {
     open();
     fireEvent.click(button("استلم مقدم"));
     expect(await (await dialog()).findByText(NO_SHIFT)).toBeTruthy();
-    expect(button("افتح وردية").getAttribute("href")).toBe("/shifts");
+    expect(screen.getByRole("link", { name: "افتح وردية" }).getAttribute("href")).toBe("/shifts");
     expect(shift.here).toHaveBeenCalledWith("b1");
   });
 

@@ -65,3 +65,8 @@ def day_bounds(date_from: date | None, date_to: date | None) -> tuple[datetime |
 def stamp(fmt: str = "%Y/%m/%d  %H:%M") -> str:
     """This moment as text, for "printed at" lines on documents."""
     return now().strftime(fmt)
+
+
+def week_start(day: date) -> date:
+    """The first day of a shop's week here, a Saturday, as the calendars show it."""
+    return day - timedelta(days=(day.weekday() + 2) % 7)

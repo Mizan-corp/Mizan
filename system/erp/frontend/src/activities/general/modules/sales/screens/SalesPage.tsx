@@ -457,7 +457,7 @@ export default function SalesPage() {
           {byDay(rows).map(([heading, sales]) => (
             <ListRows key={heading} label={t("المبيعات")} heading={heading}>
               {sales.map((inv) => (
-                <ListRow key={inv.id} title={inv.customer_name ? <span lang={lang(inv.customer_name)}>{inv.customer_name}</span> : t("عميل نقدي")} onOpen={() => setDetailId(inv.id)}
+                <ListRow key={inv.id} wholeName title={inv.customer_name ? <span lang={lang(inv.customer_name)}>{inv.customer_name}</span> : t("عميل نقدي")} onOpen={() => setDetailId(inv.id)}
                          openLabel={`${inv.customer_name ?? t("عميل نقدي")} · ${inv.invoice_number}`}
                          amount={<Money value={Number(inv.net_total)} className={inv.status === "cancelled" ? "font-normal text-muted-foreground line-through" : ""} />}
                          details={[inv.is_demo && <SampleTag show />, <bdi className="num">{inv.invoice_number}</bdi>, formatTime(inv.created_at),

@@ -136,7 +136,7 @@ describe("a ticket's parts and invoice", () => {
     fireEvent.click(button("اعمل الفاتورة"));
     const dialog = within(await screen.findByRole("dialog"));
     expect(await dialog.findByText(NO_SHIFT)).toBeTruthy();
-    expect(dialog.getByRole("button", { name: "افتح وردية" }).getAttribute("href")).toBe("/shifts");
+    expect(dialog.getByRole("link", { name: "افتح وردية" }).getAttribute("href")).toBe("/shifts");
     expect(shift.here).toHaveBeenCalledWith("b2"); // the branch the parts left
     fireEvent.click(dialog.getByRole("button", { name: "اعمل الفاتورة" }));
     expect((await dialog.findByRole("alert")).textContent).toBe(NO_SHIFT);
@@ -147,14 +147,14 @@ describe("a ticket's parts and invoice", () => {
     await waitFor(() => expect(dialog.queryByRole("combobox")).toBeNull());
     fireEvent.click(dialog.getByRole("button", { name: "اعمل الفاتورة" }));
     expect((await dialog.findByRole("alert")).textContent).toBe(NO_SHIFT);
-    expect(dialog.getByRole("button", { name: "افتح وردية" })).toBeTruthy();
+    expect(dialog.getByRole("link", { name: "افتح وردية" })).toBeTruthy();
   });
 
   it("offers a shift to a receptionist too, who may only open and close their own", async () => {
     shift.here.mockResolvedValue(null);
     open({}, { can: ["repairs:manage", "repairs:bill", "shifts:own"] });
     fireEvent.click(button("اعمل الفاتورة"));
-    expect((await screen.findByRole("button", { name: "افتح وردية" })).getAttribute("href")).toBe("/shifts");
+    expect((await screen.findByRole("link", { name: "افتح وردية" })).getAttribute("href")).toBe("/shifts");
   });
 
   it("a free repair says why, and takes no money", async () => {
@@ -164,7 +164,7 @@ describe("a ticket's parts and invoice", () => {
     shift.here.mockResolvedValue(null);
     fireEvent.click(button("صيانة مجانية"));
     const go = await screen.findByRole<HTMLButtonElement>("button", { name: "سجّلها مجانية" });
-    expect(screen.queryByRole("button", { name: "افتح وردية" })).toBeNull(); // no money, no shift
+    expect(screen.queryByRole("link", { name: "افتح وردية" })).toBeNull(); // no money, no shift
     fireEvent.click(go);
     expect(screen.getByRole("alert").textContent).toBe("اكتب السبب عشان نسجّلها مجانية.");
     expect(calls.invoice).not.toHaveBeenCalled();

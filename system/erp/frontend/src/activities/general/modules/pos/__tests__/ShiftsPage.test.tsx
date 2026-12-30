@@ -95,11 +95,11 @@ describe("the shifts screen", () => {
   it("goes on to the till once the shift is open", async () => {
     await mount("ar");
     const amount = await screen.findByLabelText("العهدة الافتتاحية (ج.م)");
-    expect(screen.queryByRole("button", { name: "ابدأ البيع" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "ابدأ البيع" })).toBeNull();
     fireEvent.change(amount, { target: { value: "200" } });
     fireEvent.click(screen.getByRole("button", { name: "فتح الوردية" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/shifts/open", { warehouse_id: "a", initial_amount: "200" }));
-    expect((await screen.findByRole("button", { name: "ابدأ البيع" })).getAttribute("href")).toMatch(/\/pos$/);
+    expect((await screen.findByRole("link", { name: "ابدأ البيع" })).getAttribute("href")).toMatch(/\/pos$/);
   });
 
   it("opens with what the last shift left, says whose it was, and keeps what is typed instead", async () => {
@@ -139,7 +139,7 @@ describe("the shifts screen", () => {
     auth.perms = ["shifts"];
     await mount("ar");
     await screen.findByText("وردية مفتوحة");
-    expect(screen.queryByRole("button", { name: "ابدأ البيع" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "ابدأ البيع" })).toBeNull();
   });
 
   it("takes money in as the shop's own unless it is said to be income", async () => {
