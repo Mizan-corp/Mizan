@@ -84,10 +84,10 @@ async def _recorded(db: AsyncSession, local_id: uuid.UUID) -> str | None:
 
 
 async def deleted_of(db: AsyncSession, shift) -> tuple[int, Decimal]:
-    """How many were deleted of a shift's, and the cash the device said was in them."""
+    """How many were deleted of a shift's, and the cash the device said was in them. The workspace is the shift's own: the nightly auto-close has none bound."""
     row = (await db.execute(text("SELECT COUNT(*) AS n, COALESCE(SUM(CAST(CAST(details AS jsonb)->>'kept_cash' AS numeric)), 0) AS cash FROM audit_log WHERE tenant_id = :t "
                                  "AND created_at >= :since AND entity_type = 'shift' AND action_type = :a AND entity_id = :s"),
-                            {"t": bound_tenant_id(), "since": shift.started_at, "a": DELETED, "s": shift.id})).one()
+                            {"t": shift.tenant_id, "since": shift.started_at, "a": DELETED, "s": shift.id})).one()
     return row.n, row.cash
 
 
