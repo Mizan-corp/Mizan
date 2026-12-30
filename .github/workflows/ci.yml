@@ -84,6 +84,15 @@ jobs:
       - name: Type-check and build every app
         run: npm run build
 
+      - name: A browser for the built pages (cached on the runner)
+        run: bash .github/ci-deps.sh python=3.12 py=e2e playwright
+
+      - name: Open the built apps behind the server's nginx, with what Cloudflare adds
+        env:
+          PYTHONPATH: ${{ github.workspace }}/.github/ci
+          PYTEST_ADDOPTS: -p no_silent_skips
+        run: python -m pytest -q deploy/server/browser
+
   ci-backend:
     name: Backend CI
     needs: changes
