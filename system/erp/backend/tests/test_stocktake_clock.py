@@ -1,5 +1,6 @@
 """When something was counted, on a phone whose clock can't be trusted (#798). A sale after a count comes off it and a
 sale before it doesn't, so a count placed at the wrong time is a wrong stock, and nobody was told."""
+import asyncio
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -29,6 +30,10 @@ class Phone:
     def counts(self, product, qty, ago=timedelta(0)):
         entry = {"id": str(uuid.uuid4()), "product_id": str(product), "op": "set", "qty": str(qty), "counted_at": (self.clock() - ago).isoformat()}
         self.waiting.append((entry | (self.heard or {}), time.monotonic()))
+
+    async def later(self):
+        """More than a request takes: the server can't tell a sale in the same moment."""
+        await asyncio.sleep(2)
 
     def reloads(self):
         """What it kept is still there; how long ago it was isn't."""
@@ -62,6 +67,7 @@ async def test_a_sale_after_the_count_comes_off_it_whatever_the_clock_says(wrong
         phone = Phone(wrong)
         phone.hears()
         phone.counts(pid, 20)
+        await phone.later()
         await _sell(env, c, pid)
         if put_right:
             phone.wrong = timedelta(0)
@@ -76,6 +82,7 @@ async def test_a_sale_before_the_count_isnt_taken_off_it_again(wrong):
         pid, st = await _twenty(env, c)
         phone = Phone(wrong)
         await _sell(env, c, pid)
+        await phone.later()
         phone.hears()
         phone.counts(pid, 19)
         phone.wrong = timedelta(0)
@@ -90,8 +97,8 @@ async def test_a_phone_that_slept_is_believed_when_its_clock_never_changed():
         pid, st = await _twenty(env, c)
         await _sell(env, c, pid)
         for table, column, ago in (("stocktakes", "started_at", 30), ("warehouse_product_status", "counted_at", 40), ("warehouse_product_status", "known_since", 40)):
-            await _sql(env, f"UPDATE {table} SET {column} = now() - make_interval(mins => {ago}) WHERE tenant_id = :t")
-        await _sql(env, "UPDATE stock_movements SET created_at = now() - make_interval(mins => CASE WHEN movement_type::text = 'sale' THEN 5 ELSE 40 END) WHERE tenant_id = :t")
+            await _sql(env, f"UPDATE {table} SET {column} = now() - make_interval(mins => {ago}) WHERE tenant_id = :t", t=env["tenant_id"])
+        await _sql(env, "UPDATE stock_movements SET created_at = now() - make_interval(mins => CASE WHEN movement_type::text = 'sale' THEN 5 ELSE 40 END) WHERE tenant_id = :t", t=env["tenant_id"])
         phone = Phone(TWO_HOURS)
         phone.hears()
         phone.counts(pid, 20, ago=timedelta(minutes=10))
@@ -143,6 +150,7 @@ async def test_a_page_that_says_neither_is_taken_as_before():
         phone = Phone(TWO_HOURS)
         phone.counts(pid, 20)
         phone.reloads()
+        await phone.later()
         await _sell(env, c, pid)
         await phone.sends(c, env, st)
         await _ends_at(env, c, st, pid, 19)
