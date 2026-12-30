@@ -27,7 +27,7 @@ const CATALOG = [
   module("sales", "المبيعات", "Sales"),
 ];
 const named = (id: string) => { const m = CATALOG.find((x) => x.id === id)!; return { id, name: m.name, name_en: m.name_en }; };
-const CLINIC = { id: "healthcare_clinic", name: "العيادة", name_en: "Clinic" };
+const CLINIC = { id: "clinic", name: "العيادة", name_en: "Clinic" };
 
 let on: string[];
 let preview: object;
@@ -53,10 +53,10 @@ const start = () => useModulesStore.setState({ catalog: catalog(), activeModules
 describe("what the page lists", () => {
   it("follows the server's list, and leaves out a filter with nothing behind it", () => {
     const at = (id: string, name: string, category: string, more = {}) => module(id, name, id, { category, ...more });
-    useModulesStore.setState({ activeModules: ["healthcare_clinic"], presets: [],
+    useModulesStore.setState({ activeModules: ["clinic"], presets: [],
       families: [{ id: "trade", name: "تجارة" }, { id: "food", name: "مطاعم" }, { id: "care", name: "رعاية" }] as never,
       catalog: [at("inventory", "المخزون", "trade"), at("restaurant", "المطعم", "food", { listed: false }),
-        at("healthcare_clinic", "العيادة", "care", { listed: true, is_installed: true })] as never });
+        at("clinic", "العيادة", "care", { listed: true, is_installed: true })] as never });
     h.get.mockImplementation(() => new Promise(() => {}));
     mount();
     expect(screen.getByRole("heading", { name: "المخزون" })).toBeTruthy();

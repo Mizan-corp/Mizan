@@ -93,7 +93,7 @@ async def test_the_doctor_is_the_one_signed_in_or_the_one_chosen():
 
 async def test_a_manager_says_which_doctor():
     """Managers hold every clinic permission without being the doctor."""
-    from app.activities.healthcare.modules.healthcare_clinic.service import writing_doctor
+    from app.activities.healthcare.modules.clinic.service import writing_doctor
     env = await _env()
     doc = env["users"]["doc_a"]
     manager = SimpleNamespace(id=env["users"]["manager"].id, tenant_id=env["tenant_id"], full_name="مدير العيادة", username="m",
@@ -118,7 +118,7 @@ async def test_a_new_file_says_nothing_nobody_recorded():
 
 @pytest.mark.parametrize("currency, written", [(None, "ج.م"), ("SAR", "ر.س")])
 async def test_a_bed_is_billed_at_its_rate_in_the_shops_currency(currency, written):
-    from app.activities.healthcare.modules.healthcare_clinic.models import ClinicInpatientBed
+    from app.activities.healthcare.modules.clinic.models import ClinicInpatientBed
     env = await _env()
     h = env["h"]
     bed = {"tenant_id": env["tenant_id"], "bed_code": "B-1", "ward_name": "الباطنة", "room_number": "1", "bed_type": "عادي"}

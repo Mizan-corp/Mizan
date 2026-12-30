@@ -41,24 +41,24 @@ def test_the_package_declares_its_variants_settings_and_terms():
     # Not finished by the sign-up rule (PLAN E1-08): no public booking, reminders or dental chart
     # yet (M3-13, M3-10, M7). Admins and tests still create it.
     assert "dental" not in OFFERED
-    assert {"healthcare_clinic", "helpdesk", "finance", "hr", "website", "site"} <= set(base_modules("dental"))
-    assert variants.variants_for("dental") == {"healthcare_clinic": "dental", "helpdesk": "dental"}
+    assert {"clinic", "helpdesk", "finance", "hr", "website", "site"} <= set(base_modules("dental"))
+    assert variants.variants_for("dental") == {"clinic": "dental", "helpdesk": "dental"}
     assert variants.setting_defaults("helpdesk", "dental") == {"service_catalog": True}
-    assert variants.setting_defaults("healthcare_clinic", "dental") == {"default_departments": ["DENT"], "slot_minutes": 30, "wards": False}
+    assert variants.setting_defaults("clinic", "dental") == {"default_departments": ["DENT"], "slot_minutes": 30, "wards": False}
     terms = variants.terms_for("dental")
     assert (terms["customer"], terms["booking"], terms["service"]) == ("مريض", "موعد", "علاج")
     assert variants.activity("dental")["home"] == "/clinic"
     screens = [i["screen"] for g in variants.activity("dental")["menu"] for i in g["items"]]
     # The healthcare menu without the hospital's beds and the pharmacy.
-    assert "healthcare_clinic.clinic_appointments" in screens and "helpdesk.catalog" in screens
-    assert not {"healthcare_clinic.clinic_beds", "pharmacy.pharmacy"} & set(screens)
+    assert "clinic.clinic_appointments" in screens and "helpdesk.catalog" in screens
+    assert not {"clinic.clinic_beds", "pharmacy.pharmacy"} & set(screens)
     positions = declared_positions()["dental"]
     assert [p["code"] for p in positions] == ["clinic_manager", "dentist", "dental_specialist", "dental_assistant"]
     assert all(set(p["suggested_roles"]) <= set(ROLE_LABELS) for p in positions)
 
 
 def test_a_dental_clinic_starts_with_its_department_and_30_minutes_and_others_keep_theirs():
-    from app.activities.healthcare.modules.healthcare_clinic import scheduling as S
+    from app.activities.healthcare.modules.clinic import scheduling as S
 
     async def defaults(activity):
         return [d[0] for d in await S.default_departments(_Db(activity), uuid.uuid4())], await S.default_slot_minutes(
@@ -116,7 +116,7 @@ async def test_a_dental_clinic_books_30_minutes_in_its_one_department(fresh_engi
         deps = (await c.get("/clinic/departments", headers=h["reception"])).json()
         assert [(d["code"], d["name"]) for d in deps] == [("DENT", "الأسنان")]
         profile = (await c.get("/settings/workspace-profile", headers=h["reception"])).json()
-        assert profile["settings"]["healthcare_clinic"] == {"default_departments": ["DENT"], "slot_minutes": 30, "wards": False}
+        assert profile["settings"]["clinic"] == {"default_departments": ["DENT"], "slot_minutes": 30, "wards": False}
 
         # A roster saved without a slot takes the clinic's 30 minutes.
         r = await c.post("/clinic/schedules", headers=h["reception"], json={
@@ -288,7 +288,7 @@ async def test_a_clinic_without_the_variant_keeps_15_minutes(fresh_engine):
     async with _client() as c:
         deps = (await c.get("/clinic/departments", headers=h["reception"])).json()
         assert "IM" in {d["code"] for d in deps}
-        assert "healthcare_clinic" not in (await c.get("/settings/workspace-profile", headers=h["reception"])).json()["settings"]
+        assert "clinic" not in (await c.get("/settings/workspace-profile", headers=h["reception"])).json()["settings"]
         pid = await _patient(c, env, "مريض الباطنة")
         book = {"patient_id": pid, "doctor_user_id": str(env["users"]["doc_b"].id), "department_id": deps[0]["id"],
                 "appointment_date": MONDAY, "consultation_fee": 250}
@@ -316,7 +316,7 @@ async def test_a_new_dental_workspace_gets_the_package(fresh_engine):
         async with AsyncSessionLocal() as db:
             await bind_tenant(db, tenant.id)
             t = {"t": tenant.id}
-            assert {"healthcare_clinic", "helpdesk", "website", "site"} <= set(await get_active_modules(db))
+            assert {"clinic", "helpdesk", "website", "site"} <= set(await get_active_modules(db))
             assert (await db.execute(text("SELECT code FROM clinic_departments WHERE tenant_id = :t"), t)).scalars().all() == ["DENT"]
             assert await db.scalar(text("SELECT count(*) FROM clinic_patients WHERE tenant_id = :t"), t) == 3
             assert (await db.execute(text("""

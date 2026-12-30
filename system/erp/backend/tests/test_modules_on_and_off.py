@@ -13,7 +13,7 @@ from tests.test_ready_sales_pos import _client, _env, _sql
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="needs the database")
 
-CLINIC = "healthcare_clinic"
+CLINIC = "clinic"
 
 
 @pytest.fixture(autouse=True)
