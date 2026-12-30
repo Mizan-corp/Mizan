@@ -31,7 +31,7 @@ AUDITED = {
     "user.change_work": Action("تغيير شغل وصلاحيات[ {record}| موظف]", "Changed what [{record}|a staff member] does",
                                shows="role|added|removed|branches|position|manager|other_roles"),
     "user.switch_role": Action("تبديل الدور اللي شغال بيه", "Switched the role they work in", routine=True),
-    "role.create": Action("إضافة دور[ «{record}»]", "Added a role[ “{record}”]", shows="added|removed"),
+    "role.create": Action("إضافة دور[ «{record}»]", "Added a role[ “{record}”]", shows="added"),
     "role.update": Action("تعديل دور[ «{record}»]", "Changed a role[ “{record}”]", shows="added|removed"),
     "role.delete": Action("حذف دور[ «{record}»]", "Deleted a role[ “{record}”]"),
 }

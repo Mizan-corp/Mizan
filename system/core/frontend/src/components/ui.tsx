@@ -209,6 +209,9 @@ export function Modal({
   );
 }
 
+/** Two buttons side by side; one above the other when their words don't fit, and on more lines past the full width. */
+const HOLDS_ITS_WORDS = "flex-1 h-auto! min-h-10 min-w-fit! max-w-full py-2 whitespace-normal!";
+
 /** Accessible confirmation dialog — replaces window.confirm. */
 export function ConfirmDialog({
   open,
@@ -238,11 +241,11 @@ export function ConfirmDialog({
     <Modal open={open} onClose={onClose} title={title}>
       <div className="space-y-4">
         {error ? <ErrorBox message={error} /> : <p className="text-sm text-muted-foreground leading-relaxed">{message}</p>}
-        <div className="flex gap-2.5 pt-2">
+        <div className="flex flex-wrap gap-2.5 pt-2">
           {!error && (
             <Button
               variant={danger ? "danger" : "default"}
-              className="flex-1 h-10 font-bold"
+              className={`${HOLDS_ITS_WORDS} font-bold`}
               onClick={() => {
                 sound.click();
                 onConfirm();
@@ -255,7 +258,7 @@ export function ConfirmDialog({
             key={error ? "refused" : "asked"}
             autoFocus={!!error}
             variant={error ? "outline" : "ghost"}
-            className="flex-1 h-10 font-medium"
+            className={`${HOLDS_ITS_WORDS} font-medium`}
             onClick={() => {
               sound.click();
               onClose();

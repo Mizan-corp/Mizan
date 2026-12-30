@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useI18nStore } from "@/i18n";
+import { ApiError } from "@/lib/api";
 import { ExcelActions } from "./ExcelActions";
 
-const download = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const download = vi.hoisted(() => vi.fn((..._: unknown[]) => Promise.resolve()));
 vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), downloadExport: download }));
 
 beforeEach(() => download.mockClear());
@@ -15,6 +16,23 @@ it("downloads the list with the page's own search and filters", () => {
   render(<ExcelActions list="customers" params={{ search: "هناء", include_inactive: "false" }} />);
   fireEvent.click(screen.getByRole("button", { name: "تنزيل Excel" }));
   expect(download).toHaveBeenCalledWith("/contacts/customers/export", { search: "هناء", include_inactive: "false" }, "customers.xlsx");
+});
+
+it("asks first when the file can't hold every line, and then gets what fits", async () => {
+  useI18nStore.setState({ locale: "ar" });
+  const said = "أحدث 50,000 سطر من 100,037. قلّل المدة عشان تاخد الباقي.";
+  const tooLong = () => Promise.reject(new ApiError(409, said, { detail: said, code: "file_too_long", rows: 50_000 }));
+  download.mockImplementationOnce(tooLong).mockImplementationOnce(tooLong);
+  render(<ExcelActions list="sales" params={{ kind: "invoices" }} />);
+  const press = async () => { fireEvent.click(await screen.findByRole("button", { name: "تنزيل Excel" })); return screen.findByRole("dialog"); };
+  expect((await press()).textContent).toContain(said);
+  fireEvent.click(screen.getByRole("button", { name: "إلغاء" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(download).toHaveBeenCalledTimes(1);
+  await press();
+  fireEvent.click(screen.getByRole("button", { name: "هات 50,000 سطر" }));
+  await waitFor(() => expect(download).toHaveBeenCalledTimes(3));
+  expect(download).toHaveBeenLastCalledWith("/sales/export", { kind: "invoices", cut: "true" }, "sales.xlsx");
 });
 
 it("says while the file is being made, and once", async () => {

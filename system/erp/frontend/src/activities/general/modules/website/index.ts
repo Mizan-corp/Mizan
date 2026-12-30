@@ -1,4 +1,5 @@
 import { lazy } from "react";
+import { movedTo } from "@app/framework/moved";
 import type { ModuleDefinition } from "@app/framework/types";
 import { WEBSITE_PERM } from "./websiteScreens";
 
@@ -20,8 +21,11 @@ const definition: ModuleDefinition = {
     { path: "website/orders", perm: "site.orders", module: "website", component: lazy(() => import("./screens").then((m) => ({ default: m.OrdersScreen }))) },
     { path: "website/messages", perm: "site.messages", module: "website", component: lazy(() => import("./screens").then((m) => ({ default: m.MessagesScreen }))) },
     { path: "website/customers", perm: "site.customers", module: "website", component: lazy(() => import("./screens").then((m) => ({ default: m.CustomersScreen }))) },
-    { path: "website/delivery", perm: "site.settings", module: "website", component: lazy(() => import("./screens").then((m) => ({ default: m.DeliveryScreen }))) },
+    { path: "website/delivery", perm: "site.settings", module: "website", component: movedTo("/settings/delivery") },
   ],
+  settings: {
+    "website.zones": lazy(() => import("./settings/Zones")),
+  },
 };
 
 export default definition;

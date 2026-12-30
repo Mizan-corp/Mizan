@@ -281,6 +281,21 @@ async def _sheet(shop, **asked):  # noqa: F811
     return [list(row) for row in openpyxl.load_workbook(io.BytesIO(r.content)).active.iter_rows(values_only=True)]
 
 
+async def test_a_list_has_signs_only_where_it_may_add_or_take_away(shop):  # noqa: F811
+    async def lists() -> set[str]:
+        row = (await _page(shop))["items"][0]
+        return {row["change"]["now"]["text"], *(d["now"]["text"] for d in row["details"])}
+
+    for action, key in (("install", "added"), ("uninstall", "removed")):
+        await _insert(shop, "module", action, {key: ["repairs", "helpdesk"]})
+        names = await lists()
+        assert len(names) == 1 and "، " in "".join(names) and not {"+", "−"} & set("".join(names)), names
+    role = (await shop.do("POST", "/authz/access/roles", {"name": "بياع", "grants": ["pos", "sales:discount"]}))[0]
+    assert not any("+" in text for text in await lists())  # «إضافة دور» says it
+    await shop.do("PUT", f"/authz/access/roles/{role['id']}", {"name": "بياع", "grants": ["pos", "customers"]})
+    assert {text[:2] for text in await lists()} == {"+ ", "− "}
+
+
 async def test_filters_pages_and_the_file(shop):  # noqa: F811
     await _sales(shop)
     all_of_it = await _page(shop, page_size=100)
@@ -302,16 +317,17 @@ async def test_filters_pages_and_the_file(shop):  # noqa: F811
 
 
 async def test_a_file_that_leaves_lines_out_says_so(shop, monkeypatch):  # noqa: F811
-    from app.platform.audit import activity
+    from app.framework import sheets
 
     await _sales(shop)
     all_of_it = await _page(shop, page_size=100)
     total = all_of_it["total"]
-    monkeypatch.setattr(activity, "EXPORT_LIMIT", total)  # it all fits
-    assert (await _page(shop))["in_file"] == total and (await _sheet(shop))[0][0] == "التاريخ"
-    monkeypatch.setattr(activity, "EXPORT_LIMIT", 3)
-    assert (await _page(shop, page_size=100))["in_file"] == 3
-    file = await _sheet(shop)
+    monkeypatch.setattr(sheets, "EXPORT_LIMIT", total)  # it all fits
+    assert (await _sheet(shop))[0][0] == "التاريخ"
+    monkeypatch.setattr(sheets, "EXPORT_LIMIT", 3)
+    asks = await shop.c.get("/audit/activity/export", headers=shop.h)
+    assert asks.status_code == 409 and asks.json()["detail"] == f"أحدث 3 سطر من {total}. قلّل المدة عشان تاخد الباقي."
+    file = await _sheet(shop, cut="true")
     oldest, newest = (f"{file[n][0]:%d/%m/%Y %H:%M}" for n in (-1, 2))
     assert file[0][0] == f"أحدث 3 سطر من {total}، من {oldest} لحد {newest}. قلّل المدة عشان تاخد الباقي."
     assert file[1][0] == "التاريخ" and [r[2] for r in file[2:]] == [_plain(r) for r in all_of_it["items"][:3]]
