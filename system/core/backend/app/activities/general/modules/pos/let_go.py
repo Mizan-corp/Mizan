@@ -67,7 +67,7 @@ async def let_go(db: AsyncSession, user, said: LetGo) -> str | None:
     await log(db, "shift", action, user.id, user.full_name, shift, {
         "local_id": str(said.local_id), "kept_by": cashier.full_name, "sold_at": f"{sold:%d/%m/%Y %H:%M}",
         **{k: f"{v:.2f}" for k, v in (("kept_total", said.total), ("kept_cash", said.cash)) if v is not None},
-        "kept_lines": [{"product": x.name, "qty": f"{x.qty.normalize():f}"} for x in said.lines],
+        "kept_lines": [f"{x.name} × {x.qty.normalize():f}" for x in said.lines],
         **({"refused": said.refused} if said.refused else {}),
     }, reason or None, branch_id=said.warehouse_id)
     if not said.to_cart:

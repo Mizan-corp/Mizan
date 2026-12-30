@@ -23,7 +23,7 @@ DETAILS = {
     "invoice": Detail("الفاتورة", "Invoice"),
     "kept_total": Detail("إجماليها، زي ما الجهاز قال", "Its total, as the device says", money=True),
     "kept_cash": Detail("الكاش منها، زي ما الجهاز قال", "Cash in it, as the device says", money=True),
-    "kept_lines": Detail("الأصناف", "Products", number=True, lines="qty"),
+    "kept_lines": Detail("الأصناف", "Products"),
     "refused": Detail("ما اتسجّلتش ليه", "Why it wasn’t recorded"),
     "kept_by": Detail("باعها", "Sold by"),
     "sold_at": Detail("وقت البيع", "Sold at"),
