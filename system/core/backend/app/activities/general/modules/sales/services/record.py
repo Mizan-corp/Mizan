@@ -232,7 +232,7 @@ async def record_sale(
     rules: dict | None = None,
     notes: str | None = None, sale_mode: str = "retail",
     till: TillMoney | None = None, till_time: datetime | None = None, shift: uuid.UUID | None = None, extra: dict | None = None,
-    seller: uuid.UUID | None = None, kept_at: datetime | None = None,
+    seller: uuid.UUID | None = None, kept_at: datetime | None = None, sent_later: bool = False,
 ) -> Recorded:
     """A confirmed sale, in the caller's transaction. It never commits.
 
@@ -255,7 +255,9 @@ async def record_sale(
     there are no `payments`, and `till_time` when it was made, for one sent later (sold_at.py). `seller` is whose sale
     it is, when `user` is the manager sending what a stopped cashier's till kept (pos/stopped_till.py): the sale, its shift
     and its money are the seller's, and it is allowed what the manager is. `kept_at` is when a till without a connection
-    kept it, as far as that can be proven (pos/offline.saved_at): what had expired is judged by that day.
+    kept it, as far as that can be proven (pos/offline.saved_at): what had expired is judged by that day. `sent_later`:
+    such a till sends it now, so its money is already in the account it names. A till says `till_time` of every sale, also
+    of one made with a connection, whose account is asked about.
 
     The same `request` again returns the first sale whatever it says now, also one returned since."""
     actor = await checks.load_actor(db, user.id, user)
@@ -280,7 +282,7 @@ async def record_sale(
     money = till or TillMoney()
     wallets = [money.wallet_id, *[p.wallet_id for p in payments or []]]
     await checks.check_references(db, warehouse_id=branch, customer_id=customer, wallet_ids=wallets)
-    if till_time is None:  # one made without a connection has its money already: it is recorded where the till put it
+    if not sent_later:  # its money is there already: it is recorded where the till put it
         await accounts.must_reach(db, actor, *wallets, *([p.safe_id for p in payments or []] if source else []))  # the till names no safe
     if source is not None:
         other_prices = await _check_module_lines(db, lines, discount, agreed, actor)

@@ -99,6 +99,9 @@ async def test_no_form_takes_another_branchs_account():
     employee = await _one(env, "INSERT INTO hr_employees (tenant_id, name, is_active) VALUES (:t, 'موظف', true) RETURNING id", t=env["tenant_id"])
     manager = str(env["users"]["admin"])
 
+    def till() -> dict:
+        return {"created_at": clock.now().isoformat(), "local_id": str(uuid.uuid4())}
+
     def doors(safe: str, wallet: str) -> list[tuple[str, dict]]:
         return [
             (f"/customers/{customer}/payments", {"amount": "10", "safe_id": safe}),
@@ -106,7 +109,9 @@ async def test_no_form_takes_another_branchs_account():
             (f"/shifts/{shift}/transactions", {"type": "deposit", "amount": "10", "payment_method": "wallet", "wallet_id": wallet}),
             (f"/shifts/{shift}/revenue-delivery", {"manager_id": manager, "manager_password": "Pass12345!", "amount": "10", "safe_id": safe}),
             ("/sales", {**lines, "shift_id": shift, "payment_method": "wallet", "wallet_id": wallet}),
-            ("/sales", {**lines, "shift_id": shift, "payments": [{"method": "wallet", "amount": "100", "wallet_id": wallet}]}),
+            # As the app's till sends each one, with a connection too: when it was sold, and an id of its own.
+            ("/sales", {**lines, **till(), "shift_id": shift, "payment_method": "wallet", "wallet_id": wallet}),
+            ("/sales", {**lines, **till(), "shift_id": shift, "payments": [{"method": "wallet", "amount": "100", "wallet_id": wallet}]}),
             (f"/sales/{quote}/confirm-quotation", {"destination": "safe", "safe_id": safe}),
             ("/hr/advances", {"employee_id": str(employee), "amount": "5", "record_type": "سلفة", "safe_id": safe}),
         ]
@@ -149,7 +154,7 @@ async def test_a_sale_made_without_a_connection_is_recorded_where_the_till_put_i
     shift = (await call(env, "POST", "/shifts/open", "clerk", json={"warehouse_id": str(env["warehouse_id"]), "initial_amount": "0"}))["id"]
     await call(env, "POST", "/sales", "clerk", json={
         "warehouse_id": str(env["warehouse_id"]), "shift_id": shift, "payment_method": "wallet", "wallet_id": env["there_wallet"], "local_id": str(uuid.uuid4()),
-        "created_at": (clock.now() - timedelta(minutes=5)).isoformat(), "items": [{"product_id": str(env["product_id"]), "qty": "1", "unit_price": "100"}]})
+        "created_at": (clock.now() - timedelta(minutes=5)).isoformat(), "saved_seconds_ago": 300, "items": [{"product_id": str(env["product_id"]), "qty": "1", "unit_price": "100"}]})
 
 
 @pytest.mark.parametrize("own", [1, 0, 2])

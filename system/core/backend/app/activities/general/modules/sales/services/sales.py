@@ -750,7 +750,7 @@ async def till_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None) -
     done = await record.record_sale(
         db, user=actor, seller=cashier_id, branch=data.warehouse_id, customer=data.customer_id, lines=data.items, discount=data.discount_amount,
         payments=data.payments or None, sale_mode=data.sale_mode, notes=data.notes, request=data.local_id, shift=data.shift_id,
-        till_time=data.created_at, kept_at=saved_at(data), extra=getattr(data, "extra", None),
+        till_time=data.created_at, kept_at=saved_at(data), sent_later=getattr(data, "saved_seconds_ago", None) is not None, extra=getattr(data, "extra", None),
         till=record.TillMoney(getattr(data, "payment_method", None) or "cash", getattr(data, "wallet_id", None),
                               getattr(data, "paid_amount", None), data.is_credit))
     await db.commit()
