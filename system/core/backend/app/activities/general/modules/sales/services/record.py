@@ -32,9 +32,10 @@ from sqlalchemy.orm import selectinload
 
 from app.activities.general.modules.inventory.services import stock
 from app.activities.general.modules.pos.models import Shift, ShiftStatus
+from app.activities.general.modules.pos.offline import waited
 from app.activities.general.modules.pos.recount import recount
 from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleStatus
-from app.activities.general.modules.sales.services import checks, discounts, sold_at
+from app.activities.general.modules.sales.services import checks, discounts, short, sold_at
 from app.activities.general.modules.sales.services import sales as S
 from app.activities.general.modules.sales.services.papers import WORDS
 from app.core.exceptions import BusinessError, ConflictError, ForbiddenError, NotFoundError
@@ -237,7 +238,8 @@ async def record_sale(
     there are no `payments`, and `till_time` when it was made, for one sent later (sold_at.py). `seller` is whose sale
     it is, when `user` is the manager sending what a stopped cashier's till kept (pos/stopped_till.py): the sale, its shift
     and its money are the seller's, and it is allowed what the manager is. `kept_at` is when a till without a connection
-    kept it, as far as that can be proven (pos/offline.saved_at): what had expired is judged by that day.
+    kept it, as far as that can be proven (pos/offline.saved_at): what had expired is judged by that day, and what
+    the stock lacks by now doesn't refuse it (short.py).
 
     The same `request` again returns the first sale whatever it says now, also one returned since."""
     actor = await checks.load_actor(db, user.id, user)
@@ -285,7 +287,8 @@ async def record_sale(
     # Made offline and sent later: its stock leaves at the time it was made, and a count made in between keeps its number.
     left = {i.left: (i.product_id, i.qty) for i in lines if getattr(i, "left", None)}
     leaving = [i for i in lines if not getattr(i, "left", None)]
-    allow_neg = await S._check_stock(db, leaving, branch, actor, sale.sold_offline_at)
+    missing: dict[uuid.UUID, Decimal] | None = {} if waited(kept_at) else None
+    allow_neg = await S._check_stock(db, leaving, branch, actor, sale.sold_offline_at, missing)
     sale.invoice_number = await S._invoice_number(db)
     await S._lock_money(db, wallets)
     if extra:
@@ -304,13 +307,15 @@ async def record_sale(
     # The activity's sale rules (ADR-006 phase 4): e.g. a pharmacy's prescription checks.
     await emit("pos.before_confirm", db, sale=sale, lines=items)
     costs = await stock.put_on_sale(db, left, sale.id) if left else {}
+    no_batch: dict[uuid.UUID, Decimal] = {}  # what the batches didn't have
     # The balances are locked already (_check_stock); goods leave in the same order all the same.
     for line, item in sorted(zip(lines, items, strict=True), key=lambda pair: str(pair[0].product_id)):
         if getattr(line, "left", None):
             item.unit_cost = costs[line.left]
         else:
-            await S._take_stock(db, item, branch, sale.id, seller, allow_negative=allow_neg, sold_at=sale.sold_offline_at,
-                                sold_on=local_date(kept_at) if kept_at else None)
+            lots = await S._take_stock(db, item, branch, sale.id, seller, allow_negative=allow_neg, sold_at=sale.sold_offline_at,
+                                       sold_on=local_date(kept_at) if kept_at else None, waited=missing is not None)
+            no_batch[item.product_id] = no_batch.get(item.product_id, ZERO) + sum((x["qty"] for x in lots if x.get("missing")), ZERO)
     await emit("pos.after_confirm", db, sale=sale, lines=items)
 
     sale.total = sum((S._d(i.qty) * S._d(i.unit_price) for i in lines), ZERO)
@@ -354,6 +359,8 @@ async def record_sale(
         name = await db.scalar(text("SELECT full_name FROM users WHERE id = :u AND tenant_id = :t"), {"u": seller, "t": bound_tenant_id()})
         changes, sent = {**changes, "sold_by": name}, f" للبائع {name}، أُرسلت بحساب {actor.full_name}"
     await S._audit(db, actor, "sale", "create", sale.id, changes, f"فاتورة {sale.invoice_number}{sent}", branch)
+    if missing is not None:
+        await short.record(db, sale, actor, {p: max(missing.get(p, ZERO), n) for p, n in no_batch.items()}, seller, kept_at)
     _send_after_commit(db, sale, await S._sale_event(db, "sale.confirmed", sale, items))
     await db.flush()
     sale = await S._sale_with_items(db, sale.id)

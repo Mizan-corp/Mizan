@@ -233,7 +233,7 @@ export function SaleSync() {
     useStore.setState({ last: null });
     if (last.sent) toast("success", tf("أُرسلت الفواتير المحفوظة على هذا الجهاز ({n})", { n: last.sent }));
     if (last.sent || last.finished) for (const key of CHANGED) void qc.invalidateQueries({ queryKey: [key] });
-    if (last.failed) toast("error", t("لم يقبل الخادم بعض الفواتير المحفوظة. افتح نقطة البيع لتعرف السبب."));
+    if (last.failed) toast("error", t("فيه فواتير محفوظة ما اتسجّلتش. افتح نقطة البيع تشوف السبب وتعمل إيه."));
     if (last.shiftError) {
       toast("error", tf(last.theirs ? "لم تُفتح الوردية التي بدأها زميلك دون اتصال: {why}" : "لم تُفتح الوردية التي بدأتها دون اتصال: {why}", { why: last.shiftError }));
     }

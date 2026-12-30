@@ -57,6 +57,7 @@ DISCOUNT = Look("الخصومات", "discounts")
 BELOW_PRICE = Look("البيع بأقل من السعر", "sales below the price")
 CANCELLED = Look("الإلغاءات", "cancellations")
 SHORT = Look("العجز في الدرج أو الجرد", "shortages in the drawer or the count")
+SOLD_SHORT = Look("البيع بأكتر من الموجود", "sales of more than was in stock")
 
 
 @dataclass(frozen=True)
@@ -67,7 +68,7 @@ class Record:
     column: str = "name"
     saved: tuple[str, ...] = ()
     by: str = ""
-    # Where the record opens, for who holds one of `needs`: "/products?open={id}".
+    # Where the record opens, for who holds one of `needs`: "/products?open={id}"; {branch} is the row's.
     page: str = ""
     open_ar: str = ""
     open_en: str = ""

@@ -1,0 +1,156 @@
+"""A sale that waited on a till, and that the stock no longer covers when it arrives (sales/services/short.py).
+
+It was refused, and stayed on that device for ever: sending it again was refused again, and the only other way was to
+delete it, with its money in the drawer. The goods are gone, so it is recorded, the stock says what is missing, and whoever
+approves counts there is told."""
+import uuid
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal as D
+
+import pytest
+
+from app.activities.general.modules.pos.offline import _sign
+from app.activities.general.modules.pos.service import compute_summary
+from app.db.base import AsyncSessionLocal
+from app.platform.tenancy.clock import today
+from app.platform.tenancy.context import bind_tenant, current_tenant_id
+from tests.test_ready_sales_pos import _body, _client, _env, _setting, _sql, cleanup_db_connections, pytestmark  # noqa: F401
+
+NOW = "المخزون غير كافي"
+
+
+async def _shop(stock="1", **more) -> dict:
+    """Two tills in a branch that counted `stock` of a product (100, cost 60) this morning."""
+    env = await _env(D(stock))
+    await _sql(env, "UPDATE shifts SET started_at = now() - interval '6 hours' WHERE tenant_id = :t", t=env["tid"])
+    await _sql(env, "UPDATE warehouse_product_status SET known_since = now() - interval '7 hours', counted_at = now() - interval '7 hours' WHERE tenant_id = :t", t=env["tid"])
+    return env
+
+
+def _waited(env, qty=1, minutes=30, synced=60, **kw) -> dict:
+    """What a till sends of a sale it kept `minutes` ago, its prices given by the server `synced` minutes ago."""
+    now = datetime.now(UTC)
+    current_tenant_id.set(env["tid"])
+    at = (now - timedelta(minutes=synced)).isoformat(timespec="seconds")
+    body = _body(env, qty=qty, local_id=str(uuid.uuid4()), created_at=(now - timedelta(minutes=minutes)).isoformat(), saved_seconds_ago=minutes * 60, **kw)
+    body["items"][0]["offer"] = {"at": at, "retail": "100.00", "wholesale": "85.00", "sig": _sign(env["product"], D("100"), D("85"), at)}
+    current_tenant_id.set(None)
+    return body
+
+
+async def _sell(env, who, body, expect=200) -> dict:
+    async with _client() as c:
+        r = await c.post("/sales", json=body, headers=env["h"][who])
+    assert r.status_code == expect, r.text
+    return r.json()
+
+
+async def _balance(env) -> D:
+    return (await _sql(env, "SELECT qty FROM stock_balances WHERE product_id = :p AND warehouse_id = :w", p=env["product"], w=env["wh"]))[0].qty
+
+
+async def _notices(env) -> list:
+    return await _sql(env, "SELECT user_id, body, body_en, link FROM notifications WHERE tenant_id = :t AND type = 'sold_short'", t=env["tid"])
+
+
+async def _worth_a_look(env) -> list[dict]:
+    async with _client() as c:
+        r = await c.get("/audit/activity", params={"kind": "look", "when": "today"}, headers=env["h"]["manager"])
+    assert r.status_code == 200, r.text
+    return r.json()["items"]
+
+
+async def _cash(env, shift) -> D:
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tid"])
+        return D(str((await compute_summary(s, env[shift]))["expected_balance"]))
+
+
+async def test_the_last_piece_sold_on_two_tills_is_two_sales():
+    env = await _shop("1")
+    drawers = [await _cash(env, s) for s in ("shift", "shift2")]
+    await _sell(env, "cashier2", _body(env, local_id=str(uuid.uuid4())))
+    body = _waited(env)
+    late = await _sell(env, "cashier", body)
+    assert (await _sell(env, "cashier", body))["id"] == late["id"]  # its answer was lost: the same sale
+
+    assert await _balance(env) == -1
+    assert [await _cash(env, s) for s in ("shift", "shift2")] == [d + 100 for d in drawers]
+    async with _client() as c:
+        r = await c.get("/reports/profit", params={"date_from": today().isoformat(), "date_to": today().isoformat()}, headers=env["h"]["manager"])
+    profit = r.json()
+    assert [D(str(profit[k])) for k in ("net_revenue", "total_cogs", "gross_profit")] == [200, 120, 80], profit  # 40 on each: neither is free
+
+    row, = [x for x in await _worth_a_look(env) if "من غير نت" in x["what"]]
+    assert row["branch"] == "الفرع الأول" and row["open"]["to"] == f"/inventory/adjustments?count={env['product']}&branch={env['wh']}"
+    said = str(row["details"])
+    assert "cashier" in said and late["invoice_number"] in said, said
+    told, = await _notices(env)
+    assert told.user_id == env["manager"] and late["invoice_number"] in told.body and "الفرع الأول" in told.body and told.link == row["open"]["to"]
+
+
+async def test_one_notice_for_a_sale_of_many_lines_and_the_next_count_puts_the_stock_right():
+    env = await _shop("5")
+    body = _waited(env, qty=4)
+    body["items"].append({**body["items"][0], "qty": "3"})
+    await _sell(env, "cashier", body)
+    assert await _balance(env) == -2
+    assert len(await _notices(env)) == 1
+    async with _client() as c:
+        r = await c.post("/inventory/stock/counts", headers=env["h"]["manager"], json={"warehouse_id": str(env["wh"]), "items": [{"product_id": str(env["product"]), "qty": "3"}]})
+    assert r.status_code == 200, r.text
+    assert await _balance(env) == 3
+    # The books: what the count adds at cost is what the shelf holds and what was sold past it.
+    move, = await _sql(env, "SELECT qty, unit_cost FROM stock_movements WHERE tenant_id = :t AND ref_type = 'count'", t=env["tid"])
+    assert (move.qty, move.unit_cost) == (5, 60)
+
+
+async def test_a_wait_that_isnt_proven_is_refused_as_ever():
+    env = await _shop("0")
+    old = _waited(env)
+    no_offer = {**old, "items": [{k: v for k, v in old["items"][0].items() if k != "offer"}]}
+    for why, body in (
+        ("sold now", _body(env)),
+        ("only an old time", {k: v for k, v in old.items() if k != "saved_seconds_ago"}),
+        ("nothing the server signed", no_offer),
+        ("the till had a connection a moment ago", _waited(env, synced=0)),
+        ("kept for less than a minute", _waited(env, minutes=0)),
+    ):
+        said = await _sell(env, "cashier", {**body, "local_id": str(uuid.uuid4())}, 400)
+        assert NOW in said["detail"], (why, said)
+    assert (await _balance(env), await _notices(env)) == (0, [])
+
+
+async def test_only_the_quantity_is_let_through():
+    env = await _shop("0")
+    cheap = _waited(env)
+    cheap["items"][0]["unit_price"] = "1"
+    assert NOW not in (await _sell(env, "cashier", cheap, 400))["detail"]
+    await _sql(env, "UPDATE customers SET credit_limit = 10 WHERE tenant_id = :t", t=env["tid"])
+    credit = _waited(env, customer_id=str(env["customer"]), is_credit=True, paid_amount="0")
+    async with _client() as c:
+        r = await c.post("/sales", json=credit, headers=env["h"]["cashier"])
+    assert r.status_code in (400, 403, 409) and NOW not in r.json()["detail"], r.text
+    assert await _balance(env) == 0
+
+
+async def test_one_that_was_refused_before_is_taken_when_it_is_sent_again():
+    """It sat on its device for three days, and its shift has closed since."""
+    env = await _shop("0")
+    await _sql(env, "UPDATE shifts SET started_at = now() - interval '4 days' WHERE id = :s", s=env["shift"])
+    await _sql(env, "UPDATE warehouse_product_status SET known_since = now() - interval '5 days', counted_at = now() - interval '5 days' WHERE tenant_id = :t", t=env["tid"])
+    body = _waited(env, minutes=3 * 24 * 60, synced=3 * 24 * 60 + 30, shift_id=str(env["shift"]))
+    async with _client() as c:
+        r = await c.post(f"/shifts/{env['shift']}/close", json={"closing_balance": "0", "next_day_drawer": "0"}, headers=env["h"]["cashier"])
+    assert r.status_code == 200, r.text
+    sale = await _sell(env, "cashier", body)
+    assert (sale["shift_id"], await _balance(env)) == (str(env["shift"]), -1)
+
+
+@pytest.mark.parametrize("allowed", [False, True])
+async def test_a_shop_that_sells_below_zero_does_as_before(allowed):
+    env = await _shop("0")
+    await _setting(env, "inventory", prevent_negative_stock=not allowed)
+    await _sell(env, "cashier", _body(env), 200 if allowed else 400)
+    await _sell(env, "cashier", _waited(env))
+    assert len(await _notices(env)) == (0 if allowed else 1)

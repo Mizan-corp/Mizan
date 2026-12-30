@@ -11,9 +11,9 @@ vi.mock("@/stores/auth", () => {
   const state = () => ({ user: { id: "boss", is_manager: false }, can: (p: string) => me.can.includes(p) });
   return { useAuth: Object.assign((sel: (s: ReturnType<typeof state>) => unknown) => sel(state()), { getState: state }) };
 });
-const queue = vi.hoisted(() => ({ others: [] as unknown[], sendWaiting: vi.fn(), sendInNewShift: vi.fn() }));
+const queue = vi.hoisted(() => ({ others: [] as unknown[], failed: [] as unknown[], sendWaiting: vi.fn(), sendInNewShift: vi.fn() }));
 vi.mock("@app/lib/saleSync", () => ({
-  useSaleQueue: () => ({ sending: false, mine: [], waiting: [], failed: [], others: queue.others, unfinished: [] }),
+  useSaleQueue: () => ({ sending: false, mine: [], waiting: [], failed: queue.failed, others: queue.others, unfinished: [] }),
   sendWaiting: queue.sendWaiting, sendInNewShift: queue.sendInNewShift, useDeviceKeeps: () => true, retrySale: vi.fn(), discardSale: vi.fn(),
 }));
 
@@ -28,6 +28,7 @@ const SEND = /إرسال فواتير .*سيد.* \(2\)/;
 
 beforeEach(() => {
   me.can = ["supervise"];
+  queue.failed = [];
   queue.others = [sale("1", "sayed", "سيد"), sale("2", "sayed", "سيد"), sale("3", "mona", "منى")];
   api.get.mockResolvedValue([{ id: "sayed", full_name: "سيد" }]);
 });
@@ -67,4 +68,14 @@ it("closing his shift: his sales are sent first; one of a colleague at work can'
   show(<UnsentNotice warehouseId="w" cashierId="mona" />);
   expect(screen.getByRole("alert").textContent).toContain("تُرسل عندما يدخل منى");
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("a sale that wasn't recorded says why and what to do, and never speaks of a server", () => {
+  queue.others = [];
+  queue.failed = [{ ...sale("9", "boss", "المدير"), status: "failed", error: "سعر «شاحن» اتغيّر" }];
+  show(<><SavedSalesChips onOpen={vi.fn()} /><SavedSalesDialog open onClose={vi.fn()} /></>);
+  expect(screen.getByText("ما اتسجّلتش، شوف السبب: 1")).toBeTruthy();
+  expect(screen.getByText("السبب: سعر «شاحن» اتغيّر")).toBeTruthy();
+  expect(screen.getByText(/صلّح السبب ده وبعدها دوس «إعادة الإرسال»/)).toBeTruthy();
+  expect(document.body.textContent).not.toContain("الخادم");
 });

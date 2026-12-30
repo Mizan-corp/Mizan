@@ -2,7 +2,8 @@
 // opening stock (its own permission). Whoever may send goods to a branch does it from the transfers; the form here
 // is for who only has the stock permission. Adjustments and damage post to
 // the ledger (stock.adjusted); purchases, sales and returns only come from their documents.
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, ClipboardEdit, X } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
@@ -86,6 +87,16 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
   const empty = { type: "count" as HandMovement, warehouse_id: "", qty: "", unit_cost: "", note: "", batch: "", expiry: "" };
   const [f, setF] = useState(empty);
   const [product, setProduct] = useState<ProductRow | null>(null);
+  // "?count=<product>&branch=<branch>": what a sale left short is counted here.
+  const [asked, setAsked] = useSearchParams();
+  const toCount = asked.get("count"), itsBranch = asked.get("branch") ?? "";
+  const named = useQuery({ queryKey: ["products", "one", toCount], queryFn: () => api.get<Paged<ProductRow>>("/products", { ids: toCount! }), enabled: !!toCount }).data?.items[0];
+  useEffect(() => {
+    if (!named) return;
+    setProduct(named);
+    setF((was) => ({ ...was, type: "count", warehouse_id: itsBranch }));
+    setAsked({}, { replace: true });
+  }, [named, itsBranch, setAsked]);
   const { branchId } = useBranch();
   const warehouseId = f.warehouse_id || branchId || warehouses.data?.[0]?.id || "";
   const available = useAvailable(product?.id, warehouseId);

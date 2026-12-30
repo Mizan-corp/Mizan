@@ -411,7 +411,7 @@ class _Row:
             "branch": self.names["branches"].get(row["branch_id"]),
             "details": [{k: v for k, v in line.items() if k != "key"} for line in self.lines],
             "old": self.old, "reason": self.reason(),
-            "open": {"to": record.page.replace("{id}", str(about)), "name": self.words.say(record.open_ar, record.open_en)}
+            "open": {"to": record.page.replace("{id}", str(about)).replace("{branch}", str(row["branch_id"] or "")), "name": self.words.say(record.open_ar, record.open_en)}
             if there and record.page and can(self.user, *record.needs) else None,
         }
 
