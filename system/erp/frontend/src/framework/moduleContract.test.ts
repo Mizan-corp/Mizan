@@ -63,7 +63,8 @@ describe("module contract", () => {
       ...[...appSource.matchAll(/<Route path="([^"]*)" element=\{<Guard perm="[^"]*"(?: module="([^"]*)")?>/g)].map((m) => [m[1], m[2] ?? ""] as const),
       ...moduleDefinitions.flatMap((m) => m.routes ?? []).map((r) => [opens(r.path), r.module ?? ""] as const),
     ]);
-    const always = ["core", ...all.filter((m) => m.system).map((m) => m.id)];
+    // Printing has no manifest: every shop has it.
+    const always = ["core", "printing", ...all.filter((m) => m.system).map((m) => m.id)];
     const screens = all.filter((m) => m.status !== "planned")
       .flatMap((m) => (m.screens ?? []).map((s) => ({ id: m.id, path: s.path.replace(/^\/+|\?.*$/g, "") })));
     // A page is its screen's: the kitchen's is the restaurant's, and drawn by another module.
