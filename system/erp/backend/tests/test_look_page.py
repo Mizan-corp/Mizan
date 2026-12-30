@@ -7,7 +7,7 @@ import os
 import pytest
 
 from app.platform.tenancy.context import current_tenant_id
-from tests.test_hr_ready import _client, _headers, _session, _workspace
+from tests.test_hr_ready import _client, _headers, _workspace
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -30,10 +30,11 @@ def _picture() -> str:
 
 
 async def _shop(role="admin", palette=None):
+    from app.db.base import AsyncSessionLocal
     from app.platform.tenancy.models import Tenant
 
     ws = await _workspace()
-    async with _session() as s:
+    async with AsyncSessionLocal() as s:
         tenant = await s.get(Tenant, ws["tid"])
         ws["slug"] = tenant.slug
         if palette:
