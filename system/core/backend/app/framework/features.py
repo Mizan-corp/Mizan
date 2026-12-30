@@ -224,11 +224,14 @@ def forget(db: AsyncSession) -> None:
 
 async def left_by(db: AsyncSession, name: str, place: uuid.UUID | None = None) -> list[dict]:
     """The work turning the feature off would leave unfinished, each {"text", "text_en"}: `open_work_of(db, feature, branch)`
-    in its module's open_work.py. Only for one that declares it can."""
+    in its module's open_work.py. Only for one that declares it can, and without that answer it can't be turned off."""
     feature = declared().feature(name)
     if not feature.open_work:
         return []
-    return await importlib.import_module(code_in(module_dirs()[feature.module], "open_work")).open_work_of(db, name.partition(".")[2], place)
+    dotted = code_in(module_dirs()[feature.module], "open_work")
+    if not dotted or not (of := getattr(importlib.import_module(dotted), "open_work_of", None)):
+        raise NotImplementedError(f"{name} can leave work unfinished, and its module's open_work.py has no open_work_of(db, feature, branch)")
+    return await of(db, name.partition(".")[2], place)
 
 
 async def turn(db: AsyncSession, name: str, on: bool, user, place: uuid.UUID | None = None, *, logged: bool = False) -> bool:
@@ -357,8 +360,6 @@ def problems() -> list[str]:
 
     for name, one in features.items():
         needs(name, one.get("needs", ()), one.get("per") == "branch")
-        if one.get("open_work") is True and not _lists_open_work(name.partition(".")[0]):
-            found.append(f"{name}: can leave work unfinished, and its module's open_work.py has no open_work_of(db, feature, branch)")
         if _circle(name, features):
             found.append(f"{name}: needs itself, through what it needs")
 
@@ -422,11 +423,6 @@ def _shape(kind: str, one: dict, keys: set[str]) -> list[str]:
             wrong.append("'default' names the option a shop starts with")
     return wrong + [f"{key!r} is missing" + (": what can still be read when it is off, or false" if key == "stays" else "")
                     for key in texts if not said(key)]
-
-
-def _lists_open_work(module: str) -> bool:
-    dotted = module in module_dirs() and code_in(module_dirs()[module], "open_work")
-    return bool(dotted) and hasattr(importlib.import_module(dotted), "open_work_of")
 
 
 def _circle(start: str, features: dict[str, dict]) -> bool:

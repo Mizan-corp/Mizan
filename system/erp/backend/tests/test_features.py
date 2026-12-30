@@ -478,9 +478,10 @@ async def test_one_with_work_unfinished_isnt_turned_off(shop, declare, monkeypat
         assert await features.turn(db, "hr.leave", False, user)
 
 
-def test_one_that_can_leave_work_unfinished_says_what(declare):
+async def test_one_that_can_leave_work_unfinished_isnt_turned_off_until_its_module_says_what(declare):
     declare({"hr": {"features": [{**FEATURE, "id": "leave", "open_work": True}]}}, {})
-    assert any(p.startswith("hr.leave: can leave work unfinished") for p in features.problems())
+    with pytest.raises(NotImplementedError, match="hr.leave can leave work unfinished"):
+        await features.left_by(None, "hr.leave")
 
 
 def test_a_listener_of_the_turning_itself_is_never_part_of_a_feature(declare, monkeypatch):
