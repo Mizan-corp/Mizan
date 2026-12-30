@@ -19,6 +19,7 @@ import CancelDialog from "../components/CancelDialog";
 import CustomerDialog from "../components/CustomerDialog";
 import ForCustomer from "../components/ForCustomer";
 import StageDialog from "../components/StageDialog";
+import { WarrantyDialog, WarrantyLine } from "../components/Warranty";
 import TicketHistory from "../components/TicketHistory";
 import TicketPriceCard from "../components/TicketPriceCard";
 import { badgeVariant, canCancel, canChange, currentKey, extraSummary, heldOf, isClosed, nextStep, ticketStageName, TOUCH, TOUCH_LINK, updatedLabel } from "../ticketView";
@@ -52,7 +53,7 @@ export default function TicketPage() {
   // The server says whether there are parts and an invoice to show; without them the ticket is whole all the same.
   const billable = !!detail?.has_bill;
   const [bill, setBill] = useState<TicketBill | "failed" | null>(null);
-  const [dialog, setDialog] = useState<"stage" | "cancel" | "customer" | "branch" | null>(null);
+  const [dialog, setDialog] = useState<"stage" | "cancel" | "customer" | "branch" | "warranty" | null>(null);
 
   // `quiet`: the ticket is on the screen already (its price changed); keep it there while it is read again.
   const load = useCallback(async (quiet = false) => {
@@ -104,6 +105,7 @@ export default function TicketPage() {
                   <span dir="ltr">{ticket.tracking_code}</span>
                   <Badge variant={badgeVariant(stages, currentKey(ticket))}>{ticketStageName(stages, currentKey(ticket), lang)}</Badge>
                 </div>
+                <WarrantyLine ticket={ticket} onChange={manage ? () => setDialog("warranty") : undefined} />
               </div>
               {manage && canChange(ticket) && (
                 <div className="flex items-center gap-2">
@@ -172,6 +174,7 @@ export default function TicketPage() {
             </div>
             <StageDialog ticket={dialog === "stage" ? ticket : null} stages={stages} api={api} onSaved={saved} onClose={() => setDialog(null)}
               onInvoice={(canBill && can("repairs:bill")) || canBillInspection ? () => { setDialog(null); setAddress({ invoice: "1" }, { replace: true }); } : undefined} />
+            <WarrantyDialog ticket={dialog === "warranty" ? ticket : null} handedOver={detail?.handed_over_on} api={api} onSaved={saved} onClose={() => setDialog(null)} />
             <CustomerDialog ticket={dialog === "customer" ? ticket : null} rule={detail?.phone ?? null} api={api} onSaved={saved} onClose={() => setDialog(null)} />
             <BranchDialog ticket={dialog === "branch" ? ticket : null} branches={detail?.branches ?? []} api={api} onSaved={saved} onClose={() => setDialog(null)} />
             <CancelDialog ticket={dialog === "cancel" ? ticket : null} stages={stages} api={api} onSaved={saved} onClose={() => setDialog(null)}

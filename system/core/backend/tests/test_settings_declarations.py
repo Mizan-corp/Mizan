@@ -28,7 +28,7 @@ KEYS = {
     "section": {"page", "id", "order", "permission", "title", "title_en", "note", "note_en", "words", "advanced", "view",
                 "optional", "only", "preview", "beside", "each", "needs", "settings"},
     "setting": {"key", "type", "order", "default", "permission", "label", "label_en", "help", "help_en", "words", "read_by",
-                "options", "min", "max", "unit", "unit_en", "placeholder", "suggest", "ltr", "beside", "needs", "grant", "not_granted", "not_granted_en",
+                "options", "min", "max", "whole", "unit", "unit_en", "placeholder", "suggest", "ltr", "beside", "needs", "grant", "not_granted", "not_granted_en",
                 "missing", "missing_en", "told", "view", "to", "also_on", "now", "now_en", "only"},
     "option": {"value", "label", "label_en", "help", "help_en", "mm"},
     # What a page's settings make, shown beside it: the box is the page's, each document in it a section's.

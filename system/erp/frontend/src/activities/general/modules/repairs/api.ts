@@ -32,6 +32,10 @@ export type Ticket = {
   branch?: Branch | null;
   /** Handed over without the invoice of its agreed price, and why. */
   unbilled?: { reason: string; by: string | null; at: string } | null;
+  /** Its warranty, once it is handed over repaired; `until`, the last day it covers, is null when none was given. */
+  warranty?: { days: number | null; until: string | null; over: boolean } | null;
+  /** What a handover starts from; null: the shop has no usual length, and nobody is asked. */
+  warranty_days?: number | null;
   /** Where it may move from here, and how (forward, back with a note, cancel). */
   moves?: StageMove[];
   public_note: string | null;
@@ -64,6 +68,8 @@ export type TicketDetail = Omit<TicketList, "items"> & {
   message_waiting?: boolean;
   /** Its parts and invoice are there to read. */
   has_bill?: boolean;
+  /** The day its warranty runs from. */
+  handed_over_on?: string | null;
 };
 
 /** Where an open ticket is: each is in one of them (GET /repairs/tickets/open counts them). */
@@ -219,6 +225,8 @@ export type InvoiceDraft = {
   payments: ({ method: PayMethod } & PaidInto)[];
   /** Hand the device over too: the stage it moves to. */
   stage: string | null;
+  /** With `stage`, as in StageChange. */
+  warranty_days?: number | null;
   /** What it leaves of the money held: given back, or on `customer_id`'s account. Left out, it stays held. */
   rest?: "back" | "account";
 };
@@ -234,6 +242,8 @@ export type StageChange = {
   internal_note: string | null;
   /** They were asked (`not_billed`), and this is why it goes with no invoice. */
   unbilled_reason?: string;
+  /** The warranty on the repair this hands over; null gives none. Left out: they weren't asked. */
+  warranty_days?: number | null;
 };
 
 export const PAPERS = ["80mm", "58mm", "A5", "A4"] as const;
@@ -307,6 +317,8 @@ export function createRepairsClient({ baseUrl }: { baseUrl: string }) {
       request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/cancel`, cancel),
     history: (ticketId: string) =>
       request<TicketHistory>(baseUrl, "GET", `/repairs/tickets/${ticketId}/history`),
+    setWarranty: (ticketId: string, days: number | null) =>
+      request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/warranty`, { days }),
     setPrice: (ticketId: string, price: { amount: string; purpose: PricePurpose; inspection: { price_id: string; off: boolean } | null; note: string | null; clear_public_note: boolean }) =>
       request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/price`, price),
     answerPrice: (ticketId: string, answer: { price_id: string; answer: PriceAnswer; via: "counter" | "phone" }) =>

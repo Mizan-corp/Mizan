@@ -14,7 +14,7 @@ from app.activities.general.modules.accounting.services.posting import today
 from app.activities.general.modules.accounting.services.reports import reconciliation
 from app.activities.general.modules.inventory.services import ahead
 from app.activities.general.modules.inventory.services.stock import first_costs
-from app.activities.general.modules.repairs import bill, parts, service
+from app.activities.general.modules.repairs import bill, parts, service, warranty
 from app.activities.general.modules.sales.services import sales as sales_service
 from app.platform.billing.services.plan_gating import monthly_invoice_count
 from tests.test_accounting_vat import _env as _books
@@ -591,7 +591,7 @@ def test_whatever_repairs_refuses_is_said_in_english_too():
     system = Path(__file__).resolve().parents[3]
     words = "".join((system / f).read_text(encoding="utf-8") for f in (
         "core/frontend/src/lib/refusals.ts", "erp/frontend/src/activities/general/modules/repairs/repairsStrings.ts"))
-    refusals = {k: v for m in (bill, parts, service) for k, v in vars(m).items() if k.isupper() and isinstance(v, str) and re.search("[\u0600-\u06ff]", v)}
+    refusals = {k: v for m in (bill, parts, service, warranty) for k, v in vars(m).items() if k.isupper() and isinstance(v, str) and re.search("[\u0600-\u06ff]", v)}
     assert {"OVER_PRICE", "STILL_ON", "PRICE_CHANGED"} <= refusals.keys()
     for own in ("NOT_BILLED", "HELD_CANCEL", "HELD_DONE"):  # the answer itself brings its English (NOT_BILLED_EN)
         assert getattr(parts, f"{own}_EN") and refusals.pop(own)

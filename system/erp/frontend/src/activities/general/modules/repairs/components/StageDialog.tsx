@@ -6,8 +6,9 @@ import type { Stage } from "@app/framework/stages";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
 import { RepairsError, type RepairsClient, type Ticket } from "../api";
-import { currentKey, ladderOf, ticketStageName, TOUCH } from "../ticketView";
+import { currentKey, endsRepair, ladderOf, ticketStageName, TOUCH } from "../ticketView";
 import TicketHistory from "./TicketHistory";
+import { showDays, useWarranty, WarrantyField } from "./Warranty";
 
 /** Pressed near the window's edge, a stage's reason opens past it: brought into view. */
 const inView = (line: HTMLElement | null) => line?.scrollIntoView?.({ block: "nearest" });
@@ -31,6 +32,7 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
   const [reason, setReason] = useState("");
   const [pressed, setPressed] = useState(false);
   const missing = unbilled !== "" && reason.trim().length < 3;
+  const warranty = useWarranty(ticket, !!ticket && stepValue !== currentKey(ticket) && endsRepair(ticket, stages, stepValue));
   useEffect(() => {
     if (!ticket) return;
     setStepValue(currentKey(ticket));
@@ -48,6 +50,7 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
     e.preventDefault();
     if (!ticket || stepBusy) return;
     if (missing) return setPressed(true);
+    if (warranty.wrong) return showDays();
     setStepBusy(true);
     setStepError("");
     setHeld(false);
@@ -57,6 +60,7 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
         public_note: publicNote.trim() || null,
         internal_note: internalNote.trim() || null,
         ...(unbilled ? { unbilled_reason: reason.trim() } : {}),
+        ...warranty.sent,
       });
       onSaved(out.item);
       onClose();
@@ -148,6 +152,7 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
                 </Fragment>
               ))}
             </fieldset>
+            {warranty.asked && <WarrantyField typed={warranty.typed} onType={warranty.setTyped} />}
             {goesBack && (
               <p className="text-sm text-warning-ink">
                 {t("الرجوع مرحلة لازم معاه ملاحظة جديدة: اكتب السبب في ملاحظة للعميل أو ملاحظة داخلية.")}

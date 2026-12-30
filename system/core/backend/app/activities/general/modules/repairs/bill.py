@@ -27,7 +27,7 @@ from app.activities.general.modules.inventory.schemas.product import ProductCrea
 from app.activities.general.modules.inventory.services import ahead
 from app.activities.general.modules.inventory.services import products as catalogue
 from app.activities.general.modules.repairs import parts as P
-from app.activities.general.modules.repairs import prices, receipt, service
+from app.activities.general.modules.repairs import prices, receipt, service, warranty
 from app.activities.general.modules.repairs.messages import lang_of
 from app.activities.general.modules.repairs.models import RepairPart, RepairTicket
 from app.activities.general.modules.repairs.schemas import InvoiceIn, PartIn
@@ -296,7 +296,7 @@ async def make_invoice(db: AsyncSession, ticket_id: uuid.UUID, data: InvoiceIn, 
         await audit_log(db, P.RECORD, "free_repair", user.id, user.full_name, ticket.id, {"free_reason": data.free_reason, **agreed},
                         ticket.tracking_code, branch_id=ticket.warehouse_id)
     if data.stage and data.stage != ticket.stage:
-        await service.to_stage(db, ticket, await service.stages_of(db), data.stage, user)
+        await service.to_stage(db, ticket, await service.stages_of(db), data.stage, user, warranty=warranty.said(data))
     answer = await service.written(db, ticket, user)
     await sales.after_sale(db, done.sale)
     return await _billed(db, ticket, answer, done.payments)
