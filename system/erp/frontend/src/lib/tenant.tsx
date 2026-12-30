@@ -71,6 +71,7 @@ export const RESERVED_ROOT_PATHS = new Set([
   "clinic",
   "helpdesk",
   "dashboard",
+  "print",
   "store",
   "storefront",
   "integrations",

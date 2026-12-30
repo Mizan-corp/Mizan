@@ -53,6 +53,7 @@ import { PageTransition } from "@/components/motion";
 import { dateTime, dayMonth } from "@/lib/format";
 import { CommandPalette, useHotkeySearch } from "@app/components/shell-parts";
 import { PlanEndBanner } from "@app/components/PlanEndBanner";
+import { LatePapers } from "@app/platform/printing/components/LatePapers";
 import { MovedBanner } from "@app/components/MovedBanner";
 import { OnPremLicenceBanner } from "@app/components/OnPremLicenceBanner";
 import { PageSpinner } from "@app/components/PageSpinner";
@@ -685,6 +686,7 @@ export default function Shell() {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
+        <LatePapers />
         {settingsPage && <SettingsBar />}
         <div className={settingsPage ? "contents max-lg:hidden" : "contents"}>
           <AppTopbar onOpenMenu={() => setMenuOpen(true)} onOpenSearch={inSettings ? undefined : () => setSearchOpen(true)} />
