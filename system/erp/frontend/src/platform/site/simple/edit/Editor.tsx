@@ -17,7 +17,7 @@ import {backgroundOf,backgroundSlot,change,findNode,groupAt,groupIndexOf,groupLo
  insertRows,moveGroup,readText,redo,removeGroup,resolveTap,rowAfter,sectionHeading,sectionKind,sections,setAlt,setBackground,setIconText,
  setImage,setText,textIsPlain,undo,walk,
  type History,type Lang,type Target,type TextField} from './editModel';
-import {dropIndex,iconRow,inChrome,injectStyle,linkOf,markAddHere,markEditable,markSection,patchIcon,patchText,sectionBoxes,tapChain} from './frameDoc';
+import {drawnInOrder,dropIndex,iconRow,inChrome,injectStyle,linkOf,markAddHere,markEditable,markSection,patchIcon,patchText,sectionBoxes,tapChain} from './frameDoc';
 import {PhotoSheet,ProductSheet,Sheet,StarterSheet,TextSheet} from './Sheets';
 import {photoForSample,removeNode,sampleArt,starterNodes,type StarterKind} from './starter';
 import {markStarter} from './frameDoc';
@@ -403,8 +403,7 @@ export default function Editor({apiBase,state,names,initialPageId,initialScreen=
   markAddHere(doc,selRows.length&&!sheet?selRows[selRows.length-1].id:null,t('+ أضف قسم هنا'));
   const frame=frameEls.current.get(shownRef.current);
   // only once the page is drawn in its new order: the section then sits at its new place
-  const drawnAt=el?.parentElement?Array.from(el.parentElement.children).filter(c=>c.classList.contains('mz-node')).indexOf(el):-1;
-  if(reveal.current&&el&&frame&&sel!==null&&drawnAt===spans[sel]?.start){
+  if(reveal.current&&el&&frame&&drawnInOrder(el,rows.map(r=>r.id))){
    reveal.current=false;
    const top=frame.getBoundingClientRect().top+el.getBoundingClientRect().top;
    if(top<80||top>innerHeight*0.6)scrollBy?.({top:top-90,behavior:'smooth'});
