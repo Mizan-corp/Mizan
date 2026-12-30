@@ -7,14 +7,20 @@ import { SampleTag } from "@app/components/SampleTag";
 import { ProductPictureField } from "@activities/general/modules/inventory/components/ProductPicture";
 import { useErpText } from "@app/lib/erpStrings";
 import { DISH_WORDS } from "../restaurantStrings";
-import { dishBody, dishProblems, type GroupForm, newGroup, openDish, row, type Row } from "../dishForm";
+import { anyEnglish, dishBody, dishProblems, enBehind, type GroupForm, newGroup, openDish, row, type Row } from "../dishForm";
 import { type Dish, type Menu, setupApi, type Station } from "../setupApi";
 import { Labelled, Panel, type PanelProps, TextField, Tick, useCounts } from "./setupParts";
 
-function Rows({ rows, onChange, name, adds, more }: {
-  rows: Row[]; onChange: (rows: Row[]) => void; name: string; adds?: boolean; more: string;
+/** Said, and nothing more: the dish is saved with the English name it has. */
+function EnBehind() {
+  const { t } = useErpText();
+  return <p role="status" className="pt-1 text-sm text-muted-foreground">{t("راجع الاسم بالإنجليزي، العربي اتغيّر")}</p>;
+}
+
+function Rows({ rows, onChange, name, adds, more, english }: {
+  rows: Row[]; onChange: (rows: Row[]) => void; name: string; adds?: boolean; more: string; english: boolean;
 }) {
-  const { tf } = useErpText();
+  const { t, tf } = useErpText();
   const set = (key: string, change: Partial<Row>) => onChange(rows.map((r) => (r.key === key ? { ...r, ...change } : r)));
   return (
     <div className="flex flex-col gap-2">
@@ -28,6 +34,12 @@ function Rows({ rows, onChange, name, adds, more }: {
                            aria-label={tf(adds ? "بيزود كام: {name}" : "سعر {name}", { name: r.name || name })} />
             </div>
             <Button type="button" variant="ghost" className="size-11 px-0!" aria-label={tf("شيل {name}", { name: r.name || name })} onClick={() => onChange(rows.filter((x) => x.key !== r.key))}><X className="size-5" /></Button>
+            {english && (
+              <div className="col-span-2">
+                <Input className="h-11 text-sm" dir="ltr" maxLength={64} aria-label={tf("{name}: الاسم بالإنجليزي", { name: r.name || name })} placeholder={t("الاسم بالإنجليزي (اختياري)")} value={r.name_en} onChange={(e) => set(r.key, { name_en: e.target.value })} />
+                {enBehind(r) && <EnBehind />}
+              </div>
+            )}
           </li>
         ))}
       </ul>
@@ -72,12 +84,14 @@ export function DishPanel({ dish, menu, stations, branch, branchName, onDirty, o
   /** Said beside what is this branch's only; null when there is one branch. */
   branchName: string | null;
 }) {
-  const { t, tf, named } = useErpText(DISH_WORDS);
+  const { t, tf, named, en } = useErpText(DISH_WORDS);
   const called = named(dish.name, dish.name_en);
   const counts = useCounts();
   const { toast } = useToast();
   const qc = useQueryClient();
   const [form, setForm] = useState(() => openDish(dish, menu));
+  // Most menus have no English: its boxes stay behind one press, unless the dish has some already.
+  const [english, setEnglish] = useState(() => en || anyEnglish(form));
   const [file, setFile] = useState<File | null>(null);
   const [changed, setChanged] = useState(false);
   const [sharing, setSharing] = useState<GroupForm | null>(null);
@@ -126,7 +140,7 @@ export function DishPanel({ dish, menu, stations, branch, branchName, onDirty, o
       <Panel title={called} sub={dish.is_demo ? <SampleTag show /> : undefined} onBack={onClose} onSubmit={() => { if (!problems.length && !save.isPending) save.mutate(); }} foot={(
         <>
           {save.isError && <ErrorBox message={(save.error as Error).message} />}
-          {branchName && <p className="text-xs text-muted-foreground">{tf("«خلص» وأماكن التجهيز هنا لـ {branch}.", { branch: branchName })}</p>}
+          {branchName && <p className="text-xs text-muted-foreground">{tf("«خلص» وأماكن التجهيز هنا بتخص {branch} بس.", { branch: branchName })}</p>}
           <div className="flex gap-2">
             <Button type="button" variant="outline" className="h-11 flex-1" disabled={out.isPending} onClick={() => out.mutate(!dish.sold_out)}>{t(dish.sold_out ? "رجع تاني" : "خلص")}</Button>
             <Button type="button" variant="outline" className="h-11 flex-1" onClick={() => setRemoving(true)}>{t("شيله من المنيو")}</Button>
@@ -136,6 +150,12 @@ export function DishPanel({ dish, menu, stations, branch, branchName, onDirty, o
         </>
       )}>
         <TextField label={t("الاسم")} value={form.name} onChange={(name) => set({ name })} maxLength={256} />
+        {english ? (
+          <div>
+            <TextField label={t("الاسم بالإنجليزي (اختياري)")} dir="ltr" value={form.name_en} onChange={(name_en) => set({ name_en })} maxLength={256} />
+            {enBehind(form) && <EnBehind />}
+          </div>
+        ) : <Button type="button" variant="ghost" className="-ms-2 -mt-4 h-11 w-fit px-2! text-primary" onClick={() => setEnglish(true)}>{t("ضيف الأسماء بالإنجليزي")}</Button>}
         <ProductPictureField id="dish-picture" current={dish.image_url} file={file} onFile={setFile} name={called} hint={t("اختيارية. بتظهر في شاشة الطلب وعلى الموقع.")} onRemove={() => noPicture.mutate()} />
         <div className="flex gap-3">
           {!form.sizes.length && <Labelled label={t("السعر")}>{(id) => <AmountInput id={id} dir="ltr" className="h-11" value={form.price} onChange={(price) => set({ price })} />}</Labelled>}
@@ -144,7 +164,7 @@ export function DishPanel({ dish, menu, stations, branch, branchName, onDirty, o
         {form.sizes.length > 0 && (
           <section className="flex flex-col gap-2">
             <h3 className="font-semibold">{t("الأحجام، وسعر كل حجم")}</h3>
-            <Rows rows={form.sizes} onChange={(sizes) => set({ sizes, price: sizes.length ? form.price : form.sizes[0].price })} name={t("الحجم")} more={t("حجم كمان")} />
+            <Rows english={english} rows={form.sizes} onChange={(sizes) => set({ sizes, price: sizes.length ? form.price : form.sizes[0].price })} name={t("الحجم")} more={t("حجم كمان")} />
           </section>
         )}
         {form.groups.map((g) => {
@@ -152,8 +172,14 @@ export function DishPanel({ dish, menu, stations, branch, branchName, onDirty, o
           return (
             <section key={g.key} className="flex flex-col gap-2">
               <Labelled label={t("اسم المجموعة")}>{(id) => <Input id={id} dir="auto" className="h-11 font-semibold" value={g.name} maxLength={64} onChange={(e) => setGroup(g.key, { name: e.target.value })} />}</Labelled>
+              {english && (
+                <div>
+                  <Input className="h-11 text-sm" dir="ltr" maxLength={64} aria-label={tf("{name}: الاسم بالإنجليزي", { name: g.name || t("اسم المجموعة") })} placeholder={t("الاسم بالإنجليزي (اختياري)")} value={g.name_en} onChange={(e) => setGroup(g.key, { name_en: e.target.value })} />
+                  {enBehind(g) && <EnBehind />}
+                </div>
+              )}
               <p className="text-sm text-muted-foreground">{t(g.pick === "one" ? "لازم يختار واحد" : "يختار اللي يعجبه")}</p>
-              <Rows rows={g.rows} onChange={(rows) => (rows.length ? setGroup(g.key, { rows }) : set({ groups: form.groups.filter((x) => x.key !== g.key) }))} adds
+              <Rows english={english} rows={g.rows} onChange={(rows) => (rows.length ? setGroup(g.key, { rows }) : set({ groups: form.groups.filter((x) => x.key !== g.key) }))} adds
                     name={t(g.pick === "one" ? "اختيار" : "الإضافة")} more={t(g.pick === "one" ? "اختيار كمان" : "إضافة كمان")} />
               <p className="text-sm text-muted-foreground">{on > 1 ? tf("نفسها على {dishes}، وأي تعديل هيظهر فيهم كلهم", { dishes: counts.dishes(on) }) : t("على الصنف ده بس")}</p>
               {g.id && !changed && <Button type="button" variant="ghost" className="h-11 w-fit px-2 text-primary" onClick={() => setSharing(g)}>{t("حطها على أصناف تانية")}</Button>}

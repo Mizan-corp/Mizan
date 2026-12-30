@@ -63,9 +63,11 @@ class DishStation(BaseModel):
 
 
 class DishIn(BaseModel):
-    """The whole dish as its page shows it. With sizes, its price is the lowest one's."""
+    """The whole dish as its page shows it. With sizes, its price is the lowest one's. An English name not sent, its options' too,
+    stays as it is; null takes it away."""
     model_config = _TRIM
     name: str = Field(min_length=1, max_length=256)
+    name_en: Annotated[str, Field(min_length=1, max_length=256)] | None = None
     price: Price | None = None
     section: str | None = Field(None, max_length=128)
     made_here: bool = True
