@@ -4,7 +4,7 @@ import re
 import uuid
 
 import pytest
-from conftest import erp_sign_in, workspace_url
+from conftest import answered, erp_sign_in, workspace_url
 from playwright.sync_api import Page, expect
 from test_till_offline import _open_till, shop  # noqa: F401  (a fixture)
 from test_till_scanning import _scan
@@ -48,10 +48,8 @@ def test_todays_till_finds_one_past_the_first_two_hundred(page: Page, shop, far)
 def test_the_new_till_finds_one_past_the_first_two_hundred(page: Page, shop, far):  # noqa: F811
     page.set_viewport_size({"width": 1366, "height": 768})
     assert erp_sign_in(page, shop).ok
-    offline = lambda r: "/api/pos/offline" in r.url and r.ok  # noqa: E731  the till is open, and its products are on the device
-    with page.expect_response(offline) as kept:
+    with answered(page, "/api/pos/offline"):  # the till is open, and its products are on the device
         page.goto(workspace_url(shop["slug"], "/pos/new"))
-    kept.value.finished()
     lines = page.get_by_role("list", name="الفاتورة").get_by_role("listitem")
 
     def account(typed: str) -> None:
@@ -67,9 +65,8 @@ def test_the_new_till_finds_one_past_the_first_two_hundred(page: Page, shop, far
     assert _owes(shop, far) == 45
 
     # He is one of the till's own now: there without a connection, where the others past the list can't be looked for.
-    with page.expect_response(offline) as kept:
+    with answered(page, "/api/pos/offline"):
         page.reload()
-    kept.value.finished()
     page.wait_for_load_state("networkidle")
     page.context.set_offline(True)
     account("ياسر")
