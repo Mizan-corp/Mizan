@@ -51,14 +51,12 @@ class WasRecorded(BaseModel):
 async def let_go(db: AsyncSession, user, said: LetGo) -> str | None:
     """Writes it once, however often it is sent. The invoice's number when that sale was recorded after all (its answer
     was lost): nothing is written then."""
-    from app.activities.general.modules.sales.services.record import of_request
-
     reason = (said.reason or "").strip()
     if not said.to_cart and len(reason) < 2:
         raise BusinessError("اكتب سبب الحذف الأول")
     cashier = await stand_in(db, user, said.cashier_id) if said.cashier_id and said.cashier_id != user.id else user
-    if sale := await of_request(db, said.local_id, None):  # and another copy of this request waits here
-        return sale.invoice_number
+    if number := await _recorded(db, said.local_id):
+        return number
     action = TO_CART if said.to_cart else DELETED
     ids = {"t": bound_tenant_id(), "id": str(said.local_id), "a": action, "u": cashier.id, "w": said.warehouse_id, "s": said.shift_id, "at": said.sold_at}
     if await db.scalar(text("SELECT 1 FROM audit_log WHERE tenant_id = :t AND entity_type = 'shift' AND action_type = :a AND CAST(details AS jsonb)->>'local_id' = :id LIMIT 1"), ids):
@@ -75,6 +73,14 @@ async def let_go(db: AsyncSession, user, said: LetGo) -> str | None:
     if not said.to_cart:
         await _tell(db, user, cashier, said, reason, sold)
     return None
+
+
+async def _recorded(db: AsyncSession, local_id: uuid.UUID) -> str | None:
+    """The number of the sale a till kept under this id, once a sending of it that is under way has ended: the lock is the one
+    recording it takes (`of_request` in sales/services/record.py). Another copy of this request waits here too."""
+    ids = {"t": bound_tenant_id(), "id": local_id}
+    await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"sale:{ids['t']}:request:{local_id}"})
+    return await db.scalar(text("SELECT invoice_number FROM sales WHERE tenant_id = :t AND local_id = :id"), ids)
 
 
 async def deleted_of(db: AsyncSession, shift) -> tuple[int, Decimal]:
