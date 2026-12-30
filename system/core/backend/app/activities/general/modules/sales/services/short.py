@@ -42,7 +42,7 @@ async def record(db: AsyncSession, sale, actor, missing: dict[uuid.UUID, Decimal
     said_ar = "، و".join(n for n, _ in names[:NAMED]) + (f"، و{more} غيرهم" if more > 0 else "")
     said_en = ", ".join(n for _, n in names[:NAMED]) + (f" and {more} more" if more > 0 else "")
     there, bosses = await who_holds(db, sale.warehouse_id, None, APPROVE)
-    link = f"/inventory/adjustments?count={next(iter(products))}&branch={sale.warehouse_id}" if len(products) == 1 else "/activity?kind=look"
+    link = f"/inventory/adjustments?count={next(iter(products))}&branch={sale.warehouse_id}" if len(products) == 1 else f"/audit?kind=look&branch={sale.warehouse_id}"
     for user_id in dict.fromkeys([*bosses, *there]):
         add_notification(
             db, tenant_id=sale.tenant_id, user_id=user_id, type=NOTICE, severity="warning",

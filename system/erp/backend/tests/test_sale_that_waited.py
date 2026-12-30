@@ -105,6 +105,21 @@ async def test_one_notice_for_a_sale_of_many_lines_and_the_next_count_puts_the_s
     assert (move.qty, move.unit_cost) == (5, 60)
 
 
+async def test_a_sale_short_of_two_products_leads_to_both():
+    env = await _shop("1")
+    async with _client() as c:
+        r = await c.post("/products", headers=env["h"]["manager"], json={"name": "كابل", "unit": "قطعة", "retail_price": "100", "wholesale_price": "85", "cost_price": "60",
+                                                                         "opening_qty": "1", "opening_warehouse_id": str(env["wh"])})
+    assert r.status_code == 200, r.text
+    other = uuid.UUID(r.json()["id"])
+    await _sql(env, "UPDATE warehouse_product_status SET known_since = now() - interval '7 hours', counted_at = now() - interval '7 hours' WHERE tenant_id = :t", t=env["tid"])
+    first, second = _waited(env, qty=3), _waited({**env, "product": other}, qty=2)
+    await _sell(env, "cashier", {**first, "items": [*first["items"], *second["items"]]})
+    assert len([x for x in await _worth_a_look(env) if "من غير نت" in x["what"]]) == 2
+    told, = await _notices(env)
+    assert told.link == f"/audit?kind=look&branch={env['wh']}" and "كابل" in told.body
+
+
 async def test_a_wait_that_isnt_proven_is_refused_as_ever():
     env = await _shop("0")
     old = _waited(env)
