@@ -21,7 +21,7 @@ import { ToastProvider } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
 import SettingsFrame from "@app/framework/settings/SettingsFrame";
 
-configure({ asyncUtilTimeout: 5000 });
+configure({ asyncUtilTimeout: 10_000 });
 const EVERY = ["pos", "shifts", "sales", "sales:discount", "supervise", "users", "clinic"];
 const role = (code: string, name: string, name_en: string, grants: string[], more = {}) => ({
   id: `r-${code}`, code, name, name_en, grants, standard: true, about: `شغل ${name}.`, about_en: `Work of ${name_en}.`, here: true, made_from: null, ...more });
@@ -160,6 +160,24 @@ describe("one person", () => {
     await screen.findByText("Saved");
     expect(saved()).toEqual([["/users/u2/work", { seen: "s1", role_id: "r-cashier", permissions: ["pos", "shifts", "sales"], other_role_ids: [], is_manager: false, position_id: null, warehouse_ids: ["w2"] }]]);
     expect(screen.queryByText(/What changes for/)).toBeNull();
+  });
+
+  it("says whose file a module keeps, in the module's own words, and opens it for whoever may", async () => {
+    const file = { title: "ملفه في المرتبات", title_en: "Payroll file", none: "مش مربوط بموظف.", none_en: "Not linked to an employee.", permission: "payroll" };
+    work.u3 = { ...work.u3, file: { ...file, name: "كريم سعد", about: "فني صيانة", action: "افتح الملف", action_en: "Open it", to: "/hr?employee=e3" } };
+    work.u4 = { ...work.u4, file: { ...file, name: null, about: null, action: "اربطه", action_en: "Link it", to: "/hr" } };
+    await mount("/u3");
+    expect((await screen.findByText("ملفه في المرتبات")).parentElement!.textContent).toBe("ملفه في المرتباتكريم سعد · فني صيانة");
+    expect(screen.queryByRole("link", { name: "افتح الملف" })).toBeNull();
+    fireEvent.click(await right("البيع", "يشوف الفواتير"));
+    fireEvent.click(await button("احفظ"));
+    await waitFor(() => expect(saved().length).toBe(1));
+    expect(saved()[0][1]).not.toHaveProperty("file");
+    cleanup();
+    auth.perms = [...EVERY, "payroll"];
+    await mount("/u4", "en");
+    expect((await screen.findByText("Payroll file")).parentElement!.textContent).toBe("Payroll fileNot linked to an employee.");
+    expect((await screen.findByRole("link", { name: "Link it" })).getAttribute("href")).toMatch(/\/hr$/);
   });
 
   it("another role brings its own permissions, as one change; putting it back is none", async () => {

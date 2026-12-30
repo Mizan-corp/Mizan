@@ -10,10 +10,6 @@ from app.activities.general.modules.pos.models import DrawerTxType, ManualDrawer
 MAX_MONEY = Decimal("9999999999")
 
 
-# Only the device that closes the shift knows this: it holds the sales, or isn't the cashier's till.
-WAITING = "The cashier's till holds, or may hold, sales not sent yet: a surplus isn't put on their pay as a bonus"
-
-
 class ShiftOpen(BaseModel):
     initial_amount: Decimal = Field(..., ge=0, le=MAX_MONEY, description="عهدة الدرج الافتتاحية")
     warehouse_id: uuid.UUID
@@ -48,14 +44,12 @@ class CloseWithManagerRequest(BaseModel):
     notes: str | None = Field(None, max_length=1000)
     manager_id: uuid.UUID
     manager_password: str = Field(..., min_length=1, max_length=256)
-    sales_waiting: bool = Field(False, description=WAITING)
 
 
 class TransferDrawerRequest(BaseModel):
     to_user_id: uuid.UUID
     amount: Decimal = Field(..., ge=0, le=MAX_MONEY, description="المبلغ المسلَّم")
     notes: str | None = Field(None, max_length=1000)
-    sales_waiting: bool = Field(False, description=WAITING)
 
 
 class RevenueDeliveryRequest(BaseModel):
@@ -155,8 +149,6 @@ class ShiftSummary(BaseModel):
     late_cash: Decimal = Decimal("0")
     till_away_since: datetime | None = None  # its till was last heard from then, and may hold sales not sent yet
     cashier_stopped: bool = False  # an open shift's cashier can't sign in to send them
-    # Below zero: the cashier's to settle, from a month whose pay is closed. Above: a surplus not put on their pay.
-    pay_to_settle: Decimal = Decimal("0")
     opened_by_name: str | None = None  # a manager, in the cashier's name
     corrections: list[ShortageCorrected] = []  # the shortage itself stays as it was closed
     expected_balance: Decimal

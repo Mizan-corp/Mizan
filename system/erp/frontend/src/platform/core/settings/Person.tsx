@@ -6,7 +6,7 @@ import { api, ApiError } from "@/lib/api";
 import { appUrl } from "@/lib/urls";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
-import { Button } from "@/components/kit/button";
+import { Button, buttonVariants } from "@/components/kit/button";
 import { Skeleton } from "@/components/kit/skeleton";
 import { Spinner } from "@/components/kit/spinner";
 import { ErrorBox, useToast } from "@/components/ui";
@@ -24,7 +24,7 @@ import { describe } from "./Roles";
 import { Says } from "./Says";
 import type { Shop } from "./Staff";
 import { StopAccessDialog } from "./StopAccess";
-import { after, changes, type Draft, everywhere, mayGive, type Person, type Role, seesAccounts, UNTOUCHED, type Work, worksInBranch } from "./work";
+import { after, changes, type Draft, everywhere, mayGive, type Person, type PersonFile, type Role, seesAccounts, UNTOUCHED, type Work, worksInBranch } from "./work";
 
 /** One person: where they work, as what, what they may do, their password, and stopping them. `alone`: on a
  * page of its own, with the list one step back. */
@@ -57,7 +57,7 @@ function PersonWork({ person, shop, now, about, onWork }: { person: Person; shop
       count: diff.count,
       says: <Says person={person} shop={shop} now={now} next={next} />,
       save: async () => {
-        const { locked: _, role_code: __, ...body } = next;
+        const { locked: _, role_code: __, file: ___, ...body } = next;
         try {
           qc.setQueryData(["user-work", person.id], await api.put<Work>(`/users/${person.id}/work`, body));
           setDraft(UNTOUCHED);
@@ -107,6 +107,7 @@ function PersonWork({ person, shop, now, about, onWork }: { person: Person; shop
             </div>
           </div>
         )}
+        {now.file && (!owner || now.file.name) && <File file={now.file} />}
       </section>
 
       {!owner && <RolePanel role={role} chosen={next.role_id} roles={roles} locked={locked} onChoose={(id) => setDraft((d) => ({ ...d, role: id === now.role_id && sameGrants(now, roles) ? undefined : id, flips: {} }))} />}
@@ -114,6 +115,21 @@ function PersonWork({ person, shop, now, about, onWork }: { person: Person; shop
       {(!owner || me) && <More shop={shop} next={next} role={role} locked={locked} onChange={change} />}
       {!owner && !now.locked && <Access person={person} sells={next.permissions.includes("pos")} me={me} />}
       {owner && !me && !now.locked && <p className={HELP}>{tf("بيانات {name} بيغيّرها هو بس.", { name: firstName(person) })}</p>}
+    </div>
+  );
+}
+
+function File({ file }: { file: PersonFile }) {
+  const { named, lang } = useErpText();
+  const { tenantTo } = useTenantNav();
+  const can = useAuth((s) => s.can);
+  return (
+    <div className={cn(ROW, "flex items-center justify-between gap-5")}>
+      <div className="min-w-0">
+        <p className="font-medium">{named(file.title, file.title_en)}</p>
+        <p className={HELP}>{file.name ? <><bdi lang={lang(file.name)}>{file.name}</bdi>{file.about && <> · <bdi lang={lang(file.about)}>{file.about}</bdi></>}</> : named(file.none, file.none_en)}</p>
+      </div>
+      {can(file.permission) && <Link to={tenantTo(file.to)} className={buttonVariants({ variant: "outline", className: "h-11 shrink-0 bg-card md:h-10" })}>{named(file.action, file.action_en)}</Link>}
     </div>
   );
 }

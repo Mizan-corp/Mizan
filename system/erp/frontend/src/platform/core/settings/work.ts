@@ -32,6 +32,12 @@ export interface Work {
   is_manager: boolean;
   position_id: string | null;
   warehouse_ids: string[];
+  file?: PersonFile | null;
+}
+/** What a module keeps under their name, in its own words; its link opens for whoever has `permission`. */
+export interface PersonFile {
+  title: string; title_en: string; name: string | null; about: string | null; none: string; none_en: string;
+  action: string; action_en: string; to: string; permission: string;
 }
 /** What was touched. `flips`: permissions given or taken, over the role's or over what they have. */
 export interface Draft { role?: string; flips: Record<string, boolean>; others?: string[]; manager?: boolean; position?: string | null; branches?: string[] }
