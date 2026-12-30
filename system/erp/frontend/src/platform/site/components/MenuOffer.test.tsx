@@ -16,7 +16,8 @@ const mount = () => render(
 const yes = () => screen.findByRole("button", { name: "ضيفها للقائمة" });
 
 describe("a module's pages offered for the site's menu", () => {
-  beforeEach(() => { http.get.mockResolvedValue({ offered: true }); auth.perms = ["site.design"]; });
+  const seen = vi.fn();
+  beforeEach(() => { Element.prototype.scrollIntoView = seen; http.get.mockResolvedValue({ offered: true }); auth.perms = ["site.design"]; });
   afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
   it.each([
@@ -29,6 +30,12 @@ describe("a module's pages offered for the site's menu", () => {
     expect((await screen.findByRole("status")).textContent).toBe(says);
     expect(http.post.mock.calls).toEqual([["/site/module-menu/notes", { add: true }]]);
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("comes into view by itself, once", async () => {
+    mount();
+    await yes();
+    expect(seen.mock.calls).toEqual([[{ block: "nearest" }]]);
   });
 
   it("takes a no, and says where the menu is", async () => {
