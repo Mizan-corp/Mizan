@@ -485,6 +485,19 @@ async def _served_paths(db: AsyncSession, host: str, slug: str, tenant_id) -> se
     return {p for p in rows if isinstance(p, str)}
 
 
+async def _served_pages(db: AsyncSession, host: str, slug: str, tenant_id) -> dict[str, bool]:
+    """The same paths, each with whether that page may read the shop's records."""
+    await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+    try:
+        rows = (await db.execute(text(
+            "SELECT page_path, allow_connected_data FROM site_activation"
+            " WHERE host = :h AND slug = :s AND tenant_id = :t AND enabled IS TRUE"
+        ), {"h": host, "s": slug, "t": tenant_id})).all()
+    finally:
+        await db.execute(text("SELECT set_config('app.bypass', 'off', true)"))
+    return {r.page_path: bool(r.allow_connected_data) for r in rows}
+
+
 async def _shop_categories(db: AsyncSession, host: str, slug: str, tenant_id, theme) -> list | None:
     """The shop's categories for a storefront site's header bar and footer (ADR-020 D3), as chrome
     links to the site's category page: only when the site opted in and its category page is
@@ -1576,11 +1589,12 @@ async def section_page(db: AsyncSession, request: Request, row, page, slug: str,
     path = (base or "/") if at_root else f"{base}/{page_path}"
     details = _shown_details(row)
     theme = row.activation_theme if isinstance(row.activation_theme, dict) else {}
+    served = await _served_pages(db, host, slug, row.tid)
     return await public_html(
         db, tenant_id=row.tid, page_row=page, lang=lang, link_base=base, path=path,
         canonical=f"https://{canonical_host}{path}" if canonical_host else None,
         contacts=contacts(details, _whatsapp_href(theme)), details=details,
-        served=await _served_paths(db, host, slug, row.tid), allow_data=bool(row.allow_data), indexable=indexable,
+        served=set(served), allow_data=bool(row.allow_data), allow_frame_data=any(served.values()), indexable=indexable,
         here=_here(request), prefixed=clean, form_base=f"/forms/{slug}/{page_path}", cart_base=f"/cart/{slug}/{page_path}",
         cart_said=_cart_said(request),
         country=getattr(row, "country", None), forms=forms, tried=tried,
