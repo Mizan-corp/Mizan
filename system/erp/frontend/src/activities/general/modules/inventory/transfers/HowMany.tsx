@@ -14,7 +14,7 @@ import { FIELD } from "./parts";
 import { useWords } from "./words";
 
 /** The branch's first count of a product: before any of it leaves, or once some arrived. */
-export function HowMany({ product, place: at, hint, onClose, onSaved }: { product: { id: string; name: string; name_en?: string | null; unit: string }; place: { id: string; name: string }; hint: string; onClose: () => void; onSaved: () => void }) {
+export function HowMany({ product, place: at, hint, onClose, onSaved }: { product: { id: string; name: string; name_en: string | null; unit: string }; place: { id: string; name: string }; hint: string; onClose: () => void; onSaved: () => void }) {
   const { t, tf, name, place } = useWords();
   const { toast } = useToast();
   const [qty, setQty] = useState("");
