@@ -202,7 +202,7 @@ async def send(db: AsyncSession, data: SendIn, user, *, request_number: str | No
                                        **({"request_number": request_number} if request_number else {})}))
     await db.flush()
     if data.arrived:
-        await stock.lock_many(db, destination.id, list(wanted))
+        await stock.lock_many(db, destination.id, list(wanted), values=False)
         for line in lines:
             await _come_in(db, t, line, line.sent, destination.id, user, ref_type=REF, counted=False)
             line.arrived = line.sent
@@ -241,7 +241,7 @@ async def receive(db: AsyncSession, transfer_id: uuid.UUID, data: ReceiveIn, use
     for x in came:
         _no_halves(units[x.product_id].name, units[x.product_id].unit, got[x.id].qty, x.on_the_way)
     arrived_now = {k: units[waiting[k].product_id].stock(x.qty) for k, x in got.items()}
-    await stock.lock_many(db, t.to_warehouse_id, list({x.product_id for x in came}))
+    await stock.lock_many(db, t.to_warehouse_id, list({x.product_id for x in came}), values=False)
     counted = await _must_say(db, t, t.to_warehouse_id, _answers(came, {k: x.in_count for k, x in got.items()}))
     short = False
     for line in sorted(waiting.values(), key=lambda x: x.position):
@@ -275,7 +275,7 @@ async def take_back(db: AsyncSession, transfer_id: uuid.UUID, data: TakeBackIn, 
     waiting = [x for x in lines if x.on_the_way]
     if t.ended or not waiting:
         raise ConflictError("مفيش حاجة في الطريق ترجع.")
-    await stock.lock_many(db, t.from_warehouse_id, list({x.product_id for x in waiting}))
+    await stock.lock_many(db, t.from_warehouse_id, list({x.product_id for x in waiting}), values=False)
     counted = await _must_say(db, t, t.from_warehouse_id, _answers(waiting, {a.line_id: a.in_count for a in data.counted}))
     back = {x.id: x.on_the_way for x in waiting}
     for line in waiting:
