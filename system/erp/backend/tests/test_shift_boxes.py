@@ -116,10 +116,11 @@ async def test_everything_taken_is_in_the_drawer_or_in_the_box_of_the_other_acco
     env = await _shop()
     safe, bank, wallet = {"safe_id": env["safe_id"]}, {"safe_id": env["bank_id"]}, {"wallet_id": env["wallet_id"]}
     sold = [("cash", {}, 350), ("cash", safe, 45), ("wallet", wallet, 62), ("bank", bank, 850), ("bank", {}, 250), ("card", bank, 33),
-            ("cheque", bank, 21), ("cheque", {}, 19), ("credit", {}, 140), (COD, {}, 70)]
-    assert {method for method, _, _ in sold} == METHODS, "a new way of paying goes in one of the three, and in this test"
+            ("cheque", bank, 21), ("cheque", {}, 19), ("credit", {}, 140)]
+    assert {method for method, _, _ in sold} | {COD} == METHODS, "a new way of paying goes in one of the three, and in this test"
     for method, where, amount in sold:
         await _bill(env, Payment(method, **where), price=str(amount), record=uuid.uuid4(), customer=env["customer_id"])
+    await _bill(env, Payment("cash", D(30)), Payment(COD), record=uuid.uuid4())  # alone, what is to collect is of no shift
     # Before a bill: in the drawer, in the wallet with part of it given back, and in an account nobody named.
     for n, (method, where, amount) in enumerate([("cash", {}, 500), ("wallet", wallet, 120), ("bank", {}, 9)]):
         record = uuid.uuid4()
@@ -139,7 +140,7 @@ async def test_everything_taken_is_in_the_drawer_or_in_the_box_of_the_other_acco
     assert by_method.pop("held") == 80
     taken = sum(by_method.values()) + D(shift["held_taken_total"]) - D(shift["held_back_total"]) + 70 - 30 - 8
     in_drawer = D(shift["sales_total"]) + D(shift["held_cash"])
-    assert in_drawer == D(shift["expected_balance"]) - 1000 == 350 + 20 + 500 + 80
+    assert in_drawer == D(shift["expected_balance"]) - 1000 == 350 + 30 + 20 + 500 + 80
     not_yet = by_method["credit"] + by_method[COD]
     assert not_yet == 140 + 70
     assert taken == in_drawer + D(shift["elsewhere_total"]) + not_yet

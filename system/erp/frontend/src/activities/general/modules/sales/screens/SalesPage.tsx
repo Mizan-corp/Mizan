@@ -167,7 +167,7 @@ export default function SalesPage() {
     mutationFn: async (p: Pending): Promise<{ doc_number?: string; sale_id?: string; detail?: string } | undefined> => {
       const id = p.sale.id;
       if (p.kind === "cancel") return api.put(`/sales/${id}/cancel`);
-      if (p.kind === "full-return") return api.post(`/sales/${id}/return`, { instead: p.instead });
+      if (p.kind === "full-return") return p.instead ? api.post(`/sales/${id}/return`, { instead: p.instead }) : api.post(`/sales/${id}/return`);
       if (p.kind === "partial-return") return api.post(`/sales/${id}/partial-return`, { items: p.items, instead: p.instead });
       await api.del(`/sales/${id}`);
       return undefined;
