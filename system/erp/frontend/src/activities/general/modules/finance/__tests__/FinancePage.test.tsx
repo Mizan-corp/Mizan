@@ -344,11 +344,11 @@ it("a branch's accountant runs its money, puts into the company's, and is told w
   api.post.mockResolvedValue({ id: "new" });
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <MemoryRouter><ToastProvider><FinancePage /></ToastProvider></MemoryRouter></QueryClientProvider>);
-  const total = screen.getByText("إجمالي السيولة النقدية المتاحة").closest("div.rounded-xl")!;
+  const total = screen.getAllByText("كل الفلوس المتاحة").map((e) => e.closest("div.rounded-xl")).find(Boolean)!;
   expect(total.textContent, "no figure before there is one").not.toMatch(/[0-9]/);
   await act(async () => answer());
   await waitFor(() => expect(total.textContent).toMatch(/700/));
-  expect(screen.getAllByText("من غير حسابات الشركة")).toHaveLength(3);
+  expect(screen.getAllByText(/من غير حسابات الشركة/), "each of the three, and the phone's one line").toHaveLength(4);
   expect(screen.getByText("خزنة واحدة")).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: "الخزائن والمحافظ النقدية" }));

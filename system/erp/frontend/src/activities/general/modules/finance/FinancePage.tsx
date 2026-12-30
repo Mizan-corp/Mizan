@@ -136,6 +136,7 @@ export default function FinancePage() {
                        safes.data && <>{t("في الخزن والبنك")} <Money value={totalVaults.toString()} currency={cur} /></>,
                        wallets.data && <>{t("في المحافظ")} <Money value={totalWallets.toString()} currency={cur} /></>,
                        !withPeople.isZero() && <>{t("مع أشخاص")} <Money value={withPeople.toString()} currency={cur} /></>,
+                       hidden && t("من غير حسابات الشركة"),
                      ]} />
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-5 max-md:hidden">
           <div className="rounded-xl border border-line/60 bg-elevated/30 p-4">
