@@ -25,12 +25,21 @@
          content policy allows it by its hash (deploy/server/nginx.conf): src/pageStart.test.ts prints the hash after a change. -->
     <script>
       (function () {
-        var KEY = "mizan.retried", WAIT = 20000, entry = null, ran = false, started = false, styles = [], here = [], words = null;
+        var KEY = "mizan.retried", WAIT = 20000, root = null, started = false, scripts = [], styles = [], here = [], words = null;
         // Not l.sheet: Chrome gives a stylesheet that failed an empty one.
         function came(l) { return here.indexOf(l) >= 0; }
-        // Started: the app's script ran, and the stylesheets the page itself names are here.
+        // Mizan's own files, by their address and never by their place: Cloudflare and the browser's extensions add scripts and
+        // stylesheets of theirs anywhere in the page, and the content policy blocks some. (/src/ is the development server's.)
+        function own(l) {
+          try {
+            var u = new URL(l.src || l.href);
+            return u.origin === location.origin && /^\/((owner|admin)\/)?(assets|src)\//.test(u.pathname);
+          } catch (e) { return false; }
+        }
+        // Started: the app has drawn something, whatever this script thinks of its files; or all of them are here.
         function look() {
-          if (started || !ran || !styles.every(came)) return;
+          if (started) return;
+          if (!(root && root.firstElementChild) && !(scripts.length && scripts.concat(styles).every(came))) return;
           started = true;
           if (words) words.remove();
         }
@@ -54,34 +63,35 @@
           document.body.appendChild(words);
           words.querySelector("button").onclick = function () { location.reload(); };
         }
-        function failed() {
+        function failed(l) {
           var first = false;
           try {
             first = !(Date.now() - Number(sessionStorage.getItem(KEY)) < 60000);
             sessionStorage.setItem(KEY, String(Date.now()));
           } catch (e) { first = false; }
-          if (!first || !window.fetch) return say();
+          if (!first || !window.fetch) return scripts.indexOf(l) >= 0 && say();
           // Only when Mizan answers: a reload without it would show the browser's own error page.
           setTimeout(function () {
             fetch(location.href, { cache: "no-store" }).then(function (r) { if (r.ok) location.reload(); else say(); }, say);
           }, 1000);
         }
-        // Before the app's script runs, so what it adds later isn't taken for the page's own. The app's is the last one: vite's comes before it.
+        // Before the app's script runs, so what it adds later isn't taken for the page's own.
         document.addEventListener("readystatechange", function () {
           if (document.readyState !== "interactive") return;
-          entry = [].slice.call(document.querySelectorAll('script[type="module"][src]')).pop();
-          styles = [].slice.call(document.querySelectorAll('link[rel="stylesheet"]'));
+          scripts = [].slice.call(document.querySelectorAll('script[type="module"][src]')).filter(own);
+          styles = [].slice.call(document.querySelectorAll('link[rel="stylesheet"]')).filter(own);
+          root = document.getElementById("root");
+          if (root && window.MutationObserver) new MutationObserver(look).observe(root, { childList: true });
         });
         document.addEventListener("load", function (e) {
-          if (e.target === entry) ran = true;
           if (started) return;
           here.push(e.target);
           look();
         }, true);
         document.addEventListener("error", function (e) {
           var l = e.target;
-          var own = l && l.rel === "stylesheet" && (document.readyState === "loading" || styles.indexOf(l) >= 0);
-          if (!started && (own || (l && l === entry))) failed();
+          var style = l && l.rel === "stylesheet" && (document.readyState === "loading" ? own(l) : styles.indexOf(l) >= 0);
+          if (!started && (style || scripts.indexOf(l) >= 0)) failed(l);
         }, true);
         setTimeout(say, WAIT);
       })();

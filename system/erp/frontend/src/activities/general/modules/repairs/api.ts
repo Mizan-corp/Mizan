@@ -202,7 +202,7 @@ export type BilledResult = WriteResult & {
   bill: TicketBill;
   /** This same request was answered before: `payments` are what it recorded then. */
   already_recorded: boolean;
-  payments: { method: PayMethod | "held"; amount: string; wallet_id: string | null }[];
+  payments: { method: PayMethod | "card" | "held"; amount: string; wallet_id: string | null }[];
 };
 
 /** `code`: which refusal it is, when the screen does something about it. */

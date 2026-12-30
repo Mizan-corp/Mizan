@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import baseline from "./routeTable.baseline.json";
+import { RESERVED_ROOT_PATHS } from "@app/lib/tenant";
 import { moduleDefinitions } from "./registry";
 
 interface Row { path: string; perm: string | null; module: string | null }
@@ -28,6 +29,11 @@ describe("ERP route table", () => {
     // Top-level shell routes ("/login", "*" ...) legitimately repeat across the host variants.
     const paths = [...fromApp, ...fromModules].map((r) => r.path).filter((p) => !p.startsWith("/") && p !== "*");
     expect(paths.length).toBe(new Set(paths).size);
+  });
+
+  it("has no page whose first word would be read as a shop's name", () => {
+    const first = [...fromApp, ...fromModules].map((r) => r.path.split("/").find(Boolean) ?? "").filter((word) => /^[a-z]/.test(word));
+    expect([...new Set(first)].filter((word) => !RESERVED_ROOT_PATHS.has(word)), "add these to RESERVED_ROOT_PATHS (lib/tenant.tsx)").toEqual([]);
   });
 
   it("moved at least the pilot modules' routes into their index.ts", () => {

@@ -74,6 +74,9 @@ export const REFUSALS: Record<string, string> = {
   "الخزنة موقوفة": "This safe is stopped.",
   "لا يوجد صنف بهذا الباركود": "No product has this barcode.",
 
+  // Transfers between branches
+  "«{}» بيتعد بالواحدة. اكتب رقم من غير كسور.": "{} is counted by the piece. Enter a whole number.",
+
   // Invoices, quotes, drafts and returns
   "الفاتورة غير موجودة": "This invoice isn't here any more.",
   "المستند غير موجود": "This document isn't here any more.",
@@ -164,6 +167,26 @@ export const REFUSALS: Record<string, string> = {
   "الصيانة المجانية بيقررها اللي بيحدد السعر": "Only someone who sets prices can make a repair free.",
   "فيه قطع على التذكرة لسه من غير فاتورة. اعمل الفاتورة، أو شيل القطع اللي ما اتركبتش عشان ترجع المخزون.": "There are parts on this ticket with no invoice yet. Make the invoice, or take off the parts that weren't fitted so they go back to stock.",
   "التذكرة دي ليها فاتورة ({}). لو فيها غلط اعملها مرتجع من المبيعات الأول.": "This ticket has an invoice ({}). If it's wrong, return it in Sales first.",
+
+  // Money taken before an invoice (sales/services/held.py)
+  "المبلغ غير صحيح": "This amount isn't valid.",
+  "المبلغ لازم يكون أكبر من صفر": "The amount must be more than zero.",
+  "طريقة الدفع كاش أو محفظة أو بنك أو كارت": "Pay by cash, wallet, bank or card.",
+  "الدفعة غير موجودة": "This payment wasn't found.",
+  "الدفعة دي اتصحّحت قبل كده": "This payment was already corrected.",
+  "اللي استلم الدفعة هو اللي يصحّحها": "Only the person who took this payment can correct it.",
+  "الدفعة دي اتستخدم أو اترد جزء منها، فمش هينفع تتصحّح": "Part of this payment was used or given back, so it can't be corrected.",
+  "الوردية اللي استلمت الدفعة اتقفلت. ردّها وسجّلها من جديد": "The shift that took this payment is closed. Give it back and record it again.",
+  "مفيش فلوس مدفوعة قبل الفاتورة هنا": "There is no money paid before the invoice here.",
+  "المدفوع قبل الفاتورة {} ج.م بس": "Only EGP {} was paid before the invoice.",
+  "الباقي من الدفعة دي {} ج.م بس": "Only EGP {} is left of this payment.",
+  "اختار العميل اللي هيتحط المبلغ على حسابه": "Choose the customer whose account it goes on.",
+  "افتح ورديتك في الفرع ده الأول، عشان الفلوس تتحسب عليها": "Open your shift in this branch first, so the money is counted in it.",
+  "العملية دي اتسجلت قبل كده بأرقام مختلفة. حدّث الصفحة وراجعها": "This was already recorded with other figures. Refresh the page and check it.",
+  "اكتب السبب": "Write the reason.",
+  "الفلوس دي بتاعة عميل تاني": "This money belongs to another customer.",
+  "رد الفلوس دي محتاج حد معاه صلاحية المرتجعات": "Giving this money back needs someone who can make returns.",
+  "الدفعة دي اتاخدت من غير وردية، فتصحيحها محتاج حد معاه صلاحية المرتجعات": "This payment was taken without a shift, so correcting it needs someone who can make returns.",
 
   // A copy installed on the shop's own devices
   "انتهى ترخيص ميزان على هذا الجهاز. البيانات متاحة للعرض فقط. جدّد الاشتراك من لوحة المالك أو أدخل مفتاح ترخيص جديد.": "Mizan's licence on this device has ended, so it is read-only. Renew from the owner panel, or enter a new licence key.",

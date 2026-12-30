@@ -37,6 +37,7 @@ export const REMOVED_SCREENS = [
   "bnk", "ins", "gov", "ent", "oil",
 ];
 
+/** First words of an address that are the app's own, never a workspace's name: a page's (framework/routeTable.test.ts fails when one is missing), or the site's. */
 export const RESERVED_ROOT_PATHS = new Set([
   "admoon",
   "pricing",
@@ -71,9 +72,17 @@ export const RESERVED_ROOT_PATHS = new Set([
   "clinic",
   "helpdesk",
   "dashboard",
+  "print",
   "store",
   "storefront",
   "integrations",
+  "accounting",
+  "audit",
+  "customer-messages",
+  "eta",
+  "repairs",
+  "website",
+  "x",
   ...REMOVED_SCREENS,
 ]);
 

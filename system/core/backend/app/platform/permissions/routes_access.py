@@ -213,7 +213,7 @@ async def list_positions(db: AsyncSession = Depends(get_db), _: User = Depends(r
     sector = await db.scalar(text("SELECT sector FROM tenants WHERE id = :t"), {"t": _.tenant_id}) if _.tenant_id else None
     roles = {r["code"]: str(r["id"]) for r in await access.available_roles(db) if r.get("standard")}
     return [{"id": str(p["id"]), "code": p["code"], "name": p["name"], "name_en": p["name_en"],
-             "activity": p["activity"], "standard": p["standard"],
+             "activity": p["activity"], "standard": p["standard"], "here": p["here"],
              "suggested_role_ids": [roles[c] for c in p["suggested_roles"] if c in roles]}
             for p in await _list(db, sector)]
 

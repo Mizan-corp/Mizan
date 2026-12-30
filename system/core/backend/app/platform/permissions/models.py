@@ -184,26 +184,6 @@ class UserRoleAssignment(Base, TenantScoped):
     role: Mapped["SysRole"] = relationship("SysRole", back_populates="user_assignments", lazy="joined")
 
 
-class UserFacilityAssignment(Base, TenantScoped):
-    """Physical branch, hospital facility, and department assignment (ABAC boundary)."""
-    __tablename__ = "user_facility_assignments"
-    __table_args__ = (
-        Index("idx_user_facility_assign_user", "user_id"),
-    )
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    facility_id: Mapped[int] = mapped_column(Integer, nullable=False)
-    facility_name: Mapped[str] = mapped_column(String(150), nullable=False)
-    department_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    department_name: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
-    is_primary: Mapped[bool] = mapped_column(Boolean, default=True)
-    can_switch_facility: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-    user: Mapped["User"] = relationship("User", back_populates="facility_assignments")
-
-
 class UserPermissionOverride(Base, TenantScoped):
     """Explicit permission override (allow or deny) taking precedence over roles."""
     __tablename__ = "user_permission_overrides"

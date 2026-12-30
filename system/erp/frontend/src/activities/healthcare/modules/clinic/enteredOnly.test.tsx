@@ -31,7 +31,7 @@ const typed = () => [...document.querySelectorAll<HTMLInputElement>("form input:
 const doctors = () => screen.findByText("د. سارة نبيل", undefined, { timeout: 4000 });
 
 const show = (dialog: React.ReactElement) => {
-  get.mockImplementation(async (url: string) => (url === "/clinic/clinicians" ? DOCTORS : url === "/settings" ? { currency: "SAR" }
+  get.mockImplementation(async (url: string) => (url === "/stock/warehouses" ? [] : url === "/clinic/clinicians" ? DOCTORS : url === "/settings" ? { currency: "SAR" }
     : url === "/clinic/departments" ? [] : { items: [], total: 0 }));
   post.mockResolvedValue({});
   renderWithQuery(dialog);

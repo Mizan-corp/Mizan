@@ -17,7 +17,7 @@ describe("expenseActions", () => {
 
 describe("expenseStatus", () => {
   it("says salaries are paid only once they left a safe or a wallet", () => {
-    const salaries = { status: "approved", amount: "7493.75", payment_method: "payroll", safe_id: null, wallet_id: null } as const;
+    const salaries = { status: "approved", amount: "3000.00", payment_method: "payroll", safe_id: null, wallet_id: null } as const;
     expect(expenseStatus(salaries).label).toBe("معتمد، لسه ما اتصرفش");
     expect(expenseStatus({ ...salaries, safe_id: "s1" }).label).toBe("معتمد ومصروف");
     expect(expenseStatus({ ...salaries, amount: "0.00" }).label).toBe("معتمد"); // all of it was taken in advance

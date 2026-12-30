@@ -98,6 +98,7 @@ class Action:
     en: str
     # The detail in the list: "added|removed" is the first the row has, and two say what was and what is.
     shows: str | tuple[str, str] = ""
+    named: bool = False  # the list says that detail's name too: an amount nobody took, say
     changes: bool = False  # its details are changes: one without its old value was saved before those were kept
     reason: str = ""  # the detail with the reason its doer gave, or "note" for the row's own note
     look: Look | None = None

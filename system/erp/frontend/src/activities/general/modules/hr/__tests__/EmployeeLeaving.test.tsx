@@ -18,7 +18,7 @@ const person = (id: string, name: string, more = {}) => ({
 let basis = "full";
 let items: object[] = [];
 const served = async (path: string): Promise<unknown> =>
-  path === "/hr/employees" ? { items, total: items.length } : path === "/hr/payroll/period" ? { basis } : path === "/hr/settings" ? {} : [];
+  path === "/hr/employees/accounts" ? { items: [], counts_from: "2026-11-01" } : path === "/hr/employees" ? { items, total: items.length } : path === "/hr/payroll/period" ? { basis } : path === "/hr/settings" ? {} : [];
 const send = vi.fn(async (..._sent: unknown[]) => ({}));
 vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: { get: (p: string) => served(p), put: (p: string, b: unknown) => send(p, b), del: (p: string) => send(p) } }));
 

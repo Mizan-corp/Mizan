@@ -12,7 +12,7 @@ from app.framework.manifest import color_rgb
 
 PALETTES = Path(__file__).resolve().parents[1] / "app" / "themes" / "_palettes"
 
-# The same recipe as --chip / --chip-foreground in system/core/frontend/src/styles.css.
+# The same recipe as --chip / --chip-foreground in system/core/frontend/src/tokens.css.
 CHIP_TINT = 0.12  # primary mixed into the card surface
 CHIP_LABEL = 0.55  # primary mixed with black on light surfaces, white on dark ones
 MINIMUM = 4.5

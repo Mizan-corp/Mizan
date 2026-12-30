@@ -54,3 +54,22 @@ async def moves(db: AsyncSession, record: str, ticket_id: uuid.UUID) -> list[dic
         {"t": bound_tenant_id(), "r": record, "i": ticket_id})).all()
     said = [(json.loads(r.details)["branch"], r) for r in rows]
     return [{"was": b["from"], "now": b["to"], "user_name": r.user_name, "at": r.created_at.isoformat()} for b, r in said]
+
+
+async def to_collect(db: AsyncSession) -> dict[uuid.UUID, dict[str, str]]:
+    """Where a customer may be told to come for a device: the open branches with their address and phone, in a shop of several."""
+    rows = (await db.execute(text("SELECT id, name, address, phone FROM warehouses WHERE tenant_id = :t AND is_active"),
+                             {"t": bound_tenant_id()})).all()
+    return {r.id: {"name": r.name.strip(), "address": r.address.strip(), "phone": r.phone.strip()} for r in rows} if len(rows) > 1 else {}
+
+
+async def moved_since_ready(db: AsyncSession, record: str, ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """When each of these tickets' devices last changed branch after it was first ready: where its customer was told to come
+    is no longer true."""
+    rows = (await db.execute(text(
+        "SELECT a.entity_id, max(a.created_at) AS at FROM audit_log a WHERE a.tenant_id = :t AND a.entity_type = :r "
+        "AND a.entity_id = ANY(CAST(:ids AS uuid[])) AND a.action_type = 'change_branch' AND a.created_at > COALESCE((SELECT min(e.created_at) "
+        "FROM record_stage_events e WHERE e.tenant_id = :t AND e.record = :r AND e.record_id = a.entity_id AND e.to_stage = 'ready'), '-infinity') "
+        "GROUP BY a.entity_id"),
+        {"t": bound_tenant_id(), "r": record, "ids": [str(i) for i in ids]})).all() if ids else []
+    return {r.entity_id: r.at.isoformat() for r in rows}

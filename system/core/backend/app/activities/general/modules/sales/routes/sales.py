@@ -472,6 +472,12 @@ async def get_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), curre
         "created_at": p.created_at.isoformat() if p.created_at else None,
     } for p in payments]
     result["paid_before"] = float((await held.paid_before(db, [sale_id])).get(sale_id, 0))
+    # How it was paid (or, a return, given back): the way, and the wallet, safe or bank account that has it.
+    result["paid_by"] = [dict(r) for r in (await db.execute(sqlt("""
+        SELECT p.method, w.name AS wallet_name, f.name AS safe_name, SUM(p.amount)::text AS amount FROM sale_payments p
+        LEFT JOIN payment_wallets w ON w.id = p.wallet_id LEFT JOIN safes f ON f.id = p.safe_id
+        WHERE p.tenant_id = :tid AND p.sale_id = :id AND p.amount > 0 GROUP BY 1, 2, 3 ORDER BY 1, 2, 3"""),
+        {"tid": bound_tenant_id(), "id": sale_id})).mappings()]
     # Returns are their own documents (ADR-014 D4): the sale lists them and how much of each
     # product came back; a return names the sale it returns.
     returns = (await db.execute(sqlt(
