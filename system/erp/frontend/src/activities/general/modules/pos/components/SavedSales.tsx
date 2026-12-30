@@ -26,8 +26,8 @@ export function ConnectionNotice({ syncedAt }: { syncedAt?: string }) {
       <div role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-xs text-destructive-ink">
         <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
         <p className="leading-5">
-          <strong>{t("هذا الجهاز لا يحفظ الفواتير (المساحة ممتلئة، أو نافذة خاصة).")}</strong>{" "}
-          {reachable ? t("لا تغلق الصفحة قبل أن يظهر رقم الفاتورة، ولا بيع إذا انقطع الاتصال.") : t("لا يوجد اتصال أيضًا، فلا بيع حتى يعود.")}
+          <strong>{t("الجهاز ده مش بيحفظ الفواتير (المساحة مليانة، أو نافذة خاصة).")}</strong>{" "}
+          {reachable ? t("ماتقفلش الصفحة قبل ما رقم الفاتورة يظهر، ولو النت قطع البيع هيقف.") : t("والنت كمان قاطع، فالبيع واقف لحد ما يرجع.")}
         </p>
       </div>
     );

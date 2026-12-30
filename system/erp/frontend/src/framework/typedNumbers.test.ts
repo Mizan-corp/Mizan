@@ -40,6 +40,7 @@ const READ_BESIDE = [
   "activities/general/modules/pos/components/QuantityField.tsx",
   "activities/general/modules/pos/components/ShiftCount.tsx",
   "activities/general/modules/pos/components/ShiftDialogs.tsx",
+  "activities/general/modules/pos/components/till/EditSheet.tsx", // till/edit.ts
   "activities/general/modules/pos/screens/ShiftsPage.tsx",
   "activities/general/modules/reporting/screens/ReportsPage.tsx", // a year
   "activities/general/modules/sales/screens/SalesPage.tsx",       // returnItems, sales/lib.ts

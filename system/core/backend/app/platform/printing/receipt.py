@@ -9,14 +9,16 @@ from __future__ import annotations
 from datetime import UTC, datetime, tzinfo
 from decimal import Decimal
 
+from app.framework.units import stands_apart
 from app.platform.printing import typefaces
 from app.platform.printing.barcodes import encode
 from app.platform.printing.engine import Html
 from app.platform.printing.roll import PRINTED, WIDTHS, roll_page
-from app.platform.printing.sheet import WORDS, Line, Shop, amount, code, currency, dec, h, percent, quantity, text, unit
+from app.platform.printing.sheet import WORDS, Line, Shop, amount, beside, code, currency, dec, h, percent, quantity, text, unit
 from app.platform.tenancy import clock
 
 LESS = {"ar": "خصم", "en": "less"}
+AT = {"ar": "بسعر", "en": "at"}  # before the price where the unit has a «×» of its own: «30 × كرتونة 24 بسعر 96.00»
 _CSS = """*{box-sizing:border-box;margin:0;padding:0}
 body{width:WIDEmm;margin:0 auto;padding:4mm 0 6mm;background:#fff;font:400 10pt/1.5 STACK;color:#000;overflow-wrap:anywhere}
 bdi{font-variant-numeric:tabular-nums lining-nums}.m{white-space:nowrap;direction:ltr;unicode-bidi:isolate}
@@ -66,13 +68,14 @@ def items(lines: list[Line], lang: str) -> Html:
     rows = []
     for i in lines:
         gross, off = dec(i.qty) * dec(i.price), dec(i.less)
-        of = f" {h(unit(i, lang))}" if unit(i, lang) else ""
+        said = unit(i, lang)
+        of, at = f" {beside(said)}" if said else "", AT[lang] if stands_apart(said) else "×"
         note, total = f"<small>{i.note}</small>" if i.note else "", f"<em>{amount(gross - off)}</em>"
         if dec(i.qty) == 1 and not off and not of:
             rows.append(f'<li><div class="one"><b dir="auto">{h(i.name)}</b>{total}</div>{note}</li>')
             continue
         less = f'<i> · </i><span class="less">{LESS[lang]} {percent(off, gross) or amount(off)}</span>' if off else ""
-        rows.append(f'<li><b dir="auto">{h(i.name)}</b>{note}<p><span><bdi class="m">{quantity(i.qty)}</bdi>{of} × {amount(i.price)}{less}</span>{total}</p></li>')
+        rows.append(f'<li><b dir="auto">{h(i.name)}</b>{note}<p><span><bdi class="m">{quantity(i.qty)}</bdi>{of} {at} {amount(i.price)}{less}</span>{total}</p></li>')
     return Html(f'<ul class="items">{"".join(rows)}</ul>')
 
 

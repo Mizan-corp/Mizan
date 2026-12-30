@@ -8,18 +8,17 @@
  */
 import { Ellipsis, Pause } from "lucide-react";
 import { useSyncExternalStore } from "react";
-import { Navigate } from "react-router-dom";
 
 import { Button } from "@/components/ui";
 import { Kbd } from "@/components/kit/kbd";
 import { formatTime } from "@/lib/format";
 import { useErpText } from "@app/lib/erpStrings";
-import { useTenantNav } from "@app/lib/tenant";
 import { useAuth } from "@/stores/auth";
 import { Ended } from "../components/till/Ended";
 import { InvoiceRows } from "../components/till/InvoiceRows";
 import { Nothing } from "../components/till/Nothing";
 import { PaySide } from "../components/till/PaySide";
+import { Phone } from "../components/till/Phone";
 import { Rail } from "../components/till/Rail";
 import { ScanBox } from "../components/till/ScanBox";
 import { TillDialogs, useItems } from "../components/till/TillDialogs";
@@ -31,12 +30,11 @@ import "../tillStrings";
 
 const COUNTER = "(min-width: 1024px)";
 
-/** Drawn for a counter so far: on a narrower screen today's till opens, with the same cart. */
+/** A counter or a phone: two ways to hold one till, with the same open sale. */
 export default function TillPage() {
-  const { tenantTo } = useTenantNav();
-  return useMedia(COUNTER) ? <Wide /> : <Navigate to={tenantTo("/pos")} replace />;
+  const till = useTill({ panel: true });
+  return useMedia(COUNTER) ? <Counter till={till} /> : <Phone till={till} />;
 }
-const Wide = () => <Counter till={useTill({ panel: true })} />;
 
 function useMedia(query: string): boolean {
   return useSyncExternalStore((changed) => { const m = matchMedia(query); m.addEventListener("change", changed); return () => m.removeEventListener("change", changed); }, () => matchMedia(query).matches);
