@@ -3,7 +3,10 @@ import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from app.activities.general.modules.sales.services.record import of_request
+from app.db.base import AsyncSessionLocal
 from app.platform.tenancy.clock import today
+from app.platform.tenancy.context import bind_tenant, current_tenant_id
 from tests.test_ready_sales_pos import _body, _client, _env, _sql, cleanup_db_connections, pytestmark  # noqa: F401
 
 URL = "/pos/offline/let-go"
@@ -23,7 +26,7 @@ async def _post(env, body, who="cashier", expect=200) -> dict:
 
 async def _figures(env) -> list:
     """What the shift, its drawer, the sales and the reports say."""
-    day = {"date_from": today().isoformat(), "date_to": today().isoformat()}
+    day = {"from_date": today().isoformat(), "to_date": today().isoformat()}
     out = []
     async with _client() as c:
         for path, params in ((f"/shifts/{env['shift']}/summary", {}), (f"/shifts/{env['shift']}/transactions", {}), ("/sales", {}), ("/reports/profit", day)):
@@ -84,6 +87,19 @@ async def test_one_that_was_recorded_after_all_says_its_number_and_no_deletion()
         sale = (await c.post("/sales", json=_body(env, local_id=key), headers=env["h"]["cashier"])).json()
     assert await _post(env, _kept(env, local_id=key)) == {"recorded": sale["invoice_number"]}
     assert (await _rows(env), await _notices(env)) == ([], [])
+
+
+async def test_a_deletion_waits_for_a_sending_of_that_sale_that_is_under_way():
+    env, key = await _env(), uuid.uuid4()
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tid"])
+        assert await of_request(s, key, None) is None  # what recording a sale does first
+        current_tenant_id.set(None)
+        deletion = asyncio.create_task(_post(env, _kept(env, local_id=str(key))))
+        done, _ = await asyncio.wait({deletion}, timeout=2)
+        assert not done and await _rows(env) == []
+        await s.rollback()
+    assert await deletion == {"recorded": None}
 
 
 async def test_one_put_back_in_the_cart_is_an_ordinary_row():
