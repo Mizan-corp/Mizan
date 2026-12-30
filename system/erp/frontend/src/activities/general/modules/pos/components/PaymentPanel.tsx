@@ -14,6 +14,7 @@ import { whyNot } from "../answerLost";
 import { type Discount, discountOf, gapDiscount, overLimit, paymentGate } from "../lib";
 import { asNotes, CASH, type Choice, notesFor, overAccount, type Part, paying, walletRow } from "../paying";
 import { Amount } from "./Amount";
+import { type Buyer, BuyerDetails } from "./BuyerDetails";
 import { AmountBox } from "./AmountBox";
 import { isNumberBox, Keypad } from "./Keypad";
 import { Name } from "./Name";
@@ -48,6 +49,8 @@ export interface Payment {
   /** Piastres let go, under a pound: the server works out the same. */
   rounding: string;
   customerId: string | null;
+  /** Who bought it, when the tax authority asks and it was given. For the sale only: it is written nowhere else. */
+  buyer?: Buyer;
 }
 
 export type Saved =
@@ -95,7 +98,7 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
   const wallets = useQuery({ queryKey: ["pos-wallets"], queryFn: () => remembered<{ id: string; name: string }[]>("/wallets"), ...REMEMBERED });
   const shift = useCurrentShift(bill.warehouseId);
   const maxDiscount = useDiscountLimit();
-  const { requireActiveShift } = usePosSettings();
+  const { requireActiveShift, buyerDetailsFrom } = usePosSettings();
 
   const [choice, setChoice] = useState<Choice>(start ?? CASH);
   const [customerId, setCustomerId] = useState(bill.customer?.id ?? null);
@@ -105,6 +108,8 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
   const [error, setError] = useState("");
   const [seen, setSeen] = useState(bill.total);
   const [own, setOwn] = useState(false); // the next new total is this panel's own discount: not news
+  const [asking, setAsking] = useState(false);
+  const [buyer, setBuyer] = useState<{ name: string | null; id: string }>({ name: null, id: "" }); // no name typed: the customer's
   const [gapTaken, setGapTaken] = useState<{ was: Discount | null; gap: string } | null>(null);
 
   const total = D(bill.total);
@@ -154,21 +159,25 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
   const off = blocked || !!stop || !bill.lines.length || !!busy || moved || !gate.canPay || (!!p.waits && p.waits !== "customer");
   const label = p.waits === "customer" ? t("اختار العميل") : blocked ? t("كمّل البيانات الأول") : choice.way === "credit" ? t("سجّل على الحساب")
     : choice.way === "wallet" || choice.way === "bank" ? t("التحويل وصل") : t("تم الدفع");
-  const confirm = async () => {
+  // Asked last, once the money is settled, and only while the total is what they ask it from.
+  const asks = !!buyerDetailsFrom && total.gte(buyerDetailsFrom), buyerShown = asking && asks && !moved && !picking;
+  const confirm = async (given?: Buyer | "later") => {
     if (off) return;
     if (p.waits === "customer") return setPicking(true);
+    if (asks && !given) return setAsking(true);
     const payment: Payment = { parts: p.parts, onAccount: p.onAccount.toFixed(2), rounding: p.rounding.toFixed(2), customerId };
+    if (asks && given && given !== "later") payment.buyer = given;
     setBusy("save"); setError("");
-    try { onSaved(await save(payment), payment); } catch (e) { setError(whyNot(e, label, { tf })); } finally { setBusy(null); }
+    try { const saved = await save(payment); setBuyer({ name: null, id: "" }); onSaved(saved, payment); } catch (e) { setError(whyNot(e, label, { tf })); } finally { setAsking(false); setBusy(null); }
   };
 
   // Run later, it confirms the bill as it is by then.
   const latest = useRef(confirm);
   useEffect(() => { latest.current = confirm; });
-  const press = () => { if (ready) ready(() => void latest.current()); else void confirm(); };
+  const press = (given?: Buyer | "later") => { if (ready) ready(() => void latest.current(given)); else void confirm(given); };
 
   const pressed = useRef<Record<string, () => unknown>>({});
-  useEffect(() => { pressed.current = hotkeys ? { F2: press, F3: () => { if (!busy) choose("credit"); } } : {}; });
+  useEffect(() => { pressed.current = !hotkeys ? {} : buyerShown ? { F2: () => document.querySelector<HTMLFormElement>("#pay-buyer form")?.requestSubmit() } : { F2: () => press(), F3: () => { if (!busy) choose("credit"); } }; });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "F2" || e.key === "F3") { e.preventDefault(); void pressed.current[e.key]?.(); } };
     window.addEventListener("keydown", onKey);
@@ -191,6 +200,13 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
   const pickCustomer = <CustomerPick customers={customers.data} failed={customers.error?.message} onRetry={() => customers.refetch()} picked={customerId} onBack={columns ? undefined : () => setPicking(false)}
       onPick={(c) => { setError(""); setCustomerId(c?.id ?? null); setPicking(false); onCustomer?.(c?.id ?? null); }} />;
   if (picking && !columns) return pickCustomer;
+  const buyerStep = buyerShown && (
+    <div id="pay-buyer" className="contents">
+      <BuyerDetails from={buyerDetailsFrom!} total={total} name={buyer.name ?? customer?.name.slice(0, 100) ?? ""} id={buyer.id} busy={!!busy || waiting}
+        onName={(name) => setBuyer((b) => ({ ...b, name }))} onId={(id) => setBuyer((b) => ({ ...b, id }))} onBack={columns ? undefined : () => setAsking(false)} onCharge={(b) => press(b ?? "later")} />
+    </div>
+  );
+  if (buyerStep && !columns) return buyerStep;
 
   const split = choice.way === "split";
   const splitting = <button type="button" className={`${link} shrink-0 whitespace-nowrap`} onClick={() => choose(split ? (cashAllowed ? "cash" : "wallet") : "split")}><Split className="size-4" aria-hidden />{split ? t("ادفع بطريقة واحدة") : t("قسّم الدفع")}</button>;
@@ -332,7 +348,7 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
         {columns && <p className="flex items-baseline justify-between gap-3"><span className="text-lg font-semibold">{t("المطلوب")}</span><Amount v={total} className="text-4xl" /></p>}
         {stop && <p role="status" className="font-semibold text-destructive-ink">{stop}</p>}
         {error && !stop && <ErrorBox message={error} />}
-        <button type="button" disabled={off} onClick={press}
+        <button type="button" disabled={off} onClick={() => press()}
           className={`flex min-h-[clamp(3.5rem,9.5svh,4.5rem)] w-full items-center gap-3 rounded-xl ${columns ? "justify-center" : ""} bg-primary px-5 text-lg font-bold text-primary-foreground hover:bg-primary-hover disabled:bg-muted disabled:text-muted-foreground`}>
           {busy === "save" || waiting ? <span className="mx-auto"><Spinner /></span> : <><span>{label}</span>{!columns && <span className="ms-auto"><Amount v={total} className="text-2xl" /></span>}{keys && <Kbd className="border-current/40 bg-transparent text-current">F2</Kbd>}</>}
         </button>
@@ -348,6 +364,7 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
       </div>
       {panel}
       <TillSheet open={picking} onClose={() => setPicking(false)} title={t("اختار العميل")}>{pickCustomer}</TillSheet>
+      <TillSheet open={!!buyerStep} onClose={() => { if (!busy) setAsking(false); }} title={t("بيانات المشتري")}>{buyerStep}</TillSheet>
     </div>
   );
 }

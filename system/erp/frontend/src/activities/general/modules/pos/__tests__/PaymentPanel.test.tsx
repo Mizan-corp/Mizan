@@ -5,13 +5,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const world = vi.hoisted(() => ({ shift: { data: { id: "s" }, isPending: false, isError: false } as Record<string, unknown>, must: false }));
+const world = vi.hoisted(() => ({ shift: { data: { id: "s" }, isPending: false, isError: false } as Record<string, unknown>, must: false, buyerFrom: null as string | null }));
 vi.mock("@app/lib/connection", () => ({
   REMEMBERED: {}, useConnection: (pick: (s: { reachable: boolean }) => unknown) => pick({ reachable: true }), isReachable: () => true, deviceKey: (k: string) => k,
   remembered: async (path: string) => (path === "/wallets" ? [{ id: "v", name: "فودافون" }, { id: "i", name: "إنستاباي" }]
     : [{ id: "m", name: "مكتبة أحمد", phone: "0100 555 0177", balance: "50.00", credit_limit: "500.00" }, { id: "n", name: "نهى", phone: null, balance: "-20.00", credit_limit: null }]),
 }));
-vi.mock("../api", () => ({ useCurrentShift: () => world.shift, useDiscountLimit: () => "50", usePosSettings: () => ({ requireActiveShift: world.must }) }));
+vi.mock("../api", () => ({ useCurrentShift: () => world.shift, useDiscountLimit: () => "50", usePosSettings: () => ({ requireActiveShift: world.must, buyerDetailsFrom: world.buyerFrom }) }));
 
 import { useI18nStore } from "@/i18n";
 import { AnswerLost } from "../answerLost";
@@ -35,7 +35,7 @@ const received = () => screen.getByLabelText("استلمت") as HTMLInputElement
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const confirm = () => screen.getByRole("button", { name: /^(تم الدفع|سجّل على الحساب|التحويل وصل|اختار العميل)/ }) as HTMLButtonElement;
 
-beforeEach(() => { world.shift = { data: { id: "s" }, isPending: false, isError: false }; world.must = false; save.mockResolvedValue({ id: "x", number: "INV-1" }); });
+beforeEach(() => { world.shift = { data: { id: "s" }, isPending: false, isError: false }; world.must = false; world.buyerFrom = null; save.mockResolvedValue({ id: "x", number: "INV-1" }); });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("cash", () => {
@@ -230,5 +230,95 @@ describe("when something goes wrong", () => {
     expect(document.body.textContent).toContain("مقدرناش نتأكد إن الوردية مفتوحة");
     expect(document.body.textContent).not.toContain("الوردية مقفولة");
     await waitFor(() => expect(confirm()).toBeTruthy());
+  });
+});
+
+describe("who bought it, when the tax authority asks", () => {
+  const ID = "29001011234567", id = () => screen.getByLabelText("الرقم القومي") as HTMLInputElement, name = () => screen.getByLabelText("الاسم زي البطاقة") as HTMLInputElement;
+  const asked = () => screen.queryByLabelText("الرقم القومي") !== null;
+  const buyer = () => save.mock.calls.at(-1)?.[0].buyer;
+
+  it("not under the limit, nor in a shop it asks nothing of; at the limit, by its own figure", async () => {
+    show(bill({ total: "150000.00" }));
+    await press(/^تم الدفع/);
+    expect(save).toHaveBeenCalledTimes(1);
+    cleanup(); world.buyerFrom = "150000.00";
+    const { again } = show(bill({ total: "149999.99" }));
+    await press(/^تم الدفع/);
+    expect(save).toHaveBeenCalledTimes(2);
+    again(bill({ total: "150000.00" })); await press("تمام"); // the new total, seen
+    await press(/^تم الدفع/);
+    expect(asked()).toBe(true);
+    expect(document.body.textContent).toContain("من 150,000 ج.م وطالع");
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts with the customer's name; Arabic digits; it goes with the sale", async () => {
+    world.buyerFrom = "200";
+    show(bill({ customer: { id: "m", name: "مكتبة أحمد", balance: "0" } }));
+    await press(/^تم الدفع/);
+    expect(name().value).toBe("مكتبة أحمد");
+    type(name(), "أحمد سمير "); type(id(), "٢٩٠٠١٠١ ١٢٣٤٥٦٧");
+    expect(id().value).toBe(ID);
+    await press(/^سجّل البيعة/);
+    expect(buyer()).toEqual({ name: "أحمد سمير", national_id: ID });
+  });
+
+  it("a wrong number is said, and stays; «later» charges with nothing", async () => {
+    world.buyerFrom = "200";
+    show(bill());
+    await press(/^تم الدفع/);
+    type(id(), "1234");
+    expect(document.body.textContent).toContain("الرقم القومي أوله 2 أو 3.");
+    type(id(), "2900101123456");
+    expect(document.body.textContent).toContain("13 من 14");
+    await act(async () => { fireEvent.submit(id().form!); });
+    expect(document.body.textContent).toContain("الرقم القومي 14 رقم، والمكتوب 13.");
+    expect([save.mock.calls.length, id().value]).toEqual([0, "2900101123456"]);
+    await press("هكمّلها بعدين");
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0][0]).not.toHaveProperty("buyer");
+  });
+
+  it("«تم الدفع» pressed twice doesn't skip it", async () => {
+    world.buyerFrom = "200";
+    show(bill());
+    await press(/^تم الدفع/); await press(/^سجّل البيعة/);
+    expect(save).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("اكتب الاسم أو الرقم، أو اختار «هكمّلها بعدين».");
+  });
+
+  it("only one of the two is fine", async () => {
+    world.buyerFrom = "200";
+    show(bill());
+    await press(/^تم الدفع/);
+    type(id(), ID);
+    await press(/^سجّل البيعة/);
+    expect(buyer()).toEqual({ name: null, national_id: ID });
+  });
+
+  it("a sale that fails comes back to the payment, and what was typed is still there", async () => {
+    world.buyerFrom = "200";
+    save.mockRejectedValueOnce(new Error("المخزون مش كفاية"));
+    show(bill());
+    await press(/^تم الدفع/); type(id(), ID); await press(/^سجّل البيعة/);
+    expect(asked()).toBe(false);
+    expect(document.body.textContent).toContain("المخزون مش كفاية");
+    await press(/^تم الدفع/);
+    expect(id().value).toBe(ID);
+    await press(/^سجّل البيعة/);
+    expect(save).toHaveBeenCalledTimes(2);
+    await press(/^تم الدفع/); // the next bill in the same panel
+    expect(id().value).toBe("");
+  });
+
+  it("the total falls under the limit: no longer asked", async () => {
+    world.buyerFrom = "200";
+    const { again } = show(bill());
+    await press(/^تم الدفع/);
+    again(bill({ total: "150.00" })); await press("تمام");
+    expect(asked()).toBe(false);
+    await press(/^تم الدفع/);
+    expect(save.mock.calls[0][0]).not.toHaveProperty("buyer");
   });
 });
