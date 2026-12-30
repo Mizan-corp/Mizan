@@ -1,5 +1,5 @@
-// The suppliers and purchases pages in English (lib/erpStrings: Arabic first, the key). Their dialogs
-// and the opened order are not translated yet.
+// The suppliers and purchases pages in English (lib/erpStrings: Arabic first, the key). An opened order is in
+// orderStrings.ts.
 import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({

@@ -9,12 +9,16 @@ import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { useAuth } from "@/stores/auth";
 import { Button, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
+import { useErpText } from "@app/lib/erpStrings";
 import { readAmount } from "@activities/general/modules/inventory/lib";
 import type { PurchaseRow, Returnable } from "../api";
+import { ORDER_WORDS } from "../orderStrings";
 
 export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onClose: () => void }) {
   const qc = useQueryClient();
   const { toast } = useToast();
+  const { t, tf, named, lang } = useErpText(ORDER_WORDS);
+  const name = (r: Returnable) => named(r.product_name ?? "", r.product_name_en) || "—";
   const canPay = useAuth((s) => s.can)("finance");
   const [qty, setQty] = useState<Record<string, string>>({});
   const [refund, setRefund] = useState("");
@@ -45,19 +49,19 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
       ...(refunding ? { refund_amount: readAmount(refund, 2)!.toString(), ...sourceFields(source) } : {}),
     }),
     onSuccess: (r) => {
-      toast("success", `سُجّل المرتجع ${r.return_number}`);
+      toast("success", tf("سُجّل المرتجع {number}", { number: r.return_number }));
       for (const k of ["purchases", "safes", "wallets", "suppliers", "stock"]) qc.invalidateQueries({ queryKey: [k] });
       close();
     },
   });
 
   return (
-    <Modal open={!!order} onClose={close} title={`${order?.supplier_id ? "مرتجع للمورد" : "مرتجع"} — ${order?.po_number ?? ""}`} wide>
+    <Modal open={!!order} onClose={close} title={`${t(order?.supplier_id ? "مرتجع للمورد" : "مرتجع")} — ${order?.po_number ?? ""}`} wide>
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!needs.length && !send.isPending) send.mutate(); }}>
         <p className="text-xs text-muted">
-          ترجع البضاعة بتكلفتها في أمر الشراء وتخرج من المخزن، بحد أقصى ما استُلم ولم يُرجع.{" "}
-          {order?.supplier_id ? "تُخصم القيمة من رصيد المورد، أو تدخل الخزنة أو المحفظة إن استرددتها نقداً."
-            : "الأمر من غير مورد، فقيمة المرتجع كلها تدخل الخزنة أو المحفظة."}
+          {t("ترجع البضاعة بتكلفتها في أمر الشراء وتخرج من المخزن، بحد أقصى ما استُلم ولم يُرجع.")}{" "}
+          {t(order?.supplier_id ? "تُخصم القيمة من رصيد المورد، أو تدخل الخزنة أو المحفظة إن استرددتها نقداً."
+            : "الأمر من غير مورد، فقيمة المرتجع كلها تدخل الخزنة أو المحفظة.")}
         </p>
         {info.isLoading ? <Skeleton className="h-20 w-full" /> : info.isError ? (
           <ErrorBox message={(info.error as Error).message} onRetry={() => info.refetch()} />
@@ -66,22 +70,22 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-line text-xs text-muted">
-                  <th className="p-2 text-start">الصنف</th>
-                  <th className="p-2 text-start">المستلم</th>
-                  <th className="p-2 text-start">المتاح للإرجاع</th>
-                  <th className="p-2 text-start">تكلفة الوحدة</th>
-                  <th className="p-2 text-start">الكمية المرتجعة</th>
+                  <th className="px-1.5 py-2 sm:px-2 text-start">{t("الصنف")}</th>
+                  <th className="px-1.5 py-2 sm:px-2 text-start">{t("المستلم")}</th>
+                  <th className="px-1.5 py-2 sm:px-2 text-start">{t("المتاح للإرجاع")}</th>
+                  <th className="px-1.5 py-2 sm:px-2 text-start">{t("تكلفة الوحدة")}</th>
+                  <th className="px-1.5 py-2 sm:px-2 text-start">{t("الكمية المرتجعة")}</th>
                 </tr>
               </thead>
               <tbody>
                 {info.data?.returnable.map((r) => (
                   <tr key={r.product_id} className="border-b border-line/60 last:border-0">
-                    <td className="p-2 font-semibold">{r.product_name ?? "—"}</td>
-                    <td className="num p-2 text-xs">{D(r.received).toString()}</td>
-                    <td className="num p-2">{D(r.returnable).toString()}</td>
-                    <td className="num p-2">{money(r.unit_cost)}</td>
-                    <td className="p-2">
-                      <Input className="num w-24" inputMode="decimal" disabled={D(r.returnable).lte(0)} aria-label={`الكمية المرتجعة من ${r.product_name ?? ""}`}
+                    <td className="px-1.5 py-2 sm:px-2 font-semibold" lang={lang(name(r))}>{name(r)}</td>
+                    <td className="num px-1.5 py-2 sm:px-2 text-xs">{D(r.received).toString()}</td>
+                    <td className="num px-1.5 py-2 sm:px-2">{D(r.returnable).toString()}</td>
+                    <td className="num px-1.5 py-2 sm:px-2">{money(r.unit_cost)}</td>
+                    <td className="px-1.5 py-2 sm:px-2">
+                      <Input className="num w-[4.5rem] sm:w-24" inputMode="decimal" disabled={D(r.returnable).lte(0)} aria-label={tf("الكمية المرتجعة من {name}", { name: name(r) })}
                              value={qty[r.product_id] ?? ""} onChange={(e) => setQty((q) => ({ ...q, [r.product_id]: e.target.value }))} />
                     </td>
                   </tr>
@@ -90,33 +94,33 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
             </table>
           </div>
         )}
-        {bad && <p className="text-xs text-destructive">كمية غير صحيحة أو أكبر من المتاح للإرجاع.</p>}
+        {bad && <p className="text-xs text-destructive">{t("كمية غير صحيحة أو أكبر من المتاح للإرجاع.")}</p>}
         <div className="flex items-center justify-between text-sm">
-          <span className="font-semibold text-muted">قيمة المرتجع (تقريبية؛ يحسبها الخادم بدقة)</span>
+          <span className="font-semibold text-muted">{t("قيمة المرتجع (تقريبية؛ الرقم النهائي بيتحسب عند الحفظ)")}</span>
           <span className="num font-black">{moneyEGP(total)}</span>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           {canPay && (
             <div>
-              <label htmlFor="ret-refund" className="mb-1 block text-xs font-semibold text-muted">{order?.supplier_id ? "المسترد نقداً من المورد — اختياري" : "المسترد نقداً *"}</label>
+              <label htmlFor="ret-refund" className="mb-1 block text-xs font-semibold text-muted">{t(order?.supplier_id ? "المسترد نقداً من المورد — اختياري" : "المسترد نقداً *")}</label>
               <AmountInput id="ret-refund" className="font-bold" placeholder="0.00" value={refund} onChange={setRefund} />
             </div>
           )}
           {refunding && (
             <div>
-              <label htmlFor="ret-source" className="mb-1 block text-xs font-semibold text-muted">استُلم في *</label>
+              <label htmlFor="ret-source" className="mb-1 block text-xs font-semibold text-muted">{t("استُلم في *")}</label>
               <PaySourceSelect id="ret-source" value={source} onChange={setSource} />
             </div>
           )}
           <div className="sm:col-span-2">
-            <label htmlFor="ret-notes" className="mb-1 block text-xs font-semibold text-muted">السبب</label>
+            <label htmlFor="ret-notes" className="mb-1 block text-xs font-semibold text-muted">{t("السبب")}</label>
             <Input id="ret-notes" maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
         </div>
         {send.isError && <ErrorBox message={(send.error as Error).message} />}
         <StillNeeded items={needs} />
         <Button type="submit" className="h-11 w-full font-bold" disabled={needs.length > 0 || send.isPending}>
-          {send.isPending ? <Spinner /> : "تأكيد المرتجع"}
+          {send.isPending ? <Spinner /> : t("تأكيد المرتجع")}
         </Button>
       </form>
     </Modal>
