@@ -39,7 +39,7 @@ it("over several branches counts the open shifts and says where, and never that 
   show();
   expect(await screen.findByText("الدقي، المعادي")).toBeTruthy();
   expect(screen.getByText("3")).toBeTruthy();
-  expect(get).toHaveBeenCalledWith("/shifts", { open_only: true, limit: 500 });
+  expect(get).toHaveBeenCalledWith("/shifts", { open_only: "true", limit: 500 });
   expect(screen.queryByText(/الوردية (مغلقة|نشطة)/)).toBeNull();
   cleanup();
   get.mockResolvedValueOnce(BRANCHES.map((b) => ({ id: b.id, warehouse_id: b.id })));

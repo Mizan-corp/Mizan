@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), api: { get, post: vi.fn(), put: vi.fn() } }));
-vi.mock("@/lib/sound", () => ({ sound: new Proxy({}, { get: () => () => {} }) }));
+vi.mock("@/lib/sound", async (original) => ({ ...(await original<typeof import("@/lib/sound")>()), sound: new Proxy({}, { get: () => () => {} }) }));
 
 import { useI18nStore } from "@/i18n";
 import { useAuth } from "@/stores/auth";

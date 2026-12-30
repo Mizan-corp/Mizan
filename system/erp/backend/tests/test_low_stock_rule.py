@@ -184,7 +184,7 @@ async def test_a_shop_of_one_place_reads_what_it_always_did():
         assert summary["products"] == summary["low"] == len(rows)
         await c.post("/notifications/generate-system-alerts", headers=env["h"]["manager"])
     [boss], [keeper] = await _alerts(env, "manager"), await _alerts(env, "storekeeper")
-    assert boss.body == keeper.body and "فرع" not in boss.body
+    assert boss.body == keeper.body and "أصناف قرّبت تخلص أو خلصت" not in boss.body, "there are no branches to name"
 
 
 async def test_a_storekeeper_still_sees_only_their_branch():

@@ -35,7 +35,8 @@ async def test_the_system_scan_writes_low_stock_in_both_languages():
     assert low["title_en"] == "Products running low in stock"
     assert "صنف مخزن" in low["body"]
     assert low["body"].startswith("صنف واحد عند حد الطلب أو أقل: ")
-    assert low["body_en"] == "1 product at or below the reorder point: \u2068Stocked item\u2069. Please raise a purchase order."
+    assert low["body_en"] == ("1 product at or below the reorder point: \u2068Stocked item\u2069. Please raise a purchase order. "
+                              "2 branches with products running low or out: \u2068المخزن أ\u2069 (1), \u2068المخزن ب\u2069 (1).")
 
 
 async def test_the_alert_after_a_sale_names_products_in_english_or_as_written():
@@ -48,7 +49,10 @@ async def test_the_alert_after_a_sale_names_products_in_english_or_as_written():
         await bind_tenant(s, env["tenant_id"])
         await mark_known(s, env["other"], [env["a"]])
         await check_low_stock_and_notify(s, env["tenant_id"], [env["product"], env["other"]], env["a"])
-    row = (await _rows(env, "SELECT title, title_en, body_en FROM notifications WHERE type = 'low_stock'"))[0]
+    rows = await _rows(env, "SELECT title, title_en, body_en, data_json->>'branch' AS branch FROM notifications WHERE type = 'low_stock'")
+    here, row = next(r for r in rows if r.branch), next(r for r in rows if not r.branch)
+    assert here.title_en == "\u2068المخزن أ\u2069: products running low or out"
+    assert here.body_en.startswith("2 products in this branch at or below the reorder point: ") and "\u2068Stocked item\u2069 (in stock: 10)" in here.body_en  # on this shelf; the other branch has 20
     assert row.title == "أصناف قرّبت تخلص أو خلصت"
     assert row.title_en == "Products at their reorder point or out of stock"
     assert row.body_en.startswith("2 products at or below the reorder point: ")

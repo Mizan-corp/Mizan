@@ -18,7 +18,7 @@ export interface SaleRow {
 export function useOpenShifts(enabled: boolean) {
   return useQuery({
     queryKey: ["shift", "open"], enabled,
-    queryFn: () => api.get<{ id: string; warehouse_id: string }[]>("/shifts", { open_only: true, limit: 500 }),
+    queryFn: () => api.get<{ id: string; warehouse_id: string }[]>("/shifts", { open_only: "true", limit: 500 }),
   });
 }
 

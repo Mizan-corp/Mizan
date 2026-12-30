@@ -6,6 +6,9 @@ import uuid
 
 import pytest
 
+from app.db.base import AsyncSessionLocal
+from app.platform.auth.services.branches import branches_of_users
+from app.platform.tenancy.context import bind_tenant
 from tests.test_c_stock_pur import _client, _env, _exec, _rows, cleanup_db_connections  # noqa: F401
 from tests.test_print_receipt import _till
 
@@ -118,6 +121,6 @@ async def test_every_list_of_branches_is_in_the_order_of_their_numbers():
         for who in ("manager", "cashier"):
             r = await c.get("/stock/warehouses", headers=env["h"][who])
             assert r.status_code == 200 and ours(r.json()) == want, r.text
-        people = (await c.get("/users", headers=env["h"]["manager"])).json()
-        people = people["items"] if isinstance(people, dict) else people
-        assert ours(next(p for p in people if p["id"] == str(env["users"]["cashier"]))["branches"]) == want
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tenant_id"])
+        assert ours((await branches_of_users(s))[env["users"]["cashier"]]["branches"]) == want
