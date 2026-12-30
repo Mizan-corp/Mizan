@@ -254,7 +254,7 @@ async def list_movements(
         LEFT JOIN products p ON p.id = sm.product_id
         LEFT JOIN warehouses w ON w.id = sm.warehouse_id
         WHERE sm.tenant_id = :tid AND {where_sql}
-        ORDER BY sm.created_at DESC LIMIT :limit OFFSET :offset
+        ORDER BY sm.created_at DESC, sm.id LIMIT :limit OFFSET :offset
     """), params)
     items = [dict(r._mapping) for r in rows.fetchall()]
     return {"items": items, "total": total, "page": page, "size": page_size, "pages": pages}

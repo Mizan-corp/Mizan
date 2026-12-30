@@ -66,6 +66,9 @@ export interface ShiftSummary {
   /** Sales made before it closed that arrived after, and their cash: already in the expected and the variance. */
   late_count?: number;
   late_cash?: string;
+  /** Refused sales deleted from the device, and the cash it said was in them: in none of the figures. */
+  deleted_count?: number;
+  deleted_cash?: string;
   /** Its till was last heard from then, and may hold sales not sent yet. */
   till_away_since?: string | null;
   /** The cashier can't sign in any more: a manager sends what their till holds, from it. */
@@ -206,6 +209,17 @@ export function Corrections({ s }: { s: ShiftSummary }) {
         <li key={i}>{tf("اتصحّح {amount} من العجز ده يوم {on}: دفعة {customer} ما اتاخدتش.", { amount: moneyEGP(c.amount), on: date(c.on), customer: c.customer ?? "—" })}</li>
       ))}
     </ul>
+  );
+}
+
+/** What may explain a surplus: sales the server never had, deleted from the device. */
+export function DeletedSales({ s }: { s: ShiftSummary }) {
+  const { tf } = useErpText();
+  if (!s.deleted_count) return null;
+  return (
+    <p className="rounded-lg border border-line bg-muted/40 p-2.5 text-xs leading-5 text-muted-foreground">
+      {tf("فواتير ما اتسجّلتش واتحذفت من الجهاز: {n}، والجهاز قال إن فيها كاش {cash}. مش محسوبة في الأرقام دي، وتفاصيلها في «مين عمل إيه».", { n: s.deleted_count, cash: moneyEGP(s.deleted_cash) })}
+    </p>
   );
 }
 
@@ -593,6 +607,7 @@ export function ShiftSummaryModal({ shift, onCloseShift, onClose }: { shift: Shi
               {shift.status === "closed" && <ShiftCount key={shift.id} shift={shift} s={summary.data} onCounted={onClose} />}
               <LateSales s={summary.data} counted={summary.data.closing_balance != null} />
               <Corrections s={summary.data} />
+              <DeletedSales s={summary.data} />
               {onCloseShift && <Button variant="outline" className="h-11 self-start" onClick={onCloseShift}>{t("عدّ الدرج وإغلاق الوردية")}</Button>}
             </>
           )}

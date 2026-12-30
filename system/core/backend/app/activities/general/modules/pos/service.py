@@ -456,10 +456,14 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
 
     stopped = shift.closed_at is None and await db.scalar(
         sqlt("SELECT NOT is_active FROM users WHERE id = :u"), {"u": shift.cashier_id}) is True
+    from app.activities.general.modules.pos.let_go import deleted_of
     from app.activities.general.modules.pos.never_taken import corrections
 
+    deleted, deleted_cash = await deleted_of(db, shift)
     return {
         "shift_id": shift_id,
+        "deleted_count": deleted,
+        "deleted_cash": deleted_cash,
         "corrections": await corrections(db, shift),
         "late_count": late.n if late else 0,
         "late_cash": late.cash if late else Decimal("0"),

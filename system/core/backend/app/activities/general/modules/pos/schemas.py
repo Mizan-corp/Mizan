@@ -154,6 +154,9 @@ class ShiftSummary(BaseModel):
     # Sales made before it closed that arrived after, and their cash: already in expected_balance and variance.
     late_count: int = 0
     late_cash: Decimal = Decimal("0")
+    # Refused sales deleted from the device, as it told of them (let_go.py): in none of the figures.
+    deleted_count: int = 0
+    deleted_cash: Decimal = Decimal("0")
     till_away_since: datetime | None = None  # its till was last heard from then, and may hold sales not sent yet
     cashier_stopped: bool = False  # an open shift's cashier can't sign in to send them
     opened_by_name: str | None = None  # a manager, in the cashier's name
