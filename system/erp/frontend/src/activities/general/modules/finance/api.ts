@@ -7,7 +7,8 @@ export interface Safe {
   /** Sample data (backend framework/samples.py). */
   is_demo?: boolean;
   name: string;
-  safe_type: "permanent" | "temporary" | "bank";
+  /** `person`: somebody who holds the shop's cash by name. Only `?people=true` lists them. */
+  safe_type: "permanent" | "temporary" | "bank" | "person";
   location?: string | null;
   balance?: string;
   is_active: boolean;
@@ -41,7 +42,7 @@ export interface PeriodMonth {
   reopen_reason: string | null;
 }
 
-export const SAFE_TYPE_LABEL: Record<Safe["safe_type"], string> = {
+export const SAFE_TYPE_LABEL: Record<Exclude<Safe["safe_type"], "person">, string> = {
   permanent: "خزينة دائمة",
   temporary: "خزينة وردية",
   bank: "حساب بنكي",

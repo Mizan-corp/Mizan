@@ -9,6 +9,7 @@ addErpStrings({
   "الخزائن": "Safes",
   "الحسابات البنكية": "Bank accounts",
   "المحافظ": "Wallets",
+  "فلوس مع أشخاص": "Cash with people",
 });
 
 /** Where a payment's money comes from or goes to (ADR-014 D4): a safe — a bank account is a safe of
@@ -25,7 +26,8 @@ export function sourceFields(value: string): { safe_id: string | null; wallet_id
   return { safe_id: kind === "safe" ? id : null, wallet_id: kind === "wallet" ? id : null };
 }
 
-const useSafes = () => useQuery({ queryKey: ["safes"], queryFn: () => api.get<SafeRow[]>("/safes") });
+const useSafes = (people = false) =>
+  useQuery({ queryKey: people ? ["safes", { people }] : ["safes"], queryFn: () => api.get<SafeRow[]>("/safes", people ? { people: "true" } : undefined) });
 const useWallets = () => useQuery({ queryKey: ["wallets"], queryFn: () => api.get<WalletRow[]>("/wallets") });
 
 /** The one place the shop keeps money in, so that nobody is asked to choose from a single choice; "" when there are more or none. */
@@ -48,6 +50,7 @@ export function PaySourceSelect({
   onChange,
   emptyLabel,
   className,
+  people,
   "aria-describedby": describedBy,
 }: {
   id?: string;
@@ -55,12 +58,15 @@ export function PaySourceSelect({
   onChange: (value: string) => void;
   emptyLabel?: string;
   className?: string;
+  /** Also whoever holds the shop's cash by name, for what they can spend from it. */
+  people?: boolean;
   "aria-describedby"?: string;
 }) {
   const { t, lang } = useErpText();
-  const safes = useSafes();
+  const safes = useSafes(people);
   const wallets = useWallets();
-  const cash = (safes.data ?? []).filter((s) => s.safe_type !== "bank");
+  const cash = (safes.data ?? []).filter((s) => s.safe_type !== "bank" && s.safe_type !== "person");
+  const held = (safes.data ?? []).filter((s) => s.safe_type === "person" && (Number(s.balance) > 0 || value === `safe:${s.id}`));
   const banks = (safes.data ?? []).filter((s) => s.safe_type === "bank");
 
   return (
@@ -76,6 +82,13 @@ export function PaySourceSelect({
       {!!banks.length && (
         <optgroup label={t("الحسابات البنكية")}>
           {banks.map((s) => (
+            <option key={s.id} value={`safe:${s.id}`} lang={lang(s.name)}>{withBalance(s.name, s.balance)}</option>
+          ))}
+        </optgroup>
+      )}
+      {!!held.length && (
+        <optgroup label={t("فلوس مع أشخاص")}>
+          {held.map((s) => (
             <option key={s.id} value={`safe:${s.id}`} lang={lang(s.name)}>{withBalance(s.name, s.balance)}</option>
           ))}
         </optgroup>

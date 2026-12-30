@@ -34,6 +34,17 @@ class SafeTransferCreate(BaseModel):
     client_id: uuid.UUID | None = None
 
 
+class SafeMoveCreate(BaseModel):
+    to_safe_id: uuid.UUID
+    amount: Amount
+    note: Note | None = None
+    client_id: uuid.UUID | None = None
+
+
+class SafeMoved(BaseModel):
+    ok: bool
+
+
 class SafeDepositCreate(BaseModel):
     """A deposit made by hand. A shift's cash reaches a safe through the shift (revenue delivery,
     closing with a manager), never by naming a shift here."""

@@ -39,6 +39,30 @@ it("takes a withdrawal that was spent on the shop to the expense form, with what
   expect(api.post).not.toHaveBeenCalled();
 });
 
+it("clears the cash somebody holds for the shop: into the safe in one step, or as an expense paid from it", async () => {
+  const main = { id: "s1", name: "الخزينة الرئيسية", balance: "5000.00", is_active: true, safe_type: "permanent", location: null };
+  const held = { id: "p1", name: "أحمد سمير", balance: "350.00", is_active: true, safe_type: "person" };
+  api.get.mockImplementation(async (path: string, query?: { people?: string }) =>
+    path === "/safes" ? (query?.people ? [main, held] : [main]) : path === "/expenses" ? { data: [], total: 0, page: 1, page_size: 25 }
+      : path.startsWith("/reports") || path === "/financial-ledger" ? {} : []);
+  api.post.mockResolvedValue({ ok: true });
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryRouter><ToastProvider><FinancePage /></ToastProvider></MemoryRouter></QueryClientProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "الخزائن والمحافظ النقدية" }));
+  const people = (await screen.findByRole("heading", { name: "فلوس مع أشخاص" })).closest("section")!;
+  expect(within(people).getByText("أحمد سمير")).toBeTruthy();
+  expect(within(people).queryByRole("button", { name: "إيداع" })).toBeNull();
+  expect(screen.getByText("خزنة واحدة")).toBeTruthy();
+
+  fireEvent.click(within(people).getByRole("button", { name: "انقل لخزنة" }));
+  fireEvent.click(await screen.findByRole("button", { name: "تأكيد العملية" }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith("/safes/p1/move", expect.objectContaining({ to_safe_id: "s1", amount: "350.00" })));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  fireEvent.click(within(people).getByRole("button", { name: "مصروف" }));
+  await waitFor(() => expect(document.querySelector<HTMLSelectElement>("#ex-source")?.selectedOptions[0]?.textContent).toContain("أحمد سمير"));
+});
+
 it("says why an expense isn't cancelled, and leaves neither the refusal nor the reason on the next one", async () => {
   const refused = "المصروف «إيجار» من شهر 2026-11، وهو مغلق، فمش هيتلغي. لو فلوسه رجعت، سجّلها إيراد من الوردية، وهتتسجل بتاريخ النهارده.";
   const expense = (id: string, description: string, date: string) => ({

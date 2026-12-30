@@ -17,7 +17,8 @@ const expense = (id: string, status: string, more = {}) => ({
 const month = (name: string, more = {}) => ({ month: name, status: "closed", current: false, can_close: false, can_reopen: false, closed_at: "2026-12-01T10:00:00Z",
   closed_by_name: "Ahmed", reopened_at: null, reopened_by_name: null, reopen_reason: null, ...more });
 const API: Record<string, unknown> = {
-  "/safes": [{ id: "s1", name: "Main safe", balance: "5000.00", is_active: true, safe_type: "permanent", location: "Office" }, { id: "s2", name: "CIB", balance: "0", is_active: false, safe_type: "bank" }],
+  "/safes": [{ id: "s1", name: "Main safe", balance: "5000.00", is_active: true, safe_type: "permanent", location: "Office" }, { id: "s2", name: "CIB", balance: "0", is_active: false, safe_type: "bank" },
+    { id: "p1", name: "Ahmed Samir", balance: "350.00", is_active: true, safe_type: "person" }],
   "/wallets": [{ id: "wa", name: "Shop wallet", type: "vodafone_cash", phone: "01000000000", balance: "75.00", is_active: true }],
   "/safes/s1/history": ["deposit", "withdrawal", "withdraw", "expense", "expense_reversal", "wallet_transfer", "safe_transfer", "adjustment", "customer_payment", "sale", "refund"]
     .map((tx_type, i) => ({ id: String(i), tx_type, amount: "10.00", note: "A note", user_name: "Ahmed", created_at: "2026-12-20T10:00:00Z", direction: "in" })),
@@ -58,13 +59,14 @@ describe("the finance page in English", () => {
 
   it("counts what it shows, each number with its word", async () => {
     await open("Expenses", "Bill 1");
-    for (const text of ["2 safes", "1 wallet", "60 expenses", "Page 1 of 3"]) expect(screen.getByText(text)).toBeTruthy();
+    for (const text of ["Safes + wallets + cash with people", "2 safes", "1 wallet", "60 expenses", "Page 1 of 3"]) expect(screen.getByText(text)).toBeTruthy();
     expect(screen.getAllByText("Tax included: 36.84 EGP")).toHaveLength(4);
   });
 
   it.each([
     ["Safes and wallets", "Main safe", "Deposit", 0, /doesn't count in the profit/], ["Safes and wallets", "Main safe", "Withdraw", 0, /doesn't lower the profit/],
     ["Safes and wallets", "Main safe", "Move to a safe", 0, "Receiving safe *"], ["Safes and wallets", "Main safe", "History of Main safe", 0, "Collection"],
+    ["Safes and wallets", "Ahmed Samir", "Put in a safe", 0, "Balance 350.00 EGP. Moving it isn't an expense and doesn't lower the profit."],
     ["Safes and wallets", "Main safe", "Edit Main safe", 0, "Place or account number"], ["Safes and wallets", "Main safe", "Stop Main safe", 0, /only be stopped with a zero balance/],
     ["Safes and wallets", "Main safe", "Set the balance of Shop wallet to zero", 0, /The difference \(75\.00 EGP\)/],
     ["Safes and wallets", "Main safe", "Wallet", 0, "Wallet number"], ["Expenses", "Bill 1", "Record a new expense", 0, "Note *"], ["Expenses", "Bill 1", "Approve", 0, "Approve and pay"],

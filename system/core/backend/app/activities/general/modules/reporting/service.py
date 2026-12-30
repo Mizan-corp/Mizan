@@ -634,7 +634,7 @@ _BY_HAND = """
           AND NOT EXISTS (SELECT 1 FROM sale_payments p WHERE p.tenant_id = :tid AND p.safe_id = d.safe_id AND p.created_at = d.created_at)
         UNION ALL
         SELECT 'safe_movement', t.id, -t.amount FROM safe_transactions t
-        WHERE t.tenant_id = :tid AND t.tx_type = 'withdraw' AND t.ref_type IS NULL AND t.created_at >= :start AND t.created_at < :end
+        WHERE t.tenant_id = :tid AND t.tx_type = 'withdraw' AND (t.ref_type IS NULL OR t.ref_type = 'held_shortage') AND t.created_at >= :start AND t.created_at < :end
           AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.tenant_id = :tid AND a.entity_type = 'sale' AND a.action_type = 'cancel'
                           AND a.created_at = t.created_at AND a.created_at >= :start AND a.created_at < :end)
           AND NOT EXISTS (SELECT 1 FROM expenses e WHERE e.tenant_id = :tid AND e.safe_id = t.safe_id AND e.approved_at = t.created_at)
