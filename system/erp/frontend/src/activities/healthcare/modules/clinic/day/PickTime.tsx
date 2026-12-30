@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Input, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
-import { longDate } from "@/lib/format";
+import { daysFrom, longDate } from "@/lib/format";
 import { CLINIC_KEYS } from "../useClinicData";
 import type { SlotList } from "../types";
 import type { When } from "./types";
@@ -10,12 +10,6 @@ import { oclock, useSay } from "./words";
 
 const FEW = 6;
 export const PICKED = "aria-pressed:border-primary aria-pressed:font-semibold";
-
-const plus = (from: string, days: number): string => {
-  const d = new Date(`${from}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-};
 
 /** A day, then one of the doctor's free times in it. Nothing is picked until someone picks it. `ahead` offers the usual returns
  *  (a week, two, a month); without it the nearest days. */
@@ -52,7 +46,7 @@ export default function PickTime({ id, doctor, doctorName, today, value, onPick,
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-2">
         {days.map(([n, name]) => (
-          <Button key={n} type="button" variant="outline" className={`h-11 font-normal ${PICKED}`} aria-pressed={day === plus(today, n)} onClick={() => go(plus(today, n))}>{name}</Button>
+          <Button key={n} type="button" variant="outline" className={`h-11 font-normal ${PICKED}`} aria-pressed={day === daysFrom(today, n)} onClick={() => go(daysFrom(today, n))}>{name}</Button>
         ))}
         <Input id={`${id}-day`} type="date" min={today} value={day} onChange={(e) => go(e.target.value)} className="num h-11 w-40" aria-label={L("يوم تاني", "Another day")} />
       </div>
