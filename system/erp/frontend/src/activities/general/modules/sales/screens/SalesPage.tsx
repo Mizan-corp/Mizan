@@ -79,7 +79,7 @@ function QuietStatus({ sale }: { sale: SaleRow }) {
 }
 
 /** Ways of paying a phone's row leaves out: the usual one, a sale on credit (its status says so) and none. */
-const USUAL = new Set(["نقدي", "آجل", "—"]);
+const USUAL = new Set(["كاش", "آجل", "—"]);
 
 /** The page's sales, newest first as they come, under the day each was made. */
 function byDay(rows: SaleRow[]): [string, SaleRow[]][] {
@@ -175,6 +175,20 @@ export default function SalesPage() {
     downloadExport(`/invoices/${row.id}/pdf`, receiptParams(), `invoice-${row.invoice_number}.pdf`).catch(onFail);
   }
 
+  /** The ways an invoice was paid, each with the account that has it: only when a safe or a bank account was named. */
+  const paidInto = (sale: SaleDetail) => {
+    const ways = sale.paid_by ?? [];
+    if (!ways.some((p) => p.safe_name)) return null;
+    return ways.map((p, i) => {
+      const account = p.safe_name ?? p.wallet_name;
+      return (
+        <span key={i}>{i > 0 && " · "}{t(paymentLabel({ payment_method: p.method, is_credit: p.method === "credit" }))}{account && <> — <bdi lang={lang(account)}>{account}</bdi></>}
+          {ways.length > 1 && <span className="num"> {moneyEGP(p.amount)}</span>}
+        </span>
+      );
+    });
+  };
+
   const rows = list.data?.items ?? [];
   const pages = pagesOf(list.data?.total ?? 0, pageSize);
   const filtered = !!(search || from || to || source);
@@ -190,16 +204,16 @@ export default function SalesPage() {
   const heldOnly = pending?.sale.payment_method === "held", kept = Number(pending?.sale.paid_before ?? 0) > 0;
   const refund = t(pending?.sale.payment_method === "cod" ? "ويُخصم المبلغ من المطلوب تحصيله عند الاستلام"
     : heldOnly ? "والمدفوع قبل كده يبقى محفوظًا للعميل"
-    : kept ? "ويُرد النقدي من درج ورديتك المفتوحة في فرع الفاتورة، والمدفوع قبل كده يبقى محفوظًا للعميل"
-    : "ويُرد النقدي من درج ورديتك المفتوحة في فرع الفاتورة");
+    : kept ? "ويُرد النقدي من درج ورديتك المفتوحة في فرع الفاتورة، أو من الخزنة لو كان دخلها، والمدفوع قبل كده يبقى محفوظًا للعميل"
+    : "ويُرد النقدي من درج ورديتك المفتوحة في فرع الفاتورة، أو من الخزنة لو كان دخلها");
   const number = pending?.sale.invoice_number ?? "";
 
   const pendingText: Record<Pending["kind"], { title: string; message: string; label: string }> = {
     cancel: {
       title: tf("إلغاء الفاتورة {number}", { number }),
       message: t(heldOnly ? "يعود المخزون، والمدفوع قبل كده يبقى محفوظًا للعميل، وتُعكس القيود. لا يمكن التراجع عن الإلغاء."
-        : kept ? "يعود المخزون، ويُرد المبلغ من درج ورديتك أو المحفظة أو يُخصم من حساب العميل، والمدفوع قبل كده يبقى محفوظًا للعميل، وتُعكس القيود. لا يمكن التراجع عن الإلغاء."
-        : "يعود المخزون، ويُرد المبلغ من درج ورديتك أو المحفظة أو يُخصم من حساب العميل، وتُعكس القيود. لا يمكن التراجع عن الإلغاء."),
+        : kept ? "يعود المخزون، ويُرد المبلغ من درج ورديتك أو الخزنة أو المحفظة أو يُخصم من حساب العميل، والمدفوع قبل كده يبقى محفوظًا للعميل، وتُعكس القيود. لا يمكن التراجع عن الإلغاء."
+        : "يعود المخزون، ويُرد المبلغ من درج ورديتك أو الخزنة أو المحفظة أو يُخصم من حساب العميل، وتُعكس القيود. لا يمكن التراجع عن الإلغاء."),
       label: t("إلغاء الفاتورة"),
     },
     "full-return": {
@@ -490,7 +504,7 @@ export default function SalesPage() {
                 </div>
               </div>
               <p className="text-xs text-muted-foreground">
-                {d.customer_name ? <bdi lang={lang(d.customer_name)}>{d.customer_name}</bdi> : t("عميل نقدي")} · {t(paymentLabel(d))}{d.notes && <> · <bdi lang={lang(d.notes)}>{d.notes}</bdi></>}
+                {d.customer_name ? <bdi lang={lang(d.customer_name)}>{d.customer_name}</bdi> : t("عميل نقدي")} · {paidInto(d) ?? t(paymentLabel(d))}{d.notes && <> · <bdi lang={lang(d.notes)}>{d.notes}</bdi></>}
               </p>
               {d.sent_by_name && (
                 <p className="rounded-lg border p-3 text-xs text-muted-foreground">

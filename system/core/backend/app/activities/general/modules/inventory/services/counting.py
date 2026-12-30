@@ -79,7 +79,7 @@ async def count(db: AsyncSession, data: CountIn, user, *, ref_type: str = "count
             differences.append(stock.Difference(
                 line.product_id, up if difference > 0 else MovementType.adjustment_out, abs(difference),
                 line.unit_cost if difference > 0 else None, data.note or ("أول جرد" if first else "جرد"),
-                {k: getattr(line, k) for k in ("batch_number", "expiry_date") if getattr(line, k)} or None))
+                {k: getattr(line, k) for k in ("batch_number", "expiry_date") if getattr(line, k)} or None, first=first and difference < 0))
         saved[line.product_id] = (counted_at or {}).get(line.product_id)
         history.append(("count", line.product_id, said, f"{'أول جرد' if first else 'جرد'} «{here.name}»: {stock._qty_text(found)}"))
     await stock.apply_differences(db, data.warehouse_id, differences, created_by=user.id, ref_type=ref_type, ref_id=ref_id or uuid.uuid4())

@@ -127,8 +127,8 @@ async def upload_image(
                                               content_type=kind, owner_id=img.id)
     db.add(img)
     await audit_log(db, "clinic_image", "upload", current_user.id, current_user.full_name, None,
-                    {"image_id": img.id, "patient_id": patient.id, "modality": modality, "size": len(data)},
-                    f"رفع صورة طبية ({modality}) للمريض {patient.full_name}")
+                    {"image_id": img.id, "patient_id": patient.id, "size": len(data)},
+                    f"رفع صورة طبية للمريض {patient.full_name}")
     await db.commit()
     return _out(img) | media.link("image", img.id, current_user)
 
@@ -175,7 +175,7 @@ async def delete_image(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="يحذف الصورة من رفعها أو الطبيب المعالج")
     await files.remove(db, url=img.file_path)
     await audit_log(db, "clinic_image", "delete", current_user.id, current_user.full_name, None,
-                    {"image_id": img.id, "patient_id": img.patient_id, "original_name": img.original_name},
-                    f"حذف صورة طبية ({img.modality}) {img.original_name}")
+                    {"image_id": img.id, "patient_id": img.patient_id},
+                    "حذف صورة طبية")
     await db.delete(img)
     await db.commit()

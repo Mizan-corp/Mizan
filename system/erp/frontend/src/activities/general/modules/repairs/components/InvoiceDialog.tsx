@@ -20,8 +20,8 @@ import { useUILang } from "@app/platform/site/studio/uiStrings";
 import type { BilledResult, PayMethod, RepairsClient, Ticket, TicketBill } from "../api";
 import { handOver, said, ticketStageName, TOUCH } from "../ticketView";
 
-export const PAID_BY: Record<PayMethod | "held", string> = {
-  cash: "كاش", wallet: "محفظة", bank: "تحويل بنكي", credit: "على الحساب", held: "مدفوع قبل كده",
+export const PAID_BY: Record<PayMethod | "card" | "held", string> = {
+  cash: "كاش", wallet: "محفظة", bank: "تحويل بنكي", card: "كارت", credit: "على الحساب", held: "مدفوع قبل كده",
 };
 const NO_SHIFT = "مفيش وردية مفتوحة ليك في الفرع ده.";
 const METHODS: PayMethod[] = ["cash", "wallet", "bank", "credit"];

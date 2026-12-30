@@ -201,9 +201,10 @@ function More({ shop, next, role, locked, onChange }: { shop: Shop; next: Work; 
             <div>
               <select id={`${id}-title`} value={next.position_id ?? ""} disabled={locked} onChange={(e) => onChange({ position: e.target.value || null })} className={cn(FIELD, "h-11 md:h-10")}>
                 <option value="">{t("من غير مسمى")}</option>
-                {group(t("وظايف نشاطك"), shop.titles.filter((x) => x.standard && x.activity !== "general"))}
+                {group(t("وظايف نشاطك"), shop.titles.filter((x) => x.here && x.standard && x.activity !== "general"))}
                 {group(t("وظايف عامة"), shop.titles.filter((x) => x.standard && x.activity === "general"))}
                 {group(t("وظايف ضافها المحل"), shop.titles.filter((x) => !x.standard))}
+                {group(t("مش من نشاطك"), shop.titles.filter((x) => !x.here && x.id === next.position_id))}
               </select>
               {suggested && !locked && (
                 <button type="button" onClick={() => onChange({ role: suggested.id, flips: {} })} className={cn("mt-2 block min-h-11 w-full rounded-lg border border-dashed px-3 py-2 text-start text-[13px] transition-colors hover:bg-secondary/50 focus-visible:outline-2 focus-visible:outline-ring md:min-h-0", EDGE)}>

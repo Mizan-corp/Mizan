@@ -201,7 +201,7 @@ async def decide(db: AsyncSession, month: str, shift_id: uuid.UUID, amount: Deci
     await db.execute(text("""
         INSERT INTO hr_shift_shortages (tenant_id, shift_id, employee_id, period_id, advance_id, shortage, deducted, shift_on, shift_at, branch, decided_by)
         VALUES (:t, :s, :e, :p, :a, :shortage, :amount, :on, :at, :branch, :by)
-        ON CONFLICT (shift_id, period_id) WHERE period_id IS NOT NULL DO UPDATE SET advance_id = EXCLUDED.advance_id, shortage = EXCLUDED.shortage,
+        ON CONFLICT (tenant_id, shift_id, period_id) WHERE period_id IS NOT NULL DO UPDATE SET advance_id = EXCLUDED.advance_id, shortage = EXCLUDED.shortage,
             deducted = EXCLUDED.deducted, uncovered = 0, asks_again = false, decided_by = EXCLUDED.decided_by, decided_at = now()"""),
         {"t": bound_tenant_id(), "s": shift_id, "e": line["employee_id"], "p": period["id"], "a": advance_id, "shortage": line["amount"],
          "amount": amount, "on": s["on"], "at": s["at"], "branch": s["branch"], "by": user.id})

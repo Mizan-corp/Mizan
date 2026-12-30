@@ -211,6 +211,10 @@ async def test_a_repair_sent_elsewhere_or_handed_over_with_no_invoice_is_no_corr
     assert "تغيير فرع جهاز صيانة" in _plain(moved) and _change(moved) == (("وسط البلد", False), ("المعادي", False))
     gone = await last("hand_over_unbilled", {"unbilled_reason": "دفع لصاحب المحل"}, kind="look")
     assert "تسليم جهاز صيانة من غير فاتورة" in _plain(gone) and gone["reason"] == "دفع لصاحب المحل"
+    # The price nobody billed is never a bare amount, which reads as money taken: not in the list, nor in its Excel file.
+    priced = await last("hand_over_unbilled", {"unbilled_reason": "دفع لصاحب المحل", "agreed_price": "100.00"}, kind="look")
+    assert (priced["change"]["name"], priced["change"]["now"]["text"]) == ("المتفق عليه", "100")
+    assert "المتفق عليه: 100.00" in (await _sheet(shop, kind="look"))[1]
     # Rows from when all of it was one action.
     assert "with no invoice" in _plain(await last("update", {"invoice": {"old": None, "new": "من غير فاتورة: دفع"}}, kind="look", lang="en"))
     for action in ("correct_customer", "update"):

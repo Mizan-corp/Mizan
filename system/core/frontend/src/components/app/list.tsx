@@ -50,7 +50,7 @@ export function ListRows({ label, heading, children }: { label: string; heading?
 }
 
 export function ListRow({
-  title, openLabel, onOpen, pressed, lead, wholeName, wraps, amount, details, aside,
+  title, openLabel, onOpen, pressed, lead, wholeName, wraps, amount, details, wholeDetails, aside,
 }: {
   /** Text, not in a `<bdi>` (see `words`). */
   title: React.ReactNode
@@ -70,6 +70,8 @@ export function ListRow({
   amount?: React.ReactNode
   /** Written on one line with a dot between them; empty ones are left out. */
   details: React.ReactNode[]
+  /** The details on up to three lines, for ones whose end matters (a note). */
+  wholeDetails?: boolean
   /** The record's status, or a `RowAction`. */
   aside?: React.ReactNode
 }) {
@@ -90,7 +92,7 @@ export function ListRow({
         {amount && <span className={cn('font-semibold', wraps ? 'min-w-0 max-w-full break-words' : 'shrink-0')}>{amount}</span>}
       </div>
       <div className="flex items-center justify-between gap-4 text-[13px] text-muted-foreground">
-        <div className="min-w-0 truncate">
+        <div className={wholeDetails ? 'line-clamp-3 min-w-0 break-words' : 'min-w-0 truncate'}>
           {details.filter(Boolean).map((d, i) => <Fragment key={i}>{i > 0 && ' · '}{d}</Fragment>)}
         </div>
         {aside && <div className="shrink-0">{aside}</div>}
@@ -147,7 +149,13 @@ export function RowMenu({ label, busy, children }: { label: string; busy?: strin
 
 /** The line above a list: its search, and its other filters beside it; on a phone they wait behind a
  *  button that says how many are on. */
-export function ListFilters({ search, active, children }: { search: React.ReactNode; active: number; children: React.ReactNode }) {
+export function ListFilters({ search, active, said, children }: {
+  search: React.ReactNode
+  active: number
+  /** On a phone: what is filtered, in words, while the filters themselves are behind the button. */
+  said?: React.ReactNode
+  children: React.ReactNode
+}) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   return (
@@ -159,6 +167,7 @@ export function ListFilters({ search, active, children }: { search: React.ReactN
         {active > 0 && <span className="num absolute -end-1 -top-1 rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground" aria-hidden>{active}</span>}
       </Button>
       <div className={cn('w-full grid-cols-2 items-end gap-3 md:flex md:w-auto md:flex-wrap', open ? 'grid' : 'hidden')}>{children}</div>
+      {active > 0 && said && <div className="w-full text-[13px] text-muted-foreground md:hidden">{said}</div>}
     </div>
   )
 }

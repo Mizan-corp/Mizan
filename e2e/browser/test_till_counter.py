@@ -4,7 +4,7 @@ import re
 import uuid
 
 import pytest
-from conftest import erp_sign_in, workspace_url
+from conftest import answered, erp_sign_in, workspace_url
 from playwright.sync_api import Page, Route, expect
 from test_till_offline import shop  # noqa: F401  (a fixture)
 from test_till_scanning import _scan
@@ -36,9 +36,8 @@ def goods(shop) -> dict[str, str]:  # noqa: F811
 def till(page: Page, shop, goods) -> Page:  # noqa: F811
     page.set_viewport_size({"width": 1366, "height": 768})
     assert erp_sign_in(page, shop).ok
-    with page.expect_response(lambda r: "/api/pos/offline" in r.url and r.ok) as kept:  # the catalogue, for a lost connection
+    with answered(page, "/api/pos/offline"):  # the catalogue, for a lost connection
         page.goto(workspace_url(shop["slug"], "/pos/new"))
-    kept.value.finished()
     expect(page.get_by_text(re.compile("الوردية من"))).to_be_visible()
     return page
 

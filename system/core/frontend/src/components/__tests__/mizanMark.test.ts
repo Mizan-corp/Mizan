@@ -1,5 +1,5 @@
 // The Mizan mark is Mizan's logo: the brand burgundy in every workspace theme, with a lighter set
-// for deep surfaces and dark mode. The colours live in styles.css, never in the component, and the
+// for deep surfaces and dark mode. The colours live in tokens.css and styles.css, never in the component, and the
 // shell's decorative accents follow the theme tokens. Pinned as a scan, like the palette tests.
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
@@ -19,7 +19,7 @@ describe("the Mizan mark", () => {
   });
 
   it("is the brand burgundy, whatever the theme's primary is", () => {
-    const css = read("styles.css");
+    const css = read("tokens.css") + read("styles.css");
     expect(css).toContain("--mizan-mark-1: #8A293B;");
     expect(css).not.toMatch(/--mizan-mark-\d:[^;]*var\(--primary\)/);
     // Once for light surfaces and once for deep ones.

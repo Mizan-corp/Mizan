@@ -21,7 +21,7 @@ export function ProductPicker<T extends Pickable = ProductRow>({ id, onPick, pla
   id?: string; onPick: (p: NoInfer<T>) => void; placeholder?: string; exclude?: string[]; showCost?: boolean;
   find?: { key: string; run: (q: string) => Promise<T[]> }; aside?: (p: NoInfer<T>) => ReactNode;
 }) {
-  const { t, tf, named } = useErpText();
+  const { t, tf, named, lang } = useErpText();
   const [typed, setTyped] = useState("");
   const [q, setQ] = useState("");
   useEffect(() => {
@@ -53,7 +53,7 @@ export function ProductPicker<T extends Pickable = ProductRow>({ id, onPick, pla
             <button key={p.id} type="button"
                     className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 text-start text-sm hover:bg-elevated pointer-coarse:min-h-11"
                     onClick={() => { onPick(p); setTyped(""); setQ(""); }}>
-              <span className="min-w-0 truncate font-semibold">{named(p.name, p.name_en)}</span>
+              <span className="min-w-0 truncate font-semibold" lang={lang(named(p.name, p.name_en))}>{named(p.name, p.name_en)}</span>
               <span className="num shrink-0 text-xs text-muted" dir="ltr">
                 {p.code ?? p.barcode ?? ""}{showCost && Number(p.cost_price) > 0 ? ` · ${money(p.cost_price)}` : ""}
               </span>

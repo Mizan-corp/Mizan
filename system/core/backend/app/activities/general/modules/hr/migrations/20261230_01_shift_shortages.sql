@@ -22,7 +22,7 @@ ALTER TABLE hr_shift_shortages ALTER COLUMN tenant_id SET DEFAULT NULLIF(current
 CREATE INDEX IF NOT EXISTS ix_hr_shift_shortages_tenant_id ON hr_shift_shortages (tenant_id);
 CREATE INDEX IF NOT EXISTS ix_hr_shift_shortages_shift_id ON hr_shift_shortages (shift_id);
 CREATE INDEX IF NOT EXISTS ix_hr_shift_shortages_advance_id ON hr_shift_shortages (advance_id) WHERE advance_id IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS uq_hr_shift_shortages_period ON hr_shift_shortages (shift_id, period_id) WHERE period_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_hr_shift_shortages_period ON hr_shift_shortages (tenant_id, shift_id, period_id) WHERE period_id IS NOT NULL;
 ALTER TABLE hr_shift_shortages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE hr_shift_shortages FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON hr_shift_shortages;

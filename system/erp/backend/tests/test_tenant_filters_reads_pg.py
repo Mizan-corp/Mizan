@@ -109,6 +109,10 @@ async def _workspace(n: int) -> SimpleNamespace:
             " VALUES (gen_random_uuid(), :a, 'إيجار', :today, 'approved', :vendor, :fcat, :wh, :user)",
             "INSERT INTO shifts (id, cashier_id, warehouse_id, status, initial_amount, started_at)"
             " VALUES (:shift, :user, :wh, 'open', :a, :now)",
+            "INSERT INTO shifts (id, cashier_id, warehouse_id, status, initial_amount, started_at, closed_at, difference)"
+            " VALUES (gen_random_uuid(), :user, :wh, 'closed', 0, now(), now(), -CAST(:b AS numeric))",
+            "INSERT INTO stock_movements (id, product_id, warehouse_id, movement_type, qty, unit_cost, unit_price)"
+            " VALUES (gen_random_uuid(), :product, :wh, 'damage', 1, :a, 0)",
             "INSERT INTO drawer_transactions (id, shift_id, type, amount, note, category_id, created_by)"
             " VALUES (gen_random_uuid(), :shift, 'expense', :b, 'شاي', :fcat, :user)",
             "INSERT INTO sales (id, invoice_number, warehouse_id, cashier_id, customer_id, sale_mode, status, total, net_total,"
@@ -265,11 +269,28 @@ _report("daily_sales", clock.today)
 _report("sales_trend", 60)
 _report("top_products", _since, clock.today)
 _report("sales_by_cashier", _since, clock.today)
-_report("_profit_from_operations", _since, clock.today)
 _report("daily_items", clock.today)
 _report("periodic_ledger", "monthly")
 _report("_cash_flow_from_operations", _since, clock.today)
 _report("aging_report", clock.today)
+
+
+@read
+async def r_report_profit_from_operations(s, w):
+    from app.activities.general.modules.reporting import service
+    from app.activities.general.modules.reporting.scope import day_range
+
+    scope, days = await _scope(s, w), (_since(), clock.today())
+    return await service._profit_from_operations(s, *days, scope, await service.stock_results(s, *day_range(*days), scope))
+
+
+@read
+async def r_report_behind_the_profit(s, w):
+    from app.activities.general.modules.reporting import service
+
+    scope, days = await _scope(s, w), (_since(), clock.today())
+    return [await service.shifts_behind(s, *days, scope, 1, 50),
+            *[await service.stock_movements_behind(s, line, *days, scope, 1, 50) for line in ("loss", "transfer_loss", "surplus")]]
 
 
 @read

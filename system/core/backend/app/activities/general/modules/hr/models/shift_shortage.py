@@ -15,7 +15,7 @@ class ShiftShortage(TenantScoped, Base):
     __tablename__ = "hr_shift_shortages"
     __table_args__ = (Index("ix_hr_shift_shortages_shift_id", "shift_id"),
                       Index("ix_hr_shift_shortages_advance_id", "advance_id", postgresql_where=text("advance_id IS NOT NULL")),
-                      Index("uq_hr_shift_shortages_period", "shift_id", "period_id", unique=True, postgresql_where=text("period_id IS NOT NULL")))
+                      Index("uq_hr_shift_shortages_period", "tenant_id", "shift_id", "period_id", unique=True, postgresql_where=text("period_id IS NOT NULL")))
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()"))
     shift_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("shifts.id", ondelete="CASCADE"), nullable=False)

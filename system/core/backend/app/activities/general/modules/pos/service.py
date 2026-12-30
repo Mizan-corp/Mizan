@@ -317,23 +317,24 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
     # recorded before payment lines existed count whole, under their payment method. The workspace is
     # the shift's own: the nightly auto-close runs with none bound.
     pay_rows = await db.execute(sqlt("""
-        SELECT method, wallet_name, wallet_type,
+        SELECT method, wallet_name, wallet_type, safe_name,
                COUNT(DISTINCT sale_id) AS count, COALESCE(SUM(amount), 0) AS total
         FROM (
-            SELECT sp.method, pw.name AS wallet_name, pw.type AS wallet_type, s.id AS sale_id, sp.amount
+            SELECT sp.method, pw.name AS wallet_name, pw.type AS wallet_type, sf.name AS safe_name, s.id AS sale_id, sp.amount
             FROM sales s
             JOIN sale_payments sp ON sp.sale_id = s.id
             LEFT JOIN payment_wallets pw ON pw.id = sp.wallet_id
+            LEFT JOIN safes sf ON sf.id = sp.safe_id
             WHERE s.tenant_id = :tid AND s.shift_id = :sid AND s.status = 'confirmed'
             UNION ALL
-            SELECT s.payment_method, pw.name, pw.type, s.id, s.net_total
+            SELECT s.payment_method, pw.name, pw.type, NULL, s.id, s.net_total
             FROM sales s
             LEFT JOIN payment_wallets pw ON pw.id = s.wallet_id
             WHERE s.tenant_id = :tid AND s.shift_id = :sid AND s.status = 'confirmed'
               AND NOT EXISTS (SELECT 1 FROM sale_payments sp WHERE sp.sale_id = s.id)
         ) lines
-        GROUP BY method, wallet_name, wallet_type
-        ORDER BY method, wallet_name
+        GROUP BY method, wallet_name, wallet_type, safe_name
+        ORDER BY method, wallet_name, safe_name NULLS FIRST
     """), {"tid": shift.tenant_id, "sid": shift_id})
     payment_breakdown = [dict(r._mapping) for r in pay_rows.fetchall()]
 
@@ -344,9 +345,10 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
           FROM sales s WHERE s.tenant_id = :tid AND s.shift_id = :sid AND s.status = 'confirmed'
     """), {"tid": shift.tenant_id, "sid": shift_id})).one()
 
-    # What came in other than cash or on credit (wallets, bank, cheques). What was paid before the bill came in then.
-    wallet_sales = sum((Decimal(str(p["total"])) for p in payment_breakdown if p["method"] not in ("cash", "credit", "held")),
-                       Decimal("0"))
+    # What came in outside the drawer, not on credit (wallets, bank, cards, cheques, cash into a safe somebody named). What was
+    # paid before the bill came in then.
+    wallet_sales = sum((Decimal(str(p["total"])) for p in payment_breakdown
+                        if p["method"] not in ("cash", "credit", "held") or p["method"] == "cash" and p["safe_name"]), Decimal("0"))
 
     # Wallet deposits/expenses from drawer transactions
     wallet_tx_rows = await db.execute(sqlt("""
@@ -362,23 +364,35 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
 
     # Money taken before there is a bill, and given back (sales/services/held.py), each with its reason.
     held_lines = [dict(r._mapping) for r in (await db.execute(sqlt("""
-        SELECT CASE WHEN h.cancelled_at IS NULL THEN 'taken' ELSE 'corrected' END AS kind, h.method, w.name AS wallet_name, h.amount,
-               h.label, h.cancel_reason AS reason, COALESCE(h.name, c.name) AS name, h.created_at AS at
-          FROM held_payments h LEFT JOIN payment_wallets w ON w.id = h.wallet_id LEFT JOIN customers c ON c.id = h.customer_id
+        SELECT CASE WHEN h.cancelled_at IS NULL THEN 'taken' ELSE 'corrected' END AS kind, h.method, w.name AS wallet_name,
+               sf.name AS safe_name, h.amount, h.label, h.cancel_reason AS reason, COALESCE(h.name, c.name) AS name, h.created_at AS at
+          FROM held_payments h LEFT JOIN payment_wallets w ON w.id = h.wallet_id LEFT JOIN safes sf ON sf.id = h.safe_id
+          LEFT JOIN customers c ON c.id = h.customer_id
          WHERE h.tenant_id = :tid AND h.shift_id = :sid
         UNION ALL
-        SELECT 'back', h.method, w.name, u.amount, h.label, u.reason, COALESCE(h.name, c.name), u.created_at
+        SELECT 'back', COALESCE(u.method, h.method), w.name, sf.name, u.amount, h.label, u.reason, COALESCE(h.name, c.name), u.created_at
           FROM held_uses u JOIN held_payments h ON h.id = u.payment_id
-          LEFT JOIN payment_wallets w ON w.id = h.wallet_id LEFT JOIN customers c ON c.id = h.customer_id
+          LEFT JOIN payment_wallets w ON w.id = CASE WHEN u.method IS NULL THEN h.wallet_id ELSE u.wallet_id END
+          LEFT JOIN safes sf ON sf.id = CASE WHEN u.method IS NULL THEN h.safe_id ELSE u.safe_id END
+          LEFT JOIN customers c ON c.id = h.customer_id
          WHERE u.tenant_id = :tid AND u.shift_id = :sid AND u.kind = 'back'
         ORDER BY at
     """), {"tid": shift.tenant_id, "sid": shift_id})).fetchall()]
     held_by: dict[tuple, dict] = {}
     for line in held_lines:
         if line["kind"] != "corrected":
-            way = held_by.setdefault((line["method"], line["wallet_name"]), {
-                "method": line["method"], "wallet_name": line["wallet_name"], "taken": Decimal("0"), "back": Decimal("0")})
+            way = held_by.setdefault((line["method"], line["wallet_name"], line["safe_name"]), {
+                "method": line["method"], "wallet_name": line["wallet_name"], "safe_name": line["safe_name"],
+                "taken": Decimal("0"), "back": Decimal("0")})
             way[line["kind"]] += line["amount"]
+
+    # Into a safe or a bank account somebody named: not in this drawer, nor in what its cashier hands over. The paper and the
+    # screen both read it here.
+    elsewhere: dict[tuple, Decimal] = {}
+    for p in [*payment_breakdown, *({**w, "total": w["taken"] - w["back"]} for w in held_by.values())]:
+        if p["safe_name"]:
+            place = (p["method"], p["safe_name"])
+            elsewhere[place] = elsewhere.get(place, Decimal("0")) + Decimal(str(p["total"]))
 
     # ── Cash-only expected balance ─────────────────────────────────────────
     # Only transactions with payment_method != 'wallet' affect the physical drawer.
@@ -458,6 +472,8 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
         "held_back_total": sum((w["back"] for w in held_by.values()), Decimal("0")),
         "held_breakdown": list(held_by.values()),
         "held_lines": held_lines,
+        "elsewhere": [{"method": method, "safe_name": name, "amount": amount} for (method, name), amount in elsewhere.items()],
+        "elsewhere_total": sum(elsewhere.values(), Decimal("0")),
     }
 
 

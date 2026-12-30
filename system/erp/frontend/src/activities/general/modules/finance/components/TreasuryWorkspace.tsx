@@ -6,6 +6,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, Banknote, History, Pencil, Plus, Power, RotateCcw, UserRound, Wallet } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
+import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
+import { Money } from "@/components/app/shared";
 import { api } from "@/lib/api";
 import { D, dateTime, readAmount } from "@/lib/format";
 import { AmountInput, StillNeeded } from "@app/components/AmountInput";
@@ -549,6 +551,8 @@ function HistoryModal({ target, onClose }: { target: { what: "safe" | "wallet"; 
     queryFn: () => api.get<Movement[]>(`/${target!.what === "safe" ? "safes" : "wallets"}/${target!.id}/history`),
     enabled: !!target,
   });
+  const kind = (m: Movement) => (en && m.tx_type === "customer_payment" ? "Collection" : t(TX_LABEL[m.tx_type] ?? m.tx_type));
+  const goesOut = (m: Movement) => m.tx_type === "withdraw" || Number(m.amount) < 0;
   return (
     <Modal open={!!target} onClose={onClose} title={tf("آخر الحركات — {name}", { name: target?.name ?? "" })} wide>
       {rows.isLoading ? (
@@ -558,7 +562,7 @@ function HistoryModal({ target, onClose }: { target: { what: "safe" | "wallet"; 
       ) : !rows.data?.length ? (
         <Empty text={t("لا توجد حركات بعد")} />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-line">
+        <ResponsiveList tableFrom={560} table={<div className="overflow-x-auto rounded-xl border border-line">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line bg-elevated/50 text-xs font-bold text-muted">
@@ -570,11 +574,11 @@ function HistoryModal({ target, onClose }: { target: { what: "safe" | "wallet"; 
             </thead>
             <tbody className="divide-y divide-line/60">
               {rows.data.map((m) => {
-                const out = m.tx_type === "withdraw" || Number(m.amount) < 0;
+                const out = goesOut(m);
                 return (
                   <tr key={m.id}>
                     <td className="num p-3 text-xs text-muted">{dateTime(m.created_at)}</td>
-                    <td className="p-3 text-xs">{en && m.tx_type === "customer_payment" ? "Collection" : t(TX_LABEL[m.tx_type] ?? m.tx_type)}</td>
+                    <td className="p-3 text-xs">{kind(m)}</td>
                     <td className="p-3 text-xs text-muted" lang={lang(`${m.note ?? ""}${m.user_name ?? ""}`)}>{m.note || "—"}{m.user_name ? ` · ${m.user_name}` : ""}</td>
                     <td className={`num p-3 text-end font-bold ${out ? "text-rose-600" : "text-emerald-600 dark:text-emerald-400"}`}>
                       {moneyIn(D(m.amount).abs(), cur)}
@@ -584,7 +588,16 @@ function HistoryModal({ target, onClose }: { target: { what: "safe" | "wallet"; 
               })}
             </tbody>
           </table>
-        </div>
+        </div>}>
+          <ListRows label={t("الحركة")}>
+            {rows.data.map((m) => (
+              <ListRow key={m.id} wholeName title={m.note ? <span lang={lang(m.note)}>{m.note}</span> : kind(m)}
+                       amount={<Money sign={goesOut(m) ? "−" : "+"} value={D(m.amount).abs().toString()} currency={cur} className={goesOut(m) ? "" : "text-success-ink"} />}
+                       details={[dateTime(m.created_at), m.user_name && <span lang={lang(m.user_name)}>{m.user_name}</span>]}
+                       aside={m.note && kind(m)} />
+            ))}
+          </ListRows>
+        </ResponsiveList>
       )}
     </Modal>
   );

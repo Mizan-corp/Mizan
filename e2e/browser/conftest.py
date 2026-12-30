@@ -14,7 +14,8 @@ from __future__ import annotations
 import os
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from urllib.parse import urlsplit
 
 import httpx
@@ -147,6 +148,24 @@ def erp_login(slug: str, login: str, password: str, attempts: int = 3) -> httpx.
             return r
         time.sleep(retry_after(r))
     raise AssertionError(f"sign-in still rate-limited after {attempts} attempts: {r.text[:200]}")
+
+
+@contextmanager
+def answered(page: Page, path: str, timeout: float = 30_000) -> Iterator[None]:
+    """Until what is done inside has brought the page the whole of an accepted answer from `path`, or `timeout` has passed.
+    Not `Response.finished()`: it has no limit, and never returns when the page moved on while the answer was arriving."""
+    accepted = []
+
+    def heard(r: Response) -> None:
+        if path in r.url and r.ok:
+            accepted.append(r.request)
+
+    page.on("response", heard)
+    try:
+        with page.expect_request_finished(lambda r: r in accepted, timeout=timeout):
+            yield
+    finally:
+        page.remove_listener("response", heard)
 
 
 def submit_sign_in(page: Page, submit: Callable[[], None], attempts: int = 3) -> Response:

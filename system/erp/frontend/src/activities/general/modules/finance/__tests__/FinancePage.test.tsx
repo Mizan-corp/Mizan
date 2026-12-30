@@ -200,6 +200,65 @@ it("opens on the expense a link names, and says whose it is before anything is d
   expect(within(dialog).getByText(`${his}، فهيتسجّل تاني مصروف مسودة لحد ما ياخده.`)).toBeTruthy();
 });
 
+it("shows on a phone what each movement moved and which way, for the drawers and for a safe", async () => {
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(358);
+  const at = "2026-12-28T12:00:00Z";
+  api.get.mockImplementation(async (path: string) =>
+    path === "/safes" ? [{ id: "s1", name: "الخزينة الرئيسية", balance: 5000, is_active: true, safe_type: "permanent", location: null }]
+      : path === "/safes/s1/history" ? [
+        { id: "m1", tx_type: "adjustment", amount: "-75.50", note: "فرق جرد الخزنة", created_at: at, user_name: "منى" },
+        { id: "m2", tx_type: "deposit", amount: "12500.00", note: null, created_at: at }]
+      : path === "/financial-ledger" ? { total_income: 900, total_expense: 350.5, net: 549.5, categories: [{ name: "x", entries: [
+        { id: "c1", type: "expense", amount: 350.5, note: "كهربا المحل", created_at: at, category_name: "مرافق", warehouse_name: "الفرع الرئيسي", cashier_name: null },
+        { id: "c2", type: "deposit", amount: 900, note: null, created_at: at, category_name: null, warehouse_name: null, cashier_name: null }] }] }
+      : path.startsWith("/reports") ? {} : []);
+  try {
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter><ToastProvider><FinancePage /></ToastProvider></MemoryRouter></QueryClientProvider>);
+    const words = (list: HTMLElement) => within(list).getAllByRole("listitem").map((li) => li.textContent!.replace(/[\u2066\u2069]/g, ""));
+    const drawers = words(await screen.findByRole("list", { name: "حركة الخزينة والمصروفات" }));
+    expect(drawers[0]).toMatch(/كهربا المحل.*−350\.50.*مرافق · الفرع الرئيسي.*مصروف/);
+    expect(drawers[1]).toMatch(/إيداع.*\+900\.00/);
+
+    fireEvent.click(screen.getByRole("button", { name: "الخزائن والمحافظ النقدية" }));
+    fireEvent.click(await screen.findByRole("button", { name: "سجل الخزينة الرئيسية" }));
+    const safe = words(await within(await screen.findByRole("dialog")).findByRole("list"));
+    expect(safe[0]).toMatch(/فرق جرد الخزنة.*−75\.50.*منى.*تسوية/);
+    expect(safe[1]).toMatch(/إيداع.*\+12,500\.00/);
+  } finally { width.mockRestore(); }
+});
+
+it("says on a phone which expense is approved and not paid yet, and opens it to be approved", async () => {
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(358);
+  const expense = (id: string, description: string, more: object) => ({ id, description, date: "2026-12-05", amount: "12850.50", tax_amount: 0, status: "approved",
+    payment_method: "safe", safe_id: "s1", wallet_id: null, is_recurring: false, category_name: "مرافق", ...more });
+  api.get.mockImplementation(async (path: string) => path === "/expenses" ? { total: 3, page: 1, page_size: 25, data: [
+    expense("e1", "رواتب شهر نوفمبر", { payment_method: "payroll", safe_id: null }), expense("e2", "كهربا", {}), expense("e3", "إيجار", { status: "draft", notes: "عن ديسمبر" })] }
+    : path.startsWith("/reports") || path === "/financial-ledger" || path === "/expenses/summary" ? {} : []);
+  try {
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter><ToastProvider><FinancePage /></ToastProvider></MemoryRouter></QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "مصادقات وسجل المصروفات" }));
+    const rows = within(await screen.findByRole("list", { name: "المصروفات" })).getAllByRole("listitem");
+    expect(rows[0].textContent).toMatch(/رواتب شهر نوفمبر.*12,850\.50.*معتمد، لسه ما اتصرفش/);
+    expect(rows[1].textContent).not.toMatch(/معتمد/);  // paid, as most are
+    expect(rows[2].textContent).toMatch(/إيجار.*مسودة بانتظار الاعتماد/);
+    // The other filters wait behind one button; what is on is said under the search, with a way to clear it.
+    fireEvent.change(document.querySelector("#exp-status")!, { target: { value: "draft" } });
+    const clear = (await screen.findAllByRole("button", { name: "مسح الفلاتر" }))[0];
+    expect(clear.parentElement!.textContent).toMatch(/مسودة بانتظار الاعتماد|معتمد/);
+    screen.getByRole("button", { name: /\(1\)/ });
+    fireEvent.click(clear);
+    expect(document.querySelector<HTMLSelectElement>("#exp-status")!.value).toBe("");
+    const [, , draft] = within(await screen.findByRole("list", { name: "المصروفات" })).getAllByRole("listitem");
+    fireEvent.click(within(draft).getByRole("button"));
+    const dialog = await screen.findByRole("dialog");
+    within(dialog).getByText("عن ديسمبر");
+    fireEvent.click(within(dialog).getByRole("button", { name: "اعتماد" }));
+    await screen.findByRole("button", { name: "اعتماد وصرف المبلغ" });
+  } finally { width.mockRestore(); }
+});
+
 it("works on the shop's own day just after midnight, and on the 1st on the new month", async () => {
   vi.useFakeTimers({ now: new Date("2026-12-31T22:30:00Z"), toFake: ["Date"] }); // 00:30 on 1 January in Cairo
   api.get.mockReset();

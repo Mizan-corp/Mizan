@@ -259,6 +259,9 @@ _SAY = {
     "missing": ("في صفحتك الرئيسية ومش ظاهر هنا", "On your home page and not shown here"),
     "whole": ("كل اللي في صفحتك الرئيسية ظاهر هنا.", "Everything on your home page is shown here."),
     "real": ("أي طلب أو رسالة تبعتها من هنا حقيقية وبتوصل لمحلك.", "An order or a message you send from here is real and reaches your shop."),
+    "closed": ("تجربة، وموقعك مقفول للزوار", "A try-out. Your site is closed to visitors"),
+    "shut": ("إنت بس اللي شايف الصفحات. مفيش طلب ولا رسالة بتتبعت من هنا لحد ما تفتح الموقع من ميزان.",
+             "Only you see these pages. No order or message can be sent from here until you open the site in Mizan."),
     "leave": ("ارجع لموقعك", "Back to your site"),
 }
 _STYLE = (  # closed, it is two lines with the way back beside them, on a phone too
@@ -278,8 +281,8 @@ def _pick(value: Mapping[str, str], lang: str) -> str:
     return value.get(lang) or next(iter(value.values()), "")
 
 
-def bar(tried: Tried, lang: str, slug: str | None, leave: str) -> str:
-    """`lang`: the page's own language. `slug`: the page under the bar."""
+def bar(tried: Tried, lang: str, slug: str | None, leave: str, closed: bool = False) -> str:
+    """`lang`: the page's own language. `slug`: the page under the bar. `closed`: the owner closed the site for a while."""
     lang = "ar" if lang == "ar" else "en"
 
     def say(key: str) -> str:
@@ -296,6 +299,6 @@ def bar(tried: Tried, lang: str, slug: str | None, leave: str) -> str:
     listed = "".join(f"<div><dt>{say(k)}</dt><dd>{v}</dd></div>" for k, v in parts)
     whole = "" if tried.missing else f"<p>{say('whole')}</p>"
     return (f'<style>{_STYLE}{_LOGO_PLATE if tried.light_logo else ""}</style><aside class="mz-try" dir="{"rtl" if lang == "ar" else "ltr"}" lang="{lang}" aria-label="{say("title")}"><div>'
-            f'<p class="mz-try-say">{say("new" if slug in tried.pages else "old")}</p>'
+            f'<p class="mz-try-say">{say("closed" if closed else "new" if slug in tried.pages else "old")}</p>'
             f'<a href="{escape(leave)}">{say("leave")}</a>'
-            f'<details><summary>{say("more")}</summary><dl>{listed}</dl>{whole}<p>{say("visitors")} {say("real")}</p></details></div></aside>')
+            f'<details><summary>{say("more")}</summary><dl>{listed}</dl>{whole}<p>{say("shut") if closed else say("visitors") + " " + say("real")}</p></details></div></aside>')

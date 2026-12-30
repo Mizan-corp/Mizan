@@ -164,6 +164,9 @@ class TheSiteItMakes(unittest.TestCase):
         for words in ('تجربة، إنت بس اللي شايفها', 'زوارك شايفين موقعك زي ما هو', 'لسه بشكلها الحالي', 'قالوا عننا', 'السلة', 'حقيقية وبتوصل لمحلك'):
             self.assertIn(words, bar)
         self.assertIn('Still in today&#x27;s look', tryout.bar(site, 'en', 'shop', '/_try/off'))
+        shut = tryout.bar(site, 'en', 'home', '/_try/off', closed=True)
+        self.assertIn('Your site is closed to visitors', shut)
+        self.assertNotIn('is real and reaches your shop', shut)
 
 
 if __name__ == '__main__':

@@ -3,7 +3,7 @@ both (platform/printing/sheet.py, receipt.py): what was sent and what arrived, w
 signatures. No prices: a driver carries it."""
 from decimal import Decimal
 
-from app.activities.general.modules.inventory.stocktake.approval import PIECES
+from app.activities.general.modules.inventory.services.stock import PIECES
 from app.platform.printing import receipt, sheet
 from app.platform.printing.sheet import Html, Shop, code, h
 
