@@ -75,6 +75,13 @@ async def _in(env, method, amount=100, *, by="take", **kw):
     return await _take(env, amount, method=method, **where, shift_needed=kw.pop("shift_needed", False), **kw)
 
 
+async def _none_named(env, *amounts) -> None:
+    """The transfers and cheques of these amounts as an older release left them, and a till without a connection still may: in no account."""
+    for table in ("sale_payments", "held_payments"):
+        await _sql(env, f"UPDATE {table} SET safe_id = NULL WHERE tenant_id = :t AND method IN ('bank', 'cheque') AND amount = ANY(:a)",  # noqa: S608
+                   t=env["tenant_id"], a=list(amounts))
+
+
 async def _refusal(call) -> HTTPException:
     with pytest.raises(HTTPException) as e:
         await call
@@ -205,6 +212,7 @@ async def test_a_shift_with_no_named_account_shows_what_is_out_of_its_drawer_by_
     await _in(env, "cash", 5, where={"safe_id": None})
     await _in(env, "wallet", 7, by="sale", record=uuid.uuid4())
     await _take(env, 9, press="p2", method="bank")
+    await _none_named(env, 9)
     shift = await _shift(env)
     assert {(p["method"], p["wallet_name"], p["safe_name"]): D(p["amount"]) for p in shift["elsewhere"]} == {
         ("wallet", "فودافون كاش", None): 7, ("bank", None, None): 9}
@@ -247,15 +255,6 @@ async def test_an_account_that_does_not_fit_is_refused_with_a_code(by):
         assert (no.status_code, getattr(no, "code", None)) == (status, code), (method, no.detail)
         assert no.en and no.en != no.detail
     assert await _written(env) == before
-
-
-async def test_a_transfer_with_no_account_named_is_as_it_was():
-    """The till and the repairs name none: recorded, in the default bank account in the books, and no safe moves."""
-    env = await _shop()
-    await _take(env, 100, method="bank")
-    await _bill(env, Payment("bank"), record=uuid.uuid4(), shift_needed=True)
-    assert [tuple(r) for r in await _sql(env, "SELECT method, safe_id FROM sale_payments UNION ALL SELECT method, safe_id FROM held_payments")] == [("bank", None)] * 2
-    assert (await _account(env, _into(env, "bank")))[0] == 0
 
 
 async def test_the_same_press_is_one_payment_and_another_account_is_refused():

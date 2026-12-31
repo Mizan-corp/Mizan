@@ -13,7 +13,7 @@ from playwright.sync_api import Locator, Page, expect
 KOSHARY, SOUP, WATER = "كشري", "شوربة عدس", "مياه"
 PRICES = {KOSHARY: 60, SOUP: 35, WATER: 10}
 FLOAT, STOCKED = 500, 20
-WALLET, CUSTOMER = "محفظة المطعم", "شركة النور"
+WALLET, BANK, CUSTOMER = "محفظة المطعم", "بنك مصر", "شركة النور"
 TABLES, TAKEAWAY = "فيه ترابيزات", "تيك أواي بس"
 PASSWORD = "Browser-e2e-9!"
 SCREEN_AND_PAPER, PAPER = "شاشة وورقة", "ورقة من الطابعة"
@@ -124,11 +124,12 @@ def came_out(printer: Page, *words: str) -> None:
 
 
 def stock_and_accounts(day: Day) -> None:
-    """The water bought and a wallet: other modules' screens, with tests of their own."""
+    """The water bought, a wallet and a bank account: other modules' screens, with tests of their own."""
     water = next(p for p in day.api.get("/products", params={"search": WATER}).json()["items"] if p["name"] == WATER)
     day.api.post("/stock/movements", json={"product_id": water["id"], "warehouse_id": day.branch, "qty": STOCKED,
                                            "movement_type": "opening_stock", "unit_cost": 5}).raise_for_status()
     day.api.post("/wallets", json={"name": WALLET, "type": "vodafone_cash", "phone": "01001234567"}).raise_for_status()
+    day.api.post("/safes", json={"name": BANK, "safe_type": "bank"}).raise_for_status()
 
 
 def open_the_shift(day: Day) -> None:
@@ -211,7 +212,7 @@ def pay(day: Day, who: str, total: int, way: str, percent_off: int = 0) -> None:
     elif way == "split":
         day.button("قسّم الدفع").click()
         page.get_by_label("كاش", exact=True).fill("20")
-        day.button("بنك").click()
+        day.button(BANK).click()
         day.button("تم الدفع").click()
     elif way == "credit":
         page.get_by_role("radio", name="آجل").click()

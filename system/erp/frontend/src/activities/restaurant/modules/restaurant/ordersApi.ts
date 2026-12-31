@@ -39,7 +39,7 @@ export interface SendBody {
   lines: { id: string; product_id: string; qty: string; options: string[]; note: string | null; price: string }[];
 }
 type Off = Pick<Given, "kind" | "value">;
-interface PaidBy { method: string; amount: string; wallet_id?: string | null }
+interface PaidBy { method: string; amount: string; wallet_id?: string | null; safe_id?: string | null }
 export interface PayBody { request_id: string; total: string; payments: PaidBy[]; customer_id: string | null; send?: SendBody; discount?: Off | null }
 /** `already_recorded`: this payment had been recorded before, whatever it says now. */
 export interface Paid { order: Order; sale_id: string; invoice_number: string; total: string; already_recorded: boolean; payments: PaidBy[] }

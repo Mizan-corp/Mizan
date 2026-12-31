@@ -3,17 +3,21 @@
 import Decimal from "decimal.js";
 
 import { D } from "@/lib/format";
+import { goesToBank } from "./banks";
 import { creditParts, paidParts, settle } from "./lib";
 
 /** «split:<id>» of a wallet, or of one of the other ways. */
 export const walletRow = (id: string) => `wallet:${id}`;
+export const bankRow = (id: string) => `bank:${id}`;
 
 export interface Choice {
   way: "cash" | "wallet" | "bank" | "credit" | "split";
   /** Cash handed over, as typed. Empty is the exact amount. */
   received: string;
   walletId: string;
-  /** Split: the amounts typed, by way («cash», «bank», «cheque», «wallet:<id>»). */
+  /** The bank account of a transfer, or of a split's cheque. */
+  bankId: string;
+  /** Split: the amounts typed, by way («cash», «cheque», «wallet:<id>», «bank:<id>», and «bank» while the accounts aren't known). */
   split: Record<string, string>;
   /** Split: the way that takes what the others leave, by a press on its name. Its amount isn't in `split`: `amountsOf` works it out. */
   fills?: string;
@@ -21,12 +25,12 @@ export interface Choice {
   rest: boolean;
 }
 
-export const CASH: Choice = { way: "cash", received: "", walletId: "", split: {}, fills: "", rest: false };
+export const CASH: Choice = { way: "cash", received: "", walletId: "", bankId: "", split: {}, fills: "", rest: false };
 
-export interface Part { method: "cash" | "wallet" | "bank" | "cheque"; amount: string; wallet_id?: string; received?: string }
+export interface Part { method: "cash" | "wallet" | "bank" | "cheque"; amount: string; wallet_id?: string; safe_id?: string; received?: string }
 
 /** Why it can't be confirmed yet. Each is said, or solved, on the panel. */
-export type Waits = "wallet" | "customer" | "short" | "extra" | "covered" | "shift" | "limit";
+export type Waits = "wallet" | "bank" | "customer" | "short" | "extra" | "covered" | "shift" | "limit";
 
 export interface Paying {
   parts: Part[];
@@ -58,7 +62,8 @@ export function amountsOf({ split, fills }: Choice, now: Decimal): Record<string
   return { ...split, [fills]: left.gt(0) ? left.toFixed(2) : "" };
 }
 
-export function paying(c: Choice, now: Decimal, { customer, cashAllowed }: { customer?: Who | null; cashAllowed: boolean }): Paying {
+/** `unlisted`: the bank accounts aren't known here yet, so a transfer that names none isn't stopped. */
+export function paying(c: Choice, now: Decimal, { customer, cashAllowed, unlisted = false }: { customer?: Who | null; cashAllowed: boolean; unlisted?: boolean }): Paying {
   const none = D(0);
   const all = (method: Part["method"], more: Partial<Part> = {}): Part[] => (now.gt(0) ? [{ method, amount: now.toFixed(2), ...more }] : []);
   let out: Omit<Paying, "waits"> = { parts: [], onAccount: none, change: none, rounding: none, short: none, extra: none };
@@ -70,12 +75,15 @@ export function paying(c: Choice, now: Decimal, { customer, cashAllowed }: { cus
     out.parts = all("wallet", { wallet_id: c.walletId });
     if (!c.walletId) waits = "wallet";
   } else if (c.way === "bank") {
-    out.parts = all("bank");
+    out.parts = all("bank", c.bankId ? { safe_id: c.bankId } : {});
+    if (!c.bankId && !unlisted) waits = "bank";
   } else {
     const split = amountsOf(c, now);
     const typed = c.way === "cash" ? c.received : split.cash ?? "";
     const others = c.way === "cash" ? [] : Object.entries(split).filter(([way, amount]) => way !== "cash" && D(amount || "0").gt(0))
-      .map(([way, amount]) => (way.startsWith("wallet:") ? { method: "wallet", amount, wallet_id: way.slice(7) } : { method: way, amount }));
+      .map(([way, amount]) => (way.startsWith("wallet:") ? { method: "wallet", amount, wallet_id: way.slice(7) }
+        : way.startsWith("bank:") ? { method: "bank", amount, safe_id: way.slice(5) }
+        : { method: way, amount, ...(way === "cheque" && c.bankId && { safe_id: c.bankId }) }));
     const s = settle(typed, others, now);
     const got = others.reduce((sum, p) => sum.plus(p.amount), D(typed || "0"));
     if (c.way === "split" && c.rest) {
@@ -95,6 +103,7 @@ export function paying(c: Choice, now: Decimal, { customer, cashAllowed }: { cus
     else if (out.extra.gt(0) && !waits) waits = "extra";
   }
 
+  if (!waits && !unlisted && out.parts.some((p) => goesToBank(p.method) && !p.safe_id)) waits = "bank";
   if (!waits && out.onAccount.gt(0) && !customer) waits = "customer";
   if (!waits && overAccount(customer, out.onAccount)) waits = "limit";
   if (!cashAllowed && out.parts.some((p) => p.method === "cash")) waits = "shift";

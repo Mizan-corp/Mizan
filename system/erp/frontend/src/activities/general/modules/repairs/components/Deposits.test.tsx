@@ -114,15 +114,14 @@ describe("money taken before the invoice", () => {
     take();
     await sent("card", "k1");
 
-    // No bank account written down: a card says so, and a transfer is taken as it always was.
-    ({ d, take } = await with_([SAFE], "كارت"));
-    await d.findByText("مفيش حساب بنكي لسه. ضيفه من «الخزائن».");
-    take();
-    expect(d.getByRole("alert").textContent).toBe("الكارت محتاج حساب بنكي ينزل عليه.");
-    ({ d, take } = await with_([SAFE], "تحويل بنكي"));
-    await waitFor(() => expect(d.queryByLabelText("الحساب البنكي")).toBeNull());
-    take();
-    await sent("bank", null);
+    // No bank account in the shop: neither goes nowhere.
+    for (const way of ["كارت", "تحويل بنكي"]) {
+      ({ d, take } = await with_([SAFE], way));
+      await d.findByText(/مفيش حساب بنكي لسه تدخل فيه الفلوس\. اطلب من المدير/);
+      take();
+      expect(d.getByRole("alert").textContent).toBe("مفيش حساب بنكي تدخل فيه الفلوس.");
+      expect(calls.takeDeposit).not.toHaveBeenCalled();
+    }
   });
 
   it("an inspection's money is written already, and its invoice waits until it is known whether a repair follows", async () => {

@@ -65,6 +65,11 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
   offline, which happened already. The balances of the company's are hidden from who is limited to branches and holds `finance`, and once one account has a
   branch, from everyone limited. A till and a drawer offer only their branch's and the company's. The books don't change: an account's branch is
   who may use it, and each movement keeps the branch of its document. A person's (type `person`) has none.
+- **Money never goes into no account.** Cash alone may name none: it has the drawer. A transfer, a card, a cheque or a wallet that names
+  none is refused (`check`, 400 `account_missing`), whoever takes it. A transfer or a cheque from a page that didn't ask goes into the only
+  bank account its branch can use, if there is exactly one (`into`). A sale a till made offline is recorded all the same, its payment
+  with no account. On a screen, a way with no account to go into waits, and who has `finance` adds one there by its name
+  (`components/AddAccount.tsx`).
 - **A new workspace gets a main safe** (`ensure_default_safe`, called by
   `platform/tenancy/service.create_workspace` and the on-site setup), so expenses can be approved
   and receipts taken from the first day. Demo data brings its own.

@@ -24,10 +24,12 @@ describe("one way", () => {
   it("cash, piastres short: rounded off", () => {
     expect(pay({ received: "270" }, "270.50")).toMatchObject({ parts: [{ amount: "270.00" }], rounding: "0.50", short: "0.00", waits: null });
   });
-  it("a wallet, once it is said which; the bank", () => {
+  it("a wallet or a bank account, once it is said which", () => {
     expect(pay({ way: "wallet" }).waits).toBe("wallet");
     expect(pay({ way: "wallet", walletId: "w" })).toMatchObject({ parts: [{ method: "wallet", amount: "270.00", wallet_id: "w" }], waits: null });
-    expect(pay({ way: "bank" })).toMatchObject({ parts: [{ method: "bank", amount: "270.00" }], waits: null });
+    expect(pay({ way: "bank" }).waits).toBe("bank");
+    expect(pay({ way: "bank", bankId: "b" })).toMatchObject({ parts: [{ method: "bank", amount: "270.00", safe_id: "b" }], waits: null });
+    expect(pay({ way: "bank" }, "270", { unlisted: true })).toMatchObject({ parts: [{ method: "bank", amount: "270.00" }], waits: null });
   });
   it("credit starts with nothing paid, and waits for the customer", () => {
     expect(pay({ way: "credit", received: "300" })).toMatchObject({ parts: [], onAccount: "270.00", waits: "customer" });
@@ -46,13 +48,14 @@ describe("split", () => {
   it("waits until it adds up, and nothing typed isn't the exact amount", () => {
     expect(pay({ way: "split" })).toMatchObject({ parts: [], short: "270.00", waits: "short" });
     expect(pay({ way: "split", split: { cash: "200" } })).toMatchObject({ short: "70.00", waits: "short" });
-    expect(pay({ way: "split", split: { cash: "200", "wallet:v": "50", cheque: "20" } })).toMatchObject({
-      parts: [{ method: "cash", amount: "200.00", received: "200.00" }, { method: "wallet", amount: "50.00", wallet_id: "v" }, { method: "cheque", amount: "20.00" }], waits: null });
+    expect(pay({ way: "split", split: { cash: "200", "wallet:v": "50", cheque: "20" } }).waits).toBe("bank");
+    expect(pay({ way: "split", bankId: "b", split: { cash: "200", "wallet:v": "50", cheque: "20" } })).toMatchObject({
+      parts: [{ method: "cash", amount: "200.00", received: "200.00" }, { method: "wallet", amount: "50.00", wallet_id: "v" }, { method: "cheque", amount: "20.00", safe_id: "b" }], waits: null });
   });
   it("the change comes out of the cash; a wallet can't pay more than the bill", () => {
-    expect(pay({ way: "split", split: { cash: "100", bank: "200" } })).toMatchObject({
-      parts: [{ method: "cash", amount: "70.00", received: "100.00" }, { method: "bank", amount: "200.00" }], change: "30.00", waits: null });
-    expect(pay({ way: "split", split: { bank: "300" } })).toMatchObject({ extra: "30.00", waits: "extra" });
+    expect(pay({ way: "split", split: { cash: "100", "bank:b": "200" } })).toMatchObject({
+      parts: [{ method: "cash", amount: "70.00", received: "100.00" }, { method: "bank", amount: "200.00", safe_id: "b" }], change: "30.00", waits: null });
+    expect(pay({ way: "split", split: { "bank:b": "300" } })).toMatchObject({ extra: "30.00", waits: "extra" });
   });
   it("the way pressed by its name holds what the others leave: less once one is typed, and never change", () => {
     const cash = (split: Record<string, string>, now = "270") => { const p = pay({ way: "split", split, fills: "cash" }, now); return [amountsOf({ ...CASH, split, fills: "cash" }, D(now)).cash, p.change, p.waits]; };
@@ -76,8 +79,8 @@ describe("split", () => {
 it("cash needs an open shift; nothing else does", () => {
   const shut = { cashAllowed: false, customer: him };
   expect(pay({}, "270", shut).waits).toBe("shift");
-  expect(pay({ way: "split", split: { cash: "70", bank: "200" } }, "270", shut).waits).toBe("shift");
-  for (const c of [{ way: "bank" }, { way: "credit" }, { way: "wallet", walletId: "w" }] as Partial<Choice>[]) expect(pay(c, "270", shut).waits).toBeNull();
+  expect(pay({ way: "split", split: { cash: "70", "bank:b": "200" } }, "270", shut).waits).toBe("shift");
+  for (const c of [{ way: "bank", bankId: "b" }, { way: "credit" }, { way: "wallet", walletId: "w" }] as Partial<Choice>[]) expect(pay(c, "270", shut).waits).toBeNull();
 });
 
 it("a bill of nothing is confirmed with nothing", () => expect(pay({}, "0")).toMatchObject({ parts: [], onAccount: "0.00", waits: null }));

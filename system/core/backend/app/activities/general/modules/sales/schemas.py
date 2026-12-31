@@ -70,6 +70,7 @@ class SplitPaymentItem(BaseModel):
     method: Literal["cash", "wallet", "credit", "bank", "cheque"]
     amount: Decimal = Field(..., gt=0, le=MAX_MONEY)
     wallet_id: uuid.UUID | None = None
+    safe_id: uuid.UUID | None = None  # the bank account of a transfer or a cheque
 
 
 class SaleCreate(BaseModel):
@@ -82,6 +83,7 @@ class SaleCreate(BaseModel):
     discount_amount: Decimal = Field(default=Decimal("0"), ge=0, le=MAX_MONEY)
     payment_method: Literal["cash", "wallet", "credit", "bank", "cheque"] = "cash"
     wallet_id: uuid.UUID | None = None
+    safe_id: uuid.UUID | None = None  # the bank account of a transfer or a cheque
     paid_amount: Decimal | None = Field(default=None, ge=0, le=MAX_MONEY)
     notes: str | None = Field(default=None, max_length=2000)
     payments: list[SplitPaymentItem] | None = Field(default=None, max_length=20)
@@ -243,6 +245,7 @@ class PaidBy(BaseModel):
     method: str
     amount: Decimal
     wallet_id: uuid.UUID | None = None
+    safe_id: uuid.UUID | None = None
 
 
 class SaleMade(SaleOut):

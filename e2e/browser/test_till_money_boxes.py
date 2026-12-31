@@ -15,7 +15,14 @@ UNREAD = "اكتبه بالأرقام، 33.50 مثلًا."
 
 @pytest.fixture
 def till(page: Page, shop) -> Till:  # noqa: F811
+    if not _bank(shop["api"]):
+        shop["api"].post("/safes", json={"name": "بنك مصر", "safe_type": "bank"}).raise_for_status()
     return Till(page, shop)
+
+
+def _bank(api) -> dict | None:
+    """The shop's one bank account, where the till's transfers go."""
+    return next((s for s in api.get("/safes").json() if s["safe_type"] == "bank"), None)
 
 
 def _refused(page: Page, box, typed: str) -> None:
@@ -57,8 +64,10 @@ def test_an_amount_that_cannot_be_read_stops_the_sale_and_stays(till: Till):
     _refused(till.page, part, "20,5x")
     expect(till.confirm).to_be_disabled()
     part.fill("20,5")
+    had = Decimal(str(_bank(till.api)["balance"]))
     sale = till.done()
     assert Decimal(sale["paid_amount"]) == 45 and till.summary() == before + Decimal("24.5")
+    assert Decimal(str(_bank(till.api)["balance"])) == had + Decimal("20.5")
 
 
 def test_what_the_till_filled_is_never_change(till: Till):

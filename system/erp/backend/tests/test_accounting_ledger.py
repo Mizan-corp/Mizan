@@ -272,8 +272,8 @@ async def test_split_payment_posts_one_debit_per_way_paid():
     payments = [SplitPaymentItem(method="cash", amount=D("100")), SplitPaymentItem(method="wallet", amount=D("60"),
                 wallet_id=env["wallet_id"]), SplitPaymentItem(method="credit", amount=D("30")),
                 SplitPaymentItem(method="bank", amount=D("10"))]
-    async with AsyncSessionLocal() as s:
-        sale = await sales_service.create_sale(s, _sale(env, customer_id=env["customer_id"], payments=payments),
+    async with AsyncSessionLocal() as s:  # sent later: a transfer with no bank account to go into
+        sale = await sales_service.create_sale(s, _sale(env, customer_id=env["customer_id"], payments=payments, saved_seconds_ago=0),
                                                env["cashier_id"])
     debits = {acc: d for acc, d, c, _ in await _lines("sale", sale.id) if d}
     assert debits == {"درج كاشير — فرع وسط البلد": D("100.00"), "محفظة — فودافون كاش": D("60.00"),

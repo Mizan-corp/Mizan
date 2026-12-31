@@ -48,6 +48,9 @@ import { UnfinishedSale } from "./components/UnfinishedSale";
 import { PosKeyboardShortcutsModal } from "./components/PosKeyboardShortcutsModal";
 import { DrugInfo, PrescriptionPanel, UndatedNote } from "@activities/pharmacy/variants/pos";
 import { PAGE } from "./customers";
+import { bankOf, goesToBank } from "./banks";
+import { CHEQUE_IN } from "./payStrings";
+import { AddAccount } from "@app/components/AddAccount";
 import { temporaryNumber } from "./temporaryReceipt";
 import "./posStrings";
 import { whyNot } from "./answerLost";
@@ -61,7 +64,7 @@ export default function PosPage() {
     setPayOpen, customerId, setCustomerId, saleDone, setSaleDone, lastSale, selectedId, setSelectedId, held, resumeOpen, setResumeOpen, openShiftFor,
     setOpenShiftFor, initialAmount, setInitialAmount, leftInDrawer, barcodeRef, confirmClear, setConfirmClear, toast, t, tf, can, reachable, keys, savedSale,
     setSavedSale, settings, override, pricing, setPricing, priceNow, setPriceNow, profile, pharmacy, rx, setRx, rxAsked, branchName, noBranch, warehouses,
-    branchError, reloadBranches, warehouseId, customers, wallets, kept, shift, products, customer, shiftMissing, gate, ended, canOpenShift, setQty,
+    branchError, reloadBranches, warehouseId, customers, wallets, banks, accountName, kept, shift, products, customer, shiftMissing, gate, ended, canOpenShift, setQty,
     addToCart, scanBarcode, queueOpen, setQueueOpen, unfinished, hardwareModalOpen, setHardwareModalOpen, shortcutsModalOpen, setShortcutsModalOpen,
     scannable, rxNeeds, inFractions, unitPrice, vat, sums, vatTotals, total, subtotalBeforeDiscount, totalDiscount, payment, isCredit, cashInput,
     setCashInput, split, setSplit, onCredit, settled, cashIssue, persistHeld, resume, restOnCredit, scans, start, editDiscount, checkout, putBack, payBlocked,
@@ -121,6 +124,18 @@ export default function PosPage() {
             </Select>
           )}
 
+          {goesToBank(p.method) && !!banks?.length && (
+            <Select
+              className="w-auto text-xs"
+              aria-label={t("الحساب البنكي")}
+              value={bankOf(banks, p.safe_id)}
+              onChange={(e) => setSplit((s) => s.map((x, j) => (j === i ? { ...x, safe_id: e.target.value } : x)))}
+            >
+              {banks.length > 1 && <option value="">{t("اختار الحساب البنكي")}</option>}
+              {banks.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </Select>
+          )}
+
           <Input
             className="num font-mono w-24 text-xs font-bold"
             inputMode="decimal"
@@ -140,6 +155,8 @@ export default function PosPage() {
             <X size={14} />
           </button>
           <Under of={`pos-split-${i}`} text={readMoney(p.amount).unread ? UNREAD : null} className="basis-full" />
+          {goesToBank(p.method) && banks?.length === 0 && <div className="basis-full"><AddAccount kind="bank" branch={warehouseId} /></div>}
+          {p.method === "cheque" && bankOf(banks, p.safe_id) && <p className="basis-full text-xs text-muted-foreground">{tf(CHEQUE_IN, { name: accountName(bankOf(banks, p.safe_id)) ?? "" })}</p>}
         </div>
       ))}
     </div>
@@ -1091,7 +1108,7 @@ export default function PosPage() {
       <Modal open={!!saleDone} onClose={() => setSaleDone(null)} title={t(saleDone?.before ? "البيعة دي اتسجّلت قبل كده" : saleDone?.status === "quotation" ? "تم حفظ عرض السعر ✓" : "تم تسجيل البيع بنجاح ✓")}>
         <div className="space-y-4 text-center py-2">
           {saleDone?.before ? (
-            <AlreadyRecorded number={saleDone.invoice_number} {...saleDone.before} wallet={(id) => wallets.data?.find((w) => w.id === id)?.name} />
+            <AlreadyRecorded number={saleDone.invoice_number} {...saleDone.before} wallet={accountName} />
           ) : (<>
           <div className="size-12 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 grid place-items-center mx-auto">
             <Check size={24} />

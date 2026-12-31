@@ -178,7 +178,7 @@ export function paymentGate(hasShift: boolean | undefined, requireActiveShift: b
  * (sales/services/sales.py, ROUNDING_BELOW). */
 export const ROUNDING_BELOW = 1;
 
-export interface PaidPart { method: string; amount: string; wallet_id?: string }
+export interface PaidPart { method: string; amount: string; wallet_id?: string; safe_id?: string }
 
 /** A sale that isn't on credit, by what was received. Nothing typed is the exact total. A gap of piastres is a
  * rounding discount; a bigger one is `short`, and can't be confirmed. `change` comes out of the cash; `extra`

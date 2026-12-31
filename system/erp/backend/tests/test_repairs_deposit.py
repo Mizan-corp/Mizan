@@ -157,9 +157,10 @@ async def test_a_card_or_a_transfer_goes_into_the_bank_account_named_and_comes_b
     held = (await _take(desk, "200", "card", safe_id=str(bank)))["bill"]["held"]["payments"][0]
     assert (held["method"], held["place"], held["safe_id"]) == ("card", "بنك مصر", str(bank))
     assert (await holds(), await _drawer(env)) == (D(200), D(0)), "not in the drawer"
-    await _take(desk, "50", "bank")  # a transfer nobody named an account for is recorded, and moves no account
+    await _take(desk, "50", "bank")  # it names none: the only bank account has it
+    assert await holds() == D(250)
     await desk.by("boss").ok("POST", f"{desk.ticket}/deposits/give-back", **_back(desk, amount="100"))
-    assert await holds() == D(150), "the transfer's 50 first, being the newest, then 50 out of the account the card went into"
+    assert await holds() == D(150), "the transfer's 50 first, being the newest, then 50 of the card's"
     pays = [{"method": "card", "safe_id": str(bank)}]
     done = (await desk.ok("POST", f"{desk.ticket}/invoice", **desk.bill(payments=pays, stage="delivered")))["bill"]
     assert (done["invoice"]["paid"], done["invoice"]["paid_before"]) == ("650.00", "150.00")

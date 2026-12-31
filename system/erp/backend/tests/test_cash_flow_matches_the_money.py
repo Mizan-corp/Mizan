@@ -107,9 +107,9 @@ async def _steps(shop: Shop):
     yield "their cancelling"
     await _sale(env, customer_id=env["customer_id"], is_credit=True, paid_amount=D("15"))
     yield "a sale on credit with some of it paid"
-    await _sale(env, payment_method="bank")
+    await _sale(env, payment_method="bank", saved_seconds_ago=0)
     shop.aside = D("100")
-    yield "a sale paid by bank transfer"
+    yield "a sale made offline and paid by a transfer into no account"
     shop.aside = D(0)
     for destination, more in (("drawer", {}), ("wallet", {"wallet_id": env["wallet_id"]}), ("safe", {"safe_id": env["safe_id"]}),
                               ("safe", {"safe_id": env["safe_id"]})):

@@ -33,7 +33,7 @@ export function SaleDone({ till, charged, bare = false }: { till: Till; charged:
     <div role="status" className="flex flex-1 flex-col gap-3">
       {before ? (<>
         <p className="text-lg font-bold text-warning-ink">{t("البيعة دي اتسجّلت قبل كده")}</p>
-        <AlreadyRecorded number={saleDone.invoice_number} {...before} wallet={(id) => till.wallets.data?.find((w) => w.id === id)?.name} />
+        <AlreadyRecorded number={saleDone.invoice_number} {...before} wallet={till.accountName} />
       </>) : <p className="flex flex-wrap items-center gap-2 text-lg font-bold text-success-ink"><Check className="size-5.5" aria-hidden />
         {t(quotation ? "اتحفظ عرض السعر" : "اتباعت")} {saleDone && <bdi dir="ltr" className="num">{saleDone.invoice_number}</bdi>}</p>}
       {paid && (
