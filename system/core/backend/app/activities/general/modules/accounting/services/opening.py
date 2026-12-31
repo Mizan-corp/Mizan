@@ -253,6 +253,7 @@ async def create(db: AsyncSession, tenant_id: uuid.UUID, on: date, user_id: uuid
     why, _ = await blockers(db, tenant_id, on)
     if why:
         raise BusinessError(why[0])
+    await cost_rounding.settle(db)  # so the stock goes in at what it is worth, with nothing left for tonight
     out = await plan(db, tenant_id, on)
     post_lines = []
     for i in out["lines"]:

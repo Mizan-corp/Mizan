@@ -23,6 +23,7 @@ from app.activities.general.modules.accounting.posting.common import AHEAD
 from app.activities.general.modules.accounting.services import settings as acc_settings
 from app.activities.general.modules.accounting.services.chart import ensure_chart
 from app.activities.general.modules.accounting.services.posting import today
+from app.activities.general.modules.inventory.services.cost_rounding import left_over
 from app.core.exceptions import BusinessError, NotFoundError
 from app.framework import sheets
 
@@ -548,7 +549,7 @@ async def goods_out(db: AsyncSession, tenant_id) -> dict[uuid.UUID, Decimal]:
     the shelf, and still the shop's until they are sold. A completed website order was sold, with an invoice or, before
     orders had one, without."""
     rows = await db.execute(text(
-        "SELECT m.warehouse_id, SUM(CASE WHEN m.movement_type::text = 'sale' THEN m.qty ELSE -m.qty END * COALESCE(m.unit_cost, 0)) AS v "
+        "SELECT m.warehouse_id, SUM(CASE WHEN m.movement_type::text = 'sale' THEN 1 ELSE -1 END * ROUND(m.qty * COALESCE(m.unit_cost, 0), 2)) AS v "
         "FROM stock_movements m LEFT JOIN storefront_orders o ON o.tenant_id = :t AND o.id = m.ref_id "
         "WHERE m.tenant_id = :t AND m.movement_type::text IN ('sale', 'return_in') AND m.sale_id IS NULL "
         "AND m.ref_type = ANY(:records) AND COALESCE(o.status, '') <> 'completed' GROUP BY m.warehouse_id"),
@@ -578,7 +579,8 @@ async def reconciliation(db: AsyncSession, tenant_id: uuid.UUID) -> dict:
         *await _money_checks(db, tenant_id, "wallet", "payment_wallets", "محفظة", "Wallet"),
         _check("inventory", "المخزون مقابل قيمة المخزون بمتوسط التكلفة", "Inventory vs stock value at average cost",
                await _role_balance(db, tenant_id, "inventory", 1),
-               await stock_value(db, tenant_id) + sum((await goods_out(db, tenant_id)).values(), Decimal("0")),
+               await stock_value(db, tenant_id) + sum((await goods_out(db, tenant_id)).values(), Decimal("0"))
+               + sum((await left_over(db)).values(), Decimal("0")),  # what tonight takes to the cost of goods sold
                tolerance=INVENTORY_TOLERANCE, below_zero=await _below_zero(db, tenant_id)),
     ]
     parties = [*await _party_differences(db, tenant_id, "customer", "customers", "receivables", 1),

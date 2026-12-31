@@ -1,7 +1,7 @@
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from types import SimpleNamespace
 
 from sqlalchemy import func, select, text
@@ -278,6 +278,18 @@ TRANSFER_NUMBER = """CASE WHEN sm.ref_type IN ('dispatch', 'dispatch_cancel', 't
     (SELECT a.doc_number FROM archived_documents a WHERE a.tenant_id = sm.tenant_id AND a.ref_id = sm.ref_id AND a.doc_type::text = 'dispatch_order' LIMIT 1)) END AS transfer_number"""
 
 
+def _booked(qty, cost) -> Decimal:
+    """What the books and the documents take for `qty` at `cost`: to the piastre, rounded as the database rounds."""
+    return (Decimal(str(qty)) * cost).quantize(_CENT, ROUND_HALF_UP)
+
+
+def _rounding(booked: Decimal, worth: Decimal, pieces: Decimal) -> Decimal | None:
+    """What rounding left of a change in the stock: the amount recorded for it, less what it changed in quantity × average
+    (cost_rounding.py). More than half a piastre a piece isn't rounding, and stays for the reconciliation to show."""
+    left = booked - worth
+    return left if left and abs(left) <= (abs(pieces) + 4) * Decimal("0.0051") else None
+
+
 def _kept(avg: Decimal) -> Decimal:
     """A known average as products.avg_cost holds it: to four places, which the column itself doesn't see to, or FREE."""
     return max(avg, Decimal("0")).quantize(_AVG_PLACES) or FREE
@@ -313,8 +325,8 @@ async def _sent_back(db: AsyncSession, product_id, purchase_id, on_hand: Decimal
     left, rest = on_hand - qty, on_hand * avg - qty * cost
     if avg <= 0:
         return avg, None
-    if left > 0:
-        return rest / left, None
+    if left > 0:  # sent back for more than what is here is worth: the pieces sold had cost less
+        return (rest / left, None) if rest >= 0 else (Decimal("0"), SoldBefore(Decimal("0"), rest.quantize(_CENT)))
     had = (await db.execute(text("SELECT COALESCE(SUM(already_sold), 0) AS pieces, COALESCE(SUM(sold_cost_change), 0) AS change FROM stock_movements "
                                  "WHERE tenant_id = :t AND purchase_id = :po AND product_id = :p AND already_sold <> 0"),
                             {"t": bound_tenant_id(), "po": purchase_id, "p": product_id})).one()
@@ -430,7 +442,7 @@ async def price_known(db: AsyncSession, *, purchase_id, product_id, received_at,
         after = _kept(avg + kept / on_hand)
         await db.execute(text("UPDATE products SET avg_cost = :a WHERE id = :pid"), {"a": after, "pid": product_id})
         db.add(ProductCostChange(change_id=change_id, product_id=product_id, warehouse_id=came.warehouse_id, qty=on_hand, cost_before=avg,
-                                 cost_after=after, value_change=kept, changed_by=user_id))
+                                 cost_after=after, value_change=kept, cost_rounding=_rounding(kept, on_hand * (after - avg), on_hand), changed_by=user_id))
     return PriceKnown(held, came.cost_found_at is not None, change - kept)
 
 
@@ -443,7 +455,8 @@ async def _keep_changes(db: AsyncSession, costs: dict[uuid.UUID, tuple[Decimal, 
         qty = Decimal(str(h.qty))
         if value := (qty * after).quantize(_CENT) - (qty * before).quantize(_CENT):
             changes.append(ProductCostChange(change_id=saves[h.product_id], product_id=h.product_id, warehouse_id=h.warehouse_id, qty=h.qty,
-                                             cost_before=before, cost_after=after, value_change=value, changed_by=user_id))
+                                             cost_before=before, cost_after=after, value_change=value,
+                                             cost_rounding=_rounding(value, qty * (after - before), qty), changed_by=user_id))
     db.add_all(changes)
     await db.flush()
     return changes
@@ -457,9 +470,10 @@ async def _say_changed(db: AsyncSession, changes: list[ProductCostChange], user_
 
 
 async def _movement_cost(db: AsyncSession, product_id, movement_type, qty, unit_cost, user_id=None,
-                         purchase_id=None) -> tuple[Decimal, SoldBefore | None]:
-    """The cost a movement is recorded at, and what it changes in the cost of goods sold before it, keeping products.avg_cost (weighted moving average,
-    workspace-wide). Inbound stock with a cost moves the average:
+                         purchase_id=None, value: Decimal | None = None) -> dict:
+    """The cost a movement is recorded at, what it changes in the cost of goods sold before it, and what rounding leaves of it (the movement's
+    columns), keeping products.avg_cost (weighted moving average, workspace-wide). `value`: what its document has for all of it, where that
+    isn't quantity × cost to the piastre (a price with VAT). Inbound stock with a cost moves the average:
     (old qty × old average + qty × cost) ÷ (old qty + qty). A cost of 0 is one: goods that came for nothing (`unit_cost` None is
     a cost nobody said). Everything else is valued at the average at this moment, whatever the caller sent. The first cost a
     product gets also values what moved without one (first_costs), and what came for nothing beside it."""
@@ -473,8 +487,8 @@ async def _movement_cost(db: AsyncSession, product_id, movement_type, qty, unit_
     row = (await db.execute(text("SELECT avg_cost, cost_price FROM products WHERE id = :pid"
                                  + (" FOR NO KEY UPDATE" if costed or costed_out else "")), {"pid": product_id})).one_or_none()
     if row is None:
-        return cost or Decimal("0"), None
-    avg = Decimal(str(row.avg_cost or 0))
+        return {"unit_cost": cost or Decimal("0")}
+    qty, avg = Decimal(str(qty)), Decimal(str(row.avg_cost or 0))
     if avg == 0:
         # A product that never had a costed receipt is valued at its listed cost.
         avg = Decimal(str(row.cost_price or 0))
@@ -482,18 +496,28 @@ async def _movement_cost(db: AsyncSession, product_id, movement_type, qty, unit_
         if avg == 0 and cost:
             await first_costs(db, {product_id: cost}, user_id)
         elif avg == 0 and await _moved_already(db, [product_id]):
-            return cost, None
+            return {"unit_cost": cost}
         on_hand = await _owned(db, product_id)
-        await db.execute(text("UPDATE products SET avg_cost = :a WHERE id = :pid"),
-                         {"a": _average_with(on_hand, avg, qty, cost), "pid": product_id})
-        return cost, _sold_before(on_hand, avg, qty, cost)
+        new_avg = _average_with(on_hand, avg, qty, cost)
+        await db.execute(text("UPDATE products SET avg_cost = :a WHERE id = :pid"), {"a": new_avg, "pid": product_id})
+        sold_before = _sold_before(on_hand, avg, qty, cost)
+        booked = (_booked(qty, cost) if value is None else value) - (sold_before.change if sold_before else 0)
+        return {"unit_cost": cost, **_priced(sold_before),
+                "cost_rounding": _rounding(booked, (on_hand + qty) * new_avg - on_hand * (avg or cost), abs(on_hand) + qty)}
     if costed_out:
-        new_avg, sold_before = await _sent_back(db, product_id, purchase_id, await _owned(db, product_id), avg, Decimal(str(qty)), cost)
+        on_hand = await _owned(db, product_id)
+        new_avg, sold_before = await _sent_back(db, product_id, purchase_id, on_hand, avg, qty, cost)
         if new_avg != avg:
-            await db.execute(text("UPDATE products SET avg_cost = :a WHERE id = :pid"),
-                             {"a": _kept(new_avg), "pid": product_id})
-        return cost, sold_before
-    return avg.quantize(_CENT), None
+            new_avg = _kept(new_avg)
+            await db.execute(text("UPDATE products SET avg_cost = :a WHERE id = :pid"), {"a": new_avg, "pid": product_id})
+        booked = (_booked(qty, cost) if value is None else value) + (sold_before.change if sold_before else 0)
+        return {"unit_cost": cost, **_priced(sold_before),
+                "cost_rounding": _rounding(-booked, (on_hand - qty) * new_avg - on_hand * avg, abs(on_hand) + qty)}
+    unit = avg.quantize(_CENT)
+    if kind in ("transfer_in", "transfer_out"):  # nothing is recorded for them, and the shop has as much as before
+        return {"unit_cost": unit}
+    sign = 1 if is_inbound(kind) else -1
+    return {"unit_cost": unit, "cost_rounding": _rounding(sign * _booked(qty, unit), sign * qty * avg, qty)}
 
 
 async def _moved_already(db: AsyncSession, product_ids) -> set[uuid.UUID]:
@@ -506,7 +530,7 @@ async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement
                          unit_price=None, created_by=None, ref_id=None, ref_type=None, sale_id=None,
                          purchase_id=None, note=None, lot: dict | None = None,
                          allow_negative: bool = False, happened_at: datetime | None = None,
-                         sold_on: date | None = None, waited: bool = False) -> tuple[StockMovement, list]:
+                         sold_on: date | None = None, waited: bool = False, value: Decimal | None = None) -> tuple[StockMovement, list]:
     """The one way stock changes: the movement, its balance, and the inventory variant's rules
     (batches: a pharmacy receives stock into a batch and takes it out by first expiry, ADR-006
     phase 4). `lot` carries batch details for stock coming in. Returns the movement and the
@@ -547,10 +571,10 @@ async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement
             await _take_in(db, product_id, warehouse_id, MovementType.opening_stock, Decimal(str(qty)) - balance, refs)
         else:
             await _check_available(db, here, balance, qty, allow_negative)
-    unit_cost, sold_before = await _movement_cost(db, product_id, movement_type, qty, unit_cost, created_by, purchase_id)
+    costs = await _movement_cost(db, product_id, movement_type, qty, unit_cost, created_by, purchase_id, value)
     mv = StockMovement(
         product_id=product_id, warehouse_id=warehouse_id, movement_type=movement_type, qty=qty,
-        unit_cost=unit_cost, unit_price=unit_price, note=note, **_priced(sold_before), **refs,
+        unit_price=unit_price, note=note, **costs, **refs,
     )
     db.add(mv)
     inbound = is_inbound(movement_type)
@@ -605,7 +629,7 @@ async def _take_in(db: AsyncSession, product_id, warehouse_id, movement_type: Mo
     if qty <= 0:
         return None
     mv = StockMovement(product_id=product_id, warehouse_id=warehouse_id, movement_type=movement_type, qty=qty,
-                       unit_cost=(await _movement_cost(db, product_id, movement_type, qty, None))[0], note=UNCOUNTED_NOTE, **refs)
+                       note=UNCOUNTED_NOTE, **await _movement_cost(db, product_id, movement_type, qty, None), **refs)
     db.add(mv)
     await _update_stock_balance(db, product_id, warehouse_id, qty)
     await db.flush()
@@ -740,7 +764,7 @@ async def apply_differences(db: AsyncSession, warehouse_id: uuid.UUID, lines: li
         await first_costs(db, found, created_by)
     free = [line.product_id for line in lines if line.unit_cost is not None and not line.unit_cost and not products[line.product_id].avg]
     waits = await _moved_already(db, free) if free else set()
-    movements, averages = [], {}
+    movements, averages, booked = [], {}, {}
     for line in lines:
         p, kind = products[line.product_id], str(line.movement_type)
         cost, sold_before = Decimal(str(p.avg)).quantize(_CENT), None
@@ -751,11 +775,17 @@ async def apply_differences(db: AsyncSession, warehouse_id: uuid.UUID, lines: li
         movements.append(StockMovement(id=uuid.uuid4(), product_id=p.id, warehouse_id=warehouse_id, movement_type=line.movement_type,
                                        qty=line.qty, unit_cost=cost, note=line.note, created_by=created_by, ref_type=ref_type, ref_id=ref_id, first_count=line.first,
                                        **_priced(sold_before)))
-    db.add_all(movements)
-    await db.flush()
+        amount = _booked(line.qty, cost) if is_inbound(line.movement_type) else -_booked(line.qty, cost)
+        booked[p.id] = booked.get(p.id, Decimal("0")) + amount - (sold_before.change if sold_before else 0)
     deltas: dict[uuid.UUID, Decimal] = {}  # one row of a balance is updated once by a statement, however many deltas it has
     for m in movements:
         deltas[m.product_id] = deltas.get(m.product_id, Decimal("0")) + (m.qty if is_inbound(m.movement_type) else -m.qty)
+    for m in {m.product_id: m for m in movements}.values():  # once for a product, on its last
+        on_hand, avg = Decimal(str(products[m.product_id].on_hand)), Decimal(str(products[m.product_id].avg)) or found.get(m.product_id, Decimal("0"))
+        worth = (on_hand + deltas[m.product_id]) * averages.get(m.product_id, avg) - on_hand * avg
+        m.cost_rounding = _rounding(booked[m.product_id], worth, abs(on_hand) + abs(deltas[m.product_id]))
+    db.add_all(movements)
+    await db.flush()
     await db.execute(text("""
         UPDATE stock_balances b SET qty = b.qty + v.delta, updated_at = now()
           FROM unnest(CAST(:ids AS uuid[]), CAST(:deltas AS numeric[])) AS v(product_id, delta)
@@ -793,13 +823,13 @@ async def mark_counted(db: AsyncSession, warehouse_id: uuid.UUID, counted_at: di
 
 
 async def record_movement(db: AsyncSession, data, created_by: uuid.UUID, ref_id=None, ref_type=None,
-                          sale_id: uuid.UUID = None, purchase_id: uuid.UUID = None) -> StockMovement:
+                          sale_id: uuid.UUID = None, purchase_id: uuid.UUID = None, value: Decimal | None = None) -> StockMovement:
     """Record a stock movement (see apply_movement)."""
     lot = {k: getattr(data, k) for k in ("batch_number", "expiry_date") if getattr(data, k, None)} or None
     mv, _ = await apply_movement(
         db, product_id=data.product_id, warehouse_id=data.warehouse_id, movement_type=data.movement_type,
         qty=data.qty, unit_cost=data.unit_cost, unit_price=data.unit_price, note=data.note, created_by=created_by,
-        ref_id=ref_id, ref_type=ref_type, sale_id=sale_id, purchase_id=purchase_id, lot=lot,
+        ref_id=ref_id, ref_type=ref_type, sale_id=sale_id, purchase_id=purchase_id, lot=lot, value=value,
     )
     return mv
 

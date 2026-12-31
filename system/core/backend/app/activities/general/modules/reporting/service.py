@@ -566,7 +566,7 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
     """), params)).one()
     params = {"tid": bound_tenant_id(), "start": start, "end": end}
     cogs = (await db.execute(text(f"""
-        SELECT COALESCE(SUM({SIGN} * si.qty * COALESCE(si.unit_cost, 0)), 0)
+        SELECT COALESCE(SUM({SIGN} * ROUND(si.qty * COALESCE(si.unit_cost, 0), 2)), 0)
         FROM sale_items si JOIN sales s ON s.id = si.sale_id
         WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
     """), params)).scalar_one()
@@ -580,6 +580,10 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
         SELECT COALESCE(SUM(r.sold_cost_change), 0) FROM purchase_receipts r
         WHERE r.tenant_id = :tid AND r.sold_cost_change <> 0 AND r.created_at >= :start AND r.created_at < :end{scope.sql('r.warehouse_id', params)}
     """), params)  # goods sold between their arrival and the day their price was typed (purchases/pricing.py)
+    cogs += await db.scalar(text(f"""
+        SELECT COALESCE(SUM(c.amount), 0) FROM cost_roundings c
+        WHERE c.tenant_id = :tid AND c.created_at >= :start AND c.created_at < :end{scope.sql('c.warehouse_id', params)}
+    """), params)  # what rounding left in the stock, moved every night (inventory/services/cost_rounding.py)
 
     salaries = await _salaries(db, date_from, date_to, ledger=False)
     params = {"tid": bound_tenant_id(), "df": date_from, "dt": date_to, "salaries": [m.id for m in salaries]}
