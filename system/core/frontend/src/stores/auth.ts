@@ -10,6 +10,8 @@ export interface User {
   role: Role;
   permissions: string[];
   is_manager: boolean;
+  /** They reach every branch, and what is the whole company's; the rest work in the branches they are put in. */
+  all_branches?: boolean;
   /** The workspace owner's own user: the app offers the owner panel (#76). */
   is_owner?: boolean;
   tenant_id?: string | null;

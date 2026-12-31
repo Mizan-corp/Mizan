@@ -1,11 +1,12 @@
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import require_open_period, require_perm, verify_warehouse_access
+from app.framework import idempotency
 from app.framework.pictures import picture_type
 from app.platform.permissions.access import can
 from app.platform.permissions.branches import must_change, readable
@@ -105,7 +106,8 @@ async def delete_purchase(po_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 
 @router.post("/{po_id}/receive")
 async def receive_purchase(po_id: uuid.UUID, data: PurchaseReceive = None, db: AsyncSession = Depends(get_db),
-                           current_user: User = Depends(require_perm("purchases")), _=Depends(require_open_period)):
+                           current_user: User = Depends(require_perm("purchases")), _=Depends(require_open_period),
+                           idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
     """Receive what arrived of a draft or partly received order (a goods receipt): its stock comes in
     and the supplier is owed its value. Paying part of it now (`amount_paid` > 0, from a safe or
     wallet) also needs `finance`. An order without a supplier is paid in full, or given one with `supplier_id`.
@@ -115,7 +117,7 @@ async def receive_purchase(po_id: uuid.UUID, data: PurchaseReceive = None, db: A
     await must_change(db, current_user, warehouse_id, missing=purchase_service.ORDER_NOT_FOUND, what=purchase_service.THIS_ORDER)
     if data.pay_all or (data.amount_paid if data.amount_paid is not None else planned) > 0:
         _require_finance(current_user)
-    return await purchase_service.receive_purchase(db, po_id, data, current_user)
+    return await purchase_service.receive_purchase(db, po_id, data, current_user, idempotency.key_of(idempotency_key, data.client_id))
 
 
 @router.post("/{po_id}/supplier", response_model=PurchaseSupplierOut)
@@ -134,14 +136,15 @@ async def list_purchase_returns(po_id: uuid.UUID, db: AsyncSession = Depends(get
 
 @router.post("/{po_id}/returns", status_code=201)
 async def create_purchase_return(po_id: uuid.UUID, data: PurchaseReturnCreate, db: AsyncSession = Depends(get_db),
-                                 current_user: User = Depends(require_perm("purchases")), _=Depends(require_open_period)):
+                                 current_user: User = Depends(require_perm("purchases")), _=Depends(require_open_period),
+                                 idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
     """Return received goods to the supplier: stock out at the cost it came in at, and the supplier's
     balance goes down by the value (or a refund goes into a safe or wallet, which needs `finance`)."""
     warehouse_id, _ = await purchase_service.order_warehouse(db, po_id)
     await must_change(db, current_user, warehouse_id, missing=purchase_service.ORDER_NOT_FOUND, what=purchase_service.THIS_ORDER)
     if data.refund_amount:
         _require_finance(current_user)
-    return await purchase_service.create_purchase_return(db, po_id, data, current_user)
+    return await purchase_service.create_purchase_return(db, po_id, data, current_user, idempotency.key_of(idempotency_key, data.client_id))
 
 
 @router.get("/price-history/{product_id}")
@@ -171,6 +174,13 @@ async def upload_invoice_image(po_id: uuid.UUID, file: UploadFile = File(...),
         raise HTTPException(400, NOT_AN_INVOICE)
     image_url = await purchase_service.upload_invoice_image(db, po_id, contents, file.filename or "invoice.jpg", kind)
     return {"invoice_image_url": image_url}
+
+
+@router.delete("/{po_id}/invoice-image", status_code=204)
+async def delete_invoice_image(po_id: uuid.UUID, db: AsyncSession = Depends(get_db),
+                               current_user: User = Depends(require_perm("purchases"))):
+    """Delete the supplier's invoice uploaded to an order (the wrong file, or another order's)."""
+    await purchase_service.delete_invoice_image(db, po_id, current_user)
 
 
 @router.post("/quick-add-product")

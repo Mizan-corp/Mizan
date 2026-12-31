@@ -126,6 +126,7 @@ class ProductCreate(_LeadDays):
     # The branch may be left out in a workspace that has only one.
     opening_qty: Decimal | None = Field(None, ge=0, le=QTY_MAX)
     opening_warehouse_id: uuid.UUID | None = None
+    client_id: uuid.UUID | None = None  # or the Idempotency-Key header
     # "tracked" without a quantity: counted at zero in every branch.
     stock_status: str = Field(default="untracked", pattern="^(tracked|untracked)$")
     # The brand and the shop's own previous price (ADR-020 P2-D1).

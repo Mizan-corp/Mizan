@@ -9,7 +9,7 @@ from tests.test_order_is_a_sale import cleanup_db_connections, pytestmark  # noq
 
 # In the unit the stock is kept in: multiplied when a product starts being sold by a smaller unit.
 SMALL = {
-    "stock_balances": {"qty"}, "stock_movements": {"qty"}, "batches_lots": {"qty"}, "batches_lot_movements": {"qty"},
+    "stock_balances": {"qty"}, "stock_movements": {"qty", "already_sold"}, "product_cost_changes": {"qty"}, "batches_lots": {"qty"}, "batches_lot_movements": {"qty"},
     "stock_transfer_lines": {"sent", "arrived", "back", "lost", "extra"}, "stock_transfer_events": {"quantities"},
     "stocktake_entries": {"qty", "elsewhere"}, "stocktake_lines": {"counted", "expected", "difference", "on_hand"},
     "stocktake_late_decisions": {"counted", "difference", "by_person"},
@@ -34,7 +34,7 @@ OTHER = {
     "repair_parts": {"list_price", "price"}, "restaurant_dish_options": {"position"}, "restaurant_dishes": {"position"},
     "restaurant_order_lines": {"price", "position"},
     "sale_items": {"unit_price", "unit_cost", "discount", "tax_rate", "tax_amount", "net_amount", "list_price"},
-    "stock_movements": {"unit_cost", "unit_price"}, "stock_transfer_lines": {"lot", "position"}, "stocktake_late_decisions": {"entries"},
+    "stock_movements": {"unit_cost", "unit_price", "sold_cost_change"}, "product_cost_changes": {"cost_before", "cost_after", "value_change"}, "stock_transfer_lines": {"lot", "position"}, "stocktake_late_decisions": {"entries"},
     "stocktake_entries": {"round"}, "stocktake_lines": {"unit_cost", "round"}, "storefront_order_items": {"unit_price", "unit_cost", "total_price"}, "supplier_prices": {"price"},
     # Stock of another kind, which no product of the shop's is behind.
     "hlt_medical_items": {"stock_qty", "min_alert_qty"}, "hlt_pharmacy_formulary": {"stock_qty"}, "hlt_prescription_dispense": {"quantity"},

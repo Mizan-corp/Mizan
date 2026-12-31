@@ -3,12 +3,12 @@ import { countForm } from "@app/lib/countForm";
 import { useErpText } from "@app/lib/erpStrings";
 import type { SettingsViewProps } from "@app/framework/settings/types";
 import type { Shop } from "./Staff";
-import type { Role } from "./work";
+import { type Role, told } from "./work";
 
 const MOST = 6;
 
 /** What each role does, who has it, and what others ask about a role (a limit). */
-export function Roles({ shop: { roles, people }, about, aboutHelp }: { shop: Shop } & Pick<SettingsViewProps, "about" | "aboutHelp">) {
+export function Roles({ shop: { roles, people, branches }, about, aboutHelp }: { shop: Shop } & Pick<SettingsViewProps, "about" | "aboutHelp">) {
   const { t, tf, named, lang, en } = useErpText();
   const roleById = new Map(roles.map((r) => [r.id, r]));
   /** Who has it, as it is or as the start of a role of their own. */
@@ -23,13 +23,13 @@ export function Roles({ shop: { roles, people }, about, aboutHelp }: { shop: Sho
     <div className="max-w-[47.5rem] space-y-3.5">
       <ul role="list" className="overflow-hidden rounded-lg border border-border bg-card">
         {listed.map(({ role, who }) => {
-          const name = named(role.name, role.name_en), asked = about("role", role.code, name);
+          const as = told(role, branches.length < 2 || null), name = named(as.name, as.name_en), asked = about("role", role.code, name);
           const rest = who.length - MOST;
           return (
             <li key={role.id} className="flex flex-col gap-x-6 gap-y-3 border-t border-border px-4 py-3.5 text-sm leading-relaxed first:border-t-0 sm:flex-row sm:items-center sm:justify-between sm:px-5">
               <div className="min-w-0">
                 <p className="font-medium" lang={lang(name)}>{name}</p>
-                <p className="text-[13px] text-muted-foreground">{(en ? role.about_en : role.about) ?? describe(role, tf)}</p>
+                <p className="text-[13px] text-muted-foreground">{(en ? as.about_en : as.about) ?? describe(role, tf)}</p>
                 <p className="text-[13px] text-muted-foreground">
                   {who.length ? <><UsersRound className="me-1.5 inline size-3.5 align-[-2px]" role="img" aria-label={t("معاه")} />{who.slice(0, MOST).join(t("، "))}{rest > 0 && ` ${tf("و{n} كمان", { n: rest })}`}</> : t("محدش واخده دلوقتي")}
                 </p>

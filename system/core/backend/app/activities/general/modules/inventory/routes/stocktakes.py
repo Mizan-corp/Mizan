@@ -19,7 +19,7 @@ from app.db.base import get_db
 from app.dependencies import get_print_user, require_open_period, require_perm, verify_warehouse_access
 from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
-from app.platform.permissions.branches import COMPANY_FIGURES, reads_every_branch
+from app.platform.permissions.branches import COMPANY_FIGURES
 from app.platform.printing.routes import PrintRoute, allow, guard, not_found
 from app.platform.printing.sheet import shop_on_paper
 
@@ -38,7 +38,7 @@ async def _mine(db: AsyncSession, stocktake_id: uuid.UUID, user: User) -> Stockt
 
 
 async def _seen(db: AsyncSession, stocktake_id: uuid.UUID, user: User) -> Stocktake:
-    return await service.find(db, stocktake_id) if reads_every_branch(user) else await _mine(db, stocktake_id, user)
+    return await _mine(db, stocktake_id, user)
 
 
 def _sees_money(user: User) -> bool:
@@ -51,8 +51,7 @@ def _me(user: User, device_id: uuid.UUID | None) -> devices.Me | None:
 
 @router.get("", response_model=list[PastStocktake])
 async def list_stocktakes(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(reads)):
-    if not reads_every_branch(user):
-        await verify_warehouse_access(db, user, warehouse_id)
+    await verify_warehouse_access(db, user, warehouse_id)
     found = await overview.past(db, warehouse_id)
     return found if _sees_money(user) else [{**x, "net": None} for x in found]
 

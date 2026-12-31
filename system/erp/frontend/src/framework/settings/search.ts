@@ -35,9 +35,14 @@ const spelling = (text: string) => text.toLowerCase().normalize("NFKD")
 /** A word with and without its article, so that «الطابعة» and «طابعة» are one, and so is «الطا» on the way there. */
 const forms = (word: string) => (word.length > 3 && word.startsWith("ال") ? [word, word.slice(2)] : [word]);
 const split = (text: string) => spelling(text).split(" ").filter(Boolean);
+const bare = (words: string[]) => words.map((word) => forms(word).at(-1)).join(" ");
 const wordsOf = (...texts: (string | undefined)[]) => split(texts.filter(Boolean).join(" ")).flatMap(forms);
 
-export function entriesOf({ pages, sections }: SettingsAnswer): Entry[] {
+/** Everything that can be found, in the order of the settings' list: of two that count the same, the one higher there comes first. */
+export function entriesOf({ groups, ...answer }: SettingsAnswer): Entry[] {
+  const group = (p?: SettingsPageInfo) => { const at = groups.findIndex((g) => g.id === p?.group); return at < 0 ? groups.length : at; };
+  const pages = [...answer.pages].sort((a, b) => group(a) - group(b)), place = new Map(pages.map((p, i) => [p.id, i]));
+  const sections = [...answer.sections].sort((a, b) => (place.get(a.page) ?? 0) - (place.get(b.page) ?? 0));
   const pageOf = new Map(pages.map((p) => [p.id, p]));
   const within = (p: SettingsPageInfo): [string[], number] => [wordsOf(p.title, p.title_en), 1.2];
   const out: Entry[] = pages.map((p) => (
@@ -87,7 +92,9 @@ function seek(entries: Entry[], asked: string[], loose: boolean): Entry[] {
     }
     if (score) found.push([entry, score]);
   }
-  return found.sort((a, b) => b[1] - a[1]).map(([entry]) => entry);
+  // Of two that count the same, the one called exactly what was typed comes first.
+  const called = ({ title, title_en }: Entry) => Number([title, title_en].some((name) => bare(split(name)) === bare(asked)));
+  return found.sort((a, b) => b[1] - a[1] || called(b[0]) - called(a[0])).map(([entry]) => entry);
 }
 
 /** What `text` finds, the closest first; every word of it has to be somewhere in the entry. A wrong letter is

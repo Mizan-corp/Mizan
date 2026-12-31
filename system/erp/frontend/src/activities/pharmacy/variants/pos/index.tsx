@@ -9,6 +9,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import type { FieldDef } from "@app/lib/workspace";
 import { D } from "@/lib/format";
 import "./strings";
+import { UsedNumberQuestion, type useUsedNumber } from "./usedNumber";
 
 export interface DrugProduct {
   name: string;
@@ -68,11 +69,14 @@ export function PrescriptionPanel({
   value,
   onChange,
   needs,
+  asked,
 }: {
   fields: FieldDef[];
   value: Record<string, string>;
   onChange: (v: Record<string, string>) => void;
   needs: ReturnType<typeof prescriptionNeeds>;
+  /** The question about a number used before, where a sale is paid. */
+  asked?: ReturnType<typeof useUsedNumber>;
 }) {
   const { t, named } = useErpText();
   if (!needs.rx.length) return null;
@@ -118,6 +122,7 @@ export function PrescriptionPanel({
           {t("مطلوب قبل التأكيد:")} {list(fields.filter((f) => missing.includes(f.key)).map(label))}
         </p>
       )}
+      {asked && <UsedNumberQuestion asked={asked} />}
     </section>
   );
 }

@@ -8,13 +8,15 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.exceptions import BusinessError
+from app.core.exceptions import BusinessError, Refusal
+from app.framework import idempotency
 from app.platform.tenancy.clock import local_date
 from app.platform.tenancy.context import bound_tenant_id
 from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleStatus
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift
 from app.activities.general.modules.inventory.models.stock import MovementType
 from app.activities.general.modules.finance.services import accounts
+from app.activities.general.modules.finance.services.access import sees_balances
 from app.framework.events import always, notify
 from app.framework.hooks import emit
 from app.activities.general.modules.inventory.services import stock
@@ -181,13 +183,15 @@ async def _add_delivery(db, sale: Sale, fee: Decimal) -> None:
     sale.tax_amount += line.tax
 
 
-async def _add_payment(db, sale_id, method: str, amount: Decimal, wallet_id=None, safe_id=None, at=None) -> uuid.UUID:
-    """One line of how a sale was paid (or, on a return document, refunded), now or `at`. Returns its id."""
+async def _add_payment(db, sale_id, method: str, amount: Decimal, wallet_id=None, safe_id=None, at=None, repays: accounts.Place | None = None) -> uuid.UUID:
+    """One line of how a sale was paid (or, on a return document, refunded), now or `at`. `repays`: the payment a refund is of,
+    when it came out of another place than that one went into. Returns its id."""
     payment_id = uuid.uuid4()
     await db.execute(text(
-        "INSERT INTO sale_payments (id, sale_id, method, amount, wallet_id, safe_id, created_at) "
-        "VALUES (:id, :sid, :m, :amt, :wid, :safe, COALESCE(CAST(:at AS timestamptz), now()))"
-    ), {"id": payment_id, "sid": sale_id, "m": method, "amt": amount, "wid": wallet_id, "safe": safe_id, "at": at})
+        "INSERT INTO sale_payments (id, sale_id, method, amount, wallet_id, safe_id, created_at, of_method, of_wallet_id, of_safe_id) "
+        "VALUES (:id, :sid, :m, :amt, :wid, :safe, COALESCE(CAST(:at AS timestamptz), now()), :om, :ow, :os)"
+    ), {"id": payment_id, "sid": sale_id, "m": method, "amt": amount, "wid": wallet_id, "safe": safe_id, "at": at,
+        "om": repays.method if repays else None, "ow": repays.wallet_id if repays else None, "os": repays.safe_id if repays else None})
     return payment_id
 
 
@@ -488,7 +492,7 @@ async def confirm_quotation(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.
     if destination == "wallet":
         if not wallet_id:
             raise BusinessError("يجب اختيار المحفظة")
-        await checks.check_references(db, wallet_ids=[wallet_id])
+        await checks.check_references(db, wallet_ids=[wallet_id], chosen_by=actor)
 
     sorted_items = sorted(sale.items, key=lambda i: str(i.product_id))
     await checks.check_document_priced(db, sorted_items, sale.sale_mode, actor)
@@ -537,6 +541,7 @@ async def confirm_quotation(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.
         if destination == "safe":
             if not safe_id:
                 raise BusinessError("يجب اختيار خزنة لإيداع المقبوضات")
+            await accounts.must_reach(db, actor, safe_id)
             active = (await db.execute(text("SELECT is_active FROM safes WHERE id=:id"), {"id": safe_id})).scalar()
             if not active:
                 raise BusinessError("الخزنة غير موجودة")
@@ -586,7 +591,7 @@ async def create_draft_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor
     the confirming user's own open shift."""
     actor = await checks.load_actor(db, cashier_id, actor)
     await checks.check_references(db, warehouse_id=data.warehouse_id, customer_id=data.customer_id,
-                                  wallet_ids=[data.wallet_id])
+                                  wallet_ids=[data.wallet_id], chosen_by=actor)
     if data.shift_id:
         await checks.sale_shift(db, cashier_id, data.warehouse_id, data.shift_id, cash=False, require_setting=False)
     other_prices = await checks.check_prices(db, data.items, data.sale_mode, data.discount_amount, actor)
@@ -769,7 +774,7 @@ async def till_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None) -
     done = await record.record_sale(
         db, user=actor, seller=cashier_id, branch=data.warehouse_id, customer=data.customer_id, lines=data.items, discount=data.discount_amount,
         payments=data.payments or None, sale_mode=data.sale_mode, notes=data.notes, request=data.local_id, shift=data.shift_id,
-        till_time=data.created_at, kept_at=saved_at(data), extra=getattr(data, "extra", None),
+        till_time=data.created_at, kept_at=saved_at(data), sent_later=getattr(data, "saved_seconds_ago", None) is not None, extra=getattr(data, "extra", None),
         till=record.TillMoney(getattr(data, "payment_method", None) or "cash", getattr(data, "wallet_id", None),
                               getattr(data, "paid_amount", None), data.is_credit))
     await db.commit()
@@ -825,10 +830,12 @@ def _in_order(items) -> list:
 
 
 async def _refunded(db, sale_id) -> dict[tuple, Decimal]:
+    """What a sale's returns gave back of each payment of it, wherever it came out of."""
     rows = (await db.execute(text(
-        "SELECT sp.method, sp.wallet_id, sp.safe_id, SUM(sp.amount) AS amt FROM sale_payments sp "
+        "SELECT COALESCE(sp.of_method, sp.method) AS method, CASE WHEN sp.of_method IS NULL THEN sp.wallet_id ELSE sp.of_wallet_id END AS wallet_id, "
+        "CASE WHEN sp.of_method IS NULL THEN sp.safe_id ELSE sp.of_safe_id END AS safe_id, SUM(sp.amount) AS amt FROM sale_payments sp "
         "JOIN sales r ON r.id = sp.sale_id "
-        "WHERE sp.tenant_id = :tid AND r.return_of = :sid AND r.status = 'returned' GROUP BY sp.method, sp.wallet_id, sp.safe_id"
+        "WHERE sp.tenant_id = :tid AND r.return_of = :sid AND r.status = 'returned' GROUP BY 1, 2, 3"
     ), {"tid": bound_tenant_id(), "sid": sale_id})).all()
     return {(r.method, r.wallet_id, r.safe_id): _d(r.amt) for r in rows}
 
@@ -897,13 +904,72 @@ async def _give_back(db, sale: Sale, method: str, amount: Decimal, user_id, *, w
         await held.put_back(db, sale, amount, ref_id, user_id)
 
 
+async def may_pay_from_elsewhere(db: AsyncSession, user, took: list[tuple]) -> None:
+    """Money goes back from another place than each (wallet, safe, amount) it went into: `finance` may choose that; who makes
+    returns may when the account can't pay it."""
+    if checks.can(user, "finance"):
+        return
+    cannot = await accounts.stuck(db, took, user)
+    if not checks.can(user, "sales:return") or any((wallet or safe) not in cannot for wallet, safe, _ in took):
+        raise Refusal(403, *accounts.NOT_YOURS, code="account_not_yours")
+
+
+async def _other_places(db: AsyncSession, refunds: dict[tuple, Decimal], instead: dict[uuid.UUID, accounts.Place], shift_id, user) -> dict[tuple, accounts.Place]:
+    """Which shares of a return leave from another place, and which: `instead` names it by the safe, bank account or wallet the
+    money went into. Cash with no safe named leaves the drawer of the returner's open shift, which has to hold it."""
+    if instead.keys() - {wallet or safe for _, wallet, safe in refunds}:
+        raise Refusal(400, "الفاتورة دي متدفعتش في المكان ده. حدّث الصفحة وراجعها.", "This invoice wasn’t paid into this account. Refresh the page and check it.",
+                      code="account_unknown")
+    out = {}
+    for key, amount in refunds.items():
+        place = instead.get(key[1] or key[2])
+        if place is None or amount <= 0 or place == accounts.Place(key[0], key[2], key[1]):
+            continue
+        if place.method not in ("cash", "wallet", "bank") or place.method == "bank" and not place.safe_id:
+            raise Refusal(400, "اختار الخزنة أو المحفظة أو الحساب البنكي اللي الفلوس هتطلع منه.",
+                          "Choose the safe, wallet or bank account the money comes out of.", "instead", code="account_missing")
+        await accounts.check(db, place.method, place.safe_id, place.wallet_id)
+        await accounts.must_run(db, user, place.safe_id, place.wallet_id)
+        out[key] = place
+    if drawer := sum((refunds[key] for key, place in out.items() if place == accounts.DRAWER), Decimal("0")):
+        from app.activities.general.modules.pos.service import compute_summary
+
+        if not shift_id:
+            raise Refusal(400, "مفيش وردية مفتوحة ليك في فرع الفاتورة. افتح وردية، أو اختار مكان تاني.",
+                          "You have no open shift in the invoice’s branch. Open one, or choose another place.", code="account_missing")
+        cash = _d((await compute_summary(db, shift_id))["expected_balance"])
+        if cash < drawer:
+            why = ((f"فيه {cash:,.2f} ج.م والمرتجع {drawer:,.2f} ج.م", f"has EGP {cash:,.2f} and the return is EGP {drawer:,.2f}") if sees_balances(user) else
+                   ("مفيهوش كفاية للمرتجع ده", "doesn’t have enough for this return"))
+            raise Refusal(400, f"درجك {why[0]}. اختار مكان تاني.", f"Your drawer {why[1]}. Choose another place.", code="account_short")
+    return out
+
+
+async def places_to_return_from(db: AsyncSession, warehouse_id, user) -> dict:
+    """The safes, bank accounts and wallets he may take money out of, the sale's branch's first, and his own open drawer there.
+    What each holds, his drawer too, is only for who sees balances: a shop may have its cashier count his drawer without being
+    told the figure."""
+    seen = sees_balances(user)
+    rows = [{**r, "kind": "wallet" if wallets else "bank" if r["safe_type"] == "bank" else "safe"} for wallets in (False, True)
+            for r in await accounts.offered(db, user, warehouse_id, wallets=wallets, people=not wallets) if r["theirs"]]
+    shift = await db.scalar(select(Shift.id).where(Shift.cashier_id == user.id, Shift.warehouse_id == warehouse_id, Shift.status == "open")
+                            .order_by(Shift.started_at.desc()).limit(1))
+    drawer = {"cash": None} if shift else None
+    if shift and seen:
+        from app.activities.general.modules.pos.service import compute_summary
+
+        drawer = {"cash": str(_d((await compute_summary(db, shift))["expected_balance"]))}
+    return {"accounts": [{"id": str(r["id"]), "name": r["name"], "kind": r["kind"], "balance": None if r["balance"] is None else str(r["balance"])} for r in rows],
+            "drawer": drawer}
+
+
 async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_id, shift_id=None, *,
-                       reason: str | None = None) -> tuple[Sale, bool]:
+                       reason: str | None = None, instead: dict[uuid.UUID, accounts.Place] | None = None, actor=None) -> tuple[Sale, bool]:
     """Return `wanted` (a line's id, or a product's for whichever of its lines → qty) of a confirmed sale, or
     everything not returned yet when `wanted` is None. Creates the return document, puts the stock back at the cost it left at,
     refunds each payment method in proportion (the last return refunds exactly what is left) and
     adds to the sale's returns_total. The delivery fee is refunded only with everything (`wanted` None). Returns (the return document, whether the sale is now fully
-    returned)."""
+    returned). `instead`: another place for what went into an account, by the account's id (_other_places)."""
     from app.platform.archive.models import ArchivedDocument, DocType
 
     if orig.return_of is not None or orig.status != SaleStatus.confirmed:
@@ -996,10 +1062,13 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
     if cash_refund > 0 and not target_shift and orig.shift_id:
         raise BusinessError("لا توجد وردية مفتوحة لك في فرع الفاتورة لصرف المبلغ النقدي للمرتجع — افتح وردية أولاً")
 
+    actor = await checks.load_actor(db, user_id, actor)
+    other = await _other_places(db, refunds, instead or {}, target_shift, actor)
     from app.platform.archive.numbering import next_number
 
     await stock.lock_many(db, orig.warehouse_id, {oi.product_id for oi, *_ in lines})
-    first = next((k for k, v in refunds.items() if v > 0), None)
+    places = {key: other.get(key) or accounts.Place(key[0], key[2], key[1]) for key in refunds}
+    first = next((places[k] for k, v in refunds.items() if v > 0), None)
     why = f": {reason}" if reason else ""
     ret = Sale(
         invoice_number=await next_number(db, "RET"), return_of=orig.id,
@@ -1009,8 +1078,8 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
         total=gross, discount_amount=inv_share, net_total=net, paid_amount=net, returns_total=Decimal("0"),
         tax_amount=sum((t for t, _ in taxes), fee_tax), delivery_fee=fee, delivery_tax=fee_tax, source=orig.source,
         is_credit=any(m == "credit" and v > 0 for (m, *_), v in refunds.items()),
-        payment_method=first[0] if first else (orig.payment_method or "cash"),
-        wallet_id=next((w for (m, w, _), v in refunds.items() if m == "wallet" and v > 0), None),
+        payment_method=first.method if first else (orig.payment_method or "cash"),
+        wallet_id=next((places[k].wallet_id for k, v in refunds.items() if places[k].method == "wallet" and v > 0), None),
         notes=f"مرتجع {'كامل' if fully and not any(b for _, _, b in lines) else 'جزئي'} من {orig.invoice_number}{why}",
     )
     db.add(ret)
@@ -1030,14 +1099,18 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
                                        ref_type="return", sale_id=ret.id, lot=lot or None)
 
     note = f"مرتجع {ret.invoice_number} من {orig.invoice_number}{why}"
-    await _lock_money(db, [w for _, w, _ in refunds], [s for *_, s in refunds])
-    await accounts.can_give_back(db, [(w, s, amount) for (_, w, s), amount in refunds.items()])
-    for (method, wallet_id, safe_id), amount in refunds.items():
+    await _lock_money(db, [w for _, w, _ in refunds] + [p.wallet_id for p in other.values()], [s for *_, s in refunds] + [p.safe_id for p in other.values()])
+    if other:
+        await may_pay_from_elsewhere(db, actor, [(w, s, refunds[m, w, s]) for m, w, s in other])
+    await accounts.can_give_back(db, [(p.wallet_id, p.safe_id, refunds[key]) for key, p in places.items()], actor)
+    for key, amount in refunds.items():
         if amount <= 0:
             continue
-        await _add_payment(db, ret.id, method, amount, wallet_id, safe_id)
-        await _give_back(db, orig, method, amount, user_id, wallet_id=wallet_id, safe_id=safe_id, shift_id=target_shift, ref_id=ret.id, kind="return",
-                         note=note)
+        place = places[key]
+        await _add_payment(db, ret.id, place.method, amount, place.wallet_id, place.safe_id,
+                           repays=accounts.Place(key[0], key[2], key[1]) if key in other else None)
+        await _give_back(db, orig, place.method, amount, user_id, wallet_id=place.wallet_id, safe_id=place.safe_id, shift_id=target_shift, ref_id=ret.id,
+                         kind="return", note=note)
 
     orig.returns_total = _d(orig.returns_total) + net
     if fully:
@@ -1051,8 +1124,24 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
     return ret, fully
 
 
+async def _in_and_out(db: AsyncSession, return_id: uuid.UUID) -> dict:
+    """For the audit trail, of a return paid from another place than the sale's money went into: that account's name, the one
+    it came out of ("drawer": sales/audited.py names it), and whether the first had the money, so another was a choice."""
+    rows = (await db.execute(text("""
+        SELECT COALESCE(iw.name, i.name) AS paid_into, COALESCE(ow.name, o.name) AS paid_from,
+               COALESCE(iw.is_active, i.is_active) AND COALESCE(iw.balance, i.balance) >= p.amount AS chosen FROM sale_payments p
+        LEFT JOIN payment_wallets iw ON iw.id = p.of_wallet_id LEFT JOIN safes i ON i.id = p.of_safe_id
+        LEFT JOIN payment_wallets ow ON ow.id = p.wallet_id LEFT JOIN safes o ON o.id = p.safe_id
+        WHERE p.tenant_id = :tid AND p.sale_id = :id AND p.of_method IS NOT NULL ORDER BY 1"""), {"tid": bound_tenant_id(), "id": return_id})).all()
+    if not rows:
+        return {}
+    into, out = (list(dict.fromkeys(names)) for names in ([r.paid_into or "" for r in rows], [r.paid_from for r in rows]))
+    return {"paid_into": "، ".join(into), "paid_from": "drawer" if out == [None] else "، ".join(x or "درج الكاشير" for x in out),
+            **({"first_place": "had_it"} if any(r.chosen for r in rows) else {})}
+
+
 async def return_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, shift_id: uuid.UUID | None = None,
-                      actor=None) -> dict:
+                      actor=None, instead: dict[uuid.UUID, accounts.Place] | None = None) -> dict:
     """Full return: everything on the sale not returned yet goes into one return document."""
     await _lock_account(db, sale_id=sale_id)
     sale = (await db.execute(select(Sale).options(selectinload(Sale.items)).where(Sale.id == sale_id)
@@ -1061,25 +1150,31 @@ async def return_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, 
         from app.core.exceptions import NotFoundError
         raise NotFoundError("الفاتورة غير موجودة")
     actor = await checks.load_actor(db, user_id, actor)
-    ret, _hooks = await return_all(db, sale, actor, shift_id=shift_id)
+    ret, _hooks = await return_all(db, sale, actor, shift_id=shift_id, instead=instead)
     await db.commit()
     _send(_hooks)
     return {"detail": "تم إرجاع الفاتورة", "invoice_number": sale.invoice_number, "amount": ret.net_total,
             "doc_number": ret.invoice_number, "sale_id": str(ret.id)}
 
 
-async def return_all(db: AsyncSession, sale: Sale, actor, *, shift_id=None, reason: str | None = None) -> tuple[Sale, list]:
+async def return_all(db: AsyncSession, sale: Sale, actor, *, shift_id=None, reason: str | None = None,
+                     instead: dict[uuid.UUID, accounts.Place] | None = None) -> tuple[Sale, list]:
     """Everything on `sale` (locked, with its lines) not returned yet comes back, in the caller's transaction:
     (the return document, the webhooks to send once it is committed)."""
-    ret, _ = await _make_return(db, sale, None, actor.id, shift_id, reason=reason)
+    ret, _ = await _make_return(db, sale, None, actor.id, shift_id, reason=reason, instead=instead, actor=actor)
     await _audit(db, actor, "sale", "return", sale.id,
-                 {"return": ret.invoice_number, "amount": str(ret.net_total), **({"reason": reason} if reason else {})},
+                 {"return": ret.invoice_number, "amount": str(ret.net_total), **({"reason": reason} if reason else {}), **await _in_and_out(db, ret.id)},
                  f"إرجاع فاتورة {sale.invoice_number} — {ret.invoice_number}", sale.warehouse_id)
     return ret, await _sale_event(db, "sale.returned", sale, [], returned=ret)
 
 
 async def partial_return_sale(db: AsyncSession, sale_id: uuid.UUID, data: dict, current_user_id: uuid.UUID,
-                              actor=None) -> dict:
+                              actor=None, instead: dict[uuid.UUID, accounts.Place] | None = None,
+                              key: str | None = None) -> dict:
+    """`key` is the attempt's (app/framework/idempotency.py): sent again, it gets the first answer."""
+    sent = {"sale_id": sale_id, **data, "instead": sorted((str(k), repr(v)) for k, v in (instead or {}).items())} if key else {}
+    if (first := await idempotency.claim(db, "sale.partial_return", key, sent, current_user_id)) is not None:
+        return first
     await _lock_account(db, sale_id=sale_id)
     orig = (await db.execute(select(Sale).options(selectinload(Sale.items)).where(Sale.id == sale_id)
                              .with_for_update())).scalar_one_or_none()
@@ -1088,21 +1183,23 @@ async def partial_return_sale(db: AsyncSession, sale_id: uuid.UUID, data: dict, 
         raise NotFoundError("الفاتورة غير موجودة")
     wanted: dict[str, Decimal] = {}
     for i in data.get("items", []):
-        key = str(i.get("line_id") or i["product_id"])
-        wanted[key] = wanted.get(key, Decimal("0")) + _d(i["qty"])
+        line = str(i.get("line_id") or i["product_id"])
+        wanted[line] = wanted.get(line, Decimal("0")) + _d(i["qty"])
     if not wanted:
         raise BusinessError("اختر صنفاً واحداً على الأقل للإرجاع")
     actor = await checks.load_actor(db, current_user_id, actor)
-    ret, _ = await _make_return(db, orig, wanted, current_user_id, data.get("shift_id"))
+    ret, _ = await _make_return(db, orig, wanted, current_user_id, data.get("shift_id"), instead=instead, actor=actor)
     await _audit(db, actor, "sale", "partial_return", orig.id,
                  {"return": ret.invoice_number, "amount": str(ret.net_total),
-                  "items": {k: str(v) for k, v in wanted.items()}},
+                  "items": {k: str(v) for k, v in wanted.items()}, **await _in_and_out(db, ret.id)},
                  f"مرتجع جزئي {ret.invoice_number} من {orig.invoice_number}", orig.warehouse_id)
     _hooks = await _sale_event(db, "sale.returned", orig, [], returned=ret)
+    answer = {"doc_number": ret.invoice_number, "sale_id": str(ret.id), "total": float(ret.net_total),
+              "original": orig.invoice_number}
+    await idempotency.remember(db, "sale.partial_return", key, answer)
     await db.commit()
     _send(_hooks)
-    return {"doc_number": ret.invoice_number, "sale_id": str(ret.id), "total": float(ret.net_total),
-            "original": orig.invoice_number}
+    return answer
 
 
 async def cancel_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, actor=None, *,
@@ -1176,12 +1273,13 @@ async def cancel_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, 
 
     paid = await _payment_lines(db, sale)
     await _lock_money(db, [w for _, _, w, _ in paid], [s for *_, s in paid])
-    await accounts.can_give_back(db, [(w, s, amount) for _, amount, w, s in paid])
+    actor = await checks.load_actor(db, user_id, actor)
+    await accounts.can_give_back(db, [(w, s, amount) for _, amount, w, s in paid], actor, ("اعمل لها مرتجع واختار مكان تاني", "Return it instead and choose another place"))
     for method, amount, wallet_id, safe_id in paid:
         # Cash through a drawer went back above, with its rows.
         await _give_back(db, sale, method, amount, user_id, wallet_id=wallet_id, safe_id=safe_id, ref_id=sale.id, kind="sale_cancelled", note=note)
 
-    await _audit(db, await checks.load_actor(db, user_id, actor), "sale", "cancel", sale.id,
+    await _audit(db, actor, "sale", "cancel", sale.id,
                  {"invoice_number": sale.invoice_number, "net_total": str(sale.net_total)}, note, sale.warehouse_id)
     await notify("sale.cancelled", db, sale=sale, user_id=user_id)
     if of_order:

@@ -140,6 +140,35 @@
     },
     {
       "page": "repairs",
+      "id": "warranty",
+      "order": 25,
+      "permission": "settings",
+      "title": "ضمان التصليح",
+      "title_en": "Repair warranty",
+      "settings": [
+        {
+          "key": "warranty_days",
+          "type": "number",
+          "order": 10,
+          "default": null,
+          "min": 1,
+          "max": 3650,
+          "whole": true,
+          "unit": "يوم",
+          "unit_en": "days",
+          "label": "ضمان التصليح المعتاد",
+          "label_en": "Usual repair warranty",
+          "help": "بتيجي مكتوبة وقت تسليم كل جهاز، وتقدر تغيّرها له. فاضية: محدش بيتسأل عن ضمان.",
+          "help_en": "Already written when a device is handed over, and can be changed for it. Empty: nobody is asked about a warranty.",
+          "words": "ضمان تصليح صيانة مدة أيام كفالة warranty guarantee repair days length cover",
+          "read_by": [
+            "core/backend/app/activities/general/modules/repairs/warranty.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "repairs",
       "id": "stages",
       "order": 30,
       "permission": "settings",
@@ -157,6 +186,25 @@
       "title_en": "The device's details on a ticket",
       "view": "repairs.device",
       "words": "خانات بيانات الجهاز ماركة موديل سيريال باسورد device details brand model serial imei password fields"
+    },
+    {
+      "page": "notifications",
+      "id": "work",
+      "permission": "settings",
+      "settings": [
+        {
+          "key": "told_price",
+          "type": "notice",
+          "order": 20,
+          "label": "العميل رد على سعر الإصلاح",
+          "label_en": "A customer answered a repair price",
+          "told": "repairs:view|repairs:manage",
+          "words": "سعر الاصلاح موافقة العميل رفض repair price approval answer",
+          "read_by": [
+            "core/backend/app/activities/general/modules/repairs/service.py"
+          ]
+        }
+      ]
     }
   ]
 }

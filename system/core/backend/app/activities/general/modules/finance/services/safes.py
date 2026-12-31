@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.finance.services import accounts
 from app.activities.general.modules.finance.services.wallets import record_wallet_tx
 from app.framework.events import notify
 from app.platform.audit.service import changed, log as audit_log
@@ -55,11 +56,12 @@ async def ensure_default_safe(db: AsyncSession, tenant_id: uuid.UUID) -> uuid.UU
     """), {"t": tenant_id, "n": DEFAULT_SAFE_NAME})).scalar_one()
 
 
-async def create_safe(db: AsyncSession, user, name: str, location: str | None, safe_type: str) -> dict:
+async def create_safe(db: AsyncSession, user, name: str, location: str | None, safe_type: str, warehouse_id: uuid.UUID | None = None) -> dict:
+    await accounts.branch_given(db, user, {}, {"warehouse_id": warehouse_id})
     row = (await db.execute(text("""
-        INSERT INTO safes (id, tenant_id, name, location, safe_type, balance, is_active)
-        VALUES (gen_random_uuid(), :t, :name, :loc, :type, 0, true) RETURNING *
-    """), {"t": user.tenant_id, "name": name.strip(), "loc": location, "type": safe_type})).mappings().one()
+        INSERT INTO safes (id, tenant_id, name, location, safe_type, balance, is_active, warehouse_id)
+        VALUES (gen_random_uuid(), :t, :name, :loc, :type, 0, true, :branch) RETURNING *
+    """), {"t": user.tenant_id, "name": name.strip(), "loc": location, "type": safe_type, "branch": warehouse_id})).mappings().one()
     await audit_log(db, "safe", "create", user.id, user.full_name, row["id"], {"safe": row["name"]})
     return dict(row)
 
@@ -69,7 +71,7 @@ async def update_safe(db: AsyncSession, safe_id: uuid.UUID, changes: dict, user)
     safe = await _lock_safe(db, safe_id)
     if safe["safe_type"] == PERSON:
         raise HTTPException(409, "دي فلوس مع شخص بالاسم، واسمه بييجي من فريق المتجر")
-    changes = {k: v for k, v in changes.items() if k in ("name", "location", "safe_type")}
+    changes = {k: v for k, v in changes.items() if k in ("name", "location", "safe_type", "warehouse_id")}
     if "name" in changes:
         if changes["name"] is None:
             raise HTTPException(400, "اسم الخزنة مطلوب")
@@ -78,7 +80,8 @@ async def update_safe(db: AsyncSession, safe_id: uuid.UUID, changes: dict, user)
         changes.pop("safe_type")
     if not changes:
         return safe
-    if what := changed(safe, changes):
+    moved = await accounts.branch_given(db, user, safe, changes)
+    if what := {**changed(safe, {k: v for k, v in changes.items() if k != "warehouse_id"}), **moved}:
         await audit_log(db, "safe", "update", user.id, user.full_name, safe_id, {"safe": safe["name"], **what})
     sets = ", ".join(f"{k} = :{k}" for k in changes)
     return dict((await db.execute(text(f"UPDATE safes SET {sets} WHERE id = :id RETURNING *"),
@@ -226,11 +229,15 @@ async def held_by(db: AsyncSession, tenant_id: uuid.UUID, holder_id: uuid.UUID) 
     name = await db.scalar(text("SELECT full_name FROM users WHERE id = :u AND tenant_id = :t AND is_active"), {"u": holder_id, "t": tenant_id})
     if name is None:
         raise HTTPException(404, "الشخص ده مش موجود في فريق المتجر")
-    return (await db.execute(text("""
-        INSERT INTO safes (id, tenant_id, name, safe_type, holder_id, balance, is_active)
-        VALUES (gen_random_uuid(), :t, :n, 'person', :u, 0, true)
-        ON CONFLICT (tenant_id, holder_id) WHERE holder_id IS NOT NULL DO UPDATE SET is_active = true, name = EXCLUDED.name RETURNING id
-    """), {"t": tenant_id, "n": name, "u": holder_id})).scalar_one()
+    person = {"t": tenant_id, "n": name, "u": holder_id}
+    theirs = text("""UPDATE safes SET is_active = true, name = :n
+                      WHERE id = (SELECT id FROM safes WHERE tenant_id = :t AND holder_id = :u ORDER BY created_at, id LIMIT 1) RETURNING id""")
+    if found := await db.scalar(theirs, person):
+        return found
+    # Names no index: one that isn't there is an error, and another release may have a different one.
+    await db.execute(text("""INSERT INTO safes (id, tenant_id, name, safe_type, holder_id, balance, is_active)
+                             VALUES (gen_random_uuid(), :t, :n, 'person', :u, 0, true) ON CONFLICT DO NOTHING"""), person)
+    return await db.scalar(theirs, person)
 
 
 async def hold(db: AsyncSession, shift, amount: Decimal, holder_id: uuid.UUID, user, notes: str | None = None) -> dict:
@@ -275,6 +282,7 @@ async def settle_held(db: AsyncSession, shift, holder_id: uuid.UUID, amount: Dec
                    - (SELECT COALESCE(SUM(x.amount), 0) FROM safe_transactions x
                        WHERE x.safe_id = s.id AND x.ref_id = :s AND x.ref_type IN ('held_safe', 'held_drawer', 'held_shortage') AND x.tx_type = 'withdraw')
           FROM safes s WHERE s.tenant_id = :t AND s.holder_id = :u
+         ORDER BY 2 DESC, s.created_at LIMIT 1  -- of theirs, the one this shift's cash went into
     """), {"t": shift.tenant_id, "u": holder_id, "s": shift.id})).one_or_none() or (None, 0)
     if held is None:
         raise HTTPException(404, "الشخص ده مش معاه فلوس للمحل")

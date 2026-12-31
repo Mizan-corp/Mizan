@@ -71,6 +71,7 @@ class PurchaseReceive(BaseModel):
     # Whether the unit costs include VAT (ADR-014 D6); omitted: what the order says, else the setting.
     prices_include_vat: bool | None = None
     notes: str | None = Field(None, max_length=1000)
+    client_id: uuid.UUID | None = None  # or the Idempotency-Key header
 
 
 class PurchaseSupplier(BaseModel):
@@ -110,3 +111,4 @@ class PurchaseReturnCreate(BaseModel):
     safe_id: uuid.UUID | None = None
     wallet_id: uuid.UUID | None = None
     notes: str | None = Field(None, max_length=2000)
+    client_id: uuid.UUID | None = None  # or the Idempotency-Key header

@@ -18,6 +18,7 @@ import { printDocument } from "@app/lib/documents";
 import { useErpText } from "@app/lib/erpStrings";
 import { useDownload } from "@app/lib/useDownload";
 import { qty as fq } from "@/lib/format";
+import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
 import { Money, Num, PageHeader, StatCard, TableShell } from "@/components/app/shared";
 import { Button } from "@/components/kit/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/kit/card";
@@ -36,7 +37,7 @@ import { monthToDate } from "@activities/general/modules/reporting/lib";
 import { CustomFieldReport } from "./CustomFieldReport";
 import "../reportsStrings";
 
-interface Warehouse { id: string; name: string }
+interface Warehouse { id: string; name: string; seen?: boolean }
 // Sales figures are after every discount, without VAT, less the returns made in the period. Money
 // comes as decimal strings (REP-15).
 interface SalesTotals {
@@ -102,8 +103,8 @@ export default function ReportsPage() {
   const [making, download, asks] = useDownload();
   const [to, setTo] = useState(iso(now));
   const [wid, setWid] = useState("");
-  // Without "supervise" (or reports:finance) the server limits every report to the user's own branches.
-  const allBranches = useAuth((s) => Boolean(s.user?.is_manager) || s.can("supervise") || s.can("reports:finance"));
+  // The rest get every report of their own branches, by the server.
+  const allBranches = useAuth((s) => s.user?.all_branches !== false);
   const tabs = TABS.filter((t) => can(t.perm) && (!("allBranches" in t) || allBranches));
   const tab = tabs.find((t) => t.key === params.get("tab"))?.key ?? "daily";
   const setTab = (key: string) => setParams((p) => { p.set("tab", key); return p; }, { replace: true });
@@ -134,14 +135,15 @@ export default function ReportsPage() {
     enabled: tab === "cashier",
   });
 
+  const seen = (wh.data ?? []).filter((w) => w.seen !== false);
   const branchSelect = (
     <Select className="w-auto min-w-36" value={wid} onChange={(e) => setWid(e.target.value)}>
       <option value="">{allBranches ? t("كل الفروع") : t("فروعي")}</option>
-      {wh.data?.map((w) => <option key={w.id} value={w.id} lang={lang(w.name)}>{w.name}</option>)}
+      {seen.map((w) => <option key={w.id} value={w.id} lang={lang(w.name)}>{w.name}</option>)}
     </Select>
   );
 
-  const printWid = wid || wh.data?.[0]?.id;
+  const printWid = wid || seen[0]?.id;
   const printInventory = () => {
     if (!printWid) return;
     void printDocument("/reports/inventory/print", { warehouse_id: printWid });
@@ -313,7 +315,7 @@ export default function ReportsPage() {
           ) : !byCashier.data?.length ? (
             <Empty text={t("لا توجد بيانات")} />
           ) : (
-            <TableShell>
+            <ResponsiveList tableFrom={760} table={<TableShell>
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -340,7 +342,17 @@ export default function ReportsPage() {
                   ))}
                 </TableBody>
               </Table>
-            </TableShell>
+            </TableShell>}>
+              <ListRows label={en ? "Cashier" : "الكاشير"} amountLabel={t("الصافي")}>
+                {byCashier.data.map((c) => (
+                  <ListRow key={c.cashier_id} title={c.cashier_name} wholeName wholeDetails amount={<Money value={Number(c.total_sales)} />}
+                           details={[<>{t("عدد الفواتير")} <span className="num">{c.invoice_count}</span></>,
+                                     Number(c.returns_total) !== 0 && <>{t("المبيعات")} <Money value={Number(c.gross_sales)} /></>,
+                                     Number(c.returns_total) !== 0 && <>{t("المرتجعات")} <Money value={Number(c.returns_total)} /></>,
+                                     Number(c.discounts_total) !== 0 && <>{t("خصومات منحها")} <Money value={Number(c.discounts_total)} /></>]} />
+                ))}
+              </ListRows>
+            </ResponsiveList>
           )}
         </div>
       )}

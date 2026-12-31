@@ -59,7 +59,9 @@ class StocktakeEntry(TenantScoped, Base):
     op: Mapped[str] = mapped_column(String(3))
     qty: Mapped[Decimal] = mapped_column(Numeric(12, 3))
     round: Mapped[int] = mapped_column(SmallInteger, default=0, server_default=text("0"))
-    counted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # the device's time, corrected by the server's
+    counted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # by the server's clock (stocktake/clock.py)
+    # The earliest it can have been, when the device's clock changed and `counted_at` is only the latest.
+    counted_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     late: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))  # after the approval: kept, changes nothing
     device_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # the phone it was counted on (StocktakeDevice)

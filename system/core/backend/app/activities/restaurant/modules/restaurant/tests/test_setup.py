@@ -102,6 +102,15 @@ async def test_a_size_keeps_its_english_name_until_someone_changes_it(shop):
         assert (await write({**same, "name": "وسط", "name_en": None}, big))[1] == [None, None]
 
 
+async def test_a_dish_keeps_its_english_name_until_someone_changes_it(shop):
+    async with _client() as c:
+        dish = await _add(c, shop, "كشري", "45", "أطباق")
+        for sent, kept in (({"name_en": " Koshary "}, "Koshary"), ({"name": "كشري اسكندراني"}, "Koshary"), ({"name_en": None}, None)):
+            r = await c.put(f"/restaurant/menu/dishes/{dish}", json={"name": "كشري", "price": "45", **sent}, headers=shop["h"])
+            assert r.status_code == 204, r.text
+            assert (await _menu(c, shop))["dishes"][0]["name_en"] == kept
+
+
 async def test_a_dish_runs_out_in_one_branch_and_leaves_the_menu_in_all(shop):
     async with _client() as c:
         dish = await _add(c, shop, "بامية", "150")

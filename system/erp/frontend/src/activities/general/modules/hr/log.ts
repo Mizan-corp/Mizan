@@ -1,10 +1,13 @@
 // The HR log in words, in both languages (services/audit.py lists what is logged). What a person typed stays as typed.
 import { date, qty } from "@/lib/format";
 import { moneyIn } from "@app/lib/currency";
-import { ATTENDANCE_STATUS, clockOf, isRule, PERIOD_STATUS, RECORD_TYPE, ruleName, WEEKDAYS, WEEKDAYS_EN } from "./lib";
+import { ATTENDANCE_STATUS, clockOf, isRule, PERIOD_STATUS, RECORD_TYPE, ruleName } from "./lib";
 import type { Say } from "./strings";
 
 type Both = [ar: string, en: string];
+
+/** Python's weekday numbers (the server's): Monday 0 … Sunday 6. */
+const WEEKDAYS: Both[] = [["الاثنين", "Monday"], ["الثلاثاء", "Tuesday"], ["الأربعاء", "Wednesday"], ["الخميس", "Thursday"], ["الجمعة", "Friday"], ["السبت", "Saturday"], ["الأحد", "Sunday"]];
 
 export const AUDIT_ACTION: Record<string, Both> = {
   create: ["إضافة", "Added"], update: ["تعديل", "Changed"], cancel: ["إلغاء", "Cancelled"], carry: ["ترحيل", "Carried over"], leave_out: ["ترك لشهر تاني", "Left for another month"],
@@ -42,7 +45,7 @@ function said(key: string, value: unknown, L: Say, cur: string): string {
   if (typeof value === "boolean") return value ? L("أيوه", "yes") : L("لأ", "no");
   const word = String(value), known = PERIOD_STATUS[word] ?? RECORD_TYPE[word] ?? (key === "status" ? ATTENDANCE_STATUS[word] : undefined);
   if (known) return L(known.label, known.en);
-  if (key === "weekend_day") return L(WEEKDAYS[+word] ?? word, WEEKDAYS_EN[+word] ?? word);
+  if (key === "weekend_day" && WEEKDAYS[+word]) return L(...WEEKDAYS[+word]!);
   if (MONEY.has(key) && Number.isFinite(+word)) return moneyIn(word, cur);
   if (isRule(key) && Number.isFinite(+word)) return qty(word);
   if (key === "check_in" || key === "check_out") return clockOf(word);

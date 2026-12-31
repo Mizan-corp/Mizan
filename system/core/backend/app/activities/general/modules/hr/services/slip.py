@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from app.activities.general.modules.hr.services import full_salary
+from app.activities.general.modules.hr.services.payroll_engine import leave_over_limit
 from app.activities.general.modules.hr.services.shift_words import shift_of
 from app.platform.printing import receipt, sheet
 from app.platform.printing.amount_words import in_words
@@ -71,6 +72,22 @@ def days_of(n: int, lang: str) -> str:
     return f"{n} day{'' if n == 1 else 's'}" if lang == "en" else _count(n, "يوم واحد", "يومين", "أيام", "يوم")
 
 
+def day_counts(pay: dict) -> dict[str, int]:
+    """How many of the month's days were attended, how many a paid leave, and how many a leave beyond those, as the salary counted them."""
+    return {"attended": int(pay["actual_working_days"] or 0), "leave": int(pay["vacation_days"] or 0), "over": leave_over_limit(pay.get("daily_breakdown"))}
+
+
+def days_said(counts: list[dict[str, int]], lang: str) -> list[str]:
+    """The same in words, of one or of everybody together: on the payslip and on every report."""
+    attended, leave, over = (sum(n[key] for n in counts) for key in ("attended", "leave", "over"))
+    if lang == "en":
+        said = (f"{days_of(attended, lang)} attended", leave and f"leave {days_of(leave, lang)}", over and f"{days_of(over, lang)} over the leave limit")
+    else:
+        said = (f"{days_of(attended, lang)} حضور", leave and f"إجازة {days_of(leave, lang)}",
+                over and ("يوم" if over == 1 else days_of(over, lang)) + " فوق حد الإجازات")
+    return [x for x in said if x]
+
+
 def hours_of(n, lang: str) -> str:
     n = Decimal(str(n))
     return f"{quantity(n)} hour{'' if n == 1 else 's'}" if lang == "en" else _count(n, "ساعة واحدة", "ساعتين", "ساعات", "ساعة")
@@ -121,11 +138,9 @@ def lines(pay: dict, records: list[dict], note: str, lang: str, *, kept: bool = 
     if paid := full_salary.worked(days):
         why = full_salary.words(paid, lang)
     else:
-        why = [days_of(pay["actual_working_days"] or 0, lang) + (" attended" if lang == "en" else " حضور")]
+        why = days_said([day_counts(pay)], lang)
         if pay["total_hours"] and not any(d.get("no_shift") for d in days):
-            why.append(hours_of(pay["total_hours"], lang))
-        if pay["vacation_days"]:
-            why.append(("leave " if lang == "en" else "إجازة ") + days_of(pay["vacation_days"], lang))
+            why.insert(1, hours_of(pay["total_hours"], lang))
         why = " · ".join(why)
     late = sum(int(pay.get(k) or 0) for k in ("lateness_minutes", "early_leave_minutes", "missing_scan_minutes"))
     variance = cents(pay.get("drawer_variance"))

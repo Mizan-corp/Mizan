@@ -29,6 +29,9 @@ STEP_LABELS = {
     "network": "Creating the network certificate",
     "service": "Registering the Mizan service",
     "start": "Starting Mizan",
+    "found": "Mizan is installed here",
+    "backup": "Stopping Mizan and backing up its data",
+    "replace": "Putting the new version in place",
     "done": "Done",
     "remove-service": "Stopping and removing the Mizan service",
     "data": "Removing data",
@@ -43,6 +46,12 @@ def _emitter(as_json: bool):
         mark = {"running": "…", "done": "✔", "skipped": "–", "error": "✘"}.get(status, "·")
         if status == "running":
             print(f"{mark} {STEP_LABELS.get(step, step)}", flush=True)
+        elif step == "found":
+            print(f"Mizan {details['version']} is installed here{' and running' if details['running'] else ''}, in {details['install_dir']}. "
+                  f"Setup backs it up, stops it, installs {details['to']} and starts it again. Its data, users and settings stay.", flush=True)
+        elif step == "done" and details.get("updated_from"):
+            print(f"\n✔ Mizan {details['version']} is installed in place of {details['updated_from']}: {details.get('workspace')} ({details.get('mode')})")
+            print(f"  Open: {details.get('url')}")
         elif step == "done":
             print(f"\n✔ Mizan is installed: {details.get('workspace')} ({details.get('mode')})")
             print(f"  Open: {details.get('url')}")
@@ -71,15 +80,22 @@ def _app_env(cfg: Config) -> None:
 # ─── Commands ──────────────────────────────────────────────────────────────
 
 
+NOTHING_HERE = 4  # install --over: no install was ever finished on this computer (install.rs reads it)
+
+
 def cmd_install(a) -> int:
     emit = _emitter(a.json)
     key = a.licence or ""
     if a.licence_file:
         key = (sys.stdin.buffer.read() if a.licence_file == "-" else Path(a.licence_file).read_bytes()).decode("utf-8").strip()
     password = a.admin_password or os.environ.get("MIZAN_ADMIN_PASSWORD", "")
-    if not password and not a.json and sys.stdin.isatty():
+    if not a.over and not password and not a.json and sys.stdin.isatty():
         password = getpass.getpass("Password for the admin (at least 8 characters): ")
     try:
+        if a.over:
+            done = engine.install_over(licence_key=key, emit=emit, data_dir=Path(a.data_dir) if a.data_dir else None,
+                                       with_service=not a.no_service)
+            return 0 if done else NOTHING_HERE
         engine.install(
             licence_key=key, admin_password=password, emit=emit, admin_username=a.admin_username, admin_name=a.admin_name,
             data_dir=Path(a.data_dir) if a.data_dir else None, port=a.port, demo=a.demo, cloud_url=a.cloud_url,
@@ -88,7 +104,7 @@ def cmd_install(a) -> int:
         return 0
     except engine.InstallError as e:
         if a.json:
-            print(json.dumps({"step": e.step, "status": "error", "message": str(e)}, ensure_ascii=False), flush=True)
+            print(json.dumps({"step": e.step, "status": "error", "message": str(e), **e.details}, ensure_ascii=False), flush=True)
         else:
             print(f"✘ {STEP_LABELS.get(e.step, e.step)}: {e}", file=sys.stderr)
         return 1
@@ -193,11 +209,11 @@ def cmd_licence(a) -> int:
 
 
 def cmd_backup(a) -> int:
-    from mizan_server.backup import list_backups, restore_backup, run_backup
+    from mizan_server.backup import kept_apart, list_backups, restore_backup, run_backup
 
     cfg = Config.load(Path(a.data_dir) if a.data_dir else None)
     if a.command == "backups":
-        for p in list_backups(cfg):
+        for p in [*kept_apart(cfg), *list_backups(cfg)]:
             print(f"{p.name}  {p.stat().st_size // 1024} KB")
         return 0
     if a.command == "restore":
@@ -283,7 +299,8 @@ def cmd_update(a) -> int:
             if last.get("ok"):
                 print(f"✔ Updated to {last.get('to')}.")
                 return 0
-            print(f"✘ The update didn't go through; {last.get('from')} is running again. {last.get('error') or ''}", file=sys.stderr)
+            now = "is installed again, but it doesn't answer: restart the computer" if last.get("stopped") else "is running again"
+            print(f"✘ The update didn't go through; {last.get('from')} {now}. {last.get('error') or ''}", file=sys.stderr)
             return 1
     print("… Still updating; check later with: mizan-server status", file=sys.stderr)
     return 1
@@ -297,7 +314,7 @@ def cmd_apply_update(a) -> int:
     _app_env(cfg)
     if a.wait_pid:
         update.wait_for_exit(a.wait_pid)
-    return 0 if update.apply(cfg, Path(a.source), Path(a.backup)) else 1
+    return 0 if update.apply(cfg, Path(a.source)) else 1
 
 
 def cmd_backup_to(a) -> int:
@@ -396,6 +413,7 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("--app-env", default="production", help=argparse.SUPPRESS)
     i.add_argument("--licence-public-key", help=argparse.SUPPRESS)
     i.add_argument("--json", action="store_true", help="progress as JSON lines (for Mizan Setup)")
+    i.add_argument("--over", action="store_true", help=argparse.SUPPRESS)  # Mizan Setup: replace the Mizan installed here with this one
     i.set_defaults(func=cmd_install)
 
     w = sub.add_parser("setup-workspace", help=argparse.SUPPRESS)
@@ -448,7 +466,7 @@ def main(argv: list[str] | None = None) -> int:
     up.set_defaults(func=cmd_update)
     ap = sub.add_parser("apply-update", help=argparse.SUPPRESS)
     ap.add_argument("--from", dest="source", required=True)
-    ap.add_argument("--backup", required=True)
+    ap.add_argument("--backup")  # given by versions before 1.0.5; apply takes its own, once nothing is sold any more
     ap.add_argument("--wait-pid", type=int, default=0)
     ap.set_defaults(func=cmd_apply_update)
 

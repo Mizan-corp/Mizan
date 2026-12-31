@@ -6,8 +6,8 @@
 #
 # Never list what a release or a person writes on the host (edge/active.conf, .env, mizan.env, *.env).
 #
-# Not here because homie does not run them: verify-release.sh (runs in the deploy workflow),
-# cutover-to-slots.sh (a one-time move) and deploy/failover's mizan-db-watchdog.* and
+# Not here because homie does not run them: verify-release.sh and green-tree.sh (run in the deploy
+# workflow), cutover-to-slots.sh (a one-time move) and deploy/failover's mizan-db-watchdog.* and
 # mizan-edge-guard.* (latitude's).
 
 deploy/server/deploy.sh                      /srv/mizan/deploy.sh
@@ -25,6 +25,8 @@ deploy/failover/mizan-guard.sh               /usr/local/sbin/mizan-guard.sh
 
 deploy/server/mizan-backup.service           /etc/systemd/system/mizan-backup.service
 deploy/server/mizan-backup.timer             /etc/systemd/system/mizan-backup.timer
+deploy/server/mizan-backup-hourly.service    /etc/systemd/system/mizan-backup-hourly.service
+deploy/server/mizan-backup-hourly.timer      /etc/systemd/system/mizan-backup-hourly.timer
 deploy/server/mizan-cron@.service            /etc/systemd/system/mizan-cron@.service
 deploy/server/mizan-cron-hourly.timer        /etc/systemd/system/mizan-cron-hourly.timer
 deploy/server/mizan-cron-six-hourly.timer    /etc/systemd/system/mizan-cron-six-hourly.timer

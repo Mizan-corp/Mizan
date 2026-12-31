@@ -505,8 +505,10 @@ async def _money_checks(db: AsyncSession, tenant_id, kind: str, table: str, labe
 
 
 # What the workspace holds of each product, by branch: on its shelves, and on the way to another branch, which
-# stays with the one that sent it until it arrives (a transfer posts nothing). Binds `:t`.
-HELD = """(SELECT product_id, warehouse_id, qty FROM stock_balances WHERE tenant_id = :t AND qty > 0
+# stays with the one that sent it until it arrives (a transfer posts nothing). Below zero too, where a branch sold more than
+# it had recorded: the ledger took those goods out at their cost, and the count that finds them is worked out from there.
+# Binds `:t`.
+HELD = """(SELECT product_id, warehouse_id, qty FROM stock_balances WHERE tenant_id = :t AND qty <> 0
            UNION ALL
            SELECT l.product_id, x.from_warehouse_id, l.sent - l.arrived - l.back - l.lost
              FROM stock_transfer_lines l JOIN stock_transfers x ON x.id = l.transfer_id
@@ -527,6 +529,11 @@ async def stock_value(db: AsyncSession, tenant_id) -> Decimal:
         "SELECT COALESCE(SUM(sb.qty * COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0)), 0) "
         f"FROM {HELD} sb JOIN products p ON p.id = sb.product_id WHERE p.tenant_id = :t"), {"t": tenant_id})).scalar_one()
     return Decimal(v)
+
+
+async def _below_zero(db: AsyncSession, tenant_id) -> int:
+    """How many products a branch has sold more of than it had recorded: they are worth less than nothing until they are counted."""
+    return await db.scalar(text("SELECT COUNT(DISTINCT product_id) FROM stock_balances WHERE tenant_id = :t AND qty < 0"), {"t": tenant_id})
 
 
 async def goods_out(db: AsyncSession, tenant_id) -> dict[uuid.UUID, Decimal]:
@@ -563,7 +570,7 @@ async def reconciliation(db: AsyncSession, tenant_id: uuid.UUID) -> dict:
         _check("inventory", "المخزون مقابل قيمة المخزون بمتوسط التكلفة", "Inventory vs stock value at average cost",
                await _role_balance(db, tenant_id, "inventory", 1),
                await stock_value(db, tenant_id) + sum((await goods_out(db, tenant_id)).values(), Decimal("0")),
-               tolerance=INVENTORY_TOLERANCE),
+               tolerance=INVENTORY_TOLERANCE, below_zero=await _below_zero(db, tenant_id)),
     ]
     parties = [*await _party_differences(db, tenant_id, "customer", "customers", "receivables", 1),
                *await _party_differences(db, tenant_id, "supplier", "suppliers", "payables", -1)]

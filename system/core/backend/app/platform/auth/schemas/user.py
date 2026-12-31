@@ -13,6 +13,7 @@ class UserCreate(BaseModel):
     password: str
     # The branches they work in; left out, a shop with one branch gives that one.
     warehouse_ids: list[uuid.UUID] | None = Field(None, max_length=500)
+    all_branches: bool = False
 
     @field_validator("username", "full_name")
     @classmethod
@@ -76,6 +77,8 @@ class WorkIn(BaseModel):
     is_manager: bool
     position_id: uuid.UUID | None
     warehouse_ids: list[uuid.UUID] = Field(max_length=500)
+    # «كل الفروع»: what they manage, they manage in every branch. Left out (a page opened before it was asked), it stays as it is.
+    all_branches: bool | None = None
 
 
 class PersonFile(BaseModel):
@@ -106,6 +109,9 @@ class WorkOut(BaseModel):
     is_manager: bool
     position_id: uuid.UUID | None
     warehouse_ids: list[uuid.UUID]
+    all_branches: bool
+    # The shop has one place, so nobody is asked about «كل الفروع»: whoever manages, manages all of it.
+    one_place: bool
     file: PersonFile | None = None
 
 

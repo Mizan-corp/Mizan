@@ -2,7 +2,6 @@
  "duplicate_routes": [],
  "foreign_segments": [
   "admin <- reporting",
-  "audit-log <- finance",
   "barcodes <- inventory",
   "brands <- inventory",
   "categories <- inventory",
@@ -65,7 +64,6 @@
   "GET /admin/overview",
   "GET /archive",
   "GET /archive/{}",
-  "GET /audit-log",
   "GET /auth/me",
   "GET /auth/roles",
   "GET /authz/access/positions",
@@ -274,7 +272,6 @@
   "GET /suppliers/summary",
   "GET /suppliers/{}/ledger",
   "GET /tenants/resolve/{}",
-  "GET /themes",
   "GET /themes/assets/files/{}/{}",
   "GET /themes/assets/fonts/{}/{}",
   "GET /themes/assets/{}/{}/{}",
@@ -431,7 +428,6 @@
   "POST /sales/{}/partial-return",
   "POST /sales/{}/return",
   "POST /settings/fields/{}",
-  "POST /settings/upload-cover",
   "POST /shifts/{}/close",
   "POST /shifts/{}/close-with-manager",
   "POST /shifts/{}/revenue-delivery",
@@ -603,11 +599,10 @@
   "activities/general/modules/finance/models/__init__.py -> purchases",
   "activities/general/modules/finance/routes/periods.py -> accounting",
   "activities/general/modules/pos/offline.py -> sales",
-  "activities/general/modules/purchases/service.py -> finance",
   "activities/general/modules/reporting/routes/admin_overview.py -> inventory",
   "activities/general/modules/reporting/service.py -> accounting",
-  "activities/healthcare/modules/clinic/router.py -> pharmacy",
-  "activities/healthcare/modules/clinic/router.py -> pos",
-  "activities/healthcare/modules/clinic/router.py -> sales"
+  "activities/healthcare/modules/clinic/billing.py -> pos",
+  "activities/healthcare/modules/clinic/billing.py -> sales",
+  "activities/healthcare/modules/clinic/router.py -> pharmacy"
  ]
 }

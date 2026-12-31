@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import delete, text
+from sqlalchemy import delete, text, update
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -38,10 +38,10 @@ async def shop(tmp_path, monkeypatch):
 
     class Shop:
         @staticmethod
-        def key(plan="trial", sector="retail", modules=("core", "pos", "inventory", "sales", "finance", "hr"), days=30):
+        def key(plan="trial", sector="retail", modules=("core", "pos", "inventory", "sales", "finance", "hr"), days=30, size=None):
             return keys.sign({"v": 1, "lid": str(uuid.uuid4()), "mode": "desktop", "plan": plan, "limits": get_plan_limits(plan),
                               "valid_until": (datetime.now(UTC) + timedelta(days=days)).isoformat(),
-                              "workspace": {"id": str(tid), "name": "محل", "slug": f"key-{tid.hex[:8]}", "sector": sector,
+                              "workspace": {"id": str(tid), "name": "محل", "slug": f"key-{tid.hex[:8]}", "sector": sector, "size": size,
                                             "modules": list(modules), "palette": {"name": "mizan"}}})
 
         @staticmethod
@@ -96,6 +96,36 @@ async def test_a_changed_activity_still_reaches_the_shop_through_its_key(shop):
     await shop.set_up(shop.key(sector="pharmacy", modules=("core", "pos", "inventory", "pharmacy")))
     async with shop.workspace() as t:
         assert t.sector == t.business_type == "pharmacy" and "pharmacy" in t.active_modules
+
+
+RESTAURANT = {"sector": "restaurant", "modules": ("core", "pos", "sales", "inventory", "finance", "restaurant")}
+
+
+async def test_the_size_in_the_key_is_for_the_first_setup_only(shop):
+    from app.db.base import AsyncSessionLocal
+    from app.framework.features import WorkspaceChoice, of_workspace
+    from app.platform.tenancy.context import bind_tenant
+
+    async def tables():
+        async with shop.workspace() as t, AsyncSessionLocal() as db:
+            await bind_tenant(db, t.id)
+            return t.size, (await of_workspace(db)).anywhere("restaurant.tables")
+
+    await shop.set_up(shop.key(**RESTAURANT, size="tables"))
+    assert await tables() == ("tables", True)
+    async with AsyncSessionLocal() as db, shop.workspace() as t:  # turned off since, by hand
+        await bind_tenant(db, t.id)
+        await db.execute(update(WorkspaceChoice).where(WorkspaceChoice.tenant_id == t.id, WorkspaceChoice.name == "restaurant.tables").values(value="off", source="hand"))
+        await db.commit()
+    await shop.set_up(shop.key("starter", **RESTAURANT, size="tables"))
+    assert await tables() == ("tables", False)
+
+
+@pytest.mark.parametrize("size", ["from_a_later_version", None])
+async def test_a_size_this_version_does_not_know_never_stops_a_setup(shop, size):
+    await shop.set_up(shop.key(**RESTAURANT, size=size))
+    async with shop.workspace() as t:
+        assert t.size is None and "restaurant" in t.active_modules
 
 
 async def test_a_bigger_plan_raises_the_limits_without_an_update(shop):

@@ -202,17 +202,23 @@ async def test_the_average_is_of_what_there_is_when_the_money_is_locked(monkeypa
     assert await _average(env, "b") == ((120 * D(60) + 15 * D(66)) / 135).quantize(D("0.0001"))
 
 
+@pytest.mark.parametrize("worth", ["an average", "what is listed", "below zero"])
 @pytest.mark.parametrize("arrived", [
     [[("a", 5, 66), ("b", 2, 0), ("whole", 4, 50)], [("b", 1, 90), ("a", 3, "70.5")]],
     [[("a", 5, 66), ("new", 3, 45)], [("new", 1, 0)]], [[("new", 1, 0), ("b", 2, 70)], [("new", 3, 45)]]])
-async def test_it_costs_what_it_did_with_the_money_locked_first(monkeypatch, arrived):
-    """The same purchases and the same count after them, with the money locked before the first line, as it was: the same costs, averages and books."""
+async def test_it_costs_what_it_did_with_the_money_locked_first(monkeypatch, arrived, worth):
+    """The same purchases and the same count after them, with the money locked before the first line, as it was: the same costs, averages and books.
+    Of goods with an average, of goods worth their listed cost until these come, and of goods sold before they came."""
     async def money_first(db, product_ids, *, free=()):
         await stock.lock_values(db, product_ids)
 
     said = []
     for first in (True, False):
         env = await _shelf()
+        if worth == "what is listed":
+            await _sql(env, "UPDATE products SET avg_cost = 0 WHERE tenant_id = :t", t=env["tid"])
+        elif worth == "below zero":
+            await _sql(env, "UPDATE stock_balances SET qty = -70 WHERE tenant_id = :t AND warehouse_id = :w AND product_id <> :n", t=env["tid"], w=env["wh2"], n=env["new"])
         with monkeypatch.context() as m:
             if first:
                 m.setattr(stock, "lines_first", money_first)
@@ -222,14 +228,15 @@ async def test_it_costs_what_it_did_with_the_money_locked_first(monkeypatch, arr
             await _call(env, "POST", "/inventory/stock/counts", 200, "manager", json={"warehouse_id": str(env["wh"]), "items": [
                 {"product_id": str(env[p]), "qty": q, "unit_cost": "80"} for p, q in (("a", 40), ("b", 3), ("whole", 70))]})
         name = {env[k]: k for k in ("product", "second", "whole", "new")}
-        moved = await _sql(env, "SELECT product_id, movement_type::text AS kind, qty, unit_cost FROM stock_movements WHERE tenant_id = :t", t=env["tid"])
+        moved = await _sql(env, "SELECT product_id, movement_type::text AS kind, qty, unit_cost, COALESCE(already_sold, 0) AS sold, COALESCE(sold_cost_change, 0) AS more FROM stock_movements WHERE tenant_id = :t", t=env["tid"])
+        changes = await _sql(env, "SELECT product_id, qty, value_change FROM product_cost_changes WHERE tenant_id = :t", t=env["tid"])
         cost = await _sql(env, "SELECT id, avg_cost, cost_price FROM products WHERE tenant_id = :t", t=env["tid"])
         books = await _sql(env, "SELECT a.code, SUM(l.debit) AS dr, SUM(l.credit) AS cr FROM acc_lines l JOIN acc_accounts a ON a.id = l.account_id "
                                 "WHERE l.tenant_id = :t GROUP BY a.code", t=env["tid"])
         # Which of the two medicines comes first in the locks' order is chance: they are told by their part in the purchase.
         part = {env["a"]: "a", env["b"]: "b", env["whole"]: "whole", env["new"]: "new"}
         assert set(part) == set(name)
-        said.append((sorted((part[m.product_id], m.kind, m.qty, m.unit_cost) for m in moved), sorted((part[c.id], c.avg_cost, c.cost_price) for c in cost),
+        said.append((sorted((part[m.product_id], m.kind, m.qty, m.unit_cost, m.sold, m.more) for m in moved), sorted((part[c.product_id], c.qty, c.value_change) for c in changes), sorted((part[c.id], c.avg_cost, c.cost_price) for c in cost),
                      sorted((b.code, b.dr, b.cr) for b in books)))
     assert said[0] == said[1]
 

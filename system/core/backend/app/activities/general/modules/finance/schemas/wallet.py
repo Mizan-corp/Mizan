@@ -9,6 +9,8 @@ class WalletCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=128)
     type: str = Field(..., min_length=1, max_length=32)
     phone: str | None = Field(None, max_length=32)
+    # None: the whole company's.
+    warehouse_id: uuid.UUID | None = None
 
 
 class WalletUpdate(BaseModel):
@@ -16,6 +18,7 @@ class WalletUpdate(BaseModel):
     name: str | None = Field(None, min_length=1, max_length=128)
     type: str | None = Field(None, min_length=1, max_length=32)
     phone: str | None = Field(None, max_length=32)
+    warehouse_id: uuid.UUID | None = None
 
 
 class WalletReset(BaseModel):

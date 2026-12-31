@@ -9,16 +9,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BusinessError, NotFoundError
 from app.framework.events import notify
-from app.activities.general.modules.finance.services import recurring, safes
+from app.activities.general.modules.finance.services import accounts, recurring, safes
 from app.activities.general.modules.finance.services.periods import is_closed
 from app.activities.general.modules.finance.services.wallets import record_wallet_tx
 from app.platform.audit.service import log as audit_log
-from app.platform.permissions.branches import must_work_in
+from app.platform.permissions.branches import must_change
 from app.platform.printing.sheet import AR_MONTHS
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
-THIS_EXPENSE = "المصروف ده"
+NOT_FOUND = "المصروف غير موجود"
 OWED = "المصروف ده حق {name} من تصحيح دفعة، فمبلغه وبياناته ما بتتغيّرش. تقدر تكتب ملاحظات بس"
 SOURCE_REQUIRED = "حدد الخزنة أو المحفظة التي يُصرف منها المصروف قبل اعتماده"
 PAYROLL_MANAGED = "مصروف الرواتب يُدار من شاشة الرواتب"
@@ -29,6 +29,11 @@ DECIDABLE = ("draft",)
 
 
 RECURRENCE_FIELDS = ("is_recurring", "recurring_interval", "recurring_end_date")
+
+
+async def in_reach(db: AsyncSession, user, branch) -> None:
+    """The expense is of a branch the user works in: another branch's, or the company's, is one that isn't there."""
+    await must_change(db, user, branch, missing=NOT_FOUND, what="المصروف ده")
 
 
 class MonthClosed(BusinessError):
@@ -97,8 +102,8 @@ async def decide(db: AsyncSession, expense_id: uuid.UUID, approved: bool, notes:
     """
     current = (await db.execute(text("SELECT * FROM expenses WHERE id = :id FOR UPDATE"), {"id": expense_id})).mappings().first()
     if current is None:
-        raise NotFoundError()
-    await must_work_in(db, user, current["warehouse_id"], what=THIS_EXPENSE)
+        raise NotFoundError(NOT_FOUND)
+    await in_reach(db, user, current["warehouse_id"])
     if current["status"] == "approved":
         raise HTTPException(409, "المصروف معتمد بالفعل وتم صرفه")
     if current["status"] == "cancelled":
@@ -127,6 +132,7 @@ async def decide(db: AsyncSession, expense_id: uuid.UUID, approved: bool, notes:
             method = "cash"
     else:
         raise HTTPException(400, SOURCE_REQUIRED)
+    await accounts.must_run(db, user, safe_id, wallet_id)
 
     on, notes = current["date"], current["notes"] if notes is None else notes
     if await is_closed(db, bound_tenant_id(), on):
@@ -163,8 +169,8 @@ async def cancel(db: AsyncSession, expense_id: uuid.UUID, reason: str | None, us
     What a correction owes someone is still his: a new draft of it waits."""
     row = (await db.execute(text("SELECT * FROM expenses WHERE id = :id FOR UPDATE"), {"id": expense_id})).mappings().first()
     if row is None:
-        raise NotFoundError()
-    await must_work_in(db, user, row["warehouse_id"], what=THIS_EXPENSE)
+        raise NotFoundError(NOT_FOUND)
+    await in_reach(db, user, row["warehouse_id"])
     if row["status"] == "cancelled":
         raise HTTPException(409, "المصروف ملغى بالفعل")
     if row["status"] != "approved":

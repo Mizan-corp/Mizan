@@ -17,6 +17,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.finance.services import accounts
 from app.activities.general.modules.inventory.services.small_unit import PRICED, prices
 from app.core.exceptions import BusinessError, NotFoundError
 
@@ -61,8 +62,8 @@ def can(user, *perms: str) -> bool:
     return _can(user, *perms)
 
 
-async def check_references(db: AsyncSession, *, warehouse_id=None, customer_id=None, wallet_ids=()) -> None:
-    """The branch, customer and wallets named by a sale exist in this workspace."""
+async def check_references(db: AsyncSession, *, warehouse_id=None, customer_id=None, wallet_ids=(), chosen_by=None) -> None:
+    """The branch, customer and wallets named by a sale exist in this workspace, and `chosen_by` may use the wallets."""
     if warehouse_id is not None:
         found = (await db.execute(text("SELECT is_active FROM warehouses WHERE id = :id"), {"id": warehouse_id})).first()
         if found is None:
@@ -78,6 +79,8 @@ async def check_references(db: AsyncSession, *, warehouse_id=None, customer_id=N
             raise NotFoundError("المحفظة غير موجودة")
         if found.is_active is False:
             raise BusinessError("هذه المحفظة موقوفة")
+    if chosen_by is not None:
+        await accounts.must_reach(db, chosen_by, *wallet_ids)
 
 
 def _listed_price(product, sale_mode, small: bool = False) -> Decimal:

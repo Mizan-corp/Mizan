@@ -149,9 +149,40 @@ class PartialReturnItem(BaseModel):
         return self
 
 
-class PartialReturnRequest(BaseModel):
+class PaidFrom(BaseModel):
+    """What went into `account` (a safe, a bank account or a wallet, by its id) comes out of this place instead. Cash with no
+    safe named: the drawer of the returner's own open shift."""
+    account: uuid.UUID
+    method: Literal["cash", "wallet", "bank"]
+    safe_id: uuid.UUID | None = None
+    wallet_id: uuid.UUID | None = None
+
+
+class PlaceToPayFrom(BaseModel):
+    id: uuid.UUID
+    name: str
+    kind: Literal["safe", "bank", "wallet"]
+    balance: Decimal | None  # None: the reader doesn't see balances
+
+
+class OwnDrawer(BaseModel):
+    cash: Decimal | None  # the same
+
+
+class PlacesToPayFrom(BaseModel):
+    """Where a return's money can come out of; `drawer`: the reader's own open shift in the sale's branch, if he has one."""
+    accounts: list[PlaceToPayFrom]
+    drawer: OwnDrawer | None
+
+
+class ReturnRequest(BaseModel):
+    instead: list[PaidFrom] = Field(default_factory=list, max_length=20)
+
+
+class PartialReturnRequest(ReturnRequest):
     items: list[PartialReturnItem] = Field(..., min_length=1, max_length=500)
     shift_id: uuid.UUID | None = None
+    client_id: uuid.UUID | None = None  # or the Idempotency-Key header
 
 
 class SaleItemOut(BaseModel):

@@ -1,5 +1,5 @@
 """Scanning at the till: GET /pos/scan/{code} (a barcode, or a weighing-scale label in retail); and
-GET /pos/offline, what the till keeps to sell without a connection."""
+GET /pos/offline, what the till keeps to sell without a connection. POST /pos/offline/let-go: a refused sale leaves it."""
 import uuid
 
 from fastapi import APIRouter, Depends
@@ -10,7 +10,7 @@ from app.dependencies import require_perm, verify_warehouse_access
 from app.activities.general.modules.inventory.schemas.product import ProductOutWithBalance
 from app.activities.general.modules.inventory.services.products import for_viewer
 from app.platform.auth.models.user import User
-from app.activities.general.modules.pos import offline, service
+from app.activities.general.modules.pos import let_go, offline, service
 
 router = APIRouter(prefix="/pos", tags=["pos"])
 
@@ -46,3 +46,12 @@ async def offline_catalogue(warehouse_id: uuid.UUID, db: AsyncSession = Depends(
     kept = await offline.catalogue(db, current_user, warehouse_id)
     await offline.till_seen(db, current_user, warehouse_id, kept["at"])
     return kept
+
+
+@router.post("/offline/let-go", response_model=let_go.WasRecorded)
+async def let_go_of_a_kept_sale(data: let_go.LetGo, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("pos"))):
+    """Before a refused sale leaves the device: written in the audit trail, once."""
+    await verify_warehouse_access(db, current_user, data.warehouse_id)
+    number = await let_go.let_go(db, current_user, data)
+    await db.commit()
+    return {"recorded": number}

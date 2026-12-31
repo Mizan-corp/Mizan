@@ -9,12 +9,14 @@ import { INVOICE_STATUS } from "../statusLabels";
 import { SampleTag } from "@app/components/SampleTag";
 import { useIsSample } from "@app/lib/samples";
 import InvoicePrintModal from "../components/InvoicePrintModal";
+import PayInvoiceDialog from "../components/PayInvoiceDialog";
 import type { Invoice } from "../types";
 
 export default function BillingTab() {
   const isSample = useIsSample("clinic_invoices");
   const c = useClinic();
   const [printed, setPrinted] = useState<Invoice | null>(null);
+  const [paying, setPaying] = useState<Invoice | null>(null);
 
   return (
     <div className="space-y-4">
@@ -60,7 +62,7 @@ export default function BillingTab() {
                 <td className="py-2.5 px-3">
                   <div className="flex items-center gap-1.5">
                     {inv.status !== "paid" && (
-                      <Button size="sm" onClick={() => c.actions.payInvoice(inv)} className="text-xs h-7 bg-primary hover:bg-primary-hover text-primary-foreground font-semibold">
+                      <Button size="sm" onClick={() => setPaying(inv)} className="text-xs h-7 bg-primary hover:bg-primary-hover text-primary-foreground font-semibold">
                         تسجيل دفع
                       </Button>
                     )}
@@ -89,6 +91,7 @@ export default function BillingTab() {
       </div>
       </QueryState>
 
+      {paying && <PayInvoiceDialog invoice={paying} pay={c.actions.payInvoice} onClose={() => setPaying(null)} />}
       {printed && <InvoicePrintModal invoice={printed} onClose={() => setPrinted(null)} />}
     </div>
   );

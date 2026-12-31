@@ -115,15 +115,16 @@ def dependents(module_id: str, active: list[str]) -> list[str]:
 
 
 def used_by_variants(module_id: str, activity_id: str | None) -> list[str]:
-    """The workspace's variants that use this module ("inventory · pharmacy" uses batches): it
+    """The modules whose variant in this activity uses this one ("inventory · pharmacy" uses batches): it
     can't be removed while the activity runs them."""
-    out = []
+    return [mid for mid in variants.variants_for(activity_id) if module_id in (variants.variant(mid, activity_id).get("uses") or [])]
+
+
+def held(going: list[str], activity_id: str | None) -> list[dict]:
+    """Of the modules that would go, those the activity is built on, so none of them goes. Named as the page names them: the
+    one asked about may only take one of these with it."""
     manifests = _manifests()
-    act_name = variants.activity(activity_id).get("name_en") or activity_id
-    for mid, vid in variants.variants_for(activity_id).items():
-        if module_id in (variants.variant(mid, activity_id).get("uses") or []):
-            out.append(f"{manifests.get(mid, {}).get('name', mid)} ({act_name})")
-    return out
+    return [{"id": mid, "name": manifests[mid]["name"], "name_en": manifests[mid].get("name_en")} for mid in going if used_by_variants(mid, activity_id)]
 
 
 def module_tables(module_id: str) -> list[Table]:
@@ -200,7 +201,7 @@ async def uninstall_preview(db: AsyncSession, module_id: str, active: list[str],
         "open_work": await open_work(db, going),
         "roles": roles,
         "data_kept_always": [mid for mid in going if keeps_data(mid)],
-        "blocked_by": [u for mid in going for u in used_by_variants(mid, activity_id)],
+        "blocked_by": held(going, activity_id),
     }
 
 
@@ -226,9 +227,15 @@ async def _export(db: AsyncSession, tenant_id, module_ids: list[str]) -> bytes:
 
 
 async def _delete_data(db: AsyncSession, tenant_id, module_ids: list[str]) -> None:
+    """Delete what these modules recorded, first what another module holds of it (`before_deleting` in the module's switching.py)."""
+    from app.framework.loader import code_in, module_dirs
+
     for mid in module_ids:
         if keeps_data(mid):
             continue
+        dotted = code_in(module_dirs()[mid], "switching") if mid in module_dirs() else None
+        if dotted and (first := getattr(importlib.import_module(dotted), "before_deleting", None)):
+            await first(db)
         for table in module_tables(mid):
             if "tenant_id" in table.c:
                 await db.execute(text(f"DELETE FROM {table.name} WHERE tenant_id = :t"), {"t": tenant_id})
@@ -243,9 +250,9 @@ async def uninstall(db: AsyncSession, tenant, module_id: str, mode: str, user_id
     if module_id not in active:
         raise HTTPException(404, "الوحدة غير مثبتة")
     going = going_with(module_id, active)
-    blocked = [u for mid in going for u in used_by_variants(mid, variants.activity(tenant.sector).get("id") or tenant.sector)]
-    if blocked:
-        raise HTTPException(409, f"لا يمكن إزالتها: نشاط المنشأة يعتمد عليها ({'، '.join(blocked)})")
+    if blocked := held(going, variants.activity(tenant.sector).get("id") or tenant.sector):
+        with_it = "" if module_id in [m["id"] for m in blocked] else f"«{'، '.join(m['name'] for m in blocked)}» هتقف معاها، و"
+        raise HTTPException(409, f"مينفعش توقّفها: {with_it}نشاط المنشأة بيعتمد عليها.")
     tenant.active_modules = [m for m in active if m not in going]
     ends = [mid for mid in going if not keeps_data(mid)]  # whose data can be deleted
     export = None

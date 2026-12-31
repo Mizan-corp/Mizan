@@ -168,6 +168,9 @@ name. Month filters are ranges on the indexed date columns (`work_date`, `date`)
 device's log, one punch (a time with its date); titles are matched in Arabic and English by `COLUMNS`, so a new device's
 title is one more alias there.
 
+The screen reads the file first (`check=true`, nothing saved), then sends it with the same `client_id`: a form field that names the attempt, so
+a double click is imported once and both get the first one's answer (`framework/idempotency.py`).
+
 - A day's check-in is its first punch and its check-out the last; punches within five minutes are one. Which day a punch
   belongs to follows `day_start_hour`, and a check-out before its check-in is the next morning's.
 - One punch alone in a device's log is the check-out when the device says so, or when it is nearer to the end of the
@@ -227,9 +230,11 @@ the three on A4; `services/day_notes.py` says in English what the engine writes 
   any column (an old month, a pay that couldn't cover its deductions) has one of its own.
 - **An employee's salary in detail** has the payslip's lines, each with how it was worked out («207 ساعة و20 دقيقة × 28.8462»). That is
   printed only when it comes to the stored amount. Then what the month was priced by, and its days on a page of their own.
-- **The month's attendance** has each employee's days together, with what they came to. The weekly day off is marked. A day's hours and its note
-  are the salary's own (`payslips._counted`): a missing punch says what it was counted for, and the total is the hours of the detailed report.
-  Salaries paid whole count nothing, so it shows only what was punched.
+- **The month's attendance** has each employee's days together, with what they came to. The weekly day off is marked. How many days were attended
+  and how many were leave, a day's hours and its note are the salary's own (`payslips._counted`, said by `slip.days_said` on all three and on
+  the payslip): an errand is a day attended, a leave beyond the paid ones has words of its own («يوم فوق حد الإجازات»), a missing punch says
+  what it was counted for, and the total is the hours of the detailed report. Salaries paid whole count nothing, so it shows only what was
+  recorded.
 
 The payslip (`report_type=ticket`, `services/slip.py`) is one of the shop's papers: built from `printing/sheet.py` on A4 and
 `receipt.py` on the roll, by the shop's paper setting (or `paper=A4|80mm`), in `lang`. A line for each earning and deduction with its
@@ -240,6 +245,11 @@ The note on a salary changed by hand is printed only when `notes_on_slip` is set
 printed. Without it the line says «تعديل من الإدارة» and the amount.
 
 ## Settings (`GET` / `PUT /hr/settings`)
+
+The shop changes them on the settings pages, `/settings/payroll` (`settings.json`, `settings.py`), which says them in its own
+words (`services/shop_rules.py`): what an hour late costs in all (the multiplier and the hour itself), and one line for the
+default shift. What the page shows for `records_attendance` is `pay_basis`, how the months are really paid. The routes stay for
+the payroll page's own question and for the employees' screen; both ways save through `services/payroll.save_rules`.
 
 `records_attendance`: above. Typed (`services/payroll_engine.SETTINGS`), each with its default, the value that used to be fixed
 (HR-12): `overtime_enabled`, `weekend_paid` (on), `weekend_day` (Python's

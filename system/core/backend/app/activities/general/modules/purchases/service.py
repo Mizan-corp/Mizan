@@ -11,20 +11,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BusinessError, NotFoundError
 from app.core.pagination import Page
+from app.framework import idempotency
 from app.framework.events import notify
+from app.activities.general.modules.finance.services import accounts
 from app.activities.general.modules.inventory.models.product import Product, Subcategory
 from app.activities.general.modules.purchases import no_supplier
 from app.activities.general.modules.purchases.models.purchase import POStatus, PurchaseOrder, PurchaseOrderItem
 from app.activities.general.modules.inventory.models.stock import MovementType
 from app.activities.general.modules.purchases.models.supplier_price import SupplierPrice
 from app.platform.audit.service import changed, log as audit_log, with_names
+from app.activities.general.modules.purchases.owed import PERSON
 from app.platform.auth.models.user import User
 from app.platform.permissions.branches import Branches, must_change, must_read
 from app.activities.general.modules.inventory.schemas.stock import StockMovementCreate
 from app.activities.general.modules.purchases.schemas.supplier_price import (
     SupplierPriceOut,
 )
-from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, lines_first, lock_many, no_stock, record_movement, settle
+from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, lines_first, lock_many, no_stock, record_movement, settle, type_costs
 from app.platform.tenancy.context import bound_tenant_id
 
 # What a supplier is owed is changed under this. A receipt or a return that has named him holds his row against FOR UPDATE, and two of
@@ -40,7 +43,7 @@ async def get_purchase_suggestions(db: AsyncSession) -> list[dict[str, Any]]:
     """The products that are low (inventory/services/stock.LOW_STOCK, the one rule): the lowest stock
     across all branches first, at most 500."""
     rows = await db.execute(text(f"""
-        SELECT p.id, p.name, p.barcode AS sku, p.cost_price, p.reorder_point, p.reorder_qty,
+        SELECT p.id, p.name, p.name_en, p.barcode AS sku, p.cost_price, p.reorder_point, p.reorder_qty,
                COALESCE(b.qty, 0) AS total_stock, p.unit
         FROM products p {IN_ALL_BRANCHES}
         WHERE p.tenant_id = :tid AND {LOW_STOCK}
@@ -95,7 +98,8 @@ async def _check_refs(db: AsyncSession, *, warehouse_id=None, supplier_id=None, 
     if warehouse_id is not None and not await db.scalar(
             text("SELECT 1 FROM warehouses WHERE id = :id AND is_active"), {"id": warehouse_id}):
         raise NotFoundError("المخزن غير موجود أو موقوف")
-    if supplier_id is not None and not await db.scalar(text("SELECT 1 FROM suppliers WHERE id = :id"), {"id": supplier_id}):
+    if supplier_id is not None and not await db.scalar(text("SELECT 1 FROM suppliers WHERE id = :id AND type <> :person"),
+                                                             {"id": supplier_id, "person": PERSON}):
         raise NotFoundError(SUPPLIER_NOT_FOUND)
     ids = list({*product_ids})
     if ids:
@@ -174,7 +178,7 @@ async def get_purchase(db: AsyncSession, po_id: uuid.UUID) -> dict[str, Any]:
     if not po:
         raise NotFoundError(ORDER_NOT_FOUND)
     items_row = await db.execute(text("""
-        SELECT poi.*, p.name as product_name, p.barcode as sku, p.unit, p.cost_price as current_cost,
+        SELECT poi.*, p.name as product_name, p.name_en AS product_name_en, p.barcode as sku, p.unit, p.cost_price as current_cost,
                GREATEST(poi.qty_ordered - COALESCE(poi.qty_received, 0), 0) AS qty_remaining
         FROM purchase_order_items poi
         JOIN products p ON p.id = poi.product_id
@@ -190,7 +194,7 @@ async def get_purchase(db: AsyncSession, po_id: uuid.UUID) -> dict[str, Any]:
         WHERE r.tenant_id = :tid AND r.po_id = :po ORDER BY r.seq
     """), {"tid": bound_tenant_id(), "po": po_id})).mappings().all()
     lines = (await db.execute(text("""
-        SELECT ri.*, p.name AS product_name FROM purchase_receipt_items ri JOIN products p ON p.id = ri.product_id
+        SELECT ri.*, p.name AS product_name, p.name_en AS product_name_en FROM purchase_receipt_items ri JOIN products p ON p.id = ri.product_id
         WHERE ri.tenant_id = :tid AND ri.receipt_id = ANY(:ids) ORDER BY p.name
     """), {"tid": bound_tenant_id(), "ids": [r["id"] for r in receipts]})).mappings().all()
     payments = (await db.execute(text("""
@@ -225,6 +229,7 @@ async def create_purchase(
         from app.activities.general.modules.finance.services.payments import ONE_SOURCE
 
         raise HTTPException(400, ONE_SOURCE)
+    await accounts.must_run(db, current_user, data.safe_id, data.wallet_id)
     seq = (await db.execute(_text("SELECT nextval('purchase_seq')"))).scalar()
     po_number = f"PO-{seq:06d}"
     po = PurchaseOrder(
@@ -373,6 +378,7 @@ async def receive_purchase(
     po_id: uuid.UUID,
     data: Any,
     current_user: User,
+    key: str | None = None,
 ) -> dict[str, str]:
     """Receive what arrived of an order (PUR-4): a goods receipt (GRN-000001) with, per line, the
     quantity (what is left of the line when not given; 0 for nothing this time; never more than is
@@ -383,6 +389,9 @@ async def receive_purchase(
     once every line has arrived in full."""
     from app.activities.general.modules.purchases.models.purchase_receipt import PurchaseReceipt, PurchaseReceiptItem
     from app.platform.archive.numbering import next_number
+    sent = {"po_id": po_id, **data.model_dump(exclude={"client_id"})} if key else {}
+    if (first := await idempotency.claim(db, "purchase.receive", key, sent, current_user.id)) is not None:
+        return first
     result = await db.execute(select(PurchaseOrder).where(PurchaseOrder.id == po_id).with_for_update())
     po = result.scalar_one_or_none()
     if not po:
@@ -450,7 +459,7 @@ async def receive_purchase(
     costs = text("SELECT id, name, avg_cost, cost_price FROM products WHERE id = ANY(:ids) ORDER BY name")
     received = {"ids": products}
     costs_before = {r["id"]: r for r in (await db.execute(costs, received)).mappings()}
-    line_taxes = []
+    line_taxes, typed = [], {}
     for item, qty, cost, override in plan:
         tax = vat.line_tax(qty * cost, codes.get(item.product_id), vat_cfg.registered, inclusive)
         line_taxes.append(tax)
@@ -481,15 +490,19 @@ async def receive_purchase(
 
         # The product's listed cost becomes the last purchase price (unless the workspace switched
         # `auto_update_purchase_price` off); the price history records it either way.
-        old_cost = (await db.execute(text("SELECT cost_price FROM products WHERE id=:id"), {"id": item.product_id})).scalar()
+        old_cost = typed.get(item.product_id) or (await db.execute(text("SELECT cost_price FROM products WHERE id=:id"), {"id": item.product_id})).scalar()
         last_cost = cost_net.quantize(Decimal("0.01"))  # the last purchase price, without VAT when registered
-        if update_cost_price:
-            await db.execute(text("UPDATE products SET cost_price=:cost WHERE id=:id"), {"cost": last_cost, "id": item.product_id})
+        if update_cost_price and later and item.product_id in later.listed:
+            typed[item.product_id] = last_cost  # it has its average once the lines are settled, and until then is worth what was listed
+        elif update_cost_price:
+            await type_costs(db, {item.product_id: last_cost}, current_user.id)
         await db.execute(text("""
             INSERT INTO purchase_price_history (product_id, po_id, supplier_id, old_cost, new_cost)
             VALUES (:pid, :po_id, :sid, :old, :new)
         """), {"pid": item.product_id, "po_id": po_id, "sid": po.supplier_id, "old": old_cost, "new": last_cost})
     await settle(db, later, current_user.id)
+    if typed:
+        await type_costs(db, typed, current_user.id)
 
     complete = all(Decimal(str(i.qty_received or 0)) >= Decimal(str(i.qty_ordered)) for i in items)
     po.status = POStatus.received if complete else POStatus.partial
@@ -515,6 +528,7 @@ async def receive_purchase(
         from app.activities.general.modules.finance.services import payments
 
         payments.check_source(safe_id, wallet_id, "حدد الخزنة أو المحفظة التي دُفع منها المبلغ المدفوع عند الاستلام")
+        await accounts.must_run(db, current_user, data.safe_id, data.wallet_id)  # the order's own was chosen by who wrote it
         await payments.money_out(db, amount_paid, safe_id=safe_id, wallet_id=wallet_id, ref_type="purchase",
                                  ref_id=po.id, note=f"دفعة مشتريات {po.po_number} — {receipt.receipt_number}",
                                  user_id=current_user.id)
@@ -585,9 +599,11 @@ async def receive_purchase(
         "warehouse_id": po.warehouse_id, "total": total_cost, "tax_amount": tax_total, "amount_paid": amount_paid,
         "safe_id": safe_id, "wallet_id": wallet_id,
         "receipt_id": receipt.id, "receipt_number": receipt.receipt_number, "receipt_seq": seq})
+    answer = {"detail": "Received", "po_number": po.po_number, "receipt_number": receipt.receipt_number,
+              "receipt_id": str(receipt.id), "status": _status(po), "total": total_cost}
+    await idempotency.remember(db, "purchase.receive", key, answer)
     await db.commit()
-    return {"detail": "Received", "po_number": po.po_number, "receipt_number": receipt.receipt_number,
-            "receipt_id": str(receipt.id), "status": _status(po), "total": total_cost}
+    return answer
 
 
 async def choose_supplier(db: AsyncSession, po_id: uuid.UUID, supplier_id: uuid.UUID, user: User) -> dict[str, Any]:
@@ -637,7 +653,7 @@ async def record_supplier_transaction(db: AsyncSession, supplier_id: uuid.UUID, 
     if not supplier:
         raise NotFoundError(SUPPLIER_NOT_FOUND)
     if tx_type == "credit":
-        payments.check_source(safe_id, wallet_id, "حدد الخزنة أو المحفظة التي دُفع منها المبلغ للمورد")
+        await payments.chosen(db, user, safe_id, wallet_id, "حدد الخزنة أو المحفظة التي دُفع منها المبلغ للمورد")
         method = payments.method_of(safe_id, wallet_id, method)
     else:
         method, safe_id, wallet_id = None, None, None
@@ -749,6 +765,24 @@ async def upload_invoice_image(
     await db.execute(text("UPDATE purchase_orders SET invoice_image_url=:url WHERE id=:id"), {"url": url, "id": po_id})
     await db.commit()
     return url
+
+
+async def delete_invoice_image(db: AsyncSession, po_id: uuid.UUID, user: User) -> None:
+    """Take the supplier's invoice off an order, file and all. The order and what it posted stay. Audited."""
+    po = (await db.execute(select(PurchaseOrder).where(PurchaseOrder.id == po_id).with_for_update())).scalar_one_or_none()
+    if not po:
+        raise NotFoundError(ORDER_NOT_FOUND)
+    await must_change(db, user, po.warehouse_id, missing=ORDER_NOT_FOUND, what=THIS_ORDER)
+    cleared = await db.execute(text("UPDATE purchase_orders SET invoice_image_url = NULL WHERE id = :id AND invoice_image_url IS NOT NULL"),
+                               {"id": po_id})
+    if not cleared.rowcount:
+        return  # someone deleted it a moment ago
+    from app.framework import files
+
+    await files.remove(db, kind="po_invoice", owner_id=str(po_id))
+    await audit_log(db, "purchase", "delete_invoice", user.id, user.full_name, po_id, {"po_number": po.po_number},
+                    f"مسح صورة فاتورة المورد من أمر الشراء {po.po_number}", branch_id=po.warehouse_id)
+    await db.commit()
 
 
 async def quick_add_product(
@@ -936,13 +970,14 @@ async def list_purchase_returns(db: AsyncSession, po_id: uuid.UUID) -> dict[str,
         SELECT i.*, p.name AS product_name FROM purchase_return_items i JOIN products p ON p.id = i.product_id
         WHERE i.tenant_id = :tid AND i.return_id = ANY(:ids)
     """), {"tid": bound_tenant_id(), "ids": [r["id"] for r in rets]})).mappings().all()
-    names = {r["id"]: r["product_name"] for r in (await db.execute(text(
-        "SELECT p.id, p.name AS product_name FROM products p WHERE p.id IN "
+    names = {r["id"]: r for r in (await db.execute(text(
+        "SELECT p.id, p.name, p.name_en FROM products p WHERE p.id IN "
         "(SELECT product_id FROM purchase_order_items WHERE tenant_id = :tid AND po_id = :po)"), {"tid": bound_tenant_id(), "po": po_id})).mappings().all()}
     quantities = await _po_quantities(db, po_id)
     return {
         "returns": [{**dict(r), "items": [dict(i) for i in items if i["return_id"] == r["id"]]} for r in rets],
-        "returnable": [{"product_id": pid, "product_name": names.get(pid), "unit_cost": q["unit_cost"],
+        "returnable": [{"product_id": pid, "product_name": names[pid]["name"] if pid in names else None,
+                        "product_name_en": names[pid]["name_en"] if pid in names else None, "unit_cost": q["unit_cost"],
                         "unit_tax": (q["tax"] / q["received"]).quantize(Decimal("0.01")) if q["received"] > 0 else Decimal("0"),
                         "received": q["received"], "returned": q["returned"],
                         "returnable": max(Decimal("0"), q["received"] - q["returned"])}
@@ -950,7 +985,8 @@ async def list_purchase_returns(db: AsyncSession, po_id: uuid.UUID) -> dict[str,
     }
 
 
-async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, current_user: User) -> dict[str, Any]:
+async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, current_user: User,
+                                 key: str | None = None) -> dict[str, Any]:
     """Send goods of a received (or partly received) purchase order back to the supplier: at most what
     its receipts brought in and wasn't returned yet. Each line leaves the warehouse at
     the cost it came in at (movement return_out) and cannot exceed what was received and not yet
@@ -961,6 +997,9 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
     from app.activities.general.modules.inventory.services.stock import apply_movement
     from app.activities.general.modules.purchases.models.purchase_return import PurchaseReturn, PurchaseReturnItem
 
+    sent = {"po_id": po_id, **data.model_dump(exclude={"client_id"})} if key else {}
+    if (first := await idempotency.claim(db, "purchase.return", key, sent, current_user.id)) is not None:
+        return first
     po = (await db.execute(select(PurchaseOrder).where(PurchaseOrder.id == po_id).with_for_update())).scalar_one_or_none()
     if not po:
         raise NotFoundError(ORDER_NOT_FOUND)
@@ -998,7 +1037,7 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
     if not po.supplier_id and refund != total:
         raise HTTPException(400, "أمر شراء بلا مورد: يجب أن يُسترد كامل قيمة المرتجع نقداً في خزنة أو محفظة")
     if refund > 0:
-        payments.check_source(data.safe_id, data.wallet_id, "حدد الخزنة أو المحفظة التي استُلم فيها المبلغ المستردّ")
+        await payments.chosen(db, current_user, data.safe_id, data.wallet_id, "حدد الخزنة أو المحفظة التي استُلم فيها المبلغ المستردّ")
     else:
         data.safe_id = data.wallet_id = None
 
@@ -1042,7 +1081,9 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
         "warehouse_id": ret.warehouse_id, "total": total, "tax_amount": tax_total, "refund_amount": refund,
         "safe_id": ret.safe_id,
         "wallet_id": ret.wallet_id})
+    answer = {"id": str(ret.id), "return_number": ret.return_number, "total": total, "tax_amount": tax_total,
+              "refund_amount": refund,
+              "supplier_balance_change": -owed_less if po.supplier_id else Decimal("0")}
+    await idempotency.remember(db, "purchase.return", key, answer)
     await db.commit()
-    return {"id": str(ret.id), "return_number": ret.return_number, "total": total, "tax_amount": tax_total,
-            "refund_amount": refund,
-            "supplier_balance_change": -owed_less if po.supplier_id else Decimal("0")}
+    return answer

@@ -2,7 +2,7 @@
 
     GET  <prefix>/template   the .xlsx template (Arabic and English headers, an example row, a guide)
     POST <prefix>/preview    multipart `file` + `settings` JSON: what the import would do, row by row
-    POST <prefix>/run        the same form: do it (all or nothing, or the valid rows only)
+    POST <prefix>/run        the same form: do it (all or nothing, or the valid rows only), once per `client_id`
     GET  <prefix>/history    the latest imports, each with whether it can be undone and why not
     GET  <prefix>/history/{id}           one of them
     POST <prefix>/history/{id}/undo      «تراجع عن الاستيراد»
@@ -13,12 +13,13 @@ import io
 import uuid
 from collections.abc import Callable
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import require_perm
+from app.framework import idempotency
 from app.platform.imports import engine
 from app.platform.imports.reader import MAX_BYTES
 from app.platform.imports.schemas import Batch, Preview, Result, Undone
@@ -59,12 +60,15 @@ def import_router(prefix: str, make: Callable[[], engine.Importer], permission: 
         return await engine.preview(db, user, make(), content, file.filename or "", engine.parse_settings(settings))
 
     @router.post("/run", response_model=Result, response_model_exclude_unset=True)
-    async def run(file: UploadFile = File(...), settings: str | None = Form(None),
-                  db: AsyncSession = Depends(get_db), user=Depends(guard)):
+    async def run(file: UploadFile = File(...), settings: str | None = Form(None), client_id: uuid.UUID | None = Form(None),
+                  db: AsyncSession = Depends(get_db), user=Depends(guard),
+                  idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
         """Import the file in one transaction (`mode` all: all or nothing; valid: skip the rows
-        with errors). Returns what was done and a file of the rows that were not imported."""
+        with errors). Returns what was done and a file of the rows that were not imported. A retry with
+        the same Idempotency-Key or client_id returns the first answer and writes nothing."""
         content = await _content(file)
-        return await engine.run(db, user, make(), content, file.filename or "", engine.parse_settings(settings))
+        return await engine.run(db, user, make(), content, file.filename or "", engine.parse_settings(settings),
+                                idempotency.key_of(idempotency_key, client_id))
 
     @router.get("/history", response_model=list[Batch], response_model_exclude_unset=True)
     async def history(limit: int = Query(20, ge=1, le=100), db: AsyncSession = Depends(get_db), user=Depends(guard)):

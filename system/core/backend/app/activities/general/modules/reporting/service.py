@@ -25,7 +25,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.reporting.scope import TZ_NAME, Scope, day_range, day_start, today
+from app.activities.general.modules.reporting.scope import TZ_NAME, Scope, day_range, day_start, today, week_start
 from app.platform.settings.shop_name import shop_name
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -37,6 +37,8 @@ DOCS = "(s.status = 'confirmed' OR (s.status = 'returned' AND s.return_of IS NOT
 # The invoices counted: work a module billed at zero (Sale.nothing_paid) keeps its costs and is no sale.
 SOLD = "s.status = 'confirmed' AND NOT (s.from_module IS NOT NULL AND s.net_total = 0)"
 SIGN = "(CASE WHEN s.status = 'confirmed' THEN 1 ELSE -1 END)"
+# What a module owes someone (purchases/owed.py): less owed is less spent.
+OWED = "(CASE WHEN st.type = 'debit' THEN st.amount ELSE -st.amount END)"
 LOCAL_DAY = f"(s.created_at AT TIME ZONE '{TZ_NAME}')::date"
 
 
@@ -69,28 +71,32 @@ async def has_column(db: AsyncSession, table: str, column: str) -> bool:
 
 
 async def _vat_sql(db: AsyncSession) -> dict[str, str]:
-    """SQL for a sale document's value and VAT (alias `s`), a line's value (alias `si`) and an
-    expense's amount without VAT (alias `e`)."""
+    """SQL for a sale document's value and VAT (alias `s`), the value of a line (alias `si`) that was recorded without
+    one, and an expense's amount without VAT (alias `e`)."""
     doc_tax = "COALESCE(s.tax_amount, 0)" if await has_column(db, "sales", "tax_amount") else "0"
     base = "(si.qty * si.unit_price - COALESCE(si.discount, 0))"
     shared = (f"(CASE WHEN SUM({base}) OVER (PARTITION BY s.id) = 0 THEN 0 ELSE {base} - "
               f"COALESCE(s.discount_amount, 0) * {base} / SUM({base}) OVER (PARTITION BY s.id) END)")
-    line = f"COALESCE(si.net_amount, {shared})" if await has_column(db, "sale_items", "net_amount") else shared
     exp_tax = "COALESCE(e.tax_amount, 0)" if await has_column(db, "expenses", "tax_amount") else "0"
     # `doc` is the whole document without VAT: its goods and its delivery fee (a website order's).
-    return {"doc_tax": doc_tax, "doc": f"(COALESCE(s.net_total, 0) - {doc_tax})", "line": line,
+    return {"doc_tax": doc_tax, "doc": f"(COALESCE(s.net_total, 0) - {doc_tax})", "shared": shared,
             "delivery": "(s.delivery_fee - s.delivery_tax)",
             "expense": f"(e.amount - {exp_tax})"}
 
 
 async def _lines_cte(db: AsyncSession, scope: Scope, params: dict) -> str:
-    """The lines of the sales and returns made in [:start, :end): sign, qty, cost and value."""
+    """The lines of the sales and returns made in [:start, :end): sign, qty, cost and value. A document's lines are written
+    together, so either all of them keep their value or none does (from before VAT, or a clinic's): only those are shared out,
+    which means sorting them."""
     v = await _vat_sql(db)
+    columns = f"""s.id AS sale_id, s.warehouse_id, s.cashier_id, si.product_id, si.unit_price, {SIGN} AS sign, si.qty,
+               si.qty * COALESCE(si.unit_cost, 0) AS cost"""
+    made = f"""FROM sale_items si JOIN sales s ON s.id = si.sale_id
+        WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}"""
     return f"""lines AS (
-        SELECT s.id AS sale_id, s.warehouse_id, s.cashier_id, si.product_id, si.unit_price, {SIGN} AS sign, si.qty,
-               si.qty * COALESCE(si.unit_cost, 0) AS cost, {v['line']} AS value
-        FROM sale_items si JOIN sales s ON s.id = si.sale_id
-        WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
+        SELECT {columns}, si.net_amount AS value {made} AND si.net_amount IS NOT NULL
+        UNION ALL
+        SELECT {columns}, {v['shared']} AS value {made} AND si.net_amount IS NULL
     )"""
 
 
@@ -124,24 +130,22 @@ async def _sales_totals(db: AsyncSession, start: datetime, end: datetime, scope:
             "warehouse_ids": scope.out()}
 
 
-async def workspace_day_sales(db: AsyncSession, tenant_id: uuid.UUID, day: date) -> dict:
-    """A workspace's sales of a day over every branch, by the rule of the daily report and the home's
+async def workspace_day_sales(db: AsyncSession, tenant_id: uuid.UUID, day: date, branches: tuple[uuid.UUID, ...] | None = None) -> dict:
+    """A workspace's sales of a day over every branch, or over these, by the rule of the daily report and the home's
     card, without its sample sales. It names the workspace itself: the nightly digest runs with none
     bound (#517)."""
-    return await _sales_totals(db, *day_range(day, day), Scope(None), tenant_id, samples=False)
+    return await _sales_totals(db, *day_range(day, day), Scope(branches), tenant_id, samples=False)
 
 
 # What was taken off a document, its lines' discounts and its own, as given at the counter (with VAT where
 # prices include it). A return gives its share back, so a period's figure is what customers kept.
-_OFF = ("(COALESCE(s.discount_amount, 0) + COALESCE((SELECT SUM(d.discount) FROM sale_items d "
-        "WHERE d.tenant_id = s.tenant_id AND d.sale_id = s.id), 0))")
-
-
 async def _discounts(db: AsyncSession, start: datetime, end: datetime, scope: Scope) -> Decimal:
     params: dict = {"tid": bound_tenant_id(), "start": start, "end": end}
+    made = f"{DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}"
     return await db.scalar(text(f"""
-        SELECT COALESCE(SUM({SIGN} * {_OFF}), 0) FROM sales s
-        WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
+        SELECT (SELECT COALESCE(SUM({SIGN} * COALESCE(s.discount_amount, 0)), 0) FROM sales s WHERE s.tenant_id = :tid AND {made})
+             + (SELECT COALESCE(SUM({SIGN} * si.discount), 0) FROM sale_items si JOIN sales s ON s.id = si.sale_id
+                 WHERE s.tenant_id = :tid AND {made} AND si.discount <> 0)
     """), params)
 
 
@@ -210,14 +214,17 @@ async def sales_by_cashier(db: AsyncSession, date_from: date, date_to: date, sco
     start, end = day_range(date_from, date_to)
     v = await _vat_sql(db)
     params: dict = {"tid": bound_tenant_id(), "start": start, "end": end}
+    made = f"{DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}"
     rows = (await db.execute(text(f"""
+        WITH off AS (SELECT s.cashier_id, SUM({SIGN} * si.discount) AS lines FROM sale_items si JOIN sales s ON s.id = si.sale_id
+                      WHERE s.tenant_id = :tid AND {made} AND s.source <> 'website' AND si.discount <> 0 GROUP BY s.cashier_id)
         SELECT u.id, u.full_name,
                COUNT(*) FILTER (WHERE {SOLD}) AS invoices,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'confirmed'), 0) AS sales,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'returned'), 0) AS returned,
-               COALESCE(SUM({SIGN} * {_OFF}) FILTER (WHERE s.source <> 'website'), 0) AS discounts
-        FROM sales s JOIN users u ON u.id = s.cashier_id
-        WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
+               COALESCE(SUM({SIGN} * COALESCE(s.discount_amount, 0)) FILTER (WHERE s.source <> 'website'), 0) + COALESCE(MAX(off.lines), 0) AS discounts
+        FROM sales s JOIN users u ON u.id = s.cashier_id LEFT JOIN off ON off.cashier_id = s.cashier_id
+        WHERE s.tenant_id = :tid AND {made}
         GROUP BY u.id, u.full_name
         ORDER BY COALESCE(SUM({SIGN} * {v['doc']}), 0) DESC, u.full_name
     """), params)).all()
@@ -528,6 +535,7 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
       shortage is an expense, and is on that line instead of its own.
       Expenses and drawer rows are separate records (an expense is paid from a safe or wallet, a drawer row from the drawer), so
       nothing is counted twice. A branch report leaves out expenses with no branch.
+    - what a module owes someone (purchases/owed.py), on its own day and branch, paid or not.
     - what the stock lost and what counts found over the record (_stock_results), by the ledger's rules, dated when they
       happened. A product that gets its first cost later gives it to its old movements: here they count on their day,
       in the ledger on the day the cost was found.
@@ -552,6 +560,12 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
         WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
     """), params)).scalar_one()
 
+    params = {"tid": bound_tenant_id(), "start": start, "end": end}
+    cogs += await db.scalar(text(f"""
+        SELECT COALESCE(SUM(m.sold_cost_change), 0) FROM stock_movements m
+        WHERE m.tenant_id = :tid AND m.sold_cost_change IS NOT NULL AND m.created_at >= :start AND m.created_at < :end{scope.sql('m.warehouse_id', params)}
+    """), params)  # goods sold before they came in, once their price was known (stock.SoldBefore)
+
     salaries = await _salaries(db, date_from, date_to, ledger=False)
     params = {"tid": bound_tenant_id(), "df": date_from, "dt": date_to, "salaries": [m.id for m in salaries]}
     expense_rows = (await db.execute(text(f"""
@@ -575,8 +589,17 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
         GROUP BY 1, 2
     """), params)).all()
 
+    params = {"tid": bound_tenant_id(), "start": start, "end": end}
+    owed_rows = (await db.execute(text(f"""
+        SELECT COALESCE(fc.name, 'مصروفات أخرى') AS note, SUM({OWED}) AS total
+        FROM supplier_transactions st LEFT JOIN financial_categories fc ON fc.id = st.category_id
+        WHERE st.tenant_id = :tid AND st.from_module IS NOT NULL
+          AND st.created_at >= :start AND st.created_at < :end{scope.sql('st.warehouse_id', params)}
+        GROUP BY 1
+    """), params)).all()
+
     detail: dict[str, Decimal] = {}
-    for r in expense_rows:
+    for r in [*expense_rows, *owed_rows]:
         detail[r.note] = detail.get(r.note, ZERO) + D(r.total)
     other_income = D(docs.delivery) + stock["surplus"][0] + over
     for m in salaries if scope.everything else ():
@@ -699,14 +722,16 @@ async def daily_items(db: AsyncSession, target_date: date, scope: Scope) -> dict
 
 # ── periodic ledger ───────────────────────────────────────────────────────────────────────────
 
-PERIODS = {"weekly": ("week", 'IYYY-"W"IW'), "monthly": ("month", "YYYY-MM"), "yearly": ("year", "YYYY")}
+# How each period is written, of a local time. A week is its first day, a Saturday (`week_start`); Postgres's begin on Monday.
+PERIODS = {"weekly": "TO_CHAR(DATE_TRUNC('week', {at} + INTERVAL '2 days') - INTERVAL '2 days', 'YYYY-MM-DD')",
+           "monthly": "TO_CHAR({at}, 'YYYY-MM')", "yearly": "TO_CHAR({at}, 'YYYY')"}
 PERIOD_COUNT = 52
 
 
 def _periods_since(period: str) -> date:
     t = today()
     if period == "weekly":
-        return t - timedelta(days=t.weekday()) - timedelta(weeks=PERIOD_COUNT - 1)
+        return week_start(t) - timedelta(weeks=PERIOD_COUNT - 1)
     if period == "monthly":
         months = t.year * 12 + t.month - 1 - (PERIOD_COUNT - 1)
         return date(months // 12, months % 12 + 1, 1)
@@ -715,14 +740,14 @@ def _periods_since(period: str) -> date:
 
 async def periodic_ledger(db: AsyncSession, period: str, scope: Scope) -> list[dict[str, Any]]:
     """The last 52 weeks / months / years, newest first: sales, returns (both without VAT, after
-    every discount), expenses (approved expenses and drawer expenses) and the net."""
-    trunc, label = PERIODS[period]
+    every discount), expenses (approved expenses, drawer expenses and what modules owe people) and the net."""
+    label = PERIODS[period]
     since = _periods_since(period)
     v = await _vat_sql(db)
     params: dict = {"tid": bound_tenant_id(), "since": day_start(since)}
     local = f"(s.created_at AT TIME ZONE '{TZ_NAME}')"
     sales = (await db.execute(text(f"""
-        SELECT TO_CHAR(DATE_TRUNC('{trunc}', {local}), '{label}') AS period, MIN({local}) AS first,
+        SELECT {label.format(at=local)} AS period, MIN({local}) AS first,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'confirmed'), 0) AS income,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'returned'), 0) AS returns
         FROM sales s
@@ -732,7 +757,7 @@ async def periodic_ledger(db: AsyncSession, period: str, scope: Scope) -> list[d
     params = {"tid": bound_tenant_id(), "since": day_start(since)}
     dlocal = f"(dt.created_at AT TIME ZONE '{TZ_NAME}')"
     drawer = (await db.execute(text(f"""
-        SELECT TO_CHAR(DATE_TRUNC('{trunc}', {dlocal}), '{label}') AS period, MIN({dlocal}) AS first, SUM(dt.amount) AS total
+        SELECT {label.format(at=dlocal)} AS period, MIN({dlocal}) AS first, SUM(dt.amount) AS total
         FROM drawer_transactions dt JOIN shifts sh ON sh.id = dt.shift_id
         WHERE dt.tenant_id = :tid AND CAST(dt.type AS text) = 'expense' AND dt.cancelled_at IS NULL
           AND dt.created_at >= :since{scope.sql('sh.warehouse_id', params)}
@@ -740,17 +765,25 @@ async def periodic_ledger(db: AsyncSession, period: str, scope: Scope) -> list[d
     """), params)).all()
     params = {"tid": bound_tenant_id(), "since_d": since}
     approved = (await db.execute(text(f"""
-        SELECT TO_CHAR(DATE_TRUNC('{trunc}', CAST(e.date AS timestamp)), '{label}') AS period,
+        SELECT {label.format(at='CAST(e.date AS timestamp)')} AS period,
                MIN(CAST(e.date AS timestamp)) AS first, SUM({v['expense']}) AS total
         FROM expenses e
         WHERE e.tenant_id = :tid AND e.status = 'approved' AND e.date >= :since_d{scope.sql('e.warehouse_id', params)}
+        GROUP BY 1
+    """), params)).all()
+    params = {"tid": bound_tenant_id(), "since": day_start(since)}
+    olocal = f"(st.created_at AT TIME ZONE '{TZ_NAME}')"
+    owed = (await db.execute(text(f"""
+        SELECT {label.format(at=olocal)} AS period, MIN({olocal}) AS first, SUM({OWED}) AS total
+        FROM supplier_transactions st
+        WHERE st.tenant_id = :tid AND st.from_module IS NOT NULL AND st.created_at >= :since{scope.sql('st.warehouse_id', params)}
         GROUP BY 1
     """), params)).all()
     table: dict[str, dict] = {}
     for r in sales:
         table.setdefault(r.period, {"first": r.first, "income": ZERO, "returns": ZERO, "expenses": ZERO})
         table[r.period].update(income=D(r.income), returns=D(r.returns))
-    for r in [*drawer, *approved]:
+    for r in [*drawer, *approved, *owed]:
         row = table.setdefault(r.period, {"first": r.first, "income": ZERO, "returns": ZERO, "expenses": ZERO})
         row["expenses"] += D(r.total)
         row["first"] = min(row["first"], r.first)
@@ -927,7 +960,7 @@ async def _cash_flow_from_operations(db: AsyncSession, date_from: date, date_to:
         "AND created_at >= :start AND created_at < :end", p) if whole else ZERO
     supplier_payments = await scalar(
         # A return is a credit too: it takes goods off his account, not money out. So is a journal entry's (below, by hand).
-        "SELECT COALESCE(SUM(st.amount), 0) FROM supplier_transactions st WHERE st.tenant_id = :tid AND st.type = 'credit' "
+        "SELECT COALESCE(SUM(st.amount), 0) FROM supplier_transactions st WHERE st.tenant_id = :tid AND st.type = 'credit' AND st.from_module IS NULL "
         "AND st.created_at >= :start AND st.created_at < :end AND NOT EXISTS (SELECT 1 FROM purchase_returns r "
         "WHERE r.tenant_id = :tid AND r.po_id = st.purchase_id AND r.return_number = st.reference_doc) AND NOT EXISTS "
         "(SELECT 1 FROM acc_entries e WHERE e.tenant_id = :tid AND e.number = st.reference_doc AND e.created_at = st.created_at)",

@@ -6,12 +6,22 @@
       "order": 50,
       "icon": "Blocks",
       "permission": "settings",
-      "to": "/modules",
+      "view": "marketplace.modules",
       "title": "الوحدات",
       "title_en": "Modules",
-      "intro": "شغّل أو اقفل أجزاء من النظام، وضيف إضافات.",
-      "intro_en": "Turn parts of the system on or off, and install add-ons.",
-      "words": "وحدات موديول اضافات تشغيل قفل ثيمات modules add-ons addons plugins themes turn on off"
+      "intro": "شغّل اللي محتاجه بس. كل وحدة بتضيف شاشاتها وإعداداتها.",
+      "intro_en": "Turn on only what you need. Each module brings its screens and settings.",
+      "words": "وحدات موديول اضافات تطبيقات تشغيل قفل تثبيت محاسبة modules app add-ons addons plugins install turn on off accounting"
+    }
+  ],
+  "sections": [
+    {
+      "page": "developers",
+      "id": "store",
+      "order": 20,
+      "permission": "community.manage|themes.manage",
+      "view": "marketplace.store",
+      "words": "متجر اضافات مطورين تثبيت store marketplace add-ons install"
     }
   ]
 }

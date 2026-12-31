@@ -13,23 +13,31 @@ from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.accounting.posting.common import payment_account, role, shift_warehouse, tenant_of
-from app.activities.general.modules.accounting.services.posting import cr, dr, post, reverse_source, today
+from app.activities.general.modules.accounting.posting.common import payment_account, role, shift_warehouse, tenant_of, undo
+from app.activities.general.modules.accounting.services.posting import cr, dr, post, today
+
+
+async def _receipt_lines(db: AsyncSession, tid, payment, wh, bank=None) -> list:
+    amount = Decimal(str(payment.amount or 0))
+    if amount <= 0:
+        return []
+    money = await payment_account(db, tid, payment.method, safe_id=payment.safe_id, wallet_id=payment.wallet_id,
+                                  drawer_warehouse=wh, bank=bank)
+    return [dr(money, amount), cr(await role(db, tid, "receivables"), amount, party_type="customer", party_id=payment.customer_id)]
 
 
 async def on_customer_payment(db: AsyncSession, *, payment, user_id=None, **_) -> None:
-    amount = Decimal(str(payment.amount or 0))
-    if amount <= 0:
-        return
     tid = tenant_of(payment)
     wh = await shift_warehouse(db, payment.shift_id)
-    money = await payment_account(db, tid, payment.method, safe_id=payment.safe_id, wallet_id=payment.wallet_id,
-                                  drawer_warehouse=wh)
-    party = {"party_type": "customer", "party_id": payment.customer_id}
-    await post(db, tid, "customer_payment", payment.id, "confirm", today(),
-               [dr(money, amount), cr(await role(db, tid, "receivables"), amount, **party)],
+    await post(db, tid, "customer_payment", payment.id, "confirm", today(), await _receipt_lines(db, tid, payment, wh),
                memo="تحصيل من عميل" + (f" — {payment.note}" if payment.note else ""), warehouse_id=wh,
                user_id=user_id or payment.created_by)
+
+
+async def undo_receipt(db: AsyncSession, payment, *, memo: str, user_id=None) -> None:
+    tid, wh = tenant_of(payment), await shift_warehouse(db, payment.shift_id)
+    await undo(db, tid, "customer_payment", payment.id, "confirm", made_at=payment.created_at, lines=lambda bank: _receipt_lines(db, tid, payment, wh, bank),
+               memo=memo, warehouse_id=wh, user_id=user_id)
 
 
 async def on_customer_payment_reversed(db: AsyncSession, *, payment, reversal, user_id=None, shortage=None, **_) -> None:
@@ -49,8 +57,7 @@ async def on_customer_payment_reversed(db: AsyncSession, *, payment, reversal, u
                    [dr(await role(db, tid, "receivables"), amount, party_type="customer", party_id=payment.customer_id), cr(money, amount)],
                    memo=reversal.note, warehouse_id=wh, user_id=user_id)
         return
-    await reverse_source(db, tenant_of(payment), "customer_payment", payment.id, "confirm", user_id=user_id,
-                         memo="عكس تحصيل من عميل")
+    await undo_receipt(db, payment, memo="عكس تحصيل من عميل", user_id=user_id)
 
 
 async def on_customer_adjustment(db: AsyncSession, *, adjustment, user_id=None, **_) -> None:

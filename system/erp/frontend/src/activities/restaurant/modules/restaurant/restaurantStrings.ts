@@ -9,12 +9,14 @@ export const DISH_WORDS = {
 };
 
 addErpStrings({
+  "الاسم بالإنجليزي (اختياري)": "English name (optional)", "ضيف الأسماء بالإنجليزي": "Add the English names", "راجع الاسم بالإنجليزي، العربي اتغيّر": "Check the English name: the Arabic one has changed",
+  "{name}: الاسم بالإنجليزي": "{name}: English name",
   // The page
   "المنيو": "Menu",
   "الترابيزات": "Tables",
   "أماكن التجهيز": "Who prepares what",
   "تجهيز المطعم": "Setting the restaurant up",
-  "«خلص» وأماكن التجهيز هنا لـ {branch}.": "Sold out, and who prepares what, are for {branch}.",
+  "«خلص» وأماكن التجهيز هنا بتخص {branch} بس.": "Sold out and preparation places here are for {branch} only.",
   "ترابيزات {branch}.": "Tables of {branch}.",
   "أماكن التجهيز في {branch}.": "Who prepares what in {branch}.",
   "اكتب صنف واحد بسعره عشان تكمّل": "Write one dish and its price to go on",

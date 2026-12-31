@@ -321,7 +321,7 @@ async def fulfil_request(db: AsyncSession, doc_id: uuid.UUID, user, items: list 
             lines.append(OperationItem(product_id=i.product_id, qty=i.qty, note=i.note))
     if not lines:
         raise HTTPException(400, "لا توجد كميات للصرف")
-    body = DispatchRequest(from_warehouse_id=source, to_warehouse_id=destination, items=lines, notes=notes or f"صرف طلب المخزون {doc.doc_number}")
+    body = DispatchRequest(from_warehouse_id=source, to_warehouse_id=destination, items=lines, notes=notes)
     sent = await _send(db, body, lines, user, arrived=arrived, carrier=carrier, request_number=doc.doc_number)
     dispatch_doc = (await db.execute(select(ArchivedDocument).where(ArchivedDocument.id == uuid.UUID(sent["id"])))).scalar_one()
     dispatch_doc.metadata_ = {**(dispatch_doc.metadata_ or {}), "request_id": str(doc.id), "request_number": doc.doc_number}

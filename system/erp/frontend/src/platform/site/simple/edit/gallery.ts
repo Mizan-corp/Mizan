@@ -6,13 +6,15 @@ import {walk,type Lang} from './editModel';
 import {googleMapsLink} from '../../studio/outsideLinks';
 import {moneyText} from '../../money';
 
-export type SectionKind='products'|'category'|'categories'|'services'|'banner'|'why'|'reviews'|'faq'|'hours'|'whatsapp';
+export type SectionKind='products'|'category'|'categories'|'services'|'banner'|'why'|'reviews'|'faq'|'hours'|'whatsapp'|`module:${string}`;
 export type GalleryGroup='yours'|'about'|'reach';
+type Pair={ar:string;en:string};
 export type GProduct={id:string;name:string;name_en:string|null;price:string|null;image_url:string|null;category_id:string|null};
 export type GCategory={id:string;name:string;count:number};
 export type GService={name:string;name_en:string|null;price:string;currency:string};
 export type Gallery={
- kinds:{kind:SectionKind;group:GalleryGroup;reason:string|null}[];
+ /** A strip a module brings has its own words: its title, one line, and why there is nothing to show yet. */
+ kinds:{kind:SectionKind;group:GalleryGroup;reason:string|null;name?:Pair;line?:Pair;empty?:Pair}[];
  data:{languages:Lang[];products:GProduct[];categories:GCategory[];services:GService[];whatsapp:string|null;pages:string[];header_whatsapp?:boolean};
  limits:{card_sections:number;fixed_cards:number;counts:number[]};
  starter:string[];
@@ -36,6 +38,12 @@ export const KINDS:{kind:SectionKind;group:GalleryGroup;name:string;line:string}
  {kind:'hours',group:'reach',name:'العنوان والمواعيد',line:'مكان المحل ومواعيده وزرار الخريطة'},
  {kind:'whatsapp',group:'reach',name:'واتساب',line:'زرار يفتح المحادثة على رقمك'},
 ];
+/** What the sheet offers, in the owner's language: the ten above, then what the shop's modules bring. */
+export function offered(g:Gallery,uiLang:Lang,t:(s:string)=>string,tree?:PageNode|null):{kind:SectionKind;group:GalleryGroup;name:string;line:string;why:string|null}[]{
+ const say=(p:Pair|undefined)=>p?(uiLang==='en'&&p.en)||p.ar:'';
+ return [...KINDS.map(k=>{const why=blocked(k.kind,g,tree);return {...k,name:t(k.name),line:t(k.line),why:why&&t(why)}}),
+  ...g.kinds.filter(k=>k.name).map(k=>({kind:k.kind,group:k.group,name:say(k.name),line:say(k.line),why:k.reason&&say(k.empty)}))];
+}
 export const GROUP_NAMES:Record<GalleryGroup,string>={yours:'من منتجاتك وخدماتك',about:'يعرّف بيك',reach:'يوصّل العميل ليك'};
 export const LINK_NAMES:Record<string,string>={'/':'الرئيسية','/home':'الرئيسية','/shop':'المتجر','/services':'الخدمات','/contact':'تواصل معنا','/policies':'السياسات','/track':'تتبع الصيانة','/account':'حسابي'};
 
