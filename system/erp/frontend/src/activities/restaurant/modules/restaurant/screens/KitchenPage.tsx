@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Ban, Check, Search, Undo2 } from "lucide-react";
+import { buttonVariants } from "@/components/kit/button";
 import { Skeleton } from "@/components/kit/skeleton";
 import { Button, ErrorBox, Input, Modal, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -12,7 +13,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import { DISH_WORDS } from "../restaurantStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { Stale, Tab, Tabs, useLineWords, useOrderWords } from "../components/orderParts";
-import { type Kitchen as Waiting, liveKeys, ordersApi, type Ticket, useKitchen, useMenu, useStations } from "../ordersApi";
+import { type Kitchen as Waiting, liveKeys, onPaper, onScreen, ordersApi, type Ticket, useKitchen, useMenu, useStations } from "../ordersApi";
 import { keys, setupApi } from "../setupApi";
 
 function Card({ ticket, now, onDone }: { ticket: Ticket; now: string; onDone: () => void }) {
@@ -120,7 +121,7 @@ function Wall({ branch, station }: { branch: string; station: string | null }) {
   if (live.isError && !live.data) return <ErrorBox message={(live.error as Error).message} onRetry={() => void live.refetch()} />;
   if (!live.data) return <Skeleton className="h-96 w-full rounded-xl" />;
   const { now, tickets, last } = live.data;
-  const screens = (stations.data?.stations ?? []).filter((s) => s.how === "screen" || s.how === "both");
+  const screens = (stations.data?.stations ?? []).filter((s) => onScreen(s.how));
   const here = screens.find((s) => s.id === station);
   const none = stations.data && !screens.length;
   const wide = "h-12 px-4 text-base max-lg:h-11 max-lg:min-w-0 max-lg:flex-1 max-lg:px-2 max-lg:text-sm";
@@ -151,7 +152,12 @@ function Wall({ branch, station }: { branch: string; station: string | null }) {
             </div>
           ))}
         </div>
-      ) : <p className="m-auto py-24 text-center text-2xl font-semibold text-muted-foreground">{none ? t("الطلبات مش بتوصل على شاشة في الفرع ده.") : t("مفيش طلبات دلوقتي.")}</p>}
+      ) : (
+        <div className="m-auto grid justify-items-center gap-5 py-24 text-center">
+          <p className="text-2xl font-semibold text-muted-foreground">{none ? t("الطلبات مش بتوصل على شاشة في الفرع ده.") : t("مفيش طلبات دلوقتي.")}</p>
+          {none && stations.data.stations.some((s) => onPaper(s.how)) && <Link to={tenantTo("/print")} className={buttonVariants({ className: "h-12 px-5 text-base" })}>{t("افتح صفحة الطباعة")}</Link>}
+        </div>
+      )}
       {ranOut && <RanOut branch={branch} onClose={() => setRanOut(false)} />}
     </div>
   );

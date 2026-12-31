@@ -13,6 +13,7 @@ from app.activities.general.modules.sales.services import record as sales
 from app.activities.restaurant.modules.restaurant import schemas
 from app.activities.restaurant.modules.restaurant.models import RestaurantHallTable, RestaurantOrder, RestaurantOrderLine
 from app.activities.restaurant.modules.restaurant.services import orders
+from app.activities.restaurant.modules.restaurant.services.words import joined, named, title
 from app.core.exceptions import ConflictError, NotFoundError
 from app.platform.audit.service import log as audit_log
 from app.platform.auth.models.user import User
@@ -23,10 +24,10 @@ from app.platform.printing.sheet import Html, Line, h, shop_on_paper
 from app.platform.tenancy import clock
 
 WORDS = {
-    "ar": {"title": "الحساب", "void": "قبل الدفع", "table": "ترابيزة {}", "order": "طلب {}", "takeaway": "تيك أواي {}",
-           "subtotal": "المجموع", "vat": "ضريبة القيمة المضافة", "total": "الإجمالي", "between": "، "},
-    "en": {"title": "Bill", "void": "Not paid yet", "table": "Table {}", "order": "Order {}", "takeaway": "Takeaway {}",
-           "subtotal": "Subtotal", "vat": "VAT", "total": "Total", "between": ", "},
+    "ar": {"title": "الحساب", "void": "قبل الدفع", "order": "طلب {}",
+           "subtotal": "المجموع", "vat": "ضريبة القيمة المضافة", "total": "الإجمالي"},
+    "en": {"title": "Bill", "void": "Not paid yet", "order": "Order {}",
+           "subtotal": "Subtotal", "vat": "VAT", "total": "Total"},
 }
 
 
@@ -100,14 +101,11 @@ async def _paid(db: AsyncSession, order: RestaurantOrder, sale: Sale, payments: 
 
 
 def _under(options: list[schemas.Picked], note: str | None, lang: str) -> str:
-    said = [(o.name_en if lang == "en" else None) or o.name for o in options]
-    return WORDS[lang]["between"].join([*said, *([note] if note else [])])
+    return joined([*(named(o, lang) for o in options), note], lang)
 
 
 def _called(order: RestaurantOrder, table: RestaurantHallTable | None, lang: str) -> str:
-    w = WORDS[lang]
-    said = [w["table"].format(table.name), w["order"].format(order.number)] if table else [w["takeaway"].format(order.number), order.call_out]
-    return w["between"].join(x for x in said if x)
+    return joined([title(order, table, lang), WORDS[lang]["order"].format(order.number) if table else order.call_out], lang)
 
 
 async def still_owed(db: AsyncSession, branch_id: uuid.UUID, found: list[dict]) -> None:
@@ -136,7 +134,7 @@ async def printed(db: AsyncSession, user: User, order_id: uuid.UUID, lang: str) 
     table = await db.get(RestaurantHallTable, order.table_id) if order.table_id else None
     branch, shop, width = await db.get(Warehouse, order.branch_id), await shop_on_paper(db, lang, black=True), await roll_width(db)
     shop = replace(shop, address=branch.address or shop.address, phone=branch.phone or shop.phone)
-    rows = [Line((x.name_en if lang == "en" else None) or x.name, x.qty, x.price, note=h(_under(options.get(x.id, []), x.note, lang))) for x in lines]
+    rows = [Line(named(x, lang), x.qty, x.price, note=h(_under(options.get(x.id, []), x.note, lang))) for x in lines]
     order.bill_printed += 1
     called = _called(order, table, "ar")
     await audit_log(db, "restaurant_order", "print_bill", user.id, user.full_name, order.id, {"times": order.bill_printed, "total": str(due.total)},

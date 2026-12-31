@@ -237,6 +237,12 @@ it("reads an order in the reader's language, and in the other where there is onl
   } finally { useI18nStore.setState({ locale: "ar" }); }
 });
 
+it("leads a kitchen that works from paper to the printing page", async () => {
+  how = "paper";
+  open("/restaurant/kitchen");
+  expect((await screen.findByRole("link", { name: "افتح صفحة الطباعة" })).getAttribute("href")).toMatch(/\/print$/);
+});
+
 it("never looks simply quiet when the internet is down", async () => {
   open("/restaurant/kitchen");
   await screen.findByText("مفيش طلبات دلوقتي.");

@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { checkConnection, REMEMBERED, remembered, useConnection } from "@app/lib/connection";
-import { keys, type Hall, type Menu, type Station } from "./setupApi";
+import { type How, keys, type Hall, type Menu, type Station } from "./setupApi";
 
 export type Kind = "table" | "takeaway" | "delivery";
 /** A dish or an option as the menu called it when it was sent, in both languages. */
@@ -55,6 +55,9 @@ export const ordersApi = {
   done: (ticket: string) => api.put<void>(`/restaurant/tickets/${ticket}/done`),
   callBack: (ticket: string) => api.del<void>(`/restaurant/tickets/${ticket}/done`),
 };
+
+export const onScreen = (how: How | null) => how === "screen" || how === "both";
+export const onPaper = (how: How | null) => how === "paper" || how === "both";
 
 const EVERY = 5000;
 
