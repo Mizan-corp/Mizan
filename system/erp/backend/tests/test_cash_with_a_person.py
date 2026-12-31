@@ -13,7 +13,7 @@ from app.activities.general.modules.pos.models import Shift
 from app.db.base import AsyncSessionLocal
 from app.platform.auth.models.user import User
 from app.platform.tenancy import clock
-from app.platform.tenancy.context import APP_ROLE, bind_tenant
+from app.platform.tenancy.context import bind_tenant
 from tests.test_ready_finance import _client, _sql, cleanup_db_connections, pytestmark  # noqa: F401
 from tests.test_returns_in_a_closed_month import _shop
 
@@ -157,14 +157,12 @@ async def test_a_shift_is_settled_once_whatever_they_hold_from_another():
 
 
 async def test_a_shift_is_settled_from_the_safe_its_cash_went_into():
-    """Somebody with two safes, as when the index that keeps them to one isn't there (a release before or after this one)."""
+    """Somebody with two safes, as after two closings that named them for the first time at once while the release before this one ran."""
     env, first, later = await _held(amount=60)
     await call(env, "POST", "/shifts/open", json={"warehouse_id": str(env["warehouse_id"]), "initial_amount": "0"})
     second, holder, earlier = await _closed(env, 100), env["users"]["cashier"], uuid.uuid4()
-    async with AsyncSessionLocal() as s:  # never committed: the index is back when it ends
+    async with AsyncSessionLocal() as s:
         await bind_tenant(s, env["tenant_id"])
-        for step in ("RESET ROLE", "DROP INDEX uq_safes_holder", f'SET LOCAL ROLE "{APP_ROLE}"'):  # the owner's to drop, not the app's
-            await s.execute(text(step))
         await s.execute(text("INSERT INTO safes (id, tenant_id, name, safe_type, holder_id, balance, is_active, created_at) "
                              "VALUES (:i, :t, '-', 'person', :u, 0, true, now() - interval '1 day')"), {"i": earlier, "t": env["tenant_id"], "u": holder})
         user = await s.get(User, env["users"]["admin"])
