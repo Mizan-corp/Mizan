@@ -17,8 +17,6 @@ from app.platform.audit.service import log as audit_log
 from app.platform.tenancy.context import bound_tenant_id
 
 CUSTOMER_NOT_FOUND = "العميل غير موجود"
-# Written either way: «أحمد» and «احمد», «مكتبة» and «مكتبه», and the digits of an Arabic keyboard.
-EITHER = ("أإآىة٠١٢٣٤٥٦٧٨٩", "ااايه0123456789")
 
 
 async def default_credit_limit(db: AsyncSession) -> Decimal | None:

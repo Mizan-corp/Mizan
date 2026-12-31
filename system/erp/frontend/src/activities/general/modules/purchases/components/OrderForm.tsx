@@ -1,31 +1,22 @@
 // A purchase order's form: a new draft (from scratch or from purchase suggestions) or a draft's
 // changes (supplier, branch, notes, lines). One line per product.
 import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { api } from "@/lib/api";
 import { money } from "@/lib/format";
 import { Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { useBranch } from "@app/components/AppShell";
+import { PartyPicker } from "@app/components/PartyPicker";
 import { TwoReadings } from "@app/components/TwoReadings";
 import { useErpText } from "@app/lib/erpStrings";
 import { readQuantity, readsTwoWays } from "@app/lib/quantity";
 import { useWarehouses } from "@activities/general/modules/inventory/api";
 import { ProductPicker } from "@activities/general/modules/inventory/components/ProductPicker";
 import { readAmount } from "@activities/general/modules/inventory/lib";
-import type { PurchaseDetail, Supplier } from "../api";
+import type { PurchaseDetail } from "../api";
 import { type OrderLine, orderIssues, orderTotal } from "../lib";
 import { ORDER_WORDS } from "../orderStrings";
-
-export function useSuppliers() {
-  return useQuery({
-    queryKey: ["suppliers-list"],
-    queryFn: async () => {
-      const res = await api.get<{ items: Supplier[] } | Supplier[]>("/suppliers", { page_size: 500 });
-      return Array.isArray(res) ? res : res.items ?? [];
-    },
-  });
-}
 
 export function OrderForm({ open, order, initialLines, onClose, onSaved }: {
   open: boolean; order?: PurchaseDetail | null; initialLines?: OrderLine[]; onClose: () => void; onSaved?: (id: string) => void;
@@ -33,16 +24,15 @@ export function OrderForm({ open, order, initialLines, onClose, onSaved }: {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { t, tf, en, named, lang } = useErpText(ORDER_WORDS);
-  const suppliers = useSuppliers();
   const warehouses = useWarehouses();
-  const [supplierId, setSupplierId] = useState("");
+  const [supplier, setSupplier] = useState<{ id: string; name: string } | null>(null);
   const [warehouseId, setWarehouseId] = useState("");
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<OrderLine[]>([]);
 
   useEffect(() => {
     if (!open) return;
-    setSupplierId(order?.supplier_id ?? "");
+    setSupplier(order?.supplier_id ? { id: order.supplier_id, name: order.supplier_name ?? "" } : null);
     setWarehouseId(order?.warehouse_id ?? "");
     setNotes(order?.notes ?? "");
     setLines(order
@@ -58,10 +48,10 @@ export function OrderForm({ open, order, initialLines, onClose, onSaved }: {
       const items = lines.map((l) => ({ product_id: l.product_id, qty: readQuantity(l.qty, l.unit)!.toString(), unit_cost: readAmount(l.unit_cost, 2)!.toString() }));
       if (order) {
         return api.put(`/purchases/${order.id}`, {
-          supplier_id: supplierId || null, clear_supplier: !supplierId, warehouse_id: branch, notes, items,
+          supplier_id: supplier?.id ?? null, clear_supplier: !supplier, warehouse_id: branch, notes, items,
         }).then(() => ({ id: order.id }));
       }
-      return api.post<{ id: string }>("/purchases", { warehouse_id: branch, supplier_id: supplierId || null, notes: notes || null, items });
+      return api.post<{ id: string }>("/purchases", { warehouse_id: branch, supplier_id: supplier?.id ?? null, notes: notes || null, items });
     },
     onSuccess: (r) => {
       toast("success", t(order ? "حُفظ أمر الشراء" : "أُنشئ أمر الشراء"));
@@ -74,13 +64,10 @@ export function OrderForm({ open, order, initialLines, onClose, onSaved }: {
   return (
     <Modal open={open} onClose={onClose} title={order ? tf("تعديل {number}", { number: order.po_number }) : t("أمر شراء جديد")} wide>
       <form className="flex flex-col gap-5" onSubmit={(e) => { e.preventDefault(); if (!issues.length && !save.isPending) save.mutate(); }}>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid items-start gap-3 sm:grid-cols-3">
           <div>
             <label htmlFor="po-supplier" className="mb-1 block text-xs font-semibold text-muted">{t("المورد")}</label>
-            <Select id="po-supplier" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
-              <option value="">{t("— شراء نقدي بلا مورد —")}</option>
-              {suppliers.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </Select>
+            <PartyPicker id="po-supplier" kind="supplier" nobody={t("شراء نقدي بلا مورد")} picked={supplier} onPick={setSupplier} />
           </div>
           <div>
             <label htmlFor="po-warehouse" className="mb-1 block text-xs font-semibold text-muted">{t("يُستلم في")}</label>

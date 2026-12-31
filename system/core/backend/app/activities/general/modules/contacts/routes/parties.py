@@ -6,6 +6,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundError
+from app.core.search import named_or_numbered
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_open_period, require_perm
 from app.framework import idempotency
@@ -35,9 +36,6 @@ async def _clean_extra(db: AsyncSession, extra: dict | None, current: dict | Non
     return await clean_extra(db, "customer", extra, await workspace_activity(db), current=current)
 
 
-_MARKS = "+-./()"
-
-
 def customer_filters(search: str | None, include_inactive: bool, inactive_with_balance: bool = False) -> tuple[str, dict]:
     """The list's filter. `search`: every word of it somewhere in the name, or the number. `inactive_with_balance`:
     only stopped customers whose account is not settled (what the list's «أرصدة على حسابات موقوفة» line opens)."""
@@ -46,16 +44,8 @@ def customer_filters(search: str | None, include_inactive: bool, inactive_with_b
         where_parts = ["NOT c.is_active", "c.balance <> 0"]
     else:
         where_parts = ["1=1"] if include_inactive else ["c.is_active"]
-    one_way, other = contacts_service.EITHER
-    if words := (search or "").lower().translate(str.maketrans(one_way, other)).split():
-        params |= {f"word{i}": w for i, w in enumerate(words)}
-        named = " AND ".join(f"strpos(translate(lower(c.name), '{one_way}', '{other}'), :word{i}) > 0" for i in range(len(words)))
-        # A number without its spaces and marks, and past ten digits without the country's code.
-        params["number"] = "".join(words).translate(str.maketrans("", "", _MARKS))
-        if params["number"].isdecimal():
-            params["number"] = params["number"][-10:]
-        where_parts.append(f"(({named}) OR (:number <> '' AND"
-                           f" strpos(translate(lower(c.phone), '{one_way} {_MARKS}', '{other}'), :number) > 0))")
+    if found := named_or_numbered(search, "c", params):
+        where_parts.append(found)
     return " AND ".join(where_parts), params
 
 
