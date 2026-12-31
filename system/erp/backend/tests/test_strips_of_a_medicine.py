@@ -62,3 +62,36 @@ async def test_strips_out_of_two_batches_and_a_sale_cancelled():
     assert await _shelf(env, env["product_id"]) == {"B-1": 2, "B-2": 10}
     balance, = await _sql(env, "SELECT qty FROM stock_balances WHERE product_id = :p AND warehouse_id = :w", p=env["product_id"], w=env["warehouse_id"])
     assert balance["qty"] == 12
+
+
+async def _came_back(env) -> list:
+    """What the register says came back: under which line (its quantity and unit), and how many in that line's unit."""
+    rows = await _sql(env, "SELECT c.quantity AS sold, c.unit, r.quantity, r.batch_number FROM pharmacy_controlled_returns r JOIN pharmacy_controlled_logs c "
+                           "ON c.id = r.log_id WHERE r.tenant_id = :t ORDER BY r.done_at, c.unit NULLS FIRST, r.batch_number", t=env["tenant_id"])
+    return [tuple(r.values()) if isinstance(r, dict) else tuple(r) for r in rows]
+
+
+async def test_the_register_says_what_came_back_in_the_unit_it_was_dispensed_in():
+    env = await _shop(9, 3)
+    sale = await _sell(env, (2, False), (2, True))
+    assert await _register(env) == [("B-1", 2, None), ("B-1", 2, "شريط")]
+    boxes, strips = sorted(sale["items"], key=lambda i: i["small"])
+    await _call(env, "POST", f"/sales/{sale['id']}/partial-return", json={"items": [{"line_id": strips["id"], "qty": "1"}]})
+    assert await _came_back(env) == [(2, "شريط", 1, "B-1")]  # a strip, not a third of a box
+    await _call(env, "POST", f"/sales/{sale['id']}/partial-return", json={"items": [{"line_id": boxes["id"], "qty": "1"}]})
+    assert await _came_back(env) == [(2, "شريط", 1, "B-1"), (2, None, 1, "B-1")]
+    await _call(env, "POST", f"/sales/{sale['id']}/partial-return", json={"items": [{"line_id": boxes["id"], "qty": "1"}, {"line_id": strips["id"], "qty": "1"}]})
+    assert sorted(await _came_back(env), key=str) == sorted([(2, "شريط", 1, "B-1")] * 2 + [(2, None, 1, "B-1")] * 2, key=str)
+
+
+async def test_a_box_sold_before_strips_comes_back_a_box():
+    env = await _pharmacy(**CONTROLLED)
+    sale = await _call(env, "POST", "/sales", json={"warehouse_id": str(env["warehouse_id"]), "extra": PRESCRIPTION,
+                                                    "items": [{"product_id": str(env["product_id"]), "qty": "2", "unit_price": "114"}]})
+    p = {"p": env["product_id"], "t": env["tenant_id"]}
+    await _sql(env, "UPDATE products SET unit = 'علبة', small_unit = 'شريط', per_unit = 3 WHERE id = :p AND tenant_id = :t", **p)
+    for table in ("stock_balances", "stock_movements", "batches_lots"):
+        await _sql(env, f"UPDATE {table} SET qty = qty * 3 WHERE product_id = :p AND tenant_id = :t", **p)
+    await _sql(env, "UPDATE batches_lot_movements SET qty = qty * 3 WHERE tenant_id = :t", t=p["t"])
+    await _call(env, "PUT", f"/sales/{sale['id']}/cancel")
+    assert [(sold, unit, back) for sold, unit, back, _ in await _came_back(env)] == [(2, None, 2)]

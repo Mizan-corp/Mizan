@@ -18,6 +18,7 @@ SMALL = {
 WRITTEN = {
     "sale_items": {"qty", "extra"},  # `small` on the line, and on each batch in its extra
     "pharmacy_controlled_logs": {"quantity"},  # its `unit`
+    "pharmacy_controlled_returns": {"quantity"},  # the unit of the line it came back of
     "products": {"reorder_point", "reorder_qty", "reorder_level"}, "collection_items": {"qty"}, "supplier_prices": {"min_qty"},
     "purchase_order_items": {"qty_ordered", "qty_received"}, "purchase_receipt_items": {"qty"}, "purchase_return_items": {"qty"},
     "repair_parts": {"qty"}, "restaurant_order_lines": {"qty"}, "storefront_order_items": {"quantity"}, "clinic_prescriptions": {"quantity"},

@@ -18,3 +18,8 @@ a supplier is received on its purchase order (`/purchases`, the receipt takes th
 expiry per line), which owes the supplier and posts `purchase.received`; stock already on the shelf
 when the workspace starts is opening stock (`/inventory/adjustments`, with `inventory:opening`).
 `GET /pharmacy/batches` (the batches with stock) is unchanged; the batches tab points to purchases.
+
+## The register of controlled medicines
+`GET /pharmacy/controlled-log`. The till's variant writes a line for each batch dispensed, and it is never changed. What comes
+back is in a table of its own, `pharmacy_controlled_returns` (`register.py`, `listeners.py`): a return or a cancelled sale, with its
+date, who did it, the batch it went back to and the line it was dispensed on. The register reads it under that line (`came_back`).
