@@ -24,10 +24,6 @@ from app.platform.tenancy.context import bound_tenant_id
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0")
-_WAITS = "i.tenant_id = :tid AND i.unit_cost IS NULL AND i.qty > i.sent_back"
-# The movement goods of a receipt came in by: a product is on an order once.
-_CAME = ("stock_movements m ON m.tenant_id = :tid AND m.purchase_id = r.po_id AND m.product_id = i.product_id "
-         "AND m.movement_type::text = 'purchase' AND m.created_at = r.created_at")
 
 
 def needs_a_price(name: str, supplier_id) -> str:
@@ -47,19 +43,24 @@ async def waiting(db: AsyncSession, branches: Branches) -> dict[str, Any]:
         SELECT r.id AS receipt_id, r.po_id AS purchase_id, r.receipt_number, r.created_at, po.po_number, s.name AS supplier_name, w.name AS warehouse_name,
                COUNT(*) AS products, COALESCE(SUM(ROUND((i.qty - i.sent_back) * COALESCE(m.unit_cost, 0), 2)), 0) AS worth
           FROM purchase_receipt_items i JOIN purchase_receipts r ON r.id = i.receipt_id JOIN purchase_orders po ON po.id = r.po_id
-          LEFT JOIN suppliers s ON s.id = r.supplier_id LEFT JOIN warehouses w ON w.id = r.warehouse_id LEFT JOIN {_CAME}
-         WHERE {_WAITS}{branches.sql("r.warehouse_id", params)}
+          LEFT JOIN suppliers s ON s.id = r.supplier_id LEFT JOIN warehouses w ON w.id = r.warehouse_id
+          LEFT JOIN stock_movements m ON m.tenant_id = :tid AND m.purchase_id = r.po_id AND m.product_id = i.product_id
+                                     AND m.movement_type::text = 'purchase' AND m.created_at = r.created_at
+         WHERE i.tenant_id = :tid AND i.unit_cost IS NULL AND i.qty > i.sent_back{branches.sql("r.warehouse_id", params)}
          GROUP BY r.id, po.po_number, s.name, w.name ORDER BY r.created_at, r.id"""), params)).mappings().all()
     return {"receipts": len(rows), "worth": sum((r["worth"] for r in rows), ZERO), "items": [dict(r) for r in rows]}
 
 
 async def of_order(db: AsyncSession, po_id: uuid.UUID, lock: bool = False) -> list:
-    """An order's lines that still wait for a price, a row for each receipt: the pieces that are still here, and what a piece came in at."""
+    """An order's lines that still wait for a price, a row for each receipt: the pieces that are still here, and what a piece came in at,
+    by the movement of that receipt (a product is on an order once)."""
     return (await db.execute(text(f"""
         SELECT i.id, i.product_id, i.po_item_id, r.id AS receipt_id, r.receipt_number, r.created_at AS received_at, i.qty - i.sent_back AS qty,
                COALESCE(m.unit_cost, 0) AS held_cost, m.cost_found_at IS NOT NULL AS first, p.name AS product_name, p.name_en AS product_name_en, p.unit
-          FROM purchase_receipt_items i JOIN purchase_receipts r ON r.id = i.receipt_id JOIN products p ON p.id = i.product_id LEFT JOIN {_CAME}
-         WHERE {_WAITS} AND r.po_id = :po ORDER BY r.seq, p.name, i.id{" FOR UPDATE OF i" if lock else ""}"""),
+          FROM purchase_receipt_items i JOIN purchase_receipts r ON r.id = i.receipt_id JOIN products p ON p.id = i.product_id
+          LEFT JOIN stock_movements m ON m.tenant_id = :tid AND m.purchase_id = r.po_id AND m.product_id = i.product_id
+                                     AND m.movement_type::text = 'purchase' AND m.created_at = r.created_at
+         WHERE i.tenant_id = :tid AND i.unit_cost IS NULL AND i.qty > i.sent_back AND r.po_id = :po ORDER BY r.seq, p.name, i.id{" FOR UPDATE OF i" if lock else ""}"""),
         {"tid": bound_tenant_id(), "po": po_id})).all()
 
 

@@ -15,12 +15,14 @@ from app.activities.general.modules.purchases.schemas.purchase import (
     PurchaseCancel,
     PurchaseCreate,
     PurchasePrices,
+    PurchasePricesOut,
     PurchaseReceive,
     PurchaseReturnCreate,
     PurchaseSupplier,
     PurchaseSupplierOut,
     PurchaseUpdate,
     QuickProductCreate,
+    WaitingReceipts,
 )
 from app.activities.general.modules.purchases.schemas.supplier_price import (
     SupplierPriceComparison,
@@ -55,7 +57,7 @@ async def list_purchases(page: int = Query(1, ge=1), page_size: int = Query(50, 
     return await purchase_service.list_purchases(db, page, page_size, status, supplier_id, search, branches=await readable(db, user))
 
 
-@router.get("/waiting-for-price")
+@router.get("/waiting-for-price", response_model=WaitingReceipts)
 async def waiting_for_price(db: AsyncSession = Depends(get_db), user: User = Depends(can_read)):
     """The receipts of the branches the user reads that have goods with no price yet: `receipts` (how many), `worth` and `items`."""
     return await pricing.waiting(db, await readable(db, user))
@@ -127,7 +129,7 @@ async def receive_purchase(po_id: uuid.UUID, data: PurchaseReceive = None, db: A
     return await purchase_service.receive_purchase(db, po_id, data, current_user, idempotency.key_of(idempotency_key, data.client_id))
 
 
-@router.post("/{po_id}/prices")
+@router.post("/{po_id}/prices", response_model=PurchasePricesOut)
 async def set_prices(po_id: uuid.UUID, data: PurchasePrices, db: AsyncSession = Depends(get_db),
                      current_user: User = Depends(require_perm("purchases")), _=Depends(require_open_period),
                      idempotency_key: str | None = Header(None, alias="Idempotency-Key")):

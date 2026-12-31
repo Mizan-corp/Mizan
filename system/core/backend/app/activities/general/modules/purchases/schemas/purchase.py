@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, Field, model_validator
@@ -86,6 +86,32 @@ class PurchasePrices(BaseModel):
     items: list[PurchasePrice] = Field(..., min_length=1, max_length=500)
     prices_include_vat: bool | None = None  # as in PurchaseReceive
     client_id: uuid.UUID | None = None  # or the Idempotency-Key header
+
+
+class PurchasePricesOut(BaseModel):
+    receipt_number: str
+    receipt_id: uuid.UUID
+    total: Decimal
+    waiting: int  # lines of the order that still have no price
+
+
+class WaitingReceipt(BaseModel):
+    """A receipt with goods whose price isn't known yet, and what they are counted at until it is."""
+    receipt_id: uuid.UUID
+    purchase_id: uuid.UUID
+    receipt_number: str
+    created_at: datetime
+    po_number: str
+    supplier_name: str | None
+    warehouse_name: str | None
+    products: int
+    worth: Decimal
+
+
+class WaitingReceipts(BaseModel):
+    receipts: int
+    worth: Decimal
+    items: list[WaitingReceipt]
 
 
 class PurchaseSupplier(BaseModel):
