@@ -1,15 +1,15 @@
 {
   "id": "restaurant",
   "module": "pos",
-  "status": "planned",
-  "description": "Tables and kitchen: an order goes to the kitchen when confirmed.",
+  "status": "active",
+  "description": "Orders are taken from the hall and the takeaway screen, so whoever takes them isn't offered the shop's till.",
   "screens": {
-    "checkout": "floor_plan"
+    "pos.pos": {
+      "instead": "restaurant.restaurant_tables"
+    }
   },
   "fields": {},
-  "uses": [
-    "restaurant"
-  ],
+  "uses": [],
   "terms": {},
   "settings": {},
   "permissions": [],

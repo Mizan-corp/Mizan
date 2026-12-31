@@ -27,6 +27,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import { sendWaiting, useSaleQueue } from "@app/lib/saleSync";
 import { unbroken } from "@app/lib/unbroken";
 import { useModulesStore } from "@app/stores/modules";
+import { useSelling } from "@app/lib/selling";
 import { TenantLink } from "@app/lib/tenant";
 import { useWriteOnce } from "@app/lib/writeOnce";
 import { NoBranch } from "../components/NoBranch";
@@ -92,6 +93,7 @@ export default function ShiftsPage() {
   const [historyPage, setHistoryPage] = useState(0);
 
   const wid = branchId ?? "";
+  const sellAt = useSelling(branchId)?.to ?? "/pos";
   // The branch is chosen in the top bar; another branch starts from its newest shifts.
   useEffect(() => setHistoryPage(0), [wid]);
 
@@ -185,8 +187,8 @@ export default function ShiftsPage() {
         <Empty
           icon={<CloudOff className="size-10" strokeWidth={1.25} />}
           text={t("حركات الدرج وإغلاق الوردية تحتاج إلى اتصال")}
-          hint={t("البيع مستمر من نقطة البيع، والفواتير تُحفظ على هذا الجهاز.")}
-          action={<KitButton nativeButton={false} render={<TenantLink to="/pos" />} className="h-11">{t("نقطة البيع")}</KitButton>}
+          hint={sellAt === "/pos" ? t("البيع مستمر من نقطة البيع، والفواتير تُحفظ على هذا الجهاز.") : undefined}
+          action={sellAt === "/pos" ? <KitButton nativeButton={false} render={<TenantLink to="/pos" />} className="h-11">{t("نقطة البيع")}</KitButton> : undefined}
         />
       </div>
     );
@@ -241,7 +243,7 @@ export default function ShiftsPage() {
               <p className="text-xs text-muted-foreground">{tf("منذ {when}", { when: dateTime(shift.started_at) })}{shift.cashier_name ? ` · ${shift.cashier_name}` : ""}</p>
             </div>
             {can("pos") && !ended && (
-              <KitButton nativeButton={false} render={<TenantLink to="/pos" />} className="h-11 font-bold max-sm:w-full">
+              <KitButton nativeButton={false} render={<TenantLink to={sellAt} />} className="h-11 font-bold max-sm:w-full">
                 <ShoppingCart className="size-4" /> {t("ابدأ البيع")}
               </KitButton>
             )}

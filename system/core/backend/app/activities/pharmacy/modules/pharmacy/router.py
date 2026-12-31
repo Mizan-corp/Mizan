@@ -200,13 +200,18 @@ async def dispense_moved():
 async def controlled_register(limit: int = Query(300, le=2000), db: AsyncSession = Depends(get_db),
                               user=Depends(require_perm("inventory", "pos"))):
     """The controlled-drug register: every dispense with patient, prescriber and batch, in the branches
-    the user reads (a row from before the POS dispensed has no invoice, so no branch)."""
+    the user reads (a row from before the POS dispensed has no invoice, so no branch). `came_back`: its returns and its sale's
+    cancelling (register.py), oldest first; `by` is None when nobody is recorded."""
     params = {"tid": bound_tenant_id(), "n": limit}
     theirs = (await readable(db, user)).sql("s.warehouse_id", params)
     rows = (await db.execute(text(f"""
         SELECT c.id, c.logged_at, COALESCE(p.name, d.trade_name) AS trade_name, c.batch_number, c.quantity,
                c.patient_name, c.patient_national_id, c.prescriber_doctor, c.doctor_license, c.transaction_type,
-               c.notes, s.invoice_number
+               c.notes, s.invoice_number, COALESCE((
+                   SELECT json_agg(json_build_object('id', r.id, 'kind', r.kind, 'at', r.done_at, 'by', u.full_name, 'batch_number', r.batch_number,
+                                                     'quantity', r.quantity, 'invoice_number', x.invoice_number) ORDER BY r.done_at, r.id)
+                     FROM pharmacy_controlled_returns r LEFT JOIN users u ON u.id = r.done_by LEFT JOIN sales x ON x.id = r.sale_id
+                    WHERE r.tenant_id = :tid AND r.log_id = c.id), '[]') AS came_back
         FROM pharmacy_controlled_logs c
         LEFT JOIN products p ON p.id = c.product_id
         LEFT JOIN pharmacy_drugs d ON d.id = c.drug_id

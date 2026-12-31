@@ -484,7 +484,7 @@ async def test_manager_close_deposits_the_cash_taken_out_into_the_one_safe():
     await _approver(env)
     async with AsyncSessionLocal() as s:
         await pos_service.close_shift_with_manager(s, env["shift_id"], SimpleNamespace(
-            manager_id=env["cashier_id"], manager_password="Pass123!", closing_balance=D("1000"),
+            rest=None, manager_id=env["cashier_id"], manager_password="Pass123!", closing_balance=D("1000"),
             next_day_drawer=D("300"), notes=None), env["cashier_id"])
     assert await _scalar("SELECT deposit_amount FROM shifts WHERE id = :id", id=env["shift_id"]) == D("700.00")
     assert await _scalar("SELECT balance FROM safes WHERE id = :id", id=env["safe_id"]) == D("1700.00")
@@ -503,7 +503,7 @@ async def test_manager_close_leaves_the_deposit_when_the_safe_is_ambiguous():
         await s.commit()
     async with AsyncSessionLocal() as s:
         await pos_service.close_shift_with_manager(s, env["shift_id"], SimpleNamespace(
-            manager_id=env["cashier_id"], manager_password="Pass123!", closing_balance=D("1000"),
+            rest=None, manager_id=env["cashier_id"], manager_password="Pass123!", closing_balance=D("1000"),
             next_day_drawer=D("300"), notes=None), env["cashier_id"])
     assert await _scalar("SELECT deposit_amount FROM shifts WHERE id = :id", id=env["shift_id"]) == D("700.00")
     assert await _scalar("SELECT balance FROM safes WHERE id = :id", id=env["safe_id"]) == D("1000.00")

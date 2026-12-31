@@ -17,9 +17,13 @@ has no routes of its own; each module mounts `routes.import_router(...)` for its
   only by their name (products without a barcode); the person can say they are new (`as_new`).
 - A file is imported once: `run` takes a key (`client_id` in the form, or `Idempotency-Key`; the contract is
   `app/framework/idempotency.py`'s), and imports and undos of one kind take turns in a workspace.
-- `routes.py`: `GET <prefix>/template`, `POST <prefix>/preview`, `POST <prefix>/run`, and the
-  history: `GET <prefix>/history`, `GET <prefix>/history/{id}`, `POST <prefix>/history/{id}/undo`.
-- `models.py`: `import_batches`, each finished import and what undoing it needs.
+- `jobs.py`: an import or an undo that carries on after its press is answered, one at a time for the whole server;
+  `progress.py`: how far it has got. An importer's `undo` says how many steps it has (`expect`) and counts them (`step`).
+- `routes.py`: `GET <prefix>/template`, `POST <prefix>/preview`, `POST <prefix>/start` and `GET <prefix>/jobs/{id}`
+  (`/jobs/current`: the one under way), `POST <prefix>/run` (the same in one request), and the history:
+  `GET <prefix>/history`, `GET <prefix>/history/{id}`, `POST <prefix>/history/{id}/undo/start` (or `/undo`).
+- `models.py`: `import_batches`, each finished import and what undoing it needs; `import_jobs`, those of the last 7 days as they
+  were carried out.
 - `parties.py`: what customer and supplier imports share (contact columns, matching by phone or
   name, the opening balance rule).
 

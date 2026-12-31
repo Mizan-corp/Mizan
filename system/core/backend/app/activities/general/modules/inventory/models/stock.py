@@ -59,6 +59,8 @@ class StockMovement(TenantScoped, Base):
     # Pieces of it that had been sold already, below zero, and the change in their cost (services/stock.py SoldBefore).
     already_sold: Mapped[Decimal | None] = mapped_column(Numeric(12, 3), nullable=True)
     sold_cost_change: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    # What rounding left between the amount the books take for it and what it changed in quantity × average (services/cost_rounding.py).
+    cost_rounding: Mapped[Decimal | None] = mapped_column(Numeric(18, 7), nullable=True)
     # Recorded without a cost: when it took the first its product got. The ledger's one entry for them all has the same time.
     cost_found_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
@@ -66,7 +68,7 @@ class StockMovement(TenantScoped, Base):
 
 class ProductCostChange(TenantScoped, Base):
     """A cost that changed what the stock is worth, in one branch: typed on a product with no average, or its first. The pieces the branch held
-    then, and the difference. `change_id`: the one save of the one product. Added to and never changed (services/stock.py, _keep_changes)."""
+    then, and the difference. Or, once and for every branch, the price of goods that had come in without one (stock.price_known). `change_id`: the one save of the one product. Added to and never changed (services/stock.py, _keep_changes)."""
 
     __tablename__ = "product_cost_changes"
     __table_args__ = (Index("ix_product_cost_changes_product", "product_id", "created_at"),)
@@ -79,5 +81,19 @@ class ProductCostChange(TenantScoped, Base):
     cost_before: Mapped[Decimal] = mapped_column(Numeric(14, 4))
     cost_after: Mapped[Decimal] = mapped_column(Numeric(14, 4))
     value_change: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    cost_rounding: Mapped[Decimal | None] = mapped_column(Numeric(18, 7), nullable=True)  # as a movement's
     changed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CostRounding(TenantScoped, Base):
+    """What rounding had left in the stock's worth, moved to the cost of goods sold of that night, in one branch (services/cost_rounding.py).
+    `night_id`: the one time it was done. Added to and never changed."""
+
+    __tablename__ = "cost_roundings"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid())
+    night_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    warehouse_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("warehouses.id", ondelete="CASCADE"))
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

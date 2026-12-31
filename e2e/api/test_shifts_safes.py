@@ -142,10 +142,19 @@ def test_shift_close_with_manager(owner_api, reg, wh):
     assert closed.get("status") == "closed" or "final_amount" in closed
 
 
-def test_shift_people_and_cancelling_a_drawer_row(admin_api, reg, wh):
+def test_shift_people_and_cancelling_a_drawer_row(admin_api, cashier_api, reg, wh, safe):
     sh = open_shift(admin_api, reg, wh["id"], initial="0")
     people = admin_api.ok(admin_api.get(f"/shifts/{sh['id']}/people"))
-    assert set(people) == {"approvers", "receivers"}
+    # Also the safes the closing may name, by name only: what is in one is never told here. Whoever may ask is the shift's own
+    # cashier or a manager of its branch; another cashier of the branch gets none of it.
+    assert set(people) == {"approvers", "receivers", "safes", "safe"}
+    assert {"id": safe["id"], "name": safe["name"]} in people["safes"]
+    assert all(set(s) == {"id", "name"} for s in people["safes"]) and "balance" not in json.dumps(people)
+    colleague = cashier_api.ok(cashier_api.get("/auth/me"))["id"]
+    admin_api.ok(admin_api.put(f"/users/{colleague}/warehouses", json={"warehouse_ids": [wh["id"]]}))
+    refused = cashier_api.get(f"/shifts/{sh['id']}/people")
+    admin_api.ok(admin_api.put(f"/users/{colleague}/warehouses", json={"warehouse_ids": []}))
+    assert refused.status_code == 403 and safe["name"] not in refused.text, refused.text[:200]
     assert all(p["id"] != sh["cashier_id"] for p in people["receivers"])
     tx = admin_api.ok(admin_api.post(f"/shifts/{sh['id']}/transactions", json={"amount": 12, "type": "expense"}))
     reg.add("drawer_tx", tx["id"])

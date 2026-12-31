@@ -31,3 +31,10 @@ it("saves the salary that was typed, and waits for one it can't read", async () 
   fireEvent.click(save());
   await waitFor(() => expect(api.post).toHaveBeenCalledWith("/hr/employees", expect.objectContaining({ monthly_salary: "3500.50" })));
 });
+
+it("offers a new employee once on an empty page", async () => {
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryRouter><ToastProvider><EmployeesTab /></ToastProvider></MemoryRouter></QueryClientProvider>);
+  await screen.findByText("لسه مفيش موظفين");
+  expect(screen.getAllByRole("button", { name: /موظف جديد/ })).toHaveLength(1);
+});

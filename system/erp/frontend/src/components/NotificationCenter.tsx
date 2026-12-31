@@ -44,7 +44,7 @@ import { toast } from "sonner";
 
 export interface InAppNotification {
   id: string;
-  type: "storefront_order" | "low_stock" | "invoice_overdue" | "shift_alert" | "billing_alert" | "site_message" | "site_request" | "transfer_coming" | "transfer_difference" | "sold_short" | "kept_sale_deleted" | "request_new" | "request_refused" | "request_lowered" | "request_cancelled" | "system";
+  type: "storefront_order" | "low_stock" | "invoice_overdue" | "shift_alert" | "billing_alert" | "site_message" | "site_request" | "transfer_coming" | "transfer_difference" | "sold_short" | "kept_sale_deleted" | "shift_rest" | "request_new" | "request_refused" | "request_lowered" | "request_cancelled" | "system";
   severity: "info" | "warning" | "error" | "success";
   title: string;
   body: string;

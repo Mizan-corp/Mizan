@@ -67,6 +67,25 @@ describe("receiving goods on a phone", () => {
     expect(confirm().disabled).toBe(false);
   });
 
+  it.each([342, 900])("takes a price nobody knows yet for later, and a 0 as goods that came for nothing, %i px wide", async (width) => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+    show([SAFE], { unit_cost: null });
+    const price = (await screen.findByLabelText("تكلفة كابل نحاس")) as HTMLInputElement;
+    expect(price.value).toBe("");
+    expect(price.getAttribute("aria-invalid")).toBeNull();
+    expect(screen.getByText("السعر لسه مش معروف")).toBeTruthy();
+    expect(screen.getByText(/^اللي سعره لسه مش معروف هيدخل المخزن/)).toBeTruthy();
+    fireEvent.click(confirm());
+    await waitFor(() => expect(state.post.mock.calls[0][1].items).toEqual([{ item_id: "l1", qty_received: "10", price_later: true, batch_number: null, expiry_date: null }]));
+    cleanup();
+    show([SAFE], { unit_cost: null });
+    fireEvent.change(await screen.findByLabelText("تكلفة كابل نحاس"), { target: { value: "0" } });
+    expect(screen.getByText("ببلاش (هدية من المورد)")).toBeTruthy();
+    expect(screen.queryByText(/لسه مش معروف/)).toBeNull();
+    fireEvent.click(confirm());
+    await waitFor(() => expect(state.post).toHaveBeenCalledWith("/purchases/o1/receive", expect.objectContaining({ items: [expect.objectContaining({ unit_cost: "0" })] })));
+  });
+
   it("asks which quantity was meant when it reads two ways, on a phone too", async () => {
     show([SAFE], { unit: "كجم" });
     fireEvent.change(await screen.findByLabelText("الكمية المستلمة من كابل نحاس"), { target: { value: "1,250" } });

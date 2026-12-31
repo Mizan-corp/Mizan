@@ -47,6 +47,21 @@ export interface HomeStart {
   icon: LucideIcon;
   to: string;
   perm: string;
+  /** Where this business sells, in place of the till: the home's main button, F2 and every «ابدأ البيع». */
+  sells?: true;
+  /** What it is while a feature of the module is off in the branch. */
+  without?: { feature: string; label: string; label_en: string; to: string };
+}
+
+/** One of the first things a new shop does, on the home screen. The server says which there are and ticks them (`first_steps.py`). */
+export interface FirstStep {
+  title: string;
+  title_en: string;
+  hint: string;
+  hint_en: string;
+  action: string;
+  action_en: string;
+  to: string;
 }
 
 export interface ModuleDefinition {
@@ -60,6 +75,8 @@ export interface ModuleDefinition {
   waiting?: Record<string, ComponentType>;
   /** What is started from a screen all day, by the screen's id: a button at the top of the home, for whoever has the screen and `perm`. */
   start?: Record<string, HomeStart>;
+  /** The words and the screen of each step its `first_steps.py` names. */
+  firstSteps?: Record<string, FirstStep>;
   /** Widgets that are rows of one card on a phone, when the layout has them side by side. Each draws its own row below `sm`. */
   phoneRows?: string[];
   /** Routes this module registers in the ERP; App.tsx builds the route table from every module's list. */

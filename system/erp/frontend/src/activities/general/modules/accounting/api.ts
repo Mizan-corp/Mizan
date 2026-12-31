@@ -193,7 +193,7 @@ export interface VatReport {
 }
 
 export interface OpeningLine {
-  section: "customers" | "customer_deposits" | "suppliers" | "employees" | "salaries" | "safes" | "wallets" | "drawers" | "inventory" | "equity";
+  section: "customers" | "customer_deposits" | "goods_unpriced" | "suppliers" | "employees" | "salaries" | "safes" | "wallets" | "drawers" | "inventory" | "equity";
   label: string;
   label_en: string;
   account: { id: string; code: string; name: string; name_en: string | null } | null;
@@ -398,6 +398,8 @@ export interface PeriodMonth {
   can_close: boolean;
   /** The open months that closing this one closes too. */
   closes_with: string[];
+  /** Deliveries by the end of it whose goods have no price yet. */
+  unpriced?: number;
   can_reopen: boolean;
 }
 

@@ -6,13 +6,14 @@ import { Skeleton } from "@/components/kit/skeleton";
 import { ResponsiveList } from "@/components/app/list";
 import { useWriteOnce } from "@app/lib/writeOnce";
 import { api } from "@/lib/api";
-import { D, money, moneyEGP } from "@/lib/format";
+import { D, money, moneyEGP, qty as fq } from "@/lib/format";
 import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { useAuth } from "@/stores/auth";
 import { Button, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { useErpText } from "@app/lib/erpStrings";
 import { readAmount } from "@activities/general/modules/inventory/lib";
+import Decimal from "decimal.js";
 import type { PurchaseRow, Returnable } from "../api";
 import { ORDER_WORDS } from "../orderStrings";
 import { Foot, FootTotal } from "./Foot";
@@ -40,7 +41,11 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
     const q = readAmount(raw);
     return q === null || q.gt(D(r.returnable));
   });
-  const total = lines.reduce((s, r) => s.plus(readAmount(qty[r.product_id])!.times(D(r.unit_cost).plus(D(r.unit_tax ?? 0)))), D(0));
+  // What has no price yet goes back first, and nothing is owed for it.
+  const priced = (r: Returnable) => Decimal.max(readAmount(qty[r.product_id])!.minus(D(r.waiting ?? 0)), D(0));
+  const unitCost = (r: Returnable) => (D(r.waiting ?? 0).gt(0) && D(r.waiting!).gte(D(r.returnable)) ? t("السعر لسه مش معروف") : money(r.unit_cost));
+  const unpriced = (r: Returnable) => D(r.waiting ?? 0).gt(0) && D(r.waiting!).lt(D(r.returnable)) && <span className="block text-xs text-muted">{tf("منها {n} من غير سعر، بترجع الأول", { n: fq(r.waiting!) })}</span>;
+  const total = lines.reduce((s, r) => s.plus(priced(r).times(D(r.unit_cost).plus(D(r.unit_tax ?? 0)))), D(0));
   const refunding = canPay && (readAmount(refund, 2)?.gt(0) ?? false);
   const badRefund = canPay && !!refund.trim() && !readAmount(refund, 2);
   const needs = [!lines.length && "كمية صنف واحد على الأقل", bad && "الكميات", badRefund && "المسترد نقداً", refunding && !source && "استُلم في"].filter(Boolean) as string[];
@@ -91,7 +96,7 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
                     <td className="p-2 font-semibold"><ProductName name={name(r)} lang={lang(name(r))} /></td>
                     <td className="num p-2 text-xs">{D(r.received).toString()}</td>
                     <td className="num p-2">{D(r.returnable).toString()}</td>
-                    <td className="num p-2">{money(r.unit_cost)}</td>
+                    <td className="num p-2">{unitCost(r)}{unpriced(r)}</td>
                     <td className="p-2">{back(r, "w-24")}</td>
                   </tr>
                 ))}
@@ -104,9 +109,10 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
                   <p className="font-semibold wrap-anywhere"><ProductName name={name(r)} lang={lang(name(r))} /></p>
                   <div className="grid grid-cols-2 gap-3 text-[13px] text-muted">
                     <dl className="flex flex-col justify-between gap-1 py-0.5">
-                      {([["المستلم", D(r.received).toString()], ["المتاح للإرجاع", D(r.returnable).toString()], ["تكلفة الوحدة", money(r.unit_cost)]] as const).map(([what, value]) => (
+                      {([["المستلم", D(r.received).toString()], ["المتاح للإرجاع", D(r.returnable).toString()], ["تكلفة الوحدة", unitCost(r)]] as const).map(([what, value]) => (
                         <div key={what} className="flex flex-wrap items-baseline justify-between gap-x-2"><dt>{t(what)}</dt><dd className="ms-auto text-foreground"><span className="num">{value}</span></dd></div>
                       ))}
+                      {unpriced(r)}
                     </dl>
                     <label className="flex min-w-0 flex-col gap-1">{t("الكمية المرتجعة")}{back(r, "h-11 w-full text-foreground")}</label>
                   </div>

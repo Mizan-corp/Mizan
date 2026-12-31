@@ -1,13 +1,26 @@
 """«جهّز محلك»: the few things a new shop does first, each ticked by what the shop has really done.
 
+A module whose shops start differently says so in its `first_steps.py`:
+
+    async def steps(db): return [("menu", True), ("order", False)]
+    FIRST_STEPS = FirstSteps(steps, instead_of=("product", "sale"))
+
+and gives each step's words and screen in its index.ts (`firstSteps`). An activity may call its list by its own name, in activity.json:
+"first_steps": {"title": "جهّز مطعمك", "title_en": "Set up your restaurant"}.
+
 Sample records never tick a step. The list is for whoever manages the settings, and goes
 away when everything is done, when they hide it, or once the shop is two weeks old and selling, or has been selling for a
 month (one that brought its sales from another program is new here only)."""
+import importlib
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.catalog import activities
 from app.core.config import settings
 from app.platform.settings.models import StoreSetting
 from app.platform.tenancy.models import Tenant
@@ -17,9 +30,24 @@ SETTLED_AFTER = timedelta(days=14)
 SELLING_FOR = timedelta(days=30)
 
 
+@dataclass(frozen=True)
+class FirstSteps:
+    """What a module says in its first_steps.py: its steps and whether each is done, in order, and which of the steps
+    below they stand in for."""
+    steps: Callable[[AsyncSession], Awaitable[list[tuple[str, bool]]]]
+    instead_of: tuple[str, ...] = ()
+
+
+@lru_cache(maxsize=1)
+def modules() -> dict[str, FirstSteps]:
+    from app.framework.loader import code_in, module_dirs
+
+    return {m: importlib.import_module(dotted).FIRST_STEPS for m, folder in sorted(module_dirs().items()) if (dotted := code_in(folder, "first_steps"))}
+
+
 async def status(db: AsyncSession, tenant: Tenant) -> dict:
-    """{"show", "steps": [{"id", "done"}], "products", "shift_open"}: product, printer, sale, repair, website,
-    leaving out a step this workspace can't do."""
+    """{"show", "title" (the activity's own, or null), "steps": [{"id", "done"}], "products", "shift_open"}: product, printer,
+    sale, repair, website, leaving out a step this workspace can't do. A module's own come first, as "<module>.<step>"."""
     from app.framework.activation import get_active_modules
     from app.framework.composition import installable
 
@@ -46,10 +74,13 @@ async def status(db: AsyncSession, tenant: Tenant) -> dict:
     # An installed copy without a public address has no site to publish.
     if settings.MIZAN_MODE == "cloud" and ("website" in active or installable("website", tenant.sector)[0]):
         steps.append({"id": "website", "done": row.website})
+    for module, own in modules().items():
+        if module in active:
+            steps = [{"id": f"{module}.{name}", "done": done} for name, done in await own.steps(db)] + [s for s in steps if s["id"] not in own.instead_of]
     hidden = await db.scalar(select(StoreSetting.id).where(StoreSetting.tenant_id == tenant.id, StoreSetting.key == HIDDEN_KEY))
     settled = row.sold_long or (row.sale and tenant.created_at is not None and datetime.now(UTC) - tenant.created_at > SETTLED_AFTER)
     return {"show": bool(steps) and not hidden and not settled and not all(s["done"] for s in steps),
-            "steps": steps, "products": row.products, "shift_open": row.shift_open}
+            "title": activities().get(tenant.sector, {}).get("first_steps"), "steps": steps, "products": row.products, "shift_open": row.shift_open}
 
 
 async def hide(db: AsyncSession) -> None:

@@ -167,3 +167,23 @@ class Undone(Batch):
     movements_reversed: int = 0
     balances_reversed: int = 0
     kept: list[Message] = []
+
+
+class Job(BaseModel):
+    """An import, or undoing one, that carries on after its press was answered. `done` of `total`: rows of an import, steps
+    of an undo. `result` or `undone` once `done`; `error` when it `stopped`, with nothing saved."""
+    id: str
+    kind: Literal["import", "undo"]
+    status: Literal["waiting", "running", "done", "stopped"]
+    file_name: str | None
+    created_at: str
+    created_by_name: str | None
+    done: int
+    total: int
+    result: Result | None
+    undone: Undone | None
+    error: Message | None
+
+
+class CurrentJob(BaseModel):
+    job: Job | None

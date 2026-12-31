@@ -33,7 +33,7 @@ CORE = (
     "app.platform.community.models",
     "app.platform.core.models",
     "app.platform.developers.models",
-    "app.platform.imports.models",  # import_batches
+    "app.platform.imports.models",  # import_batches, import_jobs
     "app.platform.layout_studio.models",
     "app.platform.licensing.models",
     "app.platform.marketplace.listings",
