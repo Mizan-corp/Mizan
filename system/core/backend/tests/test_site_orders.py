@@ -251,6 +251,20 @@ def make_item(**over):
     return it
 
 
+def without_stock_reads(case):
+    """These mocked sessions answer only the order and warehouse reads: not which products a change left below zero, nor the locks
+    before it, nor what a box holds of a smaller unit (test_site_order_warehouse and test_sold_in_a_smaller_unit, on a database)."""
+    services = "app.activities.general.modules.inventory.services."
+    for name, answer in (("app.activities.general.modules.inventory.storefront.stock.below_zero", AsyncMock(return_value=[])),
+                         (services + "stock.lock_balances", AsyncMock(return_value={})),
+                         (services + "stock.lock_many", AsyncMock(return_value={})),
+                         (services + "stock.lock_values", AsyncMock()),
+                         (services + "small_unit.in_stock", AsyncMock(side_effect=lambda db, product, qty, small=False: qty))):
+        mock = patch(name, new=answer)
+        mock.start()
+        case.addCleanup(mock.stop)
+
+
 def db_order_then_warehouses(order, wh_ids):
     db = AsyncMock()
     r1 = MagicMock()
@@ -266,14 +280,7 @@ class StockEffectTests(unittest.IsolatedAsyncioTestCase):
     cancelling a confirmed order restores each line at the cost it left at."""
 
     def setUp(self):
-        # Which products the stock change left below zero is read from the movements; these
-        # mocked sessions answer only the order and warehouse reads.
-        below = patch("app.activities.general.modules.inventory.storefront.stock.below_zero",
-                      new=AsyncMock(return_value=[]))
-        locks = patch("app.activities.general.modules.inventory.services.stock.lock_balances", new=AsyncMock(return_value={}))
-        for p in (below, locks):
-            p.start()
-            self.addCleanup(p.stop)
+        without_stock_reads(self)
 
     async def test_confirm_takes_lines_out_of_stock_at_average_cost(self):
         items = sorted((make_item(), make_item()), key=lambda i: str(i.product_id))
@@ -330,7 +337,7 @@ class StockEffectTests(unittest.IsolatedAsyncioTestCase):
 
         with patch(_APPLY_MOVEMENT, new=AsyncMock(side_effect=fake_movement)):
             await service.apply_order_stock_effect(
-                AsyncMock(), order, "cancelled", warehouse_id=WID, user_id=UID)
+                db_left_from(None, order), order, "cancelled", warehouse_id=WID, user_id=UID)
         self.assertEqual([c["unit_cost"] for c in calls], [7.5, 9.0])
         for call in calls:
             self.assertTrue(str(call["movement_type"]).endswith("return_in"))
@@ -385,11 +392,11 @@ class StockEffectTests(unittest.IsolatedAsyncioTestCase):
         db.commit.assert_not_called()
 
 
-def db_left_from(warehouse_id):
-    """A session whose lookup of where a line left from answers `warehouse_id`."""
+def db_left_from(warehouse_id, order):
+    """A session whose lookup of where an order's lines left from answers `warehouse_id`."""
     db = AsyncMock()
     result = MagicMock()
-    result.scalar_one_or_none.return_value = warehouse_id
+    result.tuples.return_value.all.return_value = [(i.product_id, warehouse_id) for i in order.items]
     db.execute.return_value = result
     return db
 
@@ -399,14 +406,7 @@ class StockAcrossStepsTests(unittest.IsolatedAsyncioTestCase):
     and a new order moved straight to a later step took nothing out."""
 
     def setUp(self):
-        # Which products the stock change left below zero is read from the movements; these
-        # mocked sessions answer only the order and warehouse reads.
-        below = patch("app.activities.general.modules.inventory.storefront.stock.below_zero",
-                      new=AsyncMock(return_value=[]))
-        locks = patch("app.activities.general.modules.inventory.services.stock.lock_balances", new=AsyncMock(return_value={}))
-        for p in (below, locks):
-            p.start()
-            self.addCleanup(p.stop)
+        without_stock_reads(self)
 
     def test_which_changes_move_stock(self):
         taken = [make_item(unit_cost=7.5)]
@@ -428,7 +428,7 @@ class StockAcrossStepsTests(unittest.IsolatedAsyncioTestCase):
         left = uuid.uuid4()
         order = make_order(status="out_for_delivery", items=[make_item(unit_cost=7.5)])
         with patch(_APPLY_MOVEMENT, new=AsyncMock(return_value=(SimpleNamespace(unit_cost=7.5), []))) as am:
-            await service.apply_order_stock_effect(db_left_from(left), order, "cancelled",
+            await service.apply_order_stock_effect(db_left_from(left, order), order, "cancelled",
                                                    warehouse_id=WID, user_id=UID)
         kw = am.call_args.kwargs
         self.assertEqual(kw["warehouse_id"], left)
@@ -439,7 +439,7 @@ class StockAcrossStepsTests(unittest.IsolatedAsyncioTestCase):
         order = make_order(status="confirmed", items=[make_item(unit_cost=7.5)])
         with patch(_APPLY_MOVEMENT, new=AsyncMock()) as am:
             with self.assertRaises(HTTPException) as ctx:
-                await service.apply_order_stock_effect(db_left_from(None), order, "cancelled",
+                await service.apply_order_stock_effect(db_left_from(None, order), order, "cancelled",
                                                        warehouse_id=None, user_id=UID)
         self.assertEqual(ctx.exception.status_code, 409)
         am.assert_not_called()
