@@ -95,7 +95,7 @@ async def test_a_row_says_who_what_and_what_it_was(shop):  # noqa: F811
     row = (await _page(shop))["items"][0]
     assert (_plain(row), row["reason"], row["branch"]) == ("قفل الوردية", "فكة ناقصة", "الفرع الرئيسي")
     assert row["change"]["was"] is None and row["change"]["now"] == {"text": "عجز 5.00", "money": False, "bad": True}
-    assert [d["now"]["text"] for d in row["details"] if d["name"] == "الباقي، وما اتقالش راح فين"] == ["45.00"]  # the shortage comes first
+    assert [d["now"]["text"] for d in row["details"] if d["name"] == "الباقي، وما اتقالش راح فين"] == ["45"]  # the shortage comes first
 
     user, body, _ = await _user(shop)
     held = (await shop.do("GET", f"/permissions/{user['id']}"))[0]["permissions"]

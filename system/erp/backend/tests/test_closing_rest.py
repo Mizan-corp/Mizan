@@ -121,14 +121,19 @@ async def test_with_a_manager_the_answer_wins_and_the_page_the_paper_and_the_row
         assert await _safe(env) == before, to  # the safe nobody named
 
 
-async def test_with_no_answer_it_closes_and_says_so():
+@pytest.mark.parametrize(("started", "said", "shown"), [
+    ("90", "قفل الوردية، وما اتقالش باقي الدرج راح فين", "90"), ("100", "قفل الوردية", "عجز 10.00")])  # a drawer that is short is told by its shortage
+async def test_with_no_answer_it_closes_and_says_so(started, said, shown):
     env = await _env()
+    await _sql(env, "UPDATE shifts SET initial_amount = :a WHERE id = :s AND tenant_id = :t", a=D(started), s=env["shift"], t=env["tid"])
     before = await _safe(env)
     await _close(env)
     assert (await _safe(env), await _rest(env), await _told(env)) == (before, (0, 90, None, None), [])
     assert "ما اتقالش راح فين 90.00" in await _paper(env)
     looks = (await _get(env, "/audit/activity", kind="look", when="today"))["items"]
-    assert [x["what"] for x in looks if "باقي الدرج" in x["what"]] == ["قفل الوردية، وما اتقالش باقي الدرج راح فين"]
+    row, = [x for x in looks if x["what"].startswith("قفل الوردية")]
+    assert (row["what"], row["change"]["now"]["text"]) == (said, shown)
+    assert "الباقي، وما اتقالش راح فين" in [d["name"] for d in row["details"]]
 
 
 async def test_still_in_the_drawer_is_what_is_left():
