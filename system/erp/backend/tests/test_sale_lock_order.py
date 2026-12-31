@@ -231,9 +231,11 @@ async def test_goods_received_and_goods_returned_to_one_supplier(monkeypatch):
 
 async def test_prices_typed_later_and_a_sale_of_the_goods_in_another_branch(monkeypatch):
     """A price changes what the goods are worth in every branch: all of the document's products are held there before the first is priced."""
-    env = await _shop(books=False)
+    env, there = await _shop(books=False), uuid.uuid4()
+    await _sql(env, "INSERT INTO warehouses (id, tenant_id, code, name, is_active) VALUES (:i, :t, :c, 'فرع أكتوبر', true)", i=there, t=env["tenant_id"], c=f"W-{there.hex[:6]}")
+    await _sell(env, env["pa"], env["pb"])  # both have a balance here from now on
     supplier = await shop._call(env, "POST", "/suppliers", ok=201, name="مورد")
-    made = await shop._call(env, "POST", "/purchases", warehouse_id=str(env["b"]), supplier_id=supplier["id"],
+    made = await shop._call(env, "POST", "/purchases", warehouse_id=str(there), supplier_id=supplier["id"],
                             items=[{"product_id": str(p), "qty": 5, "unit_cost": None} for p in (env["pa"], env["pb"])])
     lines = {i["product_id"]: i["id"] for i in (await shop._call(env, "GET", f"/purchases/{made['id']}"))["items"]}
     await shop._call(env, "POST", f"/purchases/{made['id']}/receive", items=[{"item_id": i, "price_later": True} for i in lines.values()])
