@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { useBranchView } from "@app/components/branchView";
 import { FirstSteps } from "@app/platform/core/components/FirstSteps";
 import { HomeInvoiceLimitNotice } from "@app/components/HomeInvoiceLimitNotice";
+import { UncountedDrawers } from "@app/components/UncountedDrawers";
 import { homeStart, isPhoneRow, waitingLine, widgetComponent } from "@app/framework/registry";
 import type { HomeStart } from "@app/framework/types";
 import { useErpText } from "@app/lib/erpStrings";
@@ -74,7 +75,7 @@ function inCards(widgets: DashboardWidget[]): DashboardWidget[][] {
 
 export default function DashboardPage() {
   const { t, tf, en, locale, lang } = useErpText();
-  const { name: branch } = useBranchView();
+  const { name: branch, asked } = useBranchView();
   const { tenantTo } = useTenantNav();
   const screens = useRoleScreens();
   const widgets = screens.data?.dashboard ?? [];
@@ -118,6 +119,7 @@ export default function DashboardPage() {
       </div>
 
       <HomeInvoiceLimitNotice />
+      <UncountedDrawers asked={asked} />
       <FirstSteps />
 
       {/* ── The role's main screen, and what waits there when its module says ── */}

@@ -64,7 +64,8 @@ The till goes on selling when the server can't be reached (`lib/connection.ts`, 
   somebody's name and the owner made a shortage since (finance's `safes.held_shortages`) counts in it, with whose name it was in.
 - **Nobody counted it:** the nightly job closes a shift open for over 24 hours with its expected cash only: no
   counted figure, no difference, nothing in the ledger. The shift says so until a manager enters the count
-  (`uncounted.py`).
+  (`uncounted.py`). Its cash is in no total meanwhile, though the books still have it as cash: the home, the finance page
+  and the overview say how much it is and open the count (`GET /shifts/uncounted`).
 - **A refused sale taken off the device** (`let_go.py`, `POST /pos/offline/let-go`): deleted with a reason, or put back in
   the cart. The server never had it, so it writes what the device says of it in the audit trail, on its shift, and no figure
   counts it. It is deleted only once that is written.
