@@ -68,7 +68,7 @@ async def _came_back(env) -> list:
     """What the register says came back: under which line (its quantity and unit), and how many in that line's unit."""
     rows = await _sql(env, "SELECT c.quantity AS sold, c.unit, r.quantity, r.batch_number FROM pharmacy_controlled_returns r JOIN pharmacy_controlled_logs c "
                            "ON c.id = r.log_id WHERE r.tenant_id = :t ORDER BY r.done_at, c.unit NULLS FIRST, r.batch_number", t=env["tenant_id"])
-    return [tuple(r.values()) if isinstance(r, dict) else tuple(r) for r in rows]
+    return [tuple(r.values()) for r in rows]
 
 
 async def test_the_register_says_what_came_back_in_the_unit_it_was_dispensed_in():
