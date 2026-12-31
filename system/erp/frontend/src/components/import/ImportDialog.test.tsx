@@ -67,7 +67,7 @@ function Window({ open = true, onImported }: { open?: boolean; onImported: () =>
   );
 }
 function setup(onImported = vi.fn(), open = true) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 }, mutations: { retry: false } } }); // as the app's
   render(<QueryClientProvider client={qc}><Window open={open} onImported={onImported} /></QueryClientProvider>);
   return onImported;
 }
@@ -240,6 +240,15 @@ describe("ImportDialog", () => {
     server = { current: { ...JOB, id: "j2", status: "waiting" }, jobs: { j2: { ...JOB, id: "j2", done: 20, total: 5000 } } };
     setup();
     expect(await screen.findByText("بنستورد الأصناف: 20 من 5,000")).toBeTruthy();
+  });
+
+  it("the window opened, closed and opened again finds what somebody else began between the two", async () => {
+    setup();
+    await waitFor(() => expect(state.get).toHaveBeenCalledWith("/products/import/jobs/current"));
+    fireEvent.click(await screen.findByRole("button", { name: "إغلاق النافذة" }));
+    server = { current: { ...JOB, id: "j2", done: 30, total: 5000 }, jobs: { j2: { ...JOB, id: "j2", done: 30, total: 5000 } } };
+    fireEvent.click(screen.getByText("افتح"));
+    expect(await screen.findByText("بنستورد الأصناف: 30 من 5,000")).toBeTruthy();
   });
 
   it("cut by a restart, it says that nothing was saved, and one press begins it again", async () => {

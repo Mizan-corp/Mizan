@@ -32,6 +32,7 @@ export function useImportJob(path: string, open: boolean, onEnd: (job: ImportJob
     queryKey: [JOB_KEY, path, id],
     queryFn: () => (id ? importJob(path, id) : currentImport(path)),
     enabled: (q) => open || underWay(q.state.data),
+    staleTime: 0, // each time the window opens: somebody else may have begun one
     refetchInterval: (q) => (!underWay(q.state.data) ? false : q.state.dataUpdateCount < 6 ? 400 : 1500),
   });
   useEffect(() => {
