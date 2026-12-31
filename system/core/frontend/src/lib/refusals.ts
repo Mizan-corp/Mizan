@@ -24,6 +24,10 @@ export const REFUSALS: Record<string, string> = {
   "وصلت إلى الحد الأقصى لعدد الفروع المسموح به في باقتك ({}/{}). يرجى ترقية باقتك لإضافة فرع جديد.": "You've reached your plan's limit of branches ({}/{}). Upgrade to add another.",
   "مساحة التخزين ممتلئة: لا يمكن رفع ملفات جديدة. حرّر مساحة أو رقِّ الباقة من لوحة المالك؛ البيع والعمل اليومي مستمران.": "Storage is full, so new files can't be uploaded. Free some space, or upgrade from the owner panel. Selling and daily work go on.",
 
+  // The website
+  "قسم «{}» فيه كلام مثال مكان كلام العملاء. اكتب كلام عميل حقيقي واسمه، أو امسح القسم، وبعدين انشر.": "The section “{}” has example text where customers' words belong. Write a real customer's words and name, or delete the section, then publish.",
+  "الصفحة فيها كلام مثال مكان كلام العملاء. اكتب كلام عميل حقيقي واسمه، أو امسح القسم، وبعدين انشر.": "The page has example text where customers' words belong. Write a real customer's words and name, or delete the section, then publish.",
+
   // A pharmacy's batches
   "رقم التشغيلة وتاريخ الصلاحية مطلوبان عند استلام هذا الصنف": "This product needs its batch number and expiry date before it goes into stock.",
   "تاريخ صلاحية التشغيلة {} مطلوب": "Batch {} needs its expiry date.",

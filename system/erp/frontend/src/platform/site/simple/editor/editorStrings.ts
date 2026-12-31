@@ -17,6 +17,7 @@ export const EDITOR_STRINGS: Record<string, string> = {
   'دوّر في {name}': 'Search {name}', 'بندوّر…': 'Searching…', 'البحث ما اشتغلش. جرّب تاني.': 'The search didn’t work. Try again.', 'مفيش حاجة بالاسم ده على الموقع.': 'Nothing on the site has that name.', '{name} مش معروضة على الموقع دلوقتي.': '{name} aren’t shown on the site now.',
   'أختارها بنفسي': 'I choose them', 'أكتبها بنفسي': 'I write them', 'من غيرها': 'None', 'أقصى عدد يظهر': 'How many at most', 'مبقتش على الموقع': 'No longer on the site', 'مبقتش على الموقع، فاللينك مش بيظهر.': 'No longer on the site, so the link isn’t shown.', 'حاجة من المحل': 'Something from the shop',
   'القسم ده لسه فيه كلام المثال': 'This section still has the example text',
+  'فيه كلام مثال مكان كلام العملاء. اكتب كلام عميل حقيقي واسمه، أو امسح القسم': 'Has example text where customers’ words belong. Write a real customer’s words and name, or delete the section',
   'الأقسام': 'Sections', 'تعديل القسم': 'Edit the section', 'إيه اللي على الشاشة': 'What is on the screen', 'دوس على أي قسم عشان تعدّله.': 'Tap any section to change it.',
   'الموقع بالعربي': 'Site in Arabic', 'الموقع بالإنجليزي': 'Site in English', 'افتح موقعك': 'Open your site',
   'كمّل دول الأول': 'Finish these first', 'بنراجع الموقع…': 'Checking the site…', 'ممكن تستنى': 'These can wait', 'موقعك مش ظاهر في جوجل.': 'Your site doesn’t show in Google.', 'غيّرها': 'Change that', 'راجع تاني': 'Check again',
@@ -65,5 +66,6 @@ export const EDITOR_STRINGS: Record<string, string> = {
   'رجّع النسخة دي': 'Restore this version', 'بترجع في المسودة بس. الزوار هيشوفوها لما تنشر.': 'It comes back as a draft only. Visitors see it when you publish.',
   'رجّع الموقع كله زي ما هو منشور': 'Put the whole site back to what is published', 'مفيش تعديلات مش منشورة.': 'There are no unpublished changes.',
   'التعديلات اللي ما اتنشرتش هتتشال من: {names}. وهتفضل موجودة في النسخ القديمة.': 'Unpublished changes will be taken out of: {names}. They stay in the older versions.',
+  'افتح': 'Open',
   'رجّع الموقع': 'Put the site back', 'سيبه زي ما هو': 'Leave it as it is',
 };

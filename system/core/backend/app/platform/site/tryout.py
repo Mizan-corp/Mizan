@@ -12,8 +12,9 @@ import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from html import escape
+from types import SimpleNamespace
 
-from . import older_pages
+from . import older_pages, stand_ins
 from .documents import new_document
 from .older_pages import Shop, Words, link_to
 
@@ -242,6 +243,7 @@ async def site_for(db, tenant_id: uuid.UUID, *, served: set[str], theme: Mapping
         "SELECT id, slug, is_home, COALESCE(published_titles, titles) AS titles, published_tree AS tree FROM site_pages"
         " WHERE tenant_id = :t AND kind = 'page' AND status = 'published' AND published_tree IS NOT NULL ORDER BY created_at, id"
     ), {"t": tenant_id})).all()
+    rows = [SimpleNamespace(id=r.id, slug=r.slug, is_home=r.is_home, titles=r.titles, tree=stand_ins.shown(r.tree)) for r in rows]
     return make(rows, theme, served=served, whatsapp=whatsapp, details=details, types=registry().available(await get_active_modules(db)))
 
 
