@@ -66,7 +66,7 @@ def test_other_activities_show_the_standard_ladder():
 
     stages = S.declared("repair_ticket", "retail")
     assert [s["id"] for s in stages if s["shown"]] == [
-        "received", "diagnosis", "waiting_parts", "repairing", "ready", "delivered", "cancelled"]
+        "received", "diagnosis", "waiting_parts", "repairing", "ready", "delivered", "returned_unrepaired", "cancelled"]
     # The rest are there for a ticket that stands at one: a shop may have changed activity.
     assert [s["id"] for s in stages] == REPAIR_STAGES
 
