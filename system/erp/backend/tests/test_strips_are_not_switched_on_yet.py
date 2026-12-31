@@ -14,7 +14,8 @@ GENERAL = "activities/general/modules/"
 PARTS = {"the cost as money", "a product changes over and back", "what reads a quantity", "the count", "the cart"}
 # What multiplies a product's stock, or what left it, by the cost or the price of a box.
 PLACES = {GENERAL + p for p in (
-    "accounting/posting/inventory.py", "accounting/posting/sales.py", "accounting/services/opening.py", "accounting/services/reports.py",
+    "accounting/posting/inventory.py", "accounting/posting/sales.py", "accounting/services/gap.py", "accounting/services/opening.py",
+    "accounting/services/reports.py",
     "inventory/exports.py", "inventory/routes/export.py", "inventory/services/stock.py", "inventory/stocktake/approval.py",
     "inventory/stocktake/overview.py", "inventory/transfers/overview.py", "reporting/routes/admin_overview.py", "reporting/routes/export.py",
     "reporting/service.py", "sales/services/sales.py")}
