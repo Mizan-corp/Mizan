@@ -130,6 +130,27 @@ async def test_by_hand_and_in_a_count_a_typed_0_is_free_and_an_empty_cost_is_not
     assert await _recomputed(env) == 40
 
 
+async def test_an_average_is_kept_to_four_places():
+    """The column takes any number of them, for the one mark that needs more: a third of a piastre isn't written out."""
+    env = await _with(False)
+    kept = "SELECT scale(avg_cost), avg_cost FROM products WHERE id = :p"
+    by_hand = {"product_id": str(env["product_id"]), "warehouse_id": str(env["warehouse_id"]), "movement_type": "adjustment_in", "qty": "2"}
+    await _buy(env, 2, 61)  # 1 at 60 and 2 at 61
+    assert tuple((await _sql(env, kept, p=env["product_id"]))[0]) == (4, D("60.6667"))
+    await call(env, "POST", "/inventory/stock/counts", json={"warehouse_id": str(env["warehouse_id"]),
+                                                             "items": [{"product_id": str(env["product_id"]), "qty": "7", "unit_cost": "61.123456"}]})
+    assert tuple((await _sql(env, kept, p=env["product_id"]))[0]) == (4, D("60.9277"))
+    assert await _recomputed(env) == D("60.9257") and (await _sql(env, kept, p=env["product_id"]))[0][0] == 4
+    order = await _free(env, 3)
+    await _give_back(env, order, 1, 0)
+    assert (await _sql(env, kept, p=env["product_id"]))[0][0] == 4
+    # A first cost is written as it was said.
+    await _sql(env, "UPDATE products SET avg_cost = 0, cost_price = 0 WHERE id = :p", p=env["product_id"])
+    await _sql(env, "UPDATE stock_movements SET unit_cost = 0 WHERE tenant_id = :t AND product_id = :p", t=env["tenant_id"], p=env["product_id"])
+    await call(env, "POST", "/stock/movements", json={**by_hand, "unit_cost": "3.333333333"})
+    assert tuple((await _sql(env, kept, p=env["product_id"]))[0]) == (4, D("3.3333"))
+
+
 async def test_a_0_in_a_file_is_a_cost_nobody_wrote():
     env = await _with(True)
     await _sql(env, "UPDATE products SET barcode = 'B1' WHERE id = :p", p=env["product_id"])

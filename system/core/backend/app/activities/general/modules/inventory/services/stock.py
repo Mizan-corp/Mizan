@@ -278,7 +278,7 @@ TRANSFER_NUMBER = """CASE WHEN sm.ref_type IN ('dispatch', 'dispatch_cancel', 't
 
 
 def _kept(avg: Decimal) -> Decimal:
-    """A known average as products.avg_cost holds it."""
+    """A known average as products.avg_cost holds it: to four places, which the column itself doesn't see to, or FREE."""
     return max(avg, Decimal("0")).quantize(_AVG_PLACES) or FREE
 
 
@@ -344,7 +344,7 @@ async def first_costs(db: AsyncSession, costs: dict[uuid.UUID, Decimal], user_id
     if not moved:
         return
     await db.execute(text("UPDATE products p SET avg_cost = v.cost FROM unnest(CAST(:ids AS uuid[]), CAST(:costs AS numeric[])) AS v(id, cost) "
-                          "WHERE p.tenant_id = :t AND p.id = v.id"), {"t": ids["t"], "ids": list(moved), "costs": list(moved.values())})
+                          "WHERE p.tenant_id = :t AND p.id = v.id"), {"t": ids["t"], "ids": list(moved), "costs": [_kept(Decimal(str(c))) for c in moved.values()]})
     from app.framework.events import notify
 
     await notify("product.cost_found", db, costs=moved, movements=movements, on_hand=[b for b in on_hand if b.product_id in moved], user_id=user_id)

@@ -28,6 +28,11 @@ describe("the goods-receipt form", () => {
     expect(unpriced.unit_cost).toBe("");
     expect(receiveIssues([unpriced])).toEqual(["اكتب سعر «صنف d»، أو 0 لو ببلاش (هدية من المورد)"]);
     expect(receiveIssues([{ ...unpriced, unit_cost: "0" }])).toEqual([]);
+    // Many of them are one line, wherever they are in the order; what isn't arriving needs no price.
+    const many = (n: number) => receiveIssues([rows[0], ...Array.from({ length: n }, () => unpriced), { ...unpriced, qty: "0" }]);
+    expect(many(2)).toEqual(["صنفين من غير سعر. اكتب السعر، أو 0 لو ببلاش (هدية من المورد)"]);
+    expect(many(3)).toEqual(["3 أصناف من غير سعر. اكتب السعر، أو 0 لو ببلاش (هدية من المورد)"]);
+    expect(many(40)).toEqual(["40 صنف من غير سعر. اكتب السعر، أو 0 لو ببلاش (هدية من المورد)"]);
     expect(receivePayload([{ ...unpriced, unit_cost: "٠" }])[0]).toMatchObject({ unit_cost: "0" });
     expect(receiveIssues(rows.map((r) => ({ ...r, qty: "0" })))).toEqual(["أدخل كمية صنف واحد على الأقل"]);
   });
