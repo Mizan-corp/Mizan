@@ -4,19 +4,42 @@ import uuid
 from decimal import Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ForbiddenError, NotFoundError
+from app.core.search import EITHER
 from app.framework.events import notify
 from app.activities.general.modules.contacts import settlements
 from app.activities.general.modules.contacts.models.customer_payment import CustomerPayment
 from app.activities.general.modules.contacts.models.party import Customer
 from app.activities.general.modules.sales.models.sale import Sale
 from app.platform.audit.service import log as audit_log
+from app.platform.settings import countries
+from app.platform.settings.countries import phone as phones
+from app.platform.site.phone_match import phone_digits, phone_tail_expr
 from app.platform.tenancy.context import bound_tenant_id
 
 CUSTOMER_NOT_FOUND = "العميل غير موجود"
+
+
+async def known_customers(db: AsyncSession, name: str, phone: str) -> dict:
+    """The customers with this number, however either was written, or, with no number, of exactly this name. Stopped ones
+    too: a second record would hide what the first still owes."""
+    if phone.strip():
+        country = await countries.workspace_country(db)
+        number = phones.callable_number(phone, country)
+        if number is None:
+            return {"wrong": phones.uncallable(country)}
+        tail = phone_digits(number)
+        same = phone_tail_expr(Customer.phone) == tail if tail else func.regexp_replace(Customer.phone, "[^0-9]", "", "g") == number
+    elif words := " ".join(name.lower().split()).translate(str.maketrans(*EITHER)):
+        number = None
+        same = func.translate(func.lower(func.regexp_replace(func.trim(Customer.name), r"\s+", " ", "g")), *EITHER) == words
+    else:
+        return {}
+    found = (await db.execute(select(Customer).where(same).order_by(Customer.is_active.desc(), Customer.created_at).limit(5))).scalars()
+    return {"phone": number, "customers": [{k: getattr(c, k) for k in ("id", "name", "phone", "balance", "credit_limit", "is_active")} for c in found]}
 
 
 async def default_credit_limit(db: AsyncSession) -> Decimal | None:
