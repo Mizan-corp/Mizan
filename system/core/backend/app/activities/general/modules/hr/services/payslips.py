@@ -3,15 +3,17 @@
 They show what the month's payroll holds: the stored hr_payroll_entries and their daily breakdown.
 An approved or paid month is shown only from them (what was approved and paid, whatever attendance
 or salaries say today). A month not calculated yet is previewed with the engine."""
+from datetime import date
 from decimal import Decimal
 
 from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.hr.services import full_salary, papers, recalculation, slip
+from app.activities.general.modules.hr.services import employee_branches, full_salary, papers, recalculation, slip
 from app.activities.general.modules.hr.services import payroll as payroll_service
-from app.activities.general.modules.hr.services.payroll_engine import default_shift_of, effective_settings, employee_shift, parse_shift, shift_minutes
+from app.activities.general.modules.hr.services.payroll_engine import default_shift_of, effective_settings, employee_shift, leave_over_limit, parse_shift, shift_minutes
+from app.platform.permissions.branches import Branches
 from app.platform.printing.roll import roll_width
 from app.platform.printing.routes import get_paper_size
 from app.platform.printing.sheet import shop_on_paper
@@ -147,14 +149,34 @@ async def employee_report(db: AsyncSession, emp_id, month: str, report_type: str
     return papers.detailed(await shop_on_paper(db, lang), emp, month, pay, records, _basis(pay, emp, settings, shifts_map), **said)
 
 
-async def attendance_report(db: AsyncSession, month: str, lang: str = "ar") -> str:
+def _part(pay: dict, days: list[dict]) -> dict:
+    """What some of a month's days came to in it, for somebody who was in these branches on them only."""
+    if len(days) == sum(1 for d in pay["daily_breakdown"] if d.get("date")):
+        return pay
+    # As the engine counts them: a day of somebody with no shift has no hours to be known by.
+    came = [d for d in days if d["status"] != "leave" and (d.get("work_hours") or d.get("credited_hours") or d.get("no_shift") and (
+        d["status"] == "mission" or d.get("check_out") or d.get("check_in") and "قيد العمل" not in (d.get("note") or "")))]
+    leave = sum(1 for d in days if d["status"] == "leave") - leave_over_limit(days)
+    return {**pay, "daily_breakdown": days, "actual_working_days": len(came), "vacation_days": leave,
+            "total_hours": sum((Decimal(str(d.get("work_hours") or 0)) for d in days), Decimal(0))}
+
+
+async def attendance_report(db: AsyncSession, month: str, lang: str = "ar", scope: Branches = Branches(None)) -> str:
+    """`scope`: the branches it is of. Each day is in the report of the branch the employee was in then."""
     start, end = payroll_service.month_range(month)
-    rows = (await db.execute(text("""
+    params = {"tid": bound_tenant_id(), "start": start, "end": end}
+    where = scope.sql(employee_branches.on_day("a.employee_id", "a.work_date"), params)
+    rows = (await db.execute(text(f"""
         SELECT a.employee_id, e.name, e.emp_code, e.position, a.work_date, a.check_in, a.check_out, a.status, a.edited, a.edit_reason, a.notes
         FROM hr_attendance a JOIN hr_employees e ON a.employee_id = e.id
-        WHERE a.tenant_id = :tid AND a.work_date >= :start AND a.work_date < :end
+        WHERE a.tenant_id = :tid AND a.work_date >= :start AND a.work_date < :end{where}
         ORDER BY e.name, a.employee_id, a.work_date
-    """), {"tid": bound_tenant_id(), "start": start, "end": end})).mappings().all()
+    """), params)).mappings().all()
     rows = [dict(r) for r in rows]
+    counted = await _counted(db, month, {r["employee_id"] for r in rows})
+    if not scope.everything:
+        moves = await employee_branches.moves(db, counted)
+        counted = {who: _part(pay, [d for d in pay["daily_breakdown"]
+                                    if d.get("date") and scope.cover(employee_branches.branch_on(moves.get(who, []), date.fromisoformat(d["date"])))]) for who, pay in counted.items()}
     return papers.attendance(await shop_on_paper(db, lang), month, rows, (await payroll_service.hr_settings(db))["weekend_day"],
-                             await _counted(db, month, {r["employee_id"] for r in rows}))
+                             counted, await employee_branches.said(db, scope, lang))

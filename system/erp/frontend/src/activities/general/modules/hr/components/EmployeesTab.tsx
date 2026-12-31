@@ -5,7 +5,8 @@ import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText, Pencil, Power, UserPlus, Users } from "lucide-react";
 import { api } from "@/lib/api";
-import { date as fmtDate, readAmount } from "@/lib/format";
+import { date as fmtDate, dayMonth, readAmount } from "@/lib/format";
+import { DateField } from "@/components/app/date-field";
 import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { amountProblem } from "@app/lib/amount";
 import { sound } from "@/lib/sound";
@@ -34,17 +35,21 @@ interface Form {
   user_id: string;
   ignore_lateness: boolean;
   max_lateness: string;
+  branch_id: string;
+  /** The day they moved to it. */
+  branch_from: string;
 }
 
 /** Minutes late, as the server takes them. */
 const LATENESS = { places: 0, min: 0, max: 1440 };
 const empty: Form = { name: "", emp_code: "", position: "", monthly_salary: "", hire_date: "", left_on: null, shift_id: "", shift_schedule: "", user_id: "",
-  ignore_lateness: false, max_lateness: "" };
+  ignore_lateness: false, max_lateness: "", branch_id: "", branch_from: "" };
 
 const formOf = (e: Employee): Form => ({
   id: e.id, name: e.name, emp_code: e.emp_code ?? "", position: e.position ?? "", monthly_salary: String(e.monthly_salary ?? ""),
   hire_date: e.hire_date ?? "", left_on: e.is_active ? null : e.left_on ?? "", shift_id: e.shift_id ?? "", shift_schedule: e.shift_schedule ?? "", user_id: e.user_id ?? "",
   ignore_lateness: !!e.ignore_lateness, max_lateness: String(e.max_lateness_before_overtime_cancellation ?? ""),
+  branch_id: e.branch_id ?? "", branch_from: e.branch_from ?? "",
 });
 
 const LABEL = "mb-1 block text-xs font-semibold text-muted";
@@ -53,6 +58,38 @@ interface Accounts {
   items: { id: string; name: string; username: string; active: boolean; employee_id: string | null }[];
   /** An account linked now: the shortages of its shifts from this day on. */
   counts_from: string;
+  /** None in a shop of one, which isn't asked. */
+  branches?: { id: string; name: string }[];
+}
+
+/** The branch whose manager records their attendance. A move has a day, and the days before it stay where they were. */
+function Branch({ form, was, branches, onChange }: { form: Form; was?: Employee; branches: { id: string; name: string }[]; onChange: (to: Pick<Form, "branch_id" | "branch_from">) => void }) {
+  const { L } = useText();
+  const moved = form.branch_id !== (was?.branch_id ?? "");
+  const before = moved ? was?.branch_name : was?.branch_before, asksDay = moved ? !!(was?.branch_id || was?.branch_from) : !!was?.branch_from;
+  const choose = (branch_id: string) => onChange({ branch_id, branch_from: branch_id === (was?.branch_id ?? "") ? was?.branch_from ?? "" : was?.branch_id || was?.branch_from ? today() : "" });
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div>
+        <label htmlFor="emp-branch" className={LABEL}>{L("الفرع", "Branch")}</label>
+        <Select id="emp-branch" aria-describedby="emp-branch-says" value={form.branch_id} onChange={(e) => choose(e.target.value)}>
+          <option value="">{L("من غير فرع", "No branch")}</option>
+          {was?.branch_id && !branches.some((b) => b.id === was.branch_id) && <option value={was.branch_id}>{was.branch_name}</option>}
+          {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+        </Select>
+        {!form.branch_id && <p id="emp-branch-says" className="mt-1 text-[13px] leading-relaxed text-muted">{L("لحد ما تختاره، حضوره مايشوفوش غير اللي معاه «كل الفروع».", "Until you choose, only people with “All branches” see their attendance.")}</p>}
+      </div>
+      {asksDay && (
+        <div>
+          <label htmlFor="emp-branch-from" className={LABEL}>{L("من يوم", "From")}</label>
+          <DateField id="emp-branch-from" className="h-10 max-md:h-11" value={form.branch_from} onChange={(branch_from) => onChange({ branch_id: form.branch_id, branch_from })} />
+          <p className="mt-1 text-[13px] leading-relaxed text-muted">{before
+            ? L(`أيامه قبل ${dayMonth(form.branch_from)} بتفضل عند ${before}.`, `Their days before ${dayMonth(form.branch_from)} stay with \u2068${before}\u2069.`)
+            : L(`أيامه قبل ${dayMonth(form.branch_from)} بتفضل من غير فرع.`, `Their days before ${dayMonth(form.branch_from)} stay in no branch.`)}</p>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** Their sign-in account. One of the same name is only suggested. */
@@ -101,7 +138,8 @@ export function EmployeesTab() {
   const [params, setParams] = useSearchParams();
   const [all, setAll] = useState(params.get("at") === "last-day"); // only someone stopped has one
   const [q, setQ] = useState(params.get("q") ?? "");
-  const list = useEmployees(all, page, q);
+  const [noBranch, setNoBranch] = useState(false);
+  const list = useEmployees(all, page, q, noBranch);
   const shifts = useShifts();
   const attendance = useFeature("hr.attendance");
   const accounts = useQuery({ queryKey: ["hr-employees", "accounts"], queryFn: () => api.get<Accounts>("/hr/employees/accounts"), enabled: !!form });
@@ -136,6 +174,7 @@ export function EmployeesTab() {
         name: f.name.trim(), position: f.position.trim() || null,
         monthly_salary: readAmount(f.monthly_salary, 2)?.toFixed(2) ?? "0",
         hire_date: f.hire_date || null, ...(f.left_on ? { left_on: f.left_on } : {}), user_id: f.user_id || null,
+        ...((f.branch_id !== (editing?.branch_id ?? "") || f.branch_from !== (editing?.branch_from ?? "")) && { branch_id: f.branch_id || null, ...(f.id && f.branch_from && { branch_from: f.branch_from }) }),
         ...(attendance && { // else what was kept stays, for when it is on again
           shift_id: f.shift_id || null, shift_schedule: f.shift_id ? null : f.shift_schedule.trim() || null, ignore_lateness: f.ignore_lateness,
           max_lateness_before_overtime_cancellation: readAmount(f.max_lateness, 0)?.toNumber() ?? null,
@@ -164,7 +203,8 @@ export function EmployeesTab() {
   });
 
   const activeShifts = (shifts.data ?? []).filter((s) => s.is_active || s.id === form?.shift_id);
-  const rows = list.data?.items ?? [];
+  const rows = list.data?.items ?? [], placeless = (attendance && list.data?.without_branch) || 0;
+  useEffect(() => { if (noBranch && list.isSuccess && !list.isPlaceholderData && !placeless) setNoBranch(false); }, [noBranch, list.isSuccess, list.isPlaceholderData, placeless]); // the last of them has one now
   const total = list.data?.total ?? 0;
   const stop = (e: Employee) => {
     setActive.reset();
@@ -198,6 +238,15 @@ export function EmployeesTab() {
         </div>
         {(list.isLoading || list.isError || rows.length > 0) && <Button onClick={() => setForm({ ...empty })}><UserPlus className="size-4" /> {L("موظف جديد", "New employee")}</Button>}
       </div>
+      {placeless > 0 && (
+        <p className="rounded-xl bg-secondary px-4 py-3 text-sm leading-relaxed">
+          {L(placeless === 1 ? "موظف واحد من غير فرع، فمديرين الفروع مش شايفين حضوره." : `${placeless === 2 ? "موظفين اتنين" : `${placeless} ${placeless <= 10 ? "موظفين" : "موظف"}`} من غير فرع، فمديرين الفروع مش شايفين حضورهم.`,
+            `${placeless} ${placeless === 1 ? "employee has" : "employees have"} no branch, so branch managers don't see their attendance.`)}{" "}
+          <button type="button" className="font-semibold underline underline-offset-4 max-md:min-h-11" onClick={() => { setNoBranch(!noBranch); setQ(""); setPage(1); }}>
+            {noBranch ? L("كل الموظفين", "All employees") : placeless === 1 ? L("شوفه", "See them") : L("شوفهم", "See them")}
+          </button>
+        </p>
+      )}
       {list.isLoading ? <Rows /> : list.isError ? (
         <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />
       ) : !rows.length ? (
@@ -341,6 +390,7 @@ export function EmployeesTab() {
                 <p className="mt-1 text-[11px] text-muted">{L("فارغ: التأخير لا يلغي الإضافي.", "Empty: lateness doesn't cancel overtime.")}</p>
               </div>
             </div>}
+            {attendance && !!accounts.data?.branches?.length && <Branch form={form} was={editing} branches={accounts.data.branches} onChange={(to) => setForm({ ...form, ...to })} />}
             <Account form={form} was={editing} accounts={accounts.data} error={accounts.error as Error | null} onChange={(user_id) => setForm({ ...form, user_id })} />
             <p className="text-[11px] text-muted">{L(`${attendance ? "المرتب والوردية الجداد بيتطبقوا" : "المرتب الجديد بيتطبق"} من الحساب الجاي، والشهر المعتمد بيفضل زي ما اعتمدته. وكل تعديل بيتسجّل في سجل التدقيق.`, `A new salary${attendance ? " or shift" : ""} applies from the next calculation. An approved month stays as it was approved. Every change is kept in the audit log.`)}</p>
             {save.isError && <ErrorBox message={(save.error as Error).message} />}

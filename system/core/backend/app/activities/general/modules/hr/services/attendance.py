@@ -15,12 +15,13 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.hr.services import attendance_file
+from app.activities.general.modules.hr.services import attendance_file, employee_branches
 from app.activities.general.modules.hr.services.audit import audit
 from app.activities.general.modules.hr.services.day_notes import status_word
 from app.activities.general.modules.hr.services.payroll import LOCKED_STATUSES, hr_settings, load_shifts_map, month_of
 from app.activities.general.modules.hr.services.payroll_engine import default_shift_of, employee_shift, parse_shift
 from app.activities.general.modules.hr.services.shift_words import shift_of
+from app.activities.general.modules.hr.services.slip import days_of
 from app.framework import idempotency
 from app.platform.imports.reader import MAX_BYTES, FileProblem
 from app.platform.imports.spec import Msg
@@ -84,11 +85,27 @@ def _shown(lines: list[str], lang: str, ar: str, en: str) -> list[str]:
     return lines if more <= 0 else [*lines[:SHOWN], en.format(more) if lang == "en" else ar.format(more)]
 
 
+def _not_yours(elsewhere: dict, own: int, branches: int, lang: str) -> list[str]:
+    """What a branch's manager doesn't bring in: other branches' people, counted and never named, and their own days."""
+    said, days, people = [], days_of(sum(elsewhere.values()), lang), len(elsewhere)
+    if people and lang == "en":
+        said.append(f"{days} of {people} {'employee' if people == 1 else 'employees'} who {'isn' if people == 1 else 'aren'}'t in your {'branch' if branches == 1 else 'branches'}.")
+    elif people:
+        who = "لموظف واحد" if people == 1 else "لموظفين اتنين" if people == 2 else f"لـ{people} {'موظفين' if people <= 10 else 'موظف'}"
+        said.append(f"{days} {who} مش في {'فرعك' if branches == 1 else 'فروعك'}.")
+    if own and lang == "en":
+        said.append(f"{days_of(own, lang)} of your own: have someone else import the file to bring {'it' if own == 1 else 'them'} in.")
+    elif own:
+        said.append(f"{days_of(own, lang)} ليك إنت: خلّي حد تاني يستورد الملف عشان {'يدخل' if own == 1 else 'يدخلوا' if own == 2 else 'تدخل'}.")
+    return said
+
+
 async def import_attendance_csv_stream(db: AsyncSession, content: bytes, user=None, filename: str = "", lang: str = "ar",
                                        *, check: bool = False, attempt: UUID | None = None) -> dict[str, Any]:
     """Writes the days of an attendance file (CSV or Excel). Days saved by hand (edited) are kept, and days in
     a month whose payroll is approved or paid are refused (listed in the errors). A file adds to a recorded day and never takes
-    from it (`joined`): the days it says otherwise of are in `kept`, for a person to decide. The import is
+    from it (`joined`): the days it says otherwise of are in `kept`, for a person to decide. Whoever works in some branches only
+    brings in those branches' people, by the branch each was in on the day, and not themself (`not_yours`). The import is
     one row of the HR audit log (how many days were added, updated and skipped). `check`: the same answer, and nothing is saved.
     `attempt`: the same one sent again (a double click) waits for the first and gets its answer."""
     if len(content) > MAX_BYTES:
@@ -102,7 +119,9 @@ async def import_attendance_csv_stream(db: AsyncSession, content: bytes, user=No
         days, problems, skipped = await asyncio.to_thread(attendance_file.read, content, filename, cfg["day_start_hour"])
     except FileProblem as e:
         raise HTTPException(400, e.message if lang == "ar" else e.message_en) from None
-    employees = (await db.execute(text("SELECT id, emp_code, name, is_active, shift_id, shift_schedule FROM hr_employees WHERE tenant_id = :tid"),
+    theirs = await employee_branches.limits(db, user)
+    moves = {} if theirs.everything else await employee_branches.moves(db)
+    employees = (await db.execute(text("SELECT id, emp_code, name, is_active, shift_id, shift_schedule, user_id FROM hr_employees WHERE tenant_id = :tid"),
                                   {"tid": bound_tenant_id()})).mappings().all()
     people, listed = _People(employees), await load_shifts_map(db)
     shifts = {e["id"]: parse_shift(employee_shift(e, listed), listed, default_shift_of(cfg)) for e in employees}
@@ -110,10 +129,18 @@ async def import_attendance_csv_stream(db: AsyncSession, content: bytes, user=No
     found: list[tuple] = []
     month_locked: dict[str, bool] = {}
     said: dict[str, Msg] = {}  # one line for an employee or a month, however many days it left out
+    me = None if theirs.everything else {e["id"] for e in employees if e["user_id"] == user.id}
+    elsewhere, own = defaultdict(int), 0
     for day in days:
         employee, problem = people.find(day.code, day.name)
         if problem:
             said[problem.ar] = problem
+            continue
+        if not theirs.cover(employee_branches.branch_on(moves.get(employee, []), day.on)):
+            elsewhere[employee] += 1
+            continue
+        if me and employee in me:
+            own += 1
             continue
         month = month_of(day.on)
         if month not in month_locked:
@@ -184,6 +211,7 @@ async def import_attendance_csv_stream(db: AsyncSession, content: bytes, user=No
         "skipped": skipped,
         "errors": _shown([getattr(m, lang) for m in (*said.values(), *problems)], lang, "و{} سطر كمان", "and {} more"),
         "kept": _shown([kept[key] for key in sorted(kept, key=lambda k: k[1], reverse=True)], lang, "و{} يوم كمان", "and {} more"),
+        "not_yours": [] if theirs.everything else _not_yours(elsewhere, own, len(theirs.warehouses), lang),
         "total": added + updated + skipped,
     }
     await idempotency.remember(db, "hr.attendance.import", sent, answer)

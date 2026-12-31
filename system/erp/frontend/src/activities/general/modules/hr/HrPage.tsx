@@ -1,7 +1,7 @@
 /**
  * PAGE CONTRACT
  * Page: الموارد البشرية (/hr)
- * User: مدير الموارد البشرية والمحاسب (صلاحية payroll)
+ * User: مدير الموارد البشرية والمحاسب (صلاحية payroll). اللي معاه attendance بس بيفتحله BranchAttendance.
  * Purpose: الموظفون (إضافة وتعديل وإيقاف)، الحضور (يدوي واستيراد ملف البصمة وتقريره)، السلف والخصومات
  * والمكافآت، الورديات، وسجل التدقيق. حساب الرواتب واعتمادها وصرفها في /hr/payroll، وقواعد الحساب في /settings/payroll.
  */
@@ -15,6 +15,7 @@ import { useAuth } from "@/stores/auth";
 import { AdvancesTab } from "./components/AdvancesTab";
 import { AttendanceTab } from "./components/AttendanceTab";
 import { AuditTab } from "./components/AuditTab";
+import { BranchAttendance } from "./components/BranchAttendance";
 import { EmployeesTab } from "./components/EmployeesTab";
 import { ShiftsTab } from "./components/ShiftsTab";
 import { useScrollRow } from "@/lib/useScrollRow";
@@ -30,6 +31,10 @@ const TABS = [
 type Tab = (typeof TABS)[number]["key"];
 
 export default function HrPage() {
+  return useAuth((s) => s.can)("payroll") ? <Staff /> : <BranchAttendance />;
+}
+
+function Staff() {
   const [params, setParams] = useSearchParams();
   const { L } = useText();
   const { tenantTo } = useTenantNav();
@@ -37,8 +42,8 @@ export default function HrPage() {
   // Until the features are read nothing is said to be off.
   const read = !!useRoleScreens().data?.features;
   const attendance = useFeature("hr.attendance"), advances = useFeature("hr.advances");
-  const mayTurnOn = useAuth((s) => s.can)("payroll");
-  const tabs = TABS.filter((t) => attendance || (t.key !== "attendance" && t.key !== "shifts"));
+  const records = useAuth((s) => s.can)("attendance");
+  const tabs = TABS.filter((t) => (attendance || (t.key !== "attendance" && t.key !== "shifts")) && (records || t.key !== "attendance"));
   const tab: Tab = tabs.find((t) => t.key === params.get("tab"))?.key ?? "employees";
   const row = useScrollRow<HTMLElement>(tab);
   return (
@@ -66,7 +71,7 @@ export default function HrPage() {
           );
         })}
       </nav>
-      {read && !attendance && mayTurnOn && (
+      {read && !attendance && (
         <p className="-my-2 text-sm text-muted">
           {L("الحضور مقفول.", "Attendance is off.")}{" "}
           <Link to={tenantTo("/settings/payroll?at=hr.records_attendance")} className="inline-block font-semibold text-ink underline underline-offset-4 max-md:min-h-11 max-md:py-3">{L("شغّله", "Turn it on")}</Link>

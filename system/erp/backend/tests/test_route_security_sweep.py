@@ -172,7 +172,7 @@ CHECKED_INSIDE = {
     ("GET", "/ext/v1/sales"): "installation token; scope sales:read",
     ("GET", "/ext/v1/stock"): "installation token; scope stock:read",
     ("GET", "/ext/v1/suppliers"): "installation token; scope suppliers:read",
-    ("GET", "/hr/attendance/report"): _PRINT.format("payroll (hr _report_auth)"),
+    ("GET", "/hr/attendance/report"): _PRINT.format("attendance (hr _attendance_report_auth)"),
     ("GET", "/hr/payroll/report/employee/{emp_id}"): _PRINT.format("payroll (hr _report_auth)"),
     ("GET", "/hr/payroll/report/monthly"): _PRINT.format("payroll (hr _report_auth)"),
     ("GET", "/inventory/stocktakes/print/{stocktake_id}"): _PRINT.format("inventory:approve_count or reports:finance, in a branch they read (printing guard)"),
