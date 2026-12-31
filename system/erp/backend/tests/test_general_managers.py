@@ -10,6 +10,7 @@ from pathlib import Path
 from sqlalchemy import text
 
 from app.db.base import AsyncSessionLocal
+from app.platform.auth.security import create_access_token
 from app.platform.permissions.branches import COMPANY, MANAGING
 from app.platform.tenancy.clock import today
 from tests.test_empty_start import _rows
@@ -477,3 +478,49 @@ def test_whoever_makes_an_account_says_whether_it_has_every_branch():
             found.add(path.relative_to(CORE).as_posix())
             assert "all_branches" in {k.arg for k in call.keywords}, f"{path}:{call.lineno}"
     assert found == makers
+
+
+# ── The «مدير» switch ───────────────────────────────────────────────────
+
+async def test_a_new_branch_manager_takes_money_out_of_their_branchs_safe_unless_whoever_adds_them_says_no(shop):  # noqa: F811
+    s = shop
+    s.other = await _branch(s, "المعادي")
+    safe = (await s.ok("boss", "POST", "/safes", {"name": "خزنة المعادي", "warehouse_id": s.other}))["id"]
+    await _sql("UPDATE safes SET balance = 500 WHERE id = :i", i=uuid.UUID(safe))
+    for name, more, answer in (("on", {"is_manager": True}, 200), ("off", {"is_manager": False}, 403), ("older_app", {}, 403)):
+        login = f"{name}_{uuid.uuid4().hex[:8]}"
+        s.ids[name] = (await s.ok("boss", "POST", "/users", {"username": login, "full_name": name, "password": PASSWORD, "role": "admin", "warehouse_ids": [s.other], **more}))["id"]
+        s.tokens[name] = {"Authorization": "Bearer " + create_access_token({"sub": s.ids[name], "role": "admin", "username": login, "tid": str(s.tid)})}
+        assert (await s.ask(name, "POST", f"/safes/{safe}/withdraw", {"amount": "50", "note": "نثرية"})).status_code == answer, name
+        assert (await _work(s, name))["is_manager"] is (answer == 200)
+    said = await _sql("SELECT CAST(details AS jsonb)->>'is_manager' FROM audit_log WHERE entity_id = :i AND action_type = 'create'", i=uuid.UUID(s.ids["on"]))
+    assert said[0][0] == "true"
+    await s.hire("clerk", grants=["users", "pos"])
+    r = await s.ask("clerk", "POST", "/users", {"username": f"x_{uuid.uuid4().hex[:8]}", "full_name": "x", "password": PASSWORD, "role": "cashier", "warehouse_ids": [s.wh], "is_manager": True})
+    assert r.status_code == 403, "who isn't a manager makes none"
+
+
+async def test_the_switch_works_at_once_in_a_session_already_open_and_every_answer_says_so(shop):  # noqa: F811
+    s = shop
+    await _two(s)
+    safe = (await s.ok("boss", "POST", "/safes", {"name": "خزنة المعادي", "warehouse_id": s.other}))["id"]
+    await _sql("UPDATE safes SET balance = 500 WHERE id = :i", i=uuid.UUID(safe))
+
+    async def withdraw() -> tuple[int, str]:
+        r = await s.ask("there", "POST", f"/safes/{safe}/withdraw", {"amount": "50", "note": "نثرية"})
+        me = await s.ok("there", "GET", "/auth/me")
+        assert r.headers["X-Access"] == me["access"], "a refusal says it too"
+        return r.status_code, me["access"]
+
+    without = await withdraw()
+    await _save(s, "there", is_manager=True)
+    given = await withdraw()
+    await _save(s, "there", is_manager=False)
+    assert [without[0], given[0]] == [403, 200] and given[1] != without[1]
+    assert await withdraw() == without, "taken away: the very next request is refused"
+
+    for change in ({"permissions": sorted(await _may(s, "there") - {"finance"})}, {"all_branches": True}):
+        before = (await s.ok("there", "GET", "/auth/me"))["access"]
+        await _save(s, "there", **change)
+        assert (await s.ok("there", "GET", "/auth/me"))["access"] != before, change
+    assert "X-Access" not in (await s.c.get("/auth/me")).headers, "nobody is signed in"

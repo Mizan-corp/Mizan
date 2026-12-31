@@ -10,6 +10,7 @@ import { api } from "@/lib/api";
 import { takeHandedOffSession } from "@/lib/handoff";
 import { installDocumentErrorHandler } from "@app/lib/documents";
 import { hearEarlyScans } from "@app/lib/earlyScans";
+import { keepAccessFresh } from "@app/lib/myAccess";
 import { forgetOnUserChange, queryClient } from "@app/lib/queryClient";
 import { useAuth, type User } from "@/stores/auth";
 import "@/styles.css";
@@ -21,6 +22,7 @@ document.documentElement.classList.toggle(
 );
 
 forgetOnUserChange();
+keepAccessFresh();
 hearEarlyScans();
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
