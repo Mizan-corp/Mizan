@@ -1,4 +1,5 @@
 -- The guides a shop writes for its website (models.py).
+SET LOCAL lock_timeout = '3s';
 CREATE TABLE IF NOT EXISTS guides (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     slug varchar(120),

@@ -83,6 +83,7 @@ export const RESERVED_ROOT_PATHS = new Set([
   "audit",
   "customer-messages",
   "eta",
+  "guides",
   "repairs",
   "website",
   "x",
