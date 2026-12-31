@@ -490,6 +490,7 @@ async def receive_purchase(
         item.net_amount = Decimal(str(item.net_amount or 0)) + tax.net
         if cost is not None:
             item.tax_code, item.tax_rate = tax.tax_code, tax.tax_rate
+            item.unit_cost = cost if item.unit_cost is None else item.unit_cost
             await pricing.price_paid(db, po, item.product_id, cost_net.quantize(Decimal("0.01")), update_cost_price, current_user)
 
     complete = all(Decimal(str(i.qty_received or 0)) >= Decimal(str(i.qty_ordered)) for i in items)
