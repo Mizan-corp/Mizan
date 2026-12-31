@@ -23,6 +23,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -33,18 +34,22 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.base import AsyncSessionLocal
 from app.framework import idempotency
 from app.framework.events import around
 from app.platform.imports.reader import MAX_BYTES, MAX_ROWS, FileProblem, Table, read_table
 from app.platform.imports.spec import Column, Msg, Option, checked_mapping, is_number, read_cell
 from app.platform.imports.values import Marks, UnclearNumber, clean_text, column_marks, parse_number
 from app.platform.imports.workbook import errors_xlsx
-from app.platform.tenancy.context import bound_tenant_id
+from app.platform.tenancy.context import bound_tenant_id, current_tenant_id
+
+logger = logging.getLogger("mizan.imports")
 
 MODES = ("all", "valid")
 # How many rows and messages a preview sends back (the counts are always over the whole file).
 SAMPLE_ROWS = 500
 MAX_ISSUES = 1000
+MANY = 500  # rows written by one file, after which the database counts the importer's tables (`fills`) again
 # How many of a column's numbers a question shows.
 EXAMPLES = 3
 # What opens the decimals in a column: a dot ("1,500" is 1500) or a comma ("1,500" is 1.5).
@@ -376,8 +381,25 @@ async def run(db: AsyncSession, user, importer: Importer, content: bytes, filena
         return {**base, "committed": False, "problems": [problem.as_dict()], "counts": _counts(ev.rows),
                 "issues": _issues(ev.rows), "error_file": _error_file(ev, ev.rows)}
     await db.commit()
+    if done_now["counts"]["created"] + done_now["counts"]["updated"] >= MANY and (tables := getattr(importer, "fills", None)):
+        await _count_again(tables)
     importer.after_commit(ev.ctx)
     return done_now
+
+
+async def _count_again(tables: tuple[str, ...]) -> None:
+    """The database plans by what it counted last, and to it a shop that has just got its first 5,000 products has none:
+    whatever joins its stock took 9 seconds until it counted again by itself, which it does when a tenth of the table has
+    changed. In a session of its own with no workspace bound: the tables are everybody's."""
+    token = current_tenant_id.set(None)
+    try:
+        async with AsyncSessionLocal() as own:
+            await own.execute(text(f"ANALYZE (SKIP_LOCKED) {', '.join(tables)}"))
+            await own.commit()
+    except DBAPIError as exc:  # the file is saved: a slow screen is all there is to lose
+        logger.warning("ANALYZE after an import: %s", exc)
+    finally:
+        current_tenant_id.reset(token)
 
 
 # ── Import history and undo («تراجع عن الاستيراد») ─────────────────────────────────────────────

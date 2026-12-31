@@ -198,3 +198,6 @@ refused after 15 seconds. The undo did the same. Now:
 - **What a sale still waits for:** the entries being written, at the end; and, for a product the shop has and never counted
   that gets its opening stock from the file, from that product's row to the end. New records are saved first and existing
   ones last, to keep that short. A new price or cost makes no sale wait.
+- **The first sale after it** waited too, up to 15 seconds: its low-stock check added up all the shop's stock with a plan made for the
+  few products there were before. It adds up only the products sold now, and after a file of 500 rows or more the database counts
+  the importer's tables again (`fills`, `ANALYZE`), so the screens don't wait for it either.
