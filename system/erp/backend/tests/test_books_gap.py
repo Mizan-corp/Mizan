@@ -43,6 +43,7 @@ from tests.test_own_money import _post, _shift
 from tests.test_purchase_without_supplier import _received_before
 from tests.test_ready_finance import _client, _sale, _sql, _ws, cleanup_db_connections  # noqa: F401
 from tests.test_ready_sales_pos import _grant
+from tests.test_shift_shortage import _hr_on
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -169,6 +170,7 @@ async def _more(env: dict) -> None:
     made as an ordinary sale on an account, papers
     confirmed later, an order received in two parts, a drawer's delivery, and a sale that reached its shift after it closed."""
     who, tid, month = env["cashier_id"], env["tenant_id"], clock.today().strftime("%Y-%m")
+    await _hr_on(env)
     staff = await _payroll(env, month)
     async with AsyncSessionLocal() as s:
         await bind_tenant(s, tid)
@@ -401,6 +403,7 @@ async def test_what_was_recorded_while_accounting_was_off_is_found_once_each():
 
 async def test_salaries_reopened_while_it_was_off_are_taken_back():
     env, month = await _opened(), clock.today().strftime("%Y-%m")
+    await _hr_on(env)
     staff = await _payroll(env, month)
     async with AsyncSessionLocal() as s:
         await bind_tenant(s, env["tenant_id"])
