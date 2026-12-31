@@ -13,7 +13,7 @@ class StockMovementCreate(BaseModel):
     warehouse_id: uuid.UUID
     movement_type: MovementType
     qty: Decimal = Field(..., gt=0, le=Decimal("999999999"))
-    unit_cost: Decimal = Field(Decimal("0"), ge=0, le=Decimal("9999999999"))
+    unit_cost: Decimal | None = Field(None, ge=0, le=Decimal("9999999999"))  # 0: it came for nothing; left out: nobody said, and it takes the average
     unit_price: Decimal = Field(Decimal("0"), ge=0, le=Decimal("9999999999"))
     note: str | None = Field(None, max_length=1000)
     # Batch tracking (pharmacies, ADR-006 phase 4): which batch the stock comes in as.

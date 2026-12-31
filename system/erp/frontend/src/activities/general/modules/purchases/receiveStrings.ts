@@ -31,6 +31,8 @@ addErpStrings({
   "اختار كمية «{name}»": "Choose the quantity of “{name}”",
   "كمية «{name}» غير صحيحة": "The quantity of “{name}” isn’t a valid number",
   "كمية «{name}» أكبر من المتبقي ({left})": "The quantity of “{name}” is more than what is left ({left})",
+  "اكتب سعر «{name}»، أو 0 لو ببلاش (هدية من المورد)": "Type the price of “{name}”, or 0 if it’s free (a gift from the supplier)",
+  "ببلاش (هدية من المورد)": "Free (a gift from the supplier)",
   "تكلفة «{name}» غير صحيحة": "The cost of “{name}” isn’t a valid number",
   "أدخل كمية صنف واحد على الأقل": "Enter the quantity of at least one product",
   "سُجّل الاستلام {number}": "Delivery {number} recorded",

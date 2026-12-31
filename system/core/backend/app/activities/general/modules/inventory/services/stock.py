@@ -253,6 +253,9 @@ COSTED_IN_TYPES = ("opening_stock", "purchase", "return_in", "adjustment_in")
 # supplier. The average is recalculated without them.
 COSTED_OUT_TYPES = ("return_out",)
 _AVG_PLACES = Decimal("0.0001")
+# An average of 0 is "no cost yet", all over the app. When everything held came for nothing it is this instead: worth nothing to the
+# piastre, however many there are, and never printed.
+FREE = Decimal("0.00000001")
 _CENT = Decimal("0.01")
 # Movements that change the stock's value without a document of their own (announced as stock.adjusted).
 ADJUSTMENT_TYPES = ("adjustment_in", "adjustment_out", "damage")
@@ -274,12 +277,17 @@ TRANSFER_NUMBER = """CASE WHEN sm.ref_type IN ('dispatch', 'dispatch_cancel', 't
     (SELECT a.doc_number FROM archived_documents a WHERE a.tenant_id = sm.tenant_id AND a.ref_id = sm.ref_id AND a.doc_type::text = 'dispatch_order' LIMIT 1)) END AS transfer_number"""
 
 
+def _kept(avg: Decimal) -> Decimal:
+    """A known average as products.avg_cost holds it."""
+    return max(avg, Decimal("0")).quantize(_AVG_PLACES) or FREE
+
+
 def _average_with(on_hand: Decimal, avg: Decimal, qty, cost: Decimal) -> Decimal:
     """products.avg_cost once `qty` came in at `cost`. While more was sold than came in, what is missing keeps the cost it was sold at."""
     qty = Decimal(str(qty))
     if on_hand <= 0 or avg == 0:
-        return (avg if avg and on_hand + qty < 0 else cost).quantize(_AVG_PLACES)
-    return ((on_hand * avg + qty * cost) / (on_hand + qty)).quantize(_AVG_PLACES)
+        return _kept(avg if avg and on_hand + qty < 0 else cost)
+    return _kept((on_hand * avg + qty * cost) / (on_hand + qty))
 
 
 @dataclass
@@ -305,7 +313,7 @@ async def _sent_back(db: AsyncSession, product_id, purchase_id, on_hand: Decimal
     if avg <= 0:
         return avg, None
     if left > 0:
-        return max(Decimal("0"), rest / left), None
+        return rest / left, None
     had = (await db.execute(text("SELECT COALESCE(SUM(already_sold), 0) AS pieces, COALESCE(SUM(sold_cost_change), 0) AS change FROM stock_movements "
                                  "WHERE tenant_id = :t AND purchase_id = :po AND product_id = :p AND already_sold <> 0"),
                             {"t": bound_tenant_id(), "po": purchase_id, "p": product_id})).one()
@@ -411,13 +419,13 @@ async def _movement_cost(db: AsyncSession, product_id, movement_type, qty, unit_
                          purchase_id=None) -> tuple[Decimal, SoldBefore | None]:
     """The cost a movement is recorded at, and what it changes in the cost of goods sold before it, keeping products.avg_cost (weighted moving average,
     workspace-wide). Inbound stock with a cost moves the average:
-    (old qty × old average + qty × cost) ÷ (old qty + qty). Everything else is valued at the
-    average at this moment, whatever the caller sent. The first cost a product gets also values what
-    moved without one (first_costs)."""
+    (old qty × old average + qty × cost) ÷ (old qty + qty). A cost of 0 is one: goods that came for nothing (`unit_cost` None is
+    a cost nobody said). Everything else is valued at the average at this moment, whatever the caller sent. The first cost a
+    product gets also values what moved without one (first_costs), and what came for nothing beside it."""
     kind = str(movement_type).split(".")[-1]
     cost = Decimal(str(unit_cost)) if unit_cost is not None else None
-    costed = kind in COSTED_IN_TYPES and cost is not None and cost > 0
-    costed_out = kind in COSTED_OUT_TYPES and cost is not None and cost > 0
+    costed = kind in COSTED_IN_TYPES and cost is not None
+    costed_out = kind in COSTED_OUT_TYPES and cost is not None
     # Only a costed receipt locks the product (outgoing stock already holds its balance row lock;
     # locking the product too would deadlock against a receipt). A return to a supplier locks the
     # products first, before touching any balance, so it takes locks in the same order as a receipt.
@@ -430,8 +438,10 @@ async def _movement_cost(db: AsyncSession, product_id, movement_type, qty, unit_
         # A product that never had a costed receipt is valued at its listed cost.
         avg = Decimal(str(row.cost_price or 0))
     if costed:
-        if avg == 0:
+        if avg == 0 and cost:
             await first_costs(db, {product_id: cost}, user_id)
+        elif avg == 0 and await _moved_already(db, [product_id]):
+            return cost, None
         on_hand = await _owned(db, product_id)
         await db.execute(text("UPDATE products SET avg_cost = :a WHERE id = :pid"),
                          {"a": _average_with(on_hand, avg, qty, cost), "pid": product_id})
@@ -440,9 +450,15 @@ async def _movement_cost(db: AsyncSession, product_id, movement_type, qty, unit_
         new_avg, sold_before = await _sent_back(db, product_id, purchase_id, await _owned(db, product_id), avg, Decimal(str(qty)), cost)
         if new_avg != avg:
             await db.execute(text("UPDATE products SET avg_cost = :a WHERE id = :pid"),
-                             {"a": new_avg.quantize(_AVG_PLACES), "pid": product_id})
+                             {"a": _kept(new_avg), "pid": product_id})
         return cost, sold_before
     return avg.quantize(_CENT), None
+
+
+async def _moved_already(db: AsyncSession, product_ids) -> set[uuid.UUID]:
+    """Those of these products, none with a cost yet, that moved before: what comes for nothing now waits with it for their first cost."""
+    return set((await db.execute(text("SELECT DISTINCT product_id FROM stock_movements WHERE tenant_id = :t AND product_id = ANY(:ids)"),
+                                 {"t": bound_tenant_id(), "ids": list(product_ids)})).scalars())
 
 
 async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement_type, qty, unit_cost=None,
@@ -471,7 +487,7 @@ async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement
     stock (purchases, opening stock, returns at the sold line's cost, adjustments with a cost),
     the product's average cost for everything else, including every sale."""
     kind = str(movement_type).split(".")[-1]
-    if kind in COSTED_OUT_TYPES or (kind in ("adjustment_in", OPENING_TYPE) and not unit_cost):
+    if kind in COSTED_OUT_TYPES or (kind in ("adjustment_in", OPENING_TYPE) and unit_cost is None):
         # Same lock order as a receipt: the product first, then the balance (see _movement_cost). What comes in with no cost of its
         # own takes the product's, which may be changing now (type_costs).
         await db.execute(text("SELECT 1 FROM products WHERE id = :pid FOR NO KEY UPDATE"), {"pid": product_id})
@@ -681,11 +697,13 @@ async def apply_differences(db: AsyncSession, warehouse_id: uuid.UUID, lines: li
              if line.unit_cost and str(line.movement_type) in COSTED_IN_TYPES and not products[line.product_id].avg}
     if found:
         await first_costs(db, found, created_by)
+    free = [line.product_id for line in lines if line.unit_cost is not None and not line.unit_cost and not products[line.product_id].avg]
+    waits = await _moved_already(db, free) if free else set()
     movements, averages = [], {}
     for line in lines:
         p, kind = products[line.product_id], str(line.movement_type)
         cost, sold_before = Decimal(str(p.avg)).quantize(_CENT), None
-        if kind in COSTED_IN_TYPES and line.unit_cost:
+        if kind in COSTED_IN_TYPES and line.unit_cost is not None and p.id not in waits:
             cost = Decimal(str(line.unit_cost))
             sold_before = _sold_before(Decimal(str(p.on_hand)), Decimal(str(p.avg)), line.qty, cost)
             averages[p.id] = _average_with(Decimal(str(p.on_hand)), Decimal(str(p.avg)), line.qty, cost)
@@ -760,7 +778,8 @@ async def record_adjustment(db: AsyncSession, user, mv: StockMovement, note: str
 async def recompute_avg_cost(db: AsyncSession, product_id: uuid.UUID) -> Decimal:
     """Rebuild products.avg_cost by replaying the product's remaining movements in order, with the same
     rule as _movement_cost (used after movements were removed by a stock reset). A product left with no
-    costed receipt gets 0, i.e. it is valued at its listed cost again. Transfers are left out: the goods are the
+    costed receipt gets 0, i.e. it is valued at its listed cost again. What came in at 0 came for nothing if the product has a cost:
+    had it only been waiting for one, it would have it by now (first_costs). Transfers are left out: the goods are the
     workspace's in either branch and on the way, and a branch with one can't be reset, so both halves are here."""
     rows = (await db.execute(text(
         "SELECT movement_type::text AS kind, qty, unit_cost, sold_cost_change, created_at FROM stock_movements "
@@ -769,24 +788,27 @@ async def recompute_avg_cost(db: AsyncSession, product_id: uuid.UUID) -> Decimal
     typed = [(r.created_at, r.cost_after) for r in (await db.execute(text(
         "SELECT DISTINCT ON (created_at, change_id) created_at, change_id, cost_after FROM product_cost_changes "
         "WHERE tenant_id = :tid AND product_id = :pid ORDER BY created_at, change_id"), {"tid": bound_tenant_id(), "pid": product_id})).all()]
+    known = bool(await db.scalar(text("SELECT avg_cost FROM products WHERE id = :pid"), {"pid": product_id}))
     on_hand, avg = Decimal("0"), Decimal("0")
     for r in rows:
         while typed and typed[0][0] <= r.created_at:
             avg = typed.pop(0)[1]
         qty, cost = Decimal(str(r.qty or 0)), Decimal(str(r.unit_cost or 0))
-        if r.kind in COSTED_IN_TYPES and cost > 0:
+        said = cost > 0 or known and r.unit_cost is not None
+        if r.kind in COSTED_IN_TYPES and said:
             avg = _average_with(on_hand, avg, qty, cost)
             on_hand += qty
-        elif r.kind in COSTED_OUT_TYPES and cost > 0:
+        elif r.kind in COSTED_OUT_TYPES and said:
             left = on_hand - qty
             if left > 0 and avg > 0:
-                avg = max(Decimal("0"), (on_hand * avg - qty * cost) / left)
+                avg = _kept((on_hand * avg - qty * cost) / left)
             elif left < 0 and r.sold_cost_change is not None:
                 avg = (on_hand * avg - qty * cost - r.sold_cost_change) / left
             on_hand = left
         elif r.kind not in ("transfer_in", "transfer_out"):
             on_hand += qty if r.kind in IN_TYPES else -qty
-    avg = (typed[-1][1] if typed and rows else avg).quantize(_AVG_PLACES)
+    avg = typed[-1][1] if typed and rows else avg
+    avg = _kept(avg) if avg else Decimal("0")
     await db.execute(text("UPDATE products SET avg_cost = :a WHERE id = :pid"), {"a": avg, "pid": product_id})
     return avg
 

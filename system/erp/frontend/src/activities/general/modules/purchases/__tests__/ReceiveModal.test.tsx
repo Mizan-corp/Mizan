@@ -67,6 +67,19 @@ describe("receiving goods on a phone", () => {
     expect(confirm().disabled).toBe(false);
   });
 
+  it.each([342, 900])("asks for a price that was never written, and takes a 0 as goods that came for nothing, %i px wide", async (width) => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+    show([SAFE], { unit_cost: "0.00" });
+    const price = (await screen.findByLabelText("تكلفة كابل نحاس")) as HTMLInputElement;
+    expect(price.value).toBe("");
+    expect(document.getElementById(confirm().getAttribute("aria-describedby")!)!.textContent).toBe("اكتب سعر «كابل نحاس»، أو 0 لو ببلاش (هدية من المورد)");
+    expect(confirm().disabled).toBe(true);
+    fireEvent.change(price, { target: { value: "0" } });
+    expect(screen.getByText("ببلاش (هدية من المورد)")).toBeTruthy();
+    fireEvent.click(confirm());
+    await waitFor(() => expect(state.post).toHaveBeenCalledWith("/purchases/o1/receive", expect.objectContaining({ items: [expect.objectContaining({ unit_cost: "0" })] })));
+  });
+
   it("asks which quantity was meant when it reads two ways, on a phone too", async () => {
     show([SAFE], { unit: "كجم" });
     fireEvent.change(await screen.findByLabelText("الكمية المستلمة من كابل نحاس"), { target: { value: "1,250" } });

@@ -619,7 +619,7 @@ async def _open_stock(db: AsyncSession, p: Product, qty: Decimal, warehouse_id: 
             raise HTTPException(422, "اختار الكمية دي في أنهي فرع." if branches else "ضيف فرع أو مخزن الأول، وبعدين اكتب الكمية.")
         warehouse_id = branches[0]
     await verify_warehouse_access(db, user, warehouse_id)
-    await counting.count(db, CountIn(warehouse_id=warehouse_id, items=[{"product_id": p.id, "qty": qty, "unit_cost": p.cost_price}]), user)
+    await counting.count(db, CountIn(warehouse_id=warehouse_id, items=[{"product_id": p.id, "qty": qty, "unit_cost": p.cost_price or None}]), user)
 
 
 async def add_product(db: AsyncSession, data: ProductCreate, user: User, *, by_itself: bool = False) -> Product:

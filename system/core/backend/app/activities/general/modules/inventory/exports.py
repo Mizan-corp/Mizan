@@ -14,8 +14,8 @@ PRODUCTS = """
 # Each item in each branch that has counted it. Empty where no cost is known: a 0 would read as one.
 STOCK = """
     SELECT p.name, p.code, w.name AS warehouse, COALESCE(b.qty, 0) AS qty, p.unit, p.retail_price,
-           COALESCE(NULLIF(p.avg_cost, 0), NULLIF(p.cost_price, 0)) AS cost_price,
-           COALESCE(b.qty, 0) * COALESCE(NULLIF(p.avg_cost, 0), NULLIF(p.cost_price, 0)) AS stock_value
+           ROUND(COALESCE(NULLIF(p.avg_cost, 0), NULLIF(p.cost_price, 0)), 4) AS cost_price,
+           ROUND(COALESCE(b.qty, 0) * COALESCE(NULLIF(p.avg_cost, 0), NULLIF(p.cost_price, 0)), 4) AS stock_value
     FROM warehouse_product_status st
     JOIN products p ON p.id = st.product_id
     JOIN warehouses w ON w.id = st.warehouse_id

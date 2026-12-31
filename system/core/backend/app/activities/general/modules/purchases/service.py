@@ -435,8 +435,11 @@ async def receive_purchase(
                                      f"المتبقي في الأمر ({_qty_text(left)}) — سجّل الزيادة بأمر شراء جديد")
         if qty <= 0:
             continue
+        # Free or a price: an order's 0 may be a price nobody knew yet, so what came for nothing is said when it arrives.
         cost = Decimal(str(override.unit_cost)) if override is not None and override.unit_cost is not None \
-            else Decimal(str(item.unit_cost))
+            else Decimal(str(item.unit_cost)) or None
+        if cost is None:
+            raise HTTPException(400, f"اكتب سعر «{names.get(item.product_id, '')}»، أو 0 لو ببلاش (هدية من المورد)")
         plan.append((item, qty, cost, override))
     if not plan:
         raise HTTPException(400, "لا توجد كميات للاستلام — أدخل كمية سطر واحد على الأقل")
@@ -450,7 +453,7 @@ async def receive_purchase(
     await db.flush()
 
     await lock_many(db, po.warehouse_id, [item.product_id for item, *_ in plan])
-    costs = text("SELECT id, name, avg_cost, cost_price FROM products WHERE id = ANY(:ids) ORDER BY name")
+    costs = text("SELECT id, name, ROUND(avg_cost, 4) AS avg_cost, cost_price FROM products WHERE id = ANY(:ids) ORDER BY name")
     received = {"ids": [item.product_id for item, *_ in plan]}
     costs_before = {r["id"]: r for r in (await db.execute(costs, received)).mappings()}
     line_taxes = []
@@ -482,11 +485,11 @@ async def receive_purchase(
         item.tax_amount = Decimal(str(item.tax_amount or 0)) + tax.tax
         item.net_amount = Decimal(str(item.net_amount or 0)) + tax.net
 
-        # The product's listed cost becomes the last purchase price (unless the workspace switched
-        # `auto_update_purchase_price` off); the price history records it either way.
+        # The product's listed cost becomes the last price it was bought at (unless the workspace switched
+        # `auto_update_purchase_price` off); goods that came for nothing leave it. The price history records either.
         old_cost = (await db.execute(text("SELECT cost_price FROM products WHERE id=:id"), {"id": item.product_id})).scalar()
         last_cost = cost_net.quantize(Decimal("0.01"))  # the last purchase price, without VAT when registered
-        if update_cost_price:
+        if update_cost_price and last_cost:
             await type_costs(db, {item.product_id: last_cost}, current_user.id)
         await db.execute(text("""
             INSERT INTO purchase_price_history (product_id, po_id, supplier_id, old_cost, new_cost)

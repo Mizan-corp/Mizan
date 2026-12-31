@@ -55,7 +55,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
   }, [order]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const all = nobody && !onAccount;
-  const paying = canPay && (all || (readAmount(paid, 2)?.gt(0) ?? false));
+  const paying = canPay && (all ? receiveTotal(rows).gt(0) : readAmount(paid, 2)?.gt(0) ?? false);
   const issues = receiveIssues(rows, tf);
   if (!all && paid.trim() && readAmount(paid, 2) === null) issues.push(t("المبلغ المدفوع غير صحيح"));
   if (paying && !source) issues.push(t("اختار الفلوس خارجة من أنهي خزنة أو محفظة"));
@@ -69,6 +69,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
   const readings = (r: ReceiveRow, i: number, look: string) => readsTwoWays(r.qty, r.unit) && <TwoReadings typed={r.qty} unit={r.unit} className={look} onPick={(q) => set(i, { qty: q })} />;
   const cost = (r: ReceiveRow, i: number, width: string) => (
     <Input className={`num ${width}`} inputMode="decimal" aria-label={tf("تكلفة {name}", { name: r.product_name })} value={r.unit_cost} onChange={(e) => set(i, { unit_cost: e.target.value })} />);
+  const free = (r: ReceiveRow) => readAmount(r.unit_cost, 2)?.isZero() && <span className="text-xs text-muted">{t("ببلاش (هدية من المورد)")}</span>;
   const batch = (r: ReceiveRow, i: number, width: string) => (
     <Input className={`code ${width}`} dir="ltr" maxLength={64} aria-label={tf("تشغيلة {name}", { name: r.product_name })} value={r.batch_number} onChange={(e) => set(i, { batch_number: e.target.value })} />);
   const expiry = (r: ReceiveRow, i: number, width: string) => (
@@ -116,7 +117,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
                     <td className="p-2 font-semibold" lang={lang(r.product_name)}>{r.product_name}</td>
                     <td className="num p-2 text-xs text-muted" lang={lang(r.unit)}><QtyUnit qty={r.remaining} unit={r.unit} /></td>
                     <td className="p-2">{qty(r, i, "w-24")}{readings(r, i, "mt-1.5 w-24 flex-col items-stretch")}</td>
-                    <td className="p-2">{cost(r, i, "w-28")}</td>
+                    <td className="p-2">{cost(r, i, "w-28")}{free(r) && <div className="mt-1 w-28">{free(r)}</div>}</td>
                     <td className="p-2">{batch(r, i, "w-28")}</td>
                     <td className="p-2">{expiry(r, i, "w-40")}</td>
                   </tr>
@@ -134,7 +135,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
                 </div>
                 <div className="grid grid-cols-2 gap-3 text-[13px] text-muted">
                   <label className="flex flex-col gap-1">{t("المستلم الآن")}{qty(r, i, "h-11 w-full text-foreground")}</label>
-                  <label className="flex flex-col gap-1">{t("تكلفة الوحدة")}{cost(r, i, "h-11 w-full text-foreground")}</label>
+                  <label className="flex flex-col gap-1">{t("تكلفة الوحدة")}{cost(r, i, "h-11 w-full text-foreground")}{free(r)}</label>
                 </div>
                 {readings(r, i, "")}
                 <details className="text-[13px] text-muted">

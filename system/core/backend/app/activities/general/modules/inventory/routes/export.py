@@ -51,8 +51,8 @@ async def _branch_stock(db: AsyncSession, user: User, warehouse_id: uuid.UUID, s
     where = product_filters((search or "").strip()) + (await in_stock_state(db, warehouse_id, state) if state else [])
     ids = (await db.execute(select(Product.id).where(*where))).scalars().all()
     low = {r.id: r for r in await branch_low_stock(db, warehouse_id)}
-    cost = (", COALESCE(NULLIF(p.avg_cost, 0), NULLIF(p.cost_price, 0)) AS cost_price, "
-            "b.qty * COALESCE(NULLIF(p.avg_cost, 0), NULLIF(p.cost_price, 0)) AS stock_value") if can(user, COSTS) else ""
+    cost = (", ROUND(COALESCE(NULLIF(p.avg_cost, 0), NULLIF(p.cost_price, 0)), 4) AS cost_price, "
+            "ROUND(b.qty * COALESCE(NULLIF(p.avg_cost, 0), NULLIF(p.cost_price, 0)), 4) AS stock_value") if can(user, COSTS) else ""
     found_rows, columns, note = await fitting(db, f"""
         SELECT p.id, p.kind, p.never_count, p.name, p.code, p.barcode, p.company, w.name AS warehouse, CASE WHEN b.counted THEN b.qty END AS qty, NULL AS status, p.unit,
                p.retail_price{cost}, p.extra
