@@ -48,6 +48,12 @@
     "component": "AccountingJournalPage"
   },
   {
+    "path": "accounting/missing-days",
+    "perm": "accounting:view",
+    "module": "accounting",
+    "component": "MissingDaysPage"
+  },
+  {
     "path": "accounting/opening",
     "perm": "accounting:settings",
     "module": "accounting",
@@ -253,6 +259,12 @@
   },
   {
     "path": "modules",
+    "perm": "",
+    "module": null,
+    "component": "ModulesPage"
+  },
+  {
+    "path": "settings/modules",
     "perm": "",
     "module": null,
     "component": "ModulesPage"

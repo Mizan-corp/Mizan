@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import text
 
 from app.platform.tenancy.context import current_tenant_id
-from tests.test_hr_ready import MONTH, _attend, _client, _headers, _session, _workspace
+from tests.test_hr_ready import MONTH, _attend, _client, _headers, _records, _session, _workspace
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -310,7 +310,7 @@ async def test_a_salary_paid_without_attendance_mentions_no_lateness():
     async with db:
         await db.execute(text("UPDATE hr_employees SET shift_schedule = NULL WHERE id = :e"), {"e": no_shift_emp})
         await _attend(db, late_emp, 3, ci=10)  # recorded before the shop said it doesn't
-        await db.execute(text("INSERT INTO hr_settings (key, value) VALUES ('records_attendance', 'False')"))
+        await _records(db, False)
         await db.commit()
         await payroll.calculate_payroll_month(db, MONTH, str(user.id))
         for emp in ws["emps"]:

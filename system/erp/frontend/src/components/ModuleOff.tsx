@@ -15,15 +15,15 @@ export function ModuleOff({ children }: { children?: ReactNode }) {
     <Empty className="mx-auto mt-16 max-w-md border border-dashed max-sm:mt-6">
       <EmptyHeader>
         <EmptyMedia variant="icon"><Lock aria-hidden /></EmptyMedia>
-        <EmptyTitle role="heading" aria-level={1}>{t("الوحدة دي مقفولة")}</EmptyTitle>
-        <EmptyDescription>{t(mayTurnOn ? "تقدر تشغّلها من «الوحدات»." : "اطلب من صاحب المحل يشغّلها.")}</EmptyDescription>
+        <EmptyTitle role="heading" aria-level={1}>{t("الجزء ده مقفول")}</EmptyTitle>
+        <EmptyDescription>{t(mayTurnOn ? "تقدر تشغّله من «شكل الشغل»." : "اطلب من صاحب المحل يشغّله.")}</EmptyDescription>
       </EmptyHeader>
       {(mayTurnOn || children) && (
         <EmptyContent>
           {children}
           {mayTurnOn && (
-            <Button nativeButton={false} variant={children ? "outline" : "default"} render={<TenantLink to="/settings/modules" />} className="h-11 max-sm:w-full">
-              {t("الوحدات")}
+            <Button nativeButton={false} variant={children ? "outline" : "default"} render={<TenantLink to="/settings/work" />} className="h-11 max-sm:w-full">
+              {t("شكل الشغل")}
             </Button>
           )}
         </EmptyContent>

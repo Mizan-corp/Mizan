@@ -23,8 +23,8 @@ const TABS: { screen: ScreenName; icon: typeof Boxes; ar: string; en: string; te
   },
   {
     screen: "repairs", icon: Wrench, ar: "الصيانة", en: "Repairs",
-    textAr: "كل جهاز بكوده ومرحلته. القسم تضيفه من شاشة «الوحدات».",
-    textEn: "Each device with its code and stage. You add this section from the “Modules” screen.",
+    textAr: "كل جهاز بكوده ومرحلته. القسم تضيفه من صفحة «شكل الشغل».",
+    textEn: "Each device with its code and stage. You add this section from the “How you work” page.",
   },
   {
     screen: "stock", icon: ShoppingBag, ar: "المخزون", en: "Stock",

@@ -442,8 +442,8 @@ async def test_with_sales_off_an_order_is_not_completed_and_nothing_changes(stag
     before = await _as_it_stands(env, oid)
     await _modules(env, without=["sales"])
     refused = await _move(env, oid, "completed", expect=409)
-    assert "«إدارة المبيعات والفوترة»" in refused["detail"] and "«الوحدات» في الإعدادات" in refused["detail"], refused
-    assert "“Sales & Invoicing”" in refused["detail_en"] and "Settings › Modules" in refused["detail_en"], refused
+    assert "«الكاشير»" in refused["detail"] and "«شكل الشغل» في الإعدادات" in refused["detail"], refused
+    assert "“Till”" in refused["detail_en"] and "Settings › How you work" in refused["detail_en"], refused
     assert await _as_it_stands(env, oid) == before and before[0]["payment_status"] == "unpaid"
 
     await _modules(env)

@@ -22,7 +22,7 @@ import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { moneyIn, useCurrency } from "@app/lib/currency";
 import { useTenantNav } from "@app/lib/tenant";
 import { ATTENDANCE_STATUS, clockOf, currentMonth, type HrSettings, PERIOD_STATUS, ruleName } from "./lib";
-import { Rows } from "./components/common";
+import { Rows, uncut } from "./components/common";
 import { type Decision, type Shortage, Shortages, PaidNothing, StillUndecided } from "./components/Shortages";
 import { dayNote, type Say, useText } from "./strings";
 
@@ -34,6 +34,8 @@ interface Period {
   basis: "attendance" | "full" | "ask";
   /** What the shop has to say before a month is calculated. */
   asks: Answer[];
+  /** Attendance was turned on, and counts from this later month; this one is paid whole. */
+  attendance_from?: string | null;
   /** Attendance records in the month. */
   attendance_days: number;
   /** Whose salary, records, attendance or shift changed since the month was calculated: it isn't submitted or approved before it's calculated again. */
@@ -138,7 +140,7 @@ export default function PayrollPage() {
   const calc = useMutation({ mutationFn: () => api.post("/hr/payroll/calculate", { month }), onSuccess: () => invalidate(L("تم حساب رواتب الشهر", "The month's payroll is calculated")) });
   const answer = useMutation({
     mutationFn: (settings: Partial<HrSettings>) => api.put("/hr/settings", { settings }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["hr-settings"] }); invalidate(L("حُفظت إجابتك", "Your answer is saved")); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["hr-settings"] }); qc.invalidateQueries({ queryKey: ["role-screens"] }); invalidate(L("حُفظت إجابتك", "Your answer is saved")); },
   });
   // A step the server refused: something may have changed since the page was read.
   const recheck = () => { qc.invalidateQueries({ queryKey: ["payroll-period"] }); };
@@ -295,7 +297,7 @@ export default function PayrollPage() {
             )}
           </div>
           {status === "approved" && changes.length > 0 && <SinceApproval people={changes} cur={cur} />}
-          {!asking && <PayBasis whole={rows.length ? whole : basis === "full"} stale={stale} adjustable={adjustable} attendanceDays={attendanceDays} />}
+          {!asking && <PayBasis whole={rows.length ? whole : basis === "full"} stale={stale} adjustable={adjustable} attendanceDays={attendanceDays} from={period.data?.attendance_from} />}
           {actionError && <div className="mt-3"><ErrorBox message={actionError.message} /></div>}
           {status === "approved" && (
             <p className="mt-3 text-xs text-muted">{L("الاعتماد يسجّل الرواتب مصروفًا بانتظار الصرف؛ المبلغ يخرج من الخزنة عند الصرف. لا تتغير رواتب الشهر ولا حضوره ولا سلفه بعد الاعتماد إلا بإعادة فتحه.", "Approving records the salaries as an expense to be paid. The money leaves the safe when you pay. After approval, the month's pay, attendance and advances change only if you open it again.")}</p>
@@ -381,8 +383,8 @@ export default function PayrollPage() {
                 <th className="p-3 text-start">{L("الموظف", "Employee")}</th>
                 <th className="p-3 text-end">{L("الأساسي", "Salary")}</th>
                 <th className="p-3 text-end">{L("المستحق", "Earned")}</th>
-                <th className="p-3 text-end">{L("مكافآت وإضافي", "Bonuses and overtime")}</th>
-                <th className="p-3 text-end">{L("خصومات وتأخير", "Deductions and lateness")}</th>
+                <th className="p-3 text-end">{whole ? L("مكافآت", "Bonuses") : L("مكافآت وإضافي", "Bonuses and overtime")}</th>
+                <th className="p-3 text-end">{whole ? L("خصومات", "Deductions") : L("خصومات وتأخير", "Deductions and lateness")}</th>
                 <th className="p-3 text-end">{L("سلف", "Advances")}</th>
                 <th className="p-3 text-end">{L("الصافي", "Net")}</th>
                 <th className="p-3"><span className="sr-only">{L("إجراءات", "Actions")}</span></th>
@@ -443,8 +445,8 @@ export default function PayrollPage() {
             </p>
             <ListRows label={L("رواتب الشهر", "The month's payroll")}>
               {rows.map((e) => (
-                <ListRow key={e.id} title={e.emp_name} openLabel={L(`${e.emp_name} · تفصيل الراتب`, `${e.emp_name} · pay details`)} onOpen={() => setDetail(e)}
-                         amount={<span className="num">{moneyIn(e.net_salary, cur)}</span>} details={[e.position, payNote(e, attendanceDays, L)]} />
+                <ListRow key={e.id} wholeName title={e.emp_name} openLabel={L(`${e.emp_name} · تفصيل الراتب`, `${e.emp_name} · pay details`)} onOpen={() => setDetail(e)}
+                         amount={<span className="num">{moneyIn(e.net_salary, cur)}</span>} details={uncut(e.position, payNote(e, attendanceDays, L))} />
               ))}
             </ListRows>
           </div>
@@ -667,7 +669,7 @@ function AskFirst({ asks, noAttendance, onAnswer }: { asks: Answer[]; noAttendan
 }
 
 const SHOWN = 5;
-const LINK = "font-semibold text-ink underline underline-offset-4 max-md:block max-md:w-fit max-md:py-3";
+const LINK = "font-semibold text-ink underline underline-offset-4 max-md:block max-md:min-h-11 max-md:w-fit max-md:py-3";
 
 /** To the payroll rules, at the one that is meant. */
 function ToRule({ rule, children }: { rule: string; children: ReactNode }) {
@@ -741,10 +743,18 @@ function Leavers({ people }: { people: Leaver[] }) {
 }
 
 /** How the month is calculated, when it isn't simply from its attendance. */
-function PayBasis({ whole, stale, adjustable, attendanceDays }: { whole: boolean; stale: boolean; adjustable: boolean; attendanceDays: number }) {
+function PayBasis({ whole, stale, adjustable, attendanceDays, from }: { whole: boolean; stale: boolean; adjustable: boolean; attendanceDays: number; from?: string | null }) {
   const { L } = useText();
   if (stale) {
     return <p role="status" className="mt-3 text-sm">{L("طريقة الحساب اتغيّرت بعد ما الشهر ده اتحسب. أعد الحساب عشان المرتبات تمشي عليها.", "How pay is worked out changed after this month was calculated. Calculate again to apply it.")}</p>;
+  }
+  if (whole && adjustable && from) {
+    return (
+      <p className="mt-3 text-sm text-muted">
+        <strong className="font-semibold text-ink">{L(`الحضور هيبدأ يتحسب من ${dayMonth(`${from}-01`)}.`, `Attendance counts from ${dayMonth(`${from}-01`)}.`)}</strong>{" "}
+        {L("الشهر ده بيتدفع كامل، واللي بدأ أو ساب في نصه بياخد بأيامه.", "This month is paid in full. Whoever joined or left during it is paid by days.")}
+      </p>
+    );
   }
   if (whole) {
     return (

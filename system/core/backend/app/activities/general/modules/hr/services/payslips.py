@@ -82,7 +82,7 @@ async def _counted(db: AsyncSession, month: str, employees: set) -> dict:
         pays = {s["emp"]["id"]: s["entry"] for s in await _stored_entries(db, month)}
     else:
         settings = await payroll_service.load_hr_settings(db)
-        basis = await payroll_service.pay_basis(db, settings)
+        basis = await payroll_service.pay_basis(db, settings, month)
         if not employees or basis != "attendance" or payroll_service.unanswered(basis, settings):
             return {}
         people = [dict(r) for r in (await db.execute(text(
@@ -109,7 +109,7 @@ async def monthly_report(db: AsyncSession, month: str, lang: str = "ar") -> str:
     if stored or status in payroll_service.LOCKED_STATUSES:
         rows = [(s["emp"], s["entry"]) for s in stored]
     else:
-        basis = await payroll_service.pay_basis(db, settings)
+        basis = await payroll_service.pay_basis(db, settings, month)
         employees = await payroll_service.load_month_employees(db, month, basis)
         rows = list(zip(employees, await _live(db, employees, settings, shifts_map, month), strict=True))
     return papers.payroll(await shop_on_paper(db, lang), month, rows, **await _locked_at(db, month, status))

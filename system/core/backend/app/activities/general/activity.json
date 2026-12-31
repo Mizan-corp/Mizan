@@ -37,5 +37,101 @@
   "optional": [],
   "terms": {},
   "positions": [],
-  "settings": {}
+  "settings": {},
+  "areas": [
+    {
+      "id": "till",
+      "about": "البيع بالباركود أو باللمس، والورديات ودرج الفلوس، والفواتير وعروض الأسعار.",
+      "about_en": "Selling by barcode or touch, shifts and the cash drawer, invoices and quotations.",
+      "modules": [
+        "pos"
+      ],
+      "along": [
+        "sales",
+        "pos_hardware"
+      ]
+    },
+    {
+      "id": "stock",
+      "about": "كمية كل صنف في كل فرع ومخزن، والجرد، والمشتريات والتحويلات.",
+      "about_en": "How many of each item are in each branch and store, stocktaking, purchases and transfers.",
+      "modules": [
+        "inventory"
+      ],
+      "along": [
+        "operations",
+        "purchases"
+      ]
+    },
+    {
+      "id": "repairs",
+      "about": "استلام أجهزة العملاء ومتابعتها لحد التسليم.",
+      "about_en": "Taking in customers' devices and following them until they are handed back.",
+      "modules": [
+        "repairs"
+      ]
+    },
+    {
+      "id": "services",
+      "about": "قايمة الخدمات اللي بتقدمها، وطلباتها من عملائك.",
+      "about_en": "The services you offer, and your customers' requests for them.",
+      "modules": [
+        "helpdesk"
+      ]
+    },
+    {
+      "id": "website",
+      "about": "موقع لمحلك، والطلبات والرسايل اللي بتيجي منه.",
+      "about_en": "A website for your shop, and the orders and messages it brings.",
+      "icon": "Globe",
+      "modules": [
+        "website"
+      ]
+    },
+    {
+      "id": "books",
+      "about": "قيود بتتعمل لوحدها، وميزانية وقايمة دخل. للي عنده محاسب.",
+      "about_en": "Entries that record themselves, a balance sheet and an income statement. For a shop with an accountant.",
+      "modules": [
+        "accounting"
+      ]
+    },
+    {
+      "id": "whatsapp",
+      "about": "رقم المحل على واتساب للأعمال يبعت الإيصالات والرسايل.",
+      "about_en": "The shop's WhatsApp Business number sends receipts and messages.",
+      "modules": [
+        "whatsapp_gateway"
+      ]
+    },
+    {
+      "id": "staff",
+      "about": "ملف كل موظف ومرتبه وسلفه.",
+      "about_en": "Each employee's file, salary and advances.",
+      "icon": "Users",
+      "modules": [
+        "hr"
+      ],
+      "intro": "ملف كل موظف ومرتبه موجودين دايمًا. الباقي شغّل منه اللي ينفعك.",
+      "intro_en": "Each employee's file and salary are always there. Of the rest, turn on what suits you."
+    },
+    {
+      "id": "people",
+      "modules": [
+        "contacts"
+      ]
+    },
+    {
+      "id": "money",
+      "modules": [
+        "finance"
+      ]
+    },
+    {
+      "id": "reports",
+      "modules": [
+        "reporting"
+      ]
+    }
+  ]
 }

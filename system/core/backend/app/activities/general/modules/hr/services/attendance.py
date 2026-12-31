@@ -17,8 +17,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.hr.services import attendance_file
 from app.activities.general.modules.hr.services.audit import audit
+from app.activities.general.modules.hr.services.day_notes import status_word
 from app.activities.general.modules.hr.services.payroll import LOCKED_STATUSES, hr_settings, load_shifts_map, month_of
 from app.activities.general.modules.hr.services.payroll_engine import default_shift_of, employee_shift, parse_shift
+from app.activities.general.modules.hr.services.shift_words import shift_of
 from app.framework import idempotency
 from app.platform.imports.reader import MAX_BYTES, FileProblem
 from app.platform.imports.spec import Msg
@@ -61,10 +63,32 @@ class _People:
         return None, Msg(f"مفيش موظف هنا باسم أو كود «{who}».", f"No employee here has the name or code “{who}”.")
 
 
+def _day_words(first, last, status: str, lang: str) -> str:
+    """What a day has: «حضور 09:10 من غير انصراف», «إجازة»."""
+    came, went = (t and f"{t:%H:%M}" for t in (first, last))
+    if lang == "en":
+        times = f"{came} to {went}" if came and went else f"{came} with no check-out" if came else f"{went} with no check-in" if went else ""
+    else:
+        times = f"حضور {came} وانصراف {went}" if came and went else f"حضور {came} من غير انصراف" if came else f"انصراف {went} من غير حضور" if went else ""
+    word = "" if times and status == "present" else status_word(status, lang)
+    return (", " if lang == "en" else "، ").join(x for x in (word, times) if x)
+
+
+def _kept(name: str, on, day: tuple, given: tuple, lang: str) -> str:
+    when, now, says = f"{shift_of(on, None, None, lang)} {on.year}", _day_words(*day, lang), _day_words(*given, lang)
+    return f"{name}, {when}: recorded {now}; the file says {says}." if lang == "en" else f"{name}، {when}: المسجّل {now}، وفي الملف {says}."
+
+
+def _shown(lines: list[str], lang: str, ar: str, en: str) -> list[str]:
+    more = len(lines) - SHOWN
+    return lines if more <= 0 else [*lines[:SHOWN], en.format(more) if lang == "en" else ar.format(more)]
+
+
 async def import_attendance_csv_stream(db: AsyncSession, content: bytes, user=None, filename: str = "", lang: str = "ar",
                                        *, check: bool = False, attempt: UUID | None = None) -> dict[str, Any]:
     """Writes the days of an attendance file (CSV or Excel). Days saved by hand (edited) are kept, and days in
-    a month whose payroll is approved or paid are refused (listed in the errors). The import is
+    a month whose payroll is approved or paid are refused (listed in the errors). A file adds to a recorded day and never takes
+    from it (`joined`): the days it says otherwise of are in `kept`, for a person to decide. The import is
     one row of the HR audit log (how many days were added, updated and skipped). `check`: the same answer, and nothing is saved.
     `attempt`: the same one sent again (a double click) waits for the first and gets its answer."""
     if len(content) > MAX_BYTES:
@@ -83,7 +107,7 @@ async def import_attendance_csv_stream(db: AsyncSession, content: bytes, user=No
     people, listed = _People(employees), await load_shifts_map(db)
     shifts = {e["id"]: parse_shift(employee_shift(e, listed), listed, default_shift_of(cfg)) for e in employees}
 
-    write: dict[tuple, dict] = {}
+    found: list[tuple] = []
     month_locked: dict[str, bool] = {}
     said: dict[str, Msg] = {}  # one line for an employee or a month, however many days it left out
     for day in days:
@@ -103,13 +127,41 @@ async def import_attendance_csv_stream(db: AsyncSession, content: bytes, user=No
 
         # Wall-clock times marked UTC, as the payroll engine reads them (it drops the zone).
         first, last = (t and t.replace(tzinfo=UTC) for t in day.times(shifts[employee]))
-        write[employee, day.on] = {"e": employee, "d": day.on, "ci": first, "co": last, "st": day.status}
+        found.append(((employee, day.on), (first, last, day.status)))
+
+    # One file at a time: two together would each add to the day as it was before the other.
+    await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"hr-attendance:{bound_tenant_id()}"})
+    recorded: dict[tuple, tuple] = {}
+    by_hand: set[tuple] = set()
+    for at in range(0, len(found), BATCH):
+        some = [key for key, _ in found[at:at + BATCH]]
+        for r in (await db.execute(text("""
+            SELECT employee_id, work_date, check_in, check_out, status, edited FROM hr_attendance
+            WHERE tenant_id = :tid AND (employee_id, work_date) IN (SELECT * FROM unnest(CAST(:e AS uuid[]), CAST(:d AS date[]))) FOR UPDATE
+        """), {"tid": bound_tenant_id(), "e": [e for e, _ in some], "d": [d for _, d in some]})).mappings():
+            key = r["employee_id"], r["work_date"]
+            recorded[key] = r["check_in"], r["check_out"], r["status"]
+            if r["edited"]:
+                by_hand.add(key)
+
+    write: dict[tuple, tuple] = {}
+    kept: dict[tuple, str] = {}
+    names = {e["id"]: e["name"] for e in employees}
+    for key, given in found:
+        was = write.get(key) or recorded.get(key)
+        if key in by_hand:
+            continue
+        *day, otherwise = attendance_file.joined(was, given) if was else (*given, False)
+        if tuple(day) != was:
+            write[key] = tuple(day)
+        if otherwise:
+            kept[key] = _kept(names[key[0]], key[1], day, given, lang)
 
     added = updated = 0
-    rows = list(write.values())
+    rows = [{"e": e, "d": d, "ci": ci, "co": co, "st": st} for (e, d), (ci, co, st) in write.items()]
     for at in range(0, len(rows), BATCH):
         some = rows[at:at + BATCH]
-        # A day saved by hand stays, and so does one the file says nothing new about.
+        # A day saved by hand meanwhile stays.
         new = (await db.execute(text("""
             INSERT INTO hr_attendance (employee_id, work_date, check_in, check_out, status)
             SELECT * FROM unnest(CAST(:e AS uuid[]), CAST(:d AS date[]), CAST(:ci AS timestamptz[]), CAST(:co AS timestamptz[]), CAST(:st AS text[]))
@@ -125,16 +177,13 @@ async def import_attendance_csv_stream(db: AsyncSession, content: bytes, user=No
     if (added or updated) and not check:
         await audit(db, "import", "attendance", None, getattr(user, "id", None), "استيراد حضور من ملف",
                     {"added": added, "updated": updated, "skipped": skipped, "months": sorted(month_locked)})
-    lines = [getattr(m, lang) for m in (*said.values(), *problems)]
-    more = len(lines) - SHOWN
-    if more > 0:
-        lines = [*lines[:SHOWN], f"و{more} سطر كمان" if lang == "ar" else f"and {more} more"]
     answer = {
         "saved": not check,
         "added": added,
         "updated": updated,
         "skipped": skipped,
-        "errors": lines,
+        "errors": _shown([getattr(m, lang) for m in (*said.values(), *problems)], lang, "و{} سطر كمان", "and {} more"),
+        "kept": _shown([kept[key] for key in sorted(kept, key=lambda k: k[1], reverse=True)], lang, "و{} يوم كمان", "and {} more"),
         "total": added + updated + skipped,
     }
     await idempotency.remember(db, "hr.attendance.import", sent, answer)
