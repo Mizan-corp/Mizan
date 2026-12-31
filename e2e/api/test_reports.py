@@ -39,7 +39,7 @@ def test_sales_reports_figures(admin_api, owner_api, reg, product, wh):
     # Money comes as decimal strings (REP-15).
     assert (daily["total_sales"], daily["gross_sales"], daily["returns_total"], daily["invoice_count"]) == ("180.00", "280.00", "100.00", 2)
 
-    today = date.today()
+    today = date.fromisoformat(_today())
     monthly = owner_api.ok(owner_api.get("/reports/sales/monthly", params={**p, "year": today.year, "month": today.month}))
     assert monthly["total_sales"] == "180.00"
 

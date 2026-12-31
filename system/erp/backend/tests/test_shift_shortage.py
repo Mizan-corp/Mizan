@@ -598,6 +598,8 @@ async def test_the_staff_page_says_whose_file_it_is():
 
 async def test_the_branch_and_the_time_are_said_where_there_is_more_than_one():
     env = await _employed()
+    # His own open shift is of today: on the 1st of a month it would be that day's second.
+    await _sql(env, "UPDATE shifts SET started_at = :at WHERE tenant_id = :t AND status::text = 'open'", at=clock.day_start(FIRST) - timedelta(days=1), t=env["tenant_id"])
     await _sql(env, "UPDATE warehouses SET is_active = false WHERE id = :w", w=env["warehouse2_id"])
     await _shut(env, 10)
     [line] = await lines(env)
