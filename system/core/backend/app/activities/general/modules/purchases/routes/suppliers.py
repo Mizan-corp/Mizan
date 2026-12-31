@@ -8,8 +8,8 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.contacts.service import named_or_numbered
 from app.core.pagination import Page
+from app.core.search import named_or_numbered
 from app.activities.general.modules.purchases.owed import PERSON
 from app.dependencies import get_db, require_perm
 from app.framework import idempotency

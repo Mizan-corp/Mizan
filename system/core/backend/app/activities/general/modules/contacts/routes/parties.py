@@ -6,6 +6,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundError
+from app.core.search import named_or_numbered
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_open_period, require_perm
 from app.framework import idempotency
@@ -43,7 +44,7 @@ def customer_filters(search: str | None, include_inactive: bool, inactive_with_b
         where_parts = ["NOT c.is_active", "c.balance <> 0"]
     else:
         where_parts = ["1=1"] if include_inactive else ["c.is_active"]
-    if found := contacts_service.named_or_numbered(search, "c", params):
+    if found := named_or_numbered(search, "c", params):
         where_parts.append(found)
     return " AND ".join(where_parts), params
 
