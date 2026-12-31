@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/kit/dialog";
+import { Card } from "@/components/kit/card";
 import { DropdownMenuGroup, DropdownMenuItem } from "@/components/kit/dropdown-menu";
 import { Input } from "@/components/kit/input";
 import { Textarea } from "@/components/kit/textarea";
@@ -43,7 +44,7 @@ import { callableNumber, type PhoneRule } from "@app/lib/phone";
 import { useStudioWords } from "@app/lib/studioWords";
 import { useTenantNav } from "@app/lib/tenant";
 import { useFeature } from "@app/lib/nav";
-import { type Branch, createRepairsClient, type EarlierRepair, type OpenIn, type Ticket } from "../api";
+import { type Branch, createRepairsClient, type EarlierRepair, type Elsewhere, type OpenIn, type Ticket } from "../api";
 import CancelDialog from "../components/CancelDialog";
 import { NameInput, PhoneInput } from "../components/CustomerFields";
 import { BookingBranch } from "../components/Branches";
@@ -89,6 +90,7 @@ export default function RepairsPage() {
   const filter = card ? `now:${card}` : address.get("stage") ?? "all";
   const branch = address.get("branch") ?? "";
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [elsewhere, setElsewhere] = useState<Elsewhere | null>(null);
   const [anyReturned, setAnyReturned] = useState(false);
   const show = (value: string, where: string) => setAddress({
     ...(value === "all" ? {} : value.startsWith("now:") ? { now: value.slice(4) } : { stage: value }), ...(where ? { branch: where } : {}),
@@ -109,6 +111,7 @@ export default function RepairsPage() {
     try {
       const out = await api.list({ ...(card ? { now: card } : filter === UNBILLED ? { unbilled: true } : filter === RETURNED ? { returned: true } : { stage: filter }), ...(branch ? { branch } : {}), search: query });
       setBranches(out.branches ?? []);
+      setElsewhere(out.elsewhere ?? null);
       setAnyReturned(!!out.any_returned);
       setRows(out.items);
       setStages(out.stages?.length ? out.stages : STANDARD);
@@ -341,7 +344,13 @@ export default function RepairsPage() {
         )}
       </ListFilters>
 
-      <ListState
+      {elsewhere && status === "ready" && (
+        <Card role="status" className="gap-1 p-4">
+          <p className="m-0 font-medium">{tf("الجهاز ده في فرع تاني: {branch}", { branch: elsewhere.branch })}</p>
+          <p className="m-0 text-sm text-muted-foreground"><bdi>{elsewhere.device_label}</bdi> · <bdi dir="ltr">{elsewhere.tracking_code}</bdi> · <bdi>{name(elsewhere.stage)}</bdi></p>
+        </Card>
+      )}
+      {(!elsewhere || status !== "ready" || !!rows?.length) && <ListState
         status={status}
         isEmpty={status === "ready" && !rows?.length}
         onRetry={() => void load()}
@@ -457,7 +466,7 @@ export default function RepairsPage() {
             ))}
           </ListRows>
         </ResponsiveList>
-      </ListState>
+      </ListState>}
 
       {/* Create ------------------------------------------------------------ */}
       <Dialog open={createOpen} onOpenChange={(open) => !open && setCreateOpen(false)}>

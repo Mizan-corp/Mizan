@@ -119,6 +119,11 @@ async def runs_company(db: AsyncSession, user) -> bool:
     return every_branch(user) or await one_place(db)
 
 
+async def lacking(db: AsyncSession) -> frozenset[str]:
+    """What this workspace doesn't have yet of what a screen or a section of the settings may need ("needs")."""
+    return frozenset() if await several(db) else frozenset({"branches"})
+
+
 async def must_read(db: AsyncSession, user, *branches, missing: str, what: str = "") -> None:
     """A record of these branches, for a user who reads one of them. `missing` is what the address says
     of a record that doesn't exist (`what` is must_change's: a helper may be given either)."""

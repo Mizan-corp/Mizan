@@ -149,7 +149,14 @@ async def _ready(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, Read
         RepairTicket.tenant_id == bound_tenant_id(), RepairTicket.id.in_(ids)))).scalars()))
 
 
+async def _open_to(db: AsyncSession, user, ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    seen = await B.seen_by(db, user)
+    return set(ids) if seen is None else set((await db.execute(select(RepairTicket.id).where(
+        RepairTicket.tenant_id == bound_tenant_id(), RepairTicket.id.in_(ids), B.among(RepairTicket.warehouse_id, seen)))).scalars())
+
+
 MESSAGES = Messages(
     record=RECORD, permission="repairs:view", messages=WORDS, ready=_ready, title="رسايل الصيانة", title_en="Repair messages",
     sample={"ar": {"customer": "أحمد فتحي", "device": "Samsung A54", "code": "R-1042", "amount": "850 ج.م.", "covers": "شامل قطع الغيار."},
-            "en": {"customer": "Ahmed Fathy", "device": "Samsung A54", "code": "R-1042", "amount": "850 EGP.", "covers": "Parts included."}})
+            "en": {"customer": "Ahmed Fathy", "device": "Samsung A54", "code": "R-1042", "amount": "850 EGP.", "covers": "Parts included."}},
+    open_to=_open_to)

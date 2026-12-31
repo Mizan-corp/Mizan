@@ -172,6 +172,8 @@ link (`also_on`), never as a second control. A panel may hold such links only.
   `"needs": "website.pickup_place=other"` for a choice that was made. A switch rests until then; anything else isn't drawn.
   A section says it for all it holds, and isn't there until then.
 - **A choice of more than four** is a list to open; fewer are all in sight.
+- **A section only for a shop of several branches** says `"needs": "branches"`, as a screen does (`framework/screens.py`): with one open branch
+  it isn't drawn and can't be saved. What reads the setting asks `several(db)` too, so closing the second branch leaves nothing switched on.
 - **A setting asked about each of several things** another page lists (a limit for each role): that page names what it lists and where,
   `"each": {"role": "roles"}` (`/settings/staff/roles`), and the asking section says `"each": "role"`. Its settings (numbers, for now) have a
   value for each, named `<owner>.<key>@<which>`: the owner's `values()` gives one for each thing it is asked about, and `save()` gets the

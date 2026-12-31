@@ -16,7 +16,10 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
 - **Branch** (`branch.py`, `repair_tickets.warehouse_id`): where the device is: the branch that took it in, or the one it was sent
   to since (`/repairs/tickets/{id}/branch`, on `repairs:manage`, until the ticket is over; the activity log and the ticket's
   history keep from where, to where, who and when). A ticket is booked in a branch its person works in and may be sent to any that is open. Every branch's desk
-  sees and works on every ticket; `GET /repairs/tickets?branch=` lists one branch's. A shop that works in one branch is neither
+  sees and works on every ticket; `GET /repairs/tickets?branch=` lists one branch's. A shop may keep each branch to its own instead («كل فرع يشوف تذاكره بس», `own_branch_only`,
+  off until it is turned on): then every address of a ticket, the home's counts, the messages that wait and who is told of a
+  customer's answer follow the common rule (`platform/permissions/branches.py`), in `branch.seen_by`. A ticket no branch is known for stays
+  everybody's, and the whole number of another branch's ticket, typed in the search, says which branch has the device and nothing more. A shop that works in one branch is neither
   asked nor shown it, though its tickets keep it. None: nobody was sure, as with an old ticket whose parts left two
   branches. The branch of its parts and invoice is their own, and doesn't move with the device.
 - **Language**: the screens' words are in the Studio's catalogue; `useStudioWords` makes them follow the ERP's language.

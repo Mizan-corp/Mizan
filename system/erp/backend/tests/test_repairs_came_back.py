@@ -7,7 +7,9 @@ from app.platform.tenancy import clock
 from tests.test_money_flows_sales import cleanup_db_connections, pytestmark  # noqa: F401
 from tests.test_record_sale import _another_user, _sql
 from tests.test_repairs_bill import DESK, Desk, _shop
+from tests.test_repairs_branch import _two
 from tests.test_repairs_inspection import UNREPAIRED, _electronics
+from tests.test_repairs_own_branch import _own
 from tests.test_reporting import _auth, _client
 
 DEVICE = {"device_type": "laptop", "brand": "Lenovo", "model": "L14", "serial": "PF2X9K1", "device_condition": "خدش", "device_password": "1234"}
@@ -102,6 +104,18 @@ async def test_the_desk_finds_earlier_repairs_by_phone_or_serial():
         assert await found(**nothing) == [], nothing
     page = await given.ok("GET", given.ticket)
     assert page["device_fields"] == ["device_type", "brand", "model", "serial"], "not its password, nor what came with it that day"
+
+
+async def test_a_branch_kept_to_its_own_finds_only_its_own():
+    env = await _own(await _two())
+    here = await _handed_over(env)
+    there = await _handed_over(env, who="there")
+    for who, own, others in (("desk", here, there), ("there", there, here)):
+        async with _client() as c:
+            rows = (await c.get("/repairs/tickets/earlier", params={"phone": "01012345678"}, headers=_auth(env[who], env["tenant_id"]))).json()
+        assert [f"/{r['id']}" for r in rows] == [own.ticket]
+        await Desk(env, who).no(404, "التذكرة غير موجودة", "POST", "", customer_name="منى", customer_phone="01012345678", device_label="لابتوب",
+                                returned_from=others.ticket[1:])
 
 
 async def test_a_shop_with_repairs_only_takes_it_back_too():
