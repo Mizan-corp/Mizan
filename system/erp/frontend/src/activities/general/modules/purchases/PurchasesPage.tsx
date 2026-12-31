@@ -18,6 +18,7 @@ import type { POStatus, PurchaseRow } from "./api";
 import { BranchNote } from "@app/components/BranchNote";
 import { OrderForm } from "./components/OrderForm";
 import { PurchasesHeader } from "./components/PurchasesHeader";
+import { WaitingForPrice } from "./components/WaitingForPrice";
 import { STATUS } from "./lib";
 
 const PAGE = 25;
@@ -60,6 +61,7 @@ export default function PurchasesPage() {
         </>}
       />
       <BranchNote />
+      <WaitingForPrice />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1 max-md:hidden" role="tablist" aria-label={t("حالة الأمر")}>

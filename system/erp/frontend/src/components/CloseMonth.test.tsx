@@ -26,6 +26,14 @@ it("says nothing of others when there are none, and the first and the last of ma
   expect(show("2026-11", months(10))).toContain("هيقفل كمان: من يناير 2026 لحد أكتوبر 2026.");
 });
 
+it("says which deliveries still have no price, and closes all the same", () => {
+  const onConfirm = vi.fn();
+  render(<CloseMonth month="2026-11" rows={[{ month: "2026-11", closes_with: [], unpriced: 3 }]} onClose={() => {}} onConfirm={onConfirm} />);
+  expect(screen.getByRole("dialog").textContent).toContain("سعرها لسه مش معروف: 3 استلامات. ده مش بيوقف الإقفال");
+  fireEvent.click(screen.getByRole("button", { name: "إقفال" }));
+  expect(onConfirm).toHaveBeenCalledOnce();
+});
+
 it("is all in English on an English screen", () => {
   useI18nStore.getState().setLocale("en");
   expect(show("2026-11", ["2026-09", "2026-10"])).toContain("This also closes: September 2026, October 2026.");

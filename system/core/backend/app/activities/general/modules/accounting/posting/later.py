@@ -147,7 +147,7 @@ async def _wallet_reset(db, tid, m, by) -> None:
 async def _purchase(db, tid, m, by) -> None:
     await purchases.on_purchase_received(db, user_id=by, purchase=await _row(db, tid, """
         SELECT r.po_id AS id, r.tenant_id, p.po_number, r.supplier_id, r.warehouse_id, r.total, r.tax_amount, r.amount_paid, r.safe_id, r.wallet_id,
-               r.receipt_number, r.seq AS receipt_seq
+               r.receipt_number, r.seq AS receipt_seq, r.held, r.first_cost, r.sold_cost_change
         FROM purchase_receipts r JOIN purchase_orders p ON p.tenant_id = :t AND p.id = r.po_id WHERE r.tenant_id = :t AND r.id = :id""", id=m.id))
 
 

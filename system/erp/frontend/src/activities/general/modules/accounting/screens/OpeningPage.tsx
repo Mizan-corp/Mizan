@@ -15,7 +15,7 @@ import { NotCounted, TakenOutOfDrawers } from "../components/OpeningNotes";
 import { AccountingHeader, ExportButtons, Money, SkeletonRows, useAccountingState } from "../components/shared";
 
 const SECTION: Record<string, string> = {
-  customers: "العملاء", customer_deposits: "فلوس مدفوعة قبل الفاتورة", suppliers: "الموردون", employees: "سلف الموظفين", salaries: "مرتبات لسه ماتصرفتش", safes: "الخزائن والبنوك", wallets: "المحافظ", drawers: "أدراج الكاشير",
+  customers: "العملاء", customer_deposits: "فلوس مدفوعة قبل الفاتورة", goods_unpriced: "بضاعة سعرها لسه مش معروف", suppliers: "الموردون", employees: "سلف الموظفين", salaries: "مرتبات لسه ماتصرفتش", safes: "الخزائن والبنوك", wallets: "المحافظ", drawers: "أدراج الكاشير",
   inventory: "المخزون", equity: "رصيد أول المدة",
 };
 

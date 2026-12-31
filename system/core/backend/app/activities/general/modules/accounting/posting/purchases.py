@@ -5,6 +5,10 @@ order's first receipt under event 'receive', the next ones 'receive-2', 'receive
     Dr inventory (the lines at their unit cost, without VAT), Dr VAT input (the order's tax_amount,
     ADR-014 D6) / Cr payables (party: the supplier) for the whole invoice
     and, for the amount paid at receipt: Dr payables (party) / Cr the safe or wallet it left from
+    Goods whose price isn't known yet (purchases/pricing.py) come in at what they cost that day: Dr inventory / Cr goods with no price yet
+    Their price, a receipt with no goods in it: Dr goods with no price yet for the same / Cr payables (party) for the price, and the
+    difference to inventory for what is left and to cost of goods sold for what was sold. Where the first cost of the product valued them
+    meanwhile, that is in opening balance equity (inventory.py, on_cost_found) and leaves it instead
 Supplier payment (source 'supplier_tx', event 'payment'): Dr payables (party) / Cr the safe or wallet
 Owed to someone by a module (source 'supplier_tx', event 'charge', on the line's own day): Dr its category's
     account / Cr payables (party), or the opposite for less owed
@@ -14,6 +18,7 @@ Supplier charge, a debit entered by hand (source 'supplier_tx', event 'charge'):
 Purchase return (source 'purchase_return', event 'confirm'), at the cost the goods came in at:
     Dr payables (party) for what lowers the supplier's balance, and Dr the safe or wallet for what
     the supplier paid back / Cr inventory (without VAT), Cr VAT input (the return's tax_amount)
+    Goods whose price wasn't known go back at what they came in at: Dr goods with no price yet / Cr inventory
 A purchase order with no supplier posts its payables with no party. A supplier put on it later (source 'purchase',
     event 'supplier') takes over what was left unpaid: Dr payables (no party) / Cr payables (party); an order received
     before the ledger started isn't in its payables: Dr opening balance equity / Cr payables (party)
@@ -31,17 +36,33 @@ def _party(supplier_id) -> dict:
     return {"party_type": "supplier", "party_id": supplier_id} if supplier_id else {}
 
 
+def _by(account, amount: Decimal, **more):
+    return dr(account, amount, **more) if amount > 0 else cr(account, -amount, **more)
+
+
+async def _unpriced(db: AsyncSession, tid, held: Decimal, first_cost: Decimal, wh) -> list:
+    """The other side of goods with no price: `held` leaves the account they wait in (comes to it, when negative)."""
+    return [_by(await role(db, tid, name), amount, warehouse_id=wh)
+            for name, amount in (("goods_unpriced", held), ("opening_equity", first_cost)) if amount]
+
+
 async def on_purchase_received(db: AsyncSession, *, purchase: dict, user_id=None, **_) -> None:
     tid = tenant_of(purchase)
-    total = Decimal(str(purchase["total"] or 0))
-    if total <= 0:
-        return
+    total, held, first_cost, sold = (Decimal(str(purchase.get(k) or 0)) for k in ("total", "held", "first_cost", "sold_cost_change"))
     paid = Decimal(str(purchase.get("amount_paid") or 0))
+    if not (total or held or first_cost or paid):
+        return
     payables = await role(db, tid, "payables")
     party = _party(purchase.get("supplier_id"))
     wh = purchase.get("warehouse_id")
     tax = Decimal(str(purchase.get("tax_amount") or 0))
-    lines = [dr(await role(db, tid, "inventory"), total - tax, warehouse_id=wh), cr(payables, total, warehouse_id=wh, **party)]
+    lines = await _unpriced(db, tid, -held, first_cost, wh)
+    if goods := total - tax + held - first_cost - sold:
+        lines.append(_by(await role(db, tid, "inventory"), goods, warehouse_id=wh))
+    if total:
+        lines.append(cr(payables, total, warehouse_id=wh, **party))
+    if sold:
+        lines.append(_by(await role(db, tid, "cogs"), sold, warehouse_id=wh))
     if tax:
         lines.append(dr(await role(db, tid, "vat_input"), tax, warehouse_id=wh))
     if paid > 0:
@@ -109,13 +130,13 @@ async def on_supplier_owed(db: AsyncSession, *, line: dict, day, user_id=None, *
 
 async def on_purchase_returned(db: AsyncSession, *, purchase_return: dict, user_id=None, **_) -> None:
     tid = tenant_of(purchase_return)
-    total = Decimal(str(purchase_return["total"] or 0))
-    if total <= 0:
+    total, held, first_cost = (Decimal(str(purchase_return.get(k) or 0)) for k in ("total", "held", "first_cost"))
+    if not (total or held or first_cost):
         return
     refund = Decimal(str(purchase_return.get("refund_amount") or 0))
     wh = purchase_return.get("warehouse_id")
     tax = Decimal(str(purchase_return.get("tax_amount") or 0))
-    lines = [cr(await role(db, tid, "inventory"), total - tax, warehouse_id=wh)]
+    lines = [cr(await role(db, tid, "inventory"), total - tax + held + first_cost, warehouse_id=wh), *await _unpriced(db, tid, held, first_cost, wh)]
     if tax:
         lines.append(cr(await role(db, tid, "vat_input"), tax, warehouse_id=wh))
     if refund > 0:

@@ -149,6 +149,13 @@ async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
         lines.append(_item("customer_deposits", "فلوس مدفوعة قبل الفاتورة", "Paid before the bill", held - ledger, account=_account(deposits),
                            debit_side=False, operational=held, ledger=ledger))
 
+    # Goods in the stock below that nobody is owed for yet, as their price isn't known.
+    unpriced = role("goods_unpriced")
+    waits, ledger = _q(await reports.unpriced_total(db, tenant_id)), -ledger_by_account.get(unpriced["id"], ZERO)
+    if waits != ledger:
+        lines.append(_item("goods_unpriced", "بضاعة استلمناها وسعرها لسه مش معروف", "Goods received, price not known yet", waits - ledger,
+                           account=_account(unpriced), debit_side=False, operational=waits, ledger=ledger))
+
     # Safes, banks and wallets: each one's money account.
     for kind, table, section in (("safe", "safes", "safes"), ("wallet", "payment_wallets", "wallets")):
         rows = (await db.execute(text(f"""

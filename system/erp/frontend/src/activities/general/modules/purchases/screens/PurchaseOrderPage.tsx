@@ -20,10 +20,11 @@ import { LabelsDialog } from "@activities/general/modules/inventory/components/L
 import type { PurchaseDetail } from "../api";
 import { ChooseSupplierModal } from "../components/ChooseSupplierModal";
 import { OrderForm } from "../components/OrderForm";
+import { PriceModal } from "../components/PriceModal";
 import { PurchasesHeader } from "../components/PurchasesHeader";
 import { ReceiveModal } from "../components/ReceiveModal";
 import { ReturnModal } from "../components/ReturnModal";
-import { actionsFor, movementNote, receivedLabels, STATUS } from "../lib";
+import { actionsFor, movementNote, productsInWords, receivedLabels, STATUS } from "../lib";
 import { ORDER_WORDS } from "../orderStrings";
 
 type Confirm = "cancel" | "delete" | "close" | null;
@@ -40,6 +41,7 @@ export default function PurchaseOrderPage() {
   const [receiving, setReceiving] = useState(false);
   const [returning, setReturning] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const [pricing, setPricing] = useState(false);
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [labels, setLabels] = useState<{ id: string; copies: number }[] | null>(null);
   const invoiceInput = useRef<HTMLInputElement>(null);
@@ -97,6 +99,9 @@ export default function PurchaseOrderPage() {
     <Button variant="outline" size="sm" onClick={() => setLabels(items)}><Barcode className="size-4" /> {t("ملصقات الباركود")}</Button>
   );
   const olderLabels = receivedLabels(po.items.map((i) => ({ product_id: i.product_id, qty: i.qty_received })));
+  const waiting = po.waiting ?? [];
+  // «السعر لسه مش معروف» is said once, where the price will be.
+  const price = (cost: string | null) => (cost === null ? <span className="text-warning-ink">{t("السعر لسه مش معروف")}</span> : D(cost).isZero() ? t("ببلاش") : money(cost));
   const left = po.items.reduce((s, i) => s.plus(D(i.qty_remaining)), D(0));
 
   return (
@@ -133,6 +138,14 @@ export default function PurchaseOrderPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">
           <p>{tf("باقي {amount} من الأمر ده مش على حساب حد، عشان اتستلم من غير مورد.", { amount: moneyEGP(po.owed_to_nobody) })}</p>
           {canBuy && <Button size="sm" className="h-11 sm:h-9" onClick={() => setChoosing(true)}>{t("اختار المورد")}</Button>}
+        </div>
+      )}
+      {waiting.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">
+          <p>{t("بضاعة سعرها لسه مش معروف:")} <b>{productsInWords(waiting.length, tf)}</b>{" "}
+            {tf("محسوبة بـ {worth} لحد ما السعر يتكتب.", { worth: moneyEGP(waiting.reduce((s, l) => s.plus(D(l.qty).times(D(l.held_cost))), D(0))) })}{" "}
+            {t("المورد لسه مش متسجل له حاجة عليها.")}</p>
+          {canBuy && <Button size="sm" className="h-11 sm:h-9" onClick={() => setPricing(true)}>{t("اكتب السعر")}</Button>}
         </div>
       )}
       {po.notes && <p className="rounded-xl border border-line bg-card p-3 text-sm text-muted">{po.notes}</p>}
@@ -175,7 +188,7 @@ export default function PurchaseOrderPage() {
                   <td className="num p-3 text-end"><QtyUnit qty={fq(i.qty_ordered)} unit={i.unit} unitClass="text-xs text-muted" /></td>
                   <td className="num p-3 text-end">{fq(i.qty_received)}</td>
                   <td className={`num p-3 text-end ${D(i.qty_remaining).gt(0) ? "font-bold text-warning" : "text-muted"}`}>{fq(i.qty_remaining)}</td>
-                  <td className="num p-3 text-end">{money(i.unit_cost)}</td>
+                  <td className="num p-3 text-end">{price(i.unit_cost)}</td>
                 </tr>
               ))}
             </tbody>
@@ -200,7 +213,7 @@ export default function PurchaseOrderPage() {
                   <span className="flex items-center gap-3 text-xs">
                     <span>{t("القيمة")} <span className="num font-bold">{moneyEGP(r.total)}</span></span>
                     {D(r.amount_paid).gt(0) && <span>{t("مدفوع")} <span className="num font-bold">{moneyEGP(r.amount_paid)}</span> {tf("من {safe}", { safe: r.safe_name ?? r.wallet_name ?? "" })}</span>}
-                    {canBuy && labelsButton(receivedLabels(r.items))}
+                    {r.prices_only ? <span className="text-muted">{t("سعر بضاعة استُلمت قبله")}</span> : canBuy && labelsButton(receivedLabels(r.items))}
                   </span>
                 </div>
                 <table className="w-full text-xs">
@@ -208,7 +221,7 @@ export default function PurchaseOrderPage() {
                     {r.items.map((it) => (
                       <tr key={it.id} className="border-b border-line/40 last:border-0">
                         <td className="px-4 py-2" lang={lang(named(it.product_name, it.product_name_en))}>{named(it.product_name, it.product_name_en)}</td>
-                        <td className="num px-4 py-2 text-end">{fq(it.qty)} × {money(it.unit_cost)}</td>
+                        <td className="num px-4 py-2 text-end">{fq(it.qty)} × {price(it.unit_cost)}</td>
                         <td className="px-4 py-2 text-muted">{it.batch_number ? <>{t("تشغيلة")} <span className="code" dir="ltr">{it.batch_number}</span></> : ""}{it.expiry_date ? ` · ${tf("صلاحية {day}", { day: fmtDate(it.expiry_date) })}` : ""}</td>
                       </tr>
                     ))}

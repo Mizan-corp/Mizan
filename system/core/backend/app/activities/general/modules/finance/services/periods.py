@@ -110,6 +110,11 @@ async def month_rows(db: AsyncSession, tenant_id: uuid.UUID, accounting: bool | 
             WHERE e.tenant_id = :t AND e.source_type = 'year_end' AND e.event = 'close'
               AND NOT EXISTS (SELECT 1 FROM acc_entries r WHERE r.reverses_id = e.id)
         """), {"t": tenant_id})).scalars().all()
+    # Goods received by the end of a month whose price nobody typed yet (purchases/pricing.py): closing it says so.
+    unpriced = (await db.execute(text(f"""
+        SELECT to_char(r.created_at AT TIME ZONE '{TZ_NAME}', 'YYYY-MM') AS month, COUNT(DISTINCT r.id) AS receipts
+          FROM purchase_receipt_items i JOIN purchase_receipts r ON r.id = i.receipt_id
+         WHERE i.tenant_id = :t AND i.unit_cost IS NULL AND i.qty > i.sent_back GROUP BY 1"""), {"t": tenant_id})).all()
     out = []
     for m in reversed(months):
         r = rows.get(m, {})
@@ -119,6 +124,7 @@ async def month_rows(db: AsyncSession, tenant_id: uuid.UUID, accounting: bool | 
                     "reopened_at": r.get("reopened_at"), "reopened_by_name": r.get("reopened_by_name"),
                     "reopen_reason": r.get("reopen_reason"), "current": m == now,
                     "can_close": m in can_close,
+                    "unpriced": sum(u.receipts for u in unpriced if u.month <= m) if m in can_close else 0,
                     # Before the first month the books know there may be one with nothing in it yet: it closes too.
                     "closes_with": [e for e in (can_close if m > months[0] else [previous(m)]) if latest_closed < e < m] if m in can_close else [],
                     "can_reopen": status == "closed" and m == latest_closed and not blocked})

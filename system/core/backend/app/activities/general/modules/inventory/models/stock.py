@@ -66,7 +66,7 @@ class StockMovement(TenantScoped, Base):
 
 class ProductCostChange(TenantScoped, Base):
     """A cost that changed what the stock is worth, in one branch: typed on a product with no average, or its first. The pieces the branch held
-    then, and the difference. `change_id`: the one save of the one product. Added to and never changed (services/stock.py, _keep_changes)."""
+    then, and the difference. Or, once and for every branch, the price of goods that had come in without one (stock.price_known). `change_id`: the one save of the one product. Added to and never changed (services/stock.py, _keep_changes)."""
 
     __tablename__ = "product_cost_changes"
     __table_args__ = (Index("ix_product_cost_changes_product", "product_id", "created_at"),)

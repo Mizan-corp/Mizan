@@ -37,7 +37,9 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
     const q = readAmount(raw);
     return q === null || q.gt(D(r.returnable));
   });
-  const total = lines.reduce((s, r) => s.plus(readAmount(qty[r.product_id])!.times(D(r.unit_cost).plus(D(r.unit_tax ?? 0)))), D(0));
+  // What has no price yet goes back first, and nothing is owed for it.
+  const priced = (r: Returnable) => Decimal.max(readAmount(qty[r.product_id])!.minus(D(r.waiting ?? 0)), D(0));
+  const total = lines.reduce((s, r) => s.plus(priced(r).times(D(r.unit_cost).plus(D(r.unit_tax ?? 0)))), D(0));
   const refunding = canPay && (readAmount(refund, 2)?.gt(0) ?? false);
   const badRefund = canPay && !!refund.trim() && !readAmount(refund, 2);
   const needs = [!lines.length && "كمية صنف واحد على الأقل", bad && "الكميات", badRefund && "المسترد نقداً", refunding && !source && "استُلم في"].filter(Boolean) as string[];
@@ -84,7 +86,8 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
                     <td className="px-1.5 py-2 sm:px-2 font-semibold" lang={lang(name(r))}>{name(r)}</td>
                     <td className="num px-1.5 py-2 sm:px-2 text-xs">{D(r.received).toString()}</td>
                     <td className="num px-1.5 py-2 sm:px-2">{D(r.returnable).toString()}</td>
-                    <td className="num px-1.5 py-2 sm:px-2">{money(r.unit_cost)}</td>
+                    <td className="num px-1.5 py-2 sm:px-2">{D(r.waiting ?? 0).lt(D(r.returnable)) || D(r.returnable).isZero() ? money(r.unit_cost) : t("السعر لسه مش معروف")}
+                      {D(r.waiting ?? 0).gt(0) && D(r.waiting!).lt(D(r.returnable)) && <span className="block text-xs text-muted">{tf("منها {n} من غير سعر، بترجع الأول", { n: fq(r.waiting!) })}</span>}</td>
                     <td className="px-1.5 py-2 sm:px-2">
                       <Input className="num w-[4.5rem] sm:w-24" inputMode="decimal" disabled={D(r.returnable).lte(0)} aria-label={tf("الكمية المرتجعة من {name}", { name: name(r) })}
                              value={qty[r.product_id] ?? ""} onChange={(e) => setQty((q) => ({ ...q, [r.product_id]: e.target.value }))} />
