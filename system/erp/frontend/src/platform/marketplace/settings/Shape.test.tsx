@@ -204,7 +204,7 @@ describe("one part, opened", () => {
     expect(h.post).toHaveBeenCalledWith("/modules/shape/look", { presses: [{ name: "hr.advances", on: false }] });
     expect(screen.getByRole("switch", { name: "السلف" }).getAttribute("aria-describedby")).toBeTruthy();
     expect(screen.getByText("اللي اتصرف بيفضل.")).toBeTruthy();
-    expect(work!.count).toBe(1);
+    await waitFor(() => expect(work?.count).toBe(1));
     h.post.mockResolvedValue(shape([staff(false, [], { was: true })], { presses: [{ name: "hr", on: false }], changes: [change(staff(false))] }));
     fireEvent.click(await button("اقفل الكل في الموظفين والمرتبات"));
     expect(await button("شغّل الموظفين والمرتبات")).toBeTruthy();
