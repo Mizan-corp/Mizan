@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from app.activities.general.modules.hr.services import full_salary
+from app.activities.general.modules.hr.services.payroll_engine import leave_over_limit
+from app.activities.general.modules.hr.services.shift_words import shift_of
 from app.platform.printing import receipt, sheet
 from app.platform.printing.amount_words import in_words
 from app.platform.printing.sheet import Html, Shop, amount, code, h, quantity, text
@@ -21,7 +23,7 @@ WORDS = {
            "late": "تأخير وانصراف بدري", "deduction": "خصم", "advance": "سلفة", "carried": "باقي السلف، بيتخصم الشهر الجاي",
            "bonus_changed": "تعديل على المكافآت", "deduction_changed": "تعديل على الخصم", "changed": "تعديل من الإدارة",
            "uncovered": "خصم المرتب ما غطّاهوش", "rest": "فرق عن الصافي المتسجل", "rest_why": "تفاصيل الشهر ده مش محفوظة كلها", "from_month": "باقي سلفة من مرتب {month}",
-           "till": "فرق درج الوردية", "not_deducted": "التأخير والانصراف بدري {time} الشهر ده، وما اتخصمش عنهم حاجة."},
+           "shortage": "عجز وردية {shift}", "back": "راجع من عجز وردية {shift}", "part": "جزء من {of}", "not_deducted": "التأخير والانصراف بدري {time} الشهر ده، وما اتخصمش عنهم حاجة."},
     "en": {"title": "Payslip", "for": "Employee", "code": "Code", "monthly": "Monthly salary", "item": "Item", "earned": "Earned",
            "off": "Deducted", "net": "Net pay", "payer": "Paid by", "receiver": "Received by", "open": "Not approved yet",
            "approved": "Approved", "paid": "Paid",
@@ -29,7 +31,7 @@ WORDS = {
            "late": "Lateness and early leave", "deduction": "Deduction", "advance": "Advance", "carried": "Rest of the advances, deducted next month",
            "bonus_changed": "Change to the bonuses", "deduction_changed": "Change to the deductions", "changed": "Changed by management",
            "uncovered": "Deductions the pay couldn't cover", "rest": "Difference from the net on record", "rest_why": "Not all of this month's details were kept", "from_month": "Rest of an advance from {month}'s pay",
-           "till": "Drawer difference of a shift", "not_deducted": "Lateness and early leave this month: {time}. Nothing was deducted for it."},
+           "shortage": "Shortage, shift of {shift}", "back": "Given back: shortage, shift of {shift}", "part": "Part of {of}", "not_deducted": "Lateness and early leave this month: {time}. Nothing was deducted for it."},
 }
 _SHEET = """<style>.month{font-size:14pt;color:#111}.lines .n{width:34mm;padding-START:4mm}.lines td.n{font-weight:700}[dir=rtl] .lines .n:last-child{width:1%}[dir=rtl] .made tr:not(.grand) .m{width:var(--wide)}.note{margin-top:4mm;color:#4d4d4d;font-size:9.5pt}
 .signs{display:flex;gap:6mm;padding-top:10mm;break-inside:avoid}
@@ -41,7 +43,6 @@ _ROLL = """.pay{list-style:none;border:solid #000;border-width:.3mm 0;margin:2mm
 # What Mizan itself writes on a record, to say it in the paper's language: a month's rest of an advance
 # (payroll.CARRIED_NOTE) and the difference in a till's shift (pos/service.py). Anything else is somebody's own words.
 _CARRIED = re.compile(r"^سلفة مرحّلة من رواتب شهر (\d{4}-\d\d) ")
-_TILL = re.compile(r"^فرق عجز/زيادة الدرج — وردية (?P<branch>.*?) ?(?P<day>\d{4}-\d\d-\d\d)?(?:، تعديل لوصول الفاتورة (?P<late>\S+) بعد الإغلاق)?$")
 MANY = 6  # lines from which they are set closer: ten still fit one page
 
 
@@ -71,6 +72,22 @@ def days_of(n: int, lang: str) -> str:
     return f"{n} day{'' if n == 1 else 's'}" if lang == "en" else _count(n, "يوم واحد", "يومين", "أيام", "يوم")
 
 
+def day_counts(pay: dict) -> dict[str, int]:
+    """How many of the month's days were attended, how many a paid leave, and how many a leave beyond those, as the salary counted them."""
+    return {"attended": int(pay["actual_working_days"] or 0), "leave": int(pay["vacation_days"] or 0), "over": leave_over_limit(pay.get("daily_breakdown"))}
+
+
+def days_said(counts: list[dict[str, int]], lang: str) -> list[str]:
+    """The same in words, of one or of everybody together: on the payslip and on every report."""
+    attended, leave, over = (sum(n[key] for n in counts) for key in ("attended", "leave", "over"))
+    if lang == "en":
+        said = (f"{days_of(attended, lang)} attended", leave and f"leave {days_of(leave, lang)}", over and f"{days_of(over, lang)} over the leave limit")
+    else:
+        said = (f"{days_of(attended, lang)} حضور", leave and f"إجازة {days_of(leave, lang)}",
+                over and ("يوم" if over == 1 else days_of(over, lang)) + " فوق حد الإجازات")
+    return [x for x in said if x]
+
+
 def hours_of(n, lang: str) -> str:
     n = Decimal(str(n))
     return f"{quantity(n)} hour{'' if n == 1 else 's'}" if lang == "en" else _count(n, "ساعة واحدة", "ساعتين", "ساعات", "ساعة")
@@ -86,12 +103,9 @@ def _record(r: dict, lang: str) -> Item:
     name, why = w[r["kind"]], [sheet.day(r["date"], lang)]
     if carried := _CARRIED.match(note):
         name, why = w["from_month"].format(month=month_name(carried[1], lang)), []
-    elif till := _TILL.match(note):
-        name, note = w["till"], till["branch"]
-        if till["day"]:
-            why = [sheet.day(till["day"], lang)]
-        if till["late"]:
-            note = f"{note} · {till['late']}"
+    elif of := r.get("shift"):  # a shift's shortage (shortages.py)
+        name, note = w["shortage" if r["kind"] == "deduction" else "back"].format(shift=shift_of(of["on"], of["at"], of["branch"], lang)), ""
+        why = [w["part"].format(of=f"{cents(of['of']):,}")] if r["kind"] == "deduction" and cents(of["of"]) != cents(r["amount"]) else []
     if note and not carried:
         why.append(Html(f'<bdi dir="auto">{h(note)}</bdi>'))
     return Item(name, Html(" · ".join(text(x) for x in why)), cents(r["amount"]), r["kind"] != "bonus")
@@ -124,11 +138,9 @@ def lines(pay: dict, records: list[dict], note: str, lang: str, *, kept: bool = 
     if paid := full_salary.worked(days):
         why = full_salary.words(paid, lang)
     else:
-        why = [days_of(pay["actual_working_days"] or 0, lang) + (" attended" if lang == "en" else " حضور")]
+        why = days_said([day_counts(pay)], lang)
         if pay["total_hours"] and not any(d.get("no_shift") for d in days):
-            why.append(hours_of(pay["total_hours"], lang))
-        if pay["vacation_days"]:
-            why.append(("leave " if lang == "en" else "إجازة ") + days_of(pay["vacation_days"], lang))
+            why.insert(1, hours_of(pay["total_hours"], lang))
         why = " · ".join(why)
     late = sum(int(pay.get(k) or 0) for k in ("lateness_minutes", "early_leave_minutes", "missing_scan_minutes"))
     variance = cents(pay.get("drawer_variance"))

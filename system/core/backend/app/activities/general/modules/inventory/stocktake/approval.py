@@ -1,7 +1,8 @@
 """The review of a stocktake and its approval.
 
 The review works out each counted product now: a first count is what he has, with nothing to compare;
-any other has the balance at the moment it was counted and a difference. The approval works it out
+any other has the balance at the moment it was counted and a difference, and how much of it puts right the opening
+stock the shop only said it had (`to_opening`): that is no loss and no gain. The approval works it out
 again with the products locked, so a sale during the approval is counted once, and posts it with
 counting.count in one transaction. Functions don't commit.
 """
@@ -34,7 +35,6 @@ FIRST, DIFFERENCE, SAME, GONE, LOOK, SKIPPED = "first", "difference", "same", "n
 POSTED = (FIRST, DIFFERENCE, SAME, GONE)
 NONE = (NONE_LEFT, GONE_FOR_SURE)
 SOON_AFTER = timedelta(minutes=15)
-PIECES = {"عدد", "قطعة", "قطعه", "حبة", "وحدة"}
 A_CALL = 5000  # counting.count's limit
 CENT = Decimal("0.01")
 
@@ -112,18 +112,20 @@ async def _lines(db: AsyncSession, s: Stocktake, tallies: dict[uuid.UUID, Tally]
     around = await _moved_around(db, s, tallies) if tallies else {}
     kinds = await devices.kinds(db, s.id)
     transfers = await coming(db, s.warehouse_id, list(tallies)) if tallies else {}
+    openings = await stock.never_counted_openings(db, s.warehouse_id, list(facts))
     middle, out = middle_count(tallies.values()), []
     for product_id, f in facts.items():
         t, choice = tallies.get(product_id), decided.get(product_id)
         base = {"product_id": product_id, "name": f.name, "name_en": f.name_en, "code": f.code, "unit": f.unit,
                 "shelf_number": f.shelf_number, "first": not f.known, "unit_cost": f.cost, "needs_price": not f.priced,
                 "needs_cost": f.cost <= 0, "ask": None, "sold_soon_after": False, "by_person": {}, "parts": [], "last_at": None, "coming": []}
+        opening = openings.get(product_id)
         if t is None:
             expected = f.balance if f.known else None
             unsure = phones_out and choice != GONE_FOR_SURE
             out.append({**base, "status": LOOK if unsure else GONE, "ask": "none_left_phones_out" if unsure else None,
                         "counted": ZERO, "expected": expected, "on_hand": ZERO,
-                        "difference": None if expected is None else -expected})
+                        "difference": None if expected is None else -expected, "to_opening": _to_opening(opening, -(expected or ZERO))})
             continue
         near = around.get(product_id)
         x = line(t, first=not f.known, balance=f.balance, moved_since=moved.get(product_id, ZERO),
@@ -138,18 +140,22 @@ async def _lines(db: AsyncSession, s: Stocktake, tallies: dict[uuid.UUID, Tally]
         else:
             status = FIRST if x.first else DIFFERENCE if x.difference else SAME
             if status != SAME and choice != KEEP:
-                if looks_like_a_slip(t.counted, middle, f.unit.strip() in PIECES, x.expected):
+                if looks_like_a_slip(t.counted, middle, f.unit.strip() in stock.PIECES, x.expected):
                     ask = "slip"
                 elif len(t.parts) > 1:
                     ask = "two_people"
         out.append({**base, "status": status, "ask": ask, "counted": t.counted, "expected": x.expected,
-                    "difference": x.difference, "on_hand": x.on_hand, "sold_soon_after": bool(near and near.soon),
+                    "difference": x.difference, "to_opening": _to_opening(opening, x.difference or ZERO), "on_hand": x.on_hand, "sold_soon_after": bool(near and near.soon),
                     "by_person": t.by_person, "last_at": t.last_at,
                     "parts": [{"user_id": u, "kind": kinds.get((u, d)), "qty": q} for u, d, q in t.parts],
                     # More than is recorded, or nothing to compare with: goods of a transfer that were there to be counted.
                     "coming": [c for c in transfers.get(product_id, []) if (c["at"] > t.last_at if c["received"] else c["at"] < t.last_at)]
                     if x.first or x.difference > 0 else []})
     return [_valued(x) for x in out]
+
+
+def _to_opening(opening: stock.Opening | None, difference: Decimal) -> Decimal:
+    return sum((qty for _, qty, right in opening.shares(difference) if right), ZERO) if opening else ZERO
 
 
 def _valued(x: dict) -> dict:
@@ -214,6 +220,9 @@ async def _record(db: AsyncSession, s: Stocktake) -> list[dict]:
     saved = (await db.execute(select(StocktakeLine).where(
         StocktakeLine.stocktake_id == s.id, StocktakeLine.counted.is_not(None)))).scalars().all()
     facts, out = await _facts(db, s, [x.product_id for x in saved]), []
+    to_opening = dict((await db.execute(text(
+        "SELECT product_id, SUM(qty) FROM stock_movements WHERE tenant_id = :t AND ref_id = :s AND ref_type = 'stocktake' "
+        "AND (first_count OR movement_type::text = 'opening_stock') GROUP BY product_id"), {"t": bound_tenant_id(), "s": s.id})).tuples().all())
     for x in saved:
         f, t = facts[x.product_id], tallies.get(x.product_id)
         status = (SKIPPED if x.on_hand is None else GONE if t is None else FIRST if x.first
@@ -221,7 +230,7 @@ async def _record(db: AsyncSession, s: Stocktake) -> list[dict]:
         out.append(_valued({
             "product_id": x.product_id, "name": f.name, "name_en": f.name_en, "code": f.code, "unit": f.unit,
             "shelf_number": f.shelf_number, "first": x.first, "unit_cost": x.unit_cost, "status": status, "ask": None,
-            "counted": x.counted, "expected": x.expected, "difference": x.difference, "on_hand": x.on_hand or ZERO,
+            "counted": x.counted, "expected": x.expected, "difference": x.difference, "to_opening": ZERO if x.first else to_opening.get(x.product_id, ZERO), "on_hand": x.on_hand or ZERO,
             "needs_price": not f.priced, "needs_cost": f.cost <= 0, "sold_soon_after": False,
             "by_person": t.by_person if t else {}, "parts": [], "last_at": t.last_at if t else None, "coming": []}))
     return out

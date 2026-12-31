@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import uuid
 from collections.abc import Iterable
@@ -64,15 +65,13 @@ def all_permissions() -> list[str]:
 
 
 def area_of(permission: dict) -> dict:
-    """What a permission is listed under: its area, or its module by the name the menu gives it."""
+    """What a permission is listed under: its area, or its module."""
     from app.framework.loader import manifest_index
 
     if (area := permission.get("area")) in AREAS:
         return {"id": area, "name": AREAS[area][0], "name_en": AREAS[area][1]}
     module = manifest_index().get(permission["module"]) or permission["of"]
-    menu = next((s["group"] for s in module.get("screens", []) if isinstance(s.get("group"), dict)), {})
-    name = menu.get("label") or module["name"]
-    return {"id": f"module:{permission['module']}", "name": name, "name_en": menu.get("label_en") or module.get("name_en") or name}
+    return {"id": f"module:{permission['module']}", "name": module["name"], "name_en": module.get("name_en") or module["name"]}
 
 
 def area_order(area_id: str) -> int:
@@ -85,11 +84,11 @@ def roles_with_work(active: list[str]) -> set[str]:
     nothing without a module is named by it ("brings_roles" in its manifest); the others always do."""
     from app.framework.loader import manifest_index
     from app.framework.screens import installed
-    from app.platform.permissions.roles import ROLE_LABELS
+    from app.platform.permissions.roles import ROLE_LABELS, brought
 
-    brought = {code for m in manifest_index().values() for code in m.get("brings_roles", [])}
-    here = {code for mid, m in manifest_index().items() if installed(mid, active) for code in m.get("brings_roles", [])}
-    return (set(ROLE_LABELS) - brought) | here
+    somewhere = {code for m in manifest_index().values() for code in brought(m)}
+    here = {code for mid, m in manifest_index().items() if installed(mid, active) for code in brought(m)}
+    return (set(ROLE_LABELS) - somewhere) | here
 
 
 async def roles_in_use(db: AsyncSession) -> set[str]:
@@ -152,16 +151,32 @@ async def roles_of(db: AsyncSession, user_id) -> list[dict]:
 
 
 async def load_acting(db: AsyncSession, user) -> None:
-    """Set user.acting_role, user.assigned_roles and user.effective_permissions for this request."""
+    """Set user.acting_role, user.assigned_roles and user.effective_permissions for this request, and `role_permissions`:
+    all the acting role holds, before what is the whole company's is left out for who works in some branches only."""
     # Standard roles hold every permission modules declare (admin) or their defaults; sync them
     # before the first check in this process, so a newly declared permission (e.g. `designer`)
     # reaches them at once rather than after something else happens to sync. Once per process.
+    from app.platform.permissions import branches
+
     await ensure_standard_roles()
     roles = await roles_of(db, user.id)
     acting = next((r for r in roles if r["id"] == getattr(user, "active_role_id", None)), roles[0] if roles else None)
     user.assigned_roles = roles
     user.acting_role = acting
-    user.effective_permissions = frozenset(await grants_of(db, acting) if acting else ())
+    user.role_permissions = user.effective_permissions = frozenset(await grants_of(db, acting) if acting else ())
+    if branches.manages(user.effective_permissions, bool(user.is_manager)) and not branches.every_branch(user):
+        user.one_place = await branches.one_place(db)
+        if not user.one_place:
+            user.effective_permissions -= branches.COMPANY
+
+
+def seal(user) -> str:
+    """A short mark of what the person may do in this request (after load_acting). Every answer carries it (X-Access), so that an
+    open app knows when it was changed, and asks again (frontend lib/myAccess.ts)."""
+    acting = getattr(user, "acting_role", None)
+    said = (sorted(user.effective_permissions), bool(user.is_manager), bool(user.all_branches), str(acting["id"]) if acting else None,
+            sorted(str(r["id"]) for r in getattr(user, "assigned_roles", [])))
+    return hashlib.sha256(repr(said).encode()).hexdigest()[:12]
 
 
 async def names_holding(db: AsyncSession, permission: str) -> list[str]:
@@ -187,6 +202,11 @@ async def grants_of(db: AsyncSession, role: dict) -> set[str]:
 
         granted |= {p["id"] for p in await workspace_permissions(db)}
     return granted
+
+
+def role_holds(user) -> frozenset[str]:
+    """All the acting role holds: what somebody may give, who works in some branches only too."""
+    return getattr(user, "role_permissions", None) or getattr(user, "effective_permissions", None) or frozenset()
 
 
 def can(user, *perms: str) -> bool:
@@ -271,7 +291,7 @@ async def switch_role(db: AsyncSession, user, role_id: uuid.UUID) -> dict:
 
 def ensure_within(user, permissions) -> None:
     """No privilege escalation: you can only grant what your acting role holds."""
-    beyond = set(permissions) - set(getattr(user, "effective_permissions", frozenset()))
+    beyond = set(permissions) - role_holds(user)
     if beyond:
         named = [p for p in declared_permissions() if p["id"] in beyond] or [{"name": p, "name_en": p} for p in sorted(beyond)]
         raise Refusal(403, f"ماينفعش تدّي حاجة دورك نفسه مش معاه: {'، '.join(p['name'] for p in named)}",

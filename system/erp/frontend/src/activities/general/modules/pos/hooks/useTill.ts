@@ -3,16 +3,17 @@
 import Decimal from "decimal.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, apiUrl, isUnreachable } from "@/lib/api";
 import { printReceipt, receiptParams, receiptPath } from "@app/lib/documents";
-import { D, money, writeWhen } from "@/lib/format";
+import { D, money, qty as fq, writeWhen } from "@/lib/format";
 import { useToast } from "@/components/ui";
 import { ACCESS_KEY, useAccess } from "@app/lib/access";
 import { useBarcodeReader } from "@app/lib/barcodeReader";
 import { checkConnection, isReachable, noteConnection, REMEMBERED, remembered, useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
-import { stockWords } from "@app/lib/unitWords";
+import { unitName } from "@app/lib/unitName";
+import { nothingToSell, stockWords } from "@app/lib/unitWords";
 import { type NewSale, newLocalId, NotKept } from "@app/lib/offline";
 import { checkDeviceKeeps, checkout as recordAtTill, LOCAL_SHIFT, savePendingShift, sendWaiting, told, useSaleQueue } from "@app/lib/saleSync";
 import { useHasKeys } from "@/lib/keyboard";
@@ -26,16 +27,19 @@ import { discountControlId, WHOLE_SALE } from "../components/DiscountControl";
 import { type MissedCode } from "../components/MissedCodes";
 import { quantityFieldId } from "../components/QuantityField";
 import { type Before, recordedBefore, type SaleResult } from "../alreadyRecorded";
+import { AnswerLost } from "../answerLost";
 import { useOpenCart } from "../openCart";
 import { CASH, changeOf, type Choice } from "../paying";
 import { prescriptionNeeds } from "@activities/pharmacy/variants/pos";
+import { useUsedNumber } from "@activities/pharmacy/variants/pos/usedNumber";
 import { useWorkspaceProfile, variantOf } from "@app/lib/workspace";
 import { documentTaxes, sumTaxes, useVat, type TaxCode } from "@app/lib/vat";
 import { useAuth } from "@/stores/auth";
 import { useCurrentShift, useDiscountLimit, usePosSettings } from "../api";
-import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, syncCatalogue, tillTime } from "../offlineTill";
+import { availableQty, freshCatalogue, keptCatalogue, offerFor, refusal, scanKept, searchKept, shortOf, syncCatalogue, tillTime } from "../offlineTill";
 import { type Sold, soldFrom } from "../temporaryReceipt";
 import { useNoPrice } from "../noPrice";
+import { firstCustomers, useCustomers } from "../customers";
 import type { Payment, Saved } from "../components/PaymentPanel";
 import {
   canOverridePrice, type Discount, discountOf, hasPrice, lineAmount, linePrice, overLimit, paymentGate, readQty, soldInFractions, splitScan, stepQty,
@@ -52,12 +56,13 @@ export interface Product {
   /** What the branch can sell (from /products with warehouse_id); undefined when not known. */
   current_qty?: string | number | null;
   /** What the branch has beside that and can't sell. */
-  expired_qty?: string | number | null; held_qty?: string | number | null;
+  expired_qty?: string | number | null; held_qty?: string | number | null; needs_date_qty?: string | number | null;
+  /** How much of what it can sell has no expiry date written: it goes out last. */
+  undated_qty?: string | number | null;
   /** Values of the activity's product fields (a drug's scientific name, prescription flags…). */
   extra?: Record<string, unknown>;
 }
-interface Customer { id: string; name: string; balance: string; credit_limit: string | null }
-interface Wallet { id: string; name: string; type: string }
+interface Wallet { id: string; name: string; type: string; warehouse_id?: string | null }
 /** `price`: another price than the product's, typed by a user allowed to (POS setting
  * allow_price_override and sales:override_price); the server checks the same. */
 /** `qty`: exact, as text (up to three decimals). */
@@ -184,11 +189,12 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   const profile = useWorkspaceProfile();
   const pharmacy = variantOf(profile.data, "pos") === "pharmacy";
   const [rx, setRx] = useState<Record<string, string>>({});
+  const rxAsked = useUsedNumber();
 
   const { branchId, branchName, noBranch, warehouses, branchError, reloadBranches } = useBranch();
   const warehouseId = branchId ?? "";
 
-  const customers = useQuery({ queryKey: ["pos-customers"], queryFn: () => remembered<Customer[]>("/customers"), enabled: panel || payOpen, ...REMEMBERED });
+  const customers = useCustomers(panel || payOpen, [customerId, ...held.map((b) => b.customerId)]);
   const wallets = useQuery({ queryKey: ["pos-wallets"], queryFn: () => remembered<Wallet[]>("/wallets"), enabled: payOpen, ...REMEMBERED });
 
   // What the till needs to go on without a connection, kept fresh while there is one.
@@ -197,7 +203,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     queryFn: async () => {
       const catalogue = isReachable() ? await syncCatalogue(warehouseId) : await keptCatalogue(warehouseId);
       // The shifts screen's code too: it is a tap away, and can't be fetched later.
-      if (isReachable()) void Promise.allSettled([remembered("/customers"), remembered("/wallets"), import("../screens/ShiftsPage")]);
+      if (isReachable()) void Promise.allSettled([firstCustomers(), remembered("/wallets"), import("../screens/ShiftsPage")]);
       return { at: catalogue?.at };
     },
     enabled: !!warehouseId,
@@ -227,7 +233,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   const products = useQuery({
     queryKey: ["pos-products", lookFor, warehouseId, reachable ? "server" : saved.waiting.length],
     queryFn: () => orFromDevice(
-      () => api.get<{ items: Product[] }>("/products", {
+      () => api.get<{ items: Product[]; total: number }>("/products", {
         search: lookFor || undefined,
         warehouse_id: warehouseId || undefined,
         for_sale: "true",
@@ -235,7 +241,10 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
         page_size: 40,
         is_active: "true",
       }, { timeoutMs: 8000 }),
-      (c) => ({ items: searchKept(c, lookFor).map((p) => ({ ...p, current_qty: availableQty(p, warehouseId, saved.mine)?.toString() ?? null })) }),
+      (c) => {
+        const { items, total } = searchKept(c, lookFor);
+        return { items: items.map((p) => ({ ...p, current_qty: availableQty(p, warehouseId, saved.mine)?.toString() ?? null })), total };
+      },
     ),
     enabled: !!warehouseId,
     ...REMEMBERED,
@@ -273,6 +282,13 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     if (panel && saleDone?.before) { // it is read before the next sale takes its place
       sound.error();
       toast("warning", t("اقرا الأول اللي مكتوب عن البيعة اللي فاتت، ودوس «بيعة جديدة»."));
+      return false;
+    }
+    const left = available ?? p.current_qty;
+    if (nothingToSell(left, p)) {
+      const why = stockWords(D(left), p.unit, p, en, p.name);
+      const error = tf(D(p.needs_date_qty).gt(0) ? "{why}. ما اتضافش للفاتورة. اكتبهم من صفحة الصيدلية، «التشغيلات والصلاحية»." : "{why}. ما اتضافش للفاتورة.", { why });
+      miss({ code: p.name, why: "unsold", error, product: p });
       return false;
     }
     const line = cart.find((x) => x.product.id === p.id);
@@ -328,7 +344,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     }
     sound.error();
     toast("warning", read.issue === "whole"
-      ? tf("«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)", { name: p.name, unit: p.unit })
+      ? tf("«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)", { name: p.name, unit: unitName(p.unit, en, 1) })
       : t("اكتب كمية أكبر من صفر، بثلاث خانات عشرية على الأكثر"));
     return false;
   }
@@ -419,7 +435,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   const [hardwareModalOpen, setHardwareModalOpen] = useState(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
 
-  const scannable = !ended && (panel || !payOpen) && !moreOpen && !resumeOpen && !confirmClear && !hardwareModalOpen && !shortcutsModalOpen && (panel || !savedSale) && !queueOpen && !unfinished;
+  const scannable = !ended && (panel || !payOpen) && !moreOpen && !resumeOpen && !confirmClear && !hardwareModalOpen && !shortcutsModalOpen && (panel || !savedSale) && !queueOpen && !unfinished && !rxAsked.used;
   useBarcodeReader((code, sure, last, putBack) => {
     if (busyPaying()) return;
     if (offered.current?.moved) pick(offered.current.product);
@@ -433,7 +449,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   const rxNeeds = pharmacy ? prescriptionNeeds(cart.map((i) => i.product)) : { rx: [], controlled: [], required: [] };
   const rxMissing = rxNeeds.required.some((k) => !rx[k]?.trim());
   // One patient's prescription is never the next one's, however the cart was emptied.
-  useEffect(() => { if (!cart.length) setRx({}); }, [cart.length]);
+  useEffect(() => { if (!cart.length) { setRx({}); rxAsked.forget(); } }, [cart.length]);
 
   const inFractions = (p: Product) => soldInFractions(p, settings.fractionalUnits);
   const unitPrice = (i: CartItem) => linePrice(i, mode, override);
@@ -511,14 +527,31 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   }
 
   /** What the server would refuse is said before the customer pays. */
-  const refusedNow = () => noPrice.inCart(cart, mode, override) ?? discountIssue();
+  const refusedNow = () => noPrice.inCart(cart, mode, override) ?? discountIssue() ?? tooFew();
   function sellable(): boolean {
     const why = refusedNow();
     if (!why) return true;
     sound.error();
+    if (short && why === tooFew()) setSelectedId(short.id);
     toast("warning", why);
     return false;
   }
+
+  // More on a line than this seller may sell here: said before the money is taken, by the server's own rule and stock. That is
+  // asked about again first, for another till may have sold some, or a delivery come in.
+  const over = cart.filter((i) => i.product.current_qty != null && D(i.qty).gt(i.product.current_qty));
+  const shortage = useQuery({
+    queryKey: ["till-short", warehouseId, reachable, saved.mine.length, over.map((i) => [i.product.id, i.qty])],
+    queryFn: async () => shortOf(await freshCatalogue(warehouseId), over, saved.mine),
+    enabled: !!warehouseId && !!over.length,
+    placeholderData: keepPreviousData,
+    networkMode: "always",
+    retry: false,
+  });
+  const short = over.some((i) => i.product.id === shortage.data?.id) ? shortage.data! : null;
+  const tooFew = (of = short): string | null => of && (of.left.gt(0)
+    ? tf("«{name}» المتاح منه {n} بس. عدّله الأول.", { name: of.name, n: fq(of.left) })
+    : tf("«{name}» خلصان من الفرع ده. شيله الأول.", { name: of.name }));
 
   /** A discount can pass the role's maximum later (a smaller quantity, a role changed): said before paying. */
   function discountIssue(): string | null {
@@ -582,7 +615,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     document.getElementById(discountControlId(what))?.click();
   }
 
-  const dialogOpen = payOpen || !!sheet || moreOpen || resumeOpen || confirmClear || hardwareModalOpen || shortcutsModalOpen || queueOpen || !!unfinished || !!priceNow
+  const dialogOpen = payOpen || !!sheet || moreOpen || resumeOpen || confirmClear || hardwareModalOpen || shortcutsModalOpen || queueOpen || !!unfinished || !!priceNow || !!rxAsked.used
     || (!panel && (!!savedSale || !!saleDone));
 
   // Keyboard navigation & hardware hotkeys. In place as soon as the cart is on screen: an effect that runs
@@ -590,7 +623,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   useLayoutEffect(() => {
     function onKey(e: KeyboardEvent) {
       // While a sale is being recorded, or one is waiting to be read about, nothing changes under it.
-      if (checkout.isPending || unfinished) {
+      if (paying || checkout.isPending || unfinished) {
         if (/^F([1-46-9]|10)$/.test(e.key)) e.preventDefault();
         return;
       }
@@ -775,7 +808,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     mutationFn: async (given: Payment | undefined): Promise<{ id: string; sale: SaleResult; before: Before | null } | { id: string; saved: { change: string; receipt: Sold } }> => {
       const paid = given ? fromPanel(given, total) : inWindow;
       const catalogue = await keptCatalogue(warehouseId);
-      const payload = body(paid, tillTime(catalogue));
+      const payload = body(paid, tillTime(catalogue)); // without `given.buyer`: the server doesn't read it yet
       const online = isReachable();
       if (!online) refuseHere(catalogue, payload, paid);
       beingPaid(payload.local_id);
@@ -784,9 +817,8 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
           if (!(e instanceof NotKept)) throw e;
           if (e.sent) sentRef.current = payload.local_id;
           void checkConnection();
-          throw new ApiError(0, sentRef.current === payload.local_id
-            ? t("انقطع الاتصال قبل أن يظهر رقم الفاتورة. لا تغلق الصفحة واضغط التأكيد مرة أخرى: لن تُسجَّل مرتين.")
-            : t("تعذر حفظ الفاتورة على هذا الجهاز. لا تسلّم البضاعة قبل عودة الاتصال، أو سجّل البيع على ورق."));
+          throw sentRef.current === payload.local_id ? new AnswerLost()
+            : new ApiError(0, t("تعذر حفظ الفاتورة على هذا الجهاز. لا تسلّم البضاعة قبل عودة الاتصال، أو سجّل البيع على ورق."));
         });
       if ("recorded" in done) return { id: done.id, sale: done.recorded, before: recordedBefore(payload, paid.due, done.recorded) };
       if (isUnreachable(done.why)) { noteConnection(false); void checkConnection(); }
@@ -844,7 +876,19 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     putBack(open, t("السلة المفتوحة في نافذة أُغلقت وُضعت في الفواتير المعلقة"), localId);
   }, () => sentRef.current);
 
-  const payBlocked = checkout.isPending || rxMissing || payment.blocked;
+  const payBlocked = paying || checkout.isPending || rxMissing || payment.blocked;
+
+  /** False when the cashier corrects the prescription's number instead: he is back in its box. The till is busy till he says. */
+  async function numberStands(): Promise<boolean> {
+    // Sent once already, it may be its own number that is found.
+    if (!rxNeeds.rx.length || !rx.rx_number?.trim() || sentRef.current || !isReachable()) return true;
+    setPaying(true);
+    const goOn = await rxAsked.goesOn(rx);
+    if (goOn) return true;
+    setPaying(false);
+    setTimeout(() => document.getElementById("rx-rx_number")?.focus(), 0); // once the window has given the focus back
+    return false;
+  }
 
   /** Completes the sale; with auto_print_receipt on, the receipt opens in a tab made now (inside
    * the click or the key press, so the browser allows it) and filled once the sale is recorded. */
@@ -877,13 +921,16 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   }
 
   function pay() {
-    if (sellable()) void record().catch(() => undefined); // said in the window
+    if (!sellable()) return;
+    void (async () => { if (await numberStands()) await record(); })().catch(() => undefined); // said in the window
   }
 
   /** The panel's: what it throws, the panel says. */
   async function save(given: Payment): Promise<Saved> {
-    const issue = refusedNow();
+    const asked = over.length && shortage.isFetching ? (await shortage.refetch({ cancelRefetch: false })).data : null;
+    const issue = refusedNow() ?? tooFew(asked ?? null);
     if (issue) { sound.error(); throw new Error(issue); }
+    if (!(await numberStands())) throw new Error(t("صحّح رقم الروشتة، وبعدها أكّد الدفع."));
     const r = await record(given);
     return "saved" in r ? { waiting: true } : { id: r.sale.id, number: r.sale.invoice_number };
   }
@@ -955,9 +1002,9 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     search, setSearch, asked, missed, setMissed, answerMissed, cart, setCart, mode, setMode, saleDiscount, setSaleDiscount, maxDiscount, discounts, payOpen,
     setPayOpen, customerId, setCustomerId, saleDone, setSaleDone, lastSale, selectedId, setSelectedId, held, resumeOpen, setResumeOpen, openShiftFor,
     setOpenShiftFor, initialAmount, setInitialAmount, leftInDrawer, barcodeRef, confirmClear, setConfirmClear, toast, t, tf, can, reachable, keys, savedSale,
-    setSavedSale, settings, override, pricing, setPricing, priceNow, setPriceNow, profile, pharmacy, rx, setRx, branchName, noBranch, warehouses,
+    setSavedSale, settings, override, pricing, setPricing, priceNow, setPriceNow, profile, pharmacy, rx, setRx, rxAsked, branchName, noBranch, warehouses,
     branchError, reloadBranches, warehouseId, customers, wallets, kept, shift, products, customer, shiftMissing, gate, ended, canOpenShift, setQty,
-    addToCart, scanBarcode, queueOpen, setQueueOpen, unfinished, hardwareModalOpen, setHardwareModalOpen, shortcutsModalOpen, setShortcutsModalOpen,
+    addToCart, scanBarcode, sellable, tooFew: tooFew(), queueOpen, setQueueOpen, unfinished, hardwareModalOpen, setHardwareModalOpen, shortcutsModalOpen, setShortcutsModalOpen,
     scannable, rxNeeds, inFractions, unitPrice, vat, sums, vatTotals, total, subtotalBeforeDiscount, totalDiscount, payment, isCredit, cashInput,
     setCashInput, split, setSplit, onCredit, settled, cashIssue, persistHeld, resume, restOnCredit, scans, start, editDiscount, checkout, putBack, payBlocked,
     pay, printTemporary, saveQuotation, openShift, creditWarning, handleNumpadPress, handleQuickTender,

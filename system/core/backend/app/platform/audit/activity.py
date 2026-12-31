@@ -374,7 +374,7 @@ class _Row:
             if len(found) > 1:
                 return {"now": {"text": self.words.say(f"{len(found)} أصناف", f"{len(found)} products")}}
             if found:
-                return self._short(key, found[0])
+                return {**self._short(key, found[0]), **({"name": found[0]["name"]} if self.action.named else {})}
         if self.action.changes and len(self.lines) == 1:
             line = self.lines[0]
             return {**self._short(line["key"], line), "name": line["name"]}
@@ -389,6 +389,8 @@ class _Row:
         value, detail = self.details.get(key), self._detail(key)
         if isinstance(value, list) and detail and detail.lines is None:
             return {"now": self.words.value(detail, value, whole=False)}
+        if detail and detail.listed[0] and value is not None:
+            return {"now": {"text": self.words.say(*detail.listed).format(n=_plain(value))}}
         return {k: v for k, v in line.items() if k in ("was", "now")}
 
     def reason(self) -> str | None:
@@ -411,7 +413,7 @@ class _Row:
             "branch": self.names["branches"].get(row["branch_id"]),
             "details": [{k: v for k, v in line.items() if k != "key"} for line in self.lines],
             "old": self.old, "reason": self.reason(),
-            "open": {"to": record.page.replace("{id}", str(about)), "name": self.words.say(record.open_ar, record.open_en)}
+            "open": {"to": record.page.replace("{id}", str(about)).replace("{branch}", str(row["branch_id"] or "")), "name": self.words.say(record.open_ar, record.open_en)}
             if there and record.page and can(self.user, *record.needs) else None,
         }
 
@@ -479,13 +481,21 @@ async def sheet(db: AsyncSession, user, asked: Asked, cut: bool) -> tuple[list[d
     note = await sheets.left_out(rows, lambda: _count(db, where, params), sheets.PERIOD, cut, "created_at")
     said = await asyncio.to_thread(_in_words, rows, user, "ar", await _names(db, rows, "ar"), isolate=False)
     return [{"date": r["at"], "who": r["who"] or "مش معروف مين", "what": r["what"], "was": _cell((r["change"] or {}).get("was")),
-             "now": _cell((r["change"] or {}).get("now")), "all_details": _in_a_line(r), "warehouse": r["branch"], "reason": r["reason"]} for r in said], note and note.ar
+             "now": _now(r["change"]), "all_details": _in_a_line(r), "warehouse": r["branch"], "reason": r["reason"]} for r in said], note and note.ar
 
 
 def _cell(value: dict | None) -> Decimal | str | None:
     if not value:
         return None
     return Decimal(value["text"]) if value.get("money") else value["text"]
+
+
+def _now(change: dict | None) -> Decimal | str | None:
+    """As the list says it: one value under its name stays under it, so that a price isn't read as money taken."""
+    now = _cell((change or {}).get("now"))
+    if now is None or not change.get("name") or change.get("was"):
+        return now
+    return f"{change['name']}: {f'{now:,.2f}' if isinstance(now, Decimal) else now}"
 
 
 def _in_a_line(row: dict) -> str:

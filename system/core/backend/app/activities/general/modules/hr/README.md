@@ -41,16 +41,27 @@ paid one never.
 
 ## With or without attendance
 
-A monthly salary doesn't need attendance. `records_attendance` says which kind of shop this is, and
-`services/payroll.pay_basis` reads it:
+A monthly salary doesn't need attendance. Whether the shop records any is the feature `hr.attendance` (ADR-024), one answer
+wherever it is given: with the shop's features, or to «المحل بيسجّل حضور الموظفين؟» on the payroll pages, which the settings and the
+routes call `records_attendance`. `services/payroll.pay_basis` reads it for a month:
 
-- `true`: calculated from attendance (below). A month with none stays zero, and the payroll page questions
+- on: calculated from attendance (below). A month with none stays zero, and the payroll page questions
   it; it never becomes a full salary by itself.
-- `false`: `services/full_salary.py` pays the whole salary, less advances and deductions, plus bonuses.
+- off, or on from a later month: `services/full_salary.py` pays the whole salary, less advances and deductions, plus bonuses.
   Whoever joined or left inside the month (`hire_date`, `left_on`) is paid for the calendar days between
   (20 of November's 30). A month that hasn't started isn't calculated.
-- empty (a shop that hasn't said): attendance, if it ever recorded any; otherwise `POST /hr/payroll/calculate`
+- a shop that hasn't said: attendance, if it ever recorded any; otherwise `POST /hr/payroll/calculate`
   and the previews are refused until it says, and the payroll page asks.
+
+Changing it in the middle of a month (`services/attendance_feature.py`): turned on, it counts from the first of the next month
+(`attendance_from` in `hr_settings`), and this one is paid whole, whatever is recorded meanwhile; turned off, every month that isn't
+approved is paid whole. An approved month never changes. The first answer of a shop that never gave one postpones nothing.
+`GET /hr/attendance/turning` says what the other answer would do, and the page shows it before it is saved.
+
+**Off** (`feature_off`, 404): recording a day, the file, the shifts' changes and the attendance report. The days and the shifts are still
+read: the employee's report dialog lists a month's days. `hr.advances` off refuses a new cash advance only; deductions, bonuses, a
+till's shortage and collecting what was given go on. For one release the old `records_attendance` row is still written, for the
+version before.
 
 An entry paid without attendance has no `working_days`, `absent_days`, `total_hours` or `hourly_rate`, and
 the days of its breakdown are `unrecorded` (`pre-hire` and `left` for those not paid). The routes give it
@@ -114,13 +125,38 @@ closed books can't be reopened, so its salaries would be stuck. The page says wh
 A record counts once: in the first month approved that ends after its date, whatever month that is
 (`hr_advances.collected_in_period_id`, emptied when the month is reopened). So one can be given in a month already
 approved or paid, and it can't be cancelled once counted. A deduction or a bonus of a month nobody ran stays that
-month's: only one recorded after its month was approved (a till shortage at the end of a shift, say) goes to the
+month's: only one recorded after its month was approved goes to the
 next. Those from earlier months are listed before the approval
 (`earlier_records` of the period), and each can be left out of this month or marked as settled outside the payroll,
 with a reason (`services/earlier_records.py`). Settling moves no cash and posts nothing: in the ledger the employee
 still owes a settled advance until an accountant's entry. The slip lists the records its pay was calculated from, each with its date.
-A shift's shortage or surplus keeps its shift (`hr_advances.shift_id`): a payment of that shift found later to have never been
-taken gives back only what was deducted for it and still stands (`pos/never_taken.py`).
+
+## A shift's shortage (`services/shortages.py`)
+
+It never comes off a salary by itself, and a surplus touches no pay. The payroll page lists each shortage of the month's cashiers
+(`shortages` of the period) and whoever prepares the payroll deducts it, part of it or nothing: `PUT /hr/payroll/period/shortages/{shift_id}`
+`{amount, shortage}` (`shortage`: as it was on their screen; 409 when it changed), which calculates that pay again. Nobody decides on
+their own shift's, but the owner.
+
+- **Whose:** the employee whose sign-in account closed it (`hr_employees.user_id`, one line on their form; `GET /hr/employees/accounts`), from the first day
+  of the month being prepared when the account was linked (`drawer_from`). Linking someone never brings older ones.
+- **Cash that was "with a person":** a closing can say somebody took the cash, who then says he never received it, and the owner can make it a shortage
+  of the shift (finance's `safes.settle_held`, `safe.held_settled`). The line says whose name it was in and how much (`held`), and so does the log beside
+  the decision; the slip and the advances tab don't. Whoever was named (`named`) decides nothing about that shift, but the owner.
+- **Where it is kept:** the shortage is the shift's, asked of pos each time ("shifts.short"). `hr_shift_shortages` keeps the answers, by shift, and a
+  deduction is a record of `hr_advances` that names its shift, cancelled only from the payroll page. One nobody decided has no row: it follows the
+  shift, and waits for the next month when a month is approved without it. The page says so before the approval.
+- **A pay that doesn't cover it** (`uncovered`): the month's salary has only what the pay covers (`payroll._covered`), so the table, the slip and the
+  reports add up before the approval too, and the line says what is left for the next month. Lateness and the other deductions come first, then the
+  shifts' shortages, the last shift giving way first, then the advances; the line says so when there are any. The approval makes the answer and its
+  record about that much, and the next month asks about the rest. Opening the month again puts it back.
+- **Nothing left to pay** because of them (`paid_nothing`): the approve step says whose, and goes on.
+- **By hand** (`PUT /hr/payroll/{id}`) the deductions don't go below what is deducted for shifts, nor the bonuses below what goes back.
+- **It changes later** (a sale that arrived late, a payment found never taken: `listeners.py`): in a month still open the deduction is taken off and the line asks
+  again. After an approved month, what was added asks in the next one, and what was deducted beyond the shortage that is left goes back with the
+  next salary, or as a draft expense to someone who left (`finance` README). Opening that month again undoes what no salary took yet.
+- **Said** on the slip and in the advances tab with its day, the time when the cashier had two that day, and the branch in a shop with several.
+- **On the staff page**, an account says whose payroll file it is ("person.file", `answers.py`).
 
 ## Advances, deductions, bonuses (`hr_advances`)
 
@@ -146,12 +182,18 @@ name. Month filters are ranges on the indexed date columns (`work_date`, `date`)
 device's log, one punch (a time with its date); titles are matched in Arabic and English by `COLUMNS`, so a new device's
 title is one more alias there.
 
+The screen reads the file first (`check=true`, nothing saved), then sends it with the same `client_id`: a form field that names the attempt, so
+a double click is imported once and both get the first one's answer (`framework/idempotency.py`).
+
 - A day's check-in is its first punch and its check-out the last; punches within five minutes are one. Which day a punch
   belongs to follows `day_start_hour`, and a check-out before its check-in is the next morning's.
 - One punch alone in a device's log is the check-out when the device says so, or when it is nearer to the end of the
   employee's shift than to its start: a device writes "in" by itself when nobody presses a key.
 - `attlog.dat` has no titles and is known by its first line. It holds every punch the device kept, so what is already
   saved the same is left as it is.
+- A file adds to a recorded day and never takes from it (`joined`): a punch before the check-in or after the check-out, the punch
+  that was missing, a status where there was nothing. An older file after a newer one, or a second door's device, loses nothing.
+  Where it says otherwise the day stays, and the answer lists it in `kept`; a person changes it by hand, and then no file does.
 - `3/2/2025` is 3 February, unless some date in the file can only be read month first: then the whole file is.
 - A device's `00000012` is employee `12`. A name two active employees share is refused, not guessed.
 - A row with a date or time that can't be read is left out and said, never saved as a missed punch: a time in words («تسعة») is one.
@@ -205,9 +247,11 @@ the three on A4; `services/day_notes.py` says in English what the engine writes 
   any column (an old month, a pay that couldn't cover its deductions) has one of its own.
 - **An employee's salary in detail** has the payslip's lines, each with how it was worked out («207 ساعة و20 دقيقة × 28.8462»). That is
   printed only when it comes to the stored amount. Then what the month was priced by, and its days on a page of their own.
-- **The month's attendance** has each employee's days together, with what they came to. The weekly day off is marked. A day's hours and its note
-  are the salary's own (`payslips._counted`): a missing punch says what it was counted for, and the total is the hours of the detailed report.
-  Salaries paid whole count nothing, so it shows only what was punched.
+- **The month's attendance** has each employee's days together, with what they came to. The weekly day off is marked. How many days were attended
+  and how many were leave, a day's hours and its note are the salary's own (`payslips._counted`, said by `slip.days_said` on all three and on
+  the payslip): an errand is a day attended, a leave beyond the paid ones has words of its own («يوم فوق حد الإجازات»), a missing punch says
+  what it was counted for, and the total is the hours of the detailed report. Salaries paid whole count nothing, so it shows only what was
+  recorded.
 
 The payslip (`report_type=ticket`, `services/slip.py`) is one of the shop's papers: built from `printing/sheet.py` on A4 and
 `receipt.py` on the roll, by the shop's paper setting (or `paper=A4|80mm`), in `lang`. A line for each earning and deduction with its
@@ -218,6 +262,11 @@ The note on a salary changed by hand is printed only when `notes_on_slip` is set
 printed. Without it the line says «تعديل من الإدارة» and the amount.
 
 ## Settings (`GET` / `PUT /hr/settings`)
+
+The shop changes them on the settings pages, `/settings/payroll` (`settings.json`, `settings.py`), which says them in its own
+words (`services/shop_rules.py`): what an hour late costs in all (the multiplier and the hour itself), and one line for the
+default shift. What the page shows for `records_attendance` is the shop's own answer, or yes for one that has attendance and never said. The routes stay for
+the payroll page's own question and for the employees' screen; both ways save through `services/payroll.save_rules`.
 
 `records_attendance`: above. Typed (`services/payroll_engine.SETTINGS`), each with its default, the value that used to be fixed
 (HR-12): `overtime_enabled`, `weekend_paid` (on), `weekend_day` (Python's
@@ -256,7 +305,8 @@ server's.
 ## Tests
 
 `system/erp/backend/tests/test_hr_ready.py`, `test_c_hr.py`, `test_payroll_only_the_shops_rules.py`, `test_payroll_recalculation.py`,
-`test_shift_minutes.py`, `test_salary_without_attendance.py`, `test_d_fixes.py`, `test_money_flows_finance.py`, `test_accounting_postings_2.py`;
+`test_shift_minutes.py`, `test_salary_without_attendance.py`, `test_hr_features.py`, `test_d_fixes.py`, `test_money_flows_finance.py`,
+`test_accounting_postings_2.py`;
 `e2e/api/test_hr.py`, `test_periods.py`, `test_security.py`, `test_sessions.py`.
 
 ## Screens

@@ -10,8 +10,12 @@ import {
   TableRow,
 } from "@/components/kit/table";
 import { Calendar, CheckCircle2, Plus } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { useBranch } from "@app/components/AppShell";
+import { api } from "@/lib/api";
 import { sound } from "@/lib/sound";
 import { useClinic } from "../ClinicContext";
+import { oclock } from "../day/words";
 import QueryState from "../components/QueryState";
 import ListPager from "../components/ListPager";
 import { moneyEGP } from "../format";
@@ -23,6 +27,10 @@ export default function AppointmentsTab() {
   const isSample = useIsSample("clinic_appointments");
   const c = useClinic();
   const { data, paging, search, actions, openDialog, perms } = c;
+  // A doctor's own visits come from every branch: one in another says where it is.
+  const { branchId } = useBranch();
+  const places = useQuery<{ id: string; name: string }[]>({ queryKey: ["warehouses"], queryFn: () => api.get("/stock/warehouses"), staleTime: 5 * 60_000 }).data;
+  const elsewhere = (id?: string | null) => (id && id !== branchId ? places?.find((p) => p.id === id)?.name : undefined);
   return (
     <Card className="border-border/70 overflow-hidden shadow-xs bg-card/80">
       <div className="p-4 border-b border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-muted/10">
@@ -78,14 +86,14 @@ export default function AppointmentsTab() {
               </TableCell>
               <TableCell>
                 <div className="text-xs font-medium text-foreground">{a.doctor_name}</div>
-                <div className="text-[11px] text-muted-foreground">{a.department}</div>
+                <div className="text-[11px] text-muted-foreground">{[a.department, elsewhere(a.warehouse_id)].filter(Boolean).join(" · ")}</div>
               </TableCell>
               <TableCell className="text-center">
                 <div className="num block text-xs text-foreground">{a.appointment_date}</div>
-                <div className="num block text-[11px] text-muted-foreground">{a.time_slot}</div>
+                <div className="num block text-[11px] text-muted-foreground">{oclock(a.time_slot)}</div>
               </TableCell>
               <TableCell className="num text-xs font-bold text-foreground text-left">
-                {moneyEGP(a.consultation_fee)}
+                {a.fee_not_said ? "—" : moneyEGP(a.consultation_fee)}
               </TableCell>
               <TableCell className="text-center">
                 <Badge

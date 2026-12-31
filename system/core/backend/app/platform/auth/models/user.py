@@ -12,7 +12,7 @@ from app.db.base import Base
 if TYPE_CHECKING:
     from app.activities.general.modules.inventory.models.warehouse import Warehouse
     from app.platform.permissions.models import (
-        UserPosition, UserRoleAssignment, UserFacilityAssignment,
+        UserPosition, UserRoleAssignment,
         UserPermissionOverride, PatientAccessAssignment
     )
 
@@ -37,6 +37,8 @@ class User(Base, TenantScoped):
     password_hash: Mapped[str] = mapped_column(String(256), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_manager: Mapped[bool] = mapped_column(Boolean, default=False)
+    # «كل الفروع»: what they manage, they manage in every branch, and what is the whole company's with it (permissions/branches.py).
+    all_branches: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     # The role the user acts as now, one of their assigned roles (ADR-006 phase 3).
     active_role_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("sys_roles.id", ondelete="SET NULL"), nullable=True)
     # Tokens issued before this are refused (password change or reset ends every session, #77).
@@ -55,6 +57,5 @@ class User(Base, TenantScoped):
     warehouses: Mapped[list["Warehouse"]] = relationship(secondary=user_warehouses, back_populates="users", lazy="selectin")
     positions: Mapped[list["UserPosition"]] = relationship("UserPosition", back_populates="user", cascade="all, delete-orphan", lazy="select")
     role_assignments: Mapped[list["UserRoleAssignment"]] = relationship("UserRoleAssignment", back_populates="user", cascade="all, delete-orphan", lazy="select")
-    facility_assignments: Mapped[list["UserFacilityAssignment"]] = relationship("UserFacilityAssignment", back_populates="user", cascade="all, delete-orphan", lazy="select")
     permission_overrides: Mapped[list["UserPermissionOverride"]] = relationship("UserPermissionOverride", foreign_keys="UserPermissionOverride.user_id", back_populates="user", cascade="all, delete-orphan", lazy="select")
     patient_assignments: Mapped[list["PatientAccessAssignment"]] = relationship("PatientAccessAssignment", back_populates="user", cascade="all, delete-orphan", lazy="select")

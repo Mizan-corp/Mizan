@@ -1,28 +1,31 @@
 // Cancelling something the kitchen has: how many of it, and why.
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Input, Modal, Spinner, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { qty } from "@/lib/format";
 import { useErpText } from "@app/lib/erpStrings";
 import { newLocalId } from "@app/lib/offline";
+import { LATE } from "@app/platform/printing/api";
 import { type Order, type OrderLine, ordersApi } from "../ordersApi";
 import { useLineWords } from "./orderParts";
 import { Stepper } from "./setupParts";
+import { ORDER_WORDS } from "../orderStrings";
 
 const WHY = ["غيّروا رأيهم", "اتأخر", "اتكتب غلط", "خلص"];
 
 export function CancelLine({ order, line, onDone, onClose }: { order: Order; line: OrderLine; onDone: () => Promise<unknown>; onClose: () => void }) {
-  const { t, tf } = useErpText();
+  const { t, tf } = useErpText(ORDER_WORDS);
   const words = useLineWords();
   const { toast } = useToast();
+  const qc = useQueryClient();
   const [id] = useState(newLocalId);
   const all = Number(line.qty);
   const [many, setMany] = useState(all);
   const [why, setWhy] = useState("");
   const cancel = useMutation({
     mutationFn: () => ordersApi.cancel(order.id, line.id, { id, qty: String(many), reason: why.trim() }),
-    onSuccess: async () => { await onDone(); onClose(); },
+    onSuccess: async () => { void qc.invalidateQueries({ queryKey: LATE }); await onDone(); onClose(); },
     onError: (e) => toast("error", (e as Error).message),
   });
   return (
@@ -44,7 +47,7 @@ export function CancelLine({ order, line, onDone, onClose }: { order: Order; lin
           </div>
           <Input aria-labelledby="why" dir="auto" className="h-11" maxLength={200} value={why} placeholder={t("أو اكتب السبب")} onChange={(e) => setWhy(e.target.value)} />
         </div>
-        <p className="text-sm text-muted-foreground">{t("بيتسجل باسمك، والمطبخ بيشوفه متشطب.")}</p>
+        <p className="text-sm text-muted-foreground">{t("بيتسجل باسمك، والمطبخ بيعرف لو لسه بيجهزه.")}</p>
         <Button type="submit" variant="danger" className="h-12 text-base" disabled={why.trim().length < 2 || cancel.isPending}>{cancel.isPending && <Spinner />}{t("الغيه")}</Button>
       </form>
     </Modal>

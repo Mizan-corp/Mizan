@@ -32,6 +32,10 @@ const pick = async (label: string, option: string, value: string) => {
   await screen.findByRole("option", { name: option });
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 };
+const supplier = async (name: string, label = "المورد") => {
+  fireEvent.click(screen.getByLabelText(label));
+  fireEvent.click(await screen.findByRole("option", { name }));
+};
 const sent = (path: string) => state.post.mock.calls.filter(([url]) => url === path).map(([, body]) => body);
 
 describe("receiving without a supplier", () => {
@@ -61,7 +65,7 @@ describe("receiving without a supplier", () => {
     fireEvent.click(screen.getByRole("button", { name: "على حساب مورد" }));
     expect(confirm().disabled).toBe(true);
     expect(document.getElementById(confirm().getAttribute("aria-describedby")!)?.textContent).toBe("اختار المورد");
-    await pick("المورد", "النور للكابلات", "u1");
+    await supplier("النور للكابلات");
     fireEvent.click(confirm());
     await waitFor(() => expect(sent("/purchases/o1/receive")).toEqual([expect.objectContaining({ supplier_id: "u1", amount_paid: "0" })]));
     expect(sent("/suppliers")).toEqual([]);
@@ -70,7 +74,7 @@ describe("receiving without a supplier", () => {
   it("adds a supplier by name once, and never one the shop has", async () => {
     show("receive");
     fireEvent.click(screen.getByRole("button", { name: "على حساب مورد" }));
-    await pick("المورد", "النور للكابلات", "new");
+    await supplier("مورد جديد");
     const name = screen.getByLabelText("اسم المورد الجديد");
     fireEvent.change(name, { target: { value: "  " } });
     expect(confirm().disabled).toBe(true);
@@ -84,6 +88,36 @@ describe("receiving without a supplier", () => {
     expect(sent("/purchases/o1/receive")[1]).toMatchObject({ supplier_id: "u2" });
   });
 
+  it.each(["أحمد للورق", "احمد  للورق"])("finds the shop's own supplier far past the first page, typed «%s», and adds nobody", async (typed) => {
+    const shop = [...Array.from({ length: 509 }, (_, i) => ({ id: `u${i + 1}`, name: `مورد ${i + 1}` })), { id: "u510", name: "أحمد للورق" }];
+    const folded = (s: string) => s.replace(/أ/g, "ا"); // as the server's search reads it (test_find_customers.py)
+    const open = () => {
+      show("receive");
+      const others = state.get.getMockImplementation()!;
+      state.get.mockImplementation((url: string, params: { search: string; page_size: number }) => url !== "/suppliers" ? others(url, params)
+        : Promise.resolve({ items: shop.filter((s) => folded(params.search).split(/\s+/).every((word) => folded(s.name).includes(word))).slice(0, params.page_size) }));
+      fireEvent.click(screen.getByRole("button", { name: "على حساب مورد" }));
+    };
+    // Through «مورد جديد», as somebody does who doesn't see the name in the list.
+    open();
+    fireEvent.click(screen.getByLabelText("المورد"));
+    await screen.findByRole("option", { name: "مورد 1" });
+    expect(screen.queryByRole("option", { name: "أحمد للورق" })).toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: "مورد جديد" }));
+    fireEvent.change(screen.getByLabelText("اسم المورد الجديد"), { target: { value: typed } });
+    fireEvent.click(confirm());
+    await waitFor(() => expect(sent("/purchases/o1/receive")).toEqual([expect.objectContaining({ supplier_id: "u510" })]));
+    // And by typing it where the supplier is chosen.
+    cleanup();
+    open();
+    fireEvent.change(screen.getByLabelText("المورد"), { target: { value: typed } });
+    fireEvent.click(await screen.findByRole("option", { name: "أحمد للورق" }));
+    fireEvent.click(confirm());
+    await waitFor(() => expect(sent("/purchases/o1/receive")).toHaveLength(2));
+    expect(sent("/purchases/o1/receive")[1]).toMatchObject({ supplier_id: "u510" });
+    expect(sent("/suppliers")).toEqual([]);
+  });
+
   it("tells who may not pay why, and takes the goods on a supplier's account", async () => {
     state.finance = false;
     show("receive");
@@ -91,7 +125,7 @@ describe("receiving without a supplier", () => {
     expect(screen.getByRole("button", { name: "على حساب مورد" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText(/«اتدفعت كلها» بيختارها اللي معاه صلاحية المالية/)).toBeTruthy();
     expect(screen.queryByLabelText("المدفوع الآن (ج.م)")).toBeNull();
-    await pick("المورد", "النور للكابلات", "new");
+    await supplier("مورد جديد");
     fireEvent.change(screen.getByLabelText("اسم المورد الجديد"), { target: { value: "النور  للكابلات" } });
     fireEvent.click(confirm());
     await waitFor(() => expect(sent("/purchases/o1/receive")).toEqual([expect.objectContaining({ supplier_id: "u1", amount_paid: "0" })]));
@@ -110,7 +144,7 @@ describe("receiving without a supplier", () => {
     useI18nStore.getState().setLocale("en");
     show(what);
     if (what === "receive") fireEvent.click(screen.getByRole("button", { name: "On a supplier’s account" }));
-    await pick("Supplier", "النور للكابلات", "new");
+    await supplier("New supplier", "Supplier");
     expect(screen.getByLabelText("New supplier’s name")).toBeTruthy();
     expect(arabicShown(document.body, ["كابل نحاس", "لفة", "النور للكابلات", "الخزنة الرئيسية", "خزنة الفرع"])).toEqual([]);
   });
@@ -118,7 +152,7 @@ describe("receiving without a supplier", () => {
   it("says what goes on the account of the supplier chosen later", async () => {
     show("choose");
     expect(screen.getByText(/73\.25/)).toBeTruthy();
-    await pick("المورد", "النور للكابلات", "u1");
+    await supplier("النور للكابلات");
     fireEvent.click(confirm("سجّل على حسابه"));
     await waitFor(() => expect(sent("/purchases/o1/supplier")).toEqual([{ supplier_id: "u1" }]));
   });

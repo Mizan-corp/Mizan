@@ -27,7 +27,7 @@ async def listed(db: AsyncSession, period: dict | None, month: str) -> list[dict
         SELECT a.id, a.employee_id, e.name, a.record_type, a.amount, a.date, a.note, a.settled_in_period_id, a.settled_reason
         FROM hr_advances a JOIN hr_employees e ON e.id = a.employee_id
         JOIN hr_payroll_entries pe ON pe.employee_id = a.employee_id AND pe.period_id = :p
-        WHERE a.tenant_id = :tid AND pe.tenant_id = :tid AND a.date < :start AND a.status <> 'cancelled'
+        WHERE a.tenant_id = :tid AND pe.tenant_id = :tid AND a.shift_id IS NULL AND a.date < :start AND a.status <> 'cancelled'
           AND a.collected_in_period_id IS NULL AND ((a.record_type = ANY(:monthly)) IS NOT TRUE OR EXISTS (
               SELECT 1 FROM hr_payroll_periods own WHERE own.tenant_id = :tid
               AND own.status IN ('approved', 'paid')

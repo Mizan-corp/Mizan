@@ -71,7 +71,7 @@ async def _books_agree(env) -> None:
 
 
 async def _ledger(env) -> dict:
-    return {r: await _account(env, r) for r in ("inventory", "inventory_loss", "other_income", "opening_equity")}
+    return {r: await _account(env, r) for r in ("inventory", "inventory_loss", "transfer_loss", "other_income", "opening_equity")}
 
 
 @pytest.fixture
@@ -94,6 +94,20 @@ async def test_sent_then_received_changes_no_value_and_posts_nothing(env):
         assert (t["status"], t["lines"][0]["on_the_way"], [e["kind"] for e in t["events"]]) == ("received", "0.000", ["sent", "received"])
     assert await _have(env) == (6, 24) and await _value(env) == before and await _ledger(env) == books
     await _books_agree(env)
+
+
+async def test_half_a_piece_is_refused_unless_there_is_a_half(env):
+    async with _client() as c:
+        assert "من غير كسور" in (await _send(c, env, {env["product"]: "1.5"}, ok=400))["detail"]
+        t = await _send(c, env, {env["product"]: 2})
+        assert "من غير كسور" in (await _receive(c, env, t, "1.5", ok=400))["detail"] and await _have(env) == (8, 20)
+        await _receive(c, env, t)
+        cable = await _add(env, c, "كابل", unit="متر")
+        await _count(env, c, {cable: 9, env["product"]: "7.5"})
+        for p in (cable, env["product"]):
+            await _receive(c, env, await _send(c, env, {p: "1.5"}))
+    assert await _known(env, cable) == D("7.5")
+    assert await _have(env) == (6, D("23.5"))
 
 
 async def _worth(c, env) -> tuple:
@@ -182,9 +196,9 @@ async def test_what_leaves_beyond_the_record_lowers_no_value(env):
         pid = await _add(env, c, "سكر", opening_qty="20", opening_warehouse_id=str(env["a"]))
         start = (await _worth(c, env))[0]
 
-        async def worth(more):
+        async def worth(more, books=None):
             now = await _worth(c, env)
-            assert [v - start for v in now] == [more] * 3, (now, start)
+            assert [v - start for v in now] == [more, more, more if books is None else books], (now, start)
 
         await _sell(env, c, pid, 3, "b")  # nothing recorded: worth nothing, never less
         await worth(0)
@@ -207,7 +221,7 @@ async def test_what_leaves_beyond_the_record_lowers_no_value(env):
             await stock.apply_movement(s, product_id=uuid.UUID(pid), warehouse_id=env["b"], movement_type=MovementType.sale, qty=D(10), allow_negative=True)
             await stock.forget(s, uuid.UUID(pid))
             await s.commit()
-        await worth(-540)  # B's 7, and not the 3 below
+        await worth(-540, books=-720)  # B's 7, and not the 3 below: the books hold those too, as the next count starts from the record
         await _arrive(env, pid, MovementType.purchase, 5, "b")
         await worth(-420)
         await _count(env, c, {pid: 4}, branch="b")
@@ -251,9 +265,10 @@ async def test_lost_goods_are_the_sending_branchs_loss_with_who_answers_for_them
         t = await _decide(c, env, t, "lost", responsible="carrier", note="وقع في الطريق")
     assert (t["status"], t["events"][-1]["responsible"], t["events"][-1]["note"]) == ("less", "سيد السواق", "وقع في الطريق")
     assert await _have(env) == (5, 23) and before - await _value(env) == 120
-    assert (await _ledger(env))["inventory_loss"] - books["inventory_loss"] == 120
+    now = await _ledger(env)
+    assert (now["transfer_loss"] - books["transfer_loss"], now["inventory_loss"] - books["inventory_loss"]) == (120, 0)
     await _books_agree(env)
-    where = await _sql(env, "SELECT l.warehouse_id FROM acc_lines l JOIN acc_accounts a ON a.id = l.account_id WHERE a.role = 'inventory_loss' AND l.debit = 120")
+    where = await _sql(env, "SELECT l.warehouse_id FROM acc_lines l JOIN acc_accounts a ON a.id = l.account_id WHERE a.tenant_id = :t AND a.role = 'transfer_loss' AND l.debit = 120", t=env["tenant_id"])
     assert [r.warehouse_id for r in where] == [env["a"]]
 
 
@@ -333,12 +348,14 @@ async def test_who_reads_and_who_changes_follow_the_one_rule_of_branches(env):
         await _receive(c, env, t, ok=404)
         await _back(c, env, t, who="cashier", ok=404)
         assert t["number"] not in await paper(c, "cashier")
-        # The company's figures open every branch to read, and none to change.
+        # The company's figures don't open a branch by themselves. «كل الفروع» does, to read and to change.
         await _sql(env, "UPDATE sys_roles SET grants = CAST(:g AS jsonb) WHERE id IN (SELECT role_id FROM user_role_assignments WHERE user_id = :u)",
                    g=json.dumps(["operations", "reports:finance"]), u=env["users"]["cashier"])
+        await _call(c, env, "GET", f"/{t['id']}", "cashier", 404)
+        await _sql(env, "UPDATE users SET all_branches = true WHERE id = :u", u=env["users"]["cashier"])
         seen = await _call(c, env, "GET", f"/{t['id']}", "cashier")
-        assert seen["may"] == {"receive": False, "take_back": False, "decide": False}
-        await _receive(c, env, t, ok=403)
+        assert seen["may"] == {"receive": True, "take_back": True, "decide": False}
+        assert (await _receive(c, env, t))["status"] == "received"
 
 
 async def test_a_shops_own_roles_receive_when_they_already_move_stock(env):
@@ -478,10 +495,14 @@ async def test_a_stocktake_approved_while_goods_are_on_the_way(env):
     await _books_agree(env)
 
 
+@pytest.mark.parametrize("before", [False, True])
 @pytest.mark.parametrize(("counted", "in_count"), [(24, True), (20, False)])
-async def test_received_while_a_stocktake_is_open(env, counted, in_count):
+async def test_received_while_a_stocktake_is_open(env, counted, in_count, before):
+    """`before`: the branch had counted the product already. If not, its opening stock is what the count puts right."""
     async with _client() as c:
         pid = str(env["product"])
+        if before:
+            await _count(env, c, {pid: 20}, "b")
         t = await _send(c, env, {pid: 4})
         st = await _open(c, env, warehouse_id=str(env["b"]))
         await _enter(c, env, st, {pid: counted}, who="manager")
@@ -639,3 +660,16 @@ async def test_a_branchs_request_is_sent_and_then_received(env):
         assert (t["request_number"], t["carrier"]) == (doc["doc_number"], "سيد")
         await _receive(c, env, await _call(c, env, "GET", f"/{t['id']}", "cashier"))
         assert await _have(env) == (6, 24)
+
+
+async def test_a_movement_says_which_transfer_it_belongs_to(env):
+    """For the screen to write its note in the reader's language; a note someone typed on another movement names none."""
+    h, a = env["h"]["manager"], str(env["product"])
+    async with _client() as c:
+        await _count(env, c, {env["product"]: 9})
+        t = await _receive(c, env, await _send(c, env, {env["product"]: 2}))
+        for path in ("/stock/movements", f"/products/{a}/movements"):
+            rows = (await c.get(path, params={"product_id": a}, headers=h)).json()["items"]
+            said = {m["movement_type"]: m["transfer_number"] for m in rows if m["ref_type"] == "dispatch"}
+            assert said == {"transfer_out": t["number"], "transfer_in": t["number"]}, path
+            assert {m["transfer_number"] for m in rows if m["ref_type"] != "dispatch"} == {None}, path

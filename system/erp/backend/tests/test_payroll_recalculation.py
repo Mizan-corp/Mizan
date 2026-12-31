@@ -12,7 +12,7 @@ from sqlalchemy import text
 
 from app.core.exceptions import ConflictError
 from app.platform.tenancy.context import bound_tenant_id, current_tenant_id
-from tests.test_hr_ready import MONTH, _attend, _client, _headers, _session, _workspace
+from tests.test_hr_ready import MONTH, _attend, _client, _headers, _records, _session, _workspace
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -31,7 +31,7 @@ async def cleanup_db_connections():
 
 async def _whole_salaries(db) -> None:
     """The shop pays 2600 whole to each: nothing here is about attendance."""
-    await db.execute(text("INSERT INTO hr_settings (key, value) VALUES ('records_attendance', 'False')"))
+    await _records(db, False)
     await db.commit()
 
 
@@ -248,6 +248,25 @@ async def test_a_leave_or_an_errand_with_no_time_on_it_is_paid():
         assert await as_it_was() == {"changed": [], "changed_rules": []}  # an approved month stays as it was approved
 
 
+async def test_a_leave_written_after_the_calculation_is_a_change_of_the_attendance_only():
+    """The month took none of its leaves for an absence, so that isn't said."""
+    from app.activities.general.modules.hr.services import payroll, recalculation
+
+    ws = await _workspace()
+    a = ws["emps"][0]
+    db, user = await _session(ws)
+    async with db:
+        await _attend(db, a, 3)
+        await db.commit()
+        await _run(db, user, MONTH, "calculate")
+        async with _client() as c:
+            sent = {"employee_id": str(a), "work_date": f"{MONTH}-04", "check_in": None, "check_out": None, "status": "leave"}
+            assert (await c.post("/hr/attendance", headers=_headers(ws, "admin"), json=sent)).status_code == 200
+        got = await recalculation.changed(db, await payroll.get_period(db, MONTH), MONTH)
+        assert ([x["changes"] for x in got["changed"]], got["changed_rules"]) == ([[{"what": "attendance"}]], [])
+        await db.rollback()
+
+
 async def test_whole_salaries_go_by_no_rule_but_by_the_start_date():
     from app.activities.general.modules.hr.services import payroll, recalculation
 
@@ -268,7 +287,7 @@ async def test_whole_salaries_go_by_no_rule_but_by_the_start_date():
                          {"t": ws["tid"], "e": ws["emps"][0]})
         await db.commit()
         assert [p["changes"] for p in (await now())["changed"]] == [[{"what": "hired"}]]
-        await db.execute(text("UPDATE hr_settings SET value = 'True' WHERE tenant_id = :t AND key = 'records_attendance'"), {"t": ws["tid"]})
+        await _records(db, True)
         await db.commit()
         assert (await now())["changed_rules"] == ["records_attendance"]
 

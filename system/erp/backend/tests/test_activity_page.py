@@ -211,6 +211,10 @@ async def test_a_repair_sent_elsewhere_or_handed_over_with_no_invoice_is_no_corr
     assert "تغيير فرع جهاز صيانة" in _plain(moved) and _change(moved) == (("وسط البلد", False), ("المعادي", False))
     gone = await last("hand_over_unbilled", {"unbilled_reason": "دفع لصاحب المحل"}, kind="look")
     assert "تسليم جهاز صيانة من غير فاتورة" in _plain(gone) and gone["reason"] == "دفع لصاحب المحل"
+    # The price nobody billed is never a bare amount, which reads as money taken: not in the list, nor in its Excel file.
+    priced = await last("hand_over_unbilled", {"unbilled_reason": "دفع لصاحب المحل", "agreed_price": "100.00"}, kind="look")
+    assert (priced["change"]["name"], priced["change"]["now"]["text"]) == ("المتفق عليه", "100")
+    assert "المتفق عليه: 100.00" in (await _sheet(shop, kind="look"))[1]
     # Rows from when all of it was one action.
     assert "with no invoice" in _plain(await last("update", {"invoice": {"old": None, "new": "من غير فاتورة: دفع"}}, kind="look", lang="en"))
     for action in ("correct_customer", "update"):
@@ -259,7 +263,8 @@ async def test_who_reads_what(shop):  # noqa: F811
     for about in (boss["id"], seller["id"]):
         await _insert(shop, "user", "reset_password", {}, entity_id=about)
     held = (await shop.do("GET", f"/permissions/{seller['id']}"))[0]["permissions"]
-    _, manager = await _signed_in(shop, ["audit", "supervise", *held])
+    someone, manager = await _signed_in(shop, ["audit", "supervise", *held])
+    await shop.do("PUT", f"/users/{someone['id']}/work", {**(await shop.do("GET", f"/users/{someone['id']}/work"))[0], "all_branches": True})
     seen = await _said(shop, manager, kind="people", page_size=100)
     assert "كلمة سر جديدة لـ سيد" in seen and not [r for r in seen if "صاحب المحل" in r]
     assert "كلمة سر جديدة لـ صاحب المحل" in await _said(shop, kind="people", page_size=100)

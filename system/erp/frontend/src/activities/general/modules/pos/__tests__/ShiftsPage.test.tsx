@@ -36,9 +36,25 @@ const HELD = {
   ],
   payment_breakdown: [{ method: "held", wallet_name: null, count: 1, total: "200" }],
 };
+/** A shift some of whose money went into a safe and a bank account somebody named. */
+const NAMED = {
+  payment_breakdown: [{ method: "cash", wallet_name: null, safe_name: null, count: 2, total: "90" }, { method: "cash", wallet_name: null, safe_name: "Office safe", count: 1, total: "30" },
+    { method: "card", wallet_name: null, safe_name: "CIB", count: 1, total: "50" }],
+  elsewhere: [{ method: "cash", wallet_name: null, safe_name: "Office safe", amount: "30" }, { method: "card", wallet_name: null, safe_name: "CIB", amount: "50" }], elsewhere_total: "80",
+};
 const row = (id: string, type: string, held: string | null) => ({
   id, type, amount: "300", ref_id: null, note: "Repair MNT-0007", category_id: null, payment_method: "cash", wallet_id: null,
   created_at: "2026-12-28T10:01:00Z", cancelled_at: null, held_payment_id: held,
+});
+/** A shift with something in every box. */
+const EVERY = {
+  sales_total: "440", held_cash: "250", deposits_total: "25", returns_total: "90", expenses_total: "40", withdrawals_total: "15",
+  revenue_delivery_total: "300", initial_amount: "1000", expected_balance: "1270",
+};
+/** The boxes as they are read, each figure with its sign; the last is the cash expected. */
+const boxes = (root: HTMLElement) => [...within(root).getByText(/^(العهدة الافتتاحية|Opening cash)$/).closest("div")!.parentElement!.children].map((box) => {
+  const [name, figure] = [...box.querySelectorAll("p")].map((p) => p.textContent!);
+  return [name, Number(figure.replace(/[^\d.−]/g, "").replace("−", "-").match(/-?\d+\.\d\d/)![0])] as const;
 });
 let summary: object;
 let rows: object[];
@@ -47,10 +63,10 @@ let shift: typeof SHIFT | null;
 const NOTHING = { amount: null as string | null, cashier_name: null as string | null, closed_at: null as string | null };
 let left = NOTHING;
 
-async function mount(locale: "ar" | "en") {
+async function mount(locale: "ar" | "en", state?: object) {
   await useI18nStore.getState().setLocale(locale);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={["/c/shop/shifts"]}><ToastProvider><ShiftsPage /></ToastProvider></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={[{ pathname: "/c/shop/shifts", state }]}><ToastProvider><ShiftsPage /></ToastProvider></MemoryRouter></QueryClientProvider>);
 }
 
 describe("the shifts screen", () => {
@@ -79,11 +95,26 @@ describe("the shifts screen", () => {
   it("goes on to the till once the shift is open", async () => {
     await mount("ar");
     const amount = await screen.findByLabelText("العهدة الافتتاحية (ج.م)");
-    expect(screen.queryByRole("button", { name: "ابدأ البيع" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "ابدأ البيع" })).toBeNull();
     fireEvent.change(amount, { target: { value: "200" } });
     fireEvent.click(screen.getByRole("button", { name: "فتح الوردية" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/shifts/open", { warehouse_id: "a", initial_amount: "200" }));
-    expect((await screen.findByRole("button", { name: "ابدأ البيع" })).getAttribute("href")).toMatch(/\/pos$/);
+    expect((await screen.findByRole("link", { name: "ابدأ البيع" })).getAttribute("href")).toMatch(/\/pos$/);
+  });
+
+  it("opens the drawer somebody came to count, and names its branch when the page is about another", async () => {
+    auth.user.is_manager = true;
+    branches = [{ id: "a", name: "Main shop", mine: true }, { id: "b", name: "Maadi", mine: true }];
+    const viewShift = { ...SHIFT, id: "s9", cashier_name: "Sara", warehouse_id: "b", status: "closed", expected_balance: "2509.50", closed_at: "2026-12-29T09:00:00Z" };
+    summary = { ...SUMMARY, shift_id: "s9", expected_balance: "2509.50" };
+    await mount("en", { viewShift });
+    const opened = await screen.findByRole("dialog", { name: /Sara/ });
+    expect(await within(opened).findByText("Maadi")).toBeTruthy();
+    fireEvent.change(await within(opened).findByLabelText("Cash counted"), { target: { value: "2500" } });
+    fireEvent.click(within(opened).getByRole("button", { name: "Record the count" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/shifts/s9/count", { closing_balance: "2500" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    auth.user.is_manager = false;
   });
 
   it("opens with what the last shift left, says whose it was, and keeps what is typed instead", async () => {
@@ -123,7 +154,7 @@ describe("the shifts screen", () => {
     auth.perms = ["shifts"];
     await mount("ar");
     await screen.findByText("وردية مفتوحة");
-    expect(screen.queryByRole("button", { name: "ابدأ البيع" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "ابدأ البيع" })).toBeNull();
   });
 
   it("takes money in as the shop's own unless it is said to be income", async () => {
@@ -204,13 +235,86 @@ describe("the shifts screen", () => {
     summary = { ...SUMMARY, ...HELD };
     await mount("ar");
     const box = within(await screen.findByRole("region", { name: "فلوس قبل الفاتورة" }));
-    expect(box.getByText("اتاخد قبل الفاتورة: نقدي").parentElement!.textContent).toContain("300.00");
-    expect(box.getByText("اترجع للعميل: نقدي").parentElement!.textContent).toContain("100.00");
-    expect(box.getByText("اتاخد قبل الفاتورة: Vodafone Cash").parentElement!.textContent).toContain("200.00");
-    expect(box.queryByText("اترجع للعميل: Vodafone Cash")).toBeNull();
+    expect(box.getByText("كاش").parentElement!.textContent).toContain("300.00");
+    expect(box.getByText("اترجع: كاش").parentElement!.textContent).toContain("100.00");
+    expect(box.getByText("Vodafone Cash").parentElement!.textContent).toContain("200.00");
+    expect(box.queryByText("اترجع: Vodafone Cash")).toBeNull();
     fireEvent.click(box.getByText("كل دفعة وسببها (3)"));
     for (const words of ["Cheaper part", "One zero too many", "اتصحّحت"]) expect(box.getByText(new RegExp(words))).toBeTruthy();
     expect(screen.getByText("مدفوع قبل كده")).toBeTruthy();
+  });
+
+  it.each([["ar", "عند الاستلام، لسه ما اتحصّلش"], ["en", "On delivery, not collected yet"]] as const)("names what is still to be collected beside the cash (%s)", async (lang, words) => {
+    shift = SHIFT;
+    summary = { ...SUMMARY, payment_breakdown: [{ method: "cash", wallet_name: null, count: 1, total: "30.00" }, { method: "cod", wallet_name: null, count: 1, total: "70.00" }] };
+    await mount(lang);
+    expect((await screen.findByText(words, { exact: false })).closest("li")!.textContent).toContain("70.00");
+  });
+
+  it.each([["ar", "كاش قبل الفاتورة", "إغلاق الوردية"], ["en", "Cash before an invoice", "Close the shift"]] as const)("has boxes that add up to the cash expected, on the page and in the closing window (%s)", async (lang, name, close) => {
+    shift = SHIFT;
+    for (const [held, expected] of [["250", "1270"], ["-150", "870"], ["0", "1020"]]) {
+      summary = { ...SUMMARY, ...EVERY, held_cash: held, expected_balance: expected };
+      await mount(lang);
+      await screen.findByText(name);
+      const page = boxes(document.body);
+      fireEvent.click(screen.getByRole("button", { name: close }));
+      for (const all of [page, boxes(await screen.findByRole("dialog"))]) {
+        const said = all.pop()!;
+        expect(all.find(([box]) => box === name)![1]).toBe(Number(held));
+        expect(all.reduce((sum, [, amount]) => sum + amount, 0)).toBe(Number(expected));
+        expect(said[1]).toBe(Number(expected));
+      }
+      cleanup();
+    }
+    summary = SUMMARY;
+    await mount(lang);
+    await screen.findByText(lang === "ar" ? "النقدية المتوقعة في الدرج" : "Cash expected in the drawer");
+    expect(screen.queryByText(name)).toBeNull();
+  });
+
+  it("says what went into other safes and accounts, and that the drawer is without it", async () => {
+    shift = SHIFT;
+    summary = { ...SUMMARY, ...NAMED };
+    await mount("ar");
+    const box = within(await screen.findByRole("region", { name: "حسابات وخزن تانية (مش في الدرج)" }));
+    expect(box.getByText("كاش دخل خزنة تانية — Office safe").parentElement!.textContent).toContain("30.00");
+    expect(box.getByText("كارت — CIB").parentElement!.textContent).toContain("50.00");
+    expect(document.body.textContent).toMatch(/المتوقع هو الدرج بس، من غير .*80\.00.* دخلت حسابات وخزن تانية\./);
+    expect(document.body.textContent).toContain("النقدي وحده في الدرج، إلا اللي دخل خزنة تانية");
+    cleanup();
+    summary = { ...SUMMARY, ...HELD, held_breakdown: [{ method: "cash", wallet_name: null, safe_name: "Office safe", taken: "500", back: "0" }] };
+    await mount("ar");
+    expect((await screen.findByRole("region", { name: "فلوس قبل الفاتورة" })).textContent).toContain("النقدي منه في الدرج، إلا اللي دخل خزنة تانية");
+  });
+
+  it.each([["ar", "حسابات وخزن تانية (مش في الدرج)", "تحويل بنكي"], ["en", "Other accounts and safes (not in the drawer)", "Bank transfer"]] as const)("has the wallets there too, by name, and what went to no named account, in the sum under the cash expected (%s)", async (lang, title, transfer) => {
+    shift = SHIFT;
+    const elsewhere = [{ method: "wallet", wallet_name: "Vodafone Cash", safe_name: null, amount: "62" }, { method: "bank", wallet_name: null, safe_name: "CIB", amount: "988" },
+      { method: "bank", wallet_name: null, safe_name: null, amount: "250.50" }];
+    for (const more of [HELD, {}]) {  // with sales or money before a bill, and with nothing but a wallet's movement written by hand
+      summary = { ...SUMMARY, ...more, elsewhere, elsewhere_total: "1300.50" };
+      await mount(lang);
+      const box = await screen.findByRole("region", { name: title });
+      expect([...box.querySelectorAll("li")].map((li) => li.querySelector(".num")!.textContent!.match(/[\d,.]*\d/)![0])).toEqual(["62.00", "988.00", "250.50"]);
+      expect(within(box).getByText("Vodafone Cash")).toBeTruthy();
+      expect(within(box).getByText(transfer)).toBeTruthy();
+      expect(document.body.textContent).toContain("1,300.50");
+      cleanup();
+    }
+  });
+
+  it("says nothing of other accounts when nothing went there, and is in English when it does", async () => {
+    shift = SHIFT;
+    summary = { ...SUMMARY, ...HELD, elsewhere: [], elsewhere_total: "0" };
+    await mount("ar");
+    await screen.findByText("النقدية المتوقعة في الدرج");
+    expect(document.body.textContent).not.toContain("تانية");
+    cleanup();
+    summary = { ...SUMMARY, ...NAMED };
+    await mount("en");
+    await screen.findByRole("region", { name: "Other accounts and safes (not in the drawer)" });
+    expect(document.body.textContent).not.toMatch(/[\u0600-\u06ff]/);
   });
 
   it("offers no cancelling of money taken before a bill: it is corrected where it was taken", async () => {
@@ -233,6 +337,17 @@ describe("the shifts screen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close the shift" }));
     await screen.findByLabelText("Cash counted in the drawer *");
     expect(document.body.textContent).not.toMatch(/[\u0600-\u06ff]/);
+  });
+
+  it.each([[0, "Shift closed, the drawer matches"], [-5, /^Shift closed, short by .*5/], [5, /^Shift closed, over by .*5/]])("says the shift is closed, and by how much it is off: %s", async (variance, says) => {
+    shift = SHIFT;
+    await mount("en");
+    await screen.findByText("Cash expected in the drawer");
+    fireEvent.click(screen.getByRole("button", { name: "Close the shift" }));
+    fireEvent.change(await screen.findByLabelText("Cash counted in the drawer *"), { target: { value: "200" } });
+    api.post.mockImplementation(async () => { shift = null; return { variance }; });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close the shift" }));
+    await screen.findByText(says);
   });
 
   it("lets a manager close a colleague's shift, always with their own password", async () => {
@@ -259,6 +374,6 @@ describe("the shifts screen", () => {
     fireEvent.change(document.querySelector('input[type="password"]')!, { target: { value: "secret" } });
     fireEvent.click(close());
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/shifts/s2/close-with-manager",
-      { closing_balance: "200", next_day_drawer: null, notes: null, manager_id: "u1", manager_password: "secret", sales_waiting: false }));
+      { closing_balance: "200", next_day_drawer: null, notes: null, manager_id: "u1", manager_password: "secret" }));
   });
 });

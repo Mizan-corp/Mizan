@@ -33,13 +33,14 @@ from app.platform.site.site_document import SITE_KIND
 from app.platform.tenancy.context import current_tenant_id
 from app.platform.tenancy.models import Tenant
 
-from . import kit
+from . import kit, menu
 from .site_kit import site_kit
 
 log = logging.getLogger(__name__)
 
 RECORD_KEY = "site_simple_studio_v0"
 SERVICES_OFF_KEY = "site_services_off"  # "true": hide_services
+SERVICES_PATH = "/services"
 RECORD_SCHEMA = "mizan.simple-studio.experimental.v0"
 # The plain-language product wording the Simple Studio shows (ADR-017 D3.1). A client that
 # acknowledges any other version is refused, the same guard as the v4 card policy writer.
@@ -48,6 +49,7 @@ SITE_LIMIT = 200
 CHROME = "chrome"
 
 MSG_STALE = "الموقع اتغيّر من مكان تاني. افتح تاني"
+MSG_MENU_FULL = "مفيش مكان في القائمة. شيل رابط منها، وبعدين رجّع صفحة «الخدمات»."
 MSG_CONSENT = "صيغة الموافقة اتغيّرت. افتح الصفحة تاني قبل ما تكمّل."
 MSG_TOO_MANY_PRODUCTS = "الموقع بيعرض لحد 200 منتج دلوقتي. اختار المنتجات من شاشة المنتجات."
 MSG_TOO_MANY_SERVICES = "الموقع بيعرض لحد 200 خدمة دلوقتي."
@@ -508,7 +510,6 @@ def plan_build(snap: Snapshot, body, *, can_products: bool, can_services: bool, 
     # Header, footer and colours: the same rule through chrome_hash. On a live site the settings
     # are what visitors get, so the kit's header and footer go into the Simple Studio's draft
     # instead and reach visitors with «انشر» (ADR-017 D5, Phase 3).
-    from . import menu
     record = snap.record or {}
     chrome_hash = record.get("chrome_hash")
     proposed = site_service.check_settings(kit.build_settings(answers, copy, roles, facts))
@@ -650,6 +651,12 @@ class HideServicesIn(BaseModel):
     state_token: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
+class ServicesInMenuIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    state_token: str = Field(pattern=r"^[0-9a-f]{64}$")
+    shown: bool
+
+
 class ServicesShown(BaseModel):
     shown: bool
 
@@ -665,8 +672,7 @@ async def show_services(db: AsyncSession, body: ShowServicesIn, user) -> dict:
     were: a clinic that adds its first treatment afterwards had an empty one, and no screen to change
     it. What a service shows (description, starting price) stays as the owner chose at the build; a site
     built without services never asked him, so the press carries his word that they show with both."""
-    from app.activities.general.modules.helpdesk.storefront import provider
-    from app.framework.storefront_runtime import SourceUnavailable
+    from app.activities.general.modules.helpdesk.storefront import left_out, provider
     from app.platform.audit import service as audit
 
     from . import publish
@@ -677,30 +683,22 @@ async def show_services(db: AsyncSession, body: ShowServicesIn, user) -> dict:
     if not _perms(user)[1]:
         await db.rollback()
         raise HTTPException(403, MSG_SERVICES_PERM)
-    try:
-        current = provider.service_policy(snap.h_row.value if snap.h_row else None)
-    except SourceUnavailable:
-        current = {}  # a list nobody can read is no list: he is asked again
-    agreed = current.get("schema") == provider.SCHEMA_V1
-    if not agreed and body.consent_version != provider.SCHEMA_V1:
-        await db.rollback()
-        raise HTTPException(409, MSG_CONSENT)
-    if not snap.offerings:
-        await db.rollback()
-        raise HTTPException(409, MSG_NO_SERVICES)
-    if len(snap.offerings) > SITE_LIMIT:
-        await db.rollback()
-        raise HTTPException(422, MSG_TOO_MANY_SERVICES)
+    raw = snap.h_row.value if snap.h_row else None
+    agreed = left_out.chosen(raw)["schema"] == provider.SCHEMA_V1
     offerings = sorted(str(x) for x in snap.offerings)
-    value = json.dumps({"schema": provider.SCHEMA_V1, "offerings": offerings,
-                        "show_description": current["show_description"] if agreed else True,
-                        "show_starting_price": current["show_starting_price"] if agreed else True}, sort_keys=True)
+    value = left_out.everything(raw, offerings, body.consent_version)
+    for wrong, status, message in ((value is None, 409, MSG_CONSENT), (not offerings, 409, MSG_NO_SERVICES),
+                                   (len(offerings) > SITE_LIMIT, 422, MSG_TOO_MANY_SERVICES)):
+        if wrong:
+            await db.rollback()
+            raise HTTPException(status, message)
     if snap.h_row is None:
         db.add(StoreSetting(tenant_id=current_tenant_id.get(), key=provider.SETTING_KEY, value=value))
     else:
         snap.h_row.value = value
     if snap.services_off:
         await upsert_setting(db, SERVICES_OFF_KEY, "false")
+        await _services_link(db, snap, True)
     await audit.log(db, "site_simple_services", "show", user.id, getattr(user, "full_name", None),
                     changes={"offerings": len(offerings), **({} if agreed else {"services_consent_version": provider.SCHEMA_V1})})
     await db.commit()
@@ -721,6 +719,43 @@ async def hide_services(db: AsyncSession, body: HideServicesIn, user) -> Service
         await audit.log(db, "site_simple_services", "hide", user.id, getattr(user, "full_name", None), changes={"shown": False})
     await db.commit()
     return ServicesShown(shown=False)
+
+
+async def _services_link(db: AsyncSession, snap: Snapshot, shown: bool) -> bool:
+    """Take the links to the services page out of the menu and the page bottom, or put back the ones taken
+    out here. The page itself is not touched. False: there was nothing to do, or no room for them."""
+    current, record = menu.effective(snap), dict(snap.record or {})
+    if shown == menu.in_menu(current, SERVICES_PATH) or (shown and not record.get(menu.TAKEN)):
+        return False
+    if shown:
+        value = menu.put_back(current, record.pop(menu.TAKEN))
+    else:
+        value, record[menu.TAKEN] = menu.take_out(current, SERVICES_PATH)
+    if shown != menu.in_menu(value, SERVICES_PATH):
+        return False
+    await menu.write_chrome(db, snap, record, site_service.check_settings(value))
+    return True
+
+
+async def services_in_menu(db: AsyncSession, body: ServicesInMenuIn, user) -> ServicesShown:
+    """«شيلها من القائمة» and «رجّعها», for an owner who doesn't show his services. On a live site it waits
+    for «انشر» like any change to the menu."""
+    from app.platform.audit import service as audit
+
+    snap = await load_snapshot(db, lock=True)
+    if snap.record is None:
+        await db.rollback()
+        raise HTTPException(409, menu.MSG_NOT_BUILT)
+    if body.state_token != state_token(snap):
+        await db.rollback()
+        raise HTTPException(409, MSG_STALE)
+    if not await _services_link(db, snap, body.shown):
+        await db.rollback()
+        raise HTTPException(409, MSG_MENU_FULL if body.shown else MSG_STALE)
+    await audit.log(db, "site_simple_menu", "services_page", user.id, getattr(user, "full_name", None),
+                    changes={"shown": body.shown, "live": snap.live})
+    await db.commit()
+    return ServicesShown(shown=body.shown)
 
 
 async def preview(db: AsyncSession, body, user) -> dict:

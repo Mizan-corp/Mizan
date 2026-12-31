@@ -26,14 +26,36 @@ export function movementLabel(type: string): { label: string; inbound: boolean }
   return MOVEMENT_LABEL[type] ?? { label: type, inbound: true };
 }
 
-/** What stock.py writes on what left while the balance didn't have it (UNCOUNTED_NOTE). */
-const UNCOUNTED_NOTE = "خرج من غير ما يكون محسوب في الجرد";
+/** What the server writes by itself: on what left while the balance didn't have it (stock.py UNCOUNTED_NOTE), and
+ *  on one product counted with no reason typed (counting.py). */
+const OWN_NOTES = ["خرج من غير ما يكون محسوب في الجرد", "أول جرد", "جرد"];
+
+/** What a movement of a transfer was, by its `ref_type` (backend: inventory/transfers/service.py, operations/service.py). */
+const OF_TRANSFER: Record<string, string> = {
+  dispatch: "تحويل {n}", dispatch_cancel: "تحويل {n}: اتلغى", transfer_back: "تحويل {n}: رجعت", transfer_lost: "تحويل {n}: ضاعت أو اتكسرت",
+  transfer_first_count: "تحويل {n}: كانت محسوبة في الجرد", transfer_counted: "تحويل {n}: كانت محسوبة في الجرد",
+};
+
+/** The word before a document's number stays on its line. */
+const together = (text: string, number: string): string => text.replace(` ${number}`, `\u00a0${number}`);
+
+/** What a person put in a transfer's movement: the note as typed, or what follows the server's own words in it. */
+function ofPerson(note: string, ref: string, tf: (s: string, values: Record<string, string | number>) => string): string {
+  const after = (mark: string) => note.split(mark).slice(1).join(mark);
+  if (ref === "dispatch_cancel") return after(" — ");
+  if (ref === "transfer_lost") return after("، المسؤول: ") && tf("المسؤول: {who}", { who: `\u2068${after("، المسؤول: ")}\u2069` });
+  if (ref !== "dispatch" && ref !== "transfer_back") return "";
+  const asked = /^صرف طلب المخزون (\S+)$/.exec(note); // written until requests were named on the transfer itself
+  return asked ? together(tf("للطلب {n}", { n: asked[1] }), asked[1]) : note;
+}
 
 /** A movement's note: Mizan's own words in the reader's language (its number first: a phone cuts the rest), and what someone typed as they typed it. */
-export function movementNote(m: { note?: string | null; ref_type?: string | null; stocktake_number?: number | null },
+export function movementNote(m: { note?: string | null; ref_type?: string | null; stocktake_number?: number | null; transfer_number?: string | null },
   { t, tf }: { t: (s: string) => string; tf: (s: string, values: Record<string, string | number>) => string }): string {
   if (m.stocktake_number) return tf(m.ref_type === "stocktake_late" ? "جرد رقم {n} (وصل متأخر)" : "جرد رقم {n}", { n: m.stocktake_number });
-  return m.note === UNCOUNTED_NOTE ? t(m.note) : m.note ?? "";
+  if (m.transfer_number && m.ref_type && OF_TRANSFER[m.ref_type])
+    return [together(tf(OF_TRANSFER[m.ref_type], { n: m.transfer_number }), m.transfer_number), ofPerson(m.note ?? "", m.ref_type, tf)].filter(Boolean).join(" · ");
+  return m.note && OWN_NOTES.includes(m.note) ? t(m.note) : m.note ?? "";
 }
 
 /** The signed quantity of a movement: positive in, negative out. */
@@ -45,7 +67,7 @@ export function signedQty(type: string, qty: string | number): Decimal {
 /** Stock entered by hand: a count of what is on the shelf, and the movements the server takes (it refuses
  *  the others), with what each means for the books. */
 export const HAND_MOVEMENTS = [
-  { type: "count", label: "جرد", hint: "اكتب الموجود على الرف دلوقتي. أول جرد بيبقى رصيد افتتاحي بالتكلفة، واللي بعده بيعدّل الرصيد المسجل." },
+  { type: "count", label: "عدّ صنف واحد", hint: "اكتب الموجود على الرف دلوقتي. أول جرد بيبقى رصيد افتتاحي بالتكلفة، واللي بعده بيعدّل الرصيد المسجل." },
   { type: "adjustment_in", label: "تسوية بالزيادة", hint: "وُجدت كمية زائدة في الجرد: تدخل المخزن وتُسجَّل ربح تسوية." },
   { type: "adjustment_out", label: "تسوية بالنقص", hint: "عجز في الجرد: تخرج من المخزن وتُسجَّل خسارة مخزون." },
   { type: "damage", label: "تالف", hint: "بضاعة تالفة أو منتهية: تخرج من المخزن وتُسجَّل خسارة مخزون." },
@@ -114,7 +136,7 @@ export function publicAddressKey(value: string | null | undefined): string {
     .replace(/-{2,}/g, "-").slice(0, 120).replace(/^-+|-+$/g, "");
 }
 
-export type StockStatus = "in_stock" | "low_stock" | "out_of_stock" | "out_here" | "uncounted" | "never_count" | "service";
+export type StockStatus = "in_stock" | "low_stock" | "out_of_stock" | "out_here" | "low_here" | "uncounted" | "never_count" | "service";
 
 /** A product's stock mark in a branch: what the server says of it (`row`, from /stock/low-stock), so every
  * screen shows the same. A service has no stock, and what the branch hasn't counted isn't known: neither
@@ -123,7 +145,7 @@ export function stockStatus(product: { kind?: string | null; never_count?: boole
   if (product.kind === "service") return "service";
   if (!counted) return product.never_count ? "never_count" : "uncounted";
   if (!row) return "in_stock";
-  if (row.state === "out_here") return "out_here";
+  if (row.state !== "low") return row.state;
   return Number(row.total_qty) <= 0 ? "out_of_stock" : "low_stock";
 }
 

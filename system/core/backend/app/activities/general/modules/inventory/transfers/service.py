@@ -79,6 +79,17 @@ async def place(db: AsyncSession, warehouse_id: uuid.UUID) -> Warehouse:
     return w
 
 
+def _no_halves(name: str, unit: str, qty: Decimal, there: Decimal) -> None:
+    """Half a piece is a slip, unless there is a half where it comes from."""
+    if (unit or "").strip() in stock.PIECES and qty % 1 and not there % 1:
+        raise BusinessError(f"«{name}» بيتعد بالواحدة. اكتب رقم من غير كسور.")
+
+
+async def _units(db: AsyncSession, product_ids) -> dict[uuid.UUID, tuple[str, str]]:
+    rows = (await db.execute(select(Product.id, Product.name, Product.unit).where(Product.id.in_(product_ids)))).all()
+    return {r.id: (r.name, r.unit) for r in rows}
+
+
 async def _names(db: AsyncSession, product_ids) -> dict[uuid.UUID, str]:
     return dict((await db.execute(select(Product.id, Product.name).where(Product.id.in_(product_ids)))).tuples().all())
 
@@ -111,10 +122,12 @@ async def _must_say(db: AsyncSession, t: StockTransfer, warehouse_id: uuid.UUID,
 
 async def _counted_as(db: AsyncSession, product_id: uuid.UUID, warehouse_id: uuid.UUID, since: datetime) -> str:
     """Whether the count that already has the goods (made after `since`) is the branch's first of the product or
-    a later one: the ledger posted them differently (accounting/posting/inventory.py COUNTED)."""
+    a later one: the ledger posted them differently (accounting/posting/inventory.py COUNTED). An open stocktake's is
+    the first when nobody had counted the number recorded there."""
     here = (await db.execute(text("SELECT known_since, counted_at FROM warehouse_product_status WHERE tenant_id = :t AND warehouse_id = :w "
                                   "AND product_id = :p AND status = 'tracked'"), {"t": bound_tenant_id(), "w": warehouse_id, "p": product_id})).one_or_none()
-    first = here is None or (here.known_since == here.counted_at and here.counted_at > since)
+    first = (here is None or (here.known_since == here.counted_at and here.counted_at > since)
+             or bool(await stock.never_counted_openings(db, warehouse_id, [product_id])))
     return REF_FIRST_COUNT if first else REF_COUNTED
 
 
@@ -170,7 +183,7 @@ async def send(db: AsyncSession, data: SendIn, user, *, request_number: str | No
         notes[x.product_id] = notes.get(x.product_id) or x.note or data.note
     if len(await stock.lock_many(db, source.id, list(wanted))) < len(wanted):
         raise NotFoundError("فيه صنف مش موجود. حدّث الصفحة.")
-    names = await _names(db, wanted)
+    units = await _units(db, wanted)
     t = StockTransfer(id=uuid.uuid4(), number=await next_number(db, "DSP"), from_warehouse_id=source.id, to_warehouse_id=destination.id,
                       sent_by=user.id, sent_at=datetime.now(UTC), carrier=data.carrier or None, note=data.note or None, request_number=request_number)
     db.add(t)
@@ -178,6 +191,7 @@ async def send(db: AsyncSession, data: SendIn, user, *, request_number: str | No
     lines: list[StockTransferLine] = []
     for product_id, qty in wanted.items():
         await stock.check_transfer(db, product_id, source.id, qty, source.name)
+        _no_halves(*units[product_id], qty, await stock.get_balance(db, product_id, source.id))
         _, taken = await stock.apply_movement(db, product_id=product_id, warehouse_id=source.id, movement_type=MovementType.transfer_out,
                                               qty=qty, ref_id=t.id, ref_type=REF, note=notes[product_id], created_by=user.id)
         for lot in taken or [None]:
@@ -188,7 +202,7 @@ async def send(db: AsyncSession, data: SendIn, user, *, request_number: str | No
     db.add_all(lines)
     db.add(ArchivedDocument(doc_number=t.number, doc_type=DocType.dispatch_order, amount=sum(wanted.values(), ZERO), ref_id=t.id, created_by=user.id,
                             metadata_={"from": source.name, "to": destination.name, "from_id": str(source.id), "to_id": str(destination.id),
-                                       "items": [{"product_id": str(p), "name": names[p], "qty": float(q)} for p, q in wanted.items()],
+                                       "items": [{"product_id": str(p), "name": units[p][0], "qty": float(q)} for p, q in wanted.items()],
                                        "notes": t.note, "employee": user.full_name, "status": SENT, "transfer_id": str(t.id),
                                        **({"request_number": request_number} if request_number else {})}))
     await db.flush()
@@ -228,6 +242,9 @@ async def receive(db: AsyncSession, transfer_id: uuid.UUID, data: ReceiveIn, use
     if data.more_coming and not any(x.qty for x in got.values()):
         raise BusinessError("اكتب اللي وصل، أو سيب التحويل لحد ما يوصل.")
     came = [waiting[k] for k, x in got.items() if x.qty]
+    units = await _units(db, {x.product_id for x in came})
+    for x in came:
+        _no_halves(*units[x.product_id], got[x.id].qty, x.on_the_way)
     await stock.lock_many(db, t.to_warehouse_id, list({x.product_id for x in came}))
     counted = await _must_say(db, t, t.to_warehouse_id, _answers(came, {k: x.in_count for k, x in got.items()}))
     short = False

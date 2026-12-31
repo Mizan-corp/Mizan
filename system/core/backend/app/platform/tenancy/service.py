@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalog import canonical_activity, canonical_modules
-from app.framework.activation import SECTOR_TO_PRESET, set_active_modules
+from app.framework.activation import set_active_modules
 from app.platform.billing.plans import PLANS_CONFIG, get_plan_limits
 from app.catalog.plans import TRIAL_DAYS
 from app.catalog.sectors import PALETTE_HUES, SECTORS
@@ -25,17 +25,23 @@ from app.framework.demo import seed_workspace
 
 
 # A workspace's URL name is also its subdomain (<slug>.allmizan.live, ADR-008): a DNS label that
-# isn't one of the platform's own names.
+# isn't one of the platform's own names. For new names and renames only: a workspace that has one
+# keeps it, so what opens an address (the ERP's lib/tenant.tsx) doesn't follow this list. The words
+# of the ERP's own pages ("gym", "sales") are free: after /c/ a name is always a workspace's.
 RESERVED_SLUGS = frozenset({
     "www", "dev", "api", "owner-api", "web-api", "admin-api", "app", "admin", "owner", "mail", "docs", "status", "help", "support", "blog",
     "static", "assets", "cdn", "c", "login", "signup", "store", "storefront", "billing", "account",
+    # Looked for by mail programs, mail servers and name servers.
+    "autodiscover", "autoconfig", "mta-sts", "smtp", "imap", "webmail", "postmaster", "ns1", "ns2",
+    # Kept for hosts of ours, or would pass for Mizan itself.
+    "control", "sandbox", "sites", "mizan", "allmizan", "panel", "auth", "security", "accounts", "pay", "payments",
 })
 SLUG_LABEL = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,46}[a-z0-9])$")
 
 # (English, Arabic): the admin panel shows English, the owner panel Arabic.
 SLUG_INVALID = ("The URL name must be 3–48 lowercase letters, digits or hyphens, not starting or ending with a hyphen",
                 "الرابط من 3 إلى 48 حرفًا إنجليزيًا صغيرًا أو رقمًا أو شرطة (-)، ولا يبدأ أو ينتهي بشرطة.")
-SLUG_RESERVED = ("This URL name is reserved; choose another", "هذا الاسم محجوز لميزان؛ اختر غيره.")
+SLUG_RESERVED = ("That name is reserved. Choose another.", "الاسم ده محجوز. اختار اسم تاني.")
 SLUG_TAKEN = ("Another workspace already uses this URL name", "هذا الرابط مستخدم لمساحة عمل أخرى. اختر غيره.")
 SLUG_SITE_HOST = ("This URL name is reserved for shop sites; choose another",
                   "هذا الاسم محجوز لمواقع المتاجر؛ اختر غيره.")
@@ -205,11 +211,12 @@ async def create_workspace(
     fonts: dict | None = None,
     features: list[str] | None = None,
     demo_data: bool = False,
+    size: str | None = None,
 ) -> tuple[Tenant, User | None]:
     """Create a workspace and its first admin. With `owner`, the workspace and
     admin are linked to that owner account. Leaves the session bound to the new
     workspace; the caller commits. It starts empty, with one branch and one safe, unless
-    `demo_data` asks for sample records.
+    `demo_data` asks for sample records. `size`: one of the activity's (framework/sizes.py), else its first.
 
     Single-device and LAN workspaces (`deployment_mode` desktop/lan) are only
     registered here, with their licence: no users and no data, because the
@@ -224,11 +231,19 @@ async def create_workspace(
     if plan not in PLANS_CONFIG:
         raise HTTPException(status_code=422, detail="Unknown plan")
 
+    from app.framework import sizes
+
+    try:
+        size = sizes.pick(sector, size)
+    except LookupError:
+        raise HTTPException(status_code=422, detail="الاختيار ده مش موجود للنشاط ده.") from None
+
     features = features or []
     # general's defaults + the activity's, plus chosen extras the activity allows (ADR-006 D2).
     from app.framework.composition import base_modules, installable
 
-    modules = canonical_modules(base_modules(sector) + [f for f in canonical_modules(features) if installable(f, sector)[0]])
+    wanted = features + [name for name, on in sizes.effect(sector, size) if on and "." not in name]
+    modules = canonical_modules(base_modules(sector) + [f for f in canonical_modules(wanted) if installable(f, sector)[0]])
     # The theme (ADR-010 D3): the one chosen at signup, else the activity's default, else Mizan's.
     from app.framework.variants import activity as activity_def
     from app.platform.themes.service import file_themes
@@ -245,6 +260,7 @@ async def create_workspace(
         sector=sector,
         business_type=sector,
         scale=scale,
+        size=size,
         palette={"name": palette, "hue": PALETTE_HUES.get(palette, PALETTE_HUES["mizan"]),
                  **({"palette": _palette_choice} if _palette_choice else {}),
                  **({"fonts": _font_choice} if _font_choice else {})},
@@ -283,6 +299,7 @@ async def create_workspace(
         full_name=admin_full_name.strip(),
         role="admin",
         is_manager=True,
+        all_branches=True,
         password_hash=admin_password_hash,
         owner_account_id=owner.id if owner else None,
     )
@@ -295,11 +312,12 @@ async def create_workspace(
     from app.activities.general.modules.inventory.services.warehouses import ensure_main_branch
 
     await ensure_main_branch(db)
+    await sizes.start(db, tenant, size)
     if demo_data:
         await seed_workspace(db, tenant.id, admin.id, sector, scale, modules,
                              max_branches=get_plan_limits(plan)["max_branches"])
     from app.activities.general.modules.finance.services.safes import ensure_default_safe
 
     await ensure_default_safe(db, tenant.id)  # expenses and receipts need a safe from the first day
-    await set_active_modules(db, modules, preset_id=SECTOR_TO_PRESET.get(sector))
+    await set_active_modules(db, modules)
     return tenant, admin

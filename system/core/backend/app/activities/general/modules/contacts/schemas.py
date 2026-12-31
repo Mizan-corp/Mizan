@@ -48,6 +48,22 @@ class CustomerUpdate(BaseModel):
         return v
 
 
+class KnownCustomer(BaseModel):
+    id: _uuid.UUID
+    name: str
+    phone: str | None
+    balance: Decimal
+    credit_limit: Decimal | None
+    is_active: bool
+
+
+class KnownCustomers(BaseModel):
+    """Who the shop has already. `phone`: the number as it is kept, or `wrong`: why nobody could call it."""
+    phone: str | None = None
+    wrong: dict[str, str] | None = None
+    customers: list[KnownCustomer] = []
+
+
 class CustomerPaymentCreate(BaseModel):
     # customer_payments.amount is Numeric(12, 2).
     amount: Amount
@@ -88,7 +104,7 @@ class NeverTaken(BaseModel):
     over: Decimal  # more than the shortage: a surplus in the drawer
     pays_back: Decimal  # to the cashier
     left: bool  # he left: it is a draft expense, not in a salary
-    unsure: bool  # a deduction that names no shift may be this one's: nothing goes back to him, it is put right in payroll
+    asks_again: Decimal  # deducted for it in a month not approved yet: taken off, until whoever prepares the payroll decides again
     refusal: str | None
 
 

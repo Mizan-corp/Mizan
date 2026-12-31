@@ -24,6 +24,40 @@ async def _tenant(db: AsyncSession, user: User):
     return await db.get(Tenant, user.tenant_id)
 
 
+class Colours(BaseModel):
+    primary: str | None = None
+    background: str | None = None
+    sidebar: str | None = None
+    accent: str | None = None
+    card: str | None = None
+
+
+class ThemeOut(BaseModel):
+    """`source`: "mizan", "activity", or "package", which a `developer` signed."""
+    id: str
+    name: str
+    name_en: str | None = None
+    source: str
+    developer: str | None = None
+    version: str | None = None
+    current: bool
+    colours: Colours
+
+
+class FontFile(BaseModel):
+    family: str
+    src: str
+    weight: str = "400"
+    style: str = "normal"
+
+
+class ThemesOut(BaseModel):
+    """`current`: whose colours the workspace wears. `fonts`: the files of every family a workspace may choose."""
+    current: str
+    items: list[ThemeOut]
+    fonts: list[FontFile]
+
+
 class Choice(BaseModel):
     id: str = Field(min_length=2, max_length=80)
     fonts: dict | None = None
@@ -36,11 +70,13 @@ async def current(db: AsyncSession = Depends(get_db), user: User = Depends(get_c
     return await service.resolved(db, await _tenant(db, user))
 
 
-@router.get("")
-async def list_themes(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("themes.manage"))):
+@router.get("", response_model=ThemesOut)
+async def list_themes(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("themes.manage", "settings"))):
+    """For the look's page, and for the sign-in page's settings, which draw it in the shop's colours."""
     tenant = await _tenant(db, user)
-    now = service.current_id(tenant)
-    return {"current": now, "items": [service.summary(t, now) for t in await service.available(db, tenant)]}
+    now = service.worn(tenant)
+    return {"current": now, "items": [service.summary(t, now) for t in await service.offered(db, tenant)],
+            "fonts": [f for files in service.family_files().values() for f in files]}
 
 
 @router.put("/current")

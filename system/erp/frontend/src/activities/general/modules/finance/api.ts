@@ -7,9 +7,17 @@ export interface Safe {
   /** Sample data (backend framework/samples.py). */
   is_demo?: boolean;
   name: string;
-  safe_type: "permanent" | "temporary" | "bank";
+  /** `person`: somebody who holds the shop's cash by name. Only `?people=true` lists them. */
+  safe_type: "permanent" | "temporary" | "bank" | "person";
+  created_at?: string;
   location?: string | null;
-  balance?: string;
+  /** Its branch, and that branch's name; empty: the whole company's. */
+  warehouse_id?: string | null;
+  branch?: string | null;
+  /** They may take money out of it, open it and change it. The company's only takes money from who works in some branches. */
+  theirs?: boolean;
+  /** Null where it is hidden: what isn't `theirs`. */
+  balance?: string | null;
   is_active: boolean;
 }
 
@@ -21,7 +29,10 @@ export interface WalletRow {
   name: string;
   type: string;
   phone?: string | null;
-  balance?: string;
+  warehouse_id?: string | null;
+  branch?: string | null;
+  theirs?: boolean;
+  balance?: string | null;
   is_active: boolean;
 }
 
@@ -41,7 +52,7 @@ export interface PeriodMonth {
   reopen_reason: string | null;
 }
 
-export const SAFE_TYPE_LABEL: Record<Safe["safe_type"], string> = {
+export const SAFE_TYPE_LABEL: Record<Exclude<Safe["safe_type"], "person">, string> = {
   permanent: "خزينة دائمة",
   temporary: "خزينة وردية",
   bank: "حساب بنكي",

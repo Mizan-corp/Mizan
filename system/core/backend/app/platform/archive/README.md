@@ -1,7 +1,8 @@
 # archive
 
 The document archive (/archive): `router.py`. Listing, reading and deleting need `archive`;
-`doc_type` is one of the document types and `from_date`/`to_date` are dates (whole days in the
+`doc_type` is one of the kinds in `kinds.py` (their names in both languages:
+`app/catalog/document_kinds.json`; a return is read from its sale, `framework/archived.py`) and `from_date`/`to_date` are dates (whole days in the
 workspace's time zone). Archived documents print at `/print/archive/{id}`. All of them only
 in the branches the user reads (`platform/permissions/branches.py`); which branch a document belongs to is said by the
 module that files it, in its `archived.py` (`framework/archived.py`).

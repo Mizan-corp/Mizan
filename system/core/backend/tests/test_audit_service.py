@@ -14,6 +14,7 @@ import re
 import unittest
 import uuid
 from decimal import Decimal
+from pathlib import Path
 from unittest.mock import AsyncMock
 
 from app.platform.audit import service
@@ -158,6 +159,17 @@ def test_each_thing_done_to_a_repair_ticket_has_a_name_of_its_own():
     assert not (unnamed := set(done) - set(declared())), f'declare them in repairs/audited.py: {unnamed}'
     assert 'repair_ticket.update' not in done, 'say what was done, not that something was'
     assert not (twice := {a for a in done if done.count(a) > 1}), f'one name for two different things: {twice}'
+
+
+def test_money_taken_before_an_invoice_has_a_name_for_each_thing_done_to_it():
+    """`held.py` hands its actions to a helper of its own, so the check above doesn't see them."""
+    from app.activities.general.modules.sales.services import held
+    from app.platform.audit.actions import declared
+
+    calls = [c for c in ast.walk(ast.parse(Path(held.__file__).read_text(encoding='utf8')))
+             if isinstance(c, ast.Call) and getattr(c.func, 'id', '') == '_audit']
+    done = {f'held_payment.{c.args[1].value}' for c in calls}
+    assert len(done) >= 4 and not (unnamed := done - set(declared())), f'declare them in sales/audited.py: {unnamed}'
 
 
 def test_every_platform_part_that_names_actions_is_read():

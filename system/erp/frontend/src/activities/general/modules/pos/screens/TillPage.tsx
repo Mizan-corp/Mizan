@@ -8,60 +8,61 @@
  */
 import { Ellipsis, Pause } from "lucide-react";
 import { useSyncExternalStore } from "react";
-import { Navigate } from "react-router-dom";
 
 import { Button } from "@/components/ui";
 import { Kbd } from "@/components/kit/kbd";
 import { formatTime } from "@/lib/format";
 import { useErpText } from "@app/lib/erpStrings";
-import { useTenantNav } from "@app/lib/tenant";
-import { LOCAL_SHIFT } from "@app/lib/saleSync";
 import { useAuth } from "@/stores/auth";
+import { Ended } from "../components/till/Ended";
 import { InvoiceRows } from "../components/till/InvoiceRows";
 import { Nothing } from "../components/till/Nothing";
 import { PaySide } from "../components/till/PaySide";
+import { Phone } from "../components/till/Phone";
 import { Rail } from "../components/till/Rail";
 import { ScanBox } from "../components/till/ScanBox";
+import { Tablet } from "../components/till/Tablet";
 import { TillDialogs, useItems } from "../components/till/TillDialogs";
+import { SellingIn } from "@app/components/SellingIn";
 import { NoBranch } from "../components/NoBranch";
 import { MissedCodes } from "../components/MissedCodes";
 import { ConnectionNotice, SavedSalesChips } from "../components/SavedSales";
-import { SellingEnded } from "../components/SellingEnded";
 import { type Till, useTill } from "../hooks/useTill";
-import "../tillStrings";
+import { TILL_WORDS } from "../tillStrings";
 
-const COUNTER = "(min-width: 1024px)";
+const COUNTER = "(min-width: 1024px)", TABLET = "(min-width: 768px) and (min-height: 900px)";
 
-/** Drawn for a counter so far: on a narrower screen today's till opens, with the same cart. */
+/** A counter, an upright tablet or a phone: three ways to hold one till, with the same open sale. */
 export default function TillPage() {
-  const { tenantTo } = useTenantNav();
-  return useMedia(COUNTER) ? <Wide /> : <Navigate to={tenantTo("/pos")} replace />;
+  const till = useTill({ panel: true });
+  const counter = useMedia(COUNTER), tablet = useMedia(TABLET);
+  if (counter) return <Counter till={till} />;
+  return tablet ? <Tablet till={till} /> : <Phone till={till} />;
 }
-const Wide = () => <Counter till={useTill({ panel: true })} />;
 
 function useMedia(query: string): boolean {
   return useSyncExternalStore((changed) => { const m = matchMedia(query); m.addEventListener("change", changed); return () => m.removeEventListener("change", changed); }, () => matchMedia(query).matches);
 }
 
 function Counter({ till }: { till: Till }) {
-  const { shift, ended } = till;
   return (
     <div className="grid h-full min-h-0 grid-cols-[72px_minmax(0,1fr)_340px] xl:grid-cols-[88px_minmax(0,1fr)_372px] min-[1400px]:grid-cols-[88px_minmax(0,1fr)_408px]">
       <Rail onKeys={() => till.setShortcutsModalOpen(true)} />
       {till.noBranch ? <main className="col-span-2 overflow-y-auto p-6"><NoBranch title="نقطة البيع" /></main> : (<>
       <main className="flex min-h-0 min-w-0 flex-col gap-3 p-3 xl:p-4">
         <ConnectionNotice syncedAt={till.kept.data?.at} />
-        {ended ? <SellingEnded canClose={till.can("shifts|shifts:own") && !!shift.data && shift.data.id !== LOCAL_SHIFT} /> : <Sale till={till} />}
+        {till.ended ? <Ended till={till} chips /> : <Sale till={till} />}
       </main>
       <aside className="flex min-h-0 flex-col overflow-y-auto border-s border-line bg-card px-4 py-4 xl:px-5"><PaySide till={till} /></aside>
       </>)}
       <TillDialogs till={till} />
+      <SellingIn />
     </div>
   );
 }
 
 function Sale({ till }: { till: Till }) {
-  const { t, tf } = useErpText();
+  const { t, tf } = useErpText(TILL_WORDS);
   const items = useItems();
   const user = useAuth((s) => s.user);
   const { cart, held, mode, shift } = till;

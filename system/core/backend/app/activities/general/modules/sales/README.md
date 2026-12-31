@@ -49,8 +49,8 @@ Whatever the client sends:
   rest goes on a customer's account or is a discount. A gap under 1 EGP (`ROUNDING_BELOW`) is rounding: the sale
   costs what was received, and the gap is in `rounding_amount`, a part of `discount_amount` that the cashier's
   maximum doesn't count. No amount, or 0, means the exact total. A credit sale paid in full is refused.
-- **Branch**: writes check `verify_warehouse_access`; lists show only the user's branches
-  (managers and `supervise`: all); reading needs `sales` or `pos`.
+- **Branch**: writes check `verify_warehouse_access`; lists show only the branches the user
+  reaches; reading needs `sales` or `pos`.
 - **Ids** (branch, customer, wallets, products) are found in the workspace first (404 in Arabic).
 
 ## A sale made by a module (`services/record.py`)
@@ -66,9 +66,11 @@ A repair, a visit or a table ends in an invoice through `record_sale`, the funct
 - **Prices** are the module's. One under `list_price` counts against the seller's discount limit, unless the customer
   `Agreed` to it (who and when go to the audit log). Everything sold is a product: labour is a service item.
 - **Goods that already left** (a part put on a repair) are named by their stock movement (`Line.left`): they don't
-  leave twice, and the line costs what the movement did.
+  leave twice, and the line costs what the movement did. A module that keeps its own stock movements gives the line's
+  `cost` instead (a website order).
 - **Money** taken goes into the user's open shift; a sale that takes none needs no shift. With `work_done` the credit
-  limit only warns, and the sale keeps by how much (`over_credit_limit`).
+  limit only warns, and the sale keeps by how much (`over_credit_limit`). `cod` is still to collect: no shift, no drawer. Cash
+  paid beside it needs an open shift or a named safe, as always.
 - **Undoing**: `undo_sale` is a return like any other. Who made the sale may do it without `sales:return` while the
   shift is open and his, and the work hasn't started. Such a sale can't be cancelled from this screen.
 - **A buyer who isn't a customer** is kept as text (`buyer_name`, `buyer_phone`, `buyer_national_id`).
@@ -79,15 +81,18 @@ invoice yet. The module's own route takes it, corrects it and gives it back, and
 are the contract. In short:
 - **Nobody's income until a sale uses it.** It is owed to whoever paid: account 25 in the books, and never on the
   customer's balance, where it would pay his oldest debt.
-- **`take_payment`** puts it in the taker's open drawer, in a wallet, or in the bank. No customer record is needed: a
-  name and a phone are kept as text. The label the module sends («عربون صيانة MNT-…») is what every list, report and
+- **`take_payment`** puts it in the taker's open drawer, or in the safe, bank account or wallet the module names. A card
+  always names its bank account. Named, it needs no shift when the module says `shift_needed=False`. **`take_payments`**
+  takes one press paid in several ways, all of it or none, and prints as one receipt. Neither takes credit or a cheque:
+  it goes back the way it came. No customer record is needed: a name and a phone are kept as text. The label the module sends («مقدم صيانة MNT-…») is what every list, report and
   receipt says it is for.
 - **`record_sale` finds it.** What is held for the record comes off the bill first, the oldest first, then what is held
   for the records named in `held_also`, of the same customer. Its payment line is `held`; a caller can't send that
   method. What the bill doesn't need stays held. A return or a cancelled sale puts it back where it was.
 - **`correct_payment`**: only by who took it, while his shift is still open and none of it was used, with a reason. The
   wrong line stays, cancelled, and the new one names it.
-- **`give_back`**: by the way it came, the newest payment first. Who took it may, while the work hasn't started and the
+- **`give_back`**: by the way it came, out of the same account, the newest payment first, or those that `payments`
+  names (one guest's share); `to` names another place, by someone with `finance`. Who took it may, while the work hasn't started and the
   shift it went into is still open; anyone else needs `sales:return`. Cash needs an open shift.
 - **`put_on_account`** leaves it on the customer's account instead, as a receipt that moves no cash.
 - `GET /sales/held` lists what is held with no invoice, over the sales screen while there is any. A module's
@@ -96,8 +101,8 @@ are the contract. In short:
   nothing about tax.
 
 ## Website orders (M2-20, ADR-022 D4)
-Completing a website order makes its invoice (`services/orders.py`, a listener of `site_order.completed`), so
-it is in the reports, the books and the plan's count like any sale.
+Completing a website order makes its invoice through `record_sale`, with the order as its source
+(`services/orders.py`, a listener of `site_order.completed`), so it is in the reports, the books and the plan's count like any sale.
 - `sales.source` says where a sale was sold: `till` (the shop, also from this screen), `website` or `phone`.
   `sales.order_id` names the order; an order has one live invoice at most (`uq_sales_order`).
 - **Delivery** is `delivery_fee` (VAT inside, that VAT in `delivery_tax`): part of `net_total` and `tax_amount`,
@@ -156,6 +161,15 @@ cash from the user's own open shift in the sale's branch — never another cashi
 A partial return names the line (`line_id`), so two lines of one product are each refunded at their own price; a
 `product_id` alone is taken from whichever of its lines have some left. The return's line keeps the line it takes back
 (`sale_items.return_of_item_id`; empty on older returns, which count on the product's lines in order).
+
+Each share goes back out of the safe, bank account or wallet it went into. When that one is stopped or holds less, the
+refusal names it (`account_stopped`, `account_short`; `about`: the account and the amount) and the person picks
+another place from `GET /sales/{id}/return-from`: `instead` on both returns and on `undo_sale`, by the account's id.
+The drawer it can name is that of his own open shift, never below what is in it. Who makes returns may pick when the
+account can't pay; while it can, another place takes `finance`. The return's payment keeps both (`sale_payments.of_*`:
+the payment it is a refund of), so the next return of the sale counts right, and the return’s page and the activity
+page say both; its paper, the customer’s, says only the way the invoice was paid when it differs. A sale that can't be
+cancelled for this is returned instead: cancelling takes the money back out of where it is.
 
 A return is dated today, whatever month the sale is of. A sale of a closed month is returned, never cancelled
 (nor its website order taken back a step): cancelling would change that month's reports. While this month is

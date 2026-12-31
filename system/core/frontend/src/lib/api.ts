@@ -68,6 +68,10 @@ function asDocumentError(err: unknown): DocumentError {
   return new DocumentError(0, inWords(NOT_OPENED), undefined, String(err));
 }
 
+/** Told the mark of what the person may do now, as every answer to a signed-in person carries it (X-Access). */
+let hearAccess: ((access: string) => void) | undefined;
+export const onAccess = (hear: typeof hearAccess) => { hearAccess = hear; };
+
 function isSameOrigin(): boolean {
   return RAW_BASE.startsWith("/") && !RAW_BASE.includes("//");
 }
@@ -75,7 +79,7 @@ function isSameOrigin(): boolean {
 async function request<T>(
   method: string,
   path: string,
-  opts: { json?: unknown; form?: FormData; query?: Record<string, string | number | undefined>; raw?: boolean; timeoutMs?: number } = {},
+  opts: { json?: unknown; form?: FormData; query?: Record<string, string | number | undefined>; raw?: boolean; timeoutMs?: number; keepalive?: boolean } = {},
 ): Promise<T> {
   const token = useAuth.getState().token;
   const headers: Record<string, string> = {};
@@ -117,6 +121,7 @@ async function request<T>(
       body,
       credentials: isSameOrigin() ? "same-origin" : "include",
       signal,
+      keepalive: opts.keepalive,
     });
   } catch (err) {
     throw unanswered(err);
@@ -125,6 +130,9 @@ async function request<T>(
   if (res.status === 401 && (useAuth.getState().token || (COOKIE_SESSION && useAuth.getState().csrf))) {
     useAuth.getState().logout();
   }
+  // A refusal says it too. Not an answer to a session that has ended since.
+  const access = hearAccess && token === useAuth.getState().token && res.headers.get("X-Access");
+  if (access) hearAccess!(access);
 
   if (!res.ok) throw await failed(res);
 
@@ -143,6 +151,8 @@ async function request<T>(
 export interface RequestOptions {
   /** Give up after this long, as if there were no connection (ApiError status 0). */
   timeoutMs?: number;
+  /** Sent even when the page closes right after. */
+  keepalive?: boolean;
 }
 
 export const api = {

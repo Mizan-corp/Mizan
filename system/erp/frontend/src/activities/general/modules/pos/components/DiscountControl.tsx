@@ -12,7 +12,7 @@ export const discountControlId = (what: string) => `discount-${what}`;
 
 /** A discount on a line or on the whole sale: a word to press, then a small field. Everything the till
  * shows of discounts is here; the rules are in lib.ts and, for good, on the server. */
-export function DiscountControl({ what, name, of, value, max, onSet, onDone, onWhole, face, className }: {
+export function DiscountControl({ what, name, of, value, max, onSet, onDone, onWhole, face, className, ok }: {
   /** The product's id, or WHOLE_SALE. */
   what: string;
   name: string;
@@ -28,6 +28,8 @@ export function DiscountControl({ what, name, of, value, max, onSet, onDone, onW
   /** Another look than the word «خصم»: what is pressed, by what it takes off now, and its field a size larger. */
   face?: (off: Decimal) => ReactNode;
   className?: string;
+  /** A button that takes it, where there may be no Enter in reach. */
+  ok?: boolean;
 }) {
   const { t, tf } = useErpText();
   const [draft, setDraft] = useState<{ text: string; kind: Discount["kind"] } | null>(null);
@@ -58,7 +60,7 @@ export function DiscountControl({ what, name, of, value, max, onSet, onDone, onW
     const read = readDiscount(draft!.text, draft!.kind);
     if ("issue" in read) return refuse(t("اكتب خصمًا صحيحًا: مبلغ، أو نسبة حتى 100%"));
     const most = discountOf({ kind: "percent", value: max }, of);
-    if (discountOf(read.discount, of).gt(most)) return refuse(tf("أقصى خصم لدورك {max}%: {most} هنا", { max, most: money(most) }));
+    if (discountOf(read.discount, of).gt(most)) return refuse(tf("أقصى خصم ليك {max}%، يعني {most} هنا", { max, most: money(most) }));
     if (tooMuch(read.discount, of)) {
       return refuse(tf(what === WHOLE_SALE ? "الخصم أكبر من الفاتورة كلها: {most} ج.م" : "الخصم أكبر من تمن الصنف: {most} ج.م", { most: money(of) }));
     }
@@ -128,6 +130,7 @@ export function DiscountControl({ what, name, of, value, max, onSet, onDone, onW
           {kind === "percent" ? "%" : t("ج.م")}
         </button>
       ))}
+      {ok && <button type="button" onClick={() => { if (keep()) close(); }} className="h-10 rounded bg-primary px-3.5 text-sm font-bold text-primary-foreground pointer-coarse:h-11">{t("تمام")}</button>}
       <Under of={field} text={issue} className="basis-full whitespace-normal font-sans" />
     </span>
   );

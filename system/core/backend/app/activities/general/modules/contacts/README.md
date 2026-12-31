@@ -11,7 +11,8 @@ reversing receipts need more (below).
 
 | Route | Who | What |
 |---|---|---|
-| `GET /customers` `?search&include_inactive&limit&offset` | signed in | Customers by name (a bare list: the POS and every picker use it) |
+| `GET /customers` `?search&include_inactive&ids&limit&offset` | signed in | Customers by name (a bare list, 200 at once: the POS and every picker use it). `search`: every word of it somewhere in the name, or the number; `ids`: these only |
+| `GET /customers/known` `?phone&name` | `customers` | Who the shop has already, asked before one is added at the till: by the number, however either was written, or by the name with no number; stopped ones too. Says how the number is kept, or why nobody could call it |
 | `GET /customers/summary` `?search&include_inactive` | `customers` | The list's totals over the whole filter: count, debtors, total due, over the credit limit |
 | `POST /customers`, `PUT /customers/{id}` | `customers` | Create; change only the fields sent (the name can't be emptied; the balance never changes here) |
 | `GET /customers/{id}/account` | `customers` or `finance` | Totals of the statement: invoiced on credit, returned, paid, adjusted, balance due |
@@ -21,8 +22,8 @@ reversing receipts need more (below).
 | `POST /customers/payments/{id}/reverse` `{reason, safe_id, shift_id, never_taken}` | `finance`; in an open drawer, who approves at the counter | Undo a receipt; one whose shift was closed says where the money left from, or that nobody took it |
 | `GET /customers/payments/{id}/never-taken` | `finance` | What undoing one nobody took changes, or why it can't be (below) |
 | `GET /customers/payments/give-back-from` | `finance` | The safes and open drawers it may leave from |
-| `PUT /customers/{id}/balance` `{balance, note}` | `finance` or the manager flag | Opening balance or correction, recorded as an adjustment |
-| `POST /customers/{id}/deactivate`, `/activate`, `DELETE /customers/{id}` | `finance` or the manager flag | Stop or bring back; delete only without any transaction |
+| `PUT /customers/{id}/balance` `{balance, note}` | `finance` or the manager flag, and every branch: a customer is the whole company's | Opening balance or correction, recorded as an adjustment |
+| `POST /customers/{id}/deactivate`, `/activate`, `DELETE /customers/{id}` | as the balance | Stop or bring back; delete only without any transaction |
 
 ## Rules
 
@@ -63,10 +64,10 @@ reversing receipts need more (below).
   unless the shop turned `strict_safe_balance` off. The ledger gets an entry of its own, not a reversing one. One paid by wallet goes
   back out of its wallet. 
 - **A payment nobody took** (`never_taken`, `pos/never_taken.py`), found out after its shift was closed: the money was
-  missing at the count, so the closing wrote a shortage and may have charged the cashier. No money moves; today the customer owes it again, the
-  shortage goes down by it (more than the shortage is a surplus, said before it is confirmed), and the cashier gets back what the shift
-  charged him and still stands: in the first salary not approved yet, or, once he left, as a draft expense in his name
-  (`finance` README). The closed shift keeps its figures, an approved salary and a closed month aren't touched. Refused, with the way out: a
+  missing at the count, so the closing wrote a shortage, and it may have been deducted from the cashier. No money moves; today the customer owes it again, the
+  shortage goes down by it (more than the shortage is a surplus, said before it is confirmed), and what was deducted from the
+  cashier for it comes off a month still open, or goes back in the first salary not approved yet or, once he left, as a draft expense in his name
+  (hr's README). The closed shift keeps its figures, an approved salary and a closed month aren't touched. Refused, with the way out: a
   shift with no shortage, one nobody counted, the shift's own cashier unless he is the owner, and whoever doesn't work in its branch.
 - **Write-offs**: setting a balance records the difference (`customer_adjustments`, ADR-014 D4),
   posted to the ledger; lowering it writes off debt, so a cashier holding only `customers` can't.

@@ -17,6 +17,7 @@ import { useLeaving } from "@app/framework/settings/leaving";
 import { useBeside } from "@app/framework/settings/Preview";
 import { useErpText } from "@app/lib/erpStrings";
 import { TenantLink, useTenantNav } from "@app/lib/tenant";
+import MenuOffer from "@app/platform/site/components/MenuOffer";
 import "../guidesStrings";
 import { type Changed, type Guide, type PreviewIn, type Site, changedSince, useDeleteGuide, useGuide, useSaveGuide, useSite } from "../api";
 import BodyEditor from "../components/BodyEditor";
@@ -226,6 +227,7 @@ function Editor({ guide, site, reopen }: { guide: Guide | null; site: Site; reop
           </Panel>
         )}
 
+        {done === "published" && <MenuOffer address="guides" name={t("الأدلة")} />}
         {bar && (
           <div className="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-6px_20px_rgb(38_35_33/0.06)] md:mx-0 md:rounded-t-xl md:border-x">
             <div role={refused ? "alert" : "status"} className={cn("me-auto min-w-0 text-sm font-medium max-sm:w-full", refused && "text-destructive-ink")}>

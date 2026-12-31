@@ -13,6 +13,8 @@ const SLOW_MS = 12_000;
 type Props = {
   address: PreviewAddress; pageId: string; lang: Lang; shown: Shown; selected: string | null; version: number;
   onPick: (section: string | null) => void;
+  /** An older version of the page, or of a part of every page, in the place of its draft. */
+  old?: string;
 };
 
 /** One screen, drawn at its real width and scaled to the room it has. */
@@ -30,7 +32,7 @@ function Frame({ screen, src, title, room, register }: {
   );
 }
 
-export default function Preview({ address, pageId, lang, shown, selected, version, onPick }: Props) {
+export default function Preview({ address, pageId, lang, shown, selected, version, onPick, old }: Props) {
   const [state, setState] = useState<'opening' | 'ready' | 'failed'>('opening');
   const [room, setRoom] = useState({ width: 0, height: 0 });
   const box = useRef<HTMLDivElement | null>(null);
@@ -77,13 +79,13 @@ export default function Preview({ address, pageId, lang, shown, selected, versio
   useEffect(() => { if (version) tell({ do: 'refresh' }); }, [version, tell]);
 
   // A frame of another origin never says that it failed: a page that doesn't answer in time did.
-  useEffect(() => setState('opening'), [base, pageId, lang]);
+  useEffect(() => setState('opening'), [base, pageId, lang, old]);
   useEffect(() => { if (address.failed) setState('failed'); }, [address.failed]);
   useEffect(() => {
     if (state !== 'opening' || !base) return;
     const timer = window.setTimeout(() => setState('failed'), SLOW_MS);
     return () => window.clearTimeout(timer);
-  }, [state, base, pageId, lang]);
+  }, [state, base, pageId, lang, old]);
 
   useEffect(() => {
     const el = box.current;
@@ -93,7 +95,7 @@ export default function Preview({ address, pageId, lang, shown, selected, versio
     return () => watch.disconnect();
   }, []);
 
-  const src = base ? `${base}/${pageId}?lang=${lang}` : '';
+  const src = base ? `${base}/${pageId}?lang=${lang}${old ? `&version=${old}` : ''}` : '';
   const phone = shown === 'both' ? Math.min(SCREENS.phone.width, room.width * 0.3) : Math.min(SCREENS.phone.width, room.width);
   return (
     <div className="se-stage" ref={box} aria-busy={state === 'opening'}>

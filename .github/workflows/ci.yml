@@ -84,6 +84,15 @@ jobs:
       - name: Type-check and build every app
         run: npm run build
 
+      - name: A browser for the built pages (cached on the runner)
+        run: bash .github/ci-deps.sh python=3.12 py=e2e playwright
+
+      - name: Open the built apps behind the server's nginx, with what Cloudflare adds
+        env:
+          PYTHONPATH: ${{ github.workspace }}/.github/ci
+          PYTEST_ADDOPTS: -p no_silent_skips
+        run: python -m pytest -q deploy/server/browser
+
   ci-backend:
     name: Backend CI
     needs: changes
@@ -118,11 +127,16 @@ jobs:
       - name: Lint
         run: ruff check system/core/backend system/erp/backend website/backend owner/backend admin/backend sdk/python --select E9,F63,F7,F82,F821,F601,F401,F841
 
-  ci-unit:
-    name: Unit tests (backends · installer · sdk)
+  ci-unit-part:
+    # The ERP's suite is most of the time, so it runs in shares, each on its own machine and database.
+    name: Unit suites, part ${{ matrix.part }}
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, rest]
     steps:
       - uses: actions/checkout@v4
 
@@ -130,8 +144,7 @@ jobs:
         run: echo "{}" > firebase-service-account.json
 
       - name: Start the database only
-        run: |
-          docker compose up -d --wait db
+        run: bash .github/ci/fast-db.sh
 
       - name: Restore the dependency cache
         uses: actions/cache@v4
@@ -151,6 +164,7 @@ jobs:
         run: python manage.py db migrate
 
       - name: Release migration on an empty and on the previous release's database
+        if: matrix.part == 'rest'
         # deploy/server/deploy.sh's step (manage.py db migrate --production) on (a) an empty database
         # and (b) one the base commit's own code built; any failing migration fails the job.
         env:
@@ -159,6 +173,7 @@ jobs:
 
       - name: Unit suites
         env:
+          PART: ${{ matrix.part }}
           # test_structure.py: its list of old violations may only shrink, compared with this commit's.
           STRUCTURE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5433/inventory_db
@@ -169,6 +184,12 @@ jobs:
           PYTEST_ADDOPTS: -p no_silent_skips
           PYTHONPATH: ${{ github.workspace }}/.github/ci
         run: |
+          if [ "$PART" != rest ]; then
+            cd system/erp/backend
+            files=$(python "$GITHUB_WORKSPACE/.github/ci/shard.py" tests ${{ matrix.part }} 4)
+            python -m pytest $files -q --no-header --durations=15
+            exit
+          fi
           # The core kernel suite runs as ONE whole-directory invocation: that is what
           # catches a test module that leaks a stubbed module into the next one, which
           # per-file runs silently hide. A backend test file must never merge unexecuted.
@@ -177,7 +198,6 @@ jobs:
           docker compose exec -T db createdb -U postgres concurrency
           (cd system/core/backend && MIZAN_CONCURRENCY_DB=postgresql+asyncpg://postgres:postgres@localhost:5433/concurrency \
             python -m pytest tests/test_public_access_concurrency.py -q --no-header)
-          (cd system/erp/backend && python -m pytest tests/ -q --no-header)
           # Each module's own tests, in its tests/ folder. Two modules may use one file name (importlib).
           (cd system/erp/backend && python -m pytest -c pytest.ini --import-mode=importlib -p tests.conftest \
             ../../core/backend/app -q --no-header)
@@ -192,6 +212,18 @@ jobs:
       - name: Stop the database
         if: always()
         run: docker compose down -v --remove-orphans >/dev/null 2>&1 || true
+
+  ci-unit:
+    # The one name the master ruleset and the deploy's guard ask for: good only when every part was.
+    name: Unit tests (backends · installer · sdk)
+    needs: [changes, ci-unit-part]
+    if: always() && needs.changes.outputs.code != 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every part passed
+        env:
+          PARTS: ${{ needs.ci-unit-part.result }}
+        run: echo "$PARTS"; [ "$PARTS" = success ]
 
   ci-manage:
     name: Manage script check

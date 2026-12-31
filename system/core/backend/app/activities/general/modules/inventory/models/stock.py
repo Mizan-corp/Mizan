@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Index, Numeric, String, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Numeric, String, Text, func, text
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -37,6 +37,7 @@ class StockMovement(TenantScoped, Base):
     __tablename__ = "stock_movements"
     __table_args__ = (
         Index("idx_stock_movements_product_warehouse", "product_id", "warehouse_id"),
+        Index("idx_stock_movements_cost_found", "sale_id", postgresql_where=text("cost_found_at IS NOT NULL")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -53,4 +54,30 @@ class StockMovement(TenantScoped, Base):
 
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # A branch's first count of the product found less than was recorded: opening stock put right, not a shortage.
+    first_count: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Pieces of it that had been sold already, below zero, and the change in their cost (services/stock.py SoldBefore).
+    already_sold: Mapped[Decimal | None] = mapped_column(Numeric(12, 3), nullable=True)
+    sold_cost_change: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    # Recorded without a cost: when it took the first its product got. The ledger's one entry for them all has the same time.
+    cost_found_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class ProductCostChange(TenantScoped, Base):
+    """A cost that changed what the stock is worth, in one branch: typed on a product with no average, or its first. The pieces the branch held
+    then, and the difference. `change_id`: the one save of the one product. Added to and never changed (services/stock.py, _keep_changes)."""
+
+    __tablename__ = "product_cost_changes"
+    __table_args__ = (Index("ix_product_cost_changes_product", "product_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid())
+    change_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    product_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"))
+    warehouse_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("warehouses.id", ondelete="CASCADE"))
+    qty: Mapped[Decimal] = mapped_column(Numeric(12, 3))
+    cost_before: Mapped[Decimal] = mapped_column(Numeric(14, 4))
+    cost_after: Mapped[Decimal] = mapped_column(Numeric(14, 4))
+    value_change: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    changed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

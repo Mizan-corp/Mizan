@@ -207,9 +207,8 @@ async def create_referral(
         link="/clinic?tab=referrals", data={"referral_id": ref.id, "patient_id": patient.id},
     )
     await audit_log(db, "clinic_referral", "create", current_user.id, current_user.full_name, None,
-                    {"referral_ref": ref.referral_ref, "patient_id": patient.id, "to_department": dep.id,
-                     "to_doctor": to_doctor["id"] if to_doctor else None, "priority": ref.priority},
-                    f"إحالة المريض {patient.full_name} إلى {dep.name} ({PRIORITY_AR[ref.priority]})")
+                    {"referral_ref": ref.referral_ref, "patient_id": patient.id, "to_doctor": to_doctor["id"] if to_doctor else None},
+                    f"إحالة جديدة {ref.referral_ref} للمريض {patient.full_name}")
     await db.commit()
     return (await _rows_out(db, current_user, [ref]))[0]
 
@@ -298,7 +297,7 @@ async def decline_referral(
                                     f"{isolated(current_user.full_name)} declined the referral ({isolated(r.referral_ref)}): {isolated(r.response_note)}"),
                               link="/clinic?tab=referrals", data={"referral_id": r.id}, severity="warning")
     await audit_log(db, "clinic_referral", "decline", current_user.id, current_user.full_name, None,
-                    {"referral_ref": r.referral_ref, "note": r.response_note}, f"الاعتذار عن الإحالة {r.referral_ref}")
+                    {"referral_ref": r.referral_ref}, f"الاعتذار عن الإحالة {r.referral_ref}")
     await db.commit()
     return (await _rows_out(db, current_user, [r]))[0]
 

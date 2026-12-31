@@ -14,7 +14,7 @@ from app.activities.general.modules.accounting.services.posting import today
 from app.activities.general.modules.accounting.services.reports import reconciliation
 from app.activities.general.modules.inventory.services import ahead
 from app.activities.general.modules.inventory.services.stock import first_costs
-from app.activities.general.modules.repairs import bill, parts, service
+from app.activities.general.modules.repairs import bill, parts, service, warranty
 from app.activities.general.modules.sales.services import sales as sales_service
 from app.platform.billing.services.plan_gating import monthly_invoice_count
 from tests.test_accounting_vat import _env as _books
@@ -48,17 +48,17 @@ class Desk:
     def __init__(self, env, who="desk", ticket=None):
         self.env, self.who, self.ticket = env, who, ticket
 
-    async def call(self, method, path, **body):
+    async def call(self, method, path, /, **body):
         async with _client() as c:
             return await c.request(method, f"/repairs/tickets{path}", headers=_auth(self.env[self.who], self.env["tenant_id"]),
                                    **({"json": body} if method == "POST" else {}))
 
-    async def ok(self, method, path, **body) -> dict:
+    async def ok(self, method, path, /, **body) -> dict:  # a body may have its own `method`: a payment's
         r = await self.call(method, path, **body)
         assert r.status_code == 200, r.text
         return r.json()
 
-    async def no(self, status, says, method, path, **body) -> None:
+    async def no(self, status, says, method, path, /, **body) -> None:
         r = await self.call(method, path, **body)
         assert (r.status_code, says in r.text) == (status, True), r.text
 
@@ -348,7 +348,7 @@ async def test_an_agreed_price_is_not_handed_over_without_its_invoice_unasked():
     done = (await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered", unbilled_reason=" دفع لصاحب المحل "))["item"]
     assert (done["stage"], done["unbilled"]["reason"]) == ("delivered", "دفع لصاحب المحل") and done["unbilled"]["by"]
     kept = await _sql(env, log, t=env["tenant_id"], i=desk.ticket[1:])
-    assert [(str(k[0]), json.loads(k[1])) for k in kept] == [(str(env["desk"]), {"unbilled_reason": "دفع لصاحب المحل"})]
+    assert [(str(k[0]), json.loads(k[1])) for k in kept] == [(str(env["desk"]), {"unbilled_reason": "دفع لصاحب المحل", "agreed_price": "342.00"})]
     assert await listed() == [desk.ticket[1:]]
     # Back at the shop it isn't handed over any more; and billed afterwards, there is nothing left to look into.
     back = await desk.ok("POST", f"{desk.ticket}/stage", stage="ready", internal_note="رجع تاني")
@@ -440,7 +440,7 @@ async def _turn(env, value: str) -> None:
                     "ON CONFLICT (tenant_id, name, place_id) DO UPDATE SET value = :v", t=env["tenant_id"], v=value)
 
 
-async def _off(desk, method, path, **body) -> None:
+async def _off(desk, method, path, /, **body) -> None:
     r = await desk.call(method, f"{desk.ticket}/{path}", **body)
     assert (r.status_code, r.json().get("code")) == (404, "feature_off"), r.text
 
@@ -535,6 +535,41 @@ async def test_a_free_repair_keeps_its_cost_and_is_not_counted_as_a_sale():
     await _books_agree(env)
 
 
+async def test_the_owner_sees_which_repairs_brought_no_money_and_why():
+    """One handed over with no invoice said its reason and not the price nobody billed. One made free, of labour alone, was
+    an everyday invoice of 0.00, which «المهم» leaves out, and its reason was nowhere in the log."""
+    env = await _shop()
+
+    async def said(**asked) -> list:
+        async with _client() as c:
+            r = await c.get("/audit/activity", params=asked, headers=_auth(env["cashier_id"], env["tenant_id"]))
+        assert r.status_code == 200, r.text
+        return [(re.sub("[\u2068\u2069]", "", i["what"]), i) for i in r.json()["items"]]
+
+    async def seen(kind, lang="ar") -> list:
+        return [(what.split(" MNT-")[0], i["reason"], i["change"] and (i["change"]["name"], D(i["change"]["now"]["text"])))
+                for what, i in await said(kind=kind, lang=lang) if "MNT-" in what]
+
+    gone = await Desk(env).book("342")
+    await gone.ready()
+    await gone.ok("POST", f"{gone.ticket}/stage", stage="delivered", unbilled_reason="دفع لصاحب المحل")
+    agreed, unpriced = await Desk(env).book("500"), await Desk(env).book()
+    for desk, reason in ((agreed, "نفس العطل رجع"), (unpriced, "هدية لعميل قديم")):
+        free = {**desk.bill(payments=[]), "price_id": None, "free_reason": reason}
+        for _ in range(2):  # the same press again is no second free repair
+            await desk.by("boss").ok("POST", f"{desk.ticket}/invoice", **free)
+    for kind in ("main", "look"):
+        assert await seen(kind) == [("تسجيل صيانة مجانية", "هدية لعميل قديم", None), ("تسجيل صيانة مجانية", "نفس العطل رجع", ("المتفق عليه", D(500))),
+                                    ("تسليم جهاز صيانة من غير فاتورة", "دفع لصاحب المحل", ("المتفق عليه", D(342)))], kind
+    assert [what for what, *_ in await seen("look", "en")] == ["Recorded a free repair"] * 2 + ["Handed over a repaired device with no invoice"]
+    # The item labour is sold as was added by nobody: it is there only for who asks for everything.
+    labour = "إضافة صنف «مصنعية صيانة»"
+    assert labour not in [what for what, _ in await said(kind="main")] and [what for what, _ in await said()].count(labour) == 1
+    # Each in its ticket's branch, whose manager sees it.
+    rows = await _sql(env, "SELECT action_type, branch_id FROM audit_log WHERE tenant_id = :t AND entity_type = 'repair_ticket'", t=env["tenant_id"])
+    assert sorted((a, str(b)) for a, b in rows) == sorted((a, str(env["warehouse_id"])) for a in ("free_repair", "free_repair", "hand_over_unbilled"))
+
+
 # ── The books ────────────────────────────────────────────────────────────────────────────────────
 
 async def test_books_opened_or_a_cost_found_while_a_part_is_out_still_agree():
@@ -556,9 +591,11 @@ def test_whatever_repairs_refuses_is_said_in_english_too():
     system = Path(__file__).resolve().parents[3]
     words = "".join((system / f).read_text(encoding="utf-8") for f in (
         "core/frontend/src/lib/refusals.ts", "erp/frontend/src/activities/general/modules/repairs/repairsStrings.ts"))
-    refusals = {k: v for m in (bill, parts, service) for k, v in vars(m).items() if k.isupper() and isinstance(v, str) and re.search("[\u0600-\u06ff]", v)}
+    refusals = {k: v for m in (bill, parts, service, warranty) for k, v in vars(m).items() if k.isupper() and isinstance(v, str) and re.search("[\u0600-\u06ff]", v)}
     assert {"OVER_PRICE", "STILL_ON", "PRICE_CHANGED"} <= refusals.keys()
-    del refusals["NOT_BILLED"]  # the answer itself brings its English (NOT_BILLED_EN)
+    for own in ("NOT_BILLED", "HELD_CANCEL", "HELD_DONE"):  # the answer itself brings its English (NOT_BILLED_EN)
+        assert getattr(parts, f"{own}_EN") and refusals.pop(own)
+    del refusals["REST"]  # why money was given back, kept with it: no refusal
     assert [k for k, v in refusals.items() if '"' + re.sub(r"\{\w+\}", "{}", v) + '": "' not in words] == []
 
 

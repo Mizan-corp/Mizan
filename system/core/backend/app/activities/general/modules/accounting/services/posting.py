@@ -21,9 +21,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.accounting.models import Entry, Line
 from app.activities.general.modules.finance.services.periods import is_closed as period_closed
 from app.core.exceptions import BusinessError
-from app.platform.tenancy.clock import today  # noqa: F401  (the posting date of things happening now)
+from app.platform.tenancy import clock
 
 CENT = Decimal("0.01")
+_day: ContextVar[date | None] = ContextVar("accounting_posting_day", default=None)
+
+
+def today() -> date:
+    """The date of an entry posted now: today, or the day `dated()` says."""
+    return _day.get() or clock.today()
+
+
+@contextmanager
+def dated(day: date):
+    """What is posted inside gets the day it happened on: the rules are the same ones, run later (#794)."""
+    token = _day.set(day)
+    try:
+        yield
+    finally:
+        _day.reset(token)
 
 
 @dataclass
@@ -36,13 +52,25 @@ class PostLine:
     warehouse_id: uuid.UUID | None = None
 
 
+class AccountStopped(BusinessError):
+    def __init__(self, name: str, name_en: str | None):
+        super().__init__(f"الحساب «{name}» موقوف")
+        self.account = {"name": name, "name_en": name_en}
+
+
 @dataclass
 class Held:
     """Entries made and not written yet, in order, by (source_type, source_id, event)."""
     entries: dict[tuple, tuple[Entry, list[PostLine]]] = field(default_factory=dict)
+    known: dict = field(default_factory=dict)  # what the rules looked up on the way (posting/common.once)
+    fit: set = field(default_factory=set)  # the accounts and months found fit to post to
 
 
 _held: ContextVar[Held | None] = ContextVar("accounting_posting_held", default=None)
+
+
+def held() -> Held | None:
+    return _held.get()
 
 
 @contextmanager
@@ -130,21 +158,24 @@ async def post(db: AsyncSession, tenant_id: uuid.UUID, source_type: str, source_
     credit = sum((ln.credit for ln in lines), Decimal("0"))
     if debit != credit or debit <= 0:
         raise BusinessError(f"القيد غير متوازن: المدين {debit} والدائن {credit}")
-    ids = {ln.account_id for ln in lines}
+    held = _held.get()
+    fit = held.fit if held else set()
+    ids = {ln.account_id for ln in lines} - fit
     accounts = (await db.execute(text(
-        "SELECT id, is_group, active, name FROM acc_accounts WHERE tenant_id = :t AND id = ANY(:ids)"
-    ), {"t": tenant_id, "ids": list(ids)})).all()
+        "SELECT id, is_group, active, name, name_en FROM acc_accounts WHERE tenant_id = :t AND id = ANY(:ids)"
+    ), {"t": tenant_id, "ids": list(ids)})).all() if ids else []
     if len(accounts) != len(ids):
         raise BusinessError("حساب غير موجود في دليل الحسابات")
     for a in accounts:
         if a.is_group:
             raise BusinessError(f"لا يمكن الترحيل على الحساب التجميعي «{a.name}»")
         if not a.active:
-            raise BusinessError(f"الحساب «{a.name}» موقوف")
-    if not allow_closed and await period_closed(db, tenant_id, on):
+            raise AccountStopped(a.name, a.name_en)
+    month = on.strftime("%Y-%m")
+    if not allow_closed and month not in fit and await period_closed(db, tenant_id, on):
         raise BusinessError(f"الفترة المحاسبية {on.strftime('%Y-%m')} مغلقة — لا يمكن تسجيل قيود بتاريخ {on.isoformat()}. "
                             "أعد فتح الشهر أولاً (صلاحية إقفال الفترات) أو استخدم تاريخاً في فترة مفتوحة")
-    held = _held.get()
+    fit |= ids | (set() if allow_closed else {month})
     entry = Entry(id=uuid.uuid4(), tenant_id=tenant_id, number=None if held else (await _next_numbers(db, tenant_id, 1))[0], date=on,
                   source_type=source_type, source_id=source_id, event=event, memo=memo, warehouse_id=warehouse_id,
                   created_by=user_id, reverses_id=reverses_id)
@@ -182,15 +213,20 @@ async def write(db: AsyncSession, tenant_id: uuid.UUID, held: Held) -> None:
 async def reverse(db: AsyncSession, entry: Entry, on: date | None = None, user_id: uuid.UUID | None = None,
                   memo: str | None = None, allow_closed: bool = False) -> Entry | None:
     """The reversing entry of `entry` (event 'reverse', lines swapped), dated `on` (default
-    today). Idempotent: reversing twice returns the first reversal."""
+    today). Idempotent: reversing twice returns the first reversal. A source has one reversal: when another of its
+    entries took it, this one would stay in the books, so it is refused."""
     kept = (_held.get() or Held()).entries.get((entry.source_type, entry.source_id, entry.event))
     rows = kept[1] if kept else (await db.execute(select(Line).where(Line.entry_id == entry.id))).scalars().all()
     lines = [PostLine(r.account_id, debit=r.credit, credit=r.debit, party_type=r.party_type, party_id=r.party_id,
                       warehouse_id=r.warehouse_id) for r in rows]
-    return await post(db, entry.tenant_id, entry.source_type, entry.source_id, "reverse", on or today(), lines,
+    back = await post(db, entry.tenant_id, entry.source_type, entry.source_id, "reverse", on or today(), lines,
                       memo=memo or f"عكس القيد {entry.number}" + (f" — {entry.memo}" if entry.memo else ""),
                       warehouse_id=entry.warehouse_id, user_id=user_id, reverses_id=entry.id,
                       allow_closed=allow_closed)
+    if back is not None and back.reverses_id != entry.id:
+        raise BusinessError(f"القيد {entry.number or ''} «{entry.memo or ''}» لسه في الدفاتر، ومش هينفع يتعكس: قيد تاني لنفس المستند "
+                            "اتعكس قبله. مفيش حاجة اتغيرت. ابعت الرسالة دي للدعم الفني")
+    return back
 
 
 async def reverse_source(db: AsyncSession, tenant_id: uuid.UUID, source_type: str, source_id, event: str,

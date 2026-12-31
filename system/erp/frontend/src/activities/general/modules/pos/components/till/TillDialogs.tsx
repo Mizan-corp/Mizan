@@ -18,17 +18,17 @@ import { SavedSalesDialog } from "../SavedSales";
 import { ThermalReceiptSettingsModal } from "../ThermalReceiptSettingsModal";
 import { UnfinishedSale } from "../UnfinishedSale";
 import { TillSheet } from "./TillSheet";
-import "../../tillStrings";
+import { TILL_WORDS } from "../../tillStrings";
 
 const ITEMS = ["صنف واحد", "صنفين", "{n} أصناف", "{n} صنف"];
 export function useItems(): (n: number) => string {
-  const { tf } = useErpText();
+  const { tf } = useErpText(TILL_WORDS);
   return (n) => tf(ITEMS[countForm(n)], { n });
 }
 
 /** The held sales: one press brings one back; the one that is open takes its place. */
 export function Held({ till }: { till: Till }) {
-  const { t, tf } = useErpText();
+  const { t, tf } = useErpText(TILL_WORDS);
   const items = useItems();
   const { held, persistHeld, resume, override } = till;
   if (!held.length) return <p className="py-6 text-center text-muted-foreground">{t("مفيش فواتير متعلّقة.")}</p>;
@@ -77,8 +77,8 @@ function More({ till, close, hold }: { till: Till; close: () => void; hold: bool
 }
 
 const KEYS: [string, [string, string][]][] = [
-  ["البيع", [["F1", "ابحث أو امسح"], ["↑ ↓", "اختار السطر"], ["+ −", "زوّد أو نقّص"], ["*", "اكتب الكمية"], ["/", "خصم: مرة للصنف، ومرتين للفاتورة"], ["Delete", "شيل السطر"], ["F8", "تجزئة أو جملة"], ["F9", "امسح الفاتورة"]]],
-  ["الدفع", [["Enter", "والخانة فاضية: اكتب اللي استلمته"], ["F2", "ادفع"], ["F3", "آجل على حساب عميل"], ["F4", "علّق الفاتورة أو رجّع المتعلّقة"], ["F7", "اطبع آخر إيصال"], ["Esc", "ارجع خطوة"]]],
+  ["البيع", [["F1", "ابحث أو امسح"], ["↑ ↓", "اختار السطر"], ["+ −", "زوّد أو نقّص"], ["* F6", "اكتب الكمية"], ["/", "خصم: مرة للصنف، ومرتين للفاتورة"], ["Delete", "شيل السطر"], ["F8", "تجزئة أو جملة"], ["F9", "امسح الفاتورة"]]],
+  ["الدفع", [["Enter", "والخانة فاضية: اكتب اللي استلمته"], ["F2", "ادفع"], ["F3", "آجل على حساب عميل"], ["F4", "علّق الفاتورة أو رجّع المتعلّقة"], ["F7", "اطبع آخر إيصال"], ["F10", "الطابعة والورق"], ["Esc", "ارجع خطوة"], ["?", "المفاتيح دي"]]],
 ];
 function Keys() {
   const { t } = useErpText();
@@ -95,7 +95,7 @@ function Keys() {
 
 /** `phone`: from the bottom of the screen, and with what the counter has beside the sale. */
 export function TillDialogs({ till, phone = false }: { till: Till; phone?: boolean }) {
-  const { t } = useErpText();
+  const { t } = useErpText(TILL_WORDS);
   const Box = phone ? TillSheet : Modal;
   return (<>
     <Box open={till.moreOpen} onClose={() => till.setMoreOpen(false)} title={t("المزيد")}><More till={till} hold={phone} close={() => till.setMoreOpen(false)} /></Box>

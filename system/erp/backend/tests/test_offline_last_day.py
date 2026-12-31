@@ -1,6 +1,7 @@
 """A medicine sold without a connection on its last day, and sent after midnight, was sold while it was good: the goods
 are gone and the money is in the drawer, so the sale is judged by the day it was made. That day is the one the server can
-prove (pos/offline.saved_at), never the one the device says. Any other sale is judged by today."""
+prove (pos/offline.saved_at), never the one the device says. Any other sale is judged by today. One that is proven to have
+waited, of a box that had expired all the same, is recorded with no batch for somebody to look at (sales/services/short.py)."""
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -8,6 +9,7 @@ from decimal import Decimal
 from app.activities.general.modules.pos.offline import _sign
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import current_tenant_id
+from tests.midday import midday  # noqa: F401
 from tests.test_order_is_a_sale import _sql
 from tests.test_prescription_every_road import _pharmacy, _sold
 from tests.test_reporting import _client
@@ -25,6 +27,9 @@ async def _shelf(**batches: date) -> dict:
                         "VALUES (gen_random_uuid(), :t, :p, :w, :b, :e, 2, 'active')",
                    t=env["tenant_id"], p=env["product_id"], w=env["warehouse_id"], b=name, e=last_day)
     await _sql(env, "UPDATE shifts SET started_at = now() - interval '2 days' WHERE tenant_id = :t", t=env["tenant_id"])
+    # Counted before that too: a sale from before a count changes no batch.
+    await _sql(env, "UPDATE warehouse_product_status SET known_since = now() - interval '3 days', counted_at = now() - interval '3 days' WHERE tenant_id = :t",
+               t=env["tenant_id"])
     return env
 
 
@@ -88,15 +93,17 @@ async def test_what_a_device_says_never_sells_one_that_had_expired():
         ("sold now, at a price of before midnight", before, {}),
         ("only a time, and it didn't wait on the till", before, {"created_at": evening["created_at"]}),
         ("nothing the server signed", None, evening),
-        ("the till had a connection today", _offer(env, midnight), evening),
         ("a signature moved to another day", {**_offer(env, midnight), "at": before["at"]}, evening),
         ("kept on the till, and sold after midnight", before, {"created_at": evening["created_at"], "saved_seconds_ago": 0}),
     ):
         status, refused = await _send(env, offer, **said)
         assert status == 409 and "صلاحيتها منتهية" in refused["detail"], (why, status, refused)
 
-    # Sent late, and it had expired the day before it was sold.
-    await _sql(env, "UPDATE batches_lots SET expiry_date = :e WHERE tenant_id = :t", e=yesterday - timedelta(days=1), t=env["tenant_id"])
-    status, refused = await _send(env, before, **evening)
-    assert status == 409 and "صلاحيتها منتهية" in refused["detail"], refused
-    assert await _left(env) == {"OLD": 2}
+    # It did wait, and what is left had expired: the till had a connection today, or it had expired the day before it was sold.
+    looks = "SELECT 1 FROM audit_log WHERE tenant_id = :t AND entity_type = 'sold_short'"
+    for n, (offer, last_day) in enumerate(((_offer(env, midnight), yesterday), (before, yesterday - timedelta(days=1))), start=1):
+        await _sql(env, "UPDATE batches_lots SET expiry_date = :e WHERE tenant_id = :t", e=last_day, t=env["tenant_id"])
+        status, sale = await _send(env, offer, **evening)
+        assert status == 200, sale
+        assert await _left(env) == {"OLD": 2}  # nothing that has expired leaves its batch
+        assert len(await _sql(env, looks, t=env["tenant_id"])) == n

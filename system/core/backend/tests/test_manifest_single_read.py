@@ -73,7 +73,9 @@ class ManifestReadOnceTest(unittest.TestCase):
     def test_the_read_is_cached(self):
         first = read_manifests()
         self.assertIs(read_manifests(), first)
-        self.assertGreater(len(first), 60)
+        app = Path(loader.__file__).parents[1]
+        self.assertEqual({folder for folder, _, _ in first}, {f.parent for f in app.rglob("manifest.json")})
+        self.assertTrue(first)
 
 
 if __name__ == "__main__":

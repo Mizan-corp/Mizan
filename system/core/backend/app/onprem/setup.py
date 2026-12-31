@@ -24,7 +24,7 @@ from sqlalchemy import func, select, text
 
 from app.platform.licensing import keys as licensing
 from app.catalog import canonical_activity, canonical_modules
-from app.framework.activation import SECTOR_TO_PRESET, set_active_modules
+from app.framework.activation import set_active_modules
 from app.platform.auth.security import hash_password
 from app.platform.tenancy.context import bind_tenant, install_tenancy_events
 from app.db.base import AsyncSessionLocal, Base, engine
@@ -104,6 +104,7 @@ async def create_workspace(payload: dict, *, admin_username: str, admin_password
         # stays, unless its activity was changed, which reaches it through the key.
         if admin is None or activity != tenant.sector:
             tenant.sector = tenant.business_type = activity
+            tenant.size = None  # the new activity's own, below, if this is the first setup
             tenant.palette = ws.get("palette") or tenant.palette
             tenant.active_modules = canonical_modules(ws.get("modules") or []) or tenant.active_modules
         tenant.plan = payload.get("plan") or tenant.plan
@@ -116,7 +117,7 @@ async def create_workspace(payload: dict, *, admin_username: str, admin_password
         created = False
         if admin is None:
             admin = User(id=uuid.uuid4(), tenant_id=tenant.id, username=admin_username, full_name=admin_name,
-                         role="admin", is_manager=True, password_hash=hash_password(admin_password))
+                         role="admin", is_manager=True, all_branches=True, password_hash=hash_password(admin_password))
             db.add(admin)
             await db.flush()
             from app.platform.permissions.access import set_access
@@ -131,13 +132,16 @@ async def create_workspace(payload: dict, *, admin_username: str, admin_password
             from app.activities.general.modules.inventory.services.warehouses import ensure_main_branch
 
             await ensure_main_branch(db)
+            from app.framework import sizes
+
+            await sizes.start(db, tenant, ws.get("size"))
             if demo:
                 await seed_workspace(db, tenant.id, admin.id, tenant.sector, tenant.scale, tenant.active_modules,
                                      max_branches=(tenant.limits or {}).get("max_branches"))
         from app.activities.general.modules.finance.services.safes import ensure_default_safe
 
         await ensure_default_safe(db, tenant.id)  # expenses and receipts need a safe from the first day
-        await set_active_modules(db, tenant.active_modules, preset_id=SECTOR_TO_PRESET.get(tenant.sector))
+        await set_active_modules(db, tenant.active_modules)
         existing = {s.key: s for s in (await db.scalars(select(StoreSetting).where(StoreSetting.tenant_id == tenant.id))).all()}
         for key, value in (("store_name", tenant.name), ("currency", "EGP")):
             if key not in existing:
@@ -183,10 +187,10 @@ def main(argv: list[str] | None = None) -> int:
         result = asyncio.run(run(args.licence, admin_username=args.admin_username, admin_password=args.admin_password,
                                  admin_name=args.admin_name, demo=args.demo))
     except licensing.LicenceError as e:
-        print(json.dumps({"ok": False, "error": str(e)}), file=sys.stderr)
+        print(json.dumps({"ok": False, "error": str(e), "why": "licence"}), file=sys.stderr)
         return 2
     except MigrationError as e:
-        print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "error": str(e), "why": "database"}, ensure_ascii=False))
         return 1
     print(json.dumps({"ok": True, **result}, ensure_ascii=False))
     return 0

@@ -71,7 +71,7 @@ def test_the_module_answers_only_while_it_is_on(owner_api, db):
     if "accounting" in modules:
         pytest.skip("accounting is on in this workspace")
     r = owner_api.get("/accounting/accounts")
-    assert r.status_code == 403 and "غير مفعلة" in r.text
+    assert r.status_code == 403 and "مقفول" in r.text
 
 
 def test_accounts_are_added_renamed_stopped_and_categories_mapped(owner_api, cashier_api, reg, accounting):

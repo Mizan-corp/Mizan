@@ -2,6 +2,8 @@
 import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
+  "فواتير ما اتسجّلتش واتحذفت من الجهاز: {n}، والجهاز قال إن فيها كاش {cash}. مش محسوبة في الأرقام دي، وتفاصيلها في «مين عمل إيه».":
+    "Sales that weren’t recorded and were deleted from the device: {n}. The device says {cash} of it was cash. They aren’t in these figures; the details are in “Who did what”.",
   "عِدّ اللي في الدرج واكتبه. لو فاضي اكتب 0.": "Count the drawer and write it here. If it’s empty, write 0.",
   "اكتب مبلغ أكبر من صفر": "Write an amount above zero",
   "اكتب المبلغ اللي هيستلمه. لو مفيش اكتب 0.": "Write the amount being handed over. If there’s none, write 0.",
@@ -21,7 +23,12 @@ addErpStrings({
   "فلوس قبل الفاتورة": "Money before an invoice",
   "اتاخد قبل الفاتورة": "Taken before the invoice",
   "اترجع للعميل": "Given back",
+  "اترجع: {way}": "Given back: {way}",
   "مدفوع قبل كده": "Paid before",
+  "عند الاستلام، لسه ما اتحصّلش": "On delivery, not collected yet",
+  "كاش قبل الفاتورة": "Cash before an invoice",
+  "النقدي منه في الدرج، إلا اللي دخل خزنة تانية. مش مبيعات لسه: بيتخصم من الفاتورة لما تتعمل.":
+    "Its cash is in the drawer, except what went into another safe. Not sales yet: it comes off the invoice when it is made.",
   "النقدي منه في الدرج. مش مبيعات لسه: بيتخصم من الفاتورة لما تتعمل.":
     "Its cash is in the drawer. Not sales yet: it comes off the invoice when it is made.",
   "كل دفعة وسببها ({n})": "Each payment and its reason ({n})",
@@ -124,27 +131,26 @@ addErpStrings({
     "This shift’s till last connected {when} and may hold sales not sent yet. Connect it first if you can: otherwise their cash shows as a surplus until they arrive.",
   "آخر اتصال لنقطة بيع هذه الوردية: {when}، وقد تكون عليها فواتير لم تُرسل بعد. ادخل بحسابك على الجهاز نفسه وأرسلها أولًا إن أمكن، وإلا ظهرت نقديتها زيادة إلى أن تصل.":
     "This shift’s till last connected {when} and may hold sales not sent yet. Sign in on that same device and send them first if you can: otherwise their cash shows as a surplus until they arrive.",
-  "أُغلقت الوردية وقد تكون لها فواتير لم تصل، فلم تُسجَّل الزيادة على مرتب الكاشير: {amount}.":
-    "The shift was closed when some of its sales may not have arrived, so what was over isn’t on the cashier’s pay: {amount}.",
-  "يُودَع المستلَم في خزنة المنشأة إن كانت لها خزنة نقدية واحدة نشطة. ويُسجَّل العجز على الموظف خصمًا. أما الزيادة فلا تُسجَّل مكافأة، فقد تكون نقدية فواتير لم تصل بعد.":
-    "What they take goes into the business’s safe if it has one active cash safe. A shortage is deducted from the employee’s pay. A surplus isn’t added to it: it may be cash from sales that haven’t arrived.",
-  "تُغلق ورديتك بالمبلغ المسلَّم وتُفتح للزميل وردية بنفس المبلغ في هذا الفرع، ويُسجَّل مستند تسليم. ويُسجَّل العجز على صاحب الوردية. أما الزيادة فلا تُسجَّل له، فقد تكون نقدية فواتير لم تصل بعد.":
-    "Your shift closes with the amount handed over, and your colleague’s opens with it in this branch. A handover document is recorded. A shortage is deducted from the cashier’s pay. A surplus isn’t added to it: it may be cash from sales that haven’t arrived.",
   "اتصحّح {amount} من العجز ده يوم {on}: دفعة {customer} ما اتاخدتش.":
     "{amount} of this shortage was corrected on {on}: a payment from {customer} was never taken.",
-  "راتب ذلك الشهر اعتُمد أو صُرف فلم يتغيّر، وعلى الكاشير {amount} للتسوية.":
-    "That month’s pay was already approved or paid and didn’t change: the cashier has {amount} to settle.",
   "فتحها {name} باسم الكاشير": "Opened by {name} in the cashier’s name",
   "عجز {amount}": "{amount} short",
   "زيادة {amount}": "{amount} over",
   "فاتورة واحدة": "1 invoice",
   "المبيعات حسب طريقة الدفع": "Sales by payment method",
+  "النقدي وحده في الدرج، إلا اللي دخل خزنة تانية؛ المحافظ والبنك والآجل خارجه.":
+    "Only cash is in the drawer, except what went into another safe; wallets, bank and credit are not.",
   "النقدي وحده في الدرج؛ المحافظ والبنك والآجل خارجه.":
     "Only cash is in the drawer; wallets, bank and credit are not.",
   "{n} فاتورة": "{n} invoices",
-  "نقدي": "Cash",
+  "كاش": "Cash",
   "آجل": "On credit",
   "تحويل بنكي": "Bank transfer",
+  "كارت": "Card",
+  "كاش دخل خزنة تانية": "Cash into another safe",
+  "حسابات وخزن تانية (مش في الدرج)": "Other accounts and safes (not in the drawer)",
+  "المتوقع هو الدرج بس، من غير {amount} دخلت حسابات وخزن تانية.": "This is the drawer alone, without {amount} that went into other accounts and safes.",
+  "المتوقع هو الدرج بس، من غير الحسابات والخزن التانية.": "This is the drawer alone, without the other accounts and safes.",
   "شيك": "Cheque",
   "المدير المعتمِد *": "Approving manager *",
   "جارٍ التحميل…": "Loading…",
@@ -162,8 +168,8 @@ addErpStrings({
   "ملاحظات": "Notes",
   "الإغلاق بحضور مدير يستلم الباقي (المعدود ناقص المتروك) ويعتمد بكلمة سره":
     "Close with a manager, who takes the rest (counted less what stays) and approves with their password",
-  "يُودَع المستلَم في خزنة المنشأة إن كانت لها خزنة نقدية واحدة نشطة، ويُسجَّل الفرق على الموظف (خصم أو مكافأة).":
-    "What they take goes into the business’s safe if it has one active cash safe, and any difference is recorded on the employee (a deduction or a bonus).",
+  "اللي هيتسلّم بيدخل خزنة المحل لو ليه خزنة كاش واحدة شغالة. والفرق بيفضل على الوردية، ومابيتخصمش من مرتب حد لوحده.":
+    "What they take goes into the business’s safe if it has one active cash safe. The difference stays on the shift, and never comes off anyone’s pay by itself.",
   "إلغاء": "Cancel",
   "وصل المبلغ إلى {safe}. مستند {doc}، استلمه {who}": "Moved to {safe}. Document {doc}, received by {who}",
   "توريد إيرادات من الدرج إلى خزنة": "Move cash from the drawer to a safe",
@@ -177,8 +183,8 @@ addErpStrings({
   "سُلِّمت العهدة إلى {name}، وأُغلقت ورديتك": "Drawer handed to {name}, and your shift is closed",
   "سُلِّمت العهدة، وأُغلقت ورديتك": "Drawer handed over, and your shift is closed",
   "تسليم العهدة لزميل": "Hand the drawer to a colleague",
-  "تُغلق ورديتك بالمبلغ المسلَّم وتُفتح للزميل وردية بنفس المبلغ في هذا الفرع، ويُسجَّل مستند تسليم والفرق على صاحب الوردية.":
-    "Your shift closes with the amount handed over, and your colleague’s opens with it in this branch. A handover document is recorded, and any difference is yours.",
+  "ورديتك بتتقفل بالمبلغ اللي سلّمته، وبتتفتح لزميلك وردية بيه في الفرع ده، وبيتسجّل مستند تسليم. والفرق بيفضل على ورديتك، ومابيتخصمش من مرتبك لوحده.":
+    "Your shift closes with the amount handed over, and your colleague’s opens with it in this branch. A handover document is recorded. The difference stays on your shift, and never comes off your pay by itself.",
   "المستلم *": "Received by *",
   "— اختر الزميل —": "— Choose a colleague —",
   "لا يوجد زميل متاح في هذا الفرع": "No colleague available in this branch",

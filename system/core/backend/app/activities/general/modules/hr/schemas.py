@@ -46,6 +46,17 @@ class EmployeeUpdate(BaseModel):
     max_lateness_before_overtime_cancellation: int | None = Field(None, ge=0, le=1440)
 
 
+class Said(BaseModel):
+    ar: str
+    en: str
+
+
+class TurningOut(BaseModel):
+    """`records`: whether the shop records attendance now (null: it never said). `then`: what changing that does to its months."""
+    records: bool | None
+    then: Said | None
+
+
 class AttendanceCreate(BaseModel):
     """A day of attendance saved by hand: it is marked edited (by whom, why), and a later CSV
     import doesn't overwrite it."""
@@ -63,13 +74,15 @@ class AttendanceCreate(BaseModel):
 
 
 class AttendanceImported(BaseModel):
-    """What an attendance file does, or did (`saved`): days added, changed and left out, and why."""
+    """What an attendance file does, or did (`saved`): days added, changed and left out, and why. `kept`: the days it says otherwise
+    of, which stay as they are recorded until a person changes them."""
     saved: bool
     added: int
     updated: int
     skipped: int
     total: int
     errors: list[str]
+    kept: list[str]
 
 
 class PayrollCalculate(BaseModel):
@@ -107,6 +120,7 @@ class AdvanceCreate(BaseModel):
     # An advance is paid out now: from a safe (or bank account) or a wallet.
     safe_id: uuid.UUID | None = None
     wallet_id: uuid.UUID | None = None
+    client_id: uuid.UUID | None = None  # or the Idempotency-Key header
 
 
 class AdvanceCancel(BaseModel):
@@ -123,6 +137,32 @@ class EarlierRecord(BaseModel):
         if self.state != "collect" and not self.reason:
             raise ValueError("اكتب السبب")
         return self
+
+
+class AccountOut(BaseModel):
+    """A Mizan account an employee may be linked to. `active`: it can sign in; `employee_id`: the working employee it is
+    linked to already."""
+    id: uuid.UUID
+    name: str
+    username: str
+    active: bool
+    employee_id: uuid.UUID | None
+
+
+class AccountsOut(BaseModel):
+    items: list[AccountOut]
+    counts_from: date_type  # an account linked today: its shifts from this day on (services/shortages.py)
+
+
+class ShortageDecision(BaseModel):
+    """`amount`: how much of the shift's shortage is deducted, 0 for nothing. `shortage`: what it was on the screen."""
+    amount: Money
+    shortage: Money
+
+
+class ShortageDecided(BaseModel):
+    shift_id: uuid.UUID
+    deducted: Decimal
 
 
 class EarlierRecordDecided(BaseModel):

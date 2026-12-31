@@ -11,6 +11,7 @@ from itertools import groupby
 from app.activities.general.modules.hr.services import full_salary, slip
 from app.activities.general.modules.hr.services.day_notes import NO_REASON, missed_punch, note_of, status_word
 from app.activities.general.modules.hr.services.slip import cents, days_of, hours_of, minutes_of, month_name
+from app.activities.general.modules.hr.services.shift_words import AR_WEEKDAYS, EN_WEEKDAYS
 from app.platform.printing import sheet
 from app.platform.printing.amount_words import in_words
 from app.platform.printing.sheet import Html, Shop, amount, h, quantity, text
@@ -21,7 +22,7 @@ WORDS = {
            "without": "المرتبات محسوبة من غير حضور.", "one_without": "من غير حضور", "name": "الموظف", "monthly": "المرتب الشهري", "base": "المستحق",
            "overtime": "إضافي", "extra_days": "أيام زيادة", "bonus": "مكافآت", "drawer": "فرق الدرج", "late": "تأخير", "deduction": "خصومات",
            "advance": "سلف", "other": "فروق", "net": "الصافي", "carried": "باقي السلف {amount} بيتخصم الشهر الجاي",
-           "attended": "{days} حضور", "leave": "إجازة {days}", "lateness": "تأخير {time}", "early": "انصراف بدري {time}", "missing": "بصمة ناقصة {time}", "over": "إضافي {time}",
+           "lateness": "تأخير {time}", "early": "انصراف بدري {time}", "missing": "بصمة ناقصة {time}", "over": "إضافي {time}",
            "month_days": "أيام الشغل في الشهر", "shift": "ساعات الوردية", "month_hours": "ساعات الشهر", "hour": "أجر الساعة", "day_pay": "أجر اليوم",
            "late_rule": "خصم التأخير", "no_rule": "مفيش", "ignored": "مش بيتحسب عليه", "days": "أيام الشهر", "at_hour": "الساعة بـ {rate}", "at_day": "اليوم بـ {rate}",
            "not_taken": "ما اتخصمتش", "no_shift": "مالوش وردية متحددة، فكل يوم حضور بيوم كامل.",
@@ -33,7 +34,7 @@ WORDS = {
            "without": "The salaries are paid without attendance.", "one_without": "Without attendance", "name": "Employee", "monthly": "Monthly salary", "base": "Earned",
            "overtime": "Overtime", "extra_days": "Extra days", "bonus": "Bonuses", "drawer": "Drawer", "late": "Lateness", "deduction": "Deductions",
            "advance": "Advances", "other": "Differences", "net": "Net pay", "carried": "The rest of the advances, {amount}, is deducted next month",
-           "attended": "{days} attended", "leave": "leave {days}", "lateness": "late {time}", "early": "left early {time}", "missing": "missed punch {time}", "over": "overtime {time}",
+           "lateness": "late {time}", "early": "left early {time}", "missing": "missed punch {time}", "over": "overtime {time}",
            "month_days": "Working days in the month", "shift": "Hours in a shift", "month_hours": "Hours in the month", "hour": "Pay for an hour", "day_pay": "Pay for a day",
            "late_rule": "Lateness deduction", "no_rule": "None", "ignored": "Not counted for them", "days": "The month's days", "at_hour": "{rate} an hour", "at_day": "{rate} a day",
            "not_taken": "not deducted", "no_shift": "No shift is set for them, so a day attended is a whole day.",
@@ -41,8 +42,6 @@ WORDS = {
            "all_hours": "Total hours", "by_hand": "By hand", "day_off": "Weekly day off", "min": "{n} min", "hr": "{n} h",
            "half": "a missed punch on {days}", "on_days_off": "{days} worked on the weekly day off", "none_attended": "No attendance is recorded in this month."},
 }
-AR_WEEKDAYS = ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
-EN_WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 # A long title goes under a shop's name that leaves it no room.
 _CSS = """<style>.top{flex-wrap:wrap;row-gap:3mm}.brand{flex:1 1 auto;margin-END:8mm}.brand p{width:0;min-width:100%}.doc{margin-START:auto}.doc h1{font-size:24pt}.month{font-size:14pt;color:#111}.none{padding:4mm 0;color:#4d4d4d}.said{margin-top:4mm;color:#4d4d4d;font-size:9.5pt}
 .sheet .roll>*>tr>td.n,.sheet .roll>*>tr>th.n{padding-START:3mm}.roll td.n{font-size:var(--n)}.roll th.n{font-size:min(9pt,var(--n))}.roll .ix{min-width:6mm}.roll .nm{min-width:62mm}.roll.many .nm{min-width:46mm}.roll.many th{white-space:normal;vertical-align:bottom}.roll .nm small{color:#4d4d4d}.roll .nm b+small{display:inline;margin-START:2mm}.roll .net{font-weight:700}.roll .muted{color:#4d4d4d}
@@ -82,7 +81,7 @@ def _line(*parts) -> str:
 # ── The month's payroll ───────────────────────────────────────────────────────
 
 _PARTS = ("overtime", "extra_days", "bonus", "drawer", "late", "deduction", "advance", "other")
-_COUNTED = ("actual_working_days", "vacation_days", "lateness_minutes", "early_leave_minutes", "missing_scan_minutes", "overtime_hours")
+_COUNTED = ("lateness_minutes", "early_leave_minutes", "missing_scan_minutes", "overtime_hours")
 
 
 def _parts(pay: dict) -> dict[str, Decimal]:
@@ -95,12 +94,10 @@ def _parts(pay: dict) -> dict[str, Decimal]:
     return {**parts, "other": cents(pay["net_salary"]) - sum(parts.values())}
 
 
-def _counted(n: dict, lang: str) -> list[str]:
-    """What the attendance came to, in words."""
-    w = WORDS[lang]
-    said = [w["attended"].format(days=days_of(int(n["actual_working_days"] or 0), lang))]
-    if n["vacation_days"]:
-        said.append(w["leave"].format(days=days_of(int(n["vacation_days"]), lang)))
+def _counted(pays: list[dict], lang: str) -> list[str]:
+    """What the attendance came to, in words: of one, or of everybody together."""
+    w, n = WORDS[lang], {k: sum((Decimal(str(pay[k] or 0)) for pay in pays), Decimal(0)) for k in _COUNTED}
+    said = slip.days_said([slip.day_counts(pay) for pay in pays], lang)
     said += [w[word].format(time=minutes_of(int(n[key]), lang)) for word, key in
              (("lateness", "lateness_minutes"), ("early", "early_leave_minutes"), ("missing", "missing_scan_minutes")) if n[key]]
     return said + ([w["over"].format(time=hours_of(n["overtime_hours"], lang))] if n["overtime_hours"] else [])
@@ -135,7 +132,7 @@ def payroll(shop: Shop, month: str, rows: list[tuple[dict, dict]], *, approved=N
         if full:
             how = [w["one_without"] if not all(whole) else "", full_salary.words(full, lang) if full["days"] < full["of"] else ""]
         else:
-            how = _counted(pay, lang)
+            how = _counted([pay], lang)
         slips = slip.WORDS[lang]
         why = [slips["uncovered" if p["other"] > 0 and not cents(pay["net_salary"]) else "rest"]] if p["other"] else []
         if cents(pay.get("advances_carried")):
@@ -146,7 +143,7 @@ def payroll(shop: Shop, month: str, rows: list[tuple[dict, dict]], *, approved=N
             for at, ((employee, pay), p, full, salary) in enumerate(zip(rows, parts, whole, monthly, strict=True), 1)]
     if body:
         attended = [pay for (_, pay), full in zip(rows, whole, strict=True) if not full]
-        came_to = _line(*_counted({k: sum(Decimal(str(pay[k] or 0)) for pay in attended) for k in _COUNTED}, lang)) if attended else ""
+        came_to = _line(*_counted(attended, lang)) if attended else ""
         sums = {k: sum((p[k] for p in parts), Decimal(0)) for k in keys}
         body[-1:] = ['</tbody><tbody class="last">', *body[-1:],
                      f'<tr class="all"><td class="ix"></td><td class="nm">{h(w["all"])}{f"<small>{came_to}</small>" if came_to else ""}</td>{cells(sum(monthly, Decimal(0)), sums, net)}</tr>',
@@ -301,19 +298,27 @@ def _worked(row: dict) -> Decimal | None:
     return round(Decimal((row["check_out"] - row["check_in"]).total_seconds()) / 3600, 2)
 
 
+def _recorded(days: list[dict]) -> dict[str, int]:
+    """`slip.day_counts` of someone whose salary isn't counted from attendance, as the engine would: an errand is a day attended."""
+    came = sum(1 for d in days if d["status"] == "mission" or d["status"] != "leave" and (d["check_in"] or d["check_out"]))
+    return {"attended": came, "leave": sum(1 for d in days if d["status"] == "leave"), "over": 0}
+
+
 def attendance(shop: Shop, month: str, rows: list[dict], day_off: int, salaries: dict | None = None) -> str:
     """`rows`: the days recorded, an employee's together, each with `employee_id`, `name`, `emp_code`, `position` and the
     day's own columns; `day_off`: the shop's weekly one (Monday is 0). `salaries`: of each employee, what their days came to
-    in the salary, so the hours and the notes here are those of their detailed report."""
+    in the salary, so the days counted, the hours and the notes here are those of their detailed report."""
     lang, w, salaries = shop.lang, WORDS[shop.lang], salaries or {}
     counted = {(who, d["date"]): d for who, pay in salaries.items() for d in pay["daily_breakdown"] if d.get("date")}
 
-    def came_to(days: list[dict]) -> list[str]:
+    by_person = {who: list(days) for who, days in groupby(rows, key=lambda r: r["employee_id"])}
+    of = {who: slip.day_counts(salaries[who]) if who in salaries else _recorded(days) for who, days in by_person.items()}
+
+    def came_to(days: list[dict], *who) -> list[str]:
         punched = [d for d in days if d["check_in"] or d["check_out"]]
-        leave = sum(1 for d in days if d["status"] == "leave")
         half = sum(1 for d in punched if _worked(d) is None)
         off = sum(1 for d in punched if d["work_date"].weekday() == day_off)
-        return [w["attended"].format(days=days_of(len(punched), lang)), w["leave"].format(days=days_of(leave, lang)) if leave else "",
+        return [*slip.days_said([of[x] for x in who], lang),
                 w["half"].format(days=days_of(half, lang)) if half else "", w["on_days_off"].format(days=days_of(off, lang)) if off else ""]
 
     def hours(who, days: list[dict]) -> Decimal:
@@ -332,16 +337,16 @@ def attendance(shop: Shop, month: str, rows: list[dict], day_off: int, salaries:
                 f'<td class="t">{_clock(d["check_out"], lang)}</td><td class="n">{time}</td><td class="nt">{_line(*note)}</td></tr>')
 
     people, all_hours, body = 0, Decimal(0), []
-    for who, days in groupby(rows, key=lambda r: r["employee_id"]):
-        days, people = list(days), people + 1
+    for who, days in by_person.items():
+        people += 1
         all_hours += (worked := hours(who, days))
         about = _line(Html(f'<b dir="auto">{h(days[0]["name"])}</b>'), Html(f"<span>{_line(*slip.who(days[0], lang))}</span>") if any(slip.who(days[0], lang)) else "")
-        total = _line(*came_to(days), hours_of(worked, lang) if worked else "")
+        total = _line(*came_to(days, who), hours_of(worked, lang) if worked else "")
         # The name never stands at the foot of a page without its first days.
         body.append(f'<tbody class="last"><tr class="who"><td colspan="5"><p><span>{about}</span><span>{total}</span></p></td></tr>{"".join(day(d) for d in days[:2])}</tbody>'
                     f'<tbody>{"".join(day(d) for d in days[2:])}</tbody>')
     return sheet.page(
         shop, w["attendance"], month_name(month, lang), sheet.style(shop, _CSS), _heading(shop, w["attendance"], month),
-        sheet.party(w["people"], str(people), (Html(_line(*came_to(rows))) if rows else "",), state=(w["all_hours"], quantity(all_hours), "")),
+        sheet.party(w["people"], str(people), (Html(_line(*came_to(rows, *of))) if rows else "",), state=(w["all_hours"], quantity(all_hours), "")),
         f'<table class="lines days"><thead><tr><th>{h(w["day"])}</th><th>{h(w["in"])}</th><th>{h(w["out"])}</th><th class="n">{h(w["hours"])}</th><th class="nt">{h(w["note"])}</th></tr></thead>{"".join(body)}</table>'
         if rows else f'<p class="none">{h(w["none_attended"])}</p>', dialog=True)

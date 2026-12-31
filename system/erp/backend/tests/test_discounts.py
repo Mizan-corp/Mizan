@@ -37,8 +37,8 @@ def _sale(env, qty="1", price="100", line="0", whole="0", **kw) -> dict:
 async def _admin(env) -> dict:
     """The owner: a standard admin (their user is made here; the fixture has a manager and cashiers)."""
     uid = uuid.uuid4()
-    await _sql(env, "INSERT INTO users (id, tenant_id, username, full_name, role, password_hash, is_active, is_manager) "
-                    "VALUES (:i, :t, :n, 'المالك', 'admin', 'x', true, true)", i=uid, t=env["tid"], n=f"own{uid.hex[:6]}")
+    await _sql(env, "INSERT INTO users (id, tenant_id, username, full_name, role, password_hash, is_active, is_manager, all_branches) "
+                    "VALUES (:i, :t, :n, 'المالك', 'admin', 'x', true, true, true)", i=uid, t=env["tid"], n=f"own{uid.hex[:6]}")
     await _sql(env, "INSERT INTO user_role_assignments (id, user_id, role_id, is_active, tenant_id) "
                     "SELECT gen_random_uuid(), :u, id, true, :t FROM sys_roles WHERE code = 'admin' AND tenant_id IS NULL",
                u=uid, t=env["tid"])

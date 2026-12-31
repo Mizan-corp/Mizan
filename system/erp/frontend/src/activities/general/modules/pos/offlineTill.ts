@@ -6,7 +6,7 @@ import { api, ApiError } from "@/lib/api";
 import { useI18nStore } from "@/i18n";
 import { useAuth } from "@/stores/auth";
 import { erpFormat } from "@app/lib/erpStrings";
-import { deviceKey, noteConnection } from "@app/lib/connection";
+import { deviceKey, isReachable, noteConnection } from "@app/lib/connection";
 import { stockWords } from "@app/lib/unitWords";
 import { kvGet, kvSet, SYNCED_KEY } from "@app/lib/deviceStore";
 import type { QueuedSale, SalePayload } from "@app/lib/offline";
@@ -17,7 +17,7 @@ export interface KeptProduct {
   image_url: string | null; tax_code?: TaxCode; extra?: Record<string, unknown>;
   retail_price: string; wholesale_price: string; current_qty: string; tracked: boolean;
   /** Left out of `current_qty`; absent in what was kept before the server said them. */
-  expired_qty?: string; held_qty?: string;
+  expired_qty?: string; held_qty?: string; needs_date_qty?: string; undated_qty?: string;
   /** The server's signature on these prices at `Catalogue.at`: it takes them later if they change. */
   offer_sig: string;
 }
@@ -57,6 +57,14 @@ export async function keptCatalogue(warehouseId: string): Promise<Catalogue | nu
   return catalogue ?? null;
 }
 
+const FRESH_MS = 5000;
+/** What is kept, asked for again when that was more than a few seconds ago and the server can be reached. */
+export async function freshCatalogue(warehouseId: string): Promise<Catalogue | null> {
+  const kept = await keptCatalogue(warehouseId);
+  if (!isReachable() || (kept && Date.parse(tillTime(kept)) - Date.parse(kept.at) < FRESH_MS)) return kept;
+  return syncCatalogue(warehouseId).catch(() => keptCatalogue(warehouseId));
+}
+
 /** The time now by the server's clock, as of the last sync. */
 export const tillTime = (c: Catalogue | null) => new Date(Date.now() + (c?.clock_off ?? 0)).toISOString();
 
@@ -72,12 +80,12 @@ export function availableQty(p: KeptProduct, warehouseId: string, queue: QueuedS
   return left;
 }
 
-/** As the server searches: name, code, barcode, or any of the activity's fields. */
-export function searchKept(c: Catalogue, search: string): KeptProduct[] {
+/** As the server searches: name, code, barcode, or any of the activity's fields. The first of them, and how many there are. */
+export function searchKept(c: Catalogue, search: string): { items: KeptProduct[]; total: number } {
   const q = search.trim().toLowerCase();
-  if (!q) return c.products.slice(0, PAGE);
   const hit = (v: unknown) => typeof v === "string" && v.toLowerCase().includes(q);
-  return c.products.filter((p) => hit(p.name) || hit(p.code) || hit(p.barcode) || (p.extra && hit(JSON.stringify(p.extra)))).slice(0, PAGE);
+  const found = q ? c.products.filter((p) => hit(p.name) || hit(p.code) || hit(p.barcode) || (p.extra && hit(JSON.stringify(p.extra)))) : c.products;
+  return { items: found.slice(0, PAGE), total: found.length };
 }
 
 function ean13(code: string): boolean {
@@ -127,6 +135,16 @@ function unpriced(c: Catalogue | null, lines: SoldLine[], sale?: SalePayload): s
   }).map((l) => l.product.name);
 }
 
+/** The first line that asks for more than can be sold here; null where the server lets this seller go below the stock. */
+export function shortOf(c: Catalogue | null, lines: SoldLine[], queue: QueuedSale[]) {
+  if (!c?.stock_checked) return null;
+  for (const l of lines) {
+    const p = c.products.find((x) => x.id === l.product.id), left = p ? availableQty(p, c.warehouse_id, queue) : null;
+    if (left && left.lt(l.qty)) return { id: l.product.id, name: l.product.name, left, available: stockWords(left, p!.unit, p!, useI18nStore.getState().locale === "en") };
+  }
+  return null;
+}
+
 /** What the server would refuse, said while the customer is still there; null when the sale can be
  * saved. Only for a sale that was never sent: once a request has gone, the server decides. A product
  * with no price is thrown as the server's own refusal is. */
@@ -134,11 +152,6 @@ export function refusal(c: Catalogue | null, lines: SoldLine[], queue: QueuedSal
   { name: string; available: string } | null {
   const free = unpriced(c, lines, sale);
   if (free.length) throw new ApiError(400, erpFormat(useI18nStore.getState().locale, NO_PRICE, { name: free.join("» و«") }));
-  if (!c?.stock_checked) return null;
-  for (const l of lines) {
-    const p = c.products.find((x) => x.id === l.product.id);
-    const left = p ? availableQty(p, c.warehouse_id, queue) : null;
-    if (left && left.lt(l.qty)) return { name: l.product.name, available: stockWords(left, p!.unit, p!, useI18nStore.getState().locale === "en") };
-  }
-  return null;
+  const short = shortOf(c, lines, queue);
+  return short && { name: short.name, available: short.available };
 }

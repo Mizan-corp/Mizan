@@ -13,6 +13,7 @@ product's own sheet when the owner taps a card (ADR-017 D5, Phase 4).
 """
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Literal
 
@@ -55,6 +56,21 @@ async def shop_categories(db, ctx, theme):
     except SourceUnavailable:
         return None
     return inventory_cards.category_links(rows)
+
+
+_EMBED = re.compile(r'(<div class="mz-embed" data-aspect="(\d+):(\d+)">)<iframe src="https://([^/"]+)[^>]*></iframe>')
+_STILL = {"video": {"ar": "الفيديو بيظهر هنا لزوار موقعك", "en": "Your visitors see the video here"},
+          "map": {"ar": "الخريطة بتظهر هنا لزوار موقعك", "en": "Your visitors see the map here"}}
+
+
+def still_embeds(html: str, lang: str) -> str:
+    """The Studio's frame runs no scripts, so a video in it draws the player's error and a map nothing: a box that
+    says what visitors see there takes the place of each."""
+    def box(m):
+        words = _STILL["video" if "youtube" in m[4] else "map"][lang]
+        return (f'{m[1]}<div style="display:grid;place-items:center;aspect-ratio:{m[2]}/{m[3]};padding:16px;text-align:center;'
+                f'border:1px dashed currentColor;border-radius:12px;opacity:.7">{words}</div>')
+    return _EMBED.sub(box, html)
 
 
 def card_products(tree) -> dict[str, str]:
@@ -160,4 +176,5 @@ async def preview_page(data: PreviewIn, db: AsyncSession = Depends(get_db), _=De
                                   and getattr(ctx, "route_item", None) else None,
                                   categories=await shop_categories(db, ctx, theme),
                                   category_photos=await category_card_photos(db, resolved, ctx))
+    out["html"] = still_embeds(out["html"], lang)
     return out

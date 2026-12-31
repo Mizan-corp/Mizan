@@ -6,7 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 
-const api = vi.hoisted(() => ({ get: vi.fn(async (path: string) => (path === "/hr/employees" ? { items: [], total: 0, page: 1, pages: 1 } : [])), post: vi.fn(async () => ({})), put: vi.fn(), del: vi.fn() }));
+const api = vi.hoisted(() => ({ get: vi.fn(async (path: string) => (path === "/hr/employees/accounts" ? { items: [], counts_from: "2026-11-01" } : path === "/hr/employees" ? { items: [], total: 0, page: 1, pages: 1 } : [])), post: vi.fn(async () => ({})), put: vi.fn(), del: vi.fn() }));
 vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), api }));
 vi.mock("@/stores/auth", () => ({ useAuth: (pick: (s: unknown) => unknown) => pick({ can: () => true, user: { is_manager: true } }) }));
 

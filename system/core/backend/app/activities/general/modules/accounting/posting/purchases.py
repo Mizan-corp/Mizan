@@ -6,6 +6,8 @@ order's first receipt under event 'receive', the next ones 'receive-2', 'receive
     ADR-014 D6) / Cr payables (party: the supplier) for the whole invoice
     and, for the amount paid at receipt: Dr payables (party) / Cr the safe or wallet it left from
 Supplier payment (source 'supplier_tx', event 'payment'): Dr payables (party) / Cr the safe or wallet
+Owed to someone by a module (source 'supplier_tx', event 'charge', on the line's own day): Dr its category's
+    account / Cr payables (party), or the opposite for less owed
 Supplier charge, a debit entered by hand (source 'supplier_tx', event 'charge'): "we owe more"
     without goods (an invoice for a service, a fee): Dr other expenses / Cr payables (party);
     an opening balance (`opening`, the Excel import, ADR-019): Dr opening balance equity / Cr payables
@@ -21,6 +23,7 @@ from decimal import Decimal
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.accounting.posting.common import role, source_account, tenant_of
+from app.activities.general.modules.accounting.services.chart import category_account
 from app.activities.general.modules.accounting.services.posting import cr, dr, find, post, today
 
 
@@ -94,6 +97,14 @@ async def on_supplier_charge(db: AsyncSession, *, transaction: dict, user_id=Non
                memo=("رصيد افتتاحي لمورد" if opening else "مستحق لمورد (قيد يدوي)")
                + (f" — {transaction['notes']}" if transaction.get("notes") else ""),
                user_id=user_id)
+
+
+async def on_supplier_owed(db: AsyncSession, *, line: dict, day, user_id=None, **_) -> None:
+    tid = tenant_of(line)
+    cost, due, party = await category_account(db, tid, line["category_id"], "expense"), await role(db, tid, "payables"), _party(line["supplier_id"])
+    entry = [dr(cost, line["amount"]), cr(due, line["amount"], **party)] if line["type"] == "debit" \
+        else [dr(due, line["amount"], **party), cr(cost, line["amount"])]
+    await post(db, tid, "supplier_tx", line["id"], "charge", day, entry, memo=line["notes"], warehouse_id=line["warehouse_id"], user_id=user_id)
 
 
 async def on_purchase_returned(db: AsyncSession, *, purchase_return: dict, user_id=None, **_) -> None:

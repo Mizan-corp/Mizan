@@ -1,7 +1,7 @@
 {
   "id": "kitchen_display",
-  "name": "شاشات المطبخ اللحظية (KDS)",
-  "name_en": "Kitchen Display System",
+  "name": "شاشة المطبخ",
+  "name_en": "Kitchen display",
   "activity": "restaurant",
   "kind": "business",
   "target_business_types": [

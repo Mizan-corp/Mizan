@@ -68,29 +68,51 @@ def test_a_file_that_never_comes_is_said_and_can_be_tried_again(page, workspace,
     page.locator("input[type=password]").wait_for()
 
 
-def test_a_page_whose_stylesheet_is_lost_is_covered(page, workspace):
-    """A build names its stylesheet in the page; the development server doesn't, so one is put in."""
-    asked = []
-
-    def with_stylesheet(route):
+def _with(page, tag: str) -> None:
+    """The page as somebody on the way hands it out: with `tag` at its end."""
+    def put(route):
         if route.request.resource_type != "document":
             return route.fallback()
         answer = route.fetch()
-        return route.fulfill(response=answer, body=answer.text().replace("</head>", '<link rel="stylesheet" href="/assets/lost.css"></head>'))
+        return route.fulfill(response=answer, body=answer.text().replace("</body>", f"{tag}</body>"))
+
+    page.route("**/login", put)
+
+
+def _nothing_over_it(page) -> None:
+    box = page.locator("input[type=password]")
+    box.wait_for()
+    page.wait_for_timeout(2500)
+    expect(page.get_by_text(WORDS)).to_have_count(0)
+    box.click(timeout=3000)  # refused when something lies over it
+
+
+def test_a_stylesheet_lost_for_good_never_covers_the_app(page, workspace):
+    """A build names its stylesheet in the page; the development server doesn't, so one is put in."""
+    asked = []
 
     def drop(route):
         asked.append(route.request.url)
         return route.abort()
 
-    page.route("**/login", with_stylesheet)
+    _with(page, '<link rel="stylesheet" href="/assets/lost.css">')
     page.route("**/assets/lost.css", drop)
     page.goto(login_page(workspace))
-    page.get_by_text(WORDS).wait_for()
-    page.locator("input[type=password]").wait_for(state="attached")  # the app runs behind it
-    page.wait_for_timeout(1000)
-    assert len(asked) == 2
-    top = page.evaluate("document.elementFromPoint(innerWidth / 2, innerHeight / 2).closest('[role=alert]')?.textContent ?? ''")
-    assert WORDS in top, "the words cover the unstyled app"
+    page.wait_for_timeout(2500)
+    _nothing_over_it(page)
+    assert len(asked) == 2, "one quiet retry"
+
+
+@pytest.mark.parametrize("arrives", [False, True], ids=["blocked", "arrives"])
+def test_a_script_cloudflare_adds_changes_nothing(page, workspace, arrives):
+    """r705: Cloudflare's counter comes after the app's file, as a module too, and the content policy blocks it."""
+    opened = []
+    page.on("request", lambda r: opened.append(1) if r.resource_type == "document" else None)
+    _with(page, '<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/v1"></script>')
+    page.route("https://static.cloudflareinsights.com/**", lambda r: r.fulfill(content_type="text/javascript", headers={"Access-Control-Allow-Origin": "*"}, body="") if arrives else r.abort())
+    page.goto(login_page(workspace))
+    _nothing_over_it(page)
+    assert len(opened) == 1, "and the page isn't loaded a second time for it"
 
 
 def test_a_page_that_started_never_says_it(page, workspace):

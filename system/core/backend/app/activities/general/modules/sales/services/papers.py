@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.contacts import settlements
 from app.core.exceptions import NotFoundError
+from app.framework import printed
 from app.platform.printing import sheet
 from app.platform.printing.sheet import Html, Line, Shop, dec, h
 from app.platform.tenancy.context import bound_tenant_id
@@ -26,15 +27,15 @@ WORDS = {
         "payment": "الدفع", "paid_in_full": "مدفوعة بالكامل", "still": "باقي", "original": "من فاتورة",
         "subtotal": "المجموع", "line_discounts": "خصم على الأصناف", "discount": "خصم على الفاتورة", "rounding": "خصم تقريب",
         "delivery": "التوصيل", "net": "الإجمالي قبل الضريبة", "vat": "ضريبة القيمة المضافة", "total": "الإجمالي",
-        "paid_later": "اتدفع بعد كده", "returned": "مرتجع", "owed": "الباقي", "refund": "إجمالي المرتجع",
+        "paid_later": "اتدفع بعد كده", "returned": "مرتجع", "owed": "الباقي", "refund": "إجمالي المرتجع", "was_paid": "الفاتورة كانت مدفوعة: {ways}",
         "confirm": "عشان تأكد الطلب", "call": "كلمنا على {phone} وقول رقم العرض.",
         "money_back": "استلمت المبلغ", "sign": "توقيع العميل", "yes": "نعم", "exempt": "معفى من الضريبة", "rate": "ضريبة {rate}",
-        "paid": {"cash": "مدفوع كاش", "wallet": "مدفوع على محفظة", "into": "مدفوع على {wallet}", "bank": "مدفوع بتحويل بنكي", "cheque": "مدفوع بشيك",
+        "paid": {"cash": "مدفوع كاش", "wallet": "مدفوع على محفظة", "into": "مدفوع على {wallet}", "bank": "مدفوع بتحويل بنكي", "card": "مدفوع بالكارت", "cheque": "مدفوع بشيك",
                  "credit": "مدفوع من رصيده", "cod": "الدفع عند الاستلام", "held": "مدفوع قبل كده"},
-        "how": {"cash": "كاش", "wallet": "محفظة", "into": "{wallet}", "bank": "تحويل بنكي", "cheque": "شيك", "credit": "من رصيده", "cod": "عند الاستلام", "held": "مدفوع قبل كده"},
+        "how": {"cash": "كاش", "wallet": "محفظة", "into": "{wallet}", "bank": "تحويل بنكي", "card": "كارت", "cheque": "شيك", "credit": "من رصيده", "cod": "عند الاستلام", "held": "مدفوع قبل كده"},
         "owed_by": "باقي على {customer}", "customer": "العميل", "receipt": "فاتورة", "sample": "نموذج، مش إيصال",
         "temporary": "إيصال مؤقت", "temporary_void": "مش فاتورة. رقم الفاتورة هيطلع لما النت يرجع", "gross": "قبل الخصم", "less": "الخصم",
-        "refunded": {"cash": "اترد كاش", "wallet": "اترد على المحفظة", "into": "اترد على {wallet}", "credit": "اتخصم من حساب العميل", "bank": "اترد بتحويل بنكي",
+        "refunded": {"cash": "اترد كاش", "wallet": "اترد على المحفظة", "into": "اترد على {wallet}", "credit": "اتخصم من حساب العميل", "bank": "اترد بتحويل بنكي", "card": "اترد على الكارت",
                      "cheque": "اترد بشيك", "cod": "اتخصم من المطلوب عند الاستلام", "held": "محفوظ لك عندنا"},
     },
     "en": {
@@ -43,16 +44,16 @@ WORDS = {
         "payment": "Payment", "paid_in_full": "Paid in full", "still": "Still owed", "original": "From invoice",
         "subtotal": "Subtotal", "line_discounts": "Line discounts", "discount": "Invoice discount", "rounding": "Rounded off",
         "delivery": "Delivery", "net": "Before VAT", "vat": "VAT", "total": "Total",
-        "paid_later": "Paid later", "returned": "Returned", "owed": "Still owed", "refund": "Refund total",
+        "paid_later": "Paid later", "returned": "Returned", "owed": "Still owed", "refund": "Refund total", "was_paid": "The invoice was paid by: {ways}",
         "confirm": "To confirm", "call": "Call {phone} with the quotation number.",
         "money_back": "Refund received", "sign": "Customer’s signature", "yes": "Yes", "exempt": "VAT exempt", "rate": "VAT {rate}",
-        "paid": {"cash": "Paid in cash", "wallet": "Paid to a wallet", "into": "Paid to {wallet}", "bank": "Paid by bank transfer", "cheque": "Paid by cheque",
+        "paid": {"cash": "Paid in cash", "wallet": "Paid to a wallet", "into": "Paid to {wallet}", "bank": "Paid by bank transfer", "card": "Paid by card", "cheque": "Paid by cheque",
                  "credit": "Paid from account credit", "cod": "Payment on delivery", "held": "Paid before"},
-        "how": {"cash": "Cash", "wallet": "Wallet", "into": "{wallet}", "bank": "Bank transfer", "cheque": "Cheque", "credit": "From account credit", "cod": "On delivery", "held": "Paid before"},
+        "how": {"cash": "Cash", "wallet": "Wallet", "into": "{wallet}", "bank": "Bank transfer", "card": "Card", "cheque": "Cheque", "credit": "From account credit", "cod": "On delivery", "held": "Paid before"},
         "owed_by": "Owed by {customer}", "customer": "Customer", "receipt": "Receipt", "sample": "SAMPLE, not a receipt",
         "temporary": "Temporary receipt", "temporary_void": "Not an invoice. Its number is given once the connection is back", "gross": "Before discount", "less": "Discount",
         "refunded": {"cash": "Refunded in cash", "wallet": "Refunded to the wallet", "into": "Refunded to {wallet}", "credit": "Taken off the account",
-                     "bank": "Refunded by bank transfer", "cheque": "Refunded by cheque", "cod": "Taken off what is due on delivery", "held": "Kept for you with us"},
+                     "bank": "Refunded by bank transfer", "card": "Refunded to the card", "cheque": "Refunded by cheque", "cod": "Taken off what is due on delivery", "held": "Kept for you with us"},
     },
 }
 NONE = Decimal("0")
@@ -91,6 +92,11 @@ class Paper:
     refunds: list[tuple] = field(default_factory=list)  # what those returns gave back of a credit invoice's money, as `ways`
     on_account: bool = False
     owed: Decimal = NONE
+    said: list[str] = field(default_factory=list)  # by the module whose record it was made for (framework/printed.py): a repair's warranty
+
+    def closing(self, words: str | None) -> Html:
+        """What stands at the foot of an invoice: what its module says, then the shop's own `words`."""
+        return Html("\n".join([*(f"<b>{h(line)}</b>" for line in self.said), *([sheet.text(words)] if words else [])]))
 
     @property
     def w(self) -> dict:
@@ -134,7 +140,7 @@ async def _read(db: AsyncSession, sale_id: uuid.UUID) -> tuple[dict, list[dict],
         SELECT p.sale_id = :id AS own, p.method, SUM(p.amount) AS amount, w.name AS wallet
         FROM sales s JOIN sale_payments p ON p.sale_id = s.id LEFT JOIN payment_wallets w ON w.id = p.wallet_id
         WHERE s.tenant_id = :tid AND (s.id = :id OR s.return_of = :id AND s.status = 'returned') AND p.amount > 0
-        GROUP BY 1, p.method, w.name ORDER BY p.method <> 'held', p.method"""), ids)).all()
+        GROUP BY 1, p.method, w.name ORDER BY p.method <> 'held', p.method, 4"""), ids)).all()
     return (dict(sale), [dict(i) for i in items], [(p.method, dec(p.amount), p.wallet) for p in moved if p.own],
             [(p.method, dec(p.amount), p.wallet) for p in moved if not p.own and p.method != "credit"])
 
@@ -179,8 +185,18 @@ def _original(sale: dict) -> str:
 
 
 def way(words: dict, method: str, wallet: str | None) -> str:
-    """How money moved: by the wallet's own name, when it has one."""
+    """How money moved: by the wallet's own name, when it has one. The safe or bank account it went into is the shop's own
+    business: a customer's paper doesn't name it."""
     return words["into"].format(wallet=wallet) if wallet else words.get(method, method)
+
+
+async def _paid_elsewhere(db: AsyncSession, return_id: uuid.UUID, w: dict) -> str:
+    """On a return given back another way than the sale was paid: how that was. Out of another safe by the same way, the
+    customer's paper says nothing: which safe is the shop's own business."""
+    rows = (await db.execute(text("""
+        SELECT DISTINCT p.of_method AS method, w.name AS wallet FROM sale_payments p LEFT JOIN payment_wallets w ON w.id = p.of_wallet_id
+        WHERE p.tenant_id = :tid AND p.sale_id = :id AND (p.of_method <> p.method OR p.of_wallet_id <> p.wallet_id) ORDER BY 1, 2"""), {"tid": bound_tenant_id(), "id": return_id})).all()
+    return w["was_paid"].format(ways="، ".join(way(w["how"], r.method, r.wallet) for r in rows)) if rows else ""
 
 
 def _notes(sale: dict) -> str:
@@ -219,12 +235,14 @@ async def read(db: AsyncSession, sale_id: uuid.UUID, lang: str = "ar") -> Paper:
                 ways, later = [*ways, ("credit", his, None)], later - his
         elif not sale["is_credit"]:
             ways = [(sale["payment_method"] or "cash", total, None)]  # from before the payment lines were kept
+    was_paid = await _paid_elsewhere(db, sale_id, WORDS[lang]) if returned else ""
+    said = await printed.lines(db, sale["from_module"], sale["from_record"], lang) if status == "confirmed" else []
     return Paper(
-        lang=lang, kind={"quotation": "quotation", "returned": "return"}.get(status) or ("tax_invoice" if taxed else "invoice"),
+        said=said, lang=lang, kind={"quotation": "quotation", "returned": "return"}.get(status) or ("tax_invoice" if taxed else "invoice"),
         number=sale["invoice_number"], at=sale["created_at"], seller=sale["seller"] or "", branch=sale["branch"] or "",
         branch_address=sale["branch_address"] or "", branch_phone=sale["branch_phone"] or "",
         void=status if status in ("cancelled", "draft") else "", customer=sale["customer_name"] or "", phone=sale["customer_phone"] or "",
-        address=sale["customer_address"] or "", details=_extra(sale["extra"], sale_fields, lang), notes=_notes(sale),
+        address=sale["customer_address"] or "", details=_extra(sale["extra"], sale_fields, lang), notes=" — ".join(x for x in (_notes(sale), was_paid) if x),
         original=_original(sale) if returned else "", lines=lines, before=before, line_less=off, less=dec(sale["discount_amount"]) - rounding,
         rounding=rounding, delivery=dec(sale["delivery_fee"]), total=total, tax=dec(sale["tax_amount"]) if taxed else None,
         rate="" if each or not taxed else next(iter(rates)).rpartition(" ")[2],

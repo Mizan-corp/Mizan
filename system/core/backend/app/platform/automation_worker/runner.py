@@ -8,13 +8,14 @@ import uuid
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import AsyncSessionLocal
 from app.framework.settings import counted
+from app.platform.permissions.branches import EVERY_BRANCH_SQL
 from app.platform.notifications.write import add_notification, count, isolated, notify_people, people
-from app.activities.general.modules.inventory.services.stock import count_low_stock
+from app.activities.general.modules.inventory.services.stock import short_of
 from app.activities.general.modules.sales.models.sale import Sale
 from app.activities.general.modules.pos.models import Shift, ShiftStatus
 from app.platform.tenancy.context import current_tenant_id
@@ -132,9 +133,42 @@ def _now() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc)
 
 
+async def _their_branches(db: AsyncSession, tenant_id: uuid.UUID, users: list[uuid.UUID]) -> dict[uuid.UUID, tuple[uuid.UUID, ...] | None]:
+    """The branches each of them reads, None for every one (platform/permissions/branches.py). Who works in none yet is left out."""
+    rows = (await db.execute(text(f"""
+        SELECT u.id, {EVERY_BRANCH_SQL} AS every,
+               ARRAY(SELECT uw.warehouse_id FROM user_warehouses uw WHERE uw.user_id = u.id ORDER BY uw.warehouse_id) AS there
+          FROM users u WHERE u.tenant_id = :t AND u.id = ANY(:ids)"""), {"t": tenant_id, "ids": users})).all()
+    return {r.id: None if r.every else tuple(r.there) for r in rows if r.every or r.there}
+
+
+def _sales_in_words(sales: dict, theirs: bool) -> tuple[str, str]:
+    net, returned = Decimal(sales["total_sales"]), Decimal(sales["returns_total"])
+    invoices, returns = sales["invoice_count"], sales["returns_count"]
+    where_ar, where_en = (" في فروعك", " in your branches") if theirs else ("", "")
+    if not invoices and not returns:
+        return f"مفيش مبيعات{where_ar}", f"no sales{where_en}"
+    ar = (f"صافي المبيعات{where_ar} {isolated(f'{net:,.2f} ج.م')} من "
+          + counted(invoices, "فاتورة واحدة", "فاتورتين", "فواتير", "فاتورة"))
+    en = f"net sales{where_en} of {isolated(f'{net:,.2f} EGP')} from {count(invoices, 'invoice')}"
+    if returns:
+        ar += (f"، بعد خصم {counted(returns, 'مرتجع واحد', 'مرتجعين', 'مرتجعات', 'مرتجع')} "
+               f"بقيمة {isolated(f'{returned:,.2f} ج.م')}")
+        en += f", after {count(returns, 'return')} worth {isolated(f'{returned:,.2f} EGP')}"
+    return ar, en
+
+
+def _short_in_words(low: int) -> tuple[str, str]:
+    if not low:
+        return "مفيش أصناف محتاجة توريد.", "No items need restocking."
+    return (f"محتاج توريد: {counted(low, 'صنف واحد', 'صنفين', 'أصناف', 'صنف')} عند حد الطلب أو أقل.",
+            f"{count(low, 'item')} reached {'its' if low == 1 else 'their'} reorder point or ran out "
+            f"and {'needs' if low == 1 else 'need'} restocking.")
+
+
 async def generate_daily_metrics_digest(db: AsyncSession, due: datetime.datetime | None = None) -> dict[str, Any]:
     """Tells every active workspace's people who may see its reports (`reports`) their day: net sales by
-    the reports' rule, and how many products are low (inventory/services/stock.LOW_STOCK), the sample data
+    the reports' rule, and how many products are short (inventory/services/stock.py), both of the branches each of them reads, the sample data
     left out. The nightly timer fires at midnight in Cairo (01:00 in summer), when the shop's new day has no
     sales yet, so the day is the one six hours ago: the day that just ended. `due`: when it should have run, for
     one that runs late because the shop's server was off."""
@@ -146,32 +180,15 @@ async def generate_daily_metrics_digest(db: AsyncSession, due: datetime.datetime
     date = f"{day:%d/%m/%Y}"
     tenant_ids = (await db.execute(select(Tenant.id).where(Tenant.status.in_(["active", "trial"])))).scalars().all()
     for tenant_id in tenant_ids:
-        sales = await workspace_day_sales(db, tenant_id, day)
-        net, returned = Decimal(sales["total_sales"]), Decimal(sales["returns_total"])
-        invoices, returns = sales["invoice_count"], sales["returns_count"]
-        if invoices or returns:
-            sales_ar = (f"صافي المبيعات {isolated(f'{net:,.2f} ج.م')} من "
-                        + counted(invoices, "فاتورة واحدة", "فاتورتين", "فواتير", "فاتورة"))
-            sales_en = f"net sales of {isolated(f'{net:,.2f} EGP')} from {count(invoices, 'invoice')}"
-            if returns:
-                sales_ar += (f"، بعد خصم {counted(returns, 'مرتجع واحد', 'مرتجعين', 'مرتجعات', 'مرتجع')} "
-                             f"بقيمة {isolated(f'{returned:,.2f} ج.م')}")
-                sales_en += f", after {count(returns, 'return')} worth {isolated(f'{returned:,.2f} EGP')}"
-        else:
-            sales_ar, sales_en = "مفيش مبيعات", "no sales"
-
-        low = await count_low_stock(db, tenant_id, samples=False)
-        if low:
-            low_ar = f"محتاج توريد: {counted(low, 'صنف واحد', 'صنفين', 'أصناف', 'صنف')} عند حد الطلب أو أقل."
-            low_en = (f"{count(low, 'item')} reached {'its' if low == 1 else 'their'} reorder point or ran out "
-                      f"and {'needs' if low == 1 else 'need'} restocking.")
-        else:
-            low_ar, low_en = "مفيش أصناف محتاجة توريد.", "No items need restocking."
-
         # Near the plan's monthly invoices, those of them who run the workspace read it here too.
         plan = await invoice_limit_state(db, tenant_id, day)
         run_it = set(await people(db, tenant_id, RUNS)) if plan else set()
-        for user_id in await people(db, tenant_id, "reports"):
+        told: dict[tuple[uuid.UUID, ...] | None, tuple[tuple[str, str], tuple[str, str]]] = {}
+        for user_id, theirs in (await _their_branches(db, tenant_id, await people(db, tenant_id, "reports"))).items():
+            if theirs not in told:
+                told[theirs] = (_sales_in_words(await workspace_day_sales(db, tenant_id, day, theirs), theirs is not None),
+                                _short_in_words((await short_of(db, theirs, tenant_id=tenant_id, samples=False)).products))
+            (sales_ar, sales_en), (low_ar, low_en) = told[theirs]
             plan_ar = plan_en = ""
             if user_id in run_it:
                 used, limit = f"{plan['used']:,}", f"{plan['max']:,}"

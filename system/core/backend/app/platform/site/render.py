@@ -53,6 +53,11 @@ TRACK_STEP_LABELS = {
 }
 _TRACK_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _TRACK_CODE = re.compile(r"^MNT-[0-9A-HJKMNP-TV-Z]{8}$")
+# Under each box of the tracking form: where the customer has the code, and which of his numbers it goes with.
+_TRACK_HINTS = {"code": ("مكتوب على إيصال الاستلام، زي {code}.", "It’s on the receipt you got, like {code}."),
+                "phone": ("الرقم اللي سبته لما سلّمت الجهاز.", "The number you left with the device.")}
+_TRACK_EXAMPLE = '<bdi dir="ltr">MNT-7K3Q9X2M</bdi>'
+_TRACK_HINT_CSS = ".mz-track-hint{margin:6px 0 0;font-size:.875em;color:color-mix(in srgb,var(--foreground,#262321) 72%,transparent)}.mz-track-hint bdi{white-space:nowrap}"
 
 # Rich text (the text block) may use these; the html block adds EXTRA_TAGS. No inline styles,
 # no event handlers, no scripts: the runtime CSP forbids them, so the sanitizer drops them.
@@ -258,12 +263,12 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
     "form": {
         "success_message": ("شكرًا لك. سنتواصل معك قريبًا.", "Thank you."),  # service_request success_message below
         "name_label": ("الاسم", "Name"),  # service_request name_label
-        "email_label": ("البريد الإلكتروني", "Email"),  # PublicStorefrontPage.tsx: البريد الإلكتروني
+        "email_label": ("البريد الإلكتروني", "Email"),
         "phone_label": ("رقم الموبايل", "Phone"),  # the form block's Arabic default since #390
         # A form with a phone field takes either the phone or the email (round-7 trial wording).
         "contact_needed": ("اكتب رقم موبايلك أو إيميلك", "Enter your phone number or email"),
         "message_label": ("الرسالة", "Message"),  # notifications/emails.py: «هذه الرسالة»
-        "submit_label": ("إرسال", "Send"),  # PublicStorefrontPage.tsx: «إرسال نسخة من الطلب»
+        "submit_label": ("إرسال", "Send"),
     },
     "account": {
         "phone_label": ("رقم الهاتف", "Phone number"),  # maintenance_track phone_label
@@ -297,7 +302,7 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
         "label": ("", "Save for later"),  # gap: no Arabic source yet
     },
     "account_wishlist": {
-        "remove_label": ("إزالة", "Remove"),  # PublicStorefrontPage.tsx: إزالة
+        "remove_label": ("إزالة", "Remove"),
         "signin_text": ("", "Sign in to see your saved items."),  # gap: no Arabic source yet
         "empty_text": ("", "You have not saved anything yet."),  # gap: no Arabic source yet
     },
@@ -310,16 +315,16 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
         "empty_message": ("السلة فارغة.", "Your cart is empty."),  # translations.ts pos.empty_cart: «السلة فارغة — ...»
         "qty_label": ("الكمية", "Quantity"),  # as on the invoice
         "update_label": ("تحديث", "Update"),  # ErrorBoundary.tsx: «تحديث الصفحة»
-        "remove_label": ("إزالة", "Remove"),  # PublicStorefrontPage.tsx: إزالة
-        "checkout_link": ("متابعة إتمام الطلب", "Proceed to checkout"),  # PublicStorefrontPage.tsx: «متابعة إتمام الطلب (Checkout)»
+        "remove_label": ("إزالة", "Remove"),
+        "checkout_link": ("متابعة إتمام الطلب", "Proceed to checkout"),
     },
     "add_to_cart": {
         "added_message": ("تمت الإضافة إلى السلة.", "Added to your cart."),  # EntityPage.tsx «تمت الإضافة» + السلة (the header's cart label)
         "view_cart": ("عرض السلة", "View cart"),  # «عرض الفروع» (branches) pattern + السلة
     },
     "checkout": {
-        "success_message": ("تم استلام طلبك بنجاح!", "Thank you! We will call you to confirm your order."),  # PublicStorefrontPage.tsx: «تم استلام طلبك بنجاح!»
-        "order_label": ("رقم الطلب", "Order number"),  # PublicStorefrontPage.tsx: «رقم الطلب المرجعي»
+        "success_message": ("تم استلام طلبك بنجاح!", "Thank you! We will call you to confirm your order."),
+        "order_label": ("رقم الطلب", "Order number"),
         # A confirmation address without its order (sf5 trial): true for whoever opens it.
         "unconfirmed_message": ("لو طلبت من المحل، هنكلمك على رقمك نأكد الطلب.",  # shop_render next_1: «هنكلمك نأكد الطلب والعنوان.»
                                 "If you ordered from this shop, we will call you on your number to confirm it."),
@@ -327,7 +332,7 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
         "phone_label": ("رقم الهاتف", "Phone"),  # maintenance_track phone_label
         "address_label": ("العنوان", "Address"),  # contacts manifest: العنوان
         "notes_label": ("ملاحظات", "Notes"),  # as on the invoice
-        "submit_label": ("تأكيد الطلب", "Place order"),  # PublicStorefrontPage.tsx: «تأكيد الطلب الآن»
+        "submit_label": ("تأكيد الطلب", "Place order"),
     },
 }
 
@@ -908,14 +913,75 @@ _TRACK_PRICE_CSS = (".mz-track-price{margin-top:14px;padding:14px 16px;border:1p
                     ".mz-track-answer .mz-button{min-height:44px;margin:0;font:inherit;font-weight:600;border:0;cursor:pointer}")
 
 
+def _track_day(value: object, lang: str) -> str:
+    """A day in a tracking result («2026-12-29») as it is written, «29 ديسمبر 2026»; "" for anything else."""
+    from app.platform.printing.sheet import day
+
+    try:
+        return day(value, lang) if isinstance(value, str) and _TRACK_DATE.fullmatch(value) else ""
+    except ValueError:
+        return ""
+
+
+def _track_branch(result: dict, lang: str) -> str:
+    """Which of the shop's branches to collect it from, when the module says (`branch`: name, address, phone)."""
+    where = result.get("branch")
+    name, address, phone = ((where.get(k) or "") if isinstance(where, dict) else "" for k in ("name", "address", "phone"))
+    if not name:
+        return ""
+    lines = [f'<b>{"الاستلام من" if lang == "ar" else "Collect it from"}: <bdi>{_esc(name)}</bdi></b>']
+    if address:
+        lines.append(f"<bdi>{_esc(address)}</bdi>")
+    if dial := re.sub(r"[^0-9+]", "", phone):
+        lines.append(f'<a href="tel:{dial}"><bdi dir="ltr">{_esc(phone)}</bdi></a>')
+    return f'<p class="mz-track-branch">{"<br>".join(lines)}</p>'
+
+
+def _track_warranty(result: dict, lang: str) -> str:
+    """The last day a repair's warranty covers, when the module says (`warranty`: until, over)."""
+    cover = result.get("warranty")
+    until = _track_day(cover.get("until"), lang) if isinstance(cover, dict) else ""
+    if not until:
+        return ""
+    if cover.get("over"):
+        what = "انتهى ضمان الإصلاح يوم" if lang == "ar" else "The repair warranty ended on"
+    else:
+        what = "ضمان الإصلاح حتى" if lang == "ar" else "Repair warranty until"
+    return f'<p class="mz-track-warranty">{what} <b><bdi>{_esc(until)}</bdi></b></p>'
+
+
+def _track_paid(result: dict, lang: str) -> str:
+    """What the customer paid so far and what is left of the price, when the module says (`paid`: amount, left, currency)."""
+    from app.platform.settings.countries import money
+
+    paid = result.get("paid")
+    if not isinstance(paid, dict):
+        return ""
+    ar = lang == "ar"
+
+    def line(what: str, amount) -> str:
+        return f"{what}: <bdi>{_esc(money.format(amount, lang, paid.get('currency')))}</bdi>"
+    try:
+        said, left = f'<p>{line("دفعت" if ar else "Paid", paid.get("amount"))}</p>', paid.get("left")
+        if left is None:
+            return said
+        if left == 0:
+            stands = "مدفوع بالكامل" if ar else "Paid in full"
+        else:
+            stands = line("الباقي عليك" if ar else "Left to pay", left) if left > 0 else line("ليك عندنا" if ar else "We owe you", -left)
+        return f'{said}<p class="mz-track-amount">{stands}</p>'  # what they came to read, as heavy as the price
+    except ValueError:
+        return ""
+
+
 def _track_price(result: dict, track, lang: str) -> str:
     """The price in a tracking result: what the repair costs and, while the shop waits for the answer,
     the two buttons that give it (a one-time token names this exact price: public_track.answer_price)."""
     from app.platform.settings.countries import money
 
-    price = result.get("price")
+    price, paid = result.get("price"), _track_paid(result, lang)
     if not isinstance(price, dict):
-        return ""
+        return f'<div class="mz-track-price">{paid}</div>' if paid else ""
     ar = lang == "ar"
     try:
         amount = money.format(price.get("amount"), lang, price.get("currency"))
@@ -924,11 +990,18 @@ def _track_price(result: dict, track, lang: str) -> str:
     parts = []
     if isinstance(track, dict) and track.get("price_changed") is True:
         parts.append(f'<p role="alert">{"تغيّر السعر قبل تسجيل ردك. هذا هو السعر الحالي." if ar else "The price changed before your answer was saved. This is the current one."}</p>')
-    parts.append(f'<p class="mz-track-amount">{"تكلفة الإصلاح" if ar else "Repair cost"}: <bdi>{_esc(amount)}</bdi></p>')
+    inspection = price.get("purpose") == "inspection"
+    what = ("تكلفة الكشف" if inspection else "تكلفة الإصلاح") if ar else ("Inspection cost" if inspection else "Repair cost")
+    parts.append(f'<p class="mz-track-amount">{_esc(what)}: <bdi>{_esc(amount)}</bdi></p>')
+    if (part := price.get("inspection")) is not None:  # one the customer had agreed to before the repair
+        shown = money.format(part, lang, price.get("currency"))
+        parts.append(f'<p>{_esc(f"منها {shown} للكشف" if ar else f"Including {shown} for the inspection")}</p>' if part else
+                     f'<p>{"الكشف محسوب ضمن هذا المبلغ" if ar else "The inspection is included in this amount"}</p>')
     note = price.get("note")
     if isinstance(note, str) and note:
         parts.append(f'<p class="mz-track-covers">{_esc(note)}</p>')
-    on = price.get("on") if isinstance(price.get("on"), str) and _TRACK_DATE.fullmatch(price["on"]) else ""
+    parts.append(paid)
+    on = _track_day(price.get("on"), lang)
     state, token = price.get("state"), result.get("answer_token")
     base = track.get("post_base") if isinstance(track, dict) else None
     if state == "approved":
@@ -1932,15 +2005,16 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                     and isinstance(total, int) and not isinstance(total, bool) and 1 <= pos <= total <= 20):
                 step_text = (f"الخطوة {pos} من {total}" if ar else f"Step {pos} of {total}") + f" · {name}"
             code = result.get("tracking_code")
-            code_html = (f' <span class="mz-track-code" dir="ltr">· {_esc(code)}</span>'
+            code_html = (f' · <bdi class="mz-track-code" dir="ltr">{_esc(code)}</bdi>'
                          if isinstance(code, str) and _TRACK_CODE.fullmatch(code) else "")
-            parts.append(f'<p class="mz-track-device">{_esc(result["device_label"])}{code_html}</p>')
+            parts.append(f'<p class="mz-track-device"><bdi>{_esc(result["device_label"])}</bdi>{code_html}</p>')
             parts.append(f'<p class="mz-track-step" role="status">{_esc(step_text)}</p>')
+            parts.append(_track_branch(result, lang))
+            parts.append(_track_warranty(result, lang))
             note = result.get("public_note")
             if isinstance(note, str) and note:
                 parts.append(f'<p class="mz-track-note">{_esc(note)}</p>')
-            updated = result.get("updated_on")
-            if isinstance(updated, str) and _TRACK_DATE.fullmatch(updated):
+            if updated := _track_day(result.get("updated_on"), lang):
                 parts.append(f'<p class="mz-track-updated">{"آخر تحديث" if ar else "Last update"}: {_esc(updated)}</p>')
             parts.append(_track_price(result, track, lang))
             return '<div class="mz-form mz-track mz-track-result">' + "".join(parts) + '</div>'
@@ -1960,8 +2034,10 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             field_id = f"mz-f-{node_id}-{fname}"
             label_html = f'<label class="mz-form-label" for="{_esc(field_id)}">{_esc(flabel)}</label>'
             extra = ' autocapitalize="characters" spellcheck="false" autocomplete="off"' if fname == "code" else ""
+            hint = _TRACK_HINTS[fname][0 if ar else 1].format(code=_TRACK_EXAMPLE)
             control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}"'
-                       f'{_input_type(fkind)} maxlength="{fmax}" required{extra}>')
+                       f'{_input_type(fkind)} maxlength="{fmax}" required{extra} aria-describedby="{_esc(field_id)}-hint">'
+                       f'<p class="mz-track-hint" id="{_esc(field_id)}-hint">{hint}</p>')
             parts.append(f'<div class="mz-form-field">{label_html}{control}</div>')
         submit = _esc(c.get("submit_label") or ("تتبع جهازي" if ar else "Track my device"))
         post_base = track.get("post_base") if isinstance(track, dict) else None
@@ -2356,7 +2432,7 @@ _BASE_CSS += (".mz-cart{display:flex;flex-direction:column;gap:12px;max-width:64
               ".mz-cart-update,.mz-cart-removebtn{border:0;cursor:pointer;font:inherit;padding:6px 12px}"
               ".mz-cart-removebtn{background:transparent;color:color-mix(in srgb,var(--foreground,#262321) 65%,transparent)}"
               ".mz-cart-inert .mz-cart-qtysample{opacity:.7}")
-_BASE_CSS += ".mz-form{display:flex;flex-direction:column;gap:14px;max-width:520px;margin:0 0 24px}.mz-form-center{margin-inline:auto;text-align:center}.mz-form-center .mz-form-field{text-align:start}.mz-form-title{font-size:clamp(21px,2.2vw,27px);font-weight:750;margin:0}.mz-form-field{display:flex;flex-direction:column;gap:6px}.mz-form-label{font-size:14px;font-weight:600}.mz-form-input{width:100%;padding:10px 12px;border:1px solid color-mix(in srgb,var(--foreground,#262321) 22%,transparent);border-radius:var(--radius,8px);background:var(--card,#fff);color:inherit;font:inherit;font-size:15px}textarea.mz-form-input{resize:vertical}.mz-form-hp{display:none}.mz-form-inline{max-width:none;flex-direction:row;flex-wrap:wrap;align-items:flex-end}.mz-form-inline .mz-form-title,.mz-form-inline .mz-form-success{flex:1 1 100%}.mz-form-inline .mz-form-field{flex:1 1 220px}.mz-form-inline .mz-form-submit{align-self:auto}.mz-form-success{padding:10px 14px;border-radius:var(--radius,8px);background:color-mix(in srgb,var(--primary,#651E2C) 12%,transparent);font-size:15px}.mz-form-submit{align-self:flex-start;border:0;cursor:pointer;font:inherit}.mz-form-center .mz-form-submit{align-self:center}.mz-form-inert .mz-form-input{pointer-events:none;opacity:.7}.mz-form-inert .mz-form-submit{opacity:.6;cursor:default}"
+_BASE_CSS += ".mz-form{display:flex;flex-direction:column;gap:14px;max-width:520px;margin:0 0 24px}.mz-form-center{margin-inline:auto;text-align:center}.mz-form-center .mz-form-field{text-align:start}.mz-form-title{font-size:clamp(21px,2.2vw,27px);font-weight:750;margin:0}.mz-form-field{display:flex;flex-direction:column;gap:6px}.mz-form-label{font-size:14px;font-weight:600}.mz-form-input{width:100%;padding:10px 12px;border:1px solid color-mix(in srgb,var(--foreground,#262321) 22%,transparent);border-radius:var(--radius,8px);background:var(--card,#fff);color:inherit;font:inherit;font-size:15px}select.mz-form-input{min-height:46px;padding-block:0}textarea.mz-form-input{resize:vertical}.mz-form-hp{display:none}.mz-form-inline{max-width:none;flex-direction:row;flex-wrap:wrap;align-items:flex-end}.mz-form-inline .mz-form-title,.mz-form-inline .mz-form-success{flex:1 1 100%}.mz-form-inline .mz-form-field{flex:1 1 220px}.mz-form-inline .mz-form-submit{align-self:auto}.mz-form-success{padding:10px 14px;border-radius:var(--radius,8px);background:color-mix(in srgb,var(--primary,#651E2C) 12%,transparent);font-size:15px}.mz-form-submit{align-self:flex-start;border:0;cursor:pointer;font:inherit}.mz-form-center .mz-form-submit{align-self:center}.mz-form-inert .mz-form-input{pointer-events:none;opacity:.7}.mz-form-inert .mz-form-submit{opacity:.6;cursor:default}"
 _BASE_CSS += ".mz-addcart{display:inline-block;margin:0 0 24px;margin-inline-end:12px}.mz-addcart .mz-button{margin:0}.mz-addcart-inert .mz-addcart-submit{opacity:.6;cursor:default}"
 _BASE_CSS += ".mz-checkout{max-width:520px}.mz-checkout-orderno{font-weight:650;margin:10px 0 0}"
 _BASE_CSS += (".mz-cart .mz-cart-checkout{align-self:flex-start;margin:8px 0 0}"
@@ -3200,6 +3276,10 @@ def _tab_bar(theme: dict, sf: dict, lang: str, link_base: str | None, link_lang:
     return f'<nav class="mz-tabbar" aria-label="{_esc(_ui(lang, _TABS_LABEL))}">{"".join(items)}</nav>'
 
 
+# What the kit wrote under «تتبع جهازك» before the code had one name. A site keeps the words it was built with, so they are read as today's.
+_TRACK_BAND = {"برقم التذكرة من الموقع": "بكود التتبع من الموقع", "With your ticket code on the site": "With your tracking code on the site"}
+
+
 def _trust_strip(sf: dict, lang: str) -> str:
     items = []
     for row in (sf.get("trust") or [])[:4]:
@@ -3207,6 +3287,7 @@ def _trust_strip(sf: dict, lang: str) -> str:
             continue
         title = _chrome_label(row.get("title_labels"), lang, str(row.get("title") or "")).strip()[:40]
         text = _chrome_label(row.get("text_labels"), lang, str(row.get("text") or "")).strip()[:80]
+        text = _TRACK_BAND.get(text, text)
         if not title:
             continue
         icon = row.get("icon") if row.get("icon") in _ICON_MARKUP else "Check"
@@ -3657,7 +3738,8 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                  + (f"<style>{CATEGORY_PHOTO_CSS}</style>" if category_photos else "")
                                  + (f"<style>{CATEGORY_ROW_CSS}</style>" if category_rows(tree) else "")
                                  + (_PAGER_CSS if pager_html(pagination, lang) else "")
-                                 + (f"<style>{_TRACK_PRICE_CSS}</style>" if isinstance(track, dict) and (track.get("result") or {}).get("price") else "")
+                                 + (f"<style>{_TRACK_HINT_CSS}</style>" if 'class="mz-track-hint"' in page_html else "")
+                                 + (f"<style>{_TRACK_PRICE_CSS}</style>" if isinstance(track, dict) and any((track.get("result") or {}).get(k) for k in ("price", "paid")) else "")
                                  + (f"<style>{_DELIVERY_CSS}</style>" if isinstance(checkout, dict) and checkout.get("delivery") else "")
                                  + (f"<style>{_UPDATES_CSS}</style>" if isinstance(checkout, dict) and checkout.get("updates") else "")
                                  + (f"<style>{_CHECKOUT_ERROR_CSS}</style>" if isinstance(checkout, dict) and "draft" in checkout or isinstance(cart, dict) and cart.get("error") == "cart_stock" else "")

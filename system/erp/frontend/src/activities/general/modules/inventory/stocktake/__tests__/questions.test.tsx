@@ -17,7 +17,7 @@ import StocktakesPage from "../StocktakesPage";
 const NOW = new Date().toISOString();
 const people = [{ user_id: "mona", full_name: "منى", last_entry_at: NOW, done_at: NOW }, { user_id: "ahmed", full_name: "أحمد", last_entry_at: NOW, done_at: NOW }];
 const line = (more: Partial<Line> = {}): Line => ({
-  product_id: "p1", name: "ماوس", name_en: null, unit: "عدد", shelf_number: null, status: "difference", ask: "two_people", first: false, counted: "20", expected: "10", difference: "10", on_hand: "20",
+  product_id: "p1", name: "ماوس", name_en: null, unit: "عدد", shelf_number: null, status: "difference", ask: "two_people", first: false, counted: "20", expected: "10", difference: "10", to_opening: "0", on_hand: "20",
   unit_cost: "50", value: "500", needs_price: false, needs_cost: false, sold_soon_after: false, by_person: { ahmed: "10", mona: "10" }, last_at: NOW, coming: [],
   parts: [{ user_id: "ahmed", kind: "android", qty: "10" }, { user_id: "mona", kind: "iphone", qty: "10" }], ...more,
 });
@@ -124,4 +124,13 @@ it("an accountant reads a record, and has nothing to decide or to start", async 
   expect(screen.getByRole("combobox", { name: "الفرع" })).toBeTruthy();
   expect(text()).not.toContain("ابدأ");
   expect(net.get.mock.calls.some(([path]) => String(path).endsWith("/overview"))).toBe(false);
+});
+
+it.each([[true, 1], [false, 0]])("an approved count leads a pharmacy (%s) to the medicines with no expiry date", async (batches_required, n) => {
+  show(<ReviewPage />, { "/review": review({ status: "approved", lines: [], closed_by_name: "أحمد", closed_at: NOW }), "/settings/workspace-profile": { settings: { inventory: { batches_required } } },
+    "/modules/batches/undated": { items: [], found: 12, page: 1, pages: 12, total: 12, pieces: "145" } });
+  await screen.findByText("التفاصيل");
+  await waitFor(() => expect(screen.queryAllByText("12 صنف في الفرع من غير تاريخ صلاحية")).toHaveLength(n));
+  if (n) expect(screen.getByRole("link", { name: "اكتب التواريخ" }).getAttribute("href")).toMatch(/\/pharmacy\?tab=batches&show=undated&branch=.+/);
+  else expect(net.get.mock.calls.some(([path]) => path === "/modules/batches/undated")).toBe(false);
 });

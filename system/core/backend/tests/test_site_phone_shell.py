@@ -33,8 +33,8 @@ def bars():
     return [copy.deepcopy(TYPES[t].fixtures[1]) for t in ('phone-app-bar', 'tab-bar')]
 
 
-def draw(place='page', shell=None, served=None, path='/x', sections=None, lang='ar', **page):
-    page = PageRender(lang=lang, languages=('ar', 'en'), served=served, contacts=CONTACTS, path=path, place=place, **page)
+def draw(place='page', shell=None, served=None, path='/x', sections=None, lang='ar', languages=('ar', 'en'), **page):
+    page = PageRender(lang=lang, languages=languages, served=served, contacts=CONTACTS, path=path, place=place, **page)
     return render_page({'schema': 2, 'kind': 'page', 'sections': []}, page, types=TYPES, title={'ar': 'تتبع جهازك', 'en': 'Track a repair'},
                        site={'identity': {'name': {'ar': 'متجر'}}, 'shell': shell or {}}, home='/', canonical='https://shop.example/x',
                        groups={'phone': {'sections': sections or bars()}})
@@ -94,16 +94,25 @@ class AppBarTests(unittest.TestCase):
 
     def test_the_title_and_the_actions(self):
         html = draw('track')
-        self.assertIn('<p class="mz-ab-title">تتبع جهازك</p>', html)
+        self.assertIn('<p class="mz-ab-title" dir="auto">تتبع جهازك</p>', html)
         self.assertIn('class="mz-tool mz-tap mz-ab-wa"', html)
         self.assertNotIn('data-mz-share', html)
         shared = draw('product', lang='en')
         self.assertIn('data-mz-share="https://shop.example/x?lang=en"', shared)
         self.assertNotIn('mz-ab-wa', shared)
-        self.assertIn('<p class="mz-ab-title">متجر</p>', draw('page', shell={'page': {'title': 'site'}}))
-        self.assertIn('<p class="mz-ab-title"></p>', draw('page', shell={'page': {'title': 'none'}}))
+        self.assertIn('<p class="mz-ab-title" dir="auto">متجر</p>', draw('page', shell={'page': {'title': 'site'}}))
+        self.assertIn('<p class="mz-ab-title" dir="auto"></p>', draw('page', shell={'page': {'title': 'none'}}))
         self.assertNotIn('href="/search"', draw('page', shell={'page': {'actions': []}}))
         self.assertIn('data-mz-runtime="core nav overlay share"', html)
+
+    def test_the_other_language_is_one_tap_away_on_every_page(self):
+        def other(place, **kw):
+            return re.findall(r'<a class="mz-tool mz-tool--language" href="([^"]+)" hreflang="(\w+)"', draw(place, **kw))
+
+        for place in ('home', 'page', 'product', 'cart'):
+            self.assertEqual([code for _, code in other(place)], ['en'], place)
+            self.assertEqual([code for _, code in other(place, lang='en')], ['ar'], place)
+        self.assertEqual(other('home', languages=('ar',)), [])  # a shop in one language has nothing to switch
 
 
 class TabBarTests(unittest.TestCase):

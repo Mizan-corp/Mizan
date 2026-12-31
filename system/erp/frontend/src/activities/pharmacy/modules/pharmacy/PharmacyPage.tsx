@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { AlertTriangle, FileText, Pill, Plus, ShieldAlert, ShoppingCart, Truck } from "lucide-react";
+import { AlertTriangle, CalendarX2, FileText, Pill, Plus, ShieldAlert, ShoppingCart, Truck } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
 import { dateTime, money, readAmount, today } from "@/lib/format";
@@ -20,10 +20,16 @@ import { useAuth } from "@/stores/auth";
 import { BranchNote } from "@app/components/BranchNote";
 import { SampleTag } from "@app/components/SampleTag";
 import { useIsSample } from "@app/lib/samples";
+import { useErpText } from "@app/lib/erpStrings";
+import { useAmounts } from "@activities/pharmacy/modules/batches/strings";
+import { UndatedList } from "@activities/pharmacy/modules/batches/components/UndatedList";
+import { RX_LIST_WORDS } from "./strings";
 
 interface Summary {
   drugs: number; prescription_only: number; controlled: number;
   expired_batches: number; expiring_batches: number; prescriptions_today: number;
+  /** Medicines in stock with no expiry date, and their pieces: the two figures above say nothing of them. */
+  undated_products: number; undated_pieces: string;
 }
 interface Drug {
   id: string; trade_name: string; scientific_name: string | null; dosage_form: string | null; strength: string | null;
@@ -37,7 +43,9 @@ interface Lot {
 }
 interface Prescription {
   id: string; rx_number: string; patient_name: string; doctor_name: string; total_amount: number;
-  dispensed_at: string; invoice_number: string | null;
+  dispensed_at: string; invoice_number: string | null; status: string;
+  /** The prescription before it with the same number and doctor. */
+  repeats: { invoice_number: string | null; at: string } | null;
 }
 interface ControlledEntry {
   id: string; logged_at: string; trade_name: string | null; batch_number: string; quantity: number;
@@ -51,6 +59,8 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "prescriptions", label: "الروشتات" },
   { key: "controlled", label: "سجل الأدوية المراقبة" },
 ];
+type Show = "attention" | "undated" | "all";
+const SHOWS: [Show, string][] = [["attention", "تحتاج انتباهًا"], ["undated", "من غير تاريخ"], ["all", "كل التشغيلات"]];
 const FORMS = ["أقراص", "كبسولات", "شراب", "حقن", "مرهم", "قطرة", "بخاخ", "لبوس", "أكياس", "أخرى"];
 
 function DrugBadges({ d }: { d: { requires_prescription: boolean; is_controlled: boolean } }) {
@@ -60,6 +70,7 @@ function DrugBadges({ d }: { d: { requires_prescription: boolean; is_controlled:
 }
 
 function ExpiryCell({ date, days }: { date: string | null; days?: number | null }) {
+  const { t, tf } = useErpText();
   if (!date) return <span className="text-muted-foreground">—</span>;
   // Whole calendar days, like the server's (expiry_date - CURRENT_DATE).
   const left = days ?? Math.round((Date.parse(date) - Date.parse(today())) / 86_400_000);
@@ -67,7 +78,7 @@ function ExpiryCell({ date, days }: { date: string | null; days?: number | null 
   return (
     <span className={`num ${tone}`}>
       {date}
-      {left < 0 ? " · منتهية" : left <= 90 ? ` · ${left} يوم` : ""}
+      {left < 0 ? ` · ${t("منتهية")}` : left <= 90 ? ` · ${tf("{n} يوم", { n: left })}` : ""}
     </span>
   );
 }
@@ -81,9 +92,11 @@ function TableSkeleton() {
 }
 
 export default function PharmacyPage() {
-  const [params] = useSearchParams();
+  const { t, tf, items, pieces } = useAmounts();
+  const [params, setParams] = useSearchParams();
   const asked = params.get("tab");
-  const [tab, setTab] = useState<Tab>(TABS.some((t) => t.key === asked) ? (asked as Tab) : "formulary");
+  const tab: Tab = TABS.some((x) => x.key === asked) ? (asked as Tab) : "formulary";
+  const setTab = (to: Tab, show?: Show) => setParams({ tab: to, ...(show && { show }) }, { replace: true });
   const navigate = useNavigate();
   const { tenantTo } = useTenantNav();
   const summary = useQuery({ queryKey: ["pharmacy", "summary"], queryFn: () => api.get<Summary>("/pharmacy/summary") });
@@ -102,38 +115,46 @@ export default function PharmacyPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">الصيدلية</h1>
-          <p className="text-sm text-muted-foreground">الصرف يتم من نقطة البيع: الدواء يُخصم من الأقرب انتهاءً، وتُسجَّل الروشتة مع الفاتورة.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t("الصيدلية")}</h1>
+          <p className="text-sm text-muted-foreground">{t("الصرف يتم من نقطة البيع: الدواء يُخصم من الأقرب انتهاءً، وتُسجَّل الروشتة مع الفاتورة.")}</p>
         </div>
-        <Button onClick={() => navigate(tenantTo("/pos"))}><ShoppingCart size={16} /> صرف من نقطة البيع</Button>
+        <Button onClick={() => navigate(tenantTo("/pos"))}><ShoppingCart size={16} /> {t("صرف من نقطة البيع")}</Button>
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {cards.map((c) => (
           <div key={c.label} className={`rounded-xl border p-3 ${c.danger ? "border-destructive/40 bg-destructive/5" : c.warn ? "border-warning/40 bg-warning/5" : "border-line bg-card"}`}>
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground"><c.icon size={14} aria-hidden /> {c.label}</div>
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground"><c.icon size={14} aria-hidden /> {t(c.label)}</div>
             <div className="num mt-1 text-2xl font-bold">{summary.isLoading ? <Skeleton className="h-7 w-10" /> : (c.value ?? 0)}</div>
           </div>
         ))}
       </div>
 
-      <div role="tablist" aria-label="أقسام الصيدلية" className="flex flex-wrap gap-2">
-        {TABS.map((t) => (
+      {!!s?.undated_products && !(tab === "batches" && params.get("show") === "undated") && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-card p-3 text-sm">
+          <p className="flex min-w-0 flex-1 basis-64 items-start gap-2"><CalendarX2 size={18} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden />
+            {tf("{items} ({pieces}) من غير تاريخ صلاحية، فمش محسوبين في المنتهي ولا اللي قرّب ينتهي.", { items: items(s.undated_products), pieces: pieces(s.undated_pieces) })}</p>
+          <Button variant="outline" className="h-11 max-sm:w-full" onClick={() => setTab("batches", "undated")}>{t("اكتب التواريخ")}</Button>
+        </div>
+      )}
+
+      <div role="tablist" aria-label={t("أقسام الصيدلية")} className="flex flex-wrap gap-2">
+        {TABS.map((x) => (
           <button
-            key={t.key}
+            key={x.key}
             role="tab"
-            aria-selected={tab === t.key}
-            onClick={() => setTab(t.key)}
-            className={`rounded-full px-4 py-2 text-sm font-semibold ${tab === t.key ? "bg-primary text-primary-foreground" : "border border-line text-muted-foreground hover:text-foreground"}`}
+            aria-selected={tab === x.key}
+            onClick={() => setTab(x.key)}
+            className={`rounded-full px-4 py-2 text-sm font-semibold ${tab === x.key ? "bg-primary text-primary-foreground" : "border border-line text-muted-foreground hover:text-foreground"}`}
           >
-            {t.label}
+            {t(x.label)}
           </button>
         ))}
       </div>
 
       {tab === "formulary" && <Formulary />}
       {tab !== "formulary" && <BranchNote />}
-      {tab === "batches" && <Batches />}
+      {tab === "batches" && <Batches show={SHOWS.find(([k]) => k === params.get("show"))?.[0] ?? "attention"} branch={params.get("branch")} setShow={(show) => setTab("batches", show)} />}
       {tab === "prescriptions" && <Prescriptions />}
       {tab === "controlled" && <Controlled />}
     </div>
@@ -203,7 +224,7 @@ function Formulary() {
                     <td className="hidden p-3 md:table-cell" dir="ltr">{d.scientific_name ?? "—"}</td>
                     <td className="p-3">
                       <span className="num font-bold">{Number(d.sellable_qty)}</span>
-                      {blocked > 0 && <span className="num ms-1 text-xs text-destructive-ink">(+{blocked} منتهي/محجوز)</span>}
+                      {blocked > 0 && <span className="num ms-1 text-xs text-destructive-ink">(+{blocked} مش للبيع)</span>}
                     </td>
                     <td className="hidden p-3 sm:table-cell"><ExpiryCell date={d.nearest_expiry} /></td>
                     <td className="num hidden p-3 sm:table-cell">{money(d.unit_price)}</td>
@@ -268,13 +289,13 @@ function Formulary() {
 /** Batches come in with their purchase order's receipt (batch number and expiry per line), so the
  * supplier is owed them and the ledger holds their value; opening stock is entered on the inventory
  * screen. The batch receipt that used to be here did neither. */
-function Batches() {
+function Batches({ show, branch, setShow }: { show: Show; branch: string | null; setShow: (show: Show) => void }) {
+  const { t } = useErpText();
   const qc = useQueryClient();
   const isSample = useIsSample("batches_lots");
   const { tenantTo } = useTenantNav();
   const { can } = useAuth();
-  const [show, setShow] = useState<"all" | "attention">("attention");
-  const lots = useQuery({ queryKey: ["pharmacy", "batches"], queryFn: () => api.get<Lot[]>("/pharmacy/batches") });
+  const lots = useQuery({ queryKey: ["pharmacy", "batches"], queryFn: () => api.get<Lot[]>("/pharmacy/batches"), enabled: show !== "undated" });
   const status = useMutation({
     mutationFn: (l: Lot) => api.post(`/modules/batches/${l.id}/status`, { status: l.status === "active" ? "quarantined" : "active" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["pharmacy"] }),
@@ -284,34 +305,34 @@ function Batches() {
   return (
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="radiogroup" aria-label="عرض التشغيلات" className="flex gap-2 text-sm">
-          {([["attention", "تحتاج انتباهًا"], ["all", "كل التشغيلات"]] as const).map(([k, l]) => (
+        <div role="radiogroup" aria-label={t("عرض التشغيلات")} className="flex flex-wrap gap-2 text-sm">
+          {SHOWS.map(([k, l]) => (
             <button key={k} role="radio" aria-checked={show === k} onClick={() => setShow(k)}
-              className={`rounded-lg px-3 py-1.5 ${show === k ? "bg-secondary font-bold" : "text-muted-foreground"}`}>{l}</button>
+              className={`rounded-lg px-3 py-1.5 pointer-coarse:min-h-11 ${show === k ? "bg-secondary font-bold" : "text-muted-foreground"}`}>{t(l)}</button>
           ))}
         </div>
         {can("purchases") && (
           <Link to={tenantTo("/purchases")} className="inline-flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-semibold hover:bg-elevated">
-            <Truck size={16} /> استلام تشغيلة بأمر شراء
+            <Truck size={16} /> {t("استلام تشغيلة بأمر شراء")}
           </Link>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">
-        تُستلم التشغيلات مع أمر الشراء (رقم التشغيلة وتاريخ الصلاحية لكل صنف) فيُضاف المبلغ لحساب المورد ويُرحَّل المخزون للدفاتر؛ رصيد البداية يُسجَّل رصيداً افتتاحياً من «التسويات».
-      </p>
-      {lots.isLoading ? <TableSkeleton /> : lots.isError ? (
+      {show !== "undated" && <p className="text-xs text-muted-foreground">
+        {t("اللي من مورد بيدخل باستلام أمر الشراء، برقم التشغيلة وتاريخ الصلاحية لكل صنف. واللي على الرف بيدخل بالجرد، وتاريخه يتكتب بعدها في «من غير تاريخ».")}
+      </p>}
+      {show === "undated" ? <UndatedList mayWrite={can("inventory")} branch={branch} onAll={() => setShow("undated")} /> : lots.isLoading ? <TableSkeleton /> : lots.isError ? (
         <ErrorBox message={(lots.error as Error).message} onRetry={() => lots.refetch()} />
       ) : !rows.length ? (
-        <Empty text={show === "attention" ? "لا توجد تشغيلات منتهية أو قريبة الانتهاء" : "لا توجد تشغيلات"} />
+        <Empty text={t(show === "attention" ? "لا توجد تشغيلات منتهية أو قريبة الانتهاء" : "لا توجد تشغيلات")} />
       ) : (
         <div className="overflow-x-auto rounded-xl border border-line">
           <table className="w-full text-sm">
             <thead><tr className="border-b border-line bg-secondary/30 text-xs text-muted-foreground">
-              <th className="p-3 text-start">الدواء</th>
-              <th className="p-3 text-start">التشغيلة</th>
-              <th className="p-3 text-start">الصلاحية</th>
-              <th className="p-3 text-start">الكمية</th>
-              <th className="hidden p-3 text-start md:table-cell">الفرع</th>
+              <th className="p-3 text-start">{t("الدواء")}</th>
+              <th className="p-3 text-start">{t("التشغيلة")}</th>
+              <th className="p-3 text-start">{t("الصلاحية")}</th>
+              <th className="p-3 text-start">{t("الكمية")}</th>
+              <th className="hidden p-3 text-start md:table-cell">{t("الفرع")}</th>
               <th className="p-3" />
             </tr></thead>
             <tbody>
@@ -324,9 +345,9 @@ function Batches() {
                   <td className="hidden p-3 md:table-cell">{l.warehouse_name}</td>
                   <td className="p-3">
                     <Button variant="outline" disabled={status.isPending} onClick={() => status.mutate(l)}>
-                      {l.status === "active" ? "حجز" : "إلغاء الحجز"}
+                      {t(l.status === "active" ? "حجز" : "إلغاء الحجز")}
                     </Button>
-                    {l.status !== "active" && <span className="ms-2"><Badge tone="danger">محجوزة</Badge></span>}
+                    {l.status !== "active" && <span className="ms-2"><Badge tone="danger">{t("محجوزة")}</Badge></span>}
                   </td>
                 </tr>
               ))}
@@ -340,25 +361,31 @@ function Batches() {
 }
 
 function Prescriptions() {
+  const { t, tf } = useErpText(RX_LIST_WORDS);
   const list = useQuery({ queryKey: ["pharmacy", "prescriptions"], queryFn: () => api.get<Prescription[]>("/pharmacy/prescriptions") });
   if (list.isLoading) return <TableSkeleton />;
   if (list.isError) return <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />;
-  if (!list.data?.length) return <Empty text="لا توجد روشتات مصروفة بعد" hint="تُسجَّل الروشتة تلقائيًا عند بيع دواء يُصرف بروشتة من نقطة البيع." />;
+  if (!list.data?.length) return <Empty text={t("لا توجد روشتات مصروفة بعد")} hint={t("تُسجَّل الروشتة تلقائيًا عند بيع دواء يُصرف بروشتة من نقطة البيع.")} />;
   return (
     <div className="overflow-x-auto rounded-xl border border-line">
       <table className="w-full text-sm">
         <thead><tr className="border-b border-line bg-secondary/30 text-xs text-muted-foreground">
-          <th className="p-3 text-start">الروشتة</th><th className="p-3 text-start">المريض</th>
-          <th className="hidden p-3 text-start sm:table-cell">الطبيب</th><th className="p-3 text-start">الفاتورة</th>
-          <th className="hidden p-3 text-start md:table-cell">التاريخ</th>
+          <th className="p-3 text-start">{t("الروشتة")}</th><th className="p-3 text-start">{t("المريض")}</th>
+          <th className="hidden p-3 text-start sm:table-cell">{t("الطبيب")}</th><th className="p-3 text-start">{t("الفاتورة")}</th>
+          <th className="hidden p-3 text-start md:table-cell">{t("التاريخ")}</th>
         </tr></thead>
         <tbody>
           {list.data.map((r) => (
             <tr key={r.id} className="border-b border-line/60 last:border-0">
-              <td className="num p-3 font-bold" dir="ltr">{r.rx_number}</td>
+              <td className="p-3">
+                <bdi className="num font-bold">{r.rx_number}</bdi>
+                {r.repeats && <span className="mt-0.5 block text-xs font-medium text-warning-ink">
+                  {r.repeats.invoice_number ? tf("مكررة: نفس الرقم والطبيب على الفاتورة {invoice}", { invoice: `\u2068${r.repeats.invoice_number}\u2069` }) : t("مكررة: نفس الرقم والطبيب على روشتة من العيادة")}
+                </span>}
+              </td>
               <td className="p-3">{r.patient_name}</td>
               <td className="hidden p-3 sm:table-cell">{r.doctor_name}</td>
-              <td className="num p-3" dir="ltr">{r.invoice_number ?? "—"}</td>
+              <td className="p-3"><bdi className="num">{r.invoice_number ?? "—"}</bdi>{r.status === "cancelled" && <span className="ms-2"><Badge tone="danger">{t("ملغية")}</Badge></span>}</td>
               <td className="num hidden p-3 md:table-cell">{dateTime(r.dispensed_at)}</td>
             </tr>
           ))}

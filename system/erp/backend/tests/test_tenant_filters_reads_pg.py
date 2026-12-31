@@ -41,7 +41,7 @@ _seeded: list[SimpleNamespace] = []
 TABLES = """archived_documents audit_log batches_lot_movements batches_lots categories collection_items customer_adjustments
 customer_payments customers doc_counters drawer_transactions expense_vendors expenses ext_records financial_categories
 hr_advances hr_attendance hr_audit_log hr_employees hr_payroll_entries hr_payroll_periods hr_settings hr_shifts
-module_retention payment_wallets pharmacy_controlled_logs pharmacy_prescriptions product_collections products
+module_retention payment_wallets pharmacy_batches pharmacy_controlled_logs pharmacy_drugs pharmacy_prescriptions product_collections products
 purchase_order_items purchase_orders safe_transactions safes sale_items sale_payments sales shifts stock_balances
 stock_movements store_settings subcategories supplier_transactions suppliers users warehouses""".split()
 
@@ -75,8 +75,8 @@ async def _workspace(n: int) -> SimpleNamespace:
         await bind_tenant(s, tid)
         for sql in (
             "INSERT INTO warehouses (id, code, name, is_active) VALUES (:wh, 'WH-1', 'الفرع', true)",
-            "INSERT INTO users (id, tenant_id, username, full_name, role, password_hash, is_active, is_manager)"
-            " VALUES (:user, :tid, :uname, 'المدير', 'manager', 'x', true, true)",
+            "INSERT INTO users (id, tenant_id, username, full_name, role, password_hash, is_active, is_manager, all_branches)"
+            " VALUES (:user, :tid, :uname, 'المدير', 'manager', 'x', true, true, true)",
             "INSERT INTO categories (id, name) VALUES (:cat, 'أدوية')",
             "INSERT INTO subcategories (id, category_id, name) VALUES (:sub, :cat, 'عام')",
             "INSERT INTO products (id, name, code, unit, retail_price, wholesale_price, cost_price, avg_cost, is_active,"
@@ -109,6 +109,10 @@ async def _workspace(n: int) -> SimpleNamespace:
             " VALUES (gen_random_uuid(), :a, 'إيجار', :today, 'approved', :vendor, :fcat, :wh, :user)",
             "INSERT INTO shifts (id, cashier_id, warehouse_id, status, initial_amount, started_at)"
             " VALUES (:shift, :user, :wh, 'open', :a, :now)",
+            "INSERT INTO shifts (id, cashier_id, warehouse_id, status, initial_amount, started_at, closed_at, difference)"
+            " VALUES (gen_random_uuid(), :user, :wh, 'closed', 0, now(), now(), -CAST(:b AS numeric))",
+            "INSERT INTO stock_movements (id, product_id, warehouse_id, movement_type, qty, unit_cost, unit_price)"
+            " VALUES (gen_random_uuid(), :product, :wh, 'damage', 1, :a, 0)",
             "INSERT INTO drawer_transactions (id, shift_id, type, amount, note, category_id, created_by)"
             " VALUES (gen_random_uuid(), :shift, 'expense', :b, 'شاي', :fcat, :user)",
             "INSERT INTO sales (id, invoice_number, warehouse_id, cashier_id, customer_id, sale_mode, status, total, net_total,"
@@ -144,14 +148,14 @@ async def _workspace(n: int) -> SimpleNamespace:
             "INSERT INTO pharmacy_controlled_logs (id, tenant_id, batch_number, patient_name, patient_national_id, prescriber_doctor,"
             " quantity, transaction_type, product_id, logged_at) VALUES (gen_random_uuid(), :tid, 'B-1', 'مريض', '1', 'طبيب', :b,"
             " 'dispense', :product, now())",
-            "INSERT INTO module_retention (id, module_id, mode) VALUES (gen_random_uuid(), 'salon', 'kept')",
+            "INSERT INTO module_retention (id, module_id, mode) VALUES (gen_random_uuid(), 'pharmacy', 'kept')",
         ):
             await s.execute(text(sql), {k: v for k, v in p.items() if f":{k}" in sql})
         await s.commit()
     current_tenant_id.set(None)
     w.month = p["month"]
     w.person = SimpleNamespace(id=w.user, tenant_id=tid, username=p["uname"], full_name="المدير", role="manager",
-                               is_manager=True, is_superadmin=False, effective_permissions=GRANTS)
+                               is_manager=True, all_branches=True, is_superadmin=False, effective_permissions=GRANTS)
     return w
 
 
@@ -265,11 +269,28 @@ _report("daily_sales", clock.today)
 _report("sales_trend", 60)
 _report("top_products", _since, clock.today)
 _report("sales_by_cashier", _since, clock.today)
-_report("_profit_from_operations", _since, clock.today)
 _report("daily_items", clock.today)
 _report("periodic_ledger", "monthly")
 _report("_cash_flow_from_operations", _since, clock.today)
 _report("aging_report", clock.today)
+
+
+@read
+async def r_report_profit_from_operations(s, w):
+    from app.activities.general.modules.reporting import service
+    from app.activities.general.modules.reporting.scope import day_range
+
+    scope, days = await _scope(s, w), (_since(), clock.today())
+    return await service._profit_from_operations(s, *days, scope, await service.stock_results(s, *day_range(*days), scope))
+
+
+@read
+async def r_report_behind_the_profit(s, w):
+    from app.activities.general.modules.reporting import service
+
+    scope, days = await _scope(s, w), (_since(), clock.today())
+    return [await service.shifts_behind(s, *days, scope, 1, 50),
+            *[await service.stock_movements_behind(s, line, *days, scope, 1, 50) for line in ("loss", "transfer_loss", "surplus")]]
 
 
 @read
@@ -349,7 +370,7 @@ async def r_suppliers(s, w):
     from app.activities.general.modules.purchases.routes import suppliers
 
     return [await suppliers.list_suppliers(search=None, page=1, page_size=200, db=s, user=w.person),
-            await suppliers.suppliers_summary(search=None, db=s, _=w.person)]
+            await suppliers.suppliers_summary(search=None, db=s, user=w.person)]
 
 
 @read
@@ -441,9 +462,11 @@ async def r_managers(s, w):
 
 @read
 async def r_removed_modules(s, w):
-    from app.platform.marketplace.router import retention
+    from app.platform.marketplace.left import what_is_left
 
-    return await retention(db=s, _=w.person)
+    # What the pharmacy left once it is off, with how many of each kind.
+    await s.execute(text("UPDATE tenants SET active_modules = active_modules - 'pharmacy' - 'batches' WHERE id = :t"), {"t": w.tid})
+    return await what_is_left(db=s, _=w.person)
 
 
 @read

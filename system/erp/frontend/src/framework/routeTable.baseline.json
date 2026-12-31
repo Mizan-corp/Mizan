@@ -48,6 +48,12 @@
     "component": "AccountingJournalPage"
   },
   {
+    "path": "accounting/missing-days",
+    "perm": "accounting:view",
+    "module": "accounting",
+    "component": "MissingDaysPage"
+  },
+  {
     "path": "accounting/opening",
     "perm": "accounting:settings",
     "module": "accounting",
@@ -82,6 +88,12 @@
     "perm": "",
     "module": "clinic",
     "component": "ClinicHealthcarePage"
+  },
+  {
+    "path": "clinic/day",
+    "perm": "",
+    "module": "clinic",
+    "component": "ClinicDayPage"
   },
   {
     "path": "customer-messages",
@@ -264,6 +276,12 @@
     "component": "ModulesPage"
   },
   {
+    "path": "settings/modules",
+    "perm": "",
+    "module": null,
+    "component": "ModulesPage"
+  },
+  {
     "path": "operations",
     "perm": "operations",
     "module": "operations",
@@ -436,5 +454,11 @@
     "perm": null,
     "module": null,
     "component": "CommunityEntityPage"
+  },
+  {
+    "path": "print",
+    "perm": "",
+    "module": null,
+    "component": "StationPage"
   }
 ]

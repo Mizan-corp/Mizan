@@ -102,7 +102,7 @@ async def test_the_shop_turns_a_message_on_or_off(shops):  # noqa: F811
             return await c.put(f"/customer-messages/switches/{message}", json={"on": on}, headers=h[who])
 
         items = (await c.get("/customer-messages/switches", headers=h["owner"])).json()["items"]
-        assert {i["id"]: i["on"] for i in items} == {"repair.received": False, "repair.price": True, "repair.ready": True}
+        assert {i["id"]: i["on"] for i in items} == {"repair.received": False, "repair.price": True, "repair.inspection": True, "repair.ready": True}
         # A module's messages come and go with it.
         items = (await c.get("/customer-messages/switches", headers=both["owner"])).json()["items"]
         assert [i["id"] for i in items if i["record"] == "website_order"] == ["order.received", "order.confirmed", "order.out", "order.pickup"]
@@ -110,7 +110,7 @@ async def test_the_shop_turns_a_message_on_or_off(shops):  # noqa: F811
         assert (await put("repair.general", True)).status_code == 404, "only a person picks that one"
         assert (await put("repair.received", True)).status_code == 200
         out = (await put("repair.ready", False)).json()["items"]
-        assert {i["id"]: i["on"] for i in out} == {"repair.received": True, "repair.price": True, "repair.ready": False}
+        assert {i["id"]: i["on"] for i in out} == {"repair.received": True, "repair.price": True, "repair.inspection": True, "repair.ready": False}
         ticket = await _book(c, h["desk"])
         assert await _queued(t) == [("repair.received", "waiting", None)]
         await _move(c, ticket, "ready", h["desk"])
@@ -172,7 +172,7 @@ async def test_a_provider_that_sends_by_itself_fits_without_reshaping(shops, mon
         ticket = await _book(c, h["desk"], messages_ok=True)
         await _move(c, ticket, "ready", h["desk"])
         await _move(c, ticket, "ready", h["desk"], public_note="تعالى بدري")
-    assert [s[:3] for s in seen] == [("repair.ready", 1, "01012345678")], "taken once"
+    assert [s[:3] for s in seen] == [("repair.ready", 3, "01012345678")], "taken once"
     row = (await _rows("SELECT provider, status, provider_ref, cost, currency, sent_at IS NOT NULL FROM customer_messages WHERE tenant_id = :t", t=t))[0]
     assert tuple(row) == ("robot", "sent", "wamid.1", Decimal("0.003600"), "USD", True)
 

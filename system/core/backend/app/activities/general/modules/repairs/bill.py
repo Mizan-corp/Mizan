@@ -7,6 +7,8 @@ sales runs its tickets all the same.
   tax is inside it. A part's price can be lowered, by whoever may give discounts, never raised.
 - Off (`repairs.parts_invoice`), nothing new is put on a ticket. What is on one is finished all the same: billed, or
   taken off and back on the shelf.
+- What was paid for the ticket before (deposits.py) comes off the invoice by itself; what it doesn't need is given back, put
+  on the customer's account, or stays held.
 - The sale is recorded like any other (sales/services/record.py), in the ticket's own transaction. From then on the
   parts and the price stay as they are; returning the whole invoice in Sales frees them for a corrected one.
 """
@@ -25,15 +27,16 @@ from app.activities.general.modules.inventory.schemas.product import ProductCrea
 from app.activities.general.modules.inventory.services import ahead
 from app.activities.general.modules.inventory.services import products as catalogue
 from app.activities.general.modules.repairs import parts as P
-from app.activities.general.modules.repairs import prices, receipt, service
+from app.activities.general.modules.repairs import prices, receipt, service, warranty
 from app.activities.general.modules.repairs.messages import lang_of
 from app.activities.general.modules.repairs.models import RepairPart, RepairTicket
 from app.activities.general.modules.repairs.schemas import InvoiceIn, PartIn
-from app.activities.general.modules.sales.services import checks, discounts, invoices, receipts
+from app.activities.general.modules.sales.services import checks, discounts, held, invoices, receipts
 from app.activities.general.modules.sales.services import record as sales
 from app.dependencies import verify_warehouse_access
 from app.framework.features import FeatureOff
 from app.framework.stages import CLOSED, by_id
+from app.platform.audit.service import log as audit_log
 from app.platform.permissions.access import can
 from app.platform.permissions.branches import must_work_in
 from app.platform.printing.routes import not_found
@@ -44,6 +47,9 @@ from app.platform.tenancy.context import bound_tenant_id
 
 ZERO = Decimal("0")
 LABOUR_KEY = "repairs.labour_product"
+INSPECTION_KEY = "repairs.inspection_product"
+# What the work itself is sold as: the shop's own two services, by the setting that keeps each one's id.
+WORK = {LABOUR_KEY: ("مصنعية صيانة", "Repair labour"), INSPECTION_KEY: ("كشف", "Inspection")}
 SERVICE = "service"
 CLOSED_TICKET = "التذكرة خلصت، فمش هينفع تغيّر قطعها"
 CANCELLED = "التذكرة اتلغت، فمالهاش فاتورة"
@@ -55,6 +61,8 @@ NO_BRANCH = "اختار الفرع"
 ABOVE_LIST = "سعر القطعة ينفع يقل عن سعرها في المنتجات، ما يزيدش"
 NOT_APPROVED = "العميل لسه ما وافقش على السعر. سجّل موافقته الأول."
 OVER_PRICE = "القطع بـ {parts} والعميل موافق على {price}. قلّل سعر قطعة، أو حدد سعر جديد ويوافق عليه."
+NO_INSPECTION = "العميل ما وافقش على كشف في التذكرة دي"
+REST = "باقي المدفوع قبل الفاتورة"
 FREE_NOT_YOURS = "الصيانة المجانية بيقررها اللي بيحدد السعر"
 
 
@@ -83,28 +91,45 @@ async def view(db: AsyncSession, ticket_id: uuid.UUID, user) -> dict:
     return await _view(db, ticket)
 
 
+async def shown(db: AsyncSession, ticket: RepairTicket) -> dict:
+    """The same, for whoever changed something of it and has the ticket (deposits.py)."""
+    return await _view(db, ticket)
+
+
 async def _view(db: AsyncSession, ticket: RepairTicket) -> dict:
     on, price, sale = await P.on_ticket(db, ticket), await _price(db, ticket), await P.invoice_of(db, ticket)
-    total = P.total_of(on)
+    paid, agreed = await P.held_of(db, ticket), await prices.agreed_inspection(db, ticket.tenant_id, ticket.id)
+    due = price.amount - paid.total if price is not None and price.decision != "declined" and sale is None else None
+    total, inspection = P.total_of(on), (price and price.inspection_amount) or ZERO
+    left = price.amount - inspection - total if price is not None else None
     closed = _closed(ticket, await service.stages_of(db)) or ticket.cancelled_at is not None
     returned = sale is None and bool(await P.taken(db, on))
-    bills = await P.may_bill(db, on)
+    bills, adds = await P.may_bill(db, on, paid.total), await P.is_on(db)
     return {
         "parts": [{"id": p.id, "product_id": p.product_id, "name": p.name, "name_en": p.name_en, "unit": p.unit, "qty": qty_text(p.qty),
                    "list_price": money.exact(p.list_price), "price": money.exact(p.price), "total": money.exact(discounts.cents(p.qty * p.price)),
                    "added_by": p.user_name, "added_at": p.created_at.isoformat()} for p in on],
         "parts_total": money.exact(total),
-        "labour": money.exact(price.amount - total) if price is not None and price.amount >= total else None,
-        "over_by": money.exact(total - price.amount) if price is not None and price.amount < total else None,
+        "labour": money.exact(left) if left is not None and left >= 0 else None,
+        "inspection": money.exact(inspection) if inspection else None,
+        "over_by": money.exact(-left) if left is not None and left < 0 else None,
         "branch_id": on[0].warehouse_id if on else None,
-        "adds": await P.is_on(db),
+        "adds": adds,
         "bills": bills,
         "can_change": sale is None and ticket.cancelled_at is None and (not closed or returned),
-        "can_bill": bills and sale is None and ticket.cancelled_at is None and price is not None and prices.state(price) == "approved" and price.amount >= total,
+        "can_bill": bills and sale is None and ticket.cancelled_at is None and price is not None and prices.state(price) == "approved" and left >= 0,
         "invoice": None if sale is None else {
             "id": sale.id, "number": sale.invoice_number, "total": money.exact(sale.net_total), "paid": money.exact(sale.paid_amount or ZERO),
+            "paid_before": money.exact((await held.paid_before(db, [sale.id])).get(sale.id, ZERO)),
             "returned": money.exact(sale.returns_total or ZERO), "over_credit_limit": sale.over_credit_limit and money.exact(sale.over_credit_limit),
-            "at": sale.created_at.isoformat()}}
+            "at": sale.created_at.isoformat()},
+        "held": {
+            "total": money.exact(paid.total), "left": money.exact(max(due, ZERO)) if due is not None else None,
+            "over": money.exact(-due) if due is not None and due < 0 else None,
+            "payments": [{"id": p.id, "amount": money.exact(p.amount), "left": money.exact(p.left), "method": p.method,
+                          "place": p.wallet_name or p.safe_name, "safe_id": p.safe_id, "at": p.taken_at.isoformat(), "by": p.taken_by_name, "by_id": p.taken_by} for p in paid.payments]},
+        "takes_deposit": adds and sale is None and not closed and (due is None or due > 0),
+        "agreed_inspection": {"id": agreed.id, "amount": money.exact(agreed.amount)} if agreed is not None and bills and sale is None else None}
 
 
 def qty_text(qty: Decimal) -> str:
@@ -188,16 +213,16 @@ async def _saved(db: AsyncSession, ticket: RepairTicket) -> dict:
     return await _view(db, ticket)
 
 
-async def _labour(db: AsyncSession, user) -> uuid.UUID:
-    """The item labour is sold as, made the first time a repair is billed. It is a stopped product: neither the till
+async def _work(db: AsyncSession, key: str, user) -> uuid.UUID:
+    """The item labour (or an inspection) is sold as, made the first time one is billed. It is a stopped product: neither the till
     nor the shop's site offers it, and its reports are a product's."""
-    await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"{LABOUR_KEY}:{bound_tenant_id()}"})
-    kept = await db.scalar(select(StoreSetting.value).where(StoreSetting.tenant_id == bound_tenant_id(), StoreSetting.key == LABOUR_KEY))
+    await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"{key}:{bound_tenant_id()}"})
+    kept = await db.scalar(select(StoreSetting.value).where(StoreSetting.tenant_id == bound_tenant_id(), StoreSetting.key == key))
     if kept and await db.scalar(select(Product.id).where(Product.tenant_id == bound_tenant_id(), Product.id == uuid.UUID(kept))):
         return uuid.UUID(kept)
-    item = await catalogue.add_product(db, ProductCreate(name="مصنعية صيانة", name_en="Repair labour", unit="خدمة", kind=SERVICE), user)
+    item = await catalogue.add_product(db, ProductCreate(name=WORK[key][0], name_en=WORK[key][1], unit="خدمة", kind=SERVICE), user, by_itself=True)
     item.is_active = False
-    await upsert_setting(db, LABOUR_KEY, str(item.id))
+    await upsert_setting(db, key, str(item.id))
     return item.id
 
 
@@ -205,12 +230,16 @@ async def _lines(db: AsyncSession, ticket: RepairTicket, on: list[RepairPart], p
     gone = await P.taken(db, on)  # on an invoice that was returned: they are back on the shelf, and leave again
     lines = [sales.Line(p.product_id, p.qty, ZERO if free else p.price, list_price=p.list_price,
                         left=p.movement_id if p.movement_id not in gone else None) for p in on]
-    labour = ZERO if free else price.amount - P.total_of(on)
+    inspection = ZERO if free else price.inspection_amount or ZERO  # agreed to before the repair, and paid on top of it
+    labour = ZERO if free else price.amount - inspection - P.total_of(on)
     if labour < 0:
-        shown = [money.format(v, "ar", price.currency) for v in (P.total_of(on), price.amount)]
+        shown = [money.format(v, "ar", price.currency) for v in (P.total_of(on), price.amount - inspection)]
         raise HTTPException(status_code=409, detail=OVER_PRICE.format(parts=shown[0], price=shown[1]))
     if labour or not on:
-        lines.append(sales.Line(await _labour(db, user), Decimal("1"), labour, note=((price and price.note) or ticket.device_label)[:255]))
+        work = INSPECTION_KEY if price is not None and price.purpose == prices.INSPECTION else LABOUR_KEY
+        lines.append(sales.Line(await _work(db, work, user), Decimal("1"), labour, note=((price and price.note) or ticket.device_label)[:255]))
+    if inspection:
+        lines.append(sales.Line(await _work(db, INSPECTION_KEY, user), Decimal("1"), inspection, note=ticket.device_label[:255]))
     return lines
 
 
@@ -224,11 +253,15 @@ async def make_invoice(db: AsyncSession, ticket_id: uuid.UUID, data: InvoiceIn, 
         return await _billed(db, ticket, await service.answer(db, ticket, user), await sales.payments_of(db, first), again=True)
     if (live := await P.invoice_of(db, ticket)) is not None:
         raise sales.AlreadyBilled(live, await sales.payments_of(db, live))
-    on, price, free = await P.on_ticket(db, ticket), await _price(db, ticket), data.free_reason is not None
-    if not await P.may_bill(db, on):
+    on, free = await P.on_ticket(db, ticket), data.free_reason is not None
+    if not await P.may_bill(db, on, (await P.held_of(db, ticket)).total):
         raise FeatureOff(P.FEATURE)
     if ticket.cancelled_at is not None:
         raise HTTPException(status_code=409, detail=CANCELLED)
+    # The inspection on the screen; it becomes the ticket's price again below, once it is sure to be billed.
+    price = await prices.agreed_inspection(db, ticket.tenant_id, ticket.id) if data.inspection_only else await _price(db, ticket)
+    if data.inspection_only and price is None:
+        raise HTTPException(status_code=409, detail=NO_INSPECTION)
     if free and not can(user, "repairs:price"):
         raise HTTPException(status_code=403, detail=FREE_NOT_YOURS)
     if not free and (price is None or prices.state(price) != "approved"):
@@ -239,17 +272,31 @@ async def make_invoice(db: AsyncSession, ticket_id: uuid.UUID, data: InvoiceIn, 
     if branch is None:
         raise HTTPException(status_code=422, detail=NO_BRANCH)
     await verify_warehouse_access(db, user, branch)
+    if data.inspection_only:
+        price = await service.inspection_after_all(db, ticket, user)
 
-    said = [f"صيانة {ticket.device_label} ({ticket.tracking_code})", *([f"مجانية: {data.free_reason}"] if free else [])]
+    what = "كشف على" if price is not None and price.purpose == prices.INSPECTION else "صيانة"
+    said = [f"{what} {ticket.device_label} ({ticket.tracking_code})", *([f"مجانية: {data.free_reason}"] if free else [])]
     done = await sales.record_sale(
         db, user=user, branch=branch, source=P.source(ticket), request=data.request_id, lines=await _lines(db, ticket, on, price, free, user),
-        payments=[] if free else [sales.Payment(p.method, p.amount, p.wallet_id) for p in data.payments],
+        payments=[] if free else [sales.Payment(p.method, p.amount, p.wallet_id, p.safe_id) for p in data.payments],
         customer=data.customer_id, buyer=None if data.customer_id else sales.Buyer(ticket.customer_name, ticket.customer_phone),
         agreed=sales.Agreed(user.full_name, datetime.now(UTC)) if free else sales.Agreed(ticket.customer_name, price.decided_at),
         work_done=True, prices_include_vat=True, notes=" — ".join(said))
+    if data.rest and (await P.held_of(db, ticket)).total:
+        # Its request follows the invoice's. The work is done by now, so giving it back takes the permission returns take.
+        about = {"request": uuid.uuid5(data.request_id, data.rest)}
+        if data.rest == "back":
+            await held.give_back(db, P.source(ticket), None, user, REST, branch=branch, work_started=True, **about)
+        else:
+            await held.put_on_account(db, P.source(ticket), None, user, customer=data.customer_id, **about)
     P.gone_unbilled(ticket)
+    if free:
+        agreed = {"agreed_price": money.exact(price.amount)} if price is not None and prices.state(price) == "approved" else {}
+        await audit_log(db, P.RECORD, "free_repair", user.id, user.full_name, ticket.id, {"free_reason": data.free_reason, **agreed},
+                        ticket.tracking_code, branch_id=ticket.warehouse_id)
     if data.stage and data.stage != ticket.stage:
-        await service.to_stage(db, ticket, await service.stages_of(db), data.stage, user)
+        await service.to_stage(db, ticket, await service.stages_of(db), data.stage, user, warranty=warranty.said(data))
     answer = await service.written(db, ticket, user)
     await sales.after_sale(db, done.sale)
     return await _billed(db, ticket, answer, done.payments)

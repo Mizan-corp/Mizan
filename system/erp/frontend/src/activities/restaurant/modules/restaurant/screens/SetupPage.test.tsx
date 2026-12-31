@@ -13,6 +13,7 @@ vi.mock("@/lib/api", async (real) => ({ ...(await real<typeof import("@/lib/api"
 vi.mock("@app/components/AppShell", () => ({ useBranch: () => ({ branchId: "b1", branchName: "فرع المعادي", warehouses: on.branches, noBranch: false }) }));
 vi.mock("@app/lib/nav", () => ({ useRoleScreens: () => ({ isPending: false }), useFeature: (name: string, b: string) => !!on.features[name]?.includes(b) }));
 import { useI18nStore } from "@/i18n";
+import { useAuth } from "@/stores/auth";
 import "@activities/general/modules/inventory/inventoryStrings";
 import SetupPage from "./SetupPage";
 
@@ -21,7 +22,7 @@ let menu: Menu;
 let stations: Station[];
 let halls: { id: string; name: string; tables: { id: string; name: string; seats: number }[] }[];
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); useAuth.setState({ tenant: null }); });
 beforeEach(() => {
   vi.clearAllMocks();
   on.features = {};
@@ -63,6 +64,35 @@ it("never drops what was written in a dish without asking", async () => {
   expect(await screen.findByRole("form", { name: "مكرونة" })).toBeTruthy();
 });
 
+it("shows the English name beside a changed Arabic one, and never clears it by itself", async () => {
+  menu.dishes = [dish("d1", "كشري", { name_en: "Koshary", sizes: [{ id: "s1", name: "صغير", name_en: "Small", price: "45.00" }], groups: ["g1"] })];
+  menu.groups = [{ id: "g1", name: "إضافات", name_en: "Extras", pick: "any", dishes: ["d1"], choices: [{ id: "c1", name: "دقة", price: "0.00" }] }];
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: /كشري/ }));
+  const panel = within(screen.getByRole("form", { name: "كشري" }));
+  fireEvent.change(panel.getByLabelText("الاسم"), { target: { value: "كشري اسكندراني" } });
+  expect((panel.getByLabelText("الاسم بالإنجليزي (اختياري)") as HTMLInputElement).value).toBe("Koshary");
+  expect(panel.getAllByText("راجع الاسم بالإنجليزي، العربي اتغيّر")).toHaveLength(1);
+  fireEvent.change(panel.getByLabelText("إضافات: الاسم بالإنجليزي"), { target: { value: "Add-ons" } });
+  fireEvent.change(panel.getByLabelText("صغير: الاسم بالإنجليزي"), { target: { value: "Regular" } });
+  fireEvent.click(panel.getByRole("button", { name: "احفظ" }));
+  await waitFor(() => expect(srv.put).toHaveBeenCalledWith("/restaurant/menu/dishes/d1", expect.objectContaining({ name: "كشري اسكندراني", name_en: "Koshary", sizes: [{ id: "s1", name: "صغير", name_en: "Regular", price: "45.00" }],
+    groups: [expect.objectContaining({ name: "إضافات", name_en: "Add-ons", choices: [expect.objectContaining({ name_en: null })] })] })));
+});
+
+it("keeps the English boxes behind one press for a dish that has none", async () => {
+  menu.dishes = [dish("d1", "كشري", { sizes: [{ id: "s1", name: "صغير", price: "45.00" }], groups: ["g1"] })];
+  menu.groups = [{ id: "g1", name: "إضافات", pick: "any", dishes: ["d1"], choices: [{ id: "c1", name: "دقة", price: "0.00" }] }];
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: /كشري/ }));
+  const panel = within(screen.getByRole("form", { name: "كشري" }));
+  const boxes = () => panel.queryAllByLabelText(/الاسم بالإنجليزي/);
+  expect(boxes()).toHaveLength(0);
+  fireEvent.click(panel.getByRole("button", { name: "ضيف الأسماء بالإنجليزي" }));
+  expect(boxes()).toHaveLength(4); // the dish, its size, its group and the option in it
+  expect(panel.queryByRole("button", { name: "ضيف الأسماء بالإنجليزي" })).toBeNull();
+});
+
 it("says which branch ran out only when there is more than one", async () => {
   open();
   fireEvent.click(await screen.findByRole("button", { name: /كشري/ }));
@@ -74,7 +104,7 @@ it("says which branch ran out only when there is more than one", async () => {
 it("names the branch when there are two", async () => {
   on.branches.push({ id: "b2", name: "فرع الدقي" });
   open();
-  expect((await screen.findAllByText("«خلص» وأماكن التجهيز هنا لـ فرع المعادي.")).length).toBe(1);
+  expect((await screen.findAllByText("«خلص» وأماكن التجهيز هنا بتخص فرع المعادي بس.")).length).toBe(1);
 });
 
 it("has tables only where they are on", async () => {
@@ -135,13 +165,26 @@ it("opens the only place by itself, and leaves two to be picked", async () => {
   expect(screen.queryByRole("form")).toBeNull();
 });
 
-it("gives the kitchen screen's address where orders reach a screen", async () => {
+it("gives the kitchen screen's address where orders reach a screen, with the shop's own part of it", async () => {
+  useAuth.setState({ tenant: { id: "t1", name: "x", slug: "nour", sector: "restaurant" } } as never);
   open("stations");
   fireEvent.click(await screen.findByRole("button", { name: /المطبخ/ }));
   const panel = screen.getByRole("form", { name: "المطبخ" });
-  expect(panel.textContent).toContain("/restaurant/kitchen");
+  expect(panel.textContent).toContain("/c/nour/restaurant/kitchen");
   fireEvent.click(within(panel).getByRole("radio", { name: /ورقة من الطابعة/ }));
   expect(panel.textContent).not.toContain("/restaurant/kitchen");
+});
+
+it("gives the printing page's address where orders come out on paper", async () => {
+  stations = [{ ...stations[0], how: "screen" }];
+  open("stations");
+  fireEvent.click(await screen.findByRole("button", { name: /المطبخ/ }));
+  const panel = () => screen.getByRole("form", { name: "المطبخ" });
+  fireEvent.click(within(panel()).getByRole("radio", { name: /ورقة من الطابعة/ }));
+  expect(panel().textContent).not.toContain("/print"); // not before it is saved
+  srv.put.mockResolvedValue({ stations: [{ ...stations[0], how: "paper" }] });
+  fireEvent.click(within(panel()).getByRole("button", { name: "احفظ" }));
+  await waitFor(() => expect(panel().textContent).toContain("/print"));
 });
 
 it("says dish in English, though the shop's screens loaded their word for it first", async () => {

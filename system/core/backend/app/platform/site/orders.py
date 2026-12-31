@@ -93,12 +93,12 @@ async def _stock_warehouse_id(db: AsyncSession, tid: uuid.UUID, user: User) -> u
 
 
 async def _pickable(db: AsyncSession, user: User, active: list[Warehouse]) -> list[Warehouse]:
-    """The active warehouses this account may move stock in: all of them for a manager or a
-    role that supervises every branch, otherwise the branches assigned to the account."""
+    """The active warehouses this account may move stock in: all of them for who
+    reaches every branch, otherwise the branches assigned to the account."""
     from app.platform.auth.models.user import user_warehouses
-    from app.platform.permissions.branches import changes_every_branch
+    from app.platform.permissions.branches import every_branch
 
-    if changes_every_branch(user):
+    if every_branch(user):
         return active
     mine = set((await db.execute(
         select(user_warehouses.c.warehouse_id).where(user_warehouses.c.user_id == user.id)

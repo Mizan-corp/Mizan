@@ -16,6 +16,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.pharmacy.modules.pharmacy.schemas import UsedNumber
+from app.activities.pharmacy.modules.pharmacy.service import used_before, with_repeats
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.permissions.branches import readable
@@ -31,7 +33,8 @@ DRUG_SQL = """
            COALESCE((p.extra->>'requires_prescription')::boolean, false) AS requires_prescription,
            COALESCE((p.extra->>'is_controlled')::boolean, false) AS is_controlled,
            COALESCE((SELECT sum(l.qty) FROM batches_lots l WHERE l.product_id = p.id AND l.status = 'active'
-                     AND (l.expiry_date IS NULL OR l.expiry_date >= CAST(:today AS date))), 0) AS sellable_qty,
+                     AND (l.expiry_date >= CAST(:today AS date)
+                          OR l.expiry_date IS NULL AND NOT COALESCE((p.extra->>'is_controlled')::boolean, false))), 0) AS sellable_qty,
            COALESCE((SELECT sum(b.qty) FROM stock_balances b WHERE b.product_id = p.id), 0) AS stock_qty,
            (SELECT min(l.expiry_date) FROM batches_lots l WHERE l.product_id = p.id AND l.qty > 0
                 AND l.expiry_date >= CAST(:today AS date)) AS nearest_expiry
@@ -53,7 +56,8 @@ class CreateDrugRequest(BaseModel):
 
 @router.get("/summary")
 async def summary(db: AsyncSession = Depends(get_db), user=Depends(require_perm("inventory", "pos"))):
-    """The page's counts; batches and prescriptions of the branches its lists show the user."""
+    """The page's counts; batches and prescriptions of the branches its lists show the user. `undated_*`: what the
+    expired and the expiring say nothing of."""
     today = clock.today()
     params = {"tid": bound_tenant_id(), "today": today, "midnight": clock.day_start(today)}
     scope = await readable(db, user)
@@ -66,6 +70,8 @@ async def summary(db: AsyncSession = Depends(get_db), user=Depends(require_perm(
           (SELECT count(*) FROM batches_lots WHERE tenant_id = :tid AND qty > 0 AND expiry_date < CAST(:today AS date){lots}) AS expired_batches,
           (SELECT count(*) FROM batches_lots WHERE tenant_id = :tid AND qty > 0 AND expiry_date >= CAST(:today AS date)
                 AND expiry_date <= CAST(:today AS date) + 90{lots}) AS expiring_batches,
+          (SELECT count(DISTINCT product_id) FROM batches_lots WHERE tenant_id = :tid AND qty > 0 AND expiry_date IS NULL{lots}) AS undated_products,
+          (SELECT COALESCE(sum(qty), 0) FROM batches_lots WHERE tenant_id = :tid AND qty > 0 AND expiry_date IS NULL{lots}) AS undated_pieces,
           (SELECT count(*) FROM pharmacy_prescriptions rx LEFT JOIN sales s ON s.id = rx.sale_id
                 WHERE rx.tenant_id = :tid AND rx.dispensed_at >= :midnight AND (rx.sale_id IS NULL OR (true{sold}))) AS prescriptions_today
     """), params)).mappings().one()
@@ -166,11 +172,20 @@ async def list_prescriptions(limit: int = Query(200, le=1000), db: AsyncSession 
     theirs = (await readable(db, user)).sql("s.warehouse_id", params)
     rows = (await db.execute(text(f"""
         SELECT rx.id, rx.rx_number, rx.patient_name, rx.patient_national_id, rx.doctor_name, rx.doctor_license,
-               rx.total_amount, rx.status, rx.dispensed_at, rx.sale_id, s.invoice_number
+               rx.total_amount, CASE WHEN s.status = 'cancelled' THEN 'cancelled' ELSE rx.status END AS status,
+               rx.dispensed_at, rx.sale_id, s.invoice_number
         FROM pharmacy_prescriptions rx LEFT JOIN sales s ON s.id = rx.sale_id
         WHERE rx.tenant_id = :tid AND (rx.sale_id IS NULL OR (true{theirs})) ORDER BY rx.dispensed_at DESC LIMIT :n
     """), params)).mappings().all()
-    return [dict(r) for r in rows]
+    return await with_repeats(db, [dict(r) for r in rows])
+
+
+@router.get("/prescriptions/used", response_model=UsedNumber | None)
+async def used_number(number: str = Query(min_length=1, max_length=64), doctor: str = Query(min_length=1, max_length=255),
+                      db: AsyncSession = Depends(get_db), user=Depends(require_perm("pos"))):
+    """Whether this doctor's prescription with this number is on an invoice that stands: the till asks before the money
+    is taken, and the cashier goes on or corrects it."""
+    return await used_before(db, number, doctor)
 
 
 @router.post("/prescriptions")

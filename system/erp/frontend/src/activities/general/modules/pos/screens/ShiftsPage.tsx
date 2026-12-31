@@ -19,13 +19,16 @@ import { D, dateTime, money, moneyEGP, signedMoney } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Badge, Button, Card, ConfirmDialog, Empty, ErrorBox, Input, Select, Spinner, useToast } from "@/components/ui";
 import { printDocument } from "@app/lib/documents";
+import { type Account, ofBranch } from "@app/components/accounts";
 import { useBranch } from "@app/components/AppShell";
 import { useAccess } from "@app/lib/access";
 import { useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
-import { useSaleQueue } from "@app/lib/saleSync";
+import { sendWaiting, useSaleQueue } from "@app/lib/saleSync";
+import { unbroken } from "@app/lib/unbroken";
 import { useModulesStore } from "@app/stores/modules";
 import { TenantLink } from "@app/lib/tenant";
+import { useWriteOnce } from "@app/lib/writeOnce";
 import { NoBranch } from "../components/NoBranch";
 import { OpeningCashSource } from "../components/OpeningCashSource";
 import { RED_WHEN_WRONG, Under, wrong } from "../components/Under";
@@ -45,7 +48,6 @@ interface Tx {
   held_payment_id: string | null;
 }
 interface Category { id: string; name: string; type: string; is_active?: boolean }
-interface WalletRow { id: string; name: string }
 
 const HISTORY_PAGE = 20;
 /** Money in that is income under no category the shop made: the server names one. */
@@ -68,19 +70,20 @@ export default function ShiftsPage() {
   const saved = useSaleQueue().mine.length > 0;
   const canOpen = saved || !ended;
   const supervisor = !!user?.is_manager || can("supervise");
-  const { branchId, noBranch, branchError, reloadBranches } = useBranch();
+  const { branchId, noBranch, branchError, reloadBranches, warehouses } = useBranch();
   const [tx, setTx] = useState({ type: "expense", amount: "", note: "", method: "cash", wallet_id: "", category_id: "" });
   const [cancelling, setCancelling] = useState<Tx | null>(null);
   const [closing, setClosing] = useState(false);
   const [delivering, setDelivering] = useState(false);
   const [handing, setHanding] = useState(false);
-  const [viewing, setViewing] = useState<Shift | null>(null);
   // A colleague's open shift that a manager closes: from the table, or straight from stopping their access.
   const here = useLocation();
   const nav = useNavigate();
-  const asked = (here.state as { closeShift?: Shift } | null)?.closeShift;
+  const { closeShift: asked, viewShift } = (here.state ?? {}) as { closeShift?: Shift; viewShift?: Shift };
+  // A past shift: from the log, or straight from what says its drawer wasn't counted (UncountedDrawers).
+  const [viewing, setViewing] = useState<Shift | null>(viewShift ?? null);
   const [colleague, setColleague] = useState<Shift | null>(supervisor && asked ? asked : null);
-  useEffect(() => { if (asked) nav(here.pathname, { replace: true, state: null }); }, [asked, here.pathname, nav]); // once, not on a reload
+  useEffect(() => { if (asked || viewShift) nav(here.pathname, { replace: true, state: null }); }, [asked, viewShift, here.pathname, nav]); // once, not on a reload
   const theirs = useQuery({
     queryKey: ["shift-summary", colleague?.id],
     queryFn: () => api.get<ShiftSummary>(`/shifts/${colleague!.id}/summary`),
@@ -116,7 +119,7 @@ export default function ShiftsPage() {
     enabled: !!shift && runsDrawer,
     retry: false,
   });
-  const wallets = useQuery({ queryKey: ["wallets"], queryFn: () => api.get<WalletRow[]>("/wallets"), enabled: !!shift && runsDrawer });
+  const wallets = useQuery({ queryKey: ["wallets"], queryFn: () => api.get<Account[]>("/wallets"), enabled: !!shift && runsDrawer });
   const history = useQuery({
     queryKey: ["shifts", wid, historyPage],
     queryFn: () => api.get<Shift[]>("/shifts", { warehouse_id: wid, limit: HISTORY_PAGE, offset: historyPage * HISTORY_PAGE }),
@@ -131,11 +134,14 @@ export default function ShiftsPage() {
     mutationFn: () => api.post("/shifts/open", {
       warehouse_id: wid, initial_amount: readAs(openAmount) || "0", ...(tillOff && saved && { for_saved_sales: true }),
     }),
-    onSuccess: () => { toast("success", t("فُتحت الوردية")); refresh(); },
+    onSuccess: () => {
+      toast("success", t("فُتحت الوردية")); refresh();
+      void sendWaiting(); // sales that were waiting for an open shift
+    },
   });
-  const addTx = useMutation({
-    mutationFn: () =>
-      api.post(`/shifts/${shift!.id}/transactions`, {
+  const addTx = useWriteOnce({
+    mutationFn: (_: void, once) =>
+      once.post(`/shifts/${shift!.id}/transactions`, {
         type: tx.type,
         amount: readAs(tx.amount),
         note: tx.note.trim() || null,
@@ -292,7 +298,7 @@ export default function ShiftsPage() {
                   <label htmlFor="tx-wallet" className="mb-1 block text-xs text-muted-foreground">{t("المحفظة")}</label>
                   <Select {...wrong("tx-wallet", movement.said("wallet"))} value={tx.wallet_id} onChange={(e) => setTx({ ...tx, wallet_id: e.target.value })}>
                     <option value="">{t("— اختر —")}</option>
-                    {wallets.data?.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                    {ofBranch(wallets.data, shift?.warehouse_id).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                   </Select>
                   <Under of="tx-wallet" text={movement.said("wallet")} />
                 </div>
@@ -364,12 +370,12 @@ export default function ShiftsPage() {
                               {cancelled && <Badge tone="muted">{t("ملغاة")}</Badge>}
                             </span>
                             <span className="mt-1 block text-xs text-muted-foreground sm:hidden">
-                              <bdi>{[catName(row.category_id), row.note].filter(Boolean).join(" · ")}</bdi>
+                              <bdi>{unbroken([catName(row.category_id), row.note].filter(Boolean).join(" · "))}</bdi>
                               <span className="block"><span className="num">{dateTime(row.created_at)}</span></span>
                             </span>
                           </td>
                           <td className="hidden p-2 text-xs text-muted-foreground sm:table-cell">
-                            <bdi>{[catName(row.category_id), row.note].filter(Boolean).join(" · ") || "—"}</bdi>
+                            <bdi>{unbroken([catName(row.category_id), row.note].filter(Boolean).join(" · ") || "—")}</bdi>
                           </td>
                           <td className={`num whitespace-nowrap p-2 text-end font-bold ${cancelled ? "line-through" : ""}`}>
                             {signedMoney(txIn(row.type) ? "+" : "−", row.amount)}
@@ -473,6 +479,7 @@ export default function ShiftsPage() {
       <HandoverModal shift={handing ? shift : null} expected={expected} awaySince={summary.data?.till_away_since} stopped={summary.data?.cashier_stopped} onClose={() => setHanding(false)} />
       <CloseShiftModal shift={colleague} summary={theirs.data} managerId={user?.id} onClose={() => setColleague(null)} />
       <ShiftSummaryModal shift={viewing} onClose={() => setViewing(null)}
+        branch={viewing && viewing.warehouse_id !== branchId ? warehouses?.find((w) => w.id === viewing.warehouse_id)?.name : undefined}
         onCloseShift={viewing?.status === "open" && viewing.cashier_id !== user?.id && supervisor
           ? () => { setColleague(viewing); setViewing(null); } : undefined} />
     </div>

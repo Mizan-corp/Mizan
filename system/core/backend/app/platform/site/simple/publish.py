@@ -32,11 +32,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.site import service as site_service
 from app.platform.site.data_reads import data_read_sources, has_data_reads
+from app.platform.site.simple import sample_text
 from app.platform.site.storefront.shop import CATEGORY_PAGE
 from app.platform.tenancy.context import current_tenant_id
 
 from . import contact_phone, kit, menu, search, titles
-from .service import MSG_STALE, SITE_LIMIT, Snapshot, _marks, load_snapshot, state_token
+from .service import MSG_STALE, SERVICES_PATH, SITE_LIMIT, Snapshot, _marks, load_snapshot, state_token
 
 log = logging.getLogger(__name__)
 
@@ -365,6 +366,7 @@ def _item(id_, level, ok, *, count=None, fix=None, **extra) -> dict:
     return {"id": id_, "level": level, "ok": bool(ok), "count": count, "fix": fix, **extra}
 
 
+MAX_NAMED = 8
 SIMPLE_ANSWERS = {"kind": "simple", "screen": "answers"}
 SIMPLE_REBUILD = {"kind": "simple", "screen": "rebuild"}
 SIMPLE_MENU = {"kind": "simple", "screen": "menu"}
@@ -376,7 +378,6 @@ ERP_HELPDESK = {"kind": "erp", "path": "/helpdesk"}
 ERP_CATALOGUE = {"kind": "erp", "path": "/settings/services"}  # where helpdesk/settings.json puts `service_catalog`
 ERP_MODULES = {"kind": "erp", "path": "/modules"}
 ACTION_SERVICES = {"kind": "action", "action": "services"}
-SERVICES_PAGE = "services"  # the kit's page of services, in its address
 
 
 def _advanced(page=None) -> dict:
@@ -455,9 +456,10 @@ def _services_item(snap: Snapshot, user) -> dict:
     if left:
         return _item("services", "can_wait", False, count=offered, module=True, catalog=True, existing=len(active), left=left,
                      fix=ACTION_SERVICES if able else None, agree=policy["schema"] != provider.SCHEMA_V1)
-    if not ok and snap.services_off:  # his word, not a fault; the page made for them stays in the menu until he takes it out
+    if not ok and snap.services_off:  # his word, not a fault; their page stays in the menu until he takes it out
+        linked = menu.in_menu(menu.effective(snap), SERVICES_PATH)
         return _item("services", "can_wait", True, count=0, module=snap.has_helpdesk, catalog=snap.helpdesk_catalog_on, existing=len(active),
-                     off=True, page_left=any(p.slug == SERVICES_PAGE and p.status != "archived" for p in snap.pages), fix=fix if able else None,
+                     off=True, in_menu=linked, taken_out=not linked and bool((snap.record or {}).get(menu.TAKEN)), fix=fix if able else None,
                      agree=(policy or {}).get("schema") != provider.SCHEMA_V1)
     # `agree`: the owner never said services may show, so the tap is that word and says what will show.
     return _item("services", "must" if ok or able else "can_wait", ok, count=offered, module=snap.has_helpdesk,
@@ -523,6 +525,11 @@ async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey, user=None) -> 
                                   for page, card in bands][:8],
                            fix={"kind": "action", "action": "title_bands"}))
 
+    page, sampled = sample_text.survey(live, _tree)
+    if page is not None:
+        items.append(_item("sample_text", "can_wait", False, count=len(sampled), titles=sampled[:MAX_NAMED],
+                           fix={"kind": "simple", "screen": "edit", "page_id": str(page.id)}))
+
     # Contact forms that don't ask for a phone, so their messages can't be answered on WhatsApp.
     contact = contact_phone.survey(live)
     if contact is not None:
@@ -545,7 +552,8 @@ async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey, user=None) -> 
     reachable = menu.linked_paths(chrome)
     unlinked = [page for page, role in sv.live_pages
                 if (role or (page.slug if page.slug in menu.JOIN_ROLES else None)) in menu.JOIN_ROLES
-                and "/" + page.slug not in reachable]
+                and "/" + page.slug not in reachable
+                and not (snap.services_off and "/" + page.slug == SERVICES_PATH)]
     # The draft can hold «يظهر في جوجل» alone: that is not a change to the menu.
     menu_draft = sv.chrome == "pending" and search.without_seo(chrome) != search.without_seo(snap.settings_value)
     items.append(_item("menu", "must" if sv.chrome == "conflict" else "can_wait",

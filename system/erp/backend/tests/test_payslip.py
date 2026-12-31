@@ -4,7 +4,6 @@ import os
 import re
 from datetime import UTC, date, datetime
 from decimal import Decimal as D
-from pathlib import Path
 
 import pytest
 
@@ -13,8 +12,8 @@ from sqlalchemy import text
 from app.activities.general.modules.hr.services import full_salary, payroll, payslips, slip
 from app.platform.printing.sheet import Shop
 from app.platform.tenancy.context import current_tenant_id
-from tests.test_hr_ready import _client, _headers, _session, _workspace
-from tests.test_payroll_recalculation import _entry, _give, _run
+from tests.test_hr_ready import _client, _headers, _records, _session, _workspace
+from tests.test_payroll_recalculation import _entry, _give, _run, _whole_salaries
 
 MONTH = "2026-11"
 COUNTED = {"base_salary": 6000, "base_pay": 5000, "actual_working_days": 22, "vacation_days": 1, "total_hours": 176, "no_shift": False,
@@ -66,18 +65,16 @@ def test_the_lines_make_the_net(change, records, line):
 @pytest.mark.parametrize("width", [None, "80mm", "58mm"])
 def test_an_english_slip_says_nothing_of_mizans_in_arabic(width):
     """The notes Mizan writes by itself on a record are in the paper's language; what somebody typed stays as typed."""
-    till = "فرق عجز/زيادة الدرج — وردية"
-    pos = Path(payroll.__file__).parents[2] / "pos"
-    assert f'f"{till} {{' in (pos / "service.py").read_text(encoding="utf-8")
-    assert "، تعديل لوصول الفاتورة {sale.invoice_number} بعد الإغلاق" in (pos / "recount.py").read_text(encoding="utf-8")
+    dokki = {"on": date(2026, 11, 3), "at": None, "branch": "Dokki"}
     records = [{"kind": "advance", "amount": D(400), "date": date(2026, 11, 1), "note": payroll.CARRIED_NOTE.format(month="2026-10")},
-               {"kind": "deduction", "amount": D(60), "date": date(2026, 11, 3), "note": f"{till} Dokki 2026-11-03"},
-               {"kind": "deduction", "amount": D(40), "date": date(2026, 11, 5), "note": f"{till} Dokki 2026-11-04، تعديل لوصول الفاتورة INV-9 بعد الإغلاق"}]
+               {"kind": "deduction", "amount": D(60), "date": date(2026, 11, 3), "note": "عجز وردية الثلاثاء 3 نوفمبر، Dokki", "shift": {**dokki, "of": D(60)}},
+               {"kind": "deduction", "amount": D(40), "date": date(2026, 11, 5), "note": "عجز وردية الأربعاء 4 نوفمبر، 4:00 م، Dokki",
+                "shift": {**dokki, "on": date(2026, 11, 4), "at": "16:00", "of": D(90)}}]
     pay = {**COUNTED, "bonus": 0, "advances": 400, "net_salary": 4564.5}
     page = slip.slip(_shop("en"), {"name": "Karim", "position": "Reception", "emp_code": "A-9"}, MONTH, pay, records, width=width)
     said = _said(page)
     assert not re.search("[\u0600-\u06ff]", said), said
-    for part in ("Rest of an advance from October 2026's pay", "3 November 2026 · Dokki", "4 November 2026 · Dokki · INV-9", "22 days attended · 176 hours · leave 1 day",
+    for part in ("Rest of an advance from October 2026's pay", "Shortage, shift of Tue 3 Nov, Dokki", "Shortage, shift of Wed 4 Nov, 4:00 PM, Dokki", "Part of 90.00", "22 days attended · 176 hours · leave 1 day",
                  "Net pay 4,564.50 EGP", "Paid by", "Received by", "Not approved yet"):
         assert part in said, (part, said)
     assert "باقي سلفة من مرتب أكتوبر 2026" in _said(slip.slip(_shop(), {"name": "كريم"}, MONTH, pay, records, width=width))
@@ -136,8 +133,7 @@ async def shop():
     ws = await _workspace()
     db, user = await _session(ws)
     async with db:
-        await db.execute(text("INSERT INTO hr_settings (key, value) VALUES ('records_attendance', 'False')"))
-        await db.commit()
+        await _whole_salaries(db)
         yield ws, db, user
     await engine.dispose()
     current_tenant_id.set(None)
@@ -186,7 +182,7 @@ async def test_an_approved_months_slip_prints_what_was_approved_whatever_changes
     before = {lang: await _slip(db, emp, lang) for lang in ("ar", "en")}
     assert "2,350.00" in before["ar"]
     await db.execute(text("UPDATE hr_employees SET monthly_salary = 9000, hire_date = '2025-02-20', shift_schedule = NULL WHERE id = :e"), {"e": emp})
-    await db.execute(text("UPDATE hr_settings SET value = 'True' WHERE tenant_id = :t AND key = 'records_attendance'"), {"t": ws["tid"]})
+    await _records(db, True)
     await db.execute(text("UPDATE hr_advances SET amount = amount * 2, note = 'اتغيّرت' WHERE tenant_id = :t"), {"t": ws["tid"]})
     await db.commit()
     await _give(db, user, ws, "70", date(2025, 2, 20), "خصم")

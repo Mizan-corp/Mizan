@@ -12,7 +12,10 @@ const definition: ModuleDefinition = {
   screens: {},
   widgets: {},
   settings: {
-    "themes.look": lazy(() => import("./components/OwnerThemePicker").then((m) => ({ default: m.OwnerThemePicker }))),
+    "themes.colours": lazy(() => import("./settings/Colours")),
+    "themes.system": lazy(() => import("./settings/SystemPreview")),
+    "themes.saved": lazy(() => import("./settings/Saved")),
+    "themes.from_file": lazy(() => import("./settings/FromFile")),
   },
 };
 

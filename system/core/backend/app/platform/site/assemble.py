@@ -124,7 +124,7 @@ UI = {
     "ask_service": {"ar": "عايز أسأل عن خدمة: {name}", "en": "I'd like to ask about: {name}"},
     "example": {"ar": "مثال", "en": "Example"},
     "repair_ticket": {"ar": "تذكرة صيانة", "en": "Repair ticket"},
-    "ticket_code": {"ar": "رقم التذكرة", "en": "Ticket code"},
+    "ticket_code": {"ar": "كود التتبع", "en": "Tracking code"},
     "device": {"ar": "الجهاز", "en": "Device"},
     "stage_of": {"ar": "المرحلة {n} من {all}", "en": "Stage {n} of {all}"},
     "cart_stock": {"ar": "الكمية المطلوبة أكتر من المتاح في المخزن.",
@@ -133,6 +133,7 @@ UI = {
     "out_of_5": {"ar": "التقييم {value} من 5", "en": "Rated {value} out of 5"},
 }
 _TAG = re.compile(r"<[^>]*>")
+_ARABIC, _LATIN = re.compile(r"[\u0600-\u06FF]"), re.compile(r"[A-Za-z]")
 _HEADING = re.compile(r"<(h[34])>")
 _SPACE = re.compile(r"\s+")
 DESCRIPTION_MAX = 160
@@ -164,13 +165,18 @@ def _page(context) -> "PageRender":
 
 
 @pass_context
-def _tx(context, value):
-    return _page(context).text(value)
+def _tx(context, value, own=False):
+    return _page(context).text(value, own)
 
 
 @pass_context
-def _rich(context, value, anchors=None):
-    return _page(context).rich(value, anchors)
+def _rich(context, value, anchors=None, own=False):
+    return _page(context).rich(value, anchors, own)
+
+
+@pass_context
+def _said_in(context, value):
+    return _page(context).said_in(value)
 
 
 @pass_context
@@ -184,8 +190,8 @@ def _filled(context, value):
 
 
 @pass_context
-def _shown(context, value):
-    return _page(context).shown(value)
+def _shown(context, value, own=False):
+    return _page(context).shown(value, own)
 
 
 @pass_context
@@ -243,6 +249,8 @@ def environment() -> SandboxedEnvironment:
                                trim_blocks=True, lstrip_blocks=True, auto_reload=False)
     env.filters.update(tx=_tx, rich=_rich, plain=_plain)
     env.filters["filled"] = _filled
+    env.filters["said_in"] = _said_in
+    env.filters["direction"] = direction
     env.tests["shown"] = _shown
     env.globals.update(resolve=_resolve, ui=_ui, money=_money, media_file=_media_file, focal=_focal,
                        image=_image, stars=_stars, icon=icon, menu=_page_call("menu"), brand=_page_call("brand"),
@@ -346,8 +354,9 @@ class PageRender:
         return self.languages[0]
 
     # Copy ------------------------------------------------------------------------------------
-    def pick(self, value, rich: bool = False) -> tuple[str, str | None] | None:
-        """(copy, the language it is in when it is a fallback) for this page, or None."""
+    def pick(self, value, rich: bool = False, own: bool = False) -> tuple[str, str | None] | None:
+        """(copy, the language it is in when it is a fallback) for this page, or None. `own`: somebody's own words
+        (content that is enough in `one_language`), shown on every page in whichever of the site's languages they are."""
         if isinstance(value, str):  # provider rows are already in the page's language
             return (value, None) if value.strip() else None
 
@@ -359,21 +368,31 @@ class PageRender:
             return None
         if has(self.lang):
             return value[self.lang], None
-        if self.lang != self.default and has(self.default):
-            return value[self.default], self.default
+        for other in self.languages if own else (self.default,):
+            if other != self.lang and has(other):
+                return value[other], other
         return None
 
-    def shown(self, value) -> bool:
-        return self.pick(value, rich=True) is not None
+    def shown(self, value, own: bool = False) -> bool:
+        return self.pick(value, rich=True, own=own) is not None
 
-    def text(self, value) -> Markup:
-        found = self.pick(value)
+    def text(self, value, own: bool = False) -> Markup:
+        found = self.pick(value, own=own)
         if found is None:
             return Markup("")
         copy, other = found
-        if other is None:
+        if other is None or own:
             return escape(copy)
         return Markup('<span lang="{}" dir="{}">{}</span>').format(other, direction(other), copy)
+
+    def said_in(self, value) -> str:
+        """The language somebody's own words are in, by their letters: a shop may type a customer's Arabic in either box.
+        The template puts it on what holds them (`own` copy comes bare), so a whole card reads their way."""
+        found = self.pick(value, rich=True, own=True)
+        copy = _TAG.sub("", found[0]) if found else ""
+        if _ARABIC.search(copy):
+            return "ar"
+        return "en" if _LATIN.search(copy) else (found[1] if found and found[1] else self.lang)
 
     def filled(self, value) -> Markup:
         """A line whose words may hold {year} and {shop.name} (content kind `token_text`)."""
@@ -387,10 +406,10 @@ class PageRender:
         found = self.pick(value)
         return found[0] if found else ""
 
-    def rich(self, value, anchors: str | None = None) -> Markup:
+    def rich(self, value, anchors: str | None = None, own: bool = False) -> Markup:
         """Written copy, cleaned. `anchors`: an id prefix that gives the headings inside ids
         (`<prefix>-1`, `-2`, …), for a table of contents or a link to a part of the text."""
-        found = self.pick(value, rich=True)
+        found = self.pick(value, rich=True, own=own)
         if found is None:
             return Markup("")
         cleaned = self._clean(found[0])
@@ -398,7 +417,7 @@ class PageRender:
             numbers = iter(range(1, 1000))
             cleaned = _HEADING.sub(lambda m: f'<{m[1]} id="{escape(anchors)}-{next(numbers)}">', cleaned)
         markup = Markup(cleaned)
-        if found[1] is None:
+        if found[1] is None or own:
             return markup
         return Markup('<div lang="{}" dir="{}">{}</div>').format(found[1], direction(found[1]), markup)
 
@@ -1128,8 +1147,8 @@ def _mark(rows) -> str:
 
 async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: str, path: str,
                       canonical: str | None, contacts: Mapping[str, str] | None = None,
-                      served: set[str] | None = None, allow_data: bool = False, indexable: bool = False,
-                      here: str | None = None, prefixed: bool = False,
+                      served: set[str] | None = None, allow_data: bool = False, allow_frame_data: bool | None = None,
+                      indexable: bool = False, here: str | None = None, prefixed: bool = False,
                       counts: Mapping[str, int] | None = None, details: Mapping | None = None,
                       form_base: str | None = None, cart_base: str | None = None, cart_said: str | None = None,
                       country: str | None = None,
@@ -1138,6 +1157,8 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
     """A published schema-2 page for an anonymous visitor: the site document, the groups and the
     page map as published, the page drawn in the requested language when the site has it.
     `served`: the page paths a visitor can open on this host; links to other pages are not drawn.
+    `allow_data`: whether this page may read the shop's records. `allow_frame_data`: whether what every page
+    wears (the groups: the categories in the header) may, on a page that reads none itself; as the page when not said.
     `counts`: the visitor's own numbers for the header's badges ({"cart": 2}). `details`: what the
     shop shows of its business profile, where the site has none of its own. `form_base`, `cart_base`, `cart_said`, `country` and
     `forms`: see PageRender. `made`: the page is one nobody saved. `tried`: the site document and groups of a try-out
@@ -1172,9 +1193,10 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
                       forms=dict(forms or {}), made=made,
                       place=place_of(page_row.slug, page_row.slug == home_slug))
     doc = page_row.published_tree
-    bound = [d for d in (doc, *groups.values()) if has_data_bindings(d)]
-    linked = record_links(doc, site, *groups.values())
-    if allow_data and chosen in ("ar", "en") and (bound or linked):
+    readers = [*((doc,) if allow_data else ()), *((site, *groups.values()) if (allow_data if allow_frame_data is None else allow_frame_data) else ())]
+    bound = [d for d in readers if has_data_bindings(d)]
+    linked = record_links(*readers)
+    if chosen in ("ar", "en") and (bound or linked):
         from app.framework.storefront_runtime import SourceContext
 
         from .storefront.registry import collection_registry

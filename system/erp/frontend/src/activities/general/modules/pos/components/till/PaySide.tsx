@@ -12,7 +12,7 @@ import { type PayBill, PaymentPanel } from "../PaymentPanel";
 import { CASH } from "../../paying";
 import { OpenShift } from "./OpenShift";
 import { type Charged, SaleDone } from "./SaleDone";
-import "../../tillStrings";
+import { TILL_WORDS } from "../../tillStrings";
 
 /** Beside the sale: taking the money for it, what stops that, or what the last one came to. */
 export function PaySide({ till }: { till: Till }) {
@@ -49,16 +49,16 @@ export function Paying({ till, beside = false, onBack, onCharged }: { till: Till
   const start = paidBy && (paidBy.total === bill.total ? paidBy.choice : { ...CASH, way: paidBy.choice.way, walletId: paidBy.choice.walletId });
   return (
     <PaymentPanel
-      key={billNo} bill={bill} above={above} headed={!beside} columns={!!onBack} beside={beside} hotkeys={till.payOpen || !till.dialogOpen} blocked={till.rxMissing} waiting={till.scans.waiting} ready={(go) => till.start({ go })} start={start} onChoice={(choice) => setPaidBy({ choice, total: bill.total })}
+      key={billNo} bill={bill} above={above} headed={!beside} columns={!!onBack} beside={beside} hotkeys={till.payOpen || !till.dialogOpen} blocked={till.rxMissing} waiting={till.scans.waiting} stop={till.tooFew} ready={(go) => till.start({ go: till.tooFew ? till.sellable : go })} start={start} onChoice={(choice) => setPaidBy({ choice, total: bill.total })}
       onCustomer={(id) => { setCustomerId(id ?? ""); if (beside) barcodeRef.current?.focus(); }}
       save={(payment) => {
-        onCharged({ payment: payment, total: bill.total, customer: till.customers.data?.find((c) => c.id === payment.customerId)?.name ?? null });
+        onCharged({ payment: { ...payment, buyer: undefined }, total: bill.total, customer: till.customers.data?.find((c) => c.id === payment.customerId)?.name ?? null });
         return save(payment);
       }}
       onSaved={() => undefined /* SaleDone says it, from the till's own state */}
     >
       {shiftMissing && till.canOpenShift && <button type="button" onClick={() => setOpening(true)} className="min-h-11 self-start font-semibold text-primary hover:underline">{t("افتح وردية")}</button>}
-      {till.pharmacy && <PrescriptionPanel fields={till.profile.data?.fields.sale ?? []} value={till.rx} onChange={till.setRx} needs={till.rxNeeds} />}
+      {till.pharmacy && <PrescriptionPanel fields={till.profile.data?.fields.sale ?? []} value={till.rx} onChange={till.setRx} needs={till.rxNeeds} asked={till.rxAsked} />}
     </PaymentPanel>
   );
 }
@@ -66,7 +66,7 @@ export function Paying({ till, beside = false, onBack, onCharged }: { till: Till
 /** What was taken off, and VAT, above what is to be paid. `bare`: the discount on the sale is given elsewhere;
  * `whole`: and is written here. */
 export function Sums({ till, bare, whole = true }: { till: Till; bare: boolean; whole?: boolean }) {
-  const { t } = useErpText();
+  const { t } = useErpText(TILL_WORDS);
   const { cart, sums, vat, vatTotals, saleDiscount, setSaleDiscount, discounts, maxDiscount, barcodeRef } = till;
   const lineOff = sums.before.minus(sums.goods);
   const line = (name: string, value: ReactNode) => <p className="flex min-h-7.5 items-center justify-between text-muted-foreground"><span>{name}</span>{value}</p>;

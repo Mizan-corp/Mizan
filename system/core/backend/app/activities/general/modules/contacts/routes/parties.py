@@ -6,6 +6,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundError
+from app.core.search import named_or_numbered
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_open_period, require_perm
 from app.framework import idempotency
@@ -13,8 +14,8 @@ from app.activities.general.modules.contacts.models.party import Customer
 from app.activities.general.modules.finance.services.access import require_finance_or_manager
 from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
-from app.activities.general.modules.contacts.schemas import (CustomerCreate, CustomerPaymentCreate, CustomerUpdate, GiveBackFrom, NeverTaken, OpenInvoice, PaymentReverse,
-                                                             SetBalanceRequest)
+from app.activities.general.modules.contacts.schemas import (CustomerCreate, CustomerPaymentCreate, CustomerUpdate, GiveBackFrom, KnownCustomers, NeverTaken, OpenInvoice,
+                                                             PaymentReverse, SetBalanceRequest)
 from app.activities.general.modules.contacts import service as contacts_service, settlements
 from app.platform.permissions.access import can
 from app.platform.tenancy.context import bound_tenant_id
@@ -36,32 +37,33 @@ async def _clean_extra(db: AsyncSession, extra: dict | None, current: dict | Non
 
 
 def customer_filters(search: str | None, include_inactive: bool, inactive_with_balance: bool = False) -> tuple[str, dict]:
-    """The list's filter. `inactive_with_balance`: only stopped customers whose account is not
-    settled (what the list's «أرصدة على حسابات موقوفة» line opens)."""
+    """The list's filter. `search`: every word of it somewhere in the name, or the number. `inactive_with_balance`:
+    only stopped customers whose account is not settled (what the list's «أرصدة على حسابات موقوفة» line opens)."""
     params: dict = {"tid": bound_tenant_id()}
     if inactive_with_balance:
         where_parts = ["NOT c.is_active", "c.balance <> 0"]
     else:
         where_parts = ["1=1"] if include_inactive else ["c.is_active"]
-    if search:
-        where_parts.append("(c.name ILIKE :search OR c.phone ILIKE :search)")
-        params["search"] = f"%{search}%"
+    if found := named_or_numbered(search, "c", params):
+        where_parts.append(found)
     return " AND ".join(where_parts), params
 
 
 # ── Customers ────────────────────────────────────────────────────────────────
 @router.get("/customers")
 async def list_customers(search: Annotated[str | None, Query(max_length=128)] = None, include_inactive: bool = False,
-                         inactive_with_balance: bool = False,
+                         inactive_with_balance: bool = False, ids: Annotated[list[uuid.UUID] | None, Query(max_length=50)] = None,
                          limit: int = Query(200, ge=1, le=1000), offset: int = Query(0, ge=0),
                          db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
-    """Customers by name (the POS and every picker use it; a bare list, paged by limit/offset).
+    """Customers by name (the POS and every picker use it; a bare list, paged by limit/offset). `ids`: these only.
     The totals of the same filter are at /customers/summary. Balances, credit limits and the rest go
     to who works with customers (`customers`, `sales`, `pos`, `finance`, `reports`); anyone else signed
     in gets the picker's fields only."""
     from app.platform.permissions.access import can
 
     where, params = customer_filters(search, include_inactive, inactive_with_balance)
+    if ids is not None:
+        where, params["ids"] = f"{where} AND c.id = ANY(:ids)", ids
     rows = await db.execute(text(f"""
         SELECT c.*, c.balance AS balance_due
         FROM customers c
@@ -98,6 +100,13 @@ async def customers_summary(search: Annotated[str | None, Query(max_length=128)]
         FROM customers c WHERE c.tenant_id = :tid AND {everyone}
     """), params)).mappings().one()
     return dict(row)
+
+
+@router.get("/customers/known", response_model=KnownCustomers)
+async def known_customers(name: Annotated[str, Query(max_length=128)] = "", phone: Annotated[str, Query(max_length=32)] = "",
+                          db: AsyncSession = Depends(get_db), _=Depends(require_perm("customers"))):
+    """Who the shop has already, asked before one more is added at the till: by the number, or by the name when none is given."""
+    return await contacts_service.known_customers(db, name, phone)
 
 
 @router.post("/customers")

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // One low-stock rule on every screen: the server says which products are low (all branches together,
-// against the owner's reorder point) and which are only out in this branch while others have them. The
-// home's card, the inventory page's badge and list, and its table show that and decide nothing
+// against the owner's reorder point) and which are out or nearly out in this branch only. The
+// home's cards, the inventory page's badge and list, and its table show that and decide nothing
 // themselves: the table compared the branch's own quantity with the point, or with 5.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -29,12 +29,15 @@ const row = (id: string, name: string, name_en: string | null, here: string, tot
   ({ product_id: id, product_name: name, name_en, current_qty: here, total_qty: total, reorder_point: point, unit: "عدد", state: st });
 const LOW = [row("p1", "ماوس", "Mouse", "0.000", "3.000", "10.000", "low"), row("p2", "كيبورد", null, "0.000", "0.000", "0.000", "low")];
 const OUT = row("p3", "شاشة", "Screen", "0.000", "40.000", "10.000", "out_here");
+const NEAR = row("p4", "كابل", "Cable", "6.000", "46.000", "10.000", "low_here");
 const product = (id: string, name: string, extra = {}) =>
   ({ id, name, code: id, slug: null, barcode: null, unit: "عدد", retail_price: "10", wholesale_price: "9", cost_price: "5", reorder_point: "0", ...extra });
 
-function mount(ui: React.ReactElement, rows: unknown[] = [...LOW, OUT]) {
+function mount(ui: React.ReactElement, rows: { state: string }[] = [...LOW, OUT, NEAR]) {
   state.get.mockImplementation((url: string) => {
     if (url === "/stock/low-stock") return Promise.resolve(rows);
+    if (url === "/stock/low-stock/summary") return Promise.resolve({ products: rows.length, low: rows.filter((r) => r.state === "low").length, is_demo: false,
+      branches: rows.length ? [{ id: "w1", name: "الدقي", products: rows.length }, { id: "w2", name: "المعادي", products: 1 }] : [] });
     if (url === "/stock/valuation") return Promise.resolve({ total_cost_value: 0, total_retail_value: 0, product_count: 0 });
     if (url === "/products") return Promise.resolve({ total: 8, pages: 1, items: [
       product("p1", "ماوس", { reorder_point: "10" }), product("p2", "كيبورد"), product("p3", "شاشة", { reorder_point: "10" }),
@@ -50,6 +53,8 @@ function mount(ui: React.ReactElement, rows: unknown[] = [...LOW, OUT]) {
 }
 
 beforeEach(() => {
+  localStorage.setItem("mizan.branch", "w1");
+  localStorage.setItem("mizan.branches", "one");
   useAuth.setState({ user: { id: "u1", role: "manager", is_manager: true, permissions: ["inventory"] }, tenant: { id: "t1", slug: "x", name: "x" } } as never);
   useI18nStore.setState({ locale: "ar" });
 });
@@ -60,6 +65,7 @@ describe("stockStatus", () => {
     expect(stockStatus({}, true, LOW[0])).toBe("low_stock");
     expect(stockStatus({}, true, LOW[1])).toBe("out_of_stock");
     expect(stockStatus({}, true, OUT)).toBe("out_here");
+    expect(stockStatus({}, true, NEAR)).toBe("low_here");
     expect(stockStatus({}, true, undefined)).toBe("in_stock");
   });
 
@@ -71,20 +77,20 @@ describe("stockStatus", () => {
 });
 
 describe("the home's cards", () => {
-  it.each([["ar", "محتاجين توريد"], ["en", "products to restock"]] as const)("count only what is low (%s)", async (locale, words) => {
+  it.each([["ar", "أصناف محتاجة توريد"], ["en", "products to restock"]] as const)("count what is short in the branch, bought or moved (%s)", async (locale, words) => {
     useI18nStore.setState({ locale });
     const { container } = mount(<LowStockCount />);
     await screen.findByText(words);
-    expect(container.querySelector(".text-3xl")?.textContent).toBe("2");
+    expect(container.querySelector(".text-3xl")?.textContent).toBe("4");
   });
 
   it.each([["ar", "ماوس", "من 3 في كل الفروع"], ["en", "Mouse", "of 3 in all branches"]] as const)(
-    "list what is low with the branch's quantity beside the total (%s)", async (locale, name, total) => {
+    "list what is short with the branch's quantity beside the total, what is to buy first (%s)", async (locale, name, total) => {
       useI18nStore.setState({ locale });
       mount(<LowStock />);
       const item = (await screen.findByText(name)).closest("li")!;
       expect(item.textContent).toContain(total);
-      expect(screen.queryByText(/شاشة|Screen/)).toBeNull();
+      expect(screen.getAllByRole("listitem")[2].textContent).toMatch(/شاشة|Screen/);
     });
 
   it.each([[1, "صنف محتاج توريد", "product to restock"], [3, "أصناف محتاجة توريد", "products to restock"], [11, "صنف محتاجين توريد", "products to restock"]] as const)(
@@ -97,8 +103,25 @@ describe("the home's cards", () => {
       }
     });
 
-  it("say all is well when a product is only out in this branch", async () => {
-    const { container } = mount(<LowStockCount />, [OUT]);
+  it("over several branches: how many products, in how many branches, and which are short the most", async () => {
+    localStorage.clear(); // until a branch is chosen, the home shows them all
+    mount(<><LowStockCount /><LowStock /></>);
+    expect(await screen.findByText("في فرعين")).toBeTruthy();
+    expect(screen.getAllByRole("listitem").map((i) => i.textContent)).toEqual(["الدقي4 أصناف محتاجة توريد", "المعادي1 صنف محتاج توريد"]);
+    expect(state.get.mock.calls.filter(([url]) => url === "/stock/low-stock")).toEqual([]);
+  });
+
+  it("in a branch, offer a purchase only when there is something to buy", async () => {
+    mount(<LowStock />, [OUT, NEAR]);
+    expect((await screen.findByRole("link", { name: "التحويلات" })).getAttribute("href")).toBe("/c/x/inventory/transfers");
+    cleanup();
+    mount(<LowStock />);
+    await screen.findByText("شاشة");
+    expect(screen.getByRole("link", { name: "+ طلب شراء" }).getAttribute("href")).toBe("/c/x/purchases");
+  });
+
+  it("say all is well only when nothing is short, in this branch either", async () => {
+    const { container } = mount(<LowStockCount />, []);
     expect(screen.queryByText("المخزون متزن بالكامل ✓")).toBeNull(); // not before the answer
     await waitFor(() => expect(container.querySelector(".text-3xl")?.textContent).toBe("0"));
     expect(screen.getByText("المخزون متزن بالكامل ✓")).toBeTruthy();
@@ -109,11 +132,11 @@ describe("the inventory page", () => {
   it.each([
     ["who sends goods between branches", ["inventory", "operations"], "/inventory/transfers/new?to=w1&product=p3"],
     ["who only has the stock", ["inventory"], "/inventory/adjustments"],
-  ])("counts only what is low in the badge, and lists what is out here apart, with a transfer for %s", async (_, permissions, to) => {
+  ])("counts in the badge all it lists: what is to buy, and apart what is out or nearly out here, with a transfer for %s", async (_, permissions, to) => {
     useAuth.setState({ user: { id: "u1", role: "manager", is_manager: true, permissions } } as never);
     mount(<InventoryPage />);
     const tab = await screen.findByRole("button", { name: /نواقص المخزون/ });
-    await waitFor(() => expect(tab.textContent).toContain("2"));
+    await waitFor(() => expect(tab.textContent).toContain("4"));
     fireEvent.click(tab);
     const low = await screen.findByRole("region", { name: "نواقص المخزون" });
     expect(within(low).getByText("ماوس")).toBeTruthy();
@@ -121,11 +144,14 @@ describe("the inventory page", () => {
     const out = screen.getByRole("region", { name: "خلص في الفرع ده" });
     expect(within(out).getByText("شاشة").closest("tr")!.textContent).toContain("40");
     expect(within(out).getByRole("link", { name: /تحويل/ }).getAttribute("href")).toContain(to);
+    const near = screen.getByRole("region", { name: "قرّب يخلص في الفرع ده" });
+    expect(within(near).getByText("كابل").closest("tr")!.textContent).toMatch(/6.*46/);
+    expect(within(near).getByRole("link", { name: /تحويل/ }).getAttribute("href")).toContain(to.replace("p3", "p4"));
   });
 
   it.each([
-    ["ar", { ماوس: "وصل لحد الطلب", كيبورد: "نفد الرصيد", شاشة: "خلص في الفرع ده", كابل: "متوفر", سماعة: "متوفر", تركيب: "خدمة", "كابل شحن": "لسه ما اتجردش", مسامير: "ما بيتعدّش" }],
-    ["en", { ماوس: "At reorder point", كيبورد: "Out of stock", شاشة: "Out in this branch", كابل: "In stock", سماعة: "In stock", تركيب: "Service", "كابل شحن": "Not counted yet", مسامير: "Never counted" }],
+    ["ar", { ماوس: "وصل لحد الطلب", كيبورد: "نفد الرصيد", شاشة: "خلص في الفرع ده", كابل: "قرّب يخلص في الفرع ده", سماعة: "متوفر", تركيب: "خدمة", "كابل شحن": "لسه ما اتجردش", مسامير: "ما بيتعدّش" }],
+    ["en", { ماوس: "At reorder point", كيبورد: "Out of stock", شاشة: "Out in this branch", كابل: "Running low in this branch", سماعة: "In stock", تركيب: "Service", "كابل شحن": "Not counted yet", مسامير: "Never counted" }],
   ] as const)("marks each product in the table by the same rule (%s)", async (locale, marks) => {
     useI18nStore.setState({ locale });
     mount(<InventoryPage />);

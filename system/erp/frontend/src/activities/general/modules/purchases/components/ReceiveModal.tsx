@@ -3,8 +3,7 @@
 // Each receipt is its own document and posts its own ledger entry; the order is partly received
 // until every line has arrived.
 import { useEffect, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { useQueryClient } from "@tanstack/react-query";
 import { D, moneyEGP } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { ResponsiveList } from "@/components/app/list";
@@ -16,14 +15,18 @@ import { QtyUnit } from "@app/components/QtyUnit";
 import { TwoReadings } from "@app/components/TwoReadings";
 import { readsTwoWays } from "@app/lib/quantity";
 import { useVat } from "@app/lib/vat";
+import { useWriteOnce } from "@app/lib/writeOnce";
 import { readAmount } from "@activities/general/modules/inventory/lib";
 import type { PurchaseDetail } from "../api";
 import { type ReceiveRow, receiveIssues, receivePayload, receiveRows, receiveTotal } from "../lib";
+import { ORDER_WORDS } from "../orderStrings";
+import { Foot, FootTotal } from "./Foot";
+import { ProductName } from "./ProductName";
 import { SupplierField, useSupplierChoice } from "./SupplierField";
 import "../receiveStrings";
 
 export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null; onClose: () => void }) {
-  const { t, tf, lang, en } = useErpText();
+  const { t, tf, lang, en, named } = useErpText(ORDER_WORDS);
   const qc = useQueryClient();
   const { toast } = useToast();
   const canPay = useAuth((s) => s.can)("finance");
@@ -31,8 +34,8 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
   const [rows, setRows] = useState<ReceiveRow[]>([]);
   const [paid, setPaid] = useState("");
   const [chosen, setSource] = useState("");
-  const source = useOnlySource() || chosen;
-  const held = useSourceBalance(source);
+  const source = useOnlySource(order?.warehouse_id) || chosen;
+  const held = useSourceBalance(source, order?.warehouse_id);
   const [notes, setNotes] = useState("");
   const [inclusive, setInclusive] = useState<boolean | null>(null);
   // An order without a supplier: paid in full, or on the account of one chosen here.
@@ -42,7 +45,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
 
   useEffect(() => {
     if (!order) return;
-    setRows(receiveRows(order.items));
+    setRows(receiveRows(order.items.map((i) => ({ ...i, product_name: named(i.product_name, i.product_name_en) }))));
     // A draft's planned payment is made with its first receipt.
     setPaid(order.status === "draft" && Number(order.amount_paid) > 0 ? String(Number(order.amount_paid)) : "");
     setSource("");
@@ -50,6 +53,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
     setInclusive(order.prices_include_vat);
     setOnAccount(!canPay);
     choice.clear();
+    receive.reset();
   }, [order]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const all = nobody && !onAccount;
@@ -72,8 +76,8 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
   const expiry = (r: ReceiveRow, i: number, width: string) => (
     <Input type="date" className={width} aria-label={tf("صلاحية {name}", { name: r.product_name })} value={r.expiry_date} onChange={(e) => set(i, { expiry_date: e.target.value })} />);
 
-  const receive = useMutation({
-    mutationFn: async () => api.post<{ receipt_number: string; status: string }>(`/purchases/${order!.id}/receive`, {
+  const receive = useWriteOnce({
+    mutationFn: async (_: void, once) => once.post<{ receipt_number: string; status: string }>(`/purchases/${order!.id}/receive`, {
       items: receivePayload(rows),
       ...(all ? { pay_all: true } : { amount_paid: paying ? readAmount(paid, 2)!.toString() : "0" }),
       ...(nobody && !all ? { supplier_id: await choice.save() } : {}),
@@ -111,7 +115,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={r.item_id} className="border-b border-line/60 last:border-0">
-                    <td className="p-2 font-semibold" lang={lang(r.product_name)}>{r.product_name}</td>
+                    <td className="p-2 font-semibold"><ProductName name={r.product_name} lang={lang(r.product_name)} /></td>
                     <td className="num p-2 text-xs text-muted" lang={lang(r.unit)}><QtyUnit qty={r.remaining} unit={r.unit} /></td>
                     <td className="p-2">{qty(r, i, "w-24")}{readings(r, i, "mt-1.5 w-24 flex-col items-stretch")}</td>
                     <td className="p-2">{cost(r, i, "w-28")}</td>
@@ -127,7 +131,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
             {rows.map((r, i) => (
               <li key={r.item_id} className="flex flex-col gap-3 border-b border-line/60 p-3 last:border-0">
                 <div>
-                  <p className="font-semibold"><bdi lang={lang(r.product_name)}>{r.product_name}</bdi></p>
+                  <p className="font-semibold"><ProductName name={r.product_name} lang={lang(r.product_name)} /></p>
                   <p className="text-[13px] text-muted">{t("المتبقي")} <span lang={lang(r.unit)}><QtyUnit qty={r.remaining} unit={r.unit} /></span></p>
                 </div>
                 <div className="grid grid-cols-2 gap-3 text-[13px] text-muted">
@@ -146,7 +150,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
             ))}
           </ul>
         </ResponsiveList>
-        <div className="flex items-center justify-between text-sm">
+        <div className="flex items-center justify-between text-sm max-sm:hidden">
           <span className="font-semibold text-muted">{t(vat.data?.vat_registered ? "قيمة هذا الاستلام (قبل حساب الضريبة)" : "قيمة هذا الاستلام")}</span>
           <span className="num text-lg font-black">{moneyEGP(receiveTotal(rows))}</span>
         </div>
@@ -175,7 +179,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
           {paying && (
             <div>
               <label htmlFor="rc-source" className="mb-1 block text-xs font-semibold text-muted">{t("دُفع من *")}</label>
-              <PaySourceSelect id="rc-source" className="h-11 sm:h-9" value={source} onChange={setSource} />
+              <PaySourceSelect id="rc-source" branch={order?.warehouse_id} className="h-11 sm:h-9" value={source} onChange={setSource} />
               {short && <p id="rc-short" role="alert" className="mt-1 text-[13px] font-medium text-destructive-ink">{all ? tf("فيها {held} بس، والبضاعة بـ {total}. اختار مكان تاني، أو سجّلها على حساب مورد.", { held: moneyEGP(held!), total: moneyEGP(receiveTotal(rows)) })
                 : tf("فيها {held} بس. قلّل المدفوع أو اختار مكان تاني، والباقي يفضل على حساب المورد.", { held: moneyEGP(held) })}</p>}
               {all && !short && <p className="mt-1 text-[13px] text-muted">{t(vat.data?.vat_registered ? "تمن البضاعة كله وضريبتها هيخرجوا من المكان ده." : "تمن البضاعة كله هيخرج من المكان ده.")}</p>}
@@ -187,11 +191,14 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
           </div>
         </div>
         {!canPay && !nobody && <p className="text-[11px] text-muted">{t("الدفع للمورد يسجله من يملك صلاحية المالية؛ يُضاف كامل قيمة الاستلام إلى رصيد المورد.")}</p>}
-        {issues.length > 0 && <p id="rc-missing" className="text-[13px] font-medium text-foreground">{issues.join(en ? ", " : "، ")}</p>}
-        {receive.isError && <ErrorBox message={(receive.error as Error).message} />}
-        <Button type="submit" className="h-11 w-full font-bold" aria-describedby={[issues.length && "rc-missing", short && "rc-short"].filter(Boolean).join(" ") || undefined} disabled={!!issues.length || short || receive.isPending}>
-          {receive.isPending ? <Spinner /> : t("تأكيد الاستلام")}
-        </Button>
+        <Foot>
+          <FootTotal className="sm:hidden" label={t(vat.data?.vat_registered ? "قيمة هذا الاستلام (قبل حساب الضريبة)" : "قيمة هذا الاستلام")}>{moneyEGP(receiveTotal(rows))}</FootTotal>
+          {issues.length > 0 && <p id="rc-missing" className="text-[13px] font-medium text-foreground max-sm:line-clamp-2">{issues.join(en ? ", " : "، ")}</p>}
+          {receive.isError && <ErrorBox message={(receive.error as Error).message} />}
+          <Button type="submit" className="h-11 w-full font-bold" aria-describedby={[issues.length && "rc-missing", short && "rc-short"].filter(Boolean).join(" ") || undefined} disabled={!!issues.length || short || receive.isPending}>
+            {receive.isPending ? <Spinner /> : t("تأكيد الاستلام")}
+          </Button>
+        </Foot>
       </form>
     </Modal>
   );

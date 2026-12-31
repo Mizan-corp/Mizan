@@ -13,14 +13,18 @@ vi.mock("@/lib/sound", async (real) => ({ ...(await real<object>()), sound }));
 vi.mock("@/lib/api", () => ({
   api, apiUrl: (p: string) => p, ApiError: class extends Error { status = 0; }, isUnreachable: () => false, openPrintDoc: vi.fn(), signOutSession: vi.fn(),
 }));
+/** With `only`, what the cashier's role holds and nothing else. */
+const may = vi.hoisted(() => ({ only: null as string[] | null }));
 vi.mock("@/stores/auth", () => {
-  const state = { user: { id: "u1", full_name: "Hana Aly" }, tenant: null, can: () => true };
+  const state = { user: { id: "u1", full_name: "Hana Aly" }, tenant: null, can: (perm: string) => !may.only || perm.split("|").some((p) => may.only!.includes(p)) };
   return { useAuth: Object.assign((sel?: (s: typeof state) => unknown) => (sel ? sel(state) : state), { getState: () => state }) };
 });
-vi.mock("../offlineTill", async (real) => ({ ...(await real<object>()), syncCatalogue: async () => null, keptCatalogue: async () => null }));
+const stock = vi.hoisted(() => ({ kept: null as object | null }));
+vi.mock("../offlineTill", async (real) => ({ ...(await real<object>()), syncCatalogue: async () => null, keptCatalogue: async () => null, freshCatalogue: async () => stock.kept }));
 vi.mock("@app/lib/saleSync", async (real) => ({ ...(await real<object>()), checkout: async (sale: { receipt: Sold }, _: boolean, send: () => Promise<unknown>) => (cut.off ? (cut.kept = sale, { id: "4f2a91c7-0000-4000-8000-000000000000" }) : { id: "1", recorded: await send() }) }));
 
 import { ToastProvider } from "@/components/ui";
+import { UNREAD } from "../money";
 import TillPage from "../screens/TillPage";
 import type { Sold } from "../temporaryReceipt";
 
@@ -30,7 +34,7 @@ const PRODUCTS = [[TEA, "شاي", "45.00"], [GUM, "لبان", "5.00"], ["MZ-100"
   .map(([id, name, retail_price]) => ({ id, name, barcode: id, unit: id === CHEESE ? "كجم" : "قطعة", retail_price, wholesale_price: "0", current_qty: "50", extra: {} }));
 const ANSWERS: Record<string, unknown> = {
   "/stock/warehouses": [{ id: "b", name: "الفرع", mine: true }], "/shifts/current": { id: "s", started_at: "2026-12-29T08:00:00Z" },
-  "/products": { items: PRODUCTS }, "/pos/settings": { values: { allow_price_override: true } }, "/wallets": [], "/sales/receipt/blank": { page: "", units: {}, words: {} }, "/sales/discount-limit": { percent: "50" },
+  "/products": { items: PRODUCTS }, "/pos/settings": { values: { allow_price_override: true } }, "/wallets": [], "/sales/receipt/blank": { page: "", words: {} }, "/sales/discount-limit": { percent: "50" },
   "/customers": [{ id: "m", name: "أحمد", phone: null, balance: "0", credit_limit: null }], "/settings/workspace-profile": { activity: "general", variants: {}, fields: {} },
 };
 /** Holds back a scan's answer until it is let go. */
@@ -64,7 +68,7 @@ const sold = () => api.post.mock.calls.filter(([path]) => path === "/sales").map
 const received = () => screen.getByLabelText<HTMLInputElement>("استلمت");
 
 beforeEach(() => {
-  slow = null; cut.off = false;
+  slow = null; cut.off = false; stock.kept = null; may.only = null;
   Element.prototype.scrollIntoView = () => {}; // jsdom has none
   api.get.mockImplementation(async (path: string) => {
     if (!path.startsWith("/pos/scan/")) return ANSWERS[path] ?? null;
@@ -75,6 +79,16 @@ beforeEach(() => {
   api.post.mockResolvedValue({ id: "1", invoice_number: "INV-1", total_amount: "45.00" });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); localStorage.clear(); sessionStorage.clear(); });
+
+/** He opens it here, so he finds where it is closed. */
+it.each(["counter", "tablet", "phone"] as const)("who has only his own shift gets to the drawer, and nowhere he may not go (%s)", async (at) => {
+  may.only = ["pos", "shifts:own"];
+  await open(at);
+  if (at !== "counter") await press("القايمة");
+  expect((await screen.findByRole("link", { name: "الدرج" })).getAttribute("href")).toMatch(/\/shifts$/);
+  expect(screen.queryByRole("link", { name: "الفواتير" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "العملاء" })).toBeNull();
+}, 30_000);
 
 describe("at a counter", () => {
   it("a quantity that can't be sold stops the sale, and stays as it was typed", async () => {
@@ -137,6 +151,22 @@ describe("at a counter", () => {
     expect(screen.queryByRole("button", { name: /^شيل .* من هنا$/ })).toBeNull(); // no missed code
   }, 30_000);
 
+  it.each(["counter", "tablet", "phone"] as const)("a medicine that has all expired stays off the bill, and the till says why until it is closed (%s)", async (at) => {
+    const gone = { ...PRODUCTS[0]!, id: "11111111", barcode: "11111111", name: "منتهي", unit: "علبة", current_qty: "0", expired_qty: "3" };
+    const answer = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (path: string) => (path === "/pos/scan/11111111" ? { product: gone, qty: "1", available: "0" } : answer(path)));
+    await open(at);
+    await scan(TEA, 1);
+    type("11111111", "Enter");
+    const why = "«منتهي» مفيش منه حاجة تتباع في الفرع ده: الـ3 علب صلاحيتها منتهية. ما اتضافش للفاتورة.";
+    expect(await screen.findByText(why)).toBeTruthy();
+    await scan(GUM, 2); // only the tea and the gum
+    expect(screen.getAllByText(why)).toHaveLength(1);
+    await press("شيل منتهي من هنا");
+    expect(screen.queryByText(why)).toBeNull();
+    expect(lines()).toHaveLength(2);
+  }, 30_000);
+
   it("F4 right behind a scan holds the sale with that product in it", async () => {
     await open("counter");
     let answer!: () => void;
@@ -179,6 +209,37 @@ describe("at a counter", () => {
     await waitFor(() => expect(cut.kept!.receipt).toMatchObject({ ways: [], owed: "5.00", customer: "أحمد" }));
   }, 30_000);
 
+  it("more than there is stops the sale at its line before the money, where it may not be sold", async () => {
+    const kept = (stock_checked: boolean, left: string) => ({ warehouse_id: "b", stock_checked, products: PRODUCTS.map((p) => ({ ...p, tracked: true, current_qty: left })) });
+    stock.kept = kept(true, "50");
+    await open("counter");
+    await scan(TEA, 1);
+    type(`51*${GUM}`, "Enter");
+    await screen.findByText("«لبان» المتاح منه 50 بس. عدّله الأول.");
+    act(() => fireEvent.click(lines()[1]));
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /^تم الدفع/ }).disabled).toBe(true);
+    type("", "F2");
+    await waitFor(() => expect(lines()[0].getAttribute("aria-current")).toBe("true"));
+    expect(sold()).toEqual([]);
+    await press("خليها 50");
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: /^تم الدفع/ }).disabled).toBe(false));
+    type("", "F2");
+    await waitFor(() => expect(sold()).toHaveLength(1));
+  }, 30_000);
+
+  it("a delivery that came in since the scan, or a seller who may go below the stock: nothing stops it", async () => {
+    for (const kept of [{ stock_checked: true, left: "60" }, { stock_checked: false, left: "50" }]) {
+      stock.kept = { warehouse_id: "b", stock_checked: kept.stock_checked, products: PRODUCTS.map((p) => ({ ...p, tracked: true, current_qty: kept.left })) };
+      await open("counter");
+      type(`51*${TEA}`, "Enter");
+      await screen.findByText("المتاح 50 بس");
+      type("", "F2");
+      await waitFor(() => expect(sold()).toHaveLength(1));
+      expect(sold()[0].items[0].qty).toBe("51");
+      cleanup(); api.post.mockClear(); localStorage.clear(); sessionStorage.clear();
+    }
+  }, 30_000);
+
   it("a sale that was recorded before another way says so, and stays until it is read", async () => {
     await open("counter");
     await scan(TEA, 1);
@@ -192,5 +253,106 @@ describe("at a counter", () => {
     await press("بيعة جديدة");
     await scan(GUM, 1);
     expect(screen.queryByText("INV-1")).toBeNull();
+  }, 30_000);
+});
+
+describe("on an upright tablet", () => {
+  it("«آجل» stays while a line is corrected, and nothing is written as paid", async () => {
+    await open("tablet");
+    await scan(TEA, 1);
+    await press(/^ادفع/); await press("آجل", "radio"); await press(/أحمد/);
+    await press(/شاي/); // back to the line
+    await press("2");
+    await press(/^ادفع/);
+    expect((await screen.findByRole("radio", { name: "آجل" })).getAttribute("aria-checked")).toBe("true");
+    await press(/^سجّل على الحساب/);
+    await waitFor(() => expect(sold()).toHaveLength(1));
+    expect(sold()[0]).toMatchObject({ is_credit: true, customer_id: "m", paid_amount: "0.00" });
+  }, 30_000);
+
+  it("a sale being recorded can't be held", async () => {
+    await open("tablet");
+    await screen.findByText(/الوردية من/);
+    await scan(TEA, 1);
+    api.post.mockImplementation(() => new Promise(() => {}));
+    await press(/^ادفع/); await press(/^تم الدفع/);
+    await waitFor(() => expect(sold()).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "المزيد", hidden: true }).closest("[inert]")).not.toBeNull();
+    type("", "F4");
+    expect(localStorage.getItem("mizan.held_bills")).toBeNull();
+    expect(lines()).toHaveLength(1);
+  }, 30_000);
+});
+
+describe("on a phone", () => {
+  const line = () => press(/شاي/);
+  it("one more scanned while its line is open is still there once that is closed", async () => {
+    await open("phone");
+    await scan(TEA, 1);
+    await line();
+    const box = await screen.findByLabelText<HTMLInputElement>("الكمية");
+    act(() => { box.focus(); box.select(); });
+    type(TEA, "Enter");
+    await waitFor(() => expect(box.value).toBe("2"));
+    await press(/^تمام/);
+    await press(/^ادفع/); await press(/^تم الدفع/);
+    await waitFor(() => expect(sold()).toHaveLength(1));
+    expect(sold()[0].items[0].qty).toBe("2");
+  }, 30_000);
+
+  it("sold on a phone without a connection: its temporary receipt is one tap away", async () => {
+    cut.off = true;
+    await open("phone");
+    await scan(TEA, 1);
+    await press(/^ادفع/); await press(/^تم الدفع/);
+    await screen.findByText("T-4F2A-91C7");
+    expect(screen.getByRole("button", { name: "طباعة إيصال مؤقت" })).toBeTruthy();
+    expect(cut.kept!.receipt).toMatchObject({ ways: [["cash", "45.00"]], total: "45.00" });
+  }, 30_000);
+
+  it("«1,500» of what is weighed is asked about in its line's sheet", async () => {
+    await open("phone");
+    await scan(CHEESE, 1);
+    await press(/جبنة/);
+    const box = await screen.findByLabelText<HTMLInputElement>("الكمية");
+    fireEvent.change(box, { target: { value: "1,500" } });
+    expect(screen.queryByText("تقصد كام؟")).toBeNull(); // not while it is being typed
+    await press(/^تمام/);
+    expect(screen.getByText("تقصد كام؟")).toBeTruthy();
+    await press("1.5 كجم");
+    expect(box.value).toBe("1.5");
+    await press(/^تمام/);
+    await press(/^ادفع/); await press(/^تم الدفع/);
+    await waitFor(() => expect(sold()).toHaveLength(1));
+    expect(sold()[0].items[0].qty).toBe("1.5");
+  }, 30_000);
+
+  it("a price that can't be read is said, and isn't the product's own; looked at and closed, the line has none", async () => {
+    await open("phone");
+    await scan(TEA, 1);
+    await line(); await press("السعر", "tab");
+    const box = await screen.findByLabelText<HTMLInputElement>("السعر");
+    fireEvent.change(box, { target: { value: "12.505" } });
+    await press(/^تمام/);
+    expect(box.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByText(UNREAD)).toBeTruthy();
+    fireEvent.change(box, { target: { value: "45" } });
+    await press(/^تمام/);
+    // The till keeps the open cart: in this window's own storage while it can't tell windows apart.
+    const kept = JSON.stringify({ ...localStorage, ...sessionStorage });
+    expect(kept).toContain("retail_price");
+    expect(kept).not.toMatch(/\\"price\\"/);
+  }, 30_000);
+
+  it("a scan under an open window is told of, and adds nothing", async () => {
+    await open("phone");
+    await scan(TEA, 1);
+    await press("المزيد");
+    await screen.findByText("احفظها عرض سعر");
+    act(() => (document.activeElement as HTMLElement).blur());
+    sound.error.mockClear();
+    type(GUM, "Enter");
+    expect(sound.error).toHaveBeenCalled();
+    expect(await screen.findByText(/اللي اتمسح ما اتضافش/)).toBeTruthy();
   }, 30_000);
 });

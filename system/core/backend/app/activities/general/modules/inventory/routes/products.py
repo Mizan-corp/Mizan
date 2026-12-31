@@ -2,11 +2,12 @@ import uuid
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import require_perm
+from app.framework import idempotency
 from app.framework.fields import masker
 from app.framework.pictures import checked_picture_type
 from app.platform.audit.service import log as audit_log
@@ -104,7 +105,8 @@ async def list_products(
     """A page of the products with their stock and the total ({items, total, page, pages}): the
     active ones; stopped ones (`status` inactive or all) only for `inventory`. `ids` keeps to those named, and
     `stock_state` to those in one state in the branch (`warehouse_id`). With `for_sale`, a branch's `current_qty` is
-    what the till can sell: `expired_qty` and `held_qty` are left out of it."""
+    what the till can sell: `expired_qty`, `held_qty` and `needs_date_qty` are left out of it. `undated_qty`: how much of it
+    has no expiry date."""
     if status != "active" and not can(current_user, "inventory"):
         raise HTTPException(403, "عرض الأصناف الموقوفة يتطلب صلاحية المخزون")
     if stock_state and not warehouse_id:
@@ -115,8 +117,9 @@ async def list_products(
 
 
 @router.post("/products", response_model=ProductOut)
-async def create_product(data: ProductCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory"))):
-    return await product_service.create_product(db, data, current_user)
+async def create_product(data: ProductCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory")),
+                         idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
+    return await product_service.create_product(db, data, current_user, idempotency.key_of(idempotency_key, data.client_id))
 
 
 @router.get("/products/public-address")

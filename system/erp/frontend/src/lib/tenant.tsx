@@ -30,6 +30,9 @@ export function signInPath(): string {
   return slug ? `/c/${slug}/login` : "/login";
 }
 
+/** Where a workspace's own people sign in. */
+export const signInAddress = (slug?: string | null) => (slug && !HOST_WORKSPACE && !IS_ON_PREMISE ? `/c/${slug}` : "/login");
+
 /** Screens of removed modules (ADR-023). An old bookmark goes home (App.tsx); it isn't a workspace's address. */
 export const REMOVED_SCREENS = [
   "school", "services", "wholesale", "logistics", "wms", "ecommerce", "law", "travel", "hospitality",
@@ -37,6 +40,7 @@ export const REMOVED_SCREENS = [
   "bnk", "ins", "gov", "ent", "oil",
 ];
 
+/** First words of an address that are the app's own, never a workspace's name: a page's (framework/routeTable.test.ts fails when one is missing), or the site's. */
 export const RESERVED_ROOT_PATHS = new Set([
   "admoon",
   "pricing",
@@ -71,9 +75,17 @@ export const RESERVED_ROOT_PATHS = new Set([
   "clinic",
   "helpdesk",
   "dashboard",
+  "print",
   "store",
   "storefront",
   "integrations",
+  "accounting",
+  "audit",
+  "customer-messages",
+  "eta",
+  "repairs",
+  "website",
+  "x",
   ...REMOVED_SCREENS,
 ]);
 

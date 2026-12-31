@@ -96,6 +96,11 @@ const day = (d: Date, en: boolean, parts: Intl.DateTimeFormatOptions) => d.toLoc
 
 /** «28 ديسمبر 2026، 3:00 ص» · "28 Dec 2026, 3:00 AM" */
 export const dateTime = (v: string | Date | null | undefined): string => whole(v, (d, en) => writeWhen(d, en ? "en" : "ar", "short"));
+/** «28 ديسمبر، 3:00 ص» · "28 Dec, 3:00 AM": the year is there when it isn't this one. */
+export const nearDateTime = (v: string | Date | null | undefined, now: Date = new Date()): string => {
+  const written = dateTime(v), year = (d: Date) => day(d, true, { year: "numeric" });
+  return v && written !== "—" && year(new Date(v)) === year(now) ? written.replace(` ${year(now)}`, "") : written;
+};
 /** «28 ديسمبر 2026» · "28 Dec 2026" */
 export const date = (v: string | Date | null | undefined): string => whole(v, (d, en) => day(d, en, { day: "numeric", month: "short", year: "numeric" }));
 /** «28 ديسمبر» · "28 December" */
@@ -136,7 +141,7 @@ export const formatTime = (v: string | Date | null | undefined): string =>
   whole(v, (d, en) => d.toLocaleTimeString(en ? "en-US" : LOC, { hour: "numeric", minute: "2-digit", timeZone: ZONE }));
 
 /* Prototype-named wrappers used by the ported shadcn views */
-export const formatMoney = (v: number): string => money(v);
+export const formatMoney = (v: number | string): string => money(v);
 export const formatCurrency = (v: number | string | Decimal | null | undefined, currency: string = "USD"): string => {
   const val = Number(D(v).toDecimalPlaces(2).toFixed(2));
   try {

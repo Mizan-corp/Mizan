@@ -11,10 +11,11 @@ import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import type { EntryRef, OpeningPreview } from "../api";
 import { todayCairo } from "../lib";
+import { NotCounted, TakenOutOfDrawers } from "../components/OpeningNotes";
 import { AccountingHeader, ExportButtons, Money, SkeletonRows, useAccountingState } from "../components/shared";
 
 const SECTION: Record<string, string> = {
-  customers: "العملاء", customer_deposits: "فلوس مدفوعة قبل الفاتورة", suppliers: "الموردون", safes: "الخزائن والبنوك", wallets: "المحافظ", drawers: "أدراج الكاشير",
+  customers: "العملاء", customer_deposits: "فلوس مدفوعة قبل الفاتورة", suppliers: "الموردون", employees: "سلف الموظفين", salaries: "مرتبات لسه ماتصرفتش", safes: "الخزائن والبنوك", wallets: "المحافظ", drawers: "أدراج الكاشير",
   inventory: "المخزون", equity: "رصيد أول المدة",
 };
 
@@ -62,6 +63,7 @@ export default function OpeningPage() {
             <Button asChild><Link to={tenantTo("/accounting/reports?tab=trial")} className="inline-flex h-9 items-center rounded-md px-4 text-sm">{t("ميزان المراجعة")}</Link></Button>
             <Button variant="outline" asChild><Link to={tenantTo("/accounting/reports?tab=reconciliation")} className="inline-flex h-9 items-center rounded-md px-4 text-sm">{t("المطابقة")}</Link></Button>
           </div>
+          <NotCounted />
         </div>
       ) : existing && !asked ? (
         <Empty text={tf("القيد الافتتاحي مسجل بالفعل ({number}، {date})", { number: existing.number, date: fmtDate(existing.date) })}
@@ -90,6 +92,7 @@ export default function OpeningPage() {
                 {p.blockers.map((b) => <li key={b}>{b}</li>)}
               </ul>
             )}
+            {p.taken_out && <TakenOutOfDrawers out={p.taken_out} />}
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {Object.entries(p.sections).map(([k, s]) => (
                 <div key={k} className="rounded-xl border border-line bg-card p-3">
@@ -149,6 +152,7 @@ export default function OpeningPage() {
               </div>
             )}
             {p.notes.map((n) => <p key={n} className="text-xs text-muted">{t(n)}</p>)}
+            <NotCounted />
             {post.isError && <ErrorBox message={(post.error as Error).message} />}
             <Button className="h-11 self-start px-8 font-bold" disabled={!p.can_post || post.isPending || !p.lines.length} onClick={() => setConfirming(true)}>
               {post.isPending ? <Spinner /> : t("ترحيل القيد الافتتاحي")}

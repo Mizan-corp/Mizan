@@ -1,5 +1,5 @@
 // Abstract library thumbnails per the approved visual concept: schematic minis in
-// the approved sand/teal tokens, not scaled real page content. Selecting an asset
+// the approved sand and brand tokens, not scaled real page content. Selecting an asset
 // still opens its real full-size preview, so the card stays a honest map marker.
 export default function MiniThumb({id,kind}:{id:string;kind:'block'|'page'}){
  const s=/hero|header|banner/.test(id)?'hero':/gallery|grid|feature|product|card|menu/.test(id)?'grid':/image|media|story|about/.test(id)?'pic':/quote|callout|testimonial/.test(id)?'lines':/contact|form|newsletter|footer/.test(id)?'form':'hero';

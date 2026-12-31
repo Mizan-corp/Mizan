@@ -57,7 +57,9 @@ Documents copy it onto their lines when they are made; changing it never changes
   - Sample products come counted. Removing the sample data (`samples.py`) keeps what the owner counted, to
     the unit, and takes the mark off the branches where nothing of his says the balance (`forget_unfounded`).
 - **Counting** (`GET /inventory/stock/uncounted?warehouse_id=`, `POST /inventory/stock/counts`): anyone with
-  `inventory`. The first count is opening stock at cost, never a gain; a later one is an adjustment. A line
+  `inventory`. The first count is opening stock at cost, never a gain or a shortage (`stock_movements.first_count` when it found less); a later one is an adjustment. The first
+  count of a balance the shop only said it had (imported, typed as opening stock, the examples') is a first count too,
+  down to that quantity (`stock.never_counted_openings`): what is missing beyond it is a shortage. A line
   that changes a number the books hold (a later count that differs, or a first one below what is recorded)
   needs `inventory:approve_count`. Without it that line answers `needs_approval`, isn't saved and is kept in
   the audit log; the other lines are saved. `first_only` leaves what was counted meanwhile as it is
@@ -66,6 +68,9 @@ Documents copy it onto their lines when they are made; changing it never changes
 - **The first cost** (`stock.first_costs`): a product valued at 0 gets a cost, typed, bought at, imported or
   given in a count. What moved without one takes it, once, and `product.cost_found` tells the ledger and
   sales, which correct theirs. A later price for a product that has a cost changes nothing already recorded.
+- **The typed cost** (`cost_price`) of a product that is there changes in one place, `stock.type_costs`: its page, a file and its undo, a
+  receipt. While the product has no average its stock is valued at it, so a new one changes what the stock is worth: `product_cost_changes`
+  keeps it for each branch, and `product.cost_changed` tells the ledger. What was sold keeps its cost.
 - **A sale made offline before a count and sent after it** (`apply_movement(happened_at=)`) doesn't lower the
   counted number: `stock.missed_by_count`.
 - **Transfers** (`transfers/`, `/inventory/transfers`): sent (`operations`, from a branch he works in), on the way, then
@@ -84,6 +89,10 @@ Documents copy it onto their lines when they are made; changing it never changes
   The workspace average cost of the products concerned is rebuilt from their remaining movements.
 - **Warehouses:** codes are unique per workspace (409); a warehouse holding stock (any non-zero
   balance) or an open shift can't be deactivated (409).
+- **Goods that come in while the product is below zero** (over all branches) were partly sold already, at the average of
+  then. The movement keeps how many (`already_sold`) and the change in their cost (`sold_cost_change`), told as
+  `stock.sold_cost_changed`: it is cost of goods sold that day, never a change in an old sale. What is still missing keeps its old
+  average. Goods sent back to the supplier take their part of it back (`stock._sent_back`).
 - **Valuation** (`GET /stock/valuation`) is at the weighted average cost (`avg_cost`, ADR-014 D5), the
   listed `cost_price` only for a product that never had a costed receipt; it needs `inventory` or
   `reports`. Of a product the branch hasn't counted it has only what is recorded
@@ -149,11 +158,21 @@ collections (`/inventory/collections`), and a link to the branches' settings pag
 
 ## Settings (INV-10)
 - `prevent_negative_stock` (on by default): see Stock rules.
-- `enable_reorder_alerts` (on by default): when on, a sale that leaves a product at or below its
-  reorder level raises a `low_stock` notification, and the system scan
-  (`POST /notifications/generate-system-alerts`) reports the active tracked products whose stock in
-  all branches is at or below their reorder level (`services/stock.products_at_reorder_level`; it
-  used to report any product with a reorder point, whatever its stock). Off: neither.
+- `enable_reorder_alerts` (on by default): when on, a sale that leaves a product short raises a `low_stock`
+  notification, and the day's alert (`services/stock.tell_low_stock`, from
+  `POST /notifications/generate-system-alerts`) reports all that is short. Off: neither.
+
+## What is short (`services/stock.py`)
+One number, the product's reorder point, asked twice:
+- **All branches together** (`LOW_STOCK`): at or below it, or run out with no point set. It has to be bought: the purchase
+  suggestions and the company overview read this alone.
+- **One branch's shelf** (`SHORT_HERE`): the same, on what that branch counted. While all branches together have enough it is
+  «خلص في الفرع ده» (`out_here`) or «قرّب يخلص في الفرع ده» (`low_here`), and a transfer solves it.
+
+`GET /stock/low-stock?warehouse_id=` lists both for a branch. `GET /stock/low-stock/summary` counts them for a branch or for every branch
+the user reads, with the branches that are short; the home and the nightly digest say this. Each branch's people get an alert
+of their own shelves, and who reaches every branch gets one: what to buy, and which branches are short. In a shop
+of one branch the two questions are one, and nothing is said twice.
 - `valuation_method` was removed: it offered FIFO, which was never built. Stock is valued at the
   weighted average cost (ADR-014 D5) everywhere: valuation, the ledger, cost of sales.
 

@@ -37,6 +37,19 @@ def test_reserved_names_are_refused(slug):
         check_slug(slug)
 
 
+@pytest.mark.parametrize("slug", ["control", "sandbox", "autodiscover", "mta-sts", "postmaster", "ns1", "mizan", "payments"])
+def test_a_reserved_name_is_refused_in_plain_words(slug):
+    for lang, says in (("en", "That name is reserved. Choose another."), ("ar", "الاسم ده محجوز. اختار اسم تاني.")):
+        with pytest.raises(HTTPException) as e:
+            check_slug(slug, lang)
+        assert (e.value.status_code, e.value.detail) == (422, says)
+
+
+@pytest.mark.parametrize("slug", ["gym", "sales", "pharmacy", "print", "reports", "restaurant"])
+def test_the_words_of_the_apps_own_pages_are_free(slug):
+    assert check_slug(slug) == slug
+
+
 def test_generated_names_are_valid_labels():
     for name in ("Acme Trading", "صيدلية النور", "--x--", "A" * 80):
         assert check_slug(slugify(name))
@@ -123,6 +136,7 @@ def test_a_name_derived_from_the_business_name_is_never_a_shop_host():
     assert derive("Shop C", PRODUCTION, "shop-c-2") == "shop-c-3"
     assert derive("Monset Gym", PRODUCTION) == "monset-gym"
     assert derive("Shop C", "") == "shop-c"  # no shop hosts on this deployment
+    assert derive("Sandbox", PRODUCTION) == "sandbox-workspace"  # signing up asks for no URL name, so nothing is refused there
     prefixed = derive("Site Shop", "site-{slug}.allmizan.live")
     assert not prefixed.startswith("site-") and check_slug(prefixed)
     with patch.object(settings, "PUBLIC_SITE_HOST", PRODUCTION):

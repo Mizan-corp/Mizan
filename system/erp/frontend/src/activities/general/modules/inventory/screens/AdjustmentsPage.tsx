@@ -2,27 +2,29 @@
 // opening stock (its own permission). Whoever may send goods to a branch does it from the transfers; the form here
 // is for who only has the stock permission. Adjustments and damage post to
 // the ledger (stock.adjusted); purchases, sales and returns only come from their documents.
-import { useState } from "react";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, ClipboardEdit, X } from "lucide-react";
-import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
-import { dateTime, qty as fq } from "@/lib/format";
+import { qty as fq } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { useBranch } from "@app/components/AppShell";
 import { Button, Card, Empty, ErrorBox, Input, Select, Spinner, useToast } from "@/components/ui";
 import { AmountInput } from "@app/components/AmountInput";
-import { type MovementRow, type Paged, type ProductRow, STOCK_KEYS, saveCount, useWarehouses } from "../api";
+import { type Paged, type ProductRow, STOCK_KEYS, saveCount, useWarehouses } from "../api";
 import { InventoryHeader } from "../components/InventoryHeader";
 import { ToTransfers } from "../transfers/ToTransfers";
+import { MovementsList } from "../components/MovementsList";
 import { ProductPicker } from "../components/ProductPicker";
-import { HAND_MOVEMENTS, NO_QUANTITY, type HandMovement, handMovementIssues, movementLabel, movementNote, readAmount } from "../lib";
+import { HAND_MOVEMENTS, NO_QUANTITY, type HandMovement, handMovementIssues, readAmount } from "../lib";
 import { TwoReadings } from "@app/components/TwoReadings";
 import { useErpText } from "@app/lib/erpStrings";
+import { useTenantNav } from "@app/lib/tenant";
+import { unitName } from "@app/lib/unitName";
 import { readQuantity, readsTwoWays } from "@app/lib/quantity";
+import { useWriteOnce } from "@app/lib/writeOnce";
 import "../inventoryStrings";
-
-const PAGE = 20;
 
 /** What the branch has of a product: null when it hasn't counted it (or it is a service), undefined until known. */
 function useAvailable(productId: string | undefined, warehouseId: string): number | null | undefined {
@@ -35,20 +37,22 @@ function useAvailable(productId: string | undefined, warehouseId: string): numbe
 }
 
 function PickedProduct({ product, onClear, available }: { product: ProductRow; onClear: () => void; available?: number | null }) {
-  const { t } = useErpText();
+  const { t, en, named, lang } = useErpText();
+  const name = named(product.name, product.name_en), unit = unitName(product.unit, en);
   return (
     <div className="flex items-center justify-between gap-2 rounded-lg border border-line bg-elevated/40 px-3 py-2 text-sm">
-      <span className="min-w-0 truncate font-semibold">{product.name}</span>
+      <span className="min-w-0 truncate font-semibold" lang={lang(name)}>{name}</span>
       <span className="flex shrink-0 items-center gap-2 text-xs text-muted">
         {available === null && <span>{t(NO_QUANTITY[product.kind === "service" ? "service" : "uncounted"])}</span>}
-        {available != null && <>المتاح <span className="num font-bold text-ink">{fq(available)}</span> {product.unit}</>}
-        <button type="button" className="rounded p-1 hover:bg-elevated" onClick={onClear} aria-label="تغيير الصنف"><X className="size-3.5" /></button>
+        {available != null && <span>{t("المتاح")} <bdi><span className="num font-bold text-ink">{fq(available)}</span> <span lang={lang(unit)}>{unit}</span></bdi></span>}
+        <button type="button" className="grid place-items-center rounded p-1 hover:bg-elevated pointer-coarse:-me-2 pointer-coarse:size-11" onClick={onClear} aria-label={t("تغيير الصنف")}><X className="size-3.5" /></button>
       </span>
     </div>
   );
 }
 
 export default function AdjustmentsPage() {
+  const { t } = useErpText();
   const can = useAuth((s) => s.can);
   const warehouses = useWarehouses();
   const { branchId } = useBranch();
@@ -56,7 +60,7 @@ export default function AdjustmentsPage() {
   const branch = wid || branchId || warehouses.data?.[0]?.id || "";
   return (
     <div className="flex flex-col gap-6">
-      <InventoryHeader title="التسويات" subtitle="جرد الموجود، وتسوية الرصيد والتالف والرصيد الافتتاحي يدوياً بسبب مكتوب" />
+      <InventoryHeader title={t("التسويات")} subtitle={t("عدّ صنف واحد، وتسوية الرصيد والتالف والرصيد الافتتاحي يدوياً بسبب مكتوب")} />
       {warehouses.isError ? (
         <ErrorBox message={(warehouses.error as Error).message} onRetry={() => warehouses.refetch()} />
       ) : (
@@ -67,18 +71,20 @@ export default function AdjustmentsPage() {
       )}
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-bold">آخر حركات المخزن</h2>
-          <Select className="w-52" value={branch} onChange={(e) => setWid(e.target.value)} aria-label="المخزن">
+          <h2 className="text-base font-bold">{t("آخر حركات المخزن")}</h2>
+          <Select className="w-52 pointer-coarse:h-11" value={branch} onChange={(e) => setWid(e.target.value)} aria-label={t("المخزن")}>
             {(warehouses.data ?? []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </Select>
         </div>
-        <RecentMovements warehouseId={branch} />
+        {branch && <MovementsList key={branch} wid={branch} size={20} />}
       </section>
     </div>
   );
 }
 
 function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
+  const can = useAuth((s) => s.can);
+  const { tenantTo } = useTenantNav();
   const qc = useQueryClient();
   const { toast } = useToast();
   const { t, tf } = useErpText();
@@ -86,6 +92,16 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
   const empty = { type: "count" as HandMovement, warehouse_id: "", qty: "", unit_cost: "", note: "", batch: "", expiry: "" };
   const [f, setF] = useState(empty);
   const [product, setProduct] = useState<ProductRow | null>(null);
+  // "?count=<product>&branch=<branch>": what a sale left short is counted here.
+  const [asked, setAsked] = useSearchParams();
+  const toCount = asked.get("count"), itsBranch = asked.get("branch") ?? "";
+  const named = useQuery({ queryKey: ["products", "one", toCount], queryFn: () => api.get<Paged<ProductRow>>("/products", { ids: toCount! }), enabled: !!toCount }).data?.items[0];
+  useEffect(() => {
+    if (!named) return;
+    setProduct(named);
+    setF((was) => ({ ...was, type: "count", warehouse_id: itsBranch }));
+    setAsked({}, { replace: true });
+  }, [named, itsBranch, setAsked]);
   const { branchId } = useBranch();
   const warehouseId = f.warehouse_id || branchId || warehouses.data?.[0]?.id || "";
   const available = useAvailable(product?.id, warehouseId);
@@ -95,8 +111,8 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
   const types = HAND_MOVEMENTS.filter((m) => m.type !== "opening_stock" || canOpening);
   const issues = handMovementIssues({ type: f.type, product_id: product?.id ?? "", warehouse_id: warehouseId, qty: f.qty, unit: product?.unit, unit_cost: f.unit_cost, note: f.note });
 
-  const send = useMutation({
-    mutationFn: async () => {
+  const send = useWriteOnce({
+    mutationFn: async (_: void, once) => {
       if (f.type === "count") {
         const [line] = (await saveCount({
           warehouse_id: warehouseId, note: f.note.trim() || null,
@@ -111,7 +127,7 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
         }
         return;
       }
-      await api.post("/stock/movements", {
+      await once.post("/stock/movements", {
       product_id: product!.id,
       warehouse_id: warehouseId,
       movement_type: f.type,
@@ -123,7 +139,7 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
       });
     },
     onSuccess: () => {
-      toast("success", f.type === "count" ? t("اتحفظ الجرد") : "سُجّلت الحركة");
+      toast("success", f.type === "count" ? t("اتحفظ الجرد") : t("سُجّلت الحركة"));
       setF({ ...empty, type: f.type, warehouse_id: f.warehouse_id });
       setProduct(null);
       for (const k of STOCK_KEYS) qc.invalidateQueries({ queryKey: [k] });
@@ -132,28 +148,33 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
 
   return (
     <Card className="flex flex-col gap-4 p-4">
-      <p className="flex items-center gap-2 font-bold"><ClipboardEdit className="size-5" /> {t("جرد أو تسوية أو تالف")}</p>
+      <p className="flex items-center gap-2 font-bold"><ClipboardEdit className="size-5" /> {t("عدّ أو تسوية أو تالف")}</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <label htmlFor="adj-type" className="mb-1 block text-xs font-semibold text-muted">نوع الحركة</label>
-          <Select id="adj-type" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value as HandMovement })}>
+          <label htmlFor="adj-type" className="mb-1 block text-xs font-semibold text-muted">{t("نوع الحركة")}</label>
+          <Select id="adj-type" className="pointer-coarse:h-11" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value as HandMovement })}>
             {types.map((m) => <option key={m.type} value={m.type}>{t(m.label)}</option>)}
           </Select>
         </div>
         <div>
-          <label htmlFor="adj-wh" className="mb-1 block text-xs font-semibold text-muted">المخزن</label>
-          <Select id="adj-wh" value={warehouseId} onChange={(e) => setF({ ...f, warehouse_id: e.target.value })}>
+          <label htmlFor="adj-wh" className="mb-1 block text-xs font-semibold text-muted">{t("المخزن")}</label>
+          <Select id="adj-wh" className="pointer-coarse:h-11" value={warehouseId} onChange={(e) => setF({ ...f, warehouse_id: e.target.value })}>
             {(warehouses.data ?? []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </Select>
         </div>
       </div>
-      <p className="text-[11px] text-muted">{t(HAND_MOVEMENTS.find((m) => m.type === f.type)?.hint ?? "")}</p>
+      <div className="grid gap-1 text-[11px] text-muted">
+        <p>{t(HAND_MOVEMENTS.find((m) => m.type === f.type)?.hint ?? "")}</p>
+        {f.type === "count" && can("inventory:count|inventory:approve_count") && (
+          <p>{t("هتعدّ أكتر من صنف؟")} <Link to={tenantTo("/inventory/stocktakes")} className="inline-flex items-center font-semibold text-primary underline underline-offset-2 pointer-coarse:min-h-11">{t("ابدأ جرد")}</Link></p>
+        )}
+      </div>
       {product
         ? <PickedProduct product={product} onClear={() => setProduct(null)} available={available} />
         : <ProductPicker id="adj-product" onPick={setProduct} />}
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <label htmlFor="adj-qty" className="mb-1 block text-xs font-semibold text-muted">{f.type === "count" ? t("الموجود") : "الكمية"} *</label>
+          <label htmlFor="adj-qty" className="mb-1 block text-xs font-semibold text-muted">{f.type === "count" ? t("الموجود") : t("الكمية")} *</label>
           <AmountInput id="adj-qty" places={3} positive={f.type !== "count"} value={f.qty} onChange={(qty) => setF({ ...f, qty })}
                        aria-invalid={readsTwoWays(f.qty, product?.unit) || undefined} />
           {product && readsTwoWays(f.qty, product.unit) && (
@@ -162,35 +183,35 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
         </div>
         {(inbound || f.type === "count") && (
           <div>
-            <label htmlFor="adj-cost" className="mb-1 block text-xs font-semibold text-muted">تكلفة الوحدة (فارغة: متوسط التكلفة)</label>
+            <label htmlFor="adj-cost" className="mb-1 block text-xs font-semibold text-muted">{t("تكلفة الوحدة (فارغة: متوسط التكلفة)")}</label>
             <AmountInput id="adj-cost" value={f.unit_cost} onChange={(unit_cost) => setF({ ...f, unit_cost })} />
           </div>
         )}
         {inbound && (
           <>
             <div>
-              <label htmlFor="adj-batch" className="mb-1 block text-xs font-semibold text-muted">رقم التشغيلة (اختياري)</label>
-              <Input id="adj-batch" className="code" dir="ltr" maxLength={64} value={f.batch} onChange={(e) => setF({ ...f, batch: e.target.value })} />
+              <label htmlFor="adj-batch" className="mb-1 block text-xs font-semibold text-muted">{t("رقم التشغيلة (اختياري)")}</label>
+              <Input id="adj-batch" className="code pointer-coarse:h-11" dir="ltr" maxLength={64} value={f.batch} onChange={(e) => setF({ ...f, batch: e.target.value })} />
             </div>
             <div>
-              <label htmlFor="adj-expiry" className="mb-1 block text-xs font-semibold text-muted">تاريخ الصلاحية</label>
-              <Input id="adj-expiry" type="date" value={f.expiry} onChange={(e) => setF({ ...f, expiry: e.target.value })} />
+              <label htmlFor="adj-expiry" className="mb-1 block text-xs font-semibold text-muted">{t("تاريخ الصلاحية")}</label>
+              <Input id="adj-expiry" className="pointer-coarse:h-11" type="date" value={f.expiry} onChange={(e) => setF({ ...f, expiry: e.target.value })} />
             </div>
           </>
         )}
       </div>
       <div>
         <label htmlFor="adj-note" className="mb-1 block text-xs font-semibold text-muted">
-          السبب {f.type === "damage" || f.type === "adjustment_out" ? "*" : "(اختياري)"}
+          {f.type === "damage" || f.type === "adjustment_out" ? <>{t("السبب")} *</> : t("السبب (اختياري)")}
         </label>
-        <Input id="adj-note" maxLength={1000} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })}
-               placeholder={f.type === "damage" ? "مثال: كسر أثناء النقل" : "مثال: فرق جرد نهاية الشهر"} />
+        <Input id="adj-note" className="pointer-coarse:h-11" maxLength={1000} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })}
+               placeholder={f.type === "damage" ? t("مثال: كسر أثناء النقل") : t("مثال: فرق جرد نهاية الشهر")} />
       </div>
       {send.isError && <ErrorBox message={(send.error as Error).message} />}
-      {uncounted && <p className="text-xs text-destructive">{t("الصنف ده لسه ما اتجردش في المخزن ده، فمفيش رصيد يتعدّل. اختار «جرد» واكتب الموجود.")}</p>}
-      {issues.length > 0 && (f.qty || product) && <p className="text-xs text-muted">ناقص: {issues.join("، ")}</p>}
-      <Button className="h-10 w-full font-bold" disabled={issues.length > 0 || uncounted || send.isPending} onClick={() => send.mutate()}>
-        {send.isPending ? <Spinner /> : f.type === "count" ? t("احفظ الجرد") : "تسجيل الحركة"}
+      {uncounted && <p className="text-xs text-destructive">{t("الصنف ده لسه ما اتجردش في المخزن ده، فمفيش رصيد يتعدّل. اختار «عدّ صنف واحد» واكتب الموجود.")}</p>}
+      {issues.length > 0 && (f.qty || product) && <p className="text-xs text-muted">{tf("ناقص: {what}", { what: issues.map((x) => t(x)).join(t("، ")) })}</p>}
+      <Button className="h-10 w-full font-bold pointer-coarse:h-11" disabled={issues.length > 0 || uncounted || send.isPending} onClick={() => send.mutate()}>
+        {send.isPending ? <Spinner /> : f.type === "count" ? t("احفظ الجرد") : t("تسجيل الحركة")}
       </Button>
     </Card>
   );
@@ -215,12 +236,12 @@ function TransferForm() {
   const same = !!source && source === target;
   const ready = !!product && !!q && q.gt(0) && !same && !!target && available !== null;
 
-  const send = useMutation({
-    mutationFn: () => api.post<{ detail: string }>("/stock/transfer", {
+  const send = useWriteOnce({
+    mutationFn: (_: void, once) => once.post<{ detail: string }>("/stock/transfer", {
       product_id: product!.id, from_warehouse_id: source, to_warehouse_id: target, qty: q!.toString(), note: note.trim() || null,
     }),
     onSuccess: () => {
-      toast("success", "تم التحويل");
+      toast("success", t("تم التحويل"));
       setQty(""); setNote(""); setProduct(null);
       for (const k of STOCK_KEYS) qc.invalidateQueries({ queryKey: [k] });
     },
@@ -228,103 +249,48 @@ function TransferForm() {
 
   return (
     <Card className="flex flex-col gap-4 p-4">
-      <p className="flex items-center gap-2 font-bold"><ArrowLeftRight className="size-5" /> تحويل بين الفروع</p>
+      <p className="flex items-center gap-2 font-bold"><ArrowLeftRight className="size-5" /> {t("تحويل بين الفروع")}</p>
       {list.length < 2 ? (
-        <Empty text="يلزم فرعان على الأقل" hint="أضف مخزناً أو فرعاً آخر من «الفروع والمخازن» لتنقل البضاعة بينهما." />
+        <Empty text={t("يلزم فرعان على الأقل")} hint={t("أضف مخزناً أو فرعاً آخر من «الفروع والمخازن» لتنقل البضاعة بينهما.")} />
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="tr-from" className="mb-1 block text-xs font-semibold text-muted">من</label>
-              <Select id="tr-from" value={source} onChange={(e) => setFrom(e.target.value)}>
+              <label htmlFor="tr-from" className="mb-1 block text-xs font-semibold text-muted">{t("من فرع")}</label>
+              <Select id="tr-from" className="pointer-coarse:h-11" value={source} onChange={(e) => setFrom(e.target.value)}>
                 {list.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
               </Select>
             </div>
             <div>
-              <label htmlFor="tr-to" className="mb-1 block text-xs font-semibold text-muted">إلى</label>
-              <Select id="tr-to" value={target} onChange={(e) => setTo(e.target.value)}>
+              <label htmlFor="tr-to" className="mb-1 block text-xs font-semibold text-muted">{t("لفرع")}</label>
+              <Select id="tr-to" className="pointer-coarse:h-11" value={target} onChange={(e) => setTo(e.target.value)}>
                 {list.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
               </Select>
             </div>
           </div>
-          {same && <p className="text-xs text-destructive">اختر مخزناً آخر للوجهة.</p>}
+          {same && <p className="text-xs text-destructive">{t("اختر مخزناً آخر للوجهة.")}</p>}
           {product
             ? <PickedProduct product={product} onClear={() => setProduct(null)} available={available} />
             : <ProductPicker id="tr-product" onPick={setProduct} />}
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="tr-qty" className="mb-1 block text-xs font-semibold text-muted">الكمية *</label>
+              <label htmlFor="tr-qty" className="mb-1 block text-xs font-semibold text-muted">{t("الكمية")} *</label>
               <AmountInput id="tr-qty" places={3} positive value={qtyText} onChange={setQty} aria-invalid={readsTwoWays(qtyText, product?.unit) || undefined} />
               {product && readsTwoWays(qtyText, product.unit) && <TwoReadings typed={qtyText} unit={product.unit} className="mt-1.5" onPick={setQty} />}
             </div>
             <div>
-              <label htmlFor="tr-note" className="mb-1 block text-xs font-semibold text-muted">ملاحظة</label>
-              <Input id="tr-note" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+              <label htmlFor="tr-note" className="mb-1 block text-xs font-semibold text-muted">{t("ملاحظة")}</label>
+              <Input id="tr-note" className="pointer-coarse:h-11" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
             </div>
           </div>
           {available === null && product?.kind !== "service" && <p className="text-xs text-destructive">{t("الصنف ده لسه ما اتجردش في الفرع اللي هتحوّل منه. اجرده الأول.")}</p>}
-          <p className="text-[11px] text-muted">التحويل لا يغيّر قيمة المخزون في الدفاتر.</p>
+          <p className="text-[11px] text-muted">{t("التحويل لا يغيّر قيمة المخزون في الدفاتر.")}</p>
           {send.isError && <ErrorBox message={(send.error as Error).message} />}
-          <Button className="h-10 w-full font-bold" disabled={!ready || send.isPending} onClick={() => send.mutate()}>
-            {send.isPending ? <Spinner /> : "تحويل"}
+          <Button className="h-10 w-full font-bold pointer-coarse:h-11" disabled={!ready || send.isPending} onClick={() => send.mutate()}>
+            {send.isPending ? <Spinner /> : t("تحويل")}
           </Button>
         </>
       )}
     </Card>
-  );
-}
-
-function RecentMovements({ warehouseId }: { warehouseId: string }) {
-  const { t, tf } = useErpText();
-  const [page, setPage] = useState(1);
-  const list = useQuery({
-    queryKey: ["movements-ledger", "recent", warehouseId, page],
-    queryFn: () => api.get<Paged<MovementRow>>("/stock/movements", { warehouse_id: warehouseId, page, page_size: PAGE }),
-    enabled: !!warehouseId,
-    placeholderData: keepPreviousData,
-  });
-  if (!warehouseId) return null;
-  if (list.isLoading) return <div className="flex flex-col gap-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>;
-  if (list.isError) return <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />;
-  if (!list.data?.items.length) return <Empty text="لا توجد حركات في هذا المخزن بعد" />;
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="overflow-x-auto rounded-xl border border-line bg-card">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-line text-xs text-muted">
-              <th className="p-3 text-start">التاريخ</th>
-              <th className="p-3 text-start">الحركة</th>
-              <th className="p-3 text-start">الصنف</th>
-              <th className="p-3 text-end">الكمية</th>
-              <th className="p-3 text-start">البيان</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.data.items.map((m) => {
-              const meta = movementLabel(m.movement_type);
-              return (
-                <tr key={m.id} className="border-b border-line/60 last:border-0">
-                  <td className="num p-3 text-xs text-muted">{dateTime(m.created_at)}</td>
-                  <td className="p-3 text-xs">{meta.label}</td>
-                  <td className="p-3 font-semibold">{m.product_name ?? "—"}</td>
-                  <td className={`num p-3 text-end font-bold ${meta.inbound ? "text-success" : "text-destructive"}`} dir="ltr">
-                    {meta.inbound ? "+" : "−"}{fq(m.qty)}
-                  </td>
-                  <td className="max-w-72 truncate p-3 text-xs text-muted">{movementNote(m, { t, tf }) || "—"}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {list.data.pages > 1 && (
-        <div className="flex items-center justify-center gap-3 text-sm">
-          <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>السابق</Button>
-          <span className="num text-muted">صفحة {page} من {list.data.pages}</span>
-          <Button variant="outline" disabled={page >= list.data.pages} onClick={() => setPage((p) => p + 1)}>التالي</Button>
-        </div>
-      )}
-    </div>
   );
 }

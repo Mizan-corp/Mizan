@@ -80,7 +80,7 @@ async def lines(db: AsyncSession, s: Stocktake) -> list[dict]:
             "by_person": {u: q for u, q in people.items() if q}, "entries": entries[r.id],
             "balance": known.qty if known else None, "would_be": would_be,
             "blocked": COUNTED_SINCE if known and known.counted_at and known.counted_at > since else SOLD_MORE if would_be < 0 else None,
-            "decision": last.decision if settled else None, "decided_by": by if settled else None,
+            "posted": base is not None, "decision": last.decision if settled else None, "decided_by": by if settled else None,
             "decided_at": last.decided_at if settled else None, "difference": last.difference if settled else None})
     return sorted(out, key=lambda x: x["decision"] is not None)
 
@@ -103,9 +103,15 @@ async def settle(db: AsyncSession, stocktake_id: uuid.UUID, product_id: uuid.UUI
         if x["blocked"]:
             raise BusinessError("الصنف ده اتجرد تاني بعد الجرد ده، فرصيده مظبوط." if x["blocked"] == COUNTED_SINCE
                                 else "اتباع منه أكتر من اللي اتعدّ. اجرده تاني.")
+        openings = None
+        if x["posted"]:
+            # More of a count the stock has: what was the opening stock's there is here too, and nothing of a first count is a loss.
+            openings = await stock.never_counted_openings(db, s.warehouse_id, [product_id], same_count=True)
+            if openings and await db.scalar(select(StocktakeLine.first).where(StocktakeLine.stocktake_id == s.id, StocktakeLine.product_id == product_id)):
+                openings = {product_id: stock.Opening(Decimal("Infinity"))}
         said = await counting.count(
             db, CountIn(warehouse_id=s.warehouse_id, note=f"عدّ وصل بعد اعتماد جرد رقم {s.number}", items=[{"product_id": product_id, "qty": x["would_be"]}]),
-            user, ref_type=TYPE, ref_id=row.id, counted_at={product_id: x["last_at"]})
+            user, ref_type=TYPE, ref_id=row.id, counted_at={product_id: x["last_at"]}, openings=openings)
         if said[0]["status"] != counting.SAVED:
             raise BusinessError("ده محتاج صلاحية اعتماد الجرد.")
         row.difference = x["would_be"] - (x["balance"] or ZERO)
@@ -139,7 +145,7 @@ async def tell(db: AsyncSession, stocktake_id: uuid.UUID, user) -> None:
 
     more, who = len(found) - NAMED, isolated(user.full_name)
     await notify_people(
-        db, APPROVE, tenant_id=s.tenant_id, type=TYPE, severity="warning", link=link, data={"from": str(user.id)},
+        db, APPROVE, tenant_id=s.tenant_id, branch=s.warehouse_id, type=TYPE, severity="warning", link=link, data={"from": str(user.id)},
         title=(f"عدّ وصل بعد اعتماد جرد رقم {s.number}", f"Counts arrived after stocktake no. {s.number} was approved"),
         body=(f"من {who}: {said('ar')}{f'، و{counted(more, 'صنف واحد', 'صنفين', 'أصناف', 'صنف')} كمان' if more > 0 else ''}. الرصيد ما اتغيّرش: افتح الجرد وقرر تضيفهم ولا لأ.",
               f"From {who}: {said('en')}{f' and {count(more, 'more product')}' if more > 0 else ''}. Stock didn't change: open the stocktake to add them or not."))

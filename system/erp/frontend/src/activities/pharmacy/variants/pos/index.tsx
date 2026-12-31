@@ -7,7 +7,9 @@ import { FileText, ShieldAlert } from "lucide-react";
 import { Input } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
 import type { FieldDef } from "@app/lib/workspace";
+import { D } from "@/lib/format";
 import "./strings";
+import { UsedNumberQuestion, type useUsedNumber } from "./usedNumber";
 
 export interface DrugProduct {
   name: string;
@@ -54,17 +56,27 @@ export function DrugInfo({ product, compact = false }: { product: DrugProduct; c
   );
 }
 
+/** On a bill's line, once it takes goods nobody wrote the expiry date of: those with a date go out first. */
+export function UndatedNote({ product: p, qty }: { product: { current_qty?: string | number | null; undated_qty?: string | number | null }; qty: string }) {
+  const { t } = useErpText();
+  if (p.current_qty == null || !D(p.undated_qty).gt(0) || D(qty).lte(D(p.current_qty).minus(D(p.undated_qty)))) return null;
+  return <span className="block text-[12px] leading-snug text-muted-foreground">{t("تاريخ الصلاحية مش متسجّل، بص عليه على العلبة")}</span>;
+}
+
 /** The prescription inputs (the workspace's sale fields), shown when the cart needs them. */
 export function PrescriptionPanel({
   fields,
   value,
   onChange,
   needs,
+  asked,
 }: {
   fields: FieldDef[];
   value: Record<string, string>;
   onChange: (v: Record<string, string>) => void;
   needs: ReturnType<typeof prescriptionNeeds>;
+  /** The question about a number used before, where a sale is paid. */
+  asked?: ReturnType<typeof useUsedNumber>;
 }) {
   const { t, named } = useErpText();
   if (!needs.rx.length) return null;
@@ -110,6 +122,7 @@ export function PrescriptionPanel({
           {t("مطلوب قبل التأكيد:")} {list(fields.filter((f) => missing.includes(f.key)).map(label))}
         </p>
       )}
+      {asked && <UsedNumberQuestion asked={asked} />}
     </section>
   );
 }

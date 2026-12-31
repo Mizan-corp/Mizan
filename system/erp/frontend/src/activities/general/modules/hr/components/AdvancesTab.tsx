@@ -12,22 +12,31 @@ import { sound } from "@/lib/sound";
 import { Badge, Button, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { moneyIn, useCurrency } from "@app/lib/currency";
+import { useFeature } from "@app/lib/nav";
+import { TenantLink } from "@app/lib/tenant";
+import { useWriteOnce } from "@app/lib/writeOnce";
 import { pageCount } from "../../finance/lib";
-import { type Paged, RECORD_TYPE } from "../lib";
+import { monthName, type Paged, RECORD_TYPE } from "../lib";
 import { reasonOf } from "../log";
 import { useText } from "../strings";
 import { Pager, Rows, useEmployeeOptions } from "./common";
+import { shiftOf } from "./Shortages";
 
 interface Advance {
   id: string; employee_id: string; emp_name: string; amount: string; date: string; note: string | null;
   record_type: string | null; status: "active" | "cancelled"; carried_from_period_id: string | null; collected_month: string | null; settled_reason: string | null; cancel_reason: string | null;
+  /** The shift, when it is about a shortage in one. */
+  shift_id: string | null; shift_on: string | null; shift_at: string | null; shift_branch: string | null;
+  /** The month whose salary will count it, until one did. */
+  due_month?: string;
 }
 
 const PAGE_SIZE = 50;
 const emptyForm = { employee_id: "", amount: "", date: "", note: "", record_type: "سلفة", source: "" };
 
 export function AdvancesTab() {
-  const { L } = useText();
+  const { L, en } = useText();
+  const cash = useFeature("hr.advances"); // off: what was given is still listed and collected, and no more is given
   const qc = useQueryClient();
   const { toast } = useToast();
   const cur = useCurrency();
@@ -51,9 +60,9 @@ export function AdvancesTab() {
   };
   const isAdvance = form?.record_type === "سلفة";
   const amountOk = !!form && !!readAmount(form.amount, 2)?.gt(0);
-  const create = useMutation({
-    mutationFn: (f: typeof emptyForm) =>
-      api.post("/hr/advances", {
+  const create = useWriteOnce({
+    mutationFn: (f: typeof emptyForm, once) =>
+      once.post("/hr/advances", {
         employee_id: f.employee_id, amount: readAmount(f.amount, 2)?.toFixed(2), date: f.date || undefined, note: f.note || null,
         record_type: f.record_type, ...(f.record_type === "سلفة" ? sourceFields(f.source) : {}),
       }),
@@ -81,11 +90,30 @@ export function AdvancesTab() {
 
   const rows = list.data?.items ?? [];
   const kind = (a: Advance) => RECORD_TYPE[a.record_type ?? "سلفة"] ?? { label: a.record_type ?? "", en: a.record_type ?? "", tone: "warning" as const };
-  /** Its note, and why it was cancelled: the server's own words where it was carried over, and the shop's as typed. */
-  const noted = (a: Advance) => (a.carried_from_period_id ? [reasonOf(a.note, L), reasonOf(a.cancel_reason, L)] : [a.note, a.cancel_reason]);
+  /** Its note, and why it was cancelled: the server's own words in the reader's language, and the shop's as typed. */
+  const noted = (a: Advance) => {
+    if (!a.shift_id && !a.carried_from_period_id) return [a.note, a.cancel_reason];
+    const shift = en && a.shift_on && shiftOf({ on: a.shift_on, at: a.shift_at, branch: a.shift_branch }, L);
+    return [shift ? `${a.record_type === "مكافأة" ? "Given back: shortage" : "Shortage"}, shift of ${shift}` : reasonOf(a.note, L), reasonOf(a.cancel_reason, L)];
+  };
+  /** Where a shift's shortage is decided, or with which month's salary what was deducted of it goes back. */
+  const ofShortage = (a: Advance) => {
+    const month = a.collected_month ?? a.due_month;
+    if (!a.shift_id || !month || a.status === "cancelled") return null;
+    const named = monthName(Number(month.slice(5)), en);
+    if (a.record_type === "مكافأة") return a.collected_month ? L(`رجع مع مرتب ${named}`, `Went back with ${named}'s salary`) : L(`هيرجع مع مرتب ${named}`, `Goes back with ${named}'s salary`);
+    return !a.collected_month && (
+      <>
+        {L("القرار فيه من صفحة", "Decided on the")}{" "}
+        <TenantLink to={`/hr/payroll?month=${month}`} className="font-semibold text-ink underline underline-offset-4 max-md:inline-block max-md:min-h-11 max-md:py-3">{L("المرتبات", "payroll page")}</TenantLink>
+      </>
+    );
+  };
   /** What became of it, or the way to cancel it. */
-  const standing = (a: Advance) => (
-    a.status === "cancelled" ? <Badge tone="muted">{L("ملغي", "Cancelled")}</Badge> : a.collected_month ? (
+  const standing = (a: Advance, shortage = ofShortage(a)) => (
+    a.status === "cancelled" ? <Badge tone="muted">{L("ملغي", "Cancelled")}</Badge> : shortage ? (
+      <span className="text-[11px] text-muted">{shortage}</span>
+    ) : a.collected_month ? (
       <span className="text-[11px] text-muted">{L("في مرتبات", "In the pay of")} <span className="num" dir="ltr">{a.collected_month}</span></span>
     ) : a.settled_reason ? (
       <span className="text-[11px] text-muted">{L("اتسوّى قبل كده:", "Already settled:")} {a.settled_reason}</span>
@@ -96,7 +124,7 @@ export function AdvancesTab() {
         onClick={() => { setCancelling(a); setReason(""); }}>{L("إلغاء", "Cancel")}</Button>
     )
   );
-  const title = L("سلفة أو خصم أو مكافأة", "Advance, deduction or bonus");
+  const title = cash ? L("سلفة أو خصم أو مكافأة", "Advance, deduction or bonus") : L("خصم أو مكافأة", "Deduction or bonus");
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-line bg-card p-3">
@@ -113,13 +141,13 @@ export function AdvancesTab() {
             </Select>
           </div>
         </div>
-        <Button onClick={() => setForm({ ...emptyForm, employee_id: employee })}><Plus className="size-4" /> {title}</Button>
+        <Button onClick={() => { create.reset(); setForm({ ...emptyForm, employee_id: employee, record_type: cash ? "سلفة" : "خصم" }); }}><Plus className="size-4" /> {title}</Button>
       </div>
 
       {list.isLoading ? <Rows /> : list.isError ? (
         <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />
       ) : !rows.length ? (
-        <Empty text={L("مفيش سلف ولا خصومات ولا مكافآت", "No advances, deductions or bonuses")} icon={<HandCoins className="size-10" />} />
+        <Empty text={cash ? L("مفيش سلف ولا خصومات ولا مكافآت", "No advances, deductions or bonuses") : L("مفيش خصومات ولا مكافآت", "No deductions or bonuses")} icon={<HandCoins className="size-10" />} />
       ) : (
         <>
           <ResponsiveList tableFrom={720} table={
@@ -158,9 +186,12 @@ export function AdvancesTab() {
             </div>
           }>
             <ListRows label={L("السلف والخصومات والمكافآت", "Advances, deductions and bonuses")}>
-              {rows.map((a) => (
-                <ListRow key={a.id} title={a.emp_name} amount={moneyIn(a.amount, cur)} aside={standing(a)}
-                  details={[L(kind(a).label, kind(a).en), a.carried_from_period_id && L("مرحّلة", "Carried over"), fmtDate(a.date), ...noted(a)]} />
+              {rows.map((a) => [a, ofShortage(a)] as const).map(([a, shortage]) => (
+                <ListRow key={a.id} wholeName title={a.emp_name} amount={moneyIn(a.amount, cur)} aside={!shortage && standing(a)}
+                  details={[<span key="all" className="block whitespace-normal">
+                    {[L(kind(a).label, kind(a).en), a.carried_from_period_id && L("مرحّلة", "Carried over"), fmtDate(a.date), ...noted(a)].filter(Boolean).join(" · ")}
+                    {shortage && <span className="block">{shortage}</span>}
+                  </span>]} />
               ))}
             </ListRows>
           </ResponsiveList>
@@ -197,7 +228,7 @@ export function AdvancesTab() {
             <div>
               <label htmlFor="advf-type" className="mb-1 block text-xs font-semibold text-muted">{L("النوع", "Kind")}</label>
               <Select id="advf-type" value={form.record_type} onChange={(e) => setForm({ ...form, record_type: e.target.value })}>
-                <option value="سلفة">{L("سلفة (بتتصرف دلوقتي وبتتخصم من المرتب)", "Advance (paid now, taken out of the salary)")}</option>
+                {cash && <option value="سلفة">{L("سلفة (بتتصرف دلوقتي وبتتخصم من المرتب)", "Advance (paid now, taken out of the salary)")}</option>}
                 <option value="خصم">{L("خصم من المرتب", "Deduction from the salary")}</option>
                 <option value="مكافأة">{L("مكافأة بتتضاف للمرتب", "Bonus added to the salary")}</option>
               </Select>

@@ -22,8 +22,18 @@ export const REFUSALS: Record<string, string> = {
   "انتهت الفترة التجريبية لمساحة العمل — مساحة العمل في وضع القراءة فقط. اشترك من لوحة المالك لتفعيل الإضافة والتعديل.": "The trial has ended, so this workspace is read-only. Subscribe from the owner panel to add and edit again.",
   "انتهت فترة الاشتراك المدفوعة — مساحة العمل في وضع القراءة فقط وبياناتك محفوظة. جدّد الاشتراك من لوحة المالك.": "The paid period has ended, so this workspace is read-only. Your data is safe. Renew from the owner panel.",
   "وصلت إلى الحد الأقصى لعدد الفروع المسموح به في باقتك ({}/{}). يرجى ترقية باقتك لإضافة فرع جديد.": "You've reached your plan's limit of branches ({}/{}). Upgrade to add another.",
-  "وحدة «{}» غير مفعلة في اشتراك المنشأة الحالي. يمكنك تفعيلها من متجر الإضافات.": "“{}” isn't turned on in this workspace. You can turn it on from the modules page.",
   "مساحة التخزين ممتلئة: لا يمكن رفع ملفات جديدة. حرّر مساحة أو رقِّ الباقة من لوحة المالك؛ البيع والعمل اليومي مستمران.": "Storage is full, so new files can't be uploaded. Free some space, or upgrade from the owner panel. Selling and daily work go on.",
+
+  // A pharmacy's batches
+  "رقم التشغيلة وتاريخ الصلاحية مطلوبان عند استلام هذا الصنف": "This product needs its batch number and expiry date before it goes into stock.",
+  "تاريخ صلاحية التشغيلة {} مطلوب": "Batch {} needs its expiry date.",
+  "التشغيلة {} مسجلة بتاريخ صلاحية {}": "Batch {} is already recorded with the expiry date {}. Check which one is right.",
+  "التشغيلة {} كلها ليها تاريخ واحد. اكتبه للكمية كلها.": "Batch {} has one expiry date. Write it for the whole quantity.",
+  "اكتب رقم التشغيلة اللي على العلبة": "Write the batch number that is on the box.",
+  "الكمية دي اتغيّرت من ساعة ما فتحت الصفحة. بصّ عليها تاني وبعدها احفظ.": "This quantity has changed since you opened the page. Look at it again, then save.",
+  "المكتوب أكتر من اللي من غير تاريخ ({})": "That is more than what has no date ({}).",
+  "المخزون غير كافي لـ {} ({}). الناقص {}. اكتبهم من صفحة الصيدلية، «التشغيلات والصلاحية».":
+    "{} can’t be dispensed yet: some of it has no batch number or expiry date. Write them on the Pharmacy page, under “Batches and expiry”.",
 
   // Permissions
   "ليس لديك صلاحية لهذه العملية": "Your account isn't allowed to do this.",
@@ -47,6 +57,9 @@ export const REFUSALS: Record<string, string> = {
   "دورك لا يسمح بالخصم. صاحب المحل يحدد لكل دور أقصى خصم من «الموظفين والصلاحيات»، في «الأدوار»": "Your role can't give discounts. The shop's owner sets each role's highest discount in Staff and permissions, under Roles.",
   "خصم «{}» أكبر من أقصى خصم لدورك ({}%): {} على هذا الصنف": "The discount on “{}” is more than your role's highest ({}%): {} on this product.",
   "الخصم على الفاتورة أكبر من أقصى خصم لدورك ({}%): {} على هذه الفاتورة": "The invoice discount is more than your role's highest ({}%): {} on this invoice.",
+  "أصناف اتلغت بعد الخصم، وبقى أكبر من المسموح: {}. لازم يتغيّر قبل الدفع.": "Dishes were cancelled after the discount, and it is now over the limit: {}. It has to change before paying.",
+  "الخصم ده محتاج مدير يغيّره.": "A manager has to change this discount.",
+  "الطلب ده اتدفع. الخصم بعد الدفع بيبقى مرتجع من فاتورته.": "This order is paid. After that, money goes back as a return on its invoice.",
   "يجب اختيار المحفظة": "Choose the wallet.",
   "المحفظة غير موجودة": "This wallet isn't here any more.",
   "هذه المحفظة موقوفة": "This wallet is stopped.",
@@ -62,6 +75,9 @@ export const REFUSALS: Record<string, string> = {
   "الخزنة غير موجودة": "This safe isn't here any more.",
   "الخزنة موقوفة": "This safe is stopped.",
   "لا يوجد صنف بهذا الباركود": "No product has this barcode.",
+
+  // Transfers between branches
+  "«{}» بيتعد بالواحدة. اكتب رقم من غير كسور.": "{} is counted by the piece. Enter a whole number.",
 
   // Invoices, quotes, drafts and returns
   "الفاتورة غير موجودة": "This invoice isn't here any more.",
@@ -128,16 +144,40 @@ export const REFUSALS: Record<string, string> = {
   "لا يمكن حذف معاملة من وردية مغلقة": "An entry can't be deleted from a closed shift.",
   "هذه العملية ملغاة بالفعل": "This entry is already cancelled.",
   "هذه العملية تخص فاتورة — ألغِ الفاتورة أو سجّل مرتجعاً بدلاً من حذفها": "This entry belongs to an invoice. Cancel the invoice or make a return instead of deleting it.",
+  "دي فلوس مدفوعة قبل الفاتورة. صحّحها أو ردّها من الشغل اللي اتدفعت عليه، مش من هنا": "This money was paid before the invoice. Correct it or give it back from the work it was paid for, not from here.",
+  "الفلوس دي اتسلمت للخزنة ودخلت رصيدها، فمش بتتلغي من الدرج. لو لازم ترجع: مدير معاه صلاحية المالية يعمل «سحب» من الخزنة، وبعده تتسجّل في الدرج «إيداع» بنفس المبلغ، من فلوس المحل": "This money was handed to a safe and is in its balance, so it isn't cancelled from the drawer. If it must come back: a manager with the Finance permission makes a withdrawal from the safe, then it is entered in the drawer as a deposit of the same amount, the shop's own money.",
+  "الفلوس دي رجعت لعميل من كشف حسابه، ودينه رجع عليه. لو رجّعها للدرج، سجّلها دفعة جديدة منه": "This money went back to a customer from their statement, and they owe it again. If they return it to the drawer, record it as a new payment from them.",
+  "الحركة دي مرتبطة بحاجة تانية اتسجّلت معاها، فمش بتتلغي من الدرج. صحّحها من المكان اللي اتسجّلت منه": "This entry is tied to something else recorded with it, so it isn't cancelled from the drawer. Correct it where it was recorded.",
   "لا يمكنك الاطلاع على وردية موظف آخر": "You can't see someone else's shift.",
   "إلغاء حركات الدرج للمشرف أو المدير فقط": "Only a supervisor or a manager can cancel drawer entries.",
   "إدخال عدّ وردية أُغلقت من غير عدّ متاح للمدير فقط": "Only a manager can enter the count of a shift that was closed without one.",
   "الوردية ما زالت مفتوحة، ويُدخل العدّ عند إغلاقها": "This shift is still open. Its count is entered when it closes.",
   "عدّ هذه الوردية مسجَّل بالفعل": "This shift's count is already recorded.",
 
+  // Employees, their advances and the money these are paid from
+  "الموظف غير موجود": "This employee isn't here any more.",
+  "الموظف موقوف": "This employee is stopped.",
+  "كود الموظف مستخدم لموظف آخر": "Another employee has this code.",
+  "اكتب آخر يوم شغل": "Write the last day of work.",
+  "آخر يوم شغل بيتكتب للموظف الموقوف بس": "Only a stopped employee has a last day of work.",
+  "آخر يوم شغل قبل تاريخ التعيين": "The last day of work is before the start date.",
+  "آخر يوم شغل مايزيدش عن آخر الشهر ده": "The last day of work can't be after the end of this month.",
+  "حدد الخزنة أو المحفظة التي تُصرف منها السلفة": "Choose the safe or wallet the advance is paid from.",
+  "اختر خزنة أو محفظة واحدة فقط": "Choose one safe or one wallet.",
+  "المحفظة موقوفة": "This wallet is stopped.",
+  "رصيد الخزنة غير كافٍ ({} ج.م)": "There isn't enough in this safe: it holds {} EGP.",
+  "السجل غير موجود": "This record isn't here any more.",
+  "هذا السجل ملغى بالفعل": "This record is already cancelled.",
+  "سلفة مرحّلة من رواتب شهر سابق: لا تُلغى إلا بإعادة فتح ذلك الشهر": "This advance was carried over from an earlier month. Reopen that month to cancel it.",
+  "السجل ده اتحسب في رواتب شهر {}": "This record is already counted in the salaries of {}.",
+  "السجل ده متعلّم إنه اتسوّى قبل كده: {}": "This record is marked as settled earlier.",
+
   // Repairs
   "التذكرة غير موجودة": "There is no such ticket.",
   "التذكرة اتلغت، فمالهاش فاتورة": "This ticket was cancelled, so it has no invoice.",
   "التذكرة خلصت، فمش هينفع تغيّر سعرها أو رد العميل عليه": "The ticket is over, so its price and the customer's answer can't change.",
+  "الكشف اتعمله فاتورة. رجّعها الأول عشان تحدد سعر الإصلاح": "The inspection has its invoice. Return that invoice first to price the repair.",
+  "العميل وافق على كشف قبل كده. اختار الأول: يتخصم من سعر الإصلاح ولا يتدفع فوقه": "The customer agreed to an inspection before. Choose first: it comes off the repair’s price, or is paid on top of it.",
   "السعر اتغيّر من ساعة ما فتحت التذكرة. راجع السعر الجديد مع العميل الأول.": "The price has changed since you opened the ticket. Go over the new price with the customer first.",
   "المرحلة دي بتتغيّر لما تسجّل رد العميل على السعر. سجّله من خانة «السعر» في التذكرة.": "This stage changes when you record the customer's answer to the price. Record it under “Price” on the ticket.",
   "مراحل الصيانة هنا مفيهاش مرحلة إلغاء": "The repair stages here have no cancelled stage.",
@@ -153,6 +193,30 @@ export const REFUSALS: Record<string, string> = {
   "الصيانة المجانية بيقررها اللي بيحدد السعر": "Only someone who sets prices can make a repair free.",
   "فيه قطع على التذكرة لسه من غير فاتورة. اعمل الفاتورة، أو شيل القطع اللي ما اتركبتش عشان ترجع المخزون.": "There are parts on this ticket with no invoice yet. Make the invoice, or take off the parts that weren't fitted so they go back to stock.",
   "التذكرة دي ليها فاتورة ({}). لو فيها غلط اعملها مرتجع من المبيعات الأول.": "This ticket has an invoice ({}). If it's wrong, return it in Sales first.",
+  "التذكرة خلصت، فمش هينفع تستلم عليها فلوس": "This ticket is finished, so no money can be taken for it.",
+  "السعر {} والمدفوع كده هيبقى {}. قلّل المبلغ.": "That would be more than the price. Enter a smaller amount.",
+  "رد الفلوس محتاج حد بيستلم فلوس الصيانة": "Giving money back needs someone who takes money for repairs.",
+  "العميل ما وافقش على كشف في التذكرة دي": "The customer didn't agree to an inspection on this ticket.",
+
+  // Money taken before an invoice (sales/services/held.py)
+  "المبلغ غير صحيح": "This amount isn't valid.",
+  "المبلغ لازم يكون أكبر من صفر": "The amount must be more than zero.",
+  "طريقة الدفع كاش أو محفظة أو بنك أو كارت": "Pay by cash, wallet, bank or card.",
+  "الدفعة غير موجودة": "This payment wasn't found.",
+  "الدفعة دي اتصحّحت قبل كده": "This payment was already corrected.",
+  "اللي استلم الدفعة هو اللي يصحّحها": "Only the person who took this payment can correct it.",
+  "الدفعة دي اتستخدم أو اترد جزء منها، فمش هينفع تتصحّح": "Part of this payment was used or given back, so it can't be corrected.",
+  "الوردية اللي استلمت الدفعة اتقفلت. ردّها وسجّلها من جديد": "The shift that took this payment is closed. Give it back and record it again.",
+  "مفيش فلوس مدفوعة قبل الفاتورة هنا": "There is no money paid before the invoice here.",
+  "المدفوع قبل الفاتورة {} ج.م بس": "Only EGP {} was paid before the invoice.",
+  "الباقي من الدفعة دي {} ج.م بس": "Only EGP {} is left of this payment.",
+  "اختار العميل اللي هيتحط المبلغ على حسابه": "Choose the customer whose account it goes on.",
+  "افتح ورديتك في الفرع ده الأول، عشان الفلوس تتحسب عليها": "Open your shift in this branch first, so the money is counted in it.",
+  "العملية دي اتسجلت قبل كده بأرقام مختلفة. حدّث الصفحة وراجعها": "This was already recorded with other figures. Refresh the page and check it.",
+  "اكتب السبب": "Write the reason.",
+  "الفلوس دي بتاعة عميل تاني": "This money belongs to another customer.",
+  "رد الفلوس دي محتاج حد معاه صلاحية المرتجعات": "Giving this money back needs someone who can make returns.",
+  "الدفعة دي اتاخدت من غير وردية، فتصحيحها محتاج حد معاه صلاحية المرتجعات": "This payment was taken without a shift, so correcting it needs someone who can make returns.",
 
   // A copy installed on the shop's own devices
   "انتهى ترخيص ميزان على هذا الجهاز. البيانات متاحة للعرض فقط. جدّد الاشتراك من لوحة المالك أو أدخل مفتاح ترخيص جديد.": "Mizan's licence on this device has ended, so it is read-only. Renew from the owner panel, or enter a new licence key.",

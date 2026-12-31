@@ -21,6 +21,6 @@ export function HomeInvoiceLimitNotice() {
   if (!runs || !data) return null;
   return (
     <InvoiceLimitNotice quota={data.quotas.monthly_sales} lang={lang}
-      action={<Link to={tenantTo("/pricing")} className={buttonVariants({ size: "sm" })}>{upgradeLabel(lang)}</Link>} />
+      action={<Link to={tenantTo("/settings/plan")} className={buttonVariants({ size: "sm" })}>{upgradeLabel(lang)}</Link>} />
   );
 }

@@ -5,18 +5,21 @@ import uuid
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Path, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Path, Query, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import get_print_user, require_open_period, require_perm
+from app.framework import idempotency
+from app.framework.features import must_have, require_feature
 from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
 from app.activities.general.modules.finance.services.periods import is_closed
 from app.activities.general.modules.hr.schemas import (
     MONTH_PATTERN,
+    AccountsOut,
     AdvanceCancel,
     AdvanceCreate,
     AttendanceCreate,
@@ -31,15 +34,18 @@ from app.activities.general.modules.hr.schemas import (
     PayrollUpdate,
     ShiftCreate,
     ShiftUpdate,
+    ShortageDecided,
+    ShortageDecision,
+    TurningOut,
 )
 from app.activities.general.modules.hr.services import advances as advances_service
+from app.activities.general.modules.hr.services import attendance_feature
 from app.activities.general.modules.hr.services import employees as employees_service
 from app.activities.general.modules.hr.services import attendance_file, full_salary, leavers
 from app.activities.general.modules.hr.services import attendance as hr_attendance_service
 from app.activities.general.modules.hr.services import payroll as payroll_service
 from app.activities.general.modules.hr.services import payroll_engine
-from app.activities.general.modules.hr.services import earlier_records, payslips, recalculation
-from app.activities.general.modules.hr.services.audit import audit, changes
+from app.activities.general.modules.hr.services import earlier_records, payslips, recalculation, shortages
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/hr", tags=["hr"])
@@ -48,6 +54,7 @@ PAYROLL = "payroll"
 APPROVE = "payroll:approve"
 PAY = "payroll:pay"
 Month = Annotated[str, Query(pattern=MONTH_PATTERN, description="YYYY-MM")]
+RECORDS = Depends(require_feature(attendance_feature.ATTENDANCE))  # what was recorded is still read while it is off
 OptionalMonth = Annotated[str | None, Query(pattern=MONTH_PATTERN, description="YYYY-MM")]
 
 
@@ -72,13 +79,13 @@ async def _paged(db: AsyncSession, select_sql: str, from_where: str, params: dic
 async def get_audit_log(entity_type: Annotated[str | None, Query(max_length=32)] = None, page: Page = 1,
                         page_size: PageSize = 50, db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
     """The HR audit trail, newest first, paged; `entity_type`: employee, attendance, advance,
-    payroll_entry, payroll_period (services/audit.py lists what is logged)."""
+    shortage, payroll_entry, payroll_period (services/audit.py lists what is logged)."""
     params = {"tid": bound_tenant_id(), "et": entity_type}
     out = await _paged(db, """a.id, a.action_type, a.entity_type, a.entity_id, a.reason, a.details, a.created_at,
                u.full_name as performed_by_name, e.name AS employee_name""",
                        """FROM hr_audit_log a LEFT JOIN users u ON a.performed_by=u.id
                            LEFT JOIN hr_employees e ON e.tenant_id = a.tenant_id AND e.id::text = CASE
-                               WHEN a.entity_type IN ('employee', 'advance', 'attendance') THEN a.entity_id
+                               WHEN a.entity_type IN ('employee', 'advance', 'attendance', 'shortage') THEN a.entity_id
                                ELSE a.details->>'employee_id' END
                            WHERE a.tenant_id = :tid AND (CAST(:et AS text) IS NULL OR a.entity_type = :et)""", params, "a.created_at DESC, a.id", page, page_size)
     for d in out["items"]:
@@ -99,7 +106,7 @@ async def list_shifts(db: AsyncSession = Depends(get_db), _=Depends(require_perm
     """), {"tid": bound_tenant_id()}))
 
 
-@router.post("/shifts")
+@router.post("/shifts", dependencies=[RECORDS])
 async def create_shift(data: ShiftCreate, db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
     sid = str(int(uuid.uuid4().int % 10**10))
     await db.execute(text("INSERT INTO hr_shifts (id, name, start_time, end_time, description) VALUES (:id,:name,:st,:et,:desc)"),
@@ -108,7 +115,7 @@ async def create_shift(data: ShiftCreate, db: AsyncSession = Depends(get_db), _=
     return {'id': sid, 'name': data.name}
 
 
-@router.put("/shifts/{shift_id}")
+@router.put("/shifts/{shift_id}", dependencies=[RECORDS])
 async def update_shift(shift_id: Annotated[str, Path(max_length=32)], data: ShiftUpdate, db: AsyncSession = Depends(get_db),
                        _=Depends(require_perm(PAYROLL))):
     """Change only the fields sent. The new hours count from the next calculation; an approved
@@ -126,7 +133,7 @@ async def update_shift(shift_id: Annotated[str, Path(max_length=32)], data: Shif
     return dict(row)
 
 
-@router.delete("/shifts/{shift_id}", status_code=204)
+@router.delete("/shifts/{shift_id}", status_code=204, dependencies=[RECORDS])
 async def delete_shift(shift_id: Annotated[str, Path(max_length=32)], db: AsyncSession = Depends(get_db),
                        _=Depends(require_perm(PAYROLL))):
     """An unused shift is deleted; one that employees or attendance days name is stopped instead."""
@@ -152,25 +159,19 @@ async def get_hr_settings(db: AsyncSession = Depends(get_db), _=Depends(require_
 @router.put("/settings")
 async def update_hr_settings(data: HRSettingsUpdate, db: AsyncSession = Depends(get_db),
                              current_user: User = Depends(require_perm(PAYROLL))):
-    before = await payroll_service.hr_settings(db)
-    sent = data.settings.model_dump(exclude_unset=True)
-    dropped = [k for k, v in sent.items() if v is None and k in payroll_engine.MAY_BE_EMPTY]
-    if dropped:  # a deduction rule emptied: the shop has none again
-        await db.execute(text("DELETE FROM hr_settings WHERE tenant_id = :t AND key = ANY(:keys)"), {"t": bound_tenant_id(), "keys": dropped})
-    for k, v in ((k, v) for k, v in sent.items() if v is not None):
-        # Flags are stored as the engine reads them ("True"/"False").
-        await db.execute(text("INSERT INTO hr_settings (key, value) VALUES (:k,:v) ON CONFLICT (tenant_id, key) DO UPDATE SET value=EXCLUDED.value"),
-                         {'k': k, 'v': str(v)})
-    after = await payroll_service.hr_settings(db)
-    changed = changes(before, after)
-    if changed:  # they change everyone's pay
-        await audit(db, "update", "payroll_settings", None, current_user.id, "تعديل إعدادات الرواتب", changed)
+    after = await payroll_service.save_rules(db, data.settings.model_dump(exclude_unset=True), current_user)
     await db.commit()
     return after
 
 
 # ── Employees ─────────────────────────────────────────────────────────────
 PUBLIC_EMPLOYEE_FIELDS = ("id", "emp_code", "name", "position", "is_active")
+
+
+@router.get("/employees/accounts", response_model=AccountsOut)
+async def list_accounts(db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
+    """The Mizan accounts for «حساب دخوله على البرنامج» on an employee's form: names only, for whoever can't open the staff page."""
+    return await employees_service.accounts(db)
 
 
 @router.get("/employees")
@@ -236,7 +237,7 @@ async def list_attendance(employee_id: uuid.UUID | None = None, month: OptionalM
     return await _paged(db, "a.*, e.name as emp_name", q, params, "a.work_date DESC, e.name, a.id", page, page_size)
 
 
-@router.post("/attendance")
+@router.post("/attendance", dependencies=[RECORDS])
 async def add_attendance(data: AttendanceCreate, db: AsyncSession = Depends(get_db),
                          current_user: User = Depends(require_perm(PAYROLL))):
     att_id = await employees_service.save_attendance(
@@ -247,23 +248,32 @@ async def add_attendance(data: AttendanceCreate, db: AsyncSession = Depends(get_
     return {"detail": "saved", "id": str(att_id)}
 
 
-@router.get("/attendance/sample-file", response_class=Response)
+@router.get("/attendance/turning", response_model=TurningOut)
+async def turning_attendance(db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
+    """What answering the other way to «المحل بيسجّل حضور؟» would do, for the page to say before it is saved."""
+    records = await payroll_service.records_attendance(db, await payroll_service.load_hr_settings(db))
+    then = await attendance_feature.turning(db, records)
+    return {"records": records, "then": then and {"ar": then[0], "en": then[1]}}
+
+
+@router.get("/attendance/sample-file", response_class=Response, dependencies=[RECORDS])
 async def attendance_sample_file(_: User = Depends(require_perm(PAYROLL))):
     """An example of the attendance file, with every column it reads explained (attendance_file.py)."""
     return Response(attendance_file.sample(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": "attachment; filename=attendance-sample.xlsx"})
 
 
-@router.post("/attendance/import-csv", response_model=AttendanceImported)
+@router.post("/attendance/import-csv", response_model=AttendanceImported, dependencies=[RECORDS])
 async def import_attendance_csv(
     file: UploadFile = File(...),
     lang: Annotated[str, Query(pattern="^(ar|en)$")] = "ar",
     check: Annotated[bool, Query(description="Say what the file would do, and save nothing")] = False,
+    client_id: Annotated[uuid.UUID | None, Form(description="The attempt: sent again, it gets the first one's answer")] = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_perm(PAYROLL)),
 ):
     content = await file.read(hr_attendance_service.MAX_BYTES + 1)
-    return await hr_attendance_service.import_attendance_csv_stream(db, content, current_user, file.filename or "", lang, check=check)
+    return await hr_attendance_service.import_attendance_csv_stream(db, content, current_user, file.filename or "", lang, check=check, attempt=client_id)
 
 
 # ── Payroll ────────────────────────────────────────────────────────────────
@@ -304,23 +314,27 @@ async def calculate_payroll(
 
 
 @router.get("/payroll/period")
-async def get_payroll_period(month: Month, db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
+async def get_payroll_period(month: Month, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm(PAYROLL))):
     """The month's period (read only: a month nobody calculated yet is a draft without an id); `basis`: what
-    calculating it now would go by (payroll.pay_basis); `asks`: the settings to answer first (payroll.unanswered);
+    calculating it now would go by (payroll.pay_basis); `attendance_from`: the later month attendance counts from;
+    `asks`: the settings to answer first (payroll.unanswered);
     `attendance_days`: the days recorded in it; `changed` and `changed_rules`: the employees something changed for
     since it was calculated, and what, and the shop's rules (recalculation.py); `earlier_records`: the advances,
     deductions and bonuses from earlier months it would count, until it is approved (earlier_records.py); `leavers`:
-    who stopped working and isn't paid right in it, which calculating doesn't mend (leavers.py); `month_closed`: its
+    who stopped working and isn't paid right in it, which calculating doesn't mend (leavers.py); `shortages`: its
+    cashiers' shift shortages, until it is approved (shortages.py); `paid_nothing`: who gets nothing because of them; `month_closed`: its
     books are closed, so approving it is an expense of today, titled `expense_title`."""
     start, end = payroll_service.month_range(month)
     recorded = await db.scalar(text("SELECT count(*) FROM hr_attendance WHERE tenant_id = :tid AND work_date >= :s AND work_date < :e"),
                                {"tid": bound_tenant_id(), "s": start, "e": end})
     period = await payroll_service.get_period(db, month)
     stored = await payroll_service.load_hr_settings(db)
-    basis = await payroll_service.pay_basis(db, stored)
-    return {**period, "attendance_days": recorded, "basis": basis, **await recalculation.changed(db, period, month),
+    basis = await payroll_service.pay_basis(db, stored, month)
+    return {**period, "attendance_days": recorded, "basis": basis,
+            "attendance_from": stored.get(attendance_feature.COUNTS_FROM) if basis == "full" else None, **await recalculation.changed(db, period, month),
             "earlier_records": await earlier_records.listed(db, period, month),
             "leavers": await leavers.to_look_at(db, month, period, basis),
+            "shortages": await shortages.listed(db, period, month, current_user), "paid_nothing": await shortages.paid_nothing(db, period),
             "month_closed": await is_closed(db, bound_tenant_id(), start), "expense_title": payroll_service.expense_title(month),
             "asks": payroll_service.unanswered(basis, stored)}
 
@@ -337,6 +351,14 @@ async def decide_earlier_record(
     employee's pay is calculated again."""
     await earlier_records.decide(db, month, advance_id, data.state, data.reason or None, str(current_user.id))
     return {"id": advance_id, "state": data.state}
+
+
+@router.put("/payroll/period/shortages/{shift_id}", response_model=ShortageDecided)
+async def decide_shortage(shift_id: uuid.UUID, month: Month, data: ShortageDecision, db: AsyncSession = Depends(get_db),
+                          current_user: User = Depends(require_perm(PAYROLL))):
+    """Deduct a shift's shortage from its cashier's pay of the month, part of it or none; their pay is calculated again."""
+    await shortages.decide(db, month, shift_id, data.amount, data.shortage, current_user)
+    return {"shift_id": shift_id, "deducted": data.amount}
 
 
 @router.post("/payroll/period/submit")
@@ -368,7 +390,10 @@ async def pay_payroll_period(
     current_user: User = Depends(require_perm(PAY)),
 ):
     """Pay the approved month from a safe (or bank account) or wallet."""
+    from app.activities.general.modules.finance.services import accounts
+
     data = data or PayrollPay()
+    await accounts.must_run(db, current_user, data.safe_id, data.wallet_id)
     total = await payroll_service.pay_payroll_period(db, month, str(current_user.id),
                                                      safe_id=data.safe_id, wallet_id=data.wallet_id)
     return {"detail": "paid", "total": total}
@@ -417,9 +442,13 @@ async def update_payroll(
 async def list_advances(employee_id: uuid.UUID | None = None, month: OptionalMonth = None,
                         page: Page = 1, page_size: PageSize = 50,
                         db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
-    """Advances, deductions and bonuses, newest first, paged: {items, total, page, page_size}."""
+    """Advances, deductions and bonuses, newest first, paged: {items, total, page, page_size}. One of a shift's shortage
+    has that shift's day, and its time and branch where they are said, for a screen in English: the note is in Arabic. Until
+    a month counted it, `due_month` is the one whose salary will."""
     q = ("FROM hr_advances a JOIN hr_employees e ON a.employee_id=e.id "
-         "LEFT JOIN hr_payroll_periods p ON p.id = a.collected_in_period_id WHERE a.tenant_id = :tid")
+         "LEFT JOIN hr_payroll_periods p ON p.id = a.collected_in_period_id "
+         "LEFT JOIN LATERAL (SELECT shift_on, shift_at, branch AS shift_branch FROM hr_shift_shortages s "
+         "WHERE s.tenant_id = :tid AND s.shift_id = a.shift_id ORDER BY s.decided_at DESC LIMIT 1) sh ON true WHERE a.tenant_id = :tid")
     params = {"tid": bound_tenant_id()}
     if employee_id:
         q += " AND a.employee_id=:eid"
@@ -427,16 +456,26 @@ async def list_advances(employee_id: uuid.UUID | None = None, month: OptionalMon
     if month:
         q += " AND a.date >= :start AND a.date < :end"
         params['start'], params['end'] = payroll_service.month_range(month)
-    return await _paged(db, "a.*, e.name as emp_name, p.month AS collected_month", q, params, "a.date DESC, a.created_at DESC, a.id", page, page_size)
+    out = await _paged(db, "a.*, e.name as emp_name, p.month AS collected_month, sh.*", q, params, "a.date DESC, a.created_at DESC, a.id", page, page_size)
+    waiting = [a for a in out["items"] if a["shift_id"] and a["status"] == "active" and not a["collected_month"]]
+    due = await payroll_service.due_months(db, {a["date"] for a in waiting})
+    for a in waiting:
+        a["due_month"] = due[a["date"]]
+    return out
 
 
 @router.post("/advances")
-async def add_advance(data: AdvanceCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm(PAYROLL))):
+async def add_advance(data: AdvanceCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm(PAYROLL)),
+                      idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
     """An advance (سلفة) is cash paid to the employee now, from a safe or wallet, and deducted from
     the month's salary. A deduction (خصم) or bonus (مكافأة) only changes the salary: no cash moves."""
-    advance_id = await advances_service.add_record(db, data, current_user)
+    key = idempotency.key_of(idempotency_key, data.client_id)
+    if (first := await idempotency.claim(db, "hr.advance", key, data.model_dump(exclude={"client_id"}), current_user.id)) is not None:
+        return first
+    result = {"detail": "saved", "id": str(await advances_service.add_record(db, data, current_user))}
+    await idempotency.remember(db, "hr.advance", key, result)
     await db.commit()
-    return {"detail": "saved", "id": str(advance_id)}
+    return result
 
 
 @router.post("/advances/{advance_id}/cancel")
@@ -474,4 +513,5 @@ async def employee_report(emp_id: uuid.UUID, month: Month, report_type: str = Qu
 
 @router.get("/attendance/report")
 async def attendance_report(month: Month, lang: Literal["ar", "en"] = "ar", db: AsyncSession = Depends(get_db), _=Depends(_report_auth)):
+    await must_have(db, attendance_feature.ATTENDANCE, None)
     return HTMLResponse(content=await payslips.attendance_report(db, month, lang))

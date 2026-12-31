@@ -3,7 +3,7 @@ both (platform/printing/sheet.py, receipt.py): what was sent and what arrived, w
 signatures. No prices: a driver carries it."""
 from decimal import Decimal
 
-from app.activities.general.modules.inventory.stocktake.approval import PIECES
+from app.activities.general.modules.inventory.services.stock import PIECES
 from app.platform.printing import receipt, sheet
 from app.platform.printing.sheet import Html, Shop, code, h
 
@@ -35,7 +35,7 @@ def note(shop: Shop, t: dict, width: str | None) -> str:
         return Html(f'<b dir="auto">{h((en and x["name_en"]) or x["name"])}</b>{lot}')
 
     def qty(value: Decimal, x: dict) -> Html:
-        unit = "" if x["unit"].strip() in PIECES else f' <small>{h(x["unit"])}</small>'
+        unit = "" if x["unit"].strip() in PIECES else f' <small>{sheet.beside(x["unit"].strip())}</small>'
         return Html(f'<bdi class="m">{sheet.quantity(value)}</bdi>{unit}')
 
     # Nobody received it yet: the column is left for a pen.

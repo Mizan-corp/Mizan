@@ -14,12 +14,16 @@ const { send } = vi.hoisted(() => ({ send: vi.fn(async (..._sent: unknown[]) => 
 const entry = (id: string, more: object) => ({ id, action_type: "update", entity_type: "employee", entity_id: null, reason: "", details: null, created_at: "2026-11-30T10:00:00+00:00",
   performed_by_name: "Ahmed", employee_name: "Mona", ...more });
 const advance = (id: string, more: object) => ({ id, employee_id: "e1", emp_name: "Mona", amount: "150.00", date: "2026-11-10", note: null, record_type: "خصم", status: "active",
-  carried_from_period_id: null, collected_month: null, settled_reason: null, cancel_reason: null, ...more });
+  carried_from_period_id: null, shift_id: null, collected_month: null, settled_reason: null, cancel_reason: null, ...more });
+const of = { shift_id: "s1", due_month: "2026-11", shift_on: "2026-11-21", shift_at: "16:00", shift_branch: "Maadi" };
 const PAGES: Record<string, unknown> = {
+  "/hr/employees/accounts": { items: [], counts_from: "2026-11-01" },
   "/hr/shifts": [{ id: "s1", name: "Morning", start_time: "09:00", end_time: "17:00", description: "", is_active: true, employees: 2 },
     { id: "s2", name: "Night", start_time: "22:00", end_time: "06:00", description: "", is_active: false, employees: 0 }],
-  "/hr/advances": { items: [advance("a1", {}), advance("a2", { record_type: "سلفة", carried_from_period_id: "p1", note: "سلفة مرحّلة من رواتب شهر 2026-10 (لم يغطها صافي الراتب)",
-    status: "cancelled", cancel_reason: "إعادة فتح رواتب شهر 2026-10" })], total: 2 },
+  "/hr/advances": { items: [advance("a1", {}), advance("a2", { ...of, note: "عجز وردية السبت 21 نوفمبر، 4:00 م، Maadi" }),
+    advance("a3", { ...of, shift_at: null, shift_branch: null, note: "راجع من عجز وردية السبت 21 نوفمبر", record_type: "مكافأة", status: "cancelled", cancel_reason: "اتفتح شهر الخصم تاني" }),
+    advance("a4", { record_type: "سلفة", carried_from_period_id: "p1", note: "سلفة مرحّلة من رواتب شهر 2026-10 (لم يغطها صافي الراتب)", status: "cancelled", cancel_reason: "إعادة فتح رواتب شهر 2026-10" }),
+    advance("a5", { ...of, record_type: "مكافأة" }), advance("a6", { ...of, record_type: "مكافأة", collected_month: "2026-11" })], total: 6 },
   "/hr/audit-log": { total: 3, items: [
     entry("l1", { reason: "تعديل الراتب", details: { monthly_salary: { from: "2600", to: "3000" }, is_active: { from: true, to: false } } }),
     entry("l2", { action_type: "submit", entity_type: "payroll_period", reason: "إرسال الرواتب للمراجعة", details: { month: "2026-11", from: "draft", to: "review", total: "30816.67" } }),
@@ -28,11 +32,11 @@ const PAGES: Record<string, unknown> = {
 vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: {
   get: async (path: string) => PAGES[Object.keys(PAGES).find((x) => path.startsWith(x)) ?? ""] ?? [], post: (p: string, b: unknown) => send(p, b), put: (p: string, b: unknown) => send(p, b) } }));
 
-const show = (tab: string) => render(
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <ToastProvider><MemoryRouter initialEntries={[`/hr?tab=${tab}`]}><HrPage /></MemoryRouter></ToastProvider>
-  </QueryClientProvider>,
-);
+const show = (tab: string) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  client.setQueryData(["role-screens", "none"], { features: { "hr.attendance": true, "hr.advances": true } });
+  return render(<QueryClientProvider client={client}><ToastProvider><MemoryRouter initialEntries={[`/hr?tab=${tab}`]}><HrPage /></MemoryRouter></ToastProvider></QueryClientProvider>);
+};
 const plain = (el: Element) => el.textContent!.replace(/[\u2066-\u2069]/g, "");
 const ARABIC = /[\u0600-\u06FF]/;
 const unread = () => [...document.querySelectorAll("*")].flatMap((el) => [...[...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent!), el.getAttribute("aria-label"), el.getAttribute("placeholder"), el.getAttribute("title")])
@@ -45,6 +49,14 @@ it.each([["shifts", "Morning"], ["advances", "Mona"], ["audit", "Mona"]])("%s", 
   show(tab);
   await screen.findAllByText(new RegExp(seen));
   expect(unread()).toEqual([]);
+});
+
+it("a shift's shortage says which shift, and where it is decided", async () => {
+  show("advances");
+  const [, , due, back, , waits, went] = (await screen.findAllByRole("row")).map(plain);
+  expect(due).toContain("Shortage, shift of Sat 21 Nov, 4:00 PM, MaadiDecided on the payroll page");
+  expect(back).toContain("Given back: shortage, shift of Sat 21 Nov · The month it was deducted in was opened againCancelled");
+  expect([waits, went].map((x) => x!.split("Maadi")[1])).toEqual(["Goes back with November's salary", "Went back with November's salary"]);
 });
 
 it("a shift is added, stopped and brought back in English", async () => {
@@ -90,10 +102,10 @@ it("the log says each change in words, in both languages", async () => {
   // the payroll settings: which, from what to what, by the names of their own screen
   const settings = { grace_period_minutes: { from: 10, to: 15 }, late_penalty_multiplier: { from: null, to: 1.5 }, weekend_day: { from: 4, to: 5 }, default_shift_start_hour: { from: "09:00", to: "10:00" },
     records_attendance: { from: null, to: false }, missing_checkout_penalty_hours: { from: 2, to: null }, apply_missing_checkout_penalty: { from: true, to: false } };
-  expect(inWords(settings, ar, "ج.م")).toBe("سماح التأخير (دقائق): 10 ← 15 · مضاعف خصم التأخير: مش متحدد ← 1.5 · يوم العطلة الأسبوعية: الجمعة ← السبت · بداية الوردية الافتراضية: 09:00 ← 10:00"
-    + " · تسجيل الحضور: مش متحدد ← لأ · خصم نسيان البصمة (ساعات): 2 ← مش متحدد");
-  expect(inWords(settings, (_, en) => en, "EGP")).toBe("Lateness allowed (minutes): 10 → 15 · Lateness multiplier: not set → 1.5 · Weekly day off: Friday → Saturday · Default shift starts at: 09:00 → 10:00"
-    + " · Recording attendance: not set → no · Deduction for a missed punch (hours): 2 → not set");
+  expect(inWords(settings, ar, "ج.م")).toBe("سماح التأخير: 10 ← 15 · خصم التأخير: مش متحدد ← 1.5 · يوم الإجازة الأسبوعية: الجمعة ← السبت · وردية اللي مالوش وردية: 09:00 ← 10:00"
+    + " · تسجيل الحضور: مش متحدد ← لأ · خصم نسيان البصمة: 2 ← مش متحدد");
+  expect(inWords(settings, (_, en) => en, "EGP")).toBe("Late arrival allowance: 10 → 15 · Lateness deduction: not set → 1.5 · Weekly day off: Friday → Saturday · Hours for people with no shift: 09:00 → 10:00"
+    + " · Recording attendance: not set → no · Deduction for a missed punch: 2 → not set");
   expect(reasonOf("كسر شاشة", (_, en) => en)).toBe("كسر شاشة");
   expect(reasonOf("سلفة مرحّلة من رواتب شهر 2026-11 (لم يغطها صافي الراتب)", (_, en) => en)).toBe("Advance carried over from the salaries of 2026-11 (the net pay didn't cover it)");
 });

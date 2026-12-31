@@ -41,8 +41,9 @@ def test_industry_routes_are_guarded_by_their_module():
     # Before the single loader, these were also served without the module guard under /restaurant.
     own = {p for _, p in _routes(registry.get_routers()["restaurant"])}
     assert not [p for _, p in _routes(app.router) if p.startswith("/restaurant/") and p not in own]
-    for module_id in ("restaurant", "kitchen_display"):
-        assert registry.get_routers()[module_id].dependencies, f"{module_id} has no module guard"
+    # A table's bill opens with a print token, which the guard's sign-in doesn't read: its route asks for the module itself.
+    for module_id, itself in (("restaurant", ["/restaurant/orders/{order_id}/bill"]), ("kitchen_display", [])):
+        assert [r.path for r in registry.get_routers()[module_id].routes if not r.dependencies] == itself, module_id
 
 
 def test_one_catalogue_and_one_store_of_active_modules():
@@ -98,7 +99,7 @@ def test_every_declared_permission_is_named_in_both_languages():
 
 
 def test_every_module_a_shop_can_see_says_what_it_does_in_both_languages():
-    """The modules page shows these words as they are: nothing of how Mizan is built."""
+    """«شكل الشغل» shows these words as they are: nothing of how Mizan is built."""
     from app.framework.loader import manifest_index
 
     for m in manifest_index().values():
@@ -114,16 +115,19 @@ def test_every_module_a_shop_can_see_says_what_it_does_in_both_languages():
 
 def test_a_permission_goes_to_the_standard_roles_its_module_names():
     """A module gives its permission to standard roles from its own manifest ("roles"), with no edit
-    in the platform's role list. A code that isn't a role would silently give it to nobody."""
+    in the platform's role list. A code that isn't a role would silently give it to nobody.
+    A role a module makes itself ("brings_roles") lists its own permissions there."""
+    from app.framework.loader import manifest_index
     from app.platform.permissions.access import declared_permissions
     from app.platform.permissions.roles import ROLE_LABELS, standard_permissions
 
     given = {p["id"]: p["roles"] for p in declared_permissions() if "roles" in p}
     assert "sales:discount" in given
+    made = [r for m in manifest_index().values() for r in m.get("brings_roles", []) if isinstance(r, dict)]
     for permission, roles in given.items():
         assert set(roles) <= set(ROLE_LABELS), permission
         held = {code for code in ROLE_LABELS if permission in standard_permissions(code)}
-        assert held == set(roles) | {"admin"}, permission
+        assert held == set(roles) | {"admin"} | {r["code"] for r in made if permission in r["permissions"]}, permission
 
 
 def test_every_built_in_form_field_is_named_in_both_languages():
@@ -193,7 +197,7 @@ APP = REPO / "system" / "core" / "backend" / "app"
 ACTIVITIES = APP / "activities"
 FRONTEND = REPO / "system" / "erp" / "frontend" / "src"
 # What an activity's folder may hold (ADR-010 D1); first-party activities may also share Python
-# code between their modules at the root (healthcare's seeder).
+# code between their modules at the root.
 ACTIVITY_ENTRIES = {"activity.json", "layout.json", "site_kit.json", "positions.json", "seed.py", "README.md", "modules", "variants", "themes",
                     "seed", "i18n", "assets", "__pycache__", "__init__.py"}
 
@@ -290,7 +294,7 @@ def test_legacy_ids_point_to_current_modules():
         assert old not in current, old
         assert new in current, f"{old} -> {new}"
     assert canonical_modules(["clinic", "healthcare_clinic", "retail-pos", "pos"]) == ["clinic", "pos"]
-    assert canonical_modules(["hlt_pharmacy", "hlt_emr"]) == ["hospital_pharmacy", "emr"]
+    assert canonical_modules(["hlt_pharmacy", "clinic", "emr"]) == ["clinic"]
 
 
 def test_frontend_mirrors_the_backend_layout():

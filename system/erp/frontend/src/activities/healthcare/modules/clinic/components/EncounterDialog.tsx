@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { HeartPulse } from "lucide-react";
+import { useBranch } from "@app/components/AppShell";
 import { api } from "@/lib/api";
 import { Input } from "@/components/kit/input";
 import { useDialogMutation } from "../useClinicActions";
@@ -14,6 +15,7 @@ import { VITALS, readVital, type VitalKey } from "../vitals";
 // Documents a clinical encounter (POST /clinic/encounters, clinic:doctor + access to the patient).
 export default function EncounterDialog({ patient, onClose }: { patient?: PatientRef; onClose: () => void }) {
   const { run, busy } = useDialogMutation();
+  const { branchId } = useBranch();
   const me = useSignedInDoctor();
   const [form, setForm] = useState({
     doctor_user_id: me,
@@ -42,6 +44,7 @@ export default function EncounterDialog({ patient, onClose }: { patient?: Patien
     if (wrong.length) return document.getElementById(`enc-${wrong[0].key}`)?.focus();
     const ok = await run(
       () => api.post("/clinic/encounters", {
+        warehouse_id: branchId,
         patient_id: picked.id,
         patient_name: picked.full_name,
         doctor_user_id: form.doctor_user_id,

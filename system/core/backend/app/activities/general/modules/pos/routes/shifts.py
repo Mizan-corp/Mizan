@@ -1,14 +1,17 @@
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
+from app.framework import idempotency
+from app.framework.events import notify
 from app.platform.permissions.access import can
 from app.platform.permissions.branches import must_change, must_read, readable
 from app.dependencies import allowed_after_end, decides_after_end, require_open_period, require_perm, verify_warehouse_access
+from app.activities.general.modules.finance.services import accounts
 from app.activities.general.modules.pos.models import DrawerTransaction, Shift, ShiftStatus
 from app.platform.auth.models.user import User
 from app.activities.general.modules.pos.schemas import (
@@ -24,6 +27,7 @@ from app.activities.general.modules.pos.schemas import (
     ShiftSummary,
     StoppedCashier,
     TransferDrawerRequest,
+    UncountedDrawers,
 )
 from app.activities.general.modules.pos import service as shift_service, stopped_till, uncounted
 from app.activities.general.modules.pos.left_in_drawer import left_in_drawer
@@ -138,8 +142,9 @@ async def close_with_manager(shift_id: uuid.UUID, data: CloseWithManagerRequest,
 # ── Revenue delivery ───────────────────────────────────────────────────────────
 
 @router.post("/{shift_id}/revenue-delivery")
-async def revenue_delivery(shift_id: uuid.UUID, data: RevenueDeliveryRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts"))):
-    return await shift_service.revenue_delivery(db, shift_id, data, current_user)
+async def revenue_delivery(shift_id: uuid.UUID, data: RevenueDeliveryRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts")),
+                           idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
+    return await shift_service.revenue_delivery(db, shift_id, data, current_user, idempotency.key_of(idempotency_key, data.client_id))
 
 
 # ── Transfer ───────────────────────────────────────────────────────────────────
@@ -150,8 +155,7 @@ async def transfer_drawer(shift_id: uuid.UUID, data: TransferDrawerRequest, db: 
     is_privileged = current_user.is_manager or can(current_user, "supervise")
     # Pass None as from_user_id so service skips ownership check for privileged users
     ownership_id = None if is_privileged else current_user.id
-    new_shift = await shift_service.transfer_drawer(db, shift_id, data.to_user_id, data.amount, ownership_id, data.notes, closed_by=current_user.id,
-                                                    sales_waiting=data.sales_waiting)
+    new_shift = await shift_service.transfer_drawer(db, shift_id, data.to_user_id, data.amount, ownership_id, data.notes, closed_by=current_user.id)
     out = ShiftOut.model_validate(new_shift)
     name = (await db.execute(text("SELECT full_name FROM users WHERE id=:id"), {"id": new_shift.cashier_id})).scalar()
     out.cashier_name = name
@@ -167,7 +171,10 @@ async def shift_summary(shift_id: uuid.UUID, db: AsyncSession = Depends(get_db),
     is_privileged = current_user.is_manager or can(current_user, "supervise")
     if not is_own and not is_privileged:
         raise HTTPException(status_code=403, detail="لا يمكنك الاطلاع على وردية موظف آخر")
-    return await shift_service.compute_summary(db, shift_id)
+    owed: list[dict] = []
+    if shift.closed_at is None and shift.warehouse_id:  # what other modules' work in this branch still waits to be paid
+        await notify("shift.before_closing", db, branch_id=shift.warehouse_id, found=owed)
+    return {**await shift_service.compute_summary(db, shift_id), "still_owed": owed}
 
 
 # ── People ─────────────────────────────────────────────────────────────────────
@@ -184,13 +191,15 @@ async def shift_people(shift_id: uuid.UUID, db: AsyncSession = Depends(get_db), 
 # ── Transactions ───────────────────────────────────────────────────────────────
 
 @router.post("/{shift_id}/transactions", response_model=DrawerTxOut)
-async def add_transaction(shift_id: uuid.UUID, data: DrawerTxCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts"))):
+async def add_transaction(shift_id: uuid.UUID, data: DrawerTxCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts")),
+                          idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
     await _shift(db, shift_id, current_user)
+    await accounts.must_reach(db, current_user, data.wallet_id)
     return await shift_service.add_transaction(
         db, shift_id, data.type, data.amount, current_user.id,
         note=data.note, category_id=data.category_id,
         payment_method=data.payment_method, wallet_id=data.wallet_id,
-        customer_id=data.customer_id, income=data.income,
+        customer_id=data.customer_id, income=data.income, key=idempotency.key_of(idempotency_key, data.client_id),
     )
 
 
@@ -237,6 +246,13 @@ async def list_shifts(
         o.cashier_name = cashier_name
         out.append(o)
     return out
+
+
+@router.get("/uncounted", response_model=UncountedDrawers)
+async def uncounted_drawers(warehouse_id: uuid.UUID | None = None, db: AsyncSession = Depends(get_db),
+                            current_user: User = Depends(require_perm("shifts", "supervise", "finance", "reports:finance"))):
+    """What sits in drawers closed without a count, in the branches the user reads (or in `warehouse_id`): said beside the cash totals."""
+    return await uncounted.waiting(db, await readable(db, current_user, warehouse_id))
 
 
 # ── Delete transaction ─────────────────────────────────────────────────────────

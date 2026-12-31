@@ -2,8 +2,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRepairsClient, RepairsError } from "./api";
 
-const AR = "العميل وافق على السعر ولسه مفيش فاتورة للإصلاح ده.";
-const EN = "The customer agreed to the price and this repair has no invoice yet.";
+const AR = "العميل وافق على السعر ولسه مفيش فاتورة للجهاز ده.";
+const EN = "The customer agreed to the price and this device has no invoice yet.";
 
 describe("what the server refuses", () => {
   afterEach(() => { vi.unstubAllGlobals(); document.documentElement.lang = ""; });

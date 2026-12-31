@@ -2,10 +2,11 @@
 // Quantities and money come as strings (Decimal on the server); dates are ISO strings.
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import type { AskedOf } from "@app/components/branchView";
 
 /** A product that needs attention in a branch, by the server's one rule (inventory/services/stock.py):
  * "low" when all branches together are at or below its reorder point (or have run out, with no point);
- * "out_here" when only this branch has none, which a transfer solves. */
+ * "out_here" when only this branch has none, and "low_here" when only its shelf is at the point: a transfer solves both. */
 export interface LowStockRow {
   product_id: string;
   product_name: string;
@@ -15,7 +16,7 @@ export interface LowStockRow {
   total_qty: string | number;
   reorder_point: string | number;
   unit: string;
-  state: "low" | "out_here";
+  state: "low" | "out_here" | "low_here";
   is_demo?: boolean;
 }
 
@@ -25,6 +26,13 @@ export function useLowStock(warehouseId: string | null | undefined) {
     queryFn: () => api.get<LowStockRow[]>("/stock/low-stock", { warehouse_id: warehouseId! }),
     enabled: !!warehouseId,
   });
+}
+
+/** How much is short: `products` in one of the branches at least, `low` of them to buy, and the branches with a short shelf, the most first. */
+export interface ShortSummary { products: number; low: number; is_demo: boolean; branches: { id: string; name: string; products: number }[] }
+
+export function useShort({ branch, ready }: AskedOf) {
+  return useQuery({ queryKey: ["low-stock", "summary", branch ?? "all"], queryFn: () => api.get<ShortSummary>("/stock/low-stock/summary", { warehouse_id: branch }), enabled: ready });
 }
 
 /** name_en is the English site's name (E1-06); none shows the Arabic there. */
@@ -84,6 +92,7 @@ export interface MovementRow {
   id: string;
   product_id: string;
   product_name?: string | null;
+  product_name_en?: string | null;
   warehouse_id: string;
   warehouse_name?: string | null;
   movement_type: string;
@@ -93,6 +102,8 @@ export interface MovementRow {
   note: string | null;
   /** The stocktake it came from: its note is Mizan's own words. */
   stocktake_number: number | null;
+  /** The transfer it belongs to: the screen says which, and what someone typed follows. */
+  transfer_number: string | null;
   created_by_name?: string | null;
   created_at: string;
 }
