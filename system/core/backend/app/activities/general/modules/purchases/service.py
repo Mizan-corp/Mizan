@@ -30,6 +30,10 @@ from app.activities.general.modules.purchases.schemas.supplier_price import (
 from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, lock_many, no_stock, record_movement
 from app.platform.tenancy.context import bound_tenant_id
 
+# What a supplier is owed is changed under this. A receipt or a return that has named him holds his row against FOR UPDATE, and two of
+# them would wait for one another; this one lets them name him.
+OWED = "SELECT 1 FROM suppliers WHERE id = :sid FOR NO KEY UPDATE"
+
 # ── Purchase Suggestions ────────────────────────────────────────────────────
 
 SUGGESTIONS_LIMIT = 500
@@ -534,7 +538,7 @@ async def receive_purchase(
         po.safe_id, po.wallet_id = safe_id, wallet_id
 
     if po.supplier_id:
-        await db.execute(text("SELECT 1 FROM suppliers WHERE id = :sid FOR UPDATE"), {"sid": po.supplier_id})
+        await db.execute(text(OWED), {"sid": po.supplier_id})
         # The receipt's value as a debit (we owe them), the payment as a credit.
         await db.execute(text("""
             INSERT INTO supplier_transactions (id, supplier_id, amount, type, reference_doc, notes, purchase_id, created_by)
@@ -993,7 +997,7 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
     returned. What the goods were worth lowers the supplier's balance, except the part the supplier
     pays back now into a safe or wallet (`refund_amount`). Callers commit through this function."""
     from app.activities.general.modules.finance.services import payments
-    from app.activities.general.modules.inventory.services.stock import apply_movement, get_balance
+    from app.activities.general.modules.inventory.services.stock import apply_movement
     from app.activities.general.modules.purchases.models.purchase_return import PurchaseReturn, PurchaseReturnItem
 
     sent = {"po_id": po_id, **data.model_dump(exclude={"client_id"})} if key else {}
@@ -1048,13 +1052,10 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
         data.safe_id = data.wallet_id = None
 
     # Products first, then balances: the same lock order as a receipt (see inventory stock._movement_cost).
-    await db.execute(text("SELECT id FROM products WHERE id = ANY(:ids) ORDER BY id FOR UPDATE"),
-                     {"ids": list(wanted)})
+    here = await lock_many(db, po.warehouse_id, list(wanted))
     for product_id, qty in wanted.items():
-        balance = await get_balance(db, product_id, po.warehouse_id, for_update=True)
-        if balance < qty:
-            name = await db.scalar(text("SELECT name FROM products WHERE id = :id"), {"id": product_id})
-            raise HTTPException(400, f"رصيد «{name}» في المخزن ({balance}) أقل من الكمية المرتجعة ({qty})")
+        if here[product_id].balance < qty:
+            raise HTTPException(400, f"رصيد «{here[product_id].name}» في المخزن ({here[product_id].balance}) أقل من الكمية المرتجعة ({qty})")
 
     await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"purchase_returns:{po.tenant_id}"})
     last = await db.scalar(text(
@@ -1086,7 +1087,7 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
                                 ref_id=ret.id, note=f"استرداد من مورد — مرتجع {ret.return_number}", user_id=current_user.id)
     owed_less = total - refund
     if po.supplier_id and owed_less > 0:
-        await db.execute(text("SELECT 1 FROM suppliers WHERE id = :sid FOR UPDATE"), {"sid": po.supplier_id})
+        await db.execute(text(OWED), {"sid": po.supplier_id})
         await db.execute(text("""
             INSERT INTO supplier_transactions (id, supplier_id, amount, type, reference_doc, notes, purchase_id, created_by)
             VALUES (gen_random_uuid(), :sid, :amt, 'credit', :ref, 'مرتجع مشتريات', :po, :uid)
