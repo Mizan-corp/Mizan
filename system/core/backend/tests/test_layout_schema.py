@@ -75,7 +75,8 @@ def test_activity_layouts_resolve_exactly_as_before_the_move():
     E1-06b added each label's English, label_en, beside it; test_module_registry checks those.
     «المخزون والجرد» became «المخزون»: stocktaking has a line of its own.
     HR's «الموظفون» is named in the general menu too: it stood beside «الموظفين والصلاحيات», the sign-in accounts.
-    The clinic's menu starts with reception's day.)"""
+    The clinic's menu starts with reception's day.
+    The restaurant's menu says only what it has, in the words the other activities use.)"""
     from app.catalog import activities
     from app.framework import variants
 

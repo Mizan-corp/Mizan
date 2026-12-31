@@ -16,6 +16,7 @@ const DEVICES = "كمبيوتر كمبيوترات لابتوب موبايل م�
 const ALSO: Record<string, string> = {
   retail: "محل دكان بقالة ميني ماركت سوبر ماركت مكتبة supermarket grocery mini market shop store " + DEVICES,
   pharmacy: "صيدلية أدوية drugstore chemist medicines",
+  restaurant: "مطعم كافيه قهوة كافتيريا كشري بيتزا مشويات restaurant cafe coffee takeaway",
   plumbing: "محل سباكة حدايد hardware sanitary",
   electrical: "محل كهرباء لمبات كابلات lighting cables",
   tiles: "بورسلين رخام أرضيات porcelain marble flooring",

@@ -87,7 +87,7 @@ Turns on: `pharmacy`, `batches`, `inventory`, `pos`, `finance`. Adapts: `invento
 
 ## Restaurant (`restaurant`, food_hospitality)
 
-إدارة صالة، طاولات، وشاشات مطبخ KDS تفاعلية وRestaurant-POS
+منيو وترابيزات وتيك أواي وشاشة مطبخ، ومعاها الكاشير والمخزون والحسابات
 
 Turns on: `restaurant`, `pos`, `inventory`, `finance`. Adapts: `pos`.
 

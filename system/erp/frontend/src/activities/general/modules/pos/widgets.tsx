@@ -13,6 +13,7 @@ import { useBranch } from "@app/components/AppShell";
 import { useBranchView } from "@app/components/branchView";
 import { KpiCard, PanelCard } from "@app/framework/widgets";
 import { useErpText } from "@app/lib/erpStrings";
+import { useSelling } from "@app/lib/selling";
 import { useTenantNav } from "@app/lib/tenant";
 import { owedOn, statusLabel } from "../sales/lib";
 import "../sales/salesStrings";
@@ -91,10 +92,13 @@ function MyShift() {
 }
 
 export function RecentSales() {
-  const { t, lang } = useErpText();
+  const { t, lang, en } = useErpText();
   const { asked, all, nameOf } = useBranchView();
   const recent = useRecentSales(7, asked);
   const keys = useHasKeys();
+  const sell = useSelling(useBranch().branchId);
+  const till = !sell || sell.to === "/pos";
+  const Icon = sell?.icon ?? ShoppingCart;
   const { tenantTo } = useTenantNav();
   const rows = recent.data ?? [];
   return (
@@ -112,11 +116,11 @@ export function RecentSales() {
         isEmpty={rows.length === 0}
         onRetry={() => recent.refetch()}
         emptyTitle={t("لا توجد مبيعات مسجلة")}
-        emptyDescription={t("ستظهر هنا العمليات لحظياً بمجرد إتمام أول بيع عبر الكاشير.")}
+        emptyDescription={t(till ? "ستظهر هنا العمليات لحظياً بمجرد إتمام أول بيع عبر الكاشير." : "أول ما حد يدفع، فاتورته هتظهر هنا.")}
         emptyAction={
-          <Button nativeButton={false} render={<Link to={tenantTo("/pos")} />} size="sm">
-            <ShoppingCart data-icon="inline-start" className="size-3.5" />
-            {t("ابدأ البيع الآن")}{keys ? " [F2]" : ""}
+          <Button nativeButton={false} render={<Link to={tenantTo(sell?.to ?? "/pos")} />} size="sm">
+            <Icon data-icon="inline-start" className="size-3.5" />
+            {till ? t("ابدأ البيع الآن") : en ? sell.label_en : sell.label}{keys ? " [F2]" : ""}
           </Button>
         }
       >

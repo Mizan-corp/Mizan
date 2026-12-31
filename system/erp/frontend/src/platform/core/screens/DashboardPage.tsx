@@ -11,23 +11,23 @@
  */
 import { Suspense } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ArrowRight, LayoutDashboard, ShoppingCart } from "lucide-react";
+import { ArrowLeft, ArrowRight, LayoutDashboard } from "lucide-react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Button } from "@/components/kit/button";
 import { Kbd } from "@/components/kit/kbd";
 import { Skeleton } from "@/components/kit/skeleton";
 import { longDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useBranch } from "@app/components/AppShell";
 import { useBranchView } from "@app/components/branchView";
 import { FirstSteps } from "@app/platform/core/components/FirstSteps";
 import { HomeInvoiceLimitNotice } from "@app/components/HomeInvoiceLimitNotice";
 import { UncountedDrawers } from "@app/components/UncountedDrawers";
-import { homeStart, isPhoneRow, waitingLine, widgetComponent } from "@app/framework/registry";
-import type { HomeStart } from "@app/framework/types";
+import { isPhoneRow, waitingLine, widgetComponent } from "@app/framework/registry";
+import { useStarts } from "@app/lib/selling";
 import { useErpText } from "@app/lib/erpStrings";
 import { menuLabel, useRoleScreens, type DashboardWidget } from "@app/lib/nav";
 import { useTenantNav } from "@app/lib/tenant";
-import { useAuth } from "@/stores/auth";
 import "./homeStrings";
 
 const SPAN: Record<string, string> = {
@@ -77,15 +77,16 @@ function inCards(widgets: DashboardWidget[]): DashboardWidget[][] {
 export default function DashboardPage() {
   const { t, tf, en, locale, lang } = useErpText();
   const { name: branch, asked } = useBranchView();
+  const { branchId } = useBranch();
   const { tenantTo } = useTenantNav();
   const screens = useRoleScreens();
   const widgets = screens.data?.dashboard ?? [];
   const home = screens.data?.home;
   const homeScreen = home && home !== "/" && home !== "/pos" ? screens.data?.screens.find((s) => s.path === home) : undefined;
   const Waiting = homeScreen && waitingLine(homeScreen.id);
-  const canSell = screens.data?.screens.some((s) => s.path === "/pos");
-  const can = useAuth((s) => s.can);
-  const starts = (screens.data?.screens ?? []).map((s) => homeStart(s.id)).filter((s) => s && can(s.perm)) as HomeStart[];
+  const starts = useStarts(branchId);
+  const sell = starts.find((s) => s.sells);
+  const others = starts.filter((s) => s !== sell);
 
   return (
     <div className="flex flex-col gap-6 max-sm:[&_[data-slot=button]]:h-11">
@@ -99,19 +100,19 @@ export default function DashboardPage() {
           <span className="text-xs text-muted-foreground">({longDate(new Date())})</span>
         </div>
 
-        {/* One main button: the till for whoever sells, else the first thing the role starts. */}
-        {(canSell || starts.length > 0) && (
+        {/* One main button: where whoever sells does it, else the first thing the role starts. */}
+        {starts.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
-            {starts.map((s, i) => (
-              <Button key={s.to} nativeButton={false} render={<Link to={tenantTo(s.to)} />} size="sm" variant={canSell || i ? "outline" : "default"} className="font-bold text-xs shadow-xs gap-1.5">
+            {others.map((s, i) => (
+              <Button key={s.to} nativeButton={false} render={<Link to={tenantTo(s.to)} />} size="sm" variant={sell || i ? "outline" : "default"} className="font-bold text-xs shadow-xs gap-1.5">
                 <s.icon data-icon="inline-start" className="size-3.5" />
                 <span>{en ? s.label_en : s.label}</span>
               </Button>
             ))}
-            {canSell && (
-              <Button nativeButton={false} render={<Link to={tenantTo("/pos")} />} size="sm" className="font-bold text-xs shadow-xs gap-1.5">
-                <ShoppingCart data-icon="inline-start" className="size-3.5" />
-                <span>{t("نقطة البيع")}</span>
+            {sell && (
+              <Button nativeButton={false} render={<Link to={tenantTo(sell.to)} />} size="sm" className="font-bold text-xs shadow-xs gap-1.5">
+                <sell.icon data-icon="inline-start" className="size-3.5" />
+                <span>{en ? sell.label_en : sell.label}</span>
                 <Kbd className="ms-1 border-transparent bg-primary-foreground/20 text-primary-foreground shadow-none dark:border-transparent dark:bg-primary-foreground/20 dark:shadow-none">F2</Kbd>
               </Button>
             )}
@@ -123,8 +124,8 @@ export default function DashboardPage() {
       <UncountedDrawers asked={asked} />
       <FirstSteps />
 
-      {/* ── The role's main screen, and what waits there when its module says ── */}
-      {homeScreen && (
+      {/* ── The role's main screen, and what waits there when its module says: not when that is only the button above ── */}
+      {homeScreen && (Waiting || !starts.some((s) => s.screen === homeScreen.id)) && (
         <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-primary/30 bg-primary/[0.05] p-4 shadow-xs sm:p-5 md:flex-row md:items-center">
           <div className="min-w-0 space-y-1">
             <h2 className="truncate text-sm font-extrabold text-foreground sm:text-base">{menuLabel(homeScreen, locale)}</h2>
@@ -134,7 +135,7 @@ export default function DashboardPage() {
               </p>
             )}
           </div>
-          <Button nativeButton={false} render={<Link to={tenantTo(homeScreen.path)} />} size="sm" variant={canSell || starts.length ? "outline" : "default"} className="h-9 w-full gap-2 px-4 text-xs font-bold shadow-xs md:w-auto">
+          <Button nativeButton={false} render={<Link to={tenantTo(homeScreen.path)} />} size="sm" variant={starts.length ? "outline" : "default"} className="h-9 w-full gap-2 px-4 text-xs font-bold shadow-xs md:w-auto">
             <span>{tf("فتح {screen}", { screen: menuLabel(homeScreen, locale) })}</span>
             {en ? <ArrowRight className="size-3.5" /> : <ArrowLeft className="size-3.5" />}
           </Button>
