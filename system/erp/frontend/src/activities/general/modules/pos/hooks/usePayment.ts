@@ -25,15 +25,18 @@ interface Sale {
 
 export function usePayment({ total, sums, discount, setDiscount, maxDiscount, cashAllowed, customerId }: Sale) {
   const [isCredit, setIsCredit] = useState(false);
-  const [cashInput, setCashInput] = useState("");
+  const [cashTyped, setCashTyped] = useState("");
+  // The till put the amount in the cash box, not the cashier: it follows the total and the other ways, and is never change.
+  const [filled, setFilled] = useState(false);
   const [split, setSplit] = useState<SplitPart[]>([]);
   const [walletId, setWalletId] = useState("");
   // A gap made a discount while paying, and the discount before it, to undo.
   const [gapTaken, setGapTaken] = useState<{ was: Discount | null } | null>(null);
 
   // As they are typed, and as they are read: the boxes keep the first, the sums take the second.
-  const typed = readAs(cashInput);
   const splits = split.map((p) => ({ ...p, amount: readAs(p.amount) }));
+  const cashInput = filled ? openingAmount(isCredit, total, cashAllowed, splits) : cashTyped;
+  const typed = readAs(cashInput);
   const unread = readMoney(cashInput).unread || split.some((p) => readMoney(p.amount).unread);
   const received = splits.reduce((s, p) => s.plus(D(p.amount || "0")), D(typed || "0"));
   const onCredit = creditParts(received.toFixed(2), total);
@@ -53,8 +56,14 @@ export function usePayment({ total, sums, discount, setDiscount, maxDiscount, ca
   const gap = !unread && settled.short.gt(0) && D(maxDiscount).gt(0) ? gapDiscount(settled.short, sums.whole, sums.goods.minus(sums.whole), total) : null;
   const gapOver = !!gap && !!overLimit(sums.lines, D(gap.value), maxDiscount);
 
+  /** Typed, or pressed, by the cashier. */
+  const setCashInput = (next: string | ((was: string) => string)) => {
+    setCashTyped((was) => (typeof next === "string" ? next : next(filled ? cashInput : was)));
+    setFilled(false);
+  };
+
   return {
-    isCredit, setIsCredit, cashInput, setCashInput, split, setSplit, walletId, setWalletId,
+    isCredit, setIsCredit, cashInput, setCashInput, filled, split, setSplit, walletId, setWalletId,
     onCredit, settled, wholeWallet, cash, needsShift, gap, gapOver, gapTaken,
     /** An amount that can't be read: the box says so, and nothing is worked out without it. */
     unread,
@@ -66,10 +75,13 @@ export function usePayment({ total, sums, discount, setDiscount, maxDiscount, ca
     /** Cash or credit: neither keeps what was typed or split for the other. */
     payBy(credit: boolean) {
       setIsCredit(credit);
-      setCashInput(openingAmount(credit, total, cashAllowed));
+      setCashTyped("");
+      setFilled(true);
       setSplit([]);
       setGapTaken(null);
     },
+    /** «The whole amount» in cash: what the other ways leave of it. */
+    fillCash: () => setFilled(true),
     /** What was received stays paid; the rest goes on a customer's account. */
     restOnCredit: () => setIsCredit(true),
     /** What was received becomes the whole price. */

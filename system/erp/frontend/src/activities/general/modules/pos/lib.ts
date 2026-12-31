@@ -211,10 +211,12 @@ export const gapDiscount = (gap: Decimal, whole: Decimal, afterDiscounts: Decima
   kind: "amount", value: whole.plus(gap.times(Decimal.min(1, afterDiscounts.div(total))).toDecimalPlaces(2, Decimal.ROUND_DOWN)).toFixed(2),
 });
 
-/** What the amount box holds when paying starts, or switches between cash and credit: the whole total in
- * cash; nothing on credit, where what is typed is a down payment. */
-export const openingAmount = (credit: boolean, total: Decimal, cashAllowed: boolean): string =>
-  credit || !cashAllowed ? "" : total.toFixed(2);
+/** What the amount box holds until the cashier types in it: in cash, what the other ways leave of the total, so
+ * none of it is ever change; nothing on credit, where what is typed is a down payment. */
+export function openingAmount(credit: boolean, total: Decimal, cashAllowed: boolean, split: PaidPart[] = []): string {
+  const left = split.reduce((s, p) => s.minus(D(p.amount || "0")), total);
+  return credit || !cashAllowed || (split.length && left.lte(0)) ? "" : left.toFixed(2);
+}
 
 /** A sale on credit: what is paid now, and what the customer owes for it. A down payment that covers it all
  * isn't credit (the server refuses it too). */

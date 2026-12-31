@@ -82,6 +82,61 @@ describe("usePayment", () => {
     expect(result.current.cash.toString()).toBe("200");
   });
 
+  // The bug (31 Dec 2026): the till filled the cash box with the 50, the cashier added 50 by a wallet and read «الباقي للعميل: 50.00».
+  const wallet = (amount: string) => ({ method: "wallet", amount, wallet_id: "w" });
+
+  it("what the till put in the cash box is what the other ways leave, and never change", () => {
+    const { result } = till({ goods: "50" });
+    act(() => result.current.payBy(false));
+    const add = (...amounts: string[]) => { act(() => result.current.setSplit(amounts.map(wallet))); const p = result.current; return [p.cashInput, p.cash.toString(), p.change.toString(), p.blocked]; };
+    expect(add("")).toEqual(["50.00", "50", "0", false]);
+    expect(add("20")).toEqual(["30.00", "30", "0", false]);
+    expect(add("20", "10")).toEqual(["20.00", "20", "0", false]);
+    expect(add("50")).toEqual(["", "0", "0", false]);
+    expect(result.current.request).toMatchObject({ paid_amount: "50.00", payments: [{ method: "wallet", amount: "50.00", wallet_id: "w" }] });
+    expect(add("60").slice(0, 1)).toEqual([""]);
+    expect([result.current.settled.extra.toString(), result.current.blocked]).toEqual(["10", true]);
+    expect(add()).toEqual(["50.00", "50", "0", false]); // taken off again
+  });
+
+  it("the change is of the cash the cashier typed", () => {
+    const { result } = till({ goods: "50" });
+    act(() => result.current.payBy(false));
+    act(() => result.current.setSplit([wallet("20")]));
+    act(() => result.current.setCashInput("100"));
+    expect([result.current.change.toString(), result.current.cash.toString()]).toEqual(["70", "30"]);
+    act(() => result.current.setSplit([wallet("50")]));
+    expect([result.current.cashInput, result.current.change.toString()]).toEqual(["100", "100"]); // he has the 100 in his hand
+    act(() => result.current.fillCash());
+    expect([result.current.cashInput, result.current.change.toString()]).toEqual(["", "0"]);
+    // More cash on a line of its own, typed too.
+    act(() => result.current.setSplit([{ method: "cash", amount: "60", wallet_id: "" }]));
+    expect([result.current.cashInput, result.current.change.toString()]).toEqual(["", "10"]);
+  });
+
+  it("it follows the total, until the cashier types: a discount given after, a line taken off", () => {
+    const { result, rerender } = renderHook(({ total }) => usePayment({
+      total: D(total), sums: { lines: [], goods: D(total), whole: D(0) }, discount: null, setDiscount: () => {}, maxDiscount: "100", cashAllowed: true, customerId: "",
+    }), { initialProps: { total: "50" } });
+    act(() => result.current.payBy(false));
+    act(() => result.current.setSplit([wallet("20")]));
+    rerender({ total: "45" });
+    expect([result.current.cashInput, result.current.change.toString()]).toEqual(["25.00", "0"]);
+    act(() => result.current.setCashInput((was) => was.slice(0, 2)));
+    rerender({ total: "40" });
+    expect([result.current.cashInput, result.current.change.toString()]).toEqual(["25", "5"]);
+  });
+
+  it("on credit the till puts nothing there, and nothing is change", () => {
+    const { result } = till({ goods: "50", customerId: "c" });
+    act(() => result.current.payBy(false));
+    act(() => result.current.payBy(true));
+    act(() => result.current.setSplit([wallet("20")]));
+    expect([result.current.cashInput, result.current.change.toString(), result.current.cash.toString(), result.current.onCredit.owed.toString()]).toEqual(["", "0", "0", "30"]);
+    act(() => result.current.payBy(false));
+    expect([result.current.cashInput, result.current.split]).toEqual(["50.00", []]);
+  });
+
   it("without a shift no cash is taken, typed or not", () => {
     const { result } = till({ cashAllowed: false });
     act(() => result.current.payBy(false));

@@ -576,8 +576,9 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     else if ("go" in next) next.go(); // the new till's payment
     else if ("credit" in next) openPaymentModal(next.credit);
     else if (sellable()) {
-      payment.payBy(false);
-      handleQuickTender(next.cash === "all" ? total.toNumber() : next.cash);
+      payment.payBy(false); // the whole of it, until an amount is typed
+      if (next.cash === "all") sound.click();
+      else handleQuickTender(next.cash);
       setPayOpen(true);
     }
   });
@@ -987,9 +988,10 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     } else if (val === "DEL") {
       setCashInput((prev) => prev.slice(0, -1));
     } else if (val === ".") {
-      if (!cashInput.includes(".")) setCashInput((prev) => (prev ? prev + "." : "0."));
+      if (payment.filled) setCashInput("0.");
+      else if (!cashInput.includes(".")) setCashInput((prev) => (prev ? prev + "." : "0."));
     } else {
-      setCashInput((prev) => (prev === "0" ? val : prev + val));
+      setCashInput((prev) => (prev === "0" || payment.filled ? val : prev + val)); // over what the till put there
     }
   }
 

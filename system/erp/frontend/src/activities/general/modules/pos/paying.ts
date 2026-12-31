@@ -15,11 +15,13 @@ export interface Choice {
   walletId: string;
   /** Split: the amounts typed, by way («cash», «bank», «cheque», «wallet:<id>»). */
   split: Record<string, string>;
+  /** Split: the way that takes what the others leave, by a press on its name. Its amount isn't in `split`: `amountsOf` works it out. */
+  fills?: string;
   /** Split: what the amounts leave goes on the customer's account. */
   rest: boolean;
 }
 
-export const CASH: Choice = { way: "cash", received: "", walletId: "", split: {}, rest: false };
+export const CASH: Choice = { way: "cash", received: "", walletId: "", split: {}, fills: "", rest: false };
 
 export interface Part { method: "cash" | "wallet" | "bank" | "cheque"; amount: string; wallet_id?: string; received?: string }
 
@@ -49,6 +51,13 @@ export function overAccount(who: Who | null | undefined, onAccount: Decimal): De
   return over.gt(0) ? over : null;
 }
 
+/** A split's amounts as they stand: the way pressed by its name holds what the others leave, whatever is typed in them after. */
+export function amountsOf({ split, fills }: Choice, now: Decimal): Record<string, string> {
+  if (!fills) return split;
+  const left = Object.entries(split).reduce((s, [way, amount]) => (way === fills ? s : s.minus(amount || "0")), now);
+  return { ...split, [fills]: left.gt(0) ? left.toFixed(2) : "" };
+}
+
 export function paying(c: Choice, now: Decimal, { customer, cashAllowed }: { customer?: Who | null; cashAllowed: boolean }): Paying {
   const none = D(0);
   const all = (method: Part["method"], more: Partial<Part> = {}): Part[] => (now.gt(0) ? [{ method, amount: now.toFixed(2), ...more }] : []);
@@ -63,8 +72,9 @@ export function paying(c: Choice, now: Decimal, { customer, cashAllowed }: { cus
   } else if (c.way === "bank") {
     out.parts = all("bank");
   } else {
-    const typed = c.way === "cash" ? c.received : c.split.cash ?? "";
-    const others = c.way === "cash" ? [] : Object.entries(c.split).filter(([way, amount]) => way !== "cash" && D(amount || "0").gt(0))
+    const split = amountsOf(c, now);
+    const typed = c.way === "cash" ? c.received : split.cash ?? "";
+    const others = c.way === "cash" ? [] : Object.entries(split).filter(([way, amount]) => way !== "cash" && D(amount || "0").gt(0))
       .map(([way, amount]) => (way.startsWith("wallet:") ? { method: "wallet", amount, wallet_id: way.slice(7) } : { method: way, amount }));
     const s = settle(typed, others, now);
     const got = others.reduce((sum, p) => sum.plus(p.amount), D(typed || "0"));

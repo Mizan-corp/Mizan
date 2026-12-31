@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { D } from "@/lib/format";
-import { asNotes, CASH, type Choice, notesFor, overAccount, paying } from "../paying";
+import { amountsOf, asNotes, CASH, type Choice, notesFor, overAccount, paying } from "../paying";
 
 const him = { balance: "100.00", credit_limit: "500.00" };
 const pay = (over: Partial<Choice>, now = "270", more: Partial<Parameters<typeof paying>[2]> = {}) => {
@@ -53,6 +53,17 @@ describe("split", () => {
     expect(pay({ way: "split", split: { cash: "100", bank: "200" } })).toMatchObject({
       parts: [{ method: "cash", amount: "70.00", received: "100.00" }, { method: "bank", amount: "200.00" }], change: "30.00", waits: null });
     expect(pay({ way: "split", split: { bank: "300" } })).toMatchObject({ extra: "30.00", waits: "extra" });
+  });
+  it("the way pressed by its name holds what the others leave: less once one is typed, and never change", () => {
+    const cash = (split: Record<string, string>, now = "270") => { const p = pay({ way: "split", split, fills: "cash" }, now); return [amountsOf({ ...CASH, split, fills: "cash" }, D(now)).cash, p.change, p.waits]; };
+    expect(cash({})).toEqual(["270.00", "0.00", null]);
+    expect(cash({ "wallet:v": "100" })).toEqual(["170.00", "0.00", null]);
+    expect(cash({ "wallet:v": "100" }, "250")).toEqual(["150.00", "0.00", null]); // a discount after
+    expect(cash({ "wallet:v": "270" })).toEqual(["", "0.00", null]);
+    expect(cash({ "wallet:v": "300" })).toEqual(["", "30.00", "extra"]);
+    expect(pay({ way: "split", split: { "wallet:v": "270" }, fills: "cash" }).parts).toEqual([{ method: "wallet", amount: "270.00", wallet_id: "v" }]);
+    // Any way, and the change is still of cash that was typed.
+    expect(pay({ way: "split", split: { cash: "300", bank: "" }, fills: "bank" })).toMatchObject({ change: "30.00", parts: [{ method: "cash", amount: "270.00", received: "300.00" }] });
   });
   it("the rest on his account: the parts and the account add up to the bill, and there is no change", () => {
     const p = pay({ way: "split", split: { cash: "100" }, rest: true }, "270", { customer: him });
