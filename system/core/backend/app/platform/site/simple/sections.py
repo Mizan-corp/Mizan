@@ -39,7 +39,7 @@ MODULE = "module:"  # what comes before its address in the kind of a strip a mod
 # The gallery, in the order it is shown, with its three groups (edit.html state 4).
 GROUPS = {"products": "yours", "category": "yours", "categories": "yours", "services": "yours",
           "banner": "about", "why": "about", "reviews": "about", "faq": "about",
-          "hours": "reach", "whatsapp": "reach"}
+          "ask": "reach", "hours": "reach", "whatsapp": "reach"}
 KINDS = tuple(GROUPS)
 PRODUCT_KINDS = ("products", "category")
 COUNTS = (2, 4, 6)
@@ -82,6 +82,12 @@ COPY = {
     # The message the chat opens with, so the owner knows the customer came from the site.
     "whatsapp_message": ("أهلاً، شفت موقعكم وعندي سؤال.", "Hello, I saw your website and I have a question."),
     "map_button": ("افتح الخريطة", "Open the map"),
+    "ask_text": ("اكتب اللي بتدور عليه وسيب رقمك.", "Write what you are looking for and leave your number."),
+    "ask_name": ("الاسم", "Name"),
+    "ask_phone": ("رقم الموبايل", "Phone"),
+    "ask_what": ("عايز إيه؟", "What do you need?"),
+    "ask_button": ("ابعت الطلب", "Send the request"),
+    "ask_done": ("وصلنا طلبك.", "We got your request."),
 }
 LINKS = ("/", "/shop", "/services", "/contact", "/policies", "/track", "/account")
 
@@ -259,7 +265,8 @@ async def gallery(db: AsyncSession) -> dict:
                 **{key: {"ar": pair[0], "en": pair[1]} for key, pair in (("name", strip.title), ("line", strip.line), ("empty", strip.empty))}}
                for prefix, strip in f["strips"].items()]
     return {"kinds": [{"kind": k, "group": GROUPS[k], "reason": availability(k, f)} for k in KINDS] + brought,
-            "data": {key: f[key] for key in ("languages", "products", "categories", "services", "whatsapp", "pages", "header_whatsapp")},
+            "data": {**{key: f[key] for key in ("languages", "products", "categories", "services", "whatsapp", "pages", "header_whatsapp")},
+                     "ask": site_kit(f.get("activity"))["labels"]["ask"]},
             "limits": {"card_sections": MAX_CARD_SECTIONS, "fixed_cards": MAX_FIXED_CARDS, "counts": list(COUNTS)},
             "starter": starter_lines()}
 
@@ -283,7 +290,7 @@ def options_for(kind: str, raw: dict, f: dict, cards_left: int) -> dict:
     allowed = {"products": {"count", "pick", "title"}, "category": {"count", "category_id"},
                "categories": {"ids", "title"}, "services": {"button"},
                "banner": {"background", "photo", "link"}, "why": set(), "reviews": {"count"},
-               "faq": {"count"}, "hours": {"address", "hours", "map"}, "whatsapp": {"number"}}.get(kind, set())
+               "faq": {"count"}, "ask": set(), "hours": {"address", "hours", "map"}, "whatsapp": {"number"}}.get(kind, set())
     if not isinstance(raw, dict) or set(raw) - allowed:
         _bad("الاختيارات دي مش متاحة للقسم ده.")
     out: dict = {}
@@ -453,6 +460,18 @@ def build(kind: str, o: dict, f: dict, typed_lang: str = "ar") -> list[dict]:
             items.append(p.heading(f"faq/{i}/q", lambda lang, i=i: kit._pick(STARTER[f"faq_q{i}"], lang), level=3))
             items.append(p.text(f"faq/{i}/a", lambda lang, i=i: kit._pick(STARTER[f"faq_a{i}"], lang)))
         return [p.band("faq", [p.heading("faq/title", lambda lang: kit._pick(COPY["faq_title"], lang)), *items])]
+    if kind == "ask":
+        # The contact form's block in its one-line layout: what a visitor sends is a message like any other. Without an
+        # email field the phone is needed (public_forms.py), so there is always a way to answer.
+        return [p.band("ask", [
+            p.heading("ask/title", lambda lang: copy["labels"]["ask"][lang]),
+            p.text("ask/text", lambda lang: kit._pick(COPY["ask_text"], lang)),
+            p.node("ask/form", "form", p.per_lang(lambda lang: {
+                field: kit._pick(COPY[words], lang) for field, words in (
+                    ("name_label", "ask_name"), ("phone_label", "ask_phone"), ("message_label", "ask_what"),
+                    ("submit_label", "ask_button"), ("success_message", "ask_done"))}),
+                   settings={"desktop": {"layout": "inline", "field_name": True, "field_phone": True, "field_email": False}}),
+        ], column_settings={"desktop": {"padding": "m", "background": "card", "rounded": True}, "mobile": {"padding": "s"}})]
     if kind == "hours":
         return [p.band("hours", [
             p.heading("hours/title", lambda lang: kit._pick(COPY["hours_title"], lang)),

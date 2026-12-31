@@ -22,6 +22,8 @@ export type Target=
 const TEXT_FIELDS:Record<string,TextField>={heading:'text',text:'html',button:'label'};
 // Interactive blocks: their own words (labels, empty states) are fixed, their title is the owner's.
 const TITLE_BLOCKS=new Set(['form','cart','checkout','maintenance_track','account','account_orders','account_addresses','account_wishlist','services_catalog','service_request']);
+/** «اطلب أي حاجة»: the form in its one-line layout, not a page's contact form (contact_phone.py has the same rule). */
+const requestForm=(n:PageNode)=>n.type==='form'&&(n.settings?.desktop as Record<string,unknown>|undefined)?.layout==='inline';
 // A section holding one of these is a working part of its page (the cart, the checkout, the form
 // that sends messages): it can move, but deleting it would break the page, so it stays.
 const WORKING_BLOCKS=new Set(['cart','checkout','form','service_request','maintenance_track','account','account_orders','account_addresses','account_wishlist']);
@@ -78,6 +80,8 @@ export function resolveTap(tree:PageNode,chain:string[],products:Record<string,s
   if(field)return {kind:'text',id,field,type:n.type};
   if(n.type==='icon_list')return {kind:'icon',id,index:Math.max(0,item??0)};
   if(n.type==='image')return {kind:'image',id};
+  // the request form's title is the heading above it: a tap on the form picks the section
+  if(requestForm(n)&&!Object.values(n.content??{}).some(c=>c?.title))continue;
   if(TITLE_BLOCKS.has(n.type))return {kind:'text',id,field:'title',type:n.type};
   if((n.type==='column'||n.type==='section')&&hasBackground(n))return {kind:'background',id};
   if(n.card||n.repeat)return {kind:'data'};
@@ -230,9 +234,10 @@ export function backgroundSlot(row:PageNode):string|null{
 // ---- sections ----
 
 /** A section that is a working part of its page: products drawn from stock on the shop, product
-    and category pages, or a cart, checkout or form. It moves but is never deleted here. */
+    and category pages, or a cart, checkout or contact form. It moves but is never deleted here. A one-line
+    request form («اطلب أي حاجة») is the owner's own section, and can go. */
 export function sectionLocked(row:PageNode):boolean{
- return walk(row).some(n=>WORKING_BLOCKS.has(n.type)||!!n.repeat||(!!n.card&&Object.values(n.card.content??{}).some(p=>{const m=(p as {mode?:string}|undefined)?.mode;return m==='route'||m==='list'})));
+ return walk(row).some(n=>(WORKING_BLOCKS.has(n.type)&&!requestForm(n))||!!n.repeat||(!!n.card&&Object.values(n.card.content??{}).some(p=>{const m=(p as {mode?:string}|undefined)?.mode;return m==='route'||m==='list'})));
 }
 
 export function moveSection(tree:PageNode,from:number,to:number):PageNode{
@@ -258,6 +263,7 @@ export function sectionKind(row:PageNode):string{
  const has=(t:string)=>nodes.some(n=>n.type===t);
  if(nodes.some(n=>n.card))return 'products';
  if(nodes.some(n=>n.repeat))return 'category';
+ if(nodes.some(requestForm))return 'ask';
  for(const t of ['cart','checkout','services_catalog','service_request','form','maintenance_track'])if(has(t))return t;
  if(nodes.some(n=>n.type==='account'||n.type.startsWith('account_')))return 'account';
  if(has('icon_list'))return 'list';

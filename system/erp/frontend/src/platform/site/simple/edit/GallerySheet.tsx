@@ -1,4 +1,4 @@
-// «+ أضف قسم» (edit.html state 4): ten ready sections, each drawn small from the shop's real data,
+// «+ أضف قسم» (edit.html state 4): the ready sections, each drawn small from the shop's real data,
 // then one short step of plain choices (at most five) before it goes into the page.
 import {useState} from 'react';
 import type {PageNode} from '../../studio/pagetree';
@@ -41,6 +41,8 @@ export function Mini({kind,o,g,lang,room=12}:{kind:SectionKind;o:SectionOptions;
   case 'why':return <div className="gl-mini"><b className="gl-h">{L('ليه تشتري مننا','Why buy from us')}</b>{[1,2,3].map(i=><span key={i} className="gl-row gl-check">{ICON}<i/></span>)}</div>;
   case 'reviews':return <div className="gl-mini"><b className="gl-h">{L('قالوا عننا','What customers say')}</b><div className="gl-cards">{Array.from({length:o.count??2},(_,i)=><span key={i} className="gl-card gl-quote">“<i/><i/></span>)}</div></div>;
   case 'faq':return <div className="gl-mini"><b className="gl-h">{L('أسئلة بتتسأل كتير','Common questions')}</b>{Array.from({length:o.count??3},(_,i)=><span key={i} className="gl-row gl-q"><b>?</b><i/></span>)}</div>;
+  case 'ask':return <div className="gl-mini gl-soft"><b className="gl-h">{d.ask?.[lang]??L('مش لاقي اللي بتدور عليه؟','Can’t find what you’re looking for?')}</b><small>{L('اكتب اللي بتدور عليه وسيب رقمك.','Write what you are looking for and leave your number.')}</small>
+   <span className="gl-fields"><i/><i/><i/></span><i className="gl-btn gl-main">{L('ابعت الطلب','Send the request')}</i></div>;
   case 'hours':return <div className="gl-mini gl-soft"><b className="gl-h">{L('مواعيدنا ومكاننا','Hours and location')}</b><small>{o.address||L('عنوان المحل','The shop’s address')}</small><small>{o.hours||L('مواعيد الشغل','Opening hours')}</small>{o.map?.trim()&&<i className="gl-btn">{L('افتح الخريطة','Open the map')}</i>}</div>;
   case 'whatsapp':return <div className="gl-mini gl-wa"><b className="gl-h">{L('عندك سؤال؟ كلمنا واتساب','A question? Message us on WhatsApp')}</b><small dir="ltr">{o.number||d.whatsapp||''}</small><i className="gl-btn">{L('كلّمنا على واتساب','Chat with us on WhatsApp')}</i></div>;
   default:{const k=g.kinds.find(x=>x.kind===kind);
@@ -131,6 +133,7 @@ export default function GallerySheet({gallery,tree,lang,uiLang,media,onAdd,onClo
    <p className="ed-hint">{t('انقل كلام عملاء حقيقيين (من واتساب أو فيسبوك) واكتب اسمهم الأول. لحد ما تكتبه، عليه علامة «ده كلام مثال».')}</p>
   </>}
   {kind==='faq'&&<Seg label={t('كام سؤال')} value={o.count} items={count([2,3,4])} onPick={v=>set({count:v})}/>}
+  {kind==='ask'&&<p className="ed-hint">{t('العميل بيكتب اسمه ورقمه واللي عايزه، وطلبه بيوصلك في «اللي وصلك». الرقم لازم، عشان تعرف ترد عليه.')}</p>}
   {kind==='hours'&&<>
    <label className="ed-field"><span className="ed-field-top"><b>{t('العنوان')}</b></span><input className="sm-inp" value={o.address??''} maxLength={200} placeholder={t('زي: شارع الجيش، السويس')} onChange={e=>set({address:e.target.value})}/></label>
    <label className="ed-field"><span className="ed-field-top"><b>{t('المواعيد')}</b></span><input className="sm-inp" value={o.hours??''} maxLength={200} placeholder={t('زي: كل يوم من 10 الصبح لـ 10 بالليل')} onChange={e=>set({hours:e.target.value})}/></label>

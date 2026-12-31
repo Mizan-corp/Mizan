@@ -740,7 +740,10 @@ _CHECKOUT_ERROR_CSS = (".mz-form-error{margin:0;padding:10px 14px;border-radius:
 
 
 # A refused form opens at the field to correct: its label and the page's sticky header stay above it.
-_FORM_REFUSED_CSS = ".mz-form-input{scroll-margin-top:190px}.mz-form-field .mz-form-error{margin-top:8px}"
+# In the one-line form the fields keep their line when one of them has an error under it.
+_FORM_REFUSED_CSS = (".mz-form-input{scroll-margin-top:190px}.mz-form-field .mz-form-error{margin-top:8px}"
+                     ".mz-form-inline{align-items:flex-start}@media(min-width:1100px){.mz-form-inline .mz-form-submit{margin-top:30px}}")
+_FORM_SENT_CSS = ".mz-form-success{scroll-margin-top:190px}"
 
 
 def _checkout_error(error, lang: str) -> tuple[str | None, str]:
@@ -1247,7 +1250,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         node_id = node.get("id") if isinstance(node.get("id"), str) else ""
         parts = [_block_copy(node, lang, "title", "mz-form-title")]
         if form_sent and form_sent == node_id:
-            parts.append(f'<p class="mz-form-success" role="status">{_esc(_label(lang, c.get("success_message"), "form", "success_message"))}</p>')
+            parts.append(f'<p class="mz-form-success" id="mz-f-{_esc(node_id)}-sent" role="status">'
+                         f'{_esc(_label(lang, c.get("success_message"), "form", "success_message"))}</p>')
         # With a phone field the visitor gives the phone or the email, at least one
         # (public_forms.py checks it): neither is required on its own, a line above them
         # says so, and a post that left both empty comes back with it as the error.
@@ -1263,8 +1267,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             controls.append(("name", _label(lang, c.get("name_label"), "form", "name_label"), "text", 120, False))
         if s.get("field_email") is not False:
             controls.append(("email", _label(lang, c.get("email_label"), "form", "email_label"), "email", 254, not either))
-        if s.get("field_phone"):
-            controls.append(("phone", _label(lang, c.get("phone_label"), "form", "phone_label"), "tel", 40, False))
+        if s.get("field_phone"):  # with no email to answer on, the phone is needed
+            controls.append(("phone", _label(lang, c.get("phone_label"), "form", "phone_label"), "tel", 40, not either))
         controls.append(("message", _label(lang, c.get("message_label"), "form", "message_label"), "text" if inline else "textarea", 2000, True))
         for fname, flabel, fkind, fmax, frequired in controls:
             field_id = f"mz-f-{node_id}-{fname}"
@@ -1669,7 +1673,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                  _block_copy(node, lang, "intro", "mz-form-note")]
         info = services if isinstance(services, dict) else None
         if form_sent and form_sent == node_id:
-            parts.append(f'<p class="mz-form-success" role="status">'
+            parts.append(f'<p class="mz-form-success" id="mz-f-{_esc(node_id)}-sent" role="status">'
                          f'{_esc(text("success_message"))}</p>')
             sent_ref = info.get("sent_ref") if info else None
             if isinstance(sent_ref, str) and re.fullmatch(r"ENQ-[0-9A-F]{10}", sent_ref):
@@ -2441,7 +2445,7 @@ _BASE_CSS += (".mz-cart{display:flex;flex-direction:column;gap:12px;max-width:64
               ".mz-cart-update,.mz-cart-removebtn{border:0;cursor:pointer;font:inherit;padding:6px 12px}"
               ".mz-cart-removebtn{background:transparent;color:color-mix(in srgb,var(--foreground,#262321) 65%,transparent)}"
               ".mz-cart-inert .mz-cart-qtysample{opacity:.7}")
-_BASE_CSS += ".mz-form{display:flex;flex-direction:column;gap:14px;max-width:520px;margin:0 0 24px}.mz-form-center{margin-inline:auto;text-align:center}.mz-form-center .mz-form-field{text-align:start}.mz-form-title{font-size:clamp(21px,2.2vw,27px);font-weight:750;margin:0}.mz-form-field{display:flex;flex-direction:column;gap:6px}.mz-form-label{font-size:14px;font-weight:600}.mz-form-input{width:100%;padding:10px 12px;border:1px solid color-mix(in srgb,var(--foreground,#262321) 22%,transparent);border-radius:var(--radius,8px);background:var(--card,#fff);color:inherit;font:inherit;font-size:15px}select.mz-form-input{min-height:46px;padding-block:0}textarea.mz-form-input{resize:vertical}.mz-form-hp{display:none}.mz-form-inline{max-width:none;flex-direction:row;flex-wrap:wrap;align-items:flex-end}.mz-form-inline .mz-form-title,.mz-form-inline .mz-form-success{flex:1 1 100%}.mz-form-inline .mz-form-field{flex:1 1 220px}.mz-form-inline .mz-form-submit{align-self:auto}.mz-form-success{padding:10px 14px;border-radius:var(--radius,8px);background:color-mix(in srgb,var(--primary,#651E2C) 12%,transparent);font-size:15px}.mz-form-submit{align-self:flex-start;border:0;cursor:pointer;font:inherit}.mz-form-center .mz-form-submit{align-self:center}.mz-form-inert .mz-form-input{pointer-events:none;opacity:.7}.mz-form-inert .mz-form-submit{opacity:.6;cursor:default}"
+_BASE_CSS += ".mz-form{display:flex;flex-direction:column;gap:14px;max-width:520px;margin:0 0 24px}.mz-form-center{margin-inline:auto;text-align:center}.mz-form-center .mz-form-field{text-align:start}.mz-form-title{font-size:clamp(21px,2.2vw,27px);font-weight:750;margin:0}.mz-form-field{display:flex;flex-direction:column;gap:6px}.mz-form-label{font-size:14px;font-weight:600}.mz-form-input{width:100%;padding:10px 12px;border:1px solid color-mix(in srgb,var(--foreground,#262321) 22%,transparent);border-radius:var(--radius,8px);background:var(--card,#fff);color:inherit;font:inherit;font-size:15px}select.mz-form-input{min-height:46px;padding-block:0}textarea.mz-form-input{resize:vertical}.mz-form-hp{display:none}.mz-form-inline{max-width:none;flex-direction:row;flex-wrap:wrap;align-items:flex-end}.mz-form-inline .mz-form-title,.mz-form-inline .mz-form-success{flex:1 1 100%}.mz-form-inline .mz-form-field{flex:1 1 220px}.mz-form-inline .mz-form-submit{align-self:auto;margin-bottom:0;padding-block:10px;border:1px solid transparent;font-size:15px}.mz-form-success{padding:10px 14px;border-radius:var(--radius,8px);background:color-mix(in srgb,var(--primary,#651E2C) 12%,transparent);font-size:15px}.mz-form-submit{align-self:flex-start;border:0;cursor:pointer;font:inherit}.mz-form-center .mz-form-submit{align-self:center}.mz-form-inert .mz-form-input{pointer-events:none;opacity:.7}.mz-form-inert .mz-form-submit{opacity:.6;cursor:default}"
 _BASE_CSS += ".mz-addcart{display:inline-block;margin:0 0 24px;margin-inline-end:12px}.mz-addcart .mz-button{margin:0}.mz-addcart-inert .mz-addcart-submit{opacity:.6;cursor:default}"
 _BASE_CSS += ".mz-checkout{max-width:520px}.mz-checkout-orderno{font-weight:650;margin:10px 0 0}"
 _BASE_CSS += (".mz-cart .mz-cart-checkout{align-self:flex-start;margin:8px 0 0}"
@@ -3786,6 +3790,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                  + (f"<style>{_UPDATES_CSS}</style>" if isinstance(checkout, dict) and checkout.get("updates") else "")
                                  + (f"<style>{_CHECKOUT_ERROR_CSS}</style>" if isinstance(checkout, dict) and "draft" in checkout or isinstance(cart, dict) and cart.get("error") == "cart_stock" else "")
                                  + (f"<style>{_CHECKOUT_ERROR_CSS}{_FORM_REFUSED_CSS}</style>" if form_error else "")
+                                 + (f"<style>{_FORM_SENT_CSS}</style>" if form_sent else "")
                                  + (f"<style>{_BLOCKED_CSS}</style>" if _says_blocked(cart, checkout) else "")
                                  + (f"<style>{_ACCOUNT_CODE_CSS}</style>" if isinstance(account, dict) and account.get("code") else "")
                                  + (f"<style>{_ACCOUNT_DELETE_CSS}</style>" if isinstance(account, dict) and account.get("state") == "signed_in" else "")

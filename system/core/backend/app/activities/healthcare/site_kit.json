@@ -13,7 +13,8 @@
   ],
   "sells": {"products": false, "services": true, "track": false, "accounts": false},
   "labels": {
-    "services": {"ar": "الخدمات وطلب ميعاد", "en": "Services and appointments"}
+    "services": {"ar": "الخدمات وطلب ميعاد", "en": "Services and appointments"},
+    "ask": {"ar": "اسأل عن أي خدمة أو ميعاد", "en": "Ask about any service or appointment"}
   },
   "policies": {
     "returns": {

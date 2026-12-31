@@ -63,7 +63,7 @@ type Toast={msg:string;action?:{label:string;run:()=>void}};
 type Save='idle'|'saving'|'saved'|'error'|'conflict';
 
 const KIND_LABEL:Record<string,string>={products:'منتجات',category:'منتجات الفئة',cart:'السلة',checkout:'إتمام الطلب',services_catalog:'الخدمات',
- service_request:'طلب خدمة',form:'رسالة',maintenance_track:'تتبع جهازك',account:'حسابي',list:'قائمة',banner:'بانر',image:'صورة',text:'قسم'};
+ service_request:'طلب خدمة',form:'رسالة',ask:'اطلب أي حاجة',maintenance_track:'تتبع جهازك',account:'حسابي',list:'قائمة',banner:'بانر',image:'صورة',text:'قسم'};
 
 // A frame's page is listened to once, however often it reports loading.
 const wiredDocs=new WeakSet<Document>();

@@ -204,7 +204,7 @@ async def submit_form(slug: str, page_path: str, node_id: str, request: Request,
     # Honeypot and malformed posts get the same redirect a real submission gets:
     # no signal back about what was rejected.
     sent_redirect = RedirectResponse(
-        f"/site/{slug}/{page_path}?form_sent={node_id}{lang_suffix}", status_code=303)
+        f"/site/{slug}/{page_path}?form_sent={node_id}{lang_suffix}#mz-f-{node_id}-sent", status_code=303)
     if in_section and wants_json(request):
         sent_redirect = JSONResponse({"sent": True})
 
@@ -276,6 +276,8 @@ async def submit_form(slug: str, page_path: str, node_id: str, request: Request,
                 return back("phone")
         elif either and not payload["email"]:
             return back("email")
+        elif "phone" in allowed and not either:
+            return back("phone")
 
         submission = SiteFormSubmission(page_id=page.id, block_id=node_id, payload=payload)
         db.add(submission)

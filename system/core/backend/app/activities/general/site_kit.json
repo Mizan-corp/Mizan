@@ -13,7 +13,8 @@
   ],
   "sells": {"products": true, "services": false, "track": false, "accounts": false},
   "labels": {
-    "services": {"ar": "الخدمات", "en": "Services"}
+    "services": {"ar": "الخدمات", "en": "Services"},
+    "ask": {"ar": "مش لاقي اللي بتدور عليه؟", "en": "Can't find what you're looking for?"}
   },
   "policies": {
     "returns": {

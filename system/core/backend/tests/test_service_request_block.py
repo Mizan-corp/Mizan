@@ -76,7 +76,7 @@ class ServiceRequestBlockTests(unittest.TestCase):
         html = render_page(request_tree({"success_message": "Got it."}), lang="en",
                            form_action_base="/forms/site/home", form_sent="n_req001",
                            services=published(*ROWS))
-        self.assertIn('<p class="mz-form-success" role="status">Got it.</p>', html)
+        self.assertIn('<p class="mz-form-success" id="mz-f-n_req001-sent" role="status">Got it.</p>', html)
         other = render_page(request_tree({"success_message": "Got it."}), lang="en",
                             form_action_base="/forms/site/home", form_sent="n_other1",
                             services=published(*ROWS))

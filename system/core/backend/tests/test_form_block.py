@@ -134,7 +134,7 @@ class LiveRender(unittest.TestCase):
         html = render_page(form_tree({}, FULL_CONTENT), lang="en",
                            form_action_base=self.BASE, form_sent="n_form01")
         self.assertIn("Thanks!", html)
-        self.assertIn('role="status"', html)
+        self.assertIn('id="mz-f-n_form01-sent" role="status"', html)  # where the visitor lands (public_forms.py)
         # A form_sent for another node does not leak into this one.
         html = render_page(form_tree({}, FULL_CONTENT), lang="en",
                            form_action_base=self.BASE, form_sent="n_other9")

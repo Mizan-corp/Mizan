@@ -83,6 +83,8 @@ export const EDIT_STRINGS:Record<string,string>={
  'من الدعم الفني، بأسعارها':'From Help Desk, with prices','بانر بصورة':'Banner','صورة وجملة وزرار':'A photo, a line and a button',
  'ليه تشتري مننا':'Why buy from us','3 أسباب بكلامك':'Three reasons, in your words','آراء العملاء':'Customer reviews','آراء حقيقية تنقلها بنفسك':'Real reviews you copy in yourself',
  'أسئلة متكررة':'FAQ','الأسئلة اللي بتتسأل كل يوم':'The questions you get every day','العنوان والمواعيد':'Address and hours','مكان المحل ومواعيده وزرار الخريطة':'Where the shop is, when it opens, and a map button',
+ 'اطلب أي حاجة':'Ask for anything','العميل يكتب اللي عايزه ويسيب رقمه':'The customer writes what they need and leaves a number',
+ 'العميل بيكتب اسمه ورقمه واللي عايزه، وطلبه بيوصلك في «اللي وصلك». الرقم لازم، عشان تعرف ترد عليه.':'The customer writes a name, a number and what they need, and it reaches you in “Inbox”. The number is required, so you can answer.',
  'واتساب':'WhatsApp','زرار يفتح المحادثة على رقمك':'A button that opens a chat on your number',
  'من منتجاتك وخدماتك':'From your products and services','يعرّف بيك':'About you','يوصّل العميل ليك':'Helps customers reach you',
  'المتجر':'Shop','تواصل معنا':'Contact','السياسات':'Policies',

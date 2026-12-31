@@ -4,6 +4,7 @@ section with fresh ids, the engine's limits are said in plain words, and the rou
 Pure functions plus a mocked route, like tests/test_simple_page_preview.py.
 """
 import os
+import re
 import sys
 import unittest
 import uuid
@@ -136,6 +137,20 @@ class BuildTests(unittest.TestCase):
         self.assertIn('https://wa.me/201012345678?text=', str(build('whatsapp', {})))
         self.assertNotIn('زرار واتساب فوق', str(build('whatsapp', {}, facts(header_whatsapp=True))))
 
+    def test_the_ask_section_is_a_form_that_always_leaves_a_way_to_answer(self):
+        from app.platform.site.render import render_page
+        for activity, title in (('electronics', 'اطلب أي جهاز أو قطعة'), ('fashion', 'اطلب أي موديل أو مقاس'), ('grocery', 'مش لاقي اللي بتدور عليه؟')):
+            with self.subTest(activity=activity):
+                rows = sections.build('ask', {}, facts(activity=activity))
+                html = render_page({'id': 'n_root', 'type': 'section', 'settings': {}, 'content': {}, 'children': rows}, 'ar',
+                                   form_action_base='/forms')
+                self.assertIn(title, html)
+                self.assertEqual(re.findall(r'<input class="mz-form-input"[^>]* name="(\w+)"', html), ['name', 'phone', 'message'])
+                phone = re.search(r'<input[^>]* name="phone"[^>]*>', html).group(0)
+                self.assertIn(' required', phone)
+                self.assertIn('ابعت الطلب', html)
+        self.assertEqual(sections.starter_lines().count('اكتب اللي بتدور عليه وسيب رقمك.'), 0, 'finished words, not an example to replace')
+
     def test_the_hours_section_opens_the_map_only_with_a_google_maps_link(self):
         self.assertFalse([n for n in kit_walk(build('hours', {'address': 'x'})[0]) if n['type'] == 'button'])
         for link in ('https://maps.app.goo.gl/AbC123', 'https://www.google.com/maps/place/Suez',
@@ -203,7 +218,7 @@ class OptionsAndLimitsTests(unittest.TestCase):
         self.assertIn('منتجات', sections.availability('category', facts(products=[])))
         self.assertIn('صفحة الفئة', sections.availability('categories', facts(pages=['/', '/shop'])))
         self.assertIn('الدعم الفني', sections.availability('services', facts(has_helpdesk=False)))
-        for kind in ('banner', 'why', 'reviews', 'faq', 'hours', 'whatsapp'):
+        for kind in ('banner', 'why', 'reviews', 'faq', 'ask', 'hours', 'whatsapp'):
             self.assertIsNone(sections.availability(kind, facts(has_inventory=False, has_helpdesk=False, products=[])))
 
 
@@ -254,6 +269,7 @@ class RouteTests(unittest.TestCase):
         self.assertEqual([k['kind'] for k in out['kinds']], list(sections.KINDS))
         self.assertTrue(all(k['reason'] is None for k in out['kinds']))
         self.assertEqual(len(out['data']['products']), 8)
+        self.assertEqual(out['data']['ask'], site_kit('retail')['labels']['ask'])
         self.assertIn('اكتب هنا كلام العميل زي ما قاله.', out['starter'])
         self.flag = False
         self.assertEqual(self.client.get('/site/simple/sections').status_code, 404)

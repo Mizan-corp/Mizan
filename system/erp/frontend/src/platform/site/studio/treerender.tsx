@@ -276,7 +276,7 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
       const controls: [string, string, string, boolean][] = [];
       if (s.field_name === true) controls.push(['name', String(c.name_label ?? 'Name'), 'text', false]);
       if (s.field_email !== false) controls.push(['email', String(c.email_label ?? 'Email'), 'email', true]);
-      if (s.field_phone === true) controls.push(['phone', String(c.phone_label ?? 'Phone'), 'text', false]);
+      if (s.field_phone === true) controls.push(['phone', String(c.phone_label ?? 'Phone'), 'text', s.field_email === false]);
       const inline = s.layout === 'inline';
       controls.push(['message', String(c.message_label ?? 'Message'), inline ? 'text' : 'textarea', true]);
       inner = (

@@ -13,7 +13,8 @@
   ],
   "sells": {"products": false, "services": true, "track": false, "accounts": false},
   "labels": {
-    "services": {"ar": "العلاجات", "en": "Treatments"}
+    "services": {"ar": "العلاجات", "en": "Treatments"},
+    "ask": {"ar": "اسأل عن أي علاج", "en": "Ask about any treatment"}
   },
   "policies": {
     "returns": {
