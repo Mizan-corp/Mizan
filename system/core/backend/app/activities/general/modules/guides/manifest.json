@@ -8,6 +8,7 @@
   "version": "0.1.0",
   "icon": "BookOpen",
   "description": "مقالات قصيرة يكتبها المحل على موقعه، تجاوب على سؤال الزبون وتوصّله لخدمة أو منتج.",
+  "description_en": "Short articles on the shop's website. Each answers a customer's question and leads to a service or product.",
   "dependencies": [
     "core",
     "website"

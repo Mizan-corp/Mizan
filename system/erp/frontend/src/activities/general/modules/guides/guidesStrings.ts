@@ -1,6 +1,9 @@
 // The guides' screens in English: the Arabic is the key.
 import { addErpStrings } from "@app/lib/erpStrings";
 
+// What other screens say differently: passed to useErpText where it is used.
+export const GUIDE_WORDS = { "العنوان": "Title", "الصورة": "Photo", "شيله": "Take it off", "سيبه": "Keep it" };
+
 addErpStrings({
   "الأدلة": "Guides",
   "مقالات قصيرة على موقعك بتجاوب على سؤال الزبون، وفي آخرها خدمة أو منتج من عندك.": "Short articles on your website that answer a customer's question and end with a service or product of yours.",
@@ -37,13 +40,11 @@ addErpStrings({
   "العربي اختياري. من غيره الدليل مش هيظهر في موقعك العربي.": "Arabic is optional. Without it, the guide won't show on your Arabic site.",
   "كمّل العنوان والكلام عشان يظهر في موقعك الإنجليزي.": "Finish the title and text to show it on your English site.",
   "كمّل العنوان والكلام عشان يظهر في موقعك العربي.": "Finish the title and text to show it on your Arabic site.",
-  "العنوان": "Title",
-  "الصورة": "Photo",
   "بتظهر فوق الدليل وفي الصفحة الرئيسية.": "It shows above the guide and on the home page.",
   "اختيارية، بس الدليل بصورة شكله أحسن. الأفضل تكون بالعرض.": "Optional, but a guide looks better with one. Landscape works best.",
   "اختار صورة": "Choose a photo",
   "غيّرها": "Change it",
-  "شيلها": "Remove it",
+  "شيلها": "Remove",
   "بنرفع الصورة…": "Uploading the photo…",
   "الصورة لازم تكون JPG أو PNG أو WebP": "The photo has to be JPG, PNG or WebP",
   "الصورة أكبر من 5 ميجا": "The photo is larger than 5 MB",
@@ -66,25 +67,23 @@ addErpStrings({
   "موقعك مفيهوش نموذج طلب ولا واتساب ولا تليفون، فالخدمة هتظهر من غير زرار.": "Your website has no request form, WhatsApp or phone, so the service will appear without a button.",
   "ضيف رقمك": "Add your number",
   "اختار خدمة أو منتج": "Choose a service or product",
-  "غيّره": "Change it",
+  "غيّره": "Change",
   "خدمة": "Service",
   "منتج": "Product",
   "المنتج ده مش على الموقع دلوقتي، فالدليل باين من غيره. اعرضه تاني من صفحته أو اختار غيره.": "This product isn't on the website now, so the guide shows without it. Show it again from its own page, or choose another.",
   "الخدمة دي مش على الموقع دلوقتي، فالدليل باين من غيرها. اعرضها تاني من صفحتها أو اختار غيرها.": "This service isn't on the website now, so the guide shows without it. Show it again from its own page, or choose another.",
   "الدليل ده بيوصّل لإيه؟": "Where does this guide lead?",
   "دوّر بالاسم": "Search by name",
-  "النوع": "Kind",
+  "النوع": "Type",
   "مفيش حاجة بالاسم ده": "Nothing by that name",
   "جرّب اسم تاني.": "Try another name.",
   "هنا اللي معروض على موقعك بس.": "Only what's on your website is listed.",
   "شيله من الموقع": "Take it off the website",
   "بيرجع مسودة عندك، وترجّعه وقت ما تحب.": "It goes back to a draft, and you can publish it again.",
-  "شيله": "Take it off",
   "امسح الدليل": "Delete this guide",
   "بيتمسح خالص ومش بيرجع.": "It's deleted for good.",
   "امسحه": "Delete",
   "تمسح الدليل ده؟": "Delete this guide?",
-  "سيبه": "Keep it",
   "امسحه خالص": "Delete it for good",
   "ناقص عشان يتنشر: {what}": "To publish it, add {what}",
   "ناقص: {what}.": "Still missing: {what}.",

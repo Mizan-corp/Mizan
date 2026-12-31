@@ -3,13 +3,13 @@ import { useRef, useState } from "react";
 import { ImagePlus, Upload } from "lucide-react";
 import { Button } from "@/components/kit/button";
 import { useErpText } from "@app/lib/erpStrings";
-import "../guidesStrings";
+import { GUIDE_WORDS } from "../guidesStrings";
 import { useSendPhoto } from "../api";
 import { PHOTO_ACCEPT, photoProblem, photoSrc } from "../lib";
 import { Field, Wrong } from "./Panel";
 
 export default function PhotoField({ url, onChange, onBusy }: { url: string | null; onChange: (url: string | null) => void; onBusy: (busy: boolean) => void }) {
-  const { t } = useErpText();
+  const { t } = useErpText(GUIDE_WORDS);
   const send = useSendPhoto();
   const input = useRef<HTMLInputElement>(null);
   const [wrong, setWrong] = useState<string | null>(null);

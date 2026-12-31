@@ -18,7 +18,7 @@ import { useBeside } from "@app/framework/settings/Preview";
 import { useErpText } from "@app/lib/erpStrings";
 import { TenantLink, useTenantNav } from "@app/lib/tenant";
 import MenuOffer from "@app/platform/site/components/MenuOffer";
-import "../guidesStrings";
+import { GUIDE_WORDS } from "../guidesStrings";
 import { type Changed, type Guide, type PreviewIn, type Site, changedSince, useDeleteGuide, useGuide, useSaveGuide, useSite } from "../api";
 import BodyEditor from "../components/BodyEditor";
 import GuideState from "../components/GuideState";
@@ -37,7 +37,7 @@ const NEEDS: Record<Need, [string, string]> = { title: ["العنوان", "a tit
 const EXAMPLE: Record<Side, string> = { ar: "اللابتوب بيسخن ليه؟", en: "Why does my laptop overheat?" };
 
 export default function GuidePage() {
-  const { t } = useErpText();
+  const { t } = useErpText(GUIDE_WORDS);
   const { guideId = "" } = useParams();
   const id = guideId === "new" ? null : guideId;
   const guide = useGuide(id), site = useSite();
@@ -69,7 +69,7 @@ export default function GuidePage() {
 }
 
 function Editor({ guide, site, reopen }: { guide: Guide | null; site: Site; reopen: () => Promise<boolean> }) {
-  const { t, tf, en, named, lang } = useErpText();
+  const { t, tf, en, named, lang } = useErpText(GUIDE_WORDS);
   const { tenantTo } = useTenantNav();
   const navigate = useNavigate(), location = useLocation();
   const save = useSaveGuide(), remove = useDeleteGuide();
@@ -313,7 +313,7 @@ function Editor({ guide, site, reopen }: { guide: Guide | null; site: Site; reop
 }
 
 function Back() {
-  const { t } = useErpText();
+  const { t } = useErpText(GUIDE_WORDS);
   return (
     <TenantLink to="/guides" className="inline-flex min-h-8 items-center gap-1 text-[13px] text-primary hover:underline pointer-coarse:min-h-11">
       <ArrowRight className="size-3.5 ltr:rotate-180" aria-hidden />{t("الأدلة")}
@@ -330,7 +330,7 @@ const SiteLink = ({ href, children }: { href: string; children: string }) => (
 );
 
 function Loading() {
-  const { t } = useErpText();
+  const { t } = useErpText(GUIDE_WORDS);
   return (
     <div role="status" aria-label={t("جاري التحميل")} className="flex max-w-[680px] flex-col gap-4">
       <Skeleton className="h-8 w-44" />
