@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS pharmacy_controlled_returns (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     log_id varchar(36) NOT NULL REFERENCES pharmacy_controlled_logs(id) ON DELETE CASCADE,
     sale_id uuid REFERENCES sales(id) ON DELETE SET NULL,
-    kind varchar(16) NOT NULL CHECK (kind IN ('return', 'cancel')),
+    kind varchar(16) NOT NULL CONSTRAINT ck_pharmacy_controlled_returns_kind CHECK (kind IN ('return', 'cancel')),
     batch_number varchar(64) NOT NULL,
     quantity integer NOT NULL,
     done_by uuid REFERENCES users(id) ON DELETE SET NULL,
