@@ -50,7 +50,8 @@ EXT = re.compile(r"^\.[a-z0-9]{1,8}$")
 # The photos a site draws at different sizes. Each width the platform makes of one
 # (platform/site/photos.py) is a file of the photo's kind + `_width`, owned by the photo's id:
 # `remove` deletes the widths with their photo, and the storage quota doesn't count them.
-PHOTO_KINDS = ("site_image", "product_image", "logo")
+# `record_photo` is any module's: its owner is "<record>-<id>".
+PHOTO_KINDS = ("site_image", "product_image", "logo", "record_photo")
 WIDTH_SUFFIX = "_width"
 WIDTH_KINDS = tuple(kind + WIDTH_SUFFIX for kind in PHOTO_KINDS)
 
