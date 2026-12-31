@@ -131,6 +131,8 @@ them, and in none until one is (#171).
 - **A change works at once.** The server reads the person with every request, and an open app hears of the change with its next
   answer (`X-Access`, `lib/myAccess.ts`).
 - **Money:** a branch manager runs their branch's safes, banks and wallets, and only puts money into the company's.
+- **Categories of expenses and income:** whoever holds `finance` chooses one and adds one. Only a general manager (the owner, or «مدير عام»)
+  changes, stops or deletes one, in a shop of one branch too: not an accountant, even one with «كل الفروع».
 - **A shop of one branch** never sees the question. When the second one opens, whoever managed the shop is ticked by itself.
 
 - **One active branch:** it is given by itself, to a new user and, when it is the workspace's first, to

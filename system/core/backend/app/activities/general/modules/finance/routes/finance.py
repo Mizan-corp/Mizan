@@ -6,17 +6,27 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import NotFoundError, Refusal
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_perm
 from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
+from app.platform.permissions.access import can
 from app.activities.general.modules.finance.schemas.finance import FinancialCategoryCreate, FinancialCategoryUpdate, PermissionsUpdate
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(tags=["finance"])
 
 CATEGORY_NOT_FOUND = "التصنيف غير موجود"
+
+
+def _general_manager(user: User = Depends(require_perm("finance"))) -> User:
+    """A category, of expenses or of income, is changed by a general manager: who holds `admin`, which load_acting leaves out for a
+    manager of some branches. Every shop has one (rights.keep_an_admin). Anybody else with `finance` chooses a category and adds one."""
+    if not can(user, "admin"):
+        raise Refusal(403, "المدير العام بس اللي يعدّل تصنيف أو يمسحه. تقدر تختار من التصنيفات وتضيف جديد.",
+                      "Only a general manager changes or deletes a category. You can choose one or add a new one.", code="general_manager")
+    return user
 
 
 # ── Financial Categories ───────────────────────────────────────────────────
@@ -42,7 +52,7 @@ async def create_category(data: FinancialCategoryCreate, db: AsyncSession = Depe
 
 @router.put("/financial-categories/{cat_id}")
 async def update_category(cat_id: uuid.UUID, data: FinancialCategoryUpdate, db: AsyncSession = Depends(get_db),
-                          user: User = Depends(require_perm("finance"))):
+                          user: User = Depends(_general_manager)):
     """Change only the fields sent."""
     updates = {k: v for k, v in data.model_dump(exclude_unset=True).items() if v is not None}
     row = (await db.execute(text("SELECT * FROM financial_categories WHERE id = :id FOR UPDATE"), {"id": cat_id})).mappings().first()
@@ -50,7 +60,10 @@ async def update_category(cat_id: uuid.UUID, data: FinancialCategoryUpdate, db: 
         raise NotFoundError(CATEGORY_NOT_FOUND)
     if not updates:
         return dict(row)
-    if changes := changed(row, updates):
+    changes = changed(row, updates)
+    if changes.pop("is_active", None):
+        await audit_log(db, "expense_category", "activate" if updates["is_active"] else "stop", user.id, user.full_name, cat_id, {"name": row["name"]})
+    if changes:
         await audit_log(db, "expense_category", "update", user.id, user.full_name, cat_id, {"name": row["name"], **changes})
     sets = ", ".join(f"{k} = :{k}" for k in updates)
     row = (await db.execute(text(f"UPDATE financial_categories SET {sets}, updated_at = now() WHERE id = :id RETURNING *"),
@@ -60,7 +73,7 @@ async def update_category(cat_id: uuid.UUID, data: FinancialCategoryUpdate, db: 
 
 
 @router.delete("/financial-categories/{cat_id}", status_code=204)
-async def delete_category(cat_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("finance"))):
+async def delete_category(cat_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(_general_manager)):
     """An unused category is deleted; one that expenses or drawer movements carry is stopped instead,
     so their history keeps its category. The use is checked first: drawer movements' foreign key is
     ON DELETE SET NULL, so a delete went through and cleared their category."""
@@ -82,8 +95,9 @@ async def delete_category(cat_id: uuid.UUID, db: AsyncSession = Depends(get_db),
             async with db.begin_nested():
                 await db.execute(text("DELETE FROM financial_categories WHERE id=:id"), {'id': cat_id})
         except IntegrityError:  # another table refers to it
+            used = True
             await db.execute(stop, {"id": cat_id})
-    await audit_log(db, "expense_category", "delete", user.id, user.full_name, cat_id, {"name": name})
+    await audit_log(db, "expense_category", "stop" if used else "delete", user.id, user.full_name, cat_id, {"name": name})
     await db.commit()
 
 

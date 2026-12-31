@@ -16,7 +16,7 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
 | Cash with a person | who holds the shop's cash by name is a safe of type `person`, one for each (`holder_id`): `GET /safes?people=true`, `POST /safes/{id}/move` (to a safe, or to another person). `services/safes.py`: `hold` (a closing's cash, called by pos), `settle_held` (they say they never received it: to a safe, back to the drawer, or a shortage of that shift), `held_settled` and `held_shortages` (what those were, by shift) | `finance` |
 | Wallets | `GET /wallets` (`branch` as in safes), `POST /wallets`, `PUT /wallets/{id}`, `DELETE /wallets/{id}` (stops an empty wallet), `POST /wallets/{id}/activate`, `POST /wallets/{id}/reset-balance`, `GET /wallets/{id}/history` | list: signed in; the rest: `finance` |
 | Expenses | `GET /expenses` (paged: `page`, `page_size` ≤ 200; filters `status`, `search`, `expense_id`, dates, branch, vendor, category, `recurring`; `within_balance` in the answer: a safe pays no more than it holds), `POST /expenses` (dated today in the workspace's time zone when no date is given), `PUT /expenses/{id}`, `POST /expenses/{id}/approve` `{approved}` (approve: the money leaves its safe or wallet; or reject), `POST /expenses/{id}/cancel` (it comes back), `DELETE /expenses/{id}` (drafts and rejected only), `GET /expenses/summary` | `finance` (summary: `finance` or `reports`) |
-| Vendors and categories | `/expense-vendors`, `/financial-categories` (type `income` or `expense`; a used category is stopped, not deleted) | `finance` (categories list: signed in) |
+| Vendors and categories | `/expense-vendors`, `/financial-categories` (type `income` or `expense`; a used category is stopped, not deleted) | `finance` (categories list: signed in; changing, stopping or deleting one: a general manager, `finance` and `admin`) |
 | Reports | `GET /reports/ledger` (sale lines, returns and drawer movements of a range, paged; totals over the whole range), `GET /wallets/summary` (confirmed invoices per payment method), `GET /financial-ledger` (drawer movements by category) | `finance` or `reports` (`financial-ledger`: `finance`) |
 | Periods | `GET /periods`, `POST /periods/{month}/close`, `POST /periods/{month}/reopen` `{reason}` | read: `finance` or an accounting permission; close and reopen: `accounting:close` or `finance`, by who reaches every branch |
 | Users' access | `GET/PUT /permissions/{user_id}` | `users` |
@@ -51,7 +51,8 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
   draft is deleted. A run catches up missed occurrences. Months add like PostgreSQL's intervals
   (the 31st is followed by the last day of a shorter month, and stays there).
 - **Categories**: one that an expense or a drawer movement carries is stopped, never deleted (the
-  drawer movements' key would clear their category); an unused one is deleted.
+  drawer movements' key would clear their category); an unused one is deleted. Whoever holds `finance` chooses one and
+  adds one, of expenses or of income; only a general manager changes, stops or deletes one, in a shop of one branch too.
 
 - **Balances change only through movements**, under a row lock, each logged with the document it
   belongs to (`services/safes.py`, `services/wallets.py`, `services/payments.py`). A safe or wallet

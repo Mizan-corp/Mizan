@@ -43,7 +43,8 @@ function CategoriesSection() {
   const { t, tf, lang } = useErpText();
   const qc = useQueryClient();
   const { toast } = useToast();
-  const manage = useAuth((s) => s.can("finance"));
+  const add = useAuth((s) => s.can("finance"));
+  const manage = useAuth((s) => s.can("finance") && s.can("admin")); // a general manager
   const [all, setAll] = useState(false);
   const [form, setForm] = useState<CategoryForm | null>(null);
   const [removing, setRemoving] = useState<Category | null>(null);
@@ -93,9 +94,11 @@ function CategoriesSection() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-base font-bold text-ink"><Tags className="size-4" /> {t("تصنيفات المصروفات والإيرادات")}</h2>
-          <p className="text-xs text-muted">{t("التصنيف المستخدم في مصروف أو حركة درج يُوقف ولا يُحذف، ليبقى السجل كما هو.")}</p>
+          <p className="text-xs text-muted">
+            {manage || !add ? t("التصنيف المستخدم في مصروف أو حركة درج يُوقف ولا يُحذف، ليبقى السجل كما هو.") : t("تقدر تختار منها وتضيف جديد. المدير العام بس اللي يعدّل أو يمسح.")}
+          </p>
         </div>
-        {manage && (
+        {add && (
           <Button size="sm" onClick={() => setForm({ name: "", type: "expense", color: COLORS[0] })}><Plus className="size-4" /> {t("تصنيف")}</Button>
         )}
       </div>
@@ -114,7 +117,7 @@ function CategoriesSection() {
                 <th className="p-2.5 text-start">{t("التصنيف")}</th>
                 <th className="p-2.5 text-start">{t("النوع")}</th>
                 <th className="p-2.5 text-start">{t("الحالة")}</th>
-                <th className="p-2.5" />
+                {manage && <th className="p-2.5" />}
               </tr>
             </thead>
             <tbody>
@@ -128,8 +131,8 @@ function CategoriesSection() {
                   </td>
                   <td className="p-2.5 text-xs">{t(TYPE_LABEL[c.type] ?? c.type)}</td>
                   <td className="p-2.5">{c.is_active ? <Badge tone="success">{t("نشط")}</Badge> : <Badge tone="muted">{t("موقوف")}</Badge>}</td>
-                  <td className="p-2.5">
-                    {manage && (
+                  {manage && (
+                    <td className="p-2.5">
                       <div className="flex justify-end gap-1">
                         <Button variant="ghost" size="icon" className="size-8 px-0!" aria-label={tf("تعديل {name}", { name: c.name })}
                                 onClick={() => setForm({ id: c.id, name: c.name, type: c.type, color: c.color ?? "" })}>
@@ -146,8 +149,8 @@ function CategoriesSection() {
                           </Button>
                         )}
                       </div>
-                    )}
-                  </td>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
