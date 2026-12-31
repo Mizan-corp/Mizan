@@ -71,7 +71,7 @@ async def test_a_price_typed_after_some_were_sold(accounting):
         assert (await _balances())["goods_unpriced"] == -600
     await _sell(env, 35)
     await _is(env, accounting, 5, 300, 2100, waits=600)
-    assert (await _price(env, order, 66))["total"] == 660
+    assert D((await _price(env, order, 66))["total"]) == 660
     await _is(env, accounting, 5, 330, 2130, owed=660)
     if accounting:
         assert (await _balances()).get("goods_unpriced", 0) == 0
