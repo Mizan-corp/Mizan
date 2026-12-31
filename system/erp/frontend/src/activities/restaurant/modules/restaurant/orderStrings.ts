@@ -3,7 +3,7 @@ import { addErpStrings } from "@app/lib/erpStrings";
 import "./restaurantStrings";
 
 /** An order's own word for what other screens say differently: pass it to useErpText. */
-export const ORDER_WORDS = { "العدد": "How many" };
+export const ORDER_WORDS = { "العدد": "How many", "رجّعها": "Give back" };
 
 addErpStrings({
   "، ": ", ",
@@ -142,4 +142,35 @@ addErpStrings({
   "الطلبات مش بتوصل على شاشة في الفرع ده.": "Orders don't reach a screen in this branch.",
   "افتح صفحة الطباعة": "Open the printing page",
   "مفيش نت، والطلبات الجديدة مش بتوصل. آخر حاجة وصلت {time}.": "No connection: new orders aren't arriving. The last came at {time}.",
+
+  // Splitting a table's bill
+  "قسّم الحساب": "Split the bill", "كمّل الدفع": "Go on with the payment", "باقي {left}": "{left} left", "اقفل الحساب": "Close the bill",
+  "{name}: الحساب اتقفل": "{name}: the bill is closed",
+  "الأول": "Guest 1", "التاني": "Guest 2", "التالت": "Guest 3", "الرابع": "Guest 4", "الخامس": "Guest 5", "السادس": "Guest 6", "رقم {n}": "Guest {n}",
+  "كاش": "Cash", "محفظة": "Wallet", "بنك": "Bank", " و": " and ",
+  "{who} دفع {amount}": "{who} paid {amount}", "رجع له {n}": "{n} given back",
+  "رجّع فلوس {who}": "Give {who}'s money back", "ترجّع فلوس {who}؟": "Give {who}'s money back?",
+  "هياخد {amount} {way}، والترابيزة هتبقى عليها المبلغ ده تاني.": "They get {amount} back ({way}), and the table owes it again.",
+  "غلط في المبلغ": "Wrong amount", "هيدفع بطريقة تانية": "Paying another way", "حد تاني هيدفع": "Someone else is paying", "رجّع {amount}": "Give back {amount}",
+  "ليهم {amount}": "Owed {amount}", "دفعوا أكتر": "paid too much", "اتدفع {paid}": "{paid} paid",
+  "دفعوا {paid}، والحساب بقى {total} بعد الإلغاء.": "They paid {paid}, and after the cancelling the bill is {total}.",
+  "ترجع لمين؟": "Who gets it?", "ترجع له {way}": "Back by: {way}", "رجّع واقفل الحساب": "Give back and close",
+  "محدش دفع المبلغ ده لوحده، فهيرجع كده:": "Nobody paid that much alone, so it goes back like this:",
+  "رجّعت لهم {amount}": "{amount} given back", "رجّعت لهم {amount}، والحساب اتقفل": "{amount} given back, and the bill is closed",
+  "الحساب {total}": "Bill {total}", "الحساب {total}، اتدفع {paid}": "Bill {total}, paid {paid}", "الأخير. الحساب {total}، اتدفع {paid}": "The last guest. Bill {total}, paid {paid}",
+  "الباقي": "Left", "الباقي {left} بس.": "Only {left} is left.", "جنيهات صحيحة، والكسور على الأخير.": "Whole pounds: the last guest pays the piastres.",
+  "ارجع للتقسيم": "Back to the split", "{table}، {who}": "{table}, {who}", "نصيب {who}": "{who}'s share",
+  "بالمبلغ": "By amount", "كل واحد وأصنافه": "By dish", "على كام واحد؟": "Between how many?", "فاضل كام واحد؟": "How many are left?",
+  "كل واحد {each}": "Each pays {each}", "كل واحد {each}، والأخير {end}": "Each pays {each}, and the last {end}", "الأخير يدفع الباقي كله": "The last guest pays all that is left",
+  "عايز يدفع مبلغ تاني": "Paying another amount", "{who} يدفع": "{who} pays", "الأخير يدفع": "The last guest pays", "اختار أصنافه": "Choose their dishes",
+  "{n} في الحساب": "{n} on the bill", "فاضل {n}": "{n} left", "فاضل جزء منها": "part of it left", "اتدفعت": "Paid",
+  "ربعها": "Quarter", "تلتها": "Third", "نصها": "Half", "كلها": "All of it", "الباقي كله": "The rest",
+  "فاضل ربعها": "a quarter left", "فاضل تلتها": "a third left", "فاضل نصها": "half left", "فاضل تلتينها": "two thirds left", "فاضل 3 أرباعها": "three quarters left",
+  "ليه كام منهم؟": "How many to pay for?", "{name}: ليه كام منهم؟": "{name}: how many to pay for?", "ليه قد إيه منها؟": "How much of it to pay for?",
+  "أصنافه {his}، بس فاضل على الترابيزة {left}: فيه حد دفع بالمبلغ قبله.": "These dishes are {his}, but only {left} is left on the table: someone paid by amount before.",
+  "أصنافه {his}، وعليهم {tax} ضريبة.": "Dishes {his}, plus {tax} VAT.", "أصنافه {his}، ناقص {off} خصم.": "Dishes {his}, less {off} discount.",
+  "أصنافه {his}، ناقص {off} خصم، وعليهم {tax} ضريبة.": "Dishes {his}, less {off} discount, plus {tax} VAT.",
+  "استلمت {got} · المطلوب {total}": "Received {got} · To pay {total}", "باقي على الترابيزة {left}": "Left on the table {left}",
+  "اطبع إيصال باللي دفعه": "Print a receipt for it", "الحساب كله اتدفع: {total}": "The whole bill is paid: {total}",
+  "اتضافت بعد ما {who} دفع": "Added after {who} paid",
 });

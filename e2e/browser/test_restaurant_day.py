@@ -1,5 +1,5 @@
 """A restaurant's whole day in the browser, from an empty shop opened at sign-up: its menu and tables, the shift, a table
-that adds and cancels, a discount, each way of paying, a takeaway, a return, and closing with the drawer, the stock and the
+that adds and cancels, a discount, each way of paying, a bill split between two, a takeaway, a return, and closing with the drawer, the stock and the
 reports in agreement. Once for each answer to «شغلك شكله إيه؟»: with tables the kitchen has a screen and a printer, and
 takeaway only has the printer alone. The activity is offered at sign-up because this passes."""
 import re
@@ -275,6 +275,31 @@ def other_tables(day: Day, kitchen: Page) -> None:
         pay_table(day, table, total, way, off)
 
 
+def split_table(day: Day, kitchen: Page) -> None:
+    """Two pay one bill, half each: one invoice of 155. Then one koshary comes back, whole, out of the drawer."""
+    page = day.page
+    order(day, "2", {KOSHARY: 2, SOUP: 1})
+    cooked(kitchen, "ترابيزة 2")
+    day.table("2").click()
+    day.button("الأكل وصلهم").click()
+    day.table("2").click()
+    day.button("قسّم الحساب").click()
+    day.button(re.compile(r"^الأول يدفع\s*77")).click()
+    day.button(re.compile("^تم الدفع")).click()
+    day.button("اللي بعده").click()
+    expect(day.table("2")).to_have_accessible_name(re.compile("باقي 78، اتدفع 77"))
+    day.button(re.compile(r"^الأخير يدفع\s*78")).click()
+    day.button(re.compile("^تم الدفع")).click()
+    taken(day, "split", 155, "cash")
+    expect(day.table("2")).to_have_accessible_name(re.compile("فاضية"))
+
+    start_return(day, "split", KOSHARY)
+    where = page.get_by_role("dialog", name="المرتجع يطلع منين؟")
+    where.get_by_label("المكان اللي هتطلع منه").select_option("drawer")
+    where.get_by_role("button", name="تسجيل المرتجع").click()
+    returned(day, 60)
+
+
 def takeaway(day: Day, kitchen: Page | None, printer: Page, who: str, dishes: dict[str, int], total: int, way: str, percent_off: int = 0) -> None:
     """Paid as it is ordered, made, called out and handed over. On paper alone nobody presses «جاهز»."""
     page = day.page
@@ -300,17 +325,27 @@ def takeaway(day: Day, kitchen: Page | None, printer: Page, who: str, dishes: di
     expect(page.get_by_role("button", name=re.compile(who))).to_have_count(0)
 
 
-def give_back(day: Day, who: str) -> None:
-    """One koshary and one water come back: 70 out of the drawer, the water onto its shelf."""
+def start_return(day: Day, who: str, *dishes: str) -> None:
     page = day.page
     day.go("/sales")
     page.get_by_text(day.invoices[who]).locator("visible=true").first.click()
-    for dish in (KOSHARY, WATER):
+    for dish in dishes:
         page.get_by_label(re.compile(rf"^كمية مرتجع {dish}")).first.fill("1")
     day.button("تنفيذ المرتجع الجزئي").click()
     day.button("تسجيل المرتجع").click()
-    expect(page.get_by_role("heading", name=re.compile("تم تسجيل المرتجع"))).to_be_visible(timeout=30_000)
-    day.returned, day.drawer, day.water = 70, day.drawer - 70, day.water + 1
+
+
+def returned(day: Day, amount: int) -> None:
+    expect(day.page.get_by_role("heading", name=re.compile("تم تسجيل المرتجع"))).to_be_visible(timeout=30_000)
+    day.returned += amount
+    day.drawer -= amount
+
+
+def give_back(day: Day, who: str) -> None:
+    """One koshary and one water come back: 70 out of the drawer, the water onto its shelf."""
+    start_return(day, who, KOSHARY, WATER)
+    returned(day, 70)
+    day.water += 1
 
 
 def close_the_shift(day: Day) -> None:
@@ -362,6 +397,7 @@ def test_a_restaurant_with_tables_opens_and_works_a_whole_day(page: Page, db, cr
     first_table(day, kitchen, printer)
     serve_and_pay(day)
     other_tables(day, kitchen)
+    split_table(day, kitchen)
     takeaway(day, kitchen, printer, "أم كريم", {KOSHARY: 1, WATER: 1}, 70, "cash")
     give_back(day, "1")
     close_the_shift(day)

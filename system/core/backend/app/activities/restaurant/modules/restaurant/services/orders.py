@@ -15,7 +15,7 @@ from app.activities.restaurant.modules.restaurant.models import (
     RestaurantDish, RestaurantDishOption, RestaurantHallTable, RestaurantOption, RestaurantOptionGroup, RestaurantOrder, RestaurantOrderLine,
     RestaurantOrderLineOption, RestaurantSoldOut, RestaurantStation, RestaurantStationItem, RestaurantTicket, RestaurantTicketLine,
 )
-from app.activities.restaurant.modules.restaurant.services import paper
+from app.activities.restaurant.modules.restaurant.services import paper, shares
 from app.activities.restaurant.modules.restaurant.services.branch import branch, record
 from app.activities.restaurant.modules.restaurant.services.floor import FEATURE as TABLES
 from app.activities.restaurant.modules.restaurant.services.floor import NO_TABLE
@@ -65,6 +65,7 @@ async def _out(db: AsyncSession, orders: Sequence[RestaurantOrder]) -> list[sche
     options = await picked(db, [x.id for rows in lines.values() for x in rows])
     carry = {t.order_id for t, _ in await _on_paper(db, ids)}
     due = await owed(db, {o.id: lines.get(o.id, []) for o in orders}, {o.id: given(o) for o in orders})
+    split = await shares.of(db, [o.id for o in orders if not o.paid_at])
     tables = dict((await db.execute(select(RestaurantHallTable.id, RestaurantHallTable.name).where(RestaurantHallTable.id.in_({o.table_id for o in orders if o.table_id})))).all())
     people = {o.waiter_id for o in orders} | {x.cancelled_by for rows in lines.values() for x in rows}
     names = dict((await db.execute(select(User.id, User.full_name).where(User.id.in_({p for p in people if p})))).all())
@@ -72,9 +73,9 @@ async def _out(db: AsyncSession, orders: Sequence[RestaurantOrder]) -> list[sche
         id=o.id, kind=o.kind, table_id=o.table_id, table=tables.get(o.table_id), number=o.number, people=o.people, call_out=o.call_out, waiter=names.get(o.waiter_id),
         opened_at=o.opened_at, state=_state(o, lines.get(o.id, [])), to_carry=o.id in carry or any(x.state == "ready" for x in lines.get(o.id, [])), paid=o.paid_at is not None, handed_over=o.handed_over_at is not None,
         total=due[o.id].total, tax=due[o.id].tax, before=due[o.id].before, discount=_discount(o, due[o.id]),
-        bill_old=_old(o),
+        bill_old=_old(o), already_paid=split[o.id].paid if o.id in split else 0, shares=split[o.id].each if o.id in split else [],
         lines=[schemas.OrderLineOut(id=x.id, product_id=x.product_id, name=x.name, name_en=x.name_en, options=options.get(x.id, []), note=x.note, qty=x.qty, price=x.price,
-                                    state=x.state, cancel_reason=x.cancel_reason, cancelled_by=names.get(x.cancelled_by)) for x in lines.get(o.id, [])],
+                                    due=due[o.id].each.get(x.id, 0), covered=split[o.id].covered.get(x.id, 0) if o.id in split else 0, state=x.state, sent_at=x.sent_at, cancel_reason=x.cancel_reason, cancelled_by=names.get(x.cancelled_by)) for x in lines.get(o.id, [])],
     ) for o in orders]
 
 
@@ -87,6 +88,7 @@ class Owed(NamedTuple):
     tax: Decimal  # the part of it that VAT adds to the menu's prices: none when they include it
     before: Decimal  # the dishes, before the discount and that VAT
     off: Decimal
+    each: dict[uuid.UUID, Decimal]  # what each line comes to in `total`, with its part of the discount and that VAT
 
 
 class Discount(NamedTuple):
@@ -128,7 +130,7 @@ async def owed(db: AsyncSession, bills: Mapping[uuid.UUID, Iterable[RestaurantOr
         dishes = discounts.cents(sum((x.qty * x.price for x in lines), Decimal(0)))
         off = min(discount.of(dishes), dishes) if (discount := less.get(i)) else Decimal(0)
         taxes = vat.document_taxes([(x.qty * x.price, codes.get(x.product_id)) for x in lines], off, rules)
-        out[i] = Owed(sum((t.gross for t in taxes), Decimal(0)), Decimal(0) if rules.prices_include_vat else sum((t.tax for t in taxes), Decimal(0)), dishes, off)
+        out[i] = Owed(sum((t.gross for t in taxes), Decimal(0)), Decimal(0) if rules.prices_include_vat else sum((t.tax for t in taxes), Decimal(0)), dishes, off, {x.id: t.gross for x, t in zip(lines, taxes, strict=True)})
     return out
 
 
@@ -360,7 +362,8 @@ async def settle(db: AsyncSession, order: RestaurantOrder) -> None:
     states = set(await db.scalars(select(RestaurantOrderLine.state).where(RestaurantOrderLine.order_id == order.id))) - {"cancelled"}
     moment = clock.now()
     order.handed_over_at = (order.handed_over_at or moment) if states == {"handed"} else None
-    order.cancelled_at = None if states else moment
+    held = states or (await shares.of(db, [order.id]))[order.id].paid  # a table that paid and then had everything cancelled waits for its money
+    order.cancelled_at = None if held else moment
     order.closed_at = moment if order.cancelled_at or (order.paid_at and order.handed_over_at) else None
 
 

@@ -1,8 +1,7 @@
 // Cancelling something the kitchen has: how many of it, and why.
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Button, Input, Modal, Spinner, useToast } from "@/components/ui";
-import { cn } from "@/lib/utils";
+import { Button, Modal, Spinner, useToast } from "@/components/ui";
 import { qty } from "@/lib/format";
 import { useErpText } from "@app/lib/erpStrings";
 import { newLocalId } from "@app/lib/offline";
@@ -11,6 +10,7 @@ import { type Order, type OrderLine, ordersApi } from "../ordersApi";
 import { useLineWords } from "./orderParts";
 import { Stepper } from "./setupParts";
 import { ORDER_WORDS } from "../orderStrings";
+import { Why } from "./Why";
 
 const WHY = ["غيّروا رأيهم", "اتأخر", "اتكتب غلط", "خلص"];
 
@@ -37,16 +37,7 @@ export function CancelLine({ order, line, onDone, onClose }: { order: Order; lin
             <Stepper value={many} onChange={setMany} min={1} max={all} less={t("قلّل")} more={t("زوّد")} label={t("العدد")} />
           </div>
         )}
-        <div className="flex flex-col gap-2">
-          <span id="why" className="font-medium">{t("ليه؟")}</span>
-          <div className="grid grid-cols-2 gap-2">
-            {WHY.map((w) => (
-              <button key={w} type="button" aria-pressed={why === t(w)} onClick={() => setWhy(t(w))}
-                      className={cn("min-h-11 rounded-lg border px-3 py-1.5 leading-tight font-medium", why === t(w) ? "border-primary bg-primary/8 text-primary" : "border-input hover:border-primary/50")}>{t(w)}</button>
-            ))}
-          </div>
-          <Input aria-labelledby="why" dir="auto" className="h-11" maxLength={200} value={why} placeholder={t("أو اكتب السبب")} onChange={(e) => setWhy(e.target.value)} />
-        </div>
+        <Why options={WHY} value={why} onChange={setWhy} />
         <p className="text-sm text-muted-foreground">{t("بيتسجل باسمك، والمطبخ بيعرف لو لسه بيجهزه.")}</p>
         <Button type="submit" variant="danger" className="h-12 text-base" disabled={why.trim().length < 2 || cancel.isPending}>{cancel.isPending && <Spinner />}{t("الغيه")}</Button>
       </form>

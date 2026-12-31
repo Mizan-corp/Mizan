@@ -17,11 +17,14 @@ import { BillDiscount, useGive } from "../components/BillDiscount";
 import { NextStep, useMayPay } from "../components/NextStep";
 import { Pay, useOwing } from "../components/Pay";
 import { PrintBill } from "../components/PrintBill";
+import { Shares, useNewest, useOwedBack } from "../components/Shares";
+import { Split } from "../components/Split";
 import { beside, filled, mainButton, plain, SentLines, Stale, Tab, Tabs, useOrderWords, wide } from "../components/orderParts";
 import { Idle, useCounts } from "../components/setupParts";
 import { setPeople } from "../draft";
 import { liveKeys, type Order, type OrderLine, useHalls, useOrders } from "../ordersApi";
 import type { HallTable } from "../setupApi";
+import { leftOf } from "../split";
 
 const OUT = "out";
 
@@ -31,17 +34,19 @@ const LOOK = {
   ready: "border-success/50 bg-success/12 text-success-ink",
   bill: "border-warning bg-warning-loud text-warning-ink",
 };
-const look = (o: Order | undefined) => (!o ? "free" : o.state === "bill" ? "bill" : o.state === "ready" ? "ready" : "busy");
+const partly = (o: Order | undefined) => !!o && !o.paid && o.shares.length > 0;
+const look = (o: Order | undefined) => (!o ? "free" : o.state === "bill" || partly(o) ? "bill" : o.state === "ready" ? "ready" : "busy");
 
 function Tile({ table, order, now, on, onPick }: { table: HallTable; order: Order | undefined; now: string; on: boolean; onPick: () => void }) {
   const { t, tf } = useErpText();
+  const left = partly(order) ? leftOf(order!) : null;
   const { chairs } = useCounts();
   const words = useOrderWords();
   const is = look(order);
   const time = order && words.since(order.opened_at, now);
   const people = order?.paid ? t("مدفوع") : order?.people && words.people(order.people);
-  const said = is === "free" ? t("فاضية") : is === "ready" ? t("الأكل جاهز") : is === "bill" ? t("عايزين الحساب") : time;
-  const more = is === "free" ? chairs(table.seats) : is === "busy" ? people : time;
+  const said = left ? (left.lt(0) ? tf("ليهم {amount}", { amount: plain(left.neg().toFixed(2)) }) : tf("باقي {left}", { left: plain(left.toFixed(2)) })) : is === "free" ? t("فاضية") : is === "ready" ? t("الأكل جاهز") : is === "bill" ? t("عايزين الحساب") : time;
+  const more = left ? (left.lt(0) ? t("دفعوا أكتر") : tf("اتدفع {paid}", { paid: plain(order!.already_paid) })) : is === "free" ? chairs(table.seats) : is === "busy" ? people : time;
   return (
     <button type="button" aria-pressed={on} aria-label={[tf("ترابيزة {name}", { name: table.name }), said, more].filter(Boolean).join("، ")} onClick={onPick}
             className={cn("flex min-w-0 flex-col items-center justify-center rounded-xl border-[1.5px] border-input bg-card px-1.5 py-2 text-center leading-snug outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",
@@ -95,7 +100,7 @@ function FreeTable({ table, branch, onOpen }: { table: HallTable; branch: string
   );
 }
 
-function OrderPanel({ order, now, branch, onAdd, onPay }: { order: Order; now: string; branch: string; onAdd: () => void; onPay: () => void }) {
+function OrderPanel({ order, now, branch, onAdd, onPay }: { order: Order; now: string; branch: string; onAdd: () => void; onPay: (split: boolean) => void }) {
   const { t, tf } = useErpText();
   const words = useOrderWords();
   const { toast } = useToast();
@@ -105,20 +110,22 @@ function OrderPanel({ order, now, branch, onAdd, onPay }: { order: Order; now: s
   const [cancelling, setCancelling] = useState<OrderLine | null>(null);
   const fresh = () => qc.invalidateQueries({ queryKey: liveKeys.orders(branch) });
   const give = useGive(branch, order);
+  const newest = useNewest(branch);
+  const owed = useOwedBack({ order, onNewest: newest, onDone: (said) => { toast("success", said); void fresh(); } });
   const since = words.since(order.opened_at, now);
   const sub = beside(order.people && words.people(order.people), order.waiter && tf("الويتر {name}", { name: order.waiter }), since);
   return (
     <aside aria-label={words.title(order)} className={panel}>
       <header className="border-b border-border pb-3"><h2 className="text-xl font-bold">{words.title(order)}</h2><p className="text-sm text-muted-foreground">{sub}</p></header>
-      <div className="-mt-4 min-h-0 flex-1 overflow-y-auto"><SentLines lines={order.lines} onCancel={mayCancel && !order.paid ? setCancelling : undefined} othersCan={!mayCancel && !order.paid} /></div>
-      {!order.paid && <BillDiscount before={order.before} discount={order.discount} old={pays ? order.bill_old : null} onGive={give} />}
+      <div className="-mt-4 min-h-0 flex-1 overflow-y-auto">{owed.box ?? <Shares order={order} onNewest={newest} />}<SentLines lines={order.lines} shares={order.shares} onCancel={mayCancel && !order.paid ? setCancelling : undefined} othersCan={!mayCancel && !order.paid} /></div>
+      {!order.paid && (!owed.box || order.discount) && <BillDiscount before={order.before} discount={order.discount} old={pays ? order.bill_old : null} onGive={give} />}
       {(!pays || order.paid) && <p className="flex items-baseline justify-between text-lg font-bold"><span>{order.paid ? t("مدفوع") : t("الإجمالي")}</span><span className="num text-2xl">{plain(order.total)}</span></p>}
       {order.kind !== "table" && <SentCallOut key={order.call_out} order={order} branch={branch} />}
       {!order.paid && <div className="flex gap-2">
         <Button type="button" variant="outline" className="h-11 flex-1" onClick={onAdd}><Plus className="size-5" />{t("ضيف للطلب")}</Button>
         {pays && <PrintBill order={order} onAsked={fresh} className="h-11 flex-1" />}
       </div>}
-      <NextStep order={order} onPay={onPay} onDone={(said) => { toast("success", said); void fresh(); }} />
+      {owed.button ?? <NextStep order={order} onPay={onPay} onDone={(said) => { toast("success", said); void fresh(); }} />}
       {cancelling && <CancelLine order={order} line={cancelling} onDone={fresh} onClose={() => setCancelling(null)} />}
     </aside>
   );
@@ -133,7 +140,7 @@ function Hall({ branch, branchName, tables }: { branch: string; branchName: stri
   const [pick, setPick] = useState(came);
   const [tab, setTab] = useState<string | null>(null);
   /** The order being paid: once it is, it leaves the list and stays here until it has been read. */
-  const [paying, setPaying] = useState<Order | null>(null);
+  const [paying, setPaying] = useState<{ order: Order; split: boolean } | null>(null);
   const qc = useQueryClient();
   const words = useOrderWords();
   const owing = useOwing();
@@ -160,6 +167,8 @@ function Hall({ branch, branchName, tables }: { branch: string; branchName: stri
     setPaying(null);
     setPick(id);
   };
+  const owes = paying && (orders.find((o) => o.id === paying.order.id && !o.paid) ?? paying.order);
+  const taking = { title: paying ? words.title(paying.order) : "", branch, onBack: () => setPaying(null), onPaid: fresh, onChanged: fresh, onClose: () => { setPaying(null); setPick(null); } };
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
       <section aria-label={tables ? t("صالة المطعم") : t("الطلبات")} className="flex min-w-0 flex-col rounded-xl border border-border bg-card max-lg:min-h-[calc(100dvh-7rem)] lg:h-[calc(100dvh-7.5rem)] lg:overflow-hidden">
@@ -188,11 +197,10 @@ function Hall({ branch, branchName, tables }: { branch: string; branchName: stri
         </footer>
       </section>
       {paying ? (
-        <aside aria-label={words.title(paying)} className={panel}>
-          <Pay key={paying.id} owing={owing.ofOrder(orders.find((o) => o.id === paying.id && !o.paid) ?? paying)} title={words.title(paying)} branch={branch}
-               onBack={() => setPaying(null)} onPaid={fresh} onChanged={fresh} onClose={() => { setPaying(null); setPick(null); }} />
+        <aside aria-label={words.title(paying.order)} className={panel}>
+          {paying.split ? <Split key={paying.order.id} order={owes!} {...taking} /> : <Pay key={paying.order.id} owing={owing.ofOrder(owes!)} {...taking} />}
         </aside>
-      ) : picked ? <OrderPanel key={picked.id} onPay={() => setPaying(picked)} order={picked} now={now} branch={branch} onAdd={() => (picked.table_id ? to("table", picked.table_id) : to("order", picked.id))} />
+      ) : picked ? <OrderPanel key={picked.id} onPay={(split) => setPaying({ order: picked, split })} order={picked} now={now} branch={branch} onAdd={() => (picked.table_id ? to("table", picked.table_id) : to("order", picked.id))} />
         : free ? <FreeTable key={free.id} table={free} branch={branch} onOpen={() => to("table", free.id)} />
         : <Idle>{hall ? t("دوس على ترابيزة تشوف طلبها، أو تفتح لها طلب.") : t("دوس على طلب تشوف اللي فيه.")}</Idle>}
     </div>

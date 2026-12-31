@@ -42,7 +42,7 @@ def test_industry_routes_are_guarded_by_their_module():
     own = {p for _, p in _routes(registry.get_routers()["restaurant"])}
     assert not [p for _, p in _routes(app.router) if p.startswith("/restaurant/") and p not in own]
     # A table's bill opens with a print token, which the guard's sign-in doesn't read: its route asks for the module itself.
-    for module_id, itself in (("restaurant", ["/restaurant/orders/{order_id}/bill"]), ("kitchen_display", [])):
+    for module_id, itself in (("restaurant", ["/restaurant/orders/{order_id}/bill", "/restaurant/orders/{order_id}/shares/{share_id}/receipt"]), ("kitchen_display", [])):
         assert [r.path for r in registry.get_routers()[module_id].routes if not r.dependencies] == itself, module_id
 
 

@@ -12,10 +12,17 @@ export interface OrderLine extends Named {
   id: string; product_id: string; options: Named[]; note: string | null; qty: string;
   /** Of one, with its options, as it was when it was sent. */
   price: string;
-  state: "sent" | "ready" | "handed" | "cancelled"; cancel_reason: string | null; cancelled_by: string | null;
+  /** What it comes to on the bill, with its part of the discount and of the VAT added on top; and how much of it somebody paid for, by dish. */
+  due: string; covered: string;
+  state: "sent" | "ready" | "handed" | "cancelled"; sent_at: string; cancel_reason: string | null; cancelled_by: string | null;
 }
 /** The discount on a bill. `over`: dishes were cancelled after it, and it is more than who gave it could give (`most`). */
 export interface Given { kind: "percent" | "amount"; value: string; off: string; by: string | null; at: string | null; over: boolean; most: string }
+/** What one person paid of a bill that isn't finished. `left`: of it, when some went back since dishes were cancelled. */
+export interface Share {
+  id: string; number: number; amount: string; left: string; taken_at: string; taken_by: string | null; taken_by_name: string | null;
+  payments: { method: string; amount: string; left: string; wallet: string | null }[]; lines: { id: string; qty: string }[];
+}
 export interface Order {
   id: string; kind: Kind; table_id: string | null; table: string | null; number: number; people: number | null; call_out: string | null; waiter: string | null; opened_at: string;
   state: "making" | "ready" | "made" | "bill" | "cancelled";
@@ -26,6 +33,8 @@ export interface Order {
   total: string; tax: string; lines: OrderLine[];
   /** The dishes, before a discount and that VAT. `bill_old`: the bill they have was printed without the discount, or with another. */
   before: string; discount: Given | null; bill_old: "without" | "other" | null;
+  /** By its `shares`, before the last one pays. More than `total` when dishes were cancelled after they paid. */
+  already_paid: string; shares: Share[];
 }
 /** `now`: the server's clock when it answered, so what was kept says how old it is. */
 export interface Orders { now: string; orders: Order[] }
@@ -39,8 +48,10 @@ export interface SendBody {
   lines: { id: string; product_id: string; qty: string; options: string[]; note: string | null; price: string }[];
 }
 type Off = Pick<Given, "kind" | "value">;
+/** `safe_id`: the bank account that took it. */
 interface PaidBy { method: string; amount: string; wallet_id?: string | null; safe_id?: string | null }
-export interface PayBody { request_id: string; total: string; payments: PaidBy[]; customer_id: string | null; send?: SendBody; discount?: Off | null }
+/** `paid`: what the screen says was paid before, by shares. */
+export interface PayBody { request_id: string; total: string; paid?: string; payments: PaidBy[]; customer_id: string | null; send?: SendBody; discount?: Off | null }
 /** `already_recorded`: this payment had been recorded before, whatever it says now. */
 export interface Paid { order: Order; sale_id: string; invoice_number: string; total: string; already_recorded: boolean; payments: PaidBy[] }
 
@@ -56,6 +67,10 @@ export const ordersApi = {
   price: (body: SendBody, discount: Off | null = null) => api.post<Due>("/restaurant/orders/price", { ...body, discount }),
   give: (id: string, discount: Off | null) => api.put<Order>(`/restaurant/orders/${id}/discount`, { discount }),
   pay: (id: string, body: PayBody) => api.post<Paid>(`/restaurant/orders/${id}/pay`, body, { timeoutMs: 20_000 }),
+  /** One person's share; `request_id` is its id from then on. */
+  share: (id: string, body: { request_id: string; total: string; paid: string; amount: string; payments: PaidBy[]; lines: { id: string; qty: string }[] }) => api.post<Order>(`/restaurant/orders/${id}/shares`, body, { timeoutMs: 20_000 }),
+  undo: (id: string, share: string, body: { request_id: string; reason: string }) => api.post<Order>(`/restaurant/orders/${id}/shares/${share}/back`, body),
+  over: (id: string, body: { request_id: string; amount: string; share_id: string | null }) => api.post<Order>(`/restaurant/orders/${id}/over`, body),
   handOver: (id: string) => api.post<Order>(`/restaurant/orders/${id}/handed-over`),
   askBill: (id: string) => api.put<Order>(`/restaurant/orders/${id}/bill`, { asked: true }),
   callOut: (id: string, call_out: string | null) => api.put<Order>(`/restaurant/orders/${id}/call-out`, { call_out }),
