@@ -19,6 +19,7 @@ from tests.test_repairs_inspection import UNREPAIRED, _ask, _electronics
 from tests.test_reporting import _auth, _client
 
 SETTING = "repairs.warranty_days"
+WHY = "مجاملة"  # no price and no invoice: asked, and it goes
 
 
 async def _usual(env, days) -> int:
@@ -61,7 +62,7 @@ async def test_a_shop_that_says_nothing_of_a_warranty_sees_no_change():
     desk = await Desk(env).book()
     await desk.ready()
     assert (await desk.ok("GET", desk.ticket))["item"]["warranty_days"] is None, "nobody is asked"
-    await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered")
+    await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered", unbilled_reason=WHY)
     assert await _given(desk) == {"days": None, "until": None, "over": False}
     assert "ضمان" not in await _receipt(desk) and (await _visitor(env, desk))["warranty"] is None
     # It can still give one, for this device alone.
@@ -130,11 +131,11 @@ async def test_moved_back_it_is_given_again_at_the_next_handover():
     await _usual(env, 30)
     desk = await Desk(env).book()
     await desk.ready()
-    await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered", warranty_days=60)
+    await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered", unbilled_reason=WHY, warranty_days=60)
     item = (await desk.ok("POST", f"{desk.ticket}/stage", stage="ready", internal_note="نسي الشاحن"))["item"]
     assert (item["warranty"], item["warranty_days"]) == (None, 60), "the box starts from what they were given"
     assert (await _visitor(env, desk))["warranty"] is None
-    assert (await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered", warranty_days=45))["item"]["warranty"]["until"] == _until(45)
+    assert (await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered", unbilled_reason=WHY, warranty_days=45))["item"]["warranty"]["until"] == _until(45)
 
 
 @pytest.mark.parametrize(("moment", "handed_over"), [
@@ -146,7 +147,7 @@ async def test_the_day_is_the_shops_and_the_last_one_is_covered(monkeypatch, mom
     desk = await Desk(env).book()
     await desk.ready()
     monkeypatch.setattr(clock, "now", lambda: moment.astimezone(clock.TZ))
-    await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered", warranty_days=30)
+    await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered", unbilled_reason=WHY, warranty_days=30)
     last = handed_over + timedelta(days=30)
     assert (await _given(desk))["until"] == last.isoformat()
     for later, over in ((last, False), (last + timedelta(days=1), True)):
@@ -158,7 +159,7 @@ async def test_put_right_later_it_still_runs_from_the_handover_and_the_log_keeps
     env = await _shop()
     desk = await Desk(env).book()
     await desk.ready()
-    await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered", warranty_days=30)
+    await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered", unbilled_reason=WHY, warranty_days=30)
     await _sql(env, "UPDATE record_stage_events SET created_at = '2026-03-01T10:00:00Z' WHERE tenant_id = :t AND to_stage = 'delivered'", t=env["tenant_id"])
     assert (await desk.ok("GET", desk.ticket))["handed_over_on"] == "2026-03-01"
     for days, until in ((60, "2026-04-30"), (60, "2026-04-30"), (None, None)):

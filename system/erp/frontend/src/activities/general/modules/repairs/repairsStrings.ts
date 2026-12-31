@@ -154,7 +154,7 @@ addStrings({
   "الرقم ده شكله موبايل مكتوب غلط. راجعه، ولو أرضي كمّل عادي.": "This looks like a mobile number with a mistake in it. Check it, or carry on if it is a landline.",
   "كمّل من غير فاتورة": "Go on without an invoice",
   "ليه من غير فاتورة؟": "Why without an invoice?",
-  "مثال: دفع لصاحب المحل": "For example: they paid the owner",
+  "مثال: كشف من غير تصليح": "For example: checked only, nothing repaired",
   "اكتب السبب عشان تكمّل من غير فاتورة.": "Write the reason to go on without an invoice.",
   "السبب واسمك هيفضلوا على التذكرة، وصاحب المحل يقدر يشوفهم.": "The reason and your name stay on the ticket, where the owner can see them.",
   "اتسلّم من غير فاتورة": "Handed over without an invoice",

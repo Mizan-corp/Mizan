@@ -198,7 +198,7 @@ async def test_who_may_print_a_receipt(shops):  # noqa: F811
 
 
 async def test_the_message_follows_the_stage_in_both_languages(shops):  # noqa: F811
-    t, h = await shops(["core", "repairs"], desk=DESK)
+    t, h = await shops(["core", "repairs"], desk=DESK, admin=[*DESK, "repairs:price"])
     async with _client() as c:
         ticket = await _book(c, h["desk"])
         path = f"/repairs/tickets/{ticket['id']}"
@@ -226,6 +226,20 @@ async def test_the_message_follows_the_stage_in_both_languages(shops):  # noqa: 
         assert [s["id"] for s in listed if s["notify"] and not s["hidden"]] == ["ready", "returned_unrepaired"]
         await c.post(f"{path}/stage", json={"stage": "delivered"}, headers=h["desk"])
         assert (await said())["suggested"] == "repair.delivered"
+
+        # He said no: that is what he is told, wherever the ticket stands, until his device is ready to be collected.
+        no = await _book(c, h["desk"])
+        path = f"/repairs/tickets/{no['id']}"
+        price = (await c.post(f"{path}/price", json={"amount": "850"}, headers=h["admin"])).json()["item"]["price"]["id"]
+        assert (await c.post(f"{path}/price-answer", json={"price_id": price, "answer": "declined", "via": "counter"}, headers=h["desk"])).status_code == 200
+        out = await said()
+        assert (out["suggested"], list(out["items"])) == ("repair.declined", ["repair.declined", "repair.received", "repair.general"])
+        assert "مش موافق على السعر: 850 ج.م. مش هنصلّحه إلا لو وافقت." in out["items"]["repair.declined"]["text"]
+        assert "you declined the price: 850 EGP. We won’t repair it unless you agree." in out["items"]["repair.declined"]["text_en"]
+        await c.post(f"{path}/stage", json={"stage": "ready"}, headers=h["desk"])
+        assert (await said())["suggested"] == "repair.ready"
+        await c.post(f"{path}/stage", json={"stage": "returned_unrepaired"}, headers=h["desk"])
+        assert (await said())["suggested"] == "repair.update"
 
         latin = await _book(c, h["desk"], customer_name="Sara Ali", customer_phone="0227351234")
         out = (await c.get(f"/repairs/tickets/{latin['id']}/messages", headers=h["desk"])).json()
