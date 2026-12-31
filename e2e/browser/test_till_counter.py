@@ -204,3 +204,36 @@ def test_a_held_bill_comes_back_with_its_customer_and_the_open_one_is_held(till:
     expect(till.get_by_text(name)).to_be_visible()
     expect(till.get_by_role("radio", name="آجل")).to_be_checked()  # as he left it: cash nobody handed over isn't recorded
     expect(till.get_by_role("button", name="سجّل على الحساب")).to_be_visible()
+
+
+def test_a_customer_the_shop_hasnt_got_is_added_while_paying_and_only_once(till: Page, shop, goods):  # noqa: F811
+    rice, oil, _ = goods
+    name, phone = f"عم محمد {uuid.uuid4().hex[:5]}", f"010{uuid.uuid4().int % 10**8:08d}"
+
+    def account(typed: str) -> None:
+        till.keyboard.press("F3")
+        till.get_by_label("اسم العميل أو رقمه").fill(typed)
+        till.get_by_role("button", name=re.compile("ضيف عميل جديد")).click()
+
+    _scan(till, rice)
+    expect(_lines(till)).to_have_count(1)
+    account(name)
+    expect(till.get_by_label("الاسم", exact=True)).to_have_value(name)
+    till.get_by_label("رقم التليفون (لو معاك)").fill(phone)
+    till.keyboard.press("Enter")
+    expect(till.get_by_text(name)).to_be_visible()  # chosen at once
+    till.get_by_role("button", name="سجّل على الحساب").click()
+    expect(till.get_by_text(re.compile("اتباعت")).first).to_be_visible(timeout=30_000)
+
+    # Under another name with the same number, written another way: he is offered, and there is still one of him.
+    _scan(till, oil)
+    expect(_lines(till)).to_have_count(1)
+    account(f"+2{phone}")
+    till.get_by_label("الاسم", exact=True).fill("محمد")
+    till.keyboard.press("Enter")
+    expect(till.get_by_text("الرقم ده متسجّل عندك. اختاره:")).to_be_visible()
+    till.get_by_role("button", name=re.compile(name)).click()
+    till.get_by_role("button", name="سجّل على الحساب").click()
+    expect(till.get_by_text(re.compile("اتباعت")).first).to_be_visible(timeout=30_000)
+    one, = shop["api"].get("/customers", params={"search": phone}).json()
+    assert (one["name"], one["phone"], float(one["balance"])) == (name, phone, 125.0)

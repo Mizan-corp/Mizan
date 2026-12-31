@@ -74,7 +74,17 @@ it.each([["draft", /^Edit$/], ["partial", /^Receive the rest$/], ["partial", /^R
 it("the same page in Arabic is as it was", async () => {
   speak("ar");
   await open("partial");
-  for (const word of ["المطلوب", "إذونات الاستلام", "فاتورة مشتريات — استلام GR-1", "ماوس"]) expect(screen.getAllByText(word).length).toBeGreaterThan(0);
+  for (const word of ["المطلوب", "إذونات الاستلام", "ماوس"]) expect(screen.getAllByText(word).length).toBeGreaterThan(0);
+  expect(document.body.textContent).toContain("فاتورة مشتريات — استلام GR-1");
+});
+
+it("on a phone the products are cards that say what each number is", async () => {
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(358);
+  await open("partial");
+  const card = within(await screen.findByRole("list", { name: /Products|Items/ })).getByRole("listitem");
+  for (const said of [/^Mouse/, /Ordered4/, /Received2/, /Left[a-z ]*2/, /50\.00/]) expect(card.textContent).toMatch(said);
+  expect(screen.queryByRole("columnheader", { name: "Ordered" })).toBeNull();
+  width.mockRestore();
 });
 
 it("cancelling an order offers a way back that isn't called cancel too", async () => {

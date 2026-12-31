@@ -21,7 +21,7 @@ from app.dependencies import get_current_user, require_perm
 from app.framework.settings import counted
 from app.platform.notifications.models.device_token import DeviceToken
 from app.platform.notifications.models.notification import Notification, NotificationUserState
-from app.platform.notifications.write import ALERT_AGAIN_AFTER, add_notification, claim_alert, count, isolated, notify_people
+from app.platform.notifications.write import ALERT_AGAIN_AFTER, add_notification, claim_alert, count, notify_people
 from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.user import User
 
@@ -282,37 +282,11 @@ async def generate_system_alerts(
     """
     told: list[uuid.UUID] = []  # who got an alert, once per alert
 
-    # 1. Low stock, by the one rule (inventory/services/stock.LOW_STOCK), unless the workspace switched
-    # reorder alerts off (inventory setting `enable_reorder_alerts`, INV-10).
-    from app.activities.general.modules.inventory.services.stock import (
-        count_low_stock,
-        low_stock_products,
-        reorder_alerts_enabled,
-    )
+    # 1. Low stock, by the one rule (inventory/services/stock.py), unless the workspace switched reorder alerts off
+    # (inventory setting `enable_reorder_alerts`, INV-10).
+    from app.activities.general.modules.inventory.services.stock import tell_low_stock
 
-    low_stock_prods = await low_stock_products(db, 50) if await reorder_alerts_enabled(db) else []
-
-    if low_stock_prods:
-        if await claim_alert(db, current_user.tenant_id, "low_stock", ALERT_AGAIN_AFTER):
-            low_count = await count_low_stock(db, samples=False)
-            named = low_stock_prods[:3]
-            sample_names = "، ".join([isolated(p.name) for p in named])
-            sample_en = ", ".join([isolated(p.name_en or p.name) for p in named])
-            more = low_count > len(named)
-            told += await notify_people(
-                db, "inventory",
-                tenant_id=current_user.tenant_id,
-                type="low_stock",
-                severity="warning",
-                title=("أصناف قرّبت تخلص من المخزن", "Products running low in stock"),
-                body=(f"{counted(low_count, 'صنف واحد', 'صنفين', 'أصناف', 'صنف')} عند حد الطلب أو أقل"
-                      f"{'، منها' if more else ''}: {sample_names}. اعمل أمر شراء.",
-                      f"{count(low_count, 'product')} at or below the reorder point{', including' if more else ''}: {sample_en}. "
-                      "Please raise a purchase order."),
-                link="/inventory",
-                # What it counts, also beyond the three it names: a sale doesn't tell of these again (told_items).
-                data={"count": low_count, "items": [str(p.id) for p in low_stock_prods]},
-            )
+    told += await tell_low_stock(db, current_user.tenant_id, ALERT_AGAIN_AFTER)
 
     # 2. Storefront pending orders
     try:

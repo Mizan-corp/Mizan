@@ -13,7 +13,7 @@ from app.framework.questions import ask
 from app.platform.auth.schemas.user import WorkIn, WorkOut
 from app.platform.auth.services.branches import set_branches
 from app.platform.permissions import access, positions, rights
-from app.platform.permissions.branches import one_place
+from app.platform.permissions.branches import in_order, one_place
 
 CHANGED = (409, "حد تاني غيّر الموظف ده وانت فاتح الصفحة. دي حالته دلوقتي، بص عليها واحفظ تاني.",
            "Someone else changed this person while you had the page open. This is how they are now: look, and save again.")
@@ -30,9 +30,9 @@ async def _role(db: AsyncSession, user, roles: list[dict]) -> tuple[dict | None,
 async def work_of(db: AsyncSession, by, user) -> WorkOut:
     working, role = await _role(db, user, await access.available_roles(db))
     others = [r["id"] for r in await access.roles_of(db, user.id) if r["id"] != working["id"]] if working else []
-    branches = (await db.execute(text("""
+    branches = (await db.execute(text(f"""
         SELECT w.id FROM user_warehouses uw JOIN warehouses w ON w.id = uw.warehouse_id
-         WHERE uw.user_id = :u AND w.tenant_id = :t AND w.is_active ORDER BY w.code, w.name"""), {"u": user.id, "t": user.tenant_id})).scalars().all()
+         WHERE uw.user_id = :u AND w.tenant_id = :t AND w.is_active ORDER BY {in_order()}"""), {"u": user.id, "t": user.tenant_id})).scalars().all()
     position = await db.scalar(text("""
         SELECT position_id FROM user_positions WHERE user_id = :u AND tenant_id = :t
          ORDER BY is_primary DESC, created_at DESC LIMIT 1"""), {"u": user.id, "t": user.tenant_id})

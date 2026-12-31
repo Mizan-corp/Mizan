@@ -8,7 +8,7 @@ import { type Order, ordersApi } from "../ordersApi";
 export function PrintBill({ order, onAsked, className }: { order: Order; onAsked: () => void; className?: string }) {
   const { t } = useErpText();
   const print = () => {
-    void printDocument(`/restaurant/orders/${order.id}/bill`, receiptParams());
+    void printDocument(`/restaurant/orders/${order.id}/bill`, receiptParams()).then(onAsked);
     if (order.kind === "table" && order.state !== "bill") ordersApi.askBill(order.id).then(onAsked, () => undefined);
   };
   return <Button type="button" variant="outline" className={className} onClick={print}><Printer className="size-5" aria-hidden />{t("اطبع الحساب")}</Button>;

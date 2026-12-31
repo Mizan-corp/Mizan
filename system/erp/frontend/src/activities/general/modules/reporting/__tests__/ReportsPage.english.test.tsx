@@ -33,11 +33,13 @@ const API: Record<string, unknown> = {
       note: "ضاع أو اتكسر في التحويل", by_name: "Ahmed", transfer_id: "t1", transfer_number: "TR-7", stocktake_id: null, stocktake_number: null },
     { id: "m2", at: "2026-12-19T10:00:00Z", product_id: "p2", name: "Case", name_en: null, unit: "قطعة", branch: "Main branch", kind: "damage", ref_type: null, qty: "-1.000", value: null,
       note: "dropped", by_name: null, transfer_id: null, transfer_number: null, stocktake_id: null, stocktake_number: null }] },
-  "/reports/profit/shifts": { total: 6, total_value: "30.00", page: 1, pages: 1, items: [
+  "/reports/profit/shifts": { total: 8, total_value: "95.00", page: 1, pages: 1, items: [
     { id: "s1", shift_id: "s", kind: "closed", at: "2026-12-19T18:00:00Z", value: "120.00", ref: null, branch: "Main branch", cashier: "Karim", started_at: "2026-12-19T08:00:00Z", closed_at: "2026-12-19T18:00:00Z" },
     { id: "s2", shift_id: "s", kind: "late_sale", at: "2026-12-20T10:00:00Z", value: "20.00", ref: "INV-9", branch: "Main branch", cashier: "Karim", started_at: "2026-12-19T08:00:00Z", closed_at: "2026-12-19T18:00:00Z" },
     { id: "s3", shift_id: "s", kind: "never_taken", at: "2026-12-21T10:00:00Z", value: "-80.00", ref: "Hany", branch: "Main branch", cashier: "Karim", started_at: "2026-12-19T08:00:00Z", closed_at: "2026-12-19T18:00:00Z" },
     { id: "s4", shift_id: null, kind: "owed", at: "2026-12-22T00:00:00Z", value: "10.00", ref: "Samir", branch: null, cashier: null, started_at: null, closed_at: null },
+    { id: "s7", shift_id: "s", kind: "held", at: "2026-12-22T10:00:00Z", value: "60.00", ref: "Nada", branch: "Main branch", cashier: "Karim", started_at: "2026-12-19T08:00:00Z", closed_at: "2026-12-19T18:00:00Z" },
+    { id: "s8", shift_id: "s", kind: "held", at: "2026-12-22T11:00:00Z", value: "5.00", ref: null, branch: "Main branch", cashier: "Karim", started_at: "2026-12-19T08:00:00Z", closed_at: "2026-12-19T18:00:00Z" },
     { id: "s5", shift_id: null, kind: "salary", at: "2026-12-22T00:00:00Z", value: "-70.00", ref: "2026-11", branch: "Main branch", cashier: null, started_at: null, closed_at: null },
     { id: "s6", shift_id: null, kind: "salary", at: "2026-12-22T00:00:00Z", value: "30.00", ref: "2026-10", branch: "Main branch", cashier: null, started_at: null, closed_at: null }] },
   "/reports/cash-flow": { from_date: "2026-12-01", to_date: "2026-12-28", source: "operations", ledger_start: null, lines: Object.keys(FLOW_LABEL).map((key) => ({ key, in: "5.00", out: "1.00", net: "4.00" })),
@@ -153,10 +155,11 @@ describe("the reports page in English", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Shift shortages" }));
     await screen.findByText(/Drawer short when counted/);
     const said = screen.getByRole("dialog").textContent!.replace(/[\u2066-\u2069]/g, "");
-    for (const words of ["Karim’s shift", "Invoice INV-9 arrived after the shift closed", "A payment from Hany was never taken", "Given back to Samir from the shortage deduction",
+    for (const words of ["Karim’s shift", "Invoice INV-9 arrived after the shift closed", "A payment from Hany was never taken", "Given back to Samir from the shortage deduction", "Recorded as with Nada, then counted as a shortage",
+      "Recorded as with somebody on the team, then counted as a shortage",
       "Salaries of November 2026", "Shortage deducted from the salaries", "Salaries of October 2026", "Given back in the salaries from the shortage deduction"]) expect(said).toContain(words);
     expect(said).toMatch(/Shortage deducted from the salaries · Main branch · 22 Dec 2026(?!,)/);
-    expect(said).toMatch(/The books have -50\.00 EGP and these shifts -30\.00 EGP/);
+    expect(said).toMatch(/The books have -50\.00 EGP and these shifts -95\.00 EGP/);
     noArabic();
   });
 

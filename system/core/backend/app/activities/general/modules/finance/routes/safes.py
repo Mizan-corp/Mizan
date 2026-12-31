@@ -76,8 +76,9 @@ async def transfer_to_safe(data: SafeTransferCreate, db: AsyncSession = Depends(
         return replay
     await accounts.must_run(db, current_user, data.from_wallet_id)
     await accounts.must_reach(db, current_user, data.to_safe_id)
-    await safes_service.transfer_from_wallet(db, data.from_wallet_id, data.to_safe_id, data.amount, data.note, current_user)
-    await notify("wallet.transferred_to_safe", db, movement_id=uuid.uuid4(), wallet_id=data.from_wallet_id,
+    movement_id = uuid.uuid4()
+    await safes_service.transfer_from_wallet(db, data.from_wallet_id, data.to_safe_id, data.amount, data.note, current_user, movement_id)
+    await notify("wallet.transferred_to_safe", db, movement_id=movement_id, wallet_id=data.from_wallet_id,
                  safe_id=data.to_safe_id, amount=data.amount, note=data.note, user_id=current_user.id)
     result = {"ok": True}
     await idempotency.remember(db, "safe.transfer", key, result)
@@ -122,9 +123,10 @@ async def deposit_to_safe(
         return replay
     await verify_warehouse_access(db, current_user, data.warehouse_id)
     await accounts.must_reach(db, current_user, safe_id)
+    movement_id = uuid.uuid4()
     result = await safes_service.deposit(db, safe_id, data.amount, current_user, warehouse_id=data.warehouse_id,
-                                         received_by_id=data.received_by_id, notes=data.notes)
-    await notify("safe.deposited", db, movement_id=uuid.uuid4(), safe_id=safe_id, amount=data.amount, income=data.income,
+                                         received_by_id=data.received_by_id, notes=data.notes, movement_id=movement_id, income=data.income)
+    await notify("safe.deposited", db, movement_id=movement_id, safe_id=safe_id, amount=data.amount, income=data.income,
                  note=f"{result['doc_number']} {data.notes or ''}".strip(), user_id=current_user.id)
     balance = await db.scalar(text("SELECT balance FROM safes WHERE id = :id"), {"id": safe_id})
     await audit_log(db, "safe", "deposit", current_user.id, current_user.full_name, safe_id,
@@ -149,8 +151,9 @@ async def withdraw_from_safe(
     if (replay := await idempotency.claim(db, "safe.withdraw", key, payload, current_user.id)) is not None:
         return replay
     await accounts.must_run(db, current_user, safe_id)
-    balance = await safes_service.withdraw(db, safe_id, data.amount, data.note, current_user)
-    await notify("safe.withdrawn", db, movement_id=uuid.uuid4(), safe_id=safe_id, amount=data.amount, note=data.note,
+    movement_id = uuid.uuid4()
+    balance = await safes_service.withdraw(db, safe_id, data.amount, data.note, current_user, movement_id)
+    await notify("safe.withdrawn", db, movement_id=movement_id, safe_id=safe_id, amount=data.amount, note=data.note,
                  user_id=current_user.id)
     result = {"balance": balance}
     await idempotency.remember(db, "safe.withdraw", key, result)

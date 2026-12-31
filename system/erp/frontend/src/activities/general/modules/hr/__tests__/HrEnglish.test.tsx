@@ -32,11 +32,11 @@ const PAGES: Record<string, unknown> = {
 vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: {
   get: async (path: string) => PAGES[Object.keys(PAGES).find((x) => path.startsWith(x)) ?? ""] ?? [], post: (p: string, b: unknown) => send(p, b), put: (p: string, b: unknown) => send(p, b) } }));
 
-const show = (tab: string) => render(
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <ToastProvider><MemoryRouter initialEntries={[`/hr?tab=${tab}`]}><HrPage /></MemoryRouter></ToastProvider>
-  </QueryClientProvider>,
-);
+const show = (tab: string) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  client.setQueryData(["role-screens", "none"], { features: { "hr.attendance": true, "hr.advances": true } });
+  return render(<QueryClientProvider client={client}><ToastProvider><MemoryRouter initialEntries={[`/hr?tab=${tab}`]}><HrPage /></MemoryRouter></ToastProvider></QueryClientProvider>);
+};
 const plain = (el: Element) => el.textContent!.replace(/[\u2066-\u2069]/g, "");
 const ARABIC = /[\u0600-\u06FF]/;
 const unread = () => [...document.querySelectorAll("*")].flatMap((el) => [...[...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent!), el.getAttribute("aria-label"), el.getAttribute("placeholder"), el.getAttribute("title")])

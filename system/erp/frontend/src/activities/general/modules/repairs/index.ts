@@ -1,6 +1,7 @@
 import { lazy } from "react";
 import { PackagePlus } from "lucide-react";
 import type { ModuleDefinition } from "@app/framework/types";
+import { samples } from "./samples";
 
 const RepairsPage = lazy(() => import("./screens/RepairsPage"));
 const TicketPage = lazy(() => import("./screens/TicketPage"));
@@ -26,6 +27,7 @@ const definition: ModuleDefinition = {
     "repairs.stages": lazy(() => import("./settings/Panels").then((m) => ({ default: m.RepairStages }))),
     "repairs.device": lazy(() => import("./settings/Panels").then((m) => ({ default: m.RepairDevice }))),
   },
+  samples,
 };
 
 export default definition;

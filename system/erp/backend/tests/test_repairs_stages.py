@@ -14,8 +14,7 @@ from tests.test_repairs_price import BOSS, DESK, _answer, _detail, _price
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="needs the database")
 EVERY = [s["id"] for s in S.declared("repair_ticket", None)]
-OF_THE_PRICE = {"quote_sent", "approved", "declined"}
-NOT_IN_RETAIL = OF_THE_PRICE | {"returned_unrepaired"}  # electronics shows them, a retail shop doesn't
+OF_THE_PRICE = {"quote_sent", "approved", "declined"}  # electronics shows them, a retail shop doesn't
 MIGRATION = "repairs/20261230_03_one_check_stage.sql"
 
 
@@ -78,7 +77,7 @@ async def test_a_shop_that_changes_activity_finds_a_ticket_at_any_stage_where_it
             assert {i["id"]: i["stage"] for i in page["items"]} == {v["id"]: k for k, v in tickets.items()}
             assert list(stages) == EVERY
             assert {k for k, s in stages.items() if s["hidden"]} == {k for k, s in stages.items() if s["in_use"]} == (
-                NOT_IN_RETAIL if sector == "retail" else set())
+                OF_THE_PRICE if sector == "retail" else set())
             for stage, ticket in tickets.items():
                 assert [i["id"] for i in (await _list(c, h, stage=stage))["items"]] == [ticket["id"]], (sector, stage)
                 history = (await c.get(f"/repairs/tickets/{ticket['id']}/history", headers=h["desk"])).json()["items"]
@@ -87,22 +86,22 @@ async def test_a_shop_that_changes_activity_finds_a_ticket_at_any_stage_where_it
             counts = (await c.get("/repairs/tickets/open", headers=h["desk"])).json()
             assert (counts["ready"], counts["answer"] + counts["workshop"]) == (1, 7), sector
             page = _words((await _receipt(c, tickets["returned_unrepaired"], h["desk"])).text)
-            assert "تسليم جهاز" in page and ("النتيجة تم التسليم دون إصلاح" in page) == (sector == "electronics"), sector
+            assert "تسليم جهاز" in page and "النتيجة تم التسليم دون إصلاح" in page, sector
             # The customer never reads a stage the shop doesn't show: the last one before it that it does.
             words = {s["id"]: s["customer_name"] or s["name"] for s in S.declared("repair_ticket", sector)}
             for stage, ticket in tickets.items():
-                read = stage if not stages[stage]["hidden"] else "delivered" if stage == "returned_unrepaired" else "diagnosis"
+                read = stage if not stages[stage]["hidden"] else "diagnosis"
                 assert await _visitor(t, ticket) == (read, words[read]), (sector, stage)
 
         # From a stage retail doesn't show a ticket goes on or back, and none comes to it.
         for stage in OF_THE_PRICE:
             moves = {m["id"]: m["how"] for m in (await _detail(c, tickets[stage], h["desk"]))["item"]["moves"]}
             assert moves == {"diagnosis": "back", "waiting_parts": "forward", "repairing": "forward", "ready": "forward",
-                             "delivered": "forward", "cancelled": "cancel"}, stage
+                             "delivered": "forward", "returned_unrepaired": "forward", "cancelled": "cancel"}, stage
             await _to(c, tickets[stage], h["desk"], "repairing")
             assert (await c.post(f"/repairs/tickets/{tickets['received']['id']}/stage", json={"stage": stage},
                                  headers=h["desk"])).status_code == 409
-        assert [s["id"] for s in (await _list(c, h))["stages"] if s["in_use"]] == ["returned_unrepaired"], "the last one left the others"
+        assert not [s["id"] for s in (await _list(c, h))["stages"] if s["in_use"]], "the last one left them"
 
 
 async def test_a_device_given_back_unrepaired_by_mistake_goes_back_to_where_it_waited(shops):  # noqa: F811
@@ -115,8 +114,7 @@ async def test_a_device_given_back_unrepaired_by_mistake_goes_back_to_where_it_w
 
 
 async def test_nobody_in_a_retail_shop_reaches_a_stage_it_does_not_show(shops):  # noqa: F811
-    """The release before this one can't read «تم التسليم دون إصلاح» in such a shop: its customer's page and its paper would say
-    nothing of it after a rollback. So no screen offers it, and no route takes a ticket there."""
+    """No screen offers it, and no route takes a ticket there."""
     t, h = await _shop(shops, "retail")
     async with _client() as c:
         async def refused(ticket, stage) -> None:
@@ -126,7 +124,7 @@ async def test_nobody_in_a_retail_shop_reaches_a_stage_it_does_not_show(shops): 
         waiting, ready, gone, refusing = [await _book(c, h["desk"]) for _ in range(4)]
         await _to(c, ready, h["desk"], "ready")
         await _to(c, gone, h["desk"], "delivered")
-        for stage in NOT_IN_RETAIL:
+        for stage in OF_THE_PRICE:
             for ticket in (waiting, ready, gone):
                 assert stage not in [m["id"] for m in (await _detail(c, ticket, h["boss"]))["item"]["moves"]]
                 await refused(ticket, stage)
@@ -140,7 +138,7 @@ async def test_nobody_in_a_retail_shop_reaches_a_stage_it_does_not_show(shops): 
         price = (await _price(c, refusing, h["boss"])).json()["item"]["price"]
         for answer in ("declined", "approved"):
             assert (await _answer(c, refusing, h["desk"], price, answer)).json()["item"]["stage"] == "received"
-        assert {s["id"] for s in (await _list(c, h))["stages"] if s["hidden"]} == NOT_IN_RETAIL
+        assert {s["id"] for s in (await _list(c, h))["stages"] if s["hidden"]} == OF_THE_PRICE
         reached = await _rows(t, "SELECT DISTINCT stage FROM repair_tickets WHERE tenant_id = :t")
         assert {r[0] for r in reached} == {"received", "ready", "delivered"}
 
@@ -153,14 +151,14 @@ async def test_the_settings_offer_only_the_stages_the_activity_shows(shops):  # 
         return next([s["id"] for s in r["stages"]] for r in records if r["record"] == "repair_ticket")
 
     async with _client() as c:
-        assert await offered(c) == [s for s in EVERY if s not in NOT_IN_RETAIL]
+        assert await offered(c) == [s for s in EVERY if s not in OF_THE_PRICE]
         path, change = "/settings/stages/repair_ticket/quote_sent", {"name": "مستنيين رده", "name_en": "", "hidden": False}
         assert (await c.put(path, json=change, headers=h["boss"])).status_code == 404
         await _becomes(t, "electronics")
         assert await offered(c) == EVERY
         assert (await c.put(path, json=change, headers=h["boss"])).status_code == 200
         await _becomes(t, "retail")
-        assert await offered(c) == [s for s in EVERY if s not in NOT_IN_RETAIL]
+        assert await offered(c) == [s for s in EVERY if s not in OF_THE_PRICE]
 
 
 async def test_the_check_has_one_name_in_every_shop(shops):  # noqa: F811

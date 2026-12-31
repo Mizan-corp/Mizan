@@ -13,6 +13,7 @@ import { useFeature, useRoleScreens } from "@app/lib/nav";
 import { useTenantNav } from "@app/lib/tenant";
 import { SentCallOut } from "../components/CallOut";
 import { CancelLine } from "../components/CancelLine";
+import { BillDiscount, useGive } from "../components/BillDiscount";
 import { NextStep, useMayPay } from "../components/NextStep";
 import { Pay, useOwing } from "../components/Pay";
 import { PrintBill } from "../components/PrintBill";
@@ -103,12 +104,14 @@ function OrderPanel({ order, now, branch, onAdd, onPay }: { order: Order; now: s
   const pays = useMayPay();
   const [cancelling, setCancelling] = useState<OrderLine | null>(null);
   const fresh = () => qc.invalidateQueries({ queryKey: liveKeys.orders(branch) });
+  const give = useGive(branch, order);
   const since = words.since(order.opened_at, now);
   const sub = beside(order.people && words.people(order.people), order.waiter && tf("الويتر {name}", { name: order.waiter }), since);
   return (
     <aside aria-label={words.title(order)} className={panel}>
       <header className="border-b border-border pb-3"><h2 className="text-xl font-bold">{words.title(order)}</h2><p className="text-sm text-muted-foreground">{sub}</p></header>
       <div className="-mt-4 min-h-0 flex-1 overflow-y-auto"><SentLines lines={order.lines} onCancel={mayCancel && !order.paid ? setCancelling : undefined} othersCan={!mayCancel && !order.paid} /></div>
+      {!order.paid && <BillDiscount before={order.before} discount={order.discount} old={pays ? order.bill_old : null} onGive={give} />}
       {(!pays || order.paid) && <p className="flex items-baseline justify-between text-lg font-bold"><span>{order.paid ? t("مدفوع") : t("الإجمالي")}</span><span className="num text-2xl">{plain(order.total)}</span></p>}
       {order.kind !== "table" && <SentCallOut key={order.call_out} order={order} branch={branch} />}
       {!order.paid && <div className="flex gap-2">

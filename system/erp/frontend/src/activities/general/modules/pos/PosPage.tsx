@@ -30,6 +30,7 @@ import { sound } from "@/lib/sound";
 import { ThermalReceiptSettingsModal } from "./components/ThermalReceiptSettingsModal";
 import { DiscountControl, WHOLE_SALE } from "./components/DiscountControl";
 import { MissedCodes } from "./components/MissedCodes";
+import { SellingIn } from "@app/components/SellingIn";
 import { NoBranch } from "./components/NoBranch";
 import { SellingEnded } from "./components/SellingEnded";
 import { AccountBalance } from "./components/AccountBalance";
@@ -148,6 +149,7 @@ export default function PosPage() {
   const confirmName = settings.autoPrintReceipt ? "تأكيد وطباعة الفاتورة" : "تأكيد الفاتورة";
   return (
     <div className="flex flex-col gap-3 pb-24 lg:pb-2">
+      <SellingIn />
       {/* ── Terminal Hardware Shortcut Ribbon ── */}
       <div className="precision-glass flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">

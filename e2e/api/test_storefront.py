@@ -22,5 +22,5 @@ def test_the_public_storefront_routes_do_not_answer(admin_api):  # noqa: F811
 def test_the_storefront_can_not_be_switched_on(admin_api):  # noqa: F811
     # Not mounted (a workspace that had it before keeps the id in its list, harmlessly) and not offered.
     assert admin_api.get("/modules/storefront/config").status_code == 404
-    r = admin_api.post("/modules/storefront/toggle", json={"enabled": True})
-    assert r.status_code in (400, 403, 404), r.text
+    r = admin_api.post("/modules/shape/look", json={"presses": [{"name": "storefront", "on": True}]})
+    assert r.status_code == 409, r.text

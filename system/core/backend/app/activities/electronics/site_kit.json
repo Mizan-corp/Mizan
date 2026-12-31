@@ -19,8 +19,8 @@
     "returns": {
       "title": {"ar": "الاسترجاع والاستبدال", "en": "Returns and exchanges"},
       "body": {
-        "ar": "يمكنك استبدال المنتج أو استرجاعه خلال 14 يومًا من الاستلام، بشرط أن يكون بحالته الأصلية وبعبوته وملحقاته، وفق قانون حماية المستهلك. خدمات الصيانة اللي اتنفذت بموافقتك لا تُسترجع، ونصلح أي عيب في الشغل ضمن مدة الضمان.",
-        "en": "You can exchange or return a product within 14 days of delivery, in its original condition with its box and accessories, under the consumer protection law. Repair work done with your approval is not refundable; we fix any fault in our work within the warranty period."
+        "ar": "يمكنك استبدال المنتج أو استرجاعه خلال 14 يومًا من الاستلام، بشرط أن يكون بحالته الأصلية وبعبوته وملحقاته، وفق قانون حماية المستهلك. أما الإصلاح الذي تم بموافقتك فلا يُسترجع، وضمانه بالمدة التي نتفق عليها وقت التسليم.",
+        "en": "You can exchange or return a product within 14 days of delivery, in its original condition with its box and accessories, under the consumer protection law. A repair done with your approval is not refundable; its warranty is the one we agree when you collect the device."
       }
     },
     "shipping": {
@@ -33,7 +33,7 @@
     "warranty": {
       "title": {"ar": "الضمان والشروط", "en": "Warranty and terms"},
       "body": {
-        "ar": "لا نبدأ أي إصلاح إلا بعد موافقتك على السعر. مدة ضمان الإصلاح بنتفق عليها معاك وقت التسليم. الطلب عبر الموقع طلب وليس دفعًا، ونؤكد التفاصيل عند التواصل معك.",
+        "ar": "لا نبدأ أي إصلاح إلا بعد موافقتك على السعر. ونتفق معك على مدة ضمان الإصلاح وقت التسليم. الطلب عبر الموقع طلب وليس دفعًا، ونؤكد التفاصيل عند التواصل معك.",
         "en": "We start no repair before you approve the price. We agree the repair warranty with you when you collect the device. An order on the site is a request, not a payment; we confirm the details when we contact you."
       }
     },

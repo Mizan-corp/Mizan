@@ -1,7 +1,7 @@
 {
   "id": "batches",
   "name": "التشغيلات وتواريخ الصلاحية",
-  "name_en": "Batches and expiry (FEFO)",
+  "name_en": "Batches and expiry dates",
   "activity": "pharmacy",
   "kind": "business",
   "status": "active",

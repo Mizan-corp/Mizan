@@ -1,7 +1,8 @@
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -934,20 +935,91 @@ async def low_stock_products(db: AsyncSession, limit: int = 50, among: list[uuid
     """), params)).all()
 
 
-async def branch_low_stock(db: AsyncSession, warehouse_id: uuid.UUID) -> list:
-    """What a branch's screen lists: the products that are low (`state` "low"), then those counted at zero
-    here while other branches have them and that aren't low ("out_here": a transfer, not an order). Each with
-    this branch's quantity (`here`, null where it hasn't counted the product) and all branches' (`qty`)."""
+# The same number, judged on one branch's shelf (`s`: it counted the product, `h`: what it holds). Never so without LOW_STOCK in a shop
+# of one place. A transfer solves it, so what is bought (the purchase suggestions, the company overview) reads LOW_STOCK alone.
+SHORT_HERE = """p.is_active AND p.stock_status = 'tracked' AND s.product_id IS NOT NULL
+          AND COALESCE(h.qty, 0) <= GREATEST(COALESCE(p.reorder_point, 0), 0)"""
+
+
+async def branch_low_stock(db: AsyncSession, warehouse_id: uuid.UUID, among: list[uuid.UUID] | None = None) -> list:
+    """What a branch's screen lists: the products that are low (`state` "low"), then those out in this branch ("out_here") and
+    those at their point in it ("low_here") while all the branches together have enough. Each with this branch's
+    quantity (`here`, null where it hasn't counted the product) and all branches' (`qty`). `among`: only these products."""
+    params: dict = {"tid": bound_tenant_id(), "w": warehouse_id}
+    only = ""
+    if among is not None:
+        only, params["among"] = " AND p.id = ANY(:among)", list(among)
     return (await db.execute(text(f"""
-        SELECT p.id, p.name, p.name_en, p.is_demo, p.unit, CASE WHEN s.product_id IS NOT NULL THEN COALESCE(h.qty, 0) END AS here, COALESCE(b.qty, 0) AS qty,
-               COALESCE(p.reorder_point, 0) AS reorder_point, CASE WHEN {LOW_STOCK} THEN 'low' ELSE 'out_here' END AS state
-        FROM products p {IN_ALL_BRANCHES}
-        LEFT JOIN stock_balances h ON h.product_id = p.id AND h.warehouse_id = :w AND h.tenant_id = :tid
-        LEFT JOIN warehouse_product_status s ON s.product_id = p.id AND s.warehouse_id = :w AND s.status = 'tracked'
-        WHERE p.tenant_id = :tid AND (({LOW_STOCK})
-           OR (p.is_active AND s.product_id IS NOT NULL AND COALESCE(h.qty, 0) <= 0 AND COALESCE(b.qty, 0) > 0))
-        ORDER BY state, COALESCE(b.qty, 0), p.name
-    """), {"tid": bound_tenant_id(), "w": warehouse_id})).all()
+        SELECT * FROM (
+          SELECT p.id, p.name, p.name_en, p.is_demo, p.unit, CASE WHEN s.product_id IS NOT NULL THEN COALESCE(h.qty, 0) END AS here,
+                 COALESCE(b.qty, 0) AS qty, COALESCE(p.reorder_point, 0) AS reorder_point,
+                 CASE WHEN {LOW_STOCK} THEN 'low' WHEN COALESCE(h.qty, 0) <= 0 THEN 'out_here' ELSE 'low_here' END AS state
+          FROM products p {IN_ALL_BRANCHES}
+          LEFT JOIN stock_balances h ON h.product_id = p.id AND h.warehouse_id = :w AND h.tenant_id = :tid
+          LEFT JOIN warehouse_product_status s ON s.product_id = p.id AND s.warehouse_id = :w AND s.status = 'tracked'
+          WHERE p.tenant_id = :tid AND (({LOW_STOCK}) OR ({SHORT_HERE})){only}) r
+        ORDER BY array_position(ARRAY['low', 'out_here', 'low_here'], state), CASE WHEN state = 'low' THEN qty ELSE here END, name
+    """), params)).all()
+
+
+@dataclass(frozen=True)
+class Short:
+    """`products`: how many need goods in one of the branches asked about, bought or moved. `low`: those of them that are LOW_STOCK.
+    `sample`: some of them are the example products. `branches`: where a shelf is short, the most first: (id, name, products),
+    as many as that branch's screen lists."""
+    products: int
+    low: int
+    sample: bool
+    branches: list
+
+
+async def short_of(db: AsyncSession, branches: tuple[uuid.UUID, ...] | None = None, *, tenant_id: uuid.UUID | None = None,
+                   samples: bool = True) -> Short:
+    """What the home, the digest and the daily alert say of these branches (None: every open one)."""
+    found = (await db.execute(text(f"""
+        WITH low AS (SELECT p.id, p.is_demo FROM products p {IN_ALL_BRANCHES} WHERE p.tenant_id = :tid AND {LOW_STOCK} AND (:samples OR NOT p.is_demo)),
+        here AS (SELECT p.id, p.is_demo, s.warehouse_id FROM warehouse_product_status s
+                   JOIN products p ON p.id = s.product_id AND p.tenant_id = :tid AND (:samples OR NOT p.is_demo)
+                   JOIN warehouses w ON w.id = s.warehouse_id AND w.tenant_id = :tid AND w.is_active
+                   LEFT JOIN stock_balances h ON h.tenant_id = :tid AND h.product_id = s.product_id AND h.warehouse_id = s.warehouse_id
+                  WHERE s.tenant_id = :tid AND s.status = 'tracked' AND {SHORT_HERE} AND (:every OR s.warehouse_id = ANY(:branches))),
+        one AS (SELECT id, is_demo FROM low UNION SELECT id, is_demo FROM here),
+        there AS (SELECT w.id, w.name, (SELECT count(*) FROM low) + count(*) FILTER (WHERE low.id IS NULL) AS products
+                    FROM here JOIN warehouses w ON w.id = here.warehouse_id AND w.tenant_id = :tid LEFT JOIN low ON low.id = here.id GROUP BY w.id, w.name)
+        SELECT (SELECT count(*) FROM one) AS products, (SELECT count(*) FROM low) AS low, (SELECT bool_or(is_demo) FROM one) AS sample,
+               (SELECT json_agg(there ORDER BY products DESC, name) FROM there) AS branches
+    """), {"tid": tenant_id or bound_tenant_id(), "samples": samples, "every": branches is None, "branches": list(branches or ())})).one()
+    return Short(found.products, found.low, bool(found.sample), [(uuid.UUID(b["id"]), b["name"], b["products"]) for b in found.branches or ()])
+
+
+async def _named(items) -> tuple[str, str]:
+    from app.platform.notifications.write import isolated
+
+    return ("، ".join(f"{isolated(p.name)} (فاضل {_qty_text(p.qty)})" for p in items[:3]),
+            ", ".join(f"{isolated(p.name_en or p.name)} (in stock: {_qty_text(p.qty)})" for p in items[:3]))
+
+
+async def _tell_branch(db: AsyncSession, tenant_id: uuid.UUID, warehouse_id: uuid.UUID, within: timedelta, among: list[uuid.UUID] | None = None) -> list:
+    """What is short on a branch's shelves, to the people who keep that branch's stock. Who reaches every branch has the company's alert."""
+    from app.framework.settings import counted
+    from app.platform.notifications.write import claim_alert, count, isolated, notify_people, told_items
+    from app.platform.permissions.branches import called
+
+    told = await told_items(db, tenant_id, "low_stock", branch=warehouse_id) if among is not None else set()
+    short = [p for p in await branch_low_stock(db, warehouse_id, among) if p.here is not None and not p.is_demo and str(p.id) not in told]
+    if not short or not await claim_alert(db, tenant_id, "low_stock", within, branch=warehouse_id):
+        return []
+    name = await db.scalar(text("SELECT name FROM warehouses WHERE id = :w AND tenant_id = :t"), {"w": warehouse_id, "t": tenant_id})
+    n, left = len(short), [SimpleNamespace(name=p.name, name_en=p.name_en, qty=p.here) for p in short[:3]]
+    ar, en = await _named(left)
+    return await notify_people(
+        db, "inventory", tenant_id=tenant_id, branch=warehouse_id, everywhere=False, type="low_stock", severity="warning",
+        title=(f"{isolated(called(name))}: أصناف قرّبت تخلص أو خلصت", f"{isolated(name)}: products running low or out"),
+        body=(f"{counted(n, 'صنف واحد', 'صنفين', 'أصناف', 'صنف')} في الفرع عند حد الطلب أو أقل{'، منها' if n > 3 else ''}: {ar}. "
+              "حوّل من فرع تاني أو اطلب شراء.",
+              f"{count(n, 'product')} in this branch at or below the reorder point{', including' if n > 3 else ''}: {en}. "
+              "Transfer from another branch, or order more."),
+        link="/inventory", data={"count": n, "items": [str(p.id) for p in short[:50]], "branch": str(warehouse_id), "daily": among is None})
 
 
 async def check_low_stock_and_notify(
@@ -958,16 +1030,19 @@ async def check_low_stock_and_notify(
 ):
     """
     After a sale: when a product just sold is low now (LOW_STOCK), an in-app notification for those who
-    keep the stock (`inventory`) and, where set up, an email to the managers. Nothing about a product they were
-    told of already today, by a sale before or by the bell's scan (told_items). Nothing when the workspace switched `enable_reorder_alerts` off (INV-10).
+    keep the stock (`inventory`); in a shop of several branches, to whoever reaches them all, and what is short in the branch
+    that sold (SHORT_HERE) to that branch's people. Nothing about a product they were told of already today, by a sale before or
+    by the bell's scan (told_items). Nothing when the workspace switched `enable_reorder_alerts` off (INV-10).
     """
-    from datetime import timedelta
-
     from app.framework.settings import counted
-    from app.platform.notifications.write import claim_alert, count, isolated, notify_people, told_items
+    from app.platform.notifications.write import claim_alert, count, notify_people, told_items
+    from app.platform.permissions.branches import one_place
 
     if not await reorder_alerts_enabled(db):
         return
+
+    if not await one_place(db) and await _tell_branch(db, tenant_id, warehouse_id, timedelta(hours=4), product_ids):
+        await db.commit()
 
     told = await told_items(db, tenant_id, "low_stock")
     low_stock_items = [p for p in await low_stock_products(db, limit=500, among=product_ids) if str(p.id) not in told]
@@ -978,11 +1053,11 @@ async def check_low_stock_and_notify(
         return
 
     n = len(low_stock_items)
-    sample_str = "، ".join([f"{isolated(p.name)} (فاضل {_qty_text(p.qty)})" for p in low_stock_items[:3]])
-    sample_en = ", ".join([f"{isolated(p.name_en or p.name)} (in stock: {_qty_text(p.qty)})" for p in low_stock_items[:3]])
+    sample_str, sample_en = await _named(low_stock_items)
     await notify_people(
         db, "inventory",
         tenant_id=tenant_id,
+        everywhere=True,
         type="low_stock",
         severity="warning",
         title=("أصناف قرّبت تخلص أو خلصت", "Products at their reorder point or out of stock"),
@@ -994,4 +1069,44 @@ async def check_low_stock_and_notify(
         data={"count": n, "items": [str(p.id) for p in low_stock_items]},
     )
     await db.commit()
+
+
+async def tell_low_stock(db: AsyncSession, tenant_id: uuid.UUID, within: timedelta) -> list[uuid.UUID]:
+    """The day's alert, by the same rules; returns who got one. Each branch's people read of their shelves, and who reaches every
+    branch reads one alert: what to buy, and which branches are short. The caller commits."""
+    from app.framework.settings import counted
+    from app.platform.notifications.write import claim_alert, count, isolated, notify_people
+    from app.platform.permissions.branches import one_place
+
+    # Everyone who opens the app asks for it, and counting every shelf isn't free: once it went out today, only this is asked.
+    if not await reorder_alerts_enabled(db) or await db.scalar(text("""
+            SELECT 1 FROM notifications WHERE tenant_id = :t AND type = 'low_stock' AND created_at >= now() - CAST(:w AS interval)
+               AND data_json->>'daily' = 'true' LIMIT 1"""), {"t": tenant_id, "w": within}):
+        return []
+    told: list[uuid.UUID] = []
+    branches = (await short_of(db, samples=False)).branches if not await one_place(db) else []
+    for branch, _, _ in sorted(branches):  # two people opening the app at once claim them in one order
+        told += await _tell_branch(db, tenant_id, branch, within)
+    low = await low_stock_products(db, 50)
+    if not (low or branches) or not await claim_alert(db, tenant_id, "low_stock", within):
+        return told
+    n = await count_low_stock(db, samples=False) if low else 0
+    ar, en = [], []
+    if low:
+        more = n > 3
+        ar.append(f"{counted(n, 'صنف واحد', 'صنفين', 'أصناف', 'صنف')} عند حد الطلب أو أقل{'، منها' if more else ''}: "
+                  f"{'، '.join(isolated(p.name) for p in low[:3])}. اعمل أمر شراء.")
+        en.append(f"{count(n, 'product')} at or below the reorder point{', including' if more else ''}: "
+                  f"{', '.join(isolated(p.name_en or p.name) for p in low[:3])}. Please raise a purchase order.")
+    if branches:
+        most = [(isolated(name), products) for _, name, products in branches[:3]]
+        ar.append(f"في {counted(len(branches), 'فرع واحد', 'فرعين', 'فروع', 'فرع')} أصناف قرّبت تخلص أو خلصت{'، أكترهم' if len(branches) > 3 else ''}: "
+                  f"{'، '.join(f'{name} ({products:,})' for name, products in most)}.")
+        en.append(f"{count(len(branches), 'branch', 'branches')} with products running low or out{', most of all' if len(branches) > 3 else ''}: "
+                  f"{', '.join(f'{name} ({products:,})' for name, products in most)}.")
+    return told + await notify_people(
+        db, "inventory", tenant_id=tenant_id, everywhere=True, type="low_stock", severity="warning",
+        title=("أصناف قرّبت تخلص من المخزن", "Products running low in stock"), body=(" ".join(ar), " ".join(en)), link="/inventory",
+        # What it counts, also beyond the three it names: a sale doesn't tell of these again (told_items).
+        data={"count": n or len(branches), "items": [str(p.id) for p in low], "daily": True})
 

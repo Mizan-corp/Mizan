@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/kit/dialog";
+import { Card } from "@/components/kit/card";
 import { DropdownMenuGroup, DropdownMenuItem } from "@/components/kit/dropdown-menu";
 import { Input } from "@/components/kit/input";
 import { Textarea } from "@/components/kit/textarea";
@@ -41,9 +42,11 @@ import {
 import { cn } from "@/lib/utils";
 import { callableNumber, type PhoneRule } from "@app/lib/phone";
 import { useStudioWords } from "@app/lib/studioWords";
+import { SampleTag } from "@app/components/SampleTag";
+import { useIsSample } from "@app/lib/samples";
 import { useTenantNav } from "@app/lib/tenant";
 import { useFeature } from "@app/lib/nav";
-import { type Branch, createRepairsClient, type EarlierRepair, type OpenIn, type Ticket } from "../api";
+import { type Branch, createRepairsClient, type EarlierRepair, type Elsewhere, type OpenIn, type Ticket } from "../api";
 import CancelDialog from "../components/CancelDialog";
 import { NameInput, PhoneInput } from "../components/CustomerFields";
 import { BookingBranch } from "../components/Branches";
@@ -72,6 +75,7 @@ export default function RepairsPage() {
   // Who may make the invoice looks for the tickets that went without theirs.
   const bills = useFeature("repairs.parts_invoice") && can("repairs:bill");
   const { tenantTo } = useTenantNav();
+  const isSample = useIsSample("repair_tickets");
   const navigate = useNavigate();
   useStudioWords();
   const lang = useUILang();
@@ -89,6 +93,7 @@ export default function RepairsPage() {
   const filter = card ? `now:${card}` : address.get("stage") ?? "all";
   const branch = address.get("branch") ?? "";
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [elsewhere, setElsewhere] = useState<Elsewhere | null>(null);
   const [anyReturned, setAnyReturned] = useState(false);
   const show = (value: string, where: string) => setAddress({
     ...(value === "all" ? {} : value.startsWith("now:") ? { now: value.slice(4) } : { stage: value }), ...(where ? { branch: where } : {}),
@@ -109,6 +114,7 @@ export default function RepairsPage() {
     try {
       const out = await api.list({ ...(card ? { now: card } : filter === UNBILLED ? { unbilled: true } : filter === RETURNED ? { returned: true } : { stage: filter }), ...(branch ? { branch } : {}), search: query });
       setBranches(out.branches ?? []);
+      setElsewhere(out.elsewhere ?? null);
       setAnyReturned(!!out.any_returned);
       setRows(out.items);
       setStages(out.stages?.length ? out.stages : STANDARD);
@@ -341,7 +347,13 @@ export default function RepairsPage() {
         )}
       </ListFilters>
 
-      <ListState
+      {elsewhere && status === "ready" && (
+        <Card role="status" className="gap-1 p-4">
+          <p className="m-0 font-medium">{tf("الجهاز ده في فرع تاني: {branch}", { branch: elsewhere.branch })}</p>
+          <p className="m-0 text-sm text-muted-foreground"><bdi>{elsewhere.device_label}</bdi> · <bdi dir="ltr">{elsewhere.tracking_code}</bdi> · <bdi>{name(elsewhere.stage)}</bdi></p>
+        </Card>
+      )}
+      {(!elsewhere || status !== "ready" || !!rows?.length) && <ListState
         status={status}
         isEmpty={status === "ready" && !rows?.length}
         onRetry={() => void load()}
@@ -371,7 +383,7 @@ export default function RepairsPage() {
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-col">
-                      <span>{row.customer_name}</span>
+                      <span className="flex items-center gap-1.5">{row.customer_name}<SampleTag show={isSample(row.id)} /></span>
                       <span className="text-muted-foreground text-sm" dir="ltr">
                         {row.customer_phone}
                       </span>
@@ -445,6 +457,7 @@ export default function RepairsPage() {
                 onOpen={() => navigate(tenantTo(`/repairs/tickets/${row.id}`))}
                 amount={row.price && <bdi>{priceText(row.price, lang)}</bdi>}
                 details={[
+                  isSample(row.id) && <SampleTag show />,
                   <bdi>{row.customer_name}</bdi>,
                   row.branch && <bdi>{row.branch.name}</bdi>,
                   row.price && unsettled(row)
@@ -457,7 +470,7 @@ export default function RepairsPage() {
             ))}
           </ListRows>
         </ResponsiveList>
-      </ListState>
+      </ListState>}
 
       {/* Create ------------------------------------------------------------ */}
       <Dialog open={createOpen} onOpenChange={(open) => !open && setCreateOpen(false)}>

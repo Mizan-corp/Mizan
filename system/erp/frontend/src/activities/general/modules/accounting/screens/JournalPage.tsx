@@ -1,6 +1,7 @@
 // The journal (ADR-014 D1, D9): every posted entry with filters (date, source, account) and its
 // detail; the manual entries' drafts, written, posted and deleted here (accounting:journal).
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FilePenLine, Plus, Send, Trash2 } from "lucide-react";
 import { ListRow, ListRows, ResponsiveList, RowMenu } from "@/components/app/list";
@@ -58,7 +59,8 @@ export default function JournalPage() {
 function Entries() {
   const { locale, en, t, tf, lang } = useErpText();
   const chart = useChart();
-  const [filters, setFilters] = useState({ from: "", to: "", source_type: "", account_id: "" });
+  const asked = useSearchParams()[0].get("source") ?? "";  // a link to the entries of one kind
+  const [filters, setFilters] = useState({ from: "", to: "", source_type: asked, account_id: "" });
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<string | null>(null);
   const list = useQuery({

@@ -12,21 +12,25 @@ import { useErpText } from "@app/lib/erpStrings";
 import { Amount } from "@activities/general/modules/pos/components/Amount";
 import { AlreadyRecorded } from "@activities/general/modules/pos/components/AlreadyRecorded";
 import { type PayBill, type Payment, PaymentPanel } from "@activities/general/modules/pos/components/PaymentPanel";
+import { PAY_WORDS } from "@activities/general/modules/pos/payStrings";
 import { asNotes, changeOf } from "@activities/general/modules/pos/paying";
 import "@activities/general/modules/pos/tillStrings";
-import { type Order, ordersApi, type Paid, type SendBody, type Unsent } from "../ordersApi";
+import type { Discount } from "@activities/general/modules/pos/lib";
+import { type Due, type Order, ordersApi, type Paid, type SendBody, type Unsent } from "../ordersApi";
 import type { DraftLine } from "../draft";
+import { BillDiscount, type Less, useGive, useOver } from "./BillDiscount";
+import { PrintBill } from "./PrintBill";
 import { filled, mainButton, plain, useLineWords } from "./orderParts";
 
 /** What is paid for. `send`: a takeaway the kitchen hasn't got, which goes to it with the money. */
-export interface Owing { id: string; total: string; tax: string; lines: PayBill["lines"]; send?: SendBody }
+export interface Owing { id: string; total: string; tax: string; lines: PayBill["lines"]; less: Less; send?: SendBody; order?: Order }
 
 export function useOwing() {
   const words = useLineWords();
   const line = (x: { id: string; price: string }, qty: string, name: string, under: string) => ({ id: x.id, name, under: under || undefined, qty, amount: D(x.price).times(D(qty)).toFixed(2), off: "0" });
   return {
-    ofOrder: (o: Order): Owing => ({ id: o.id, total: o.total, tax: o.tax, lines: o.lines.filter((x) => x.state !== "cancelled").map((x) => line(x, x.qty, words.dish(x), words.under(x.options, x.note))) }),
-    ofNew: (send: SendBody, lines: DraftLine[], due: { total: string; tax: string }): Owing => ({ id: send.id, ...due, send, lines: lines.map((x) => line(x, String(x.qty), words.dish(x), words.under(x.picked, x.note))) }),
+    ofOrder: (o: Order): Owing => ({ id: o.id, order: o, total: o.total, tax: o.tax, less: { before: o.before, discount: o.discount, old: o.bill_old }, lines: o.lines.filter((x) => x.state !== "cancelled").map((x) => line(x, x.qty, words.dish(x), words.under(x.options, x.note))) }),
+    ofNew: (send: SendBody, lines: DraftLine[], due: Due): Owing => ({ id: send.id, total: due.total, tax: due.tax, less: { before: due.before, discount: null }, send, lines: lines.map((x) => line(x, String(x.qty), words.dish(x), words.under(x.picked, x.note))) }),
   };
 }
 
@@ -42,7 +46,7 @@ const same = (a: { method: string; amount: string; wallet_id?: string | null }[]
   return read(a) === read(b);
 };
 
-export function Pay({ owing, title, inSheet, branch, onBack, onPaid, onClose, onChanged, onUnsent }: {
+export function Pay({ owing: asked, title, inSheet, branch, onBack, onPaid, onClose, onChanged, onUnsent }: {
   owing: Owing; title: string; branch: string;
   /** The phone's sheet, which has the title already. */
   inSheet?: boolean;
@@ -56,16 +60,28 @@ export function Pay({ owing, title, inSheet, branch, onBack, onPaid, onClose, on
 }) {
   const { t } = useErpText();
   const [done, setDone] = useState<{ paid: Paid; payment: Payment; sent: { method: string; amount: string; wallet_id?: string }[]; total: string } | null>(null);
+  // A takeaway that isn't sent has its discount here only, until it goes to the kitchen with the money.
+  const [mine, setMine] = useState<Pick<Owing, "total" | "tax" | "less"> | null>(null);
+  const owing = asked.send && mine ? { ...asked, ...mine } : asked;
+  const give = useGive(branch, asked);
+  const over = useOver()(owing.less.discount);
   if (done) return <Done {...done} title={inSheet ? undefined : title} onClose={onClose} />;
 
+  const { before, discount } = owing.less;
+  const setDiscount = async (d: Discount | null) => {
+    if (!asked.send) return give(d);
+    const due = await ordersApi.price(asked.send, d);
+    setMine({ total: due.total, tax: due.tax, less: { before: due.before, discount: d && { ...d, off: due.off, by: null, at: null, over: false, most: "0" } } });
+  };
   const bill: PayBill = {
     key: pressOf(owing.id), warehouseId: branch, total: owing.total, lines: owing.lines,
     extras: D(owing.tax).gt(0) ? [{ name: t("ضريبة القيمة المضافة"), amount: owing.tax }] : undefined,
+    discount: discount && { kind: discount.kind, value: D(discount.value).toString() }, setDiscount,
   };
   const save = async (payment: Payment) => {
     const sent = [...payment.parts.map((p) => ({ method: p.method as string, amount: p.amount, wallet_id: p.wallet_id })), ...(D(payment.onAccount).gt(0) ? [{ method: "credit", amount: payment.onAccount }] : [])];
     try {
-      const paid = await ordersApi.pay(owing.id, { request_id: bill.key, total: bill.total, customer_id: payment.customerId, payments: sent, send: owing.send });
+      const paid = await ordersApi.pay(owing.id, { request_id: bill.key, total: bill.total, customer_id: payment.customerId, payments: sent, send: owing.send, discount: owing.send && bill.discount });
       setDone({ paid, payment, sent, total: bill.total });
       onPaid(paid);
       return { id: paid.sale_id, number: paid.invoice_number, already: paid.already_recorded };
@@ -79,14 +95,15 @@ export function Pay({ owing, title, inSheet, branch, onBack, onPaid, onClose, on
   return (
     <>
       <button type="button" onClick={onBack} className="flex min-h-11 shrink-0 items-center gap-1.5 self-start font-semibold text-primary"><ArrowRight className="size-4.5 ltr:rotate-180" aria-hidden />{t("ارجع للطلب")}</button>
-      <PaymentPanel key={bill.key} bill={{ ...bill, title: inSheet ? undefined : title }} save={save} onSaved={() => undefined /* Done says it */} />
+      <PaymentPanel key={bill.key} bill={{ ...bill, title: inSheet ? undefined : title }} stop={over} above={(give) => <BillDiscount {...owing.less} before={before} paying onGive={give}
+        print={owing.order && <PrintBill order={owing.order} onAsked={() => onChanged(false)} className="h-11 shrink-0 bg-card text-foreground" />} />} save={save} onSaved={() => undefined /* Done says it */} />
     </>
   );
 }
 
 /** The change is what the cashier needs now, so it is the biggest thing here, as on the till. */
 function Done({ paid, payment, sent, total, title, onClose }: { paid: Paid; payment: Payment; sent: { method: string; amount: string; wallet_id?: string }[]; total: string; title?: string; onClose: () => void }) {
-  const { t, tf } = useErpText();
+  const { t, tf } = useErpText(PAY_WORDS);
   const change = changeOf(payment.parts), account = D(payment.onAccount);
   const got = payment.parts.reduce((s, p) => s.plus(p.received ?? p.amount), D(0));
   const before = paid.already_recorded && !same(paid.payments, sent);

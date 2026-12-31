@@ -1,10 +1,18 @@
 // Parts the HR screens share: the employees query, a list's skeleton and its pager.
+import { Fragment, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui";
 import type { Paged } from "../lib";
 import { useText } from "../strings";
+
+/** A phone row's details on as many lines as they need, each kept in one piece: cut short, the row loses its end, the code. */
+export const uncut = (...parts: ReactNode[]) => [
+  <span key="all" className="block whitespace-normal">
+    {parts.filter(Boolean).map((part, i) => <Fragment key={i}>{i > 0 && " · "}<span className="inline-block">{part}</span></Fragment>)}
+  </span>,
+];
 
 export interface Employee {
   id: string;

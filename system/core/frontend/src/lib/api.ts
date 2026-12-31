@@ -68,6 +68,10 @@ function asDocumentError(err: unknown): DocumentError {
   return new DocumentError(0, inWords(NOT_OPENED), undefined, String(err));
 }
 
+/** Told the mark of what the person may do now, as every answer to a signed-in person carries it (X-Access). */
+let hearAccess: ((access: string) => void) | undefined;
+export const onAccess = (hear: typeof hearAccess) => { hearAccess = hear; };
+
 function isSameOrigin(): boolean {
   return RAW_BASE.startsWith("/") && !RAW_BASE.includes("//");
 }
@@ -126,6 +130,9 @@ async function request<T>(
   if (res.status === 401 && (useAuth.getState().token || (COOKIE_SESSION && useAuth.getState().csrf))) {
     useAuth.getState().logout();
   }
+  // A refusal says it too. Not an answer to a session that has ended since.
+  const access = hearAccess && token === useAuth.getState().token && res.headers.get("X-Access");
+  if (access) hearAccess!(access);
 
   if (!res.ok) throw await failed(res);
 

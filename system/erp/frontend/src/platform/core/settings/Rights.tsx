@@ -5,7 +5,7 @@ import { useAuth } from "@/stores/auth";
 import { Switch } from "@/components/kit/switch";
 import { SWITCH } from "@app/framework/settings/SettingRow";
 import { useErpText } from "@app/lib/erpStrings";
-import { firstName, HELP, PANEL, ROW } from "./parts";
+import { firstName, HELP, managerSays, PANEL, ROW } from "./parts";
 import type { Shop } from "./Staff";
 import { type Draft, flip, opened, type Permission, type Person, type Role, type Work } from "./work";
 
@@ -62,7 +62,7 @@ export function Rights({ person, shop, now, next, draft, role, locked, limits, o
           help={t("مسموح له بيها، ومالهاش أثر دلوقتي. أول ما تتشغّل هيقدر يعملها.")}>{off.map(line)}</Area>
       )}
       <div className={cn(ROW, "flex items-center justify-between gap-5")}>
-        <div className="min-w-0"><p id={`${id}-manager`} className="font-medium">{t("مدير")}</p><p id={`${id}-manager-says`} className={HELP}>{t("بيوافق على المرتجعات والخصومات، ويقفل ورديات غيره.")}</p></div>
+        <div className="min-w-0"><p id={`${id}-manager`} className="font-medium">{t("مدير")}</p><p id={`${id}-manager-says`} className={HELP}>{t(managerSays(next.permissions))}</p></div>
         <Switch aria-labelledby={`${id}-manager`} aria-describedby={`${id}-manager-says`} checked={next.is_manager} className={SWITCH}
           disabled={locked || (!next.is_manager && !now.is_manager && !can("supervise"))}
           onCheckedChange={(manager) => onDraft({ ...draft, manager })} />

@@ -83,6 +83,7 @@ addErpStrings({
   "مسموح له بيها، ومالهاش أثر دلوقتي. أول ما تتشغّل هيقدر يعملها.": "Allowed, but with no effect now. They can do these as soon as the part is turned on.",
   "مدير": "Manager",
   "بيوافق على المرتجعات والخصومات، ويقفل ورديات غيره.": "Approves returns and discounts, and closes others' shifts.",
+  "بيسحب من الخزنة، ويوافق على المرتجعات والخصومات، ويقفل ورديات غيره.": "Takes money out of the safe, approves returns and discounts, and closes others' shifts.",
   // Advanced
   "متقدّم": "Advanced",
   "المسمى الوظيفي": "Job title",

@@ -115,8 +115,10 @@ async def test_an_inspection_on_top_of_the_repair_is_its_own_line_and_one_taken_
         assert sorted(n for [n] in lines) == sorted(["مصنعية صيانة", *([] if off else ["كشف"])])
 
 
-async def test_in_a_shop_that_does_not_show_that_stage_its_invoice_hands_the_device_over_as_delivered():
+async def test_in_a_shop_that_hid_that_stage_its_invoice_hands_the_device_over_as_delivered():
     env = await _shop()
+    await _sql(env, "INSERT INTO workspace_stages (tenant_id, record, stage_id, name, hidden, customer_sees) "
+                    "VALUES (:t, 'repair_ticket', :s, 'رجع من غير إصلاح', true, true)", t=env["tenant_id"], s=UNREPAIRED)
     desk = await Desk(env).book()
     await _ask(desk, "100", purpose="inspection")
     await desk.no(409, "مخفية", "POST", f"{desk.ticket}/invoice", **desk.bill(stage=UNREPAIRED))

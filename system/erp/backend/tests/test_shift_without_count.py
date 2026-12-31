@@ -113,6 +113,77 @@ async def test_the_ledger_and_pay_hear_of_a_difference_only_from_a_count():
         assert await s.scalar(books.text("SELECT count(*) FROM hr_advances")) == 0
 
 
+async def test_its_cash_is_said_until_the_count_and_stays_cash_in_the_books():
+    from app.activities.general.modules.accounting.posting.common import drawer_account
+    from app.activities.general.modules.pos.uncounted import enter_count, waiting
+    from app.activities.general.modules.reporting.routes.admin_overview import company_overview
+    from app.activities.general.modules.sales.services.sales import create_sale
+    from app.platform.automation_worker.runner import auto_close_stale_shifts
+    from app.platform.permissions.access import load_acting
+    from app.platform.permissions.branches import Branches
+    from tests.test_accounting_postings_2 import _approver
+
+    env = await books._env()
+    await _approver(env)
+
+    async def now() -> tuple:
+        """What is said to be waiting, what the overview has in the drawers, and what the books have there."""
+        async with AsyncSessionLocal() as s:
+            said = await waiting(s, Branches(None))
+            overview = await company_overview(db=s, user=await books._user(s, env))
+            drawer = await drawer_account(s, env["tenant_id"], env["warehouse_id"])
+            booked = await s.scalar(books.text("SELECT COALESCE(SUM(debit - credit), 0) FROM acc_lines WHERE account_id = :a"), {"a": drawer})
+            return said.count, said.total, D(overview["summary"]["total_cash_in_drawers"]), booked
+
+    async with AsyncSessionLocal() as s:
+        await create_sale(s, books._sale(env), env["cashier_id"])
+        await s.execute(books.text("UPDATE shifts SET started_at = now() - interval '30 hours' WHERE id = :i"), {"i": env["shift_id"]})
+        await s.commit()
+    assert await now() == (0, 0, 1200, 200)  # it opened with 1000, which no entry has yet
+    async with AsyncSessionLocal() as s:
+        await auto_close_stale_shifts(s)
+    assert await now() == (1, 1200, 0, 200)
+    async with AsyncSessionLocal() as s:
+        manager = await books._user(s, env)
+        await load_acting(s, manager)
+        await enter_count(s, env["shift_id"], D("1180"), manager)
+    assert await now() == (0, 0, 0, 180)
+
+
+async def test_what_the_next_shift_opened_with_is_said_once_and_each_branch_to_its_own():
+    env = await _env()
+    at = datetime.now(UTC)
+    await _sql(env, "UPDATE shifts SET status = 'closed', expected_balance = initial_amount, started_at = :a, closed_at = :b WHERE id = ANY(:s)",
+               a=at - 40 * HOUR, b=at - 10 * HOUR, s=[env["shift"], env["shift2"]])  # 1000 and 500
+    await _sql(env, "INSERT INTO shifts (id, tenant_id, cashier_id, warehouse_id, status, initial_amount, expected_balance, started_at, closed_at) "
+                    "VALUES (gen_random_uuid(), :t, :c, :w, 'closed', 70, 70, :a, :b)",
+               t=env["tid"], c=env["cashier"], w=env["wh2"], a=at - 30 * HOUR, b=at - 5 * HOUR)
+
+    async def said(who="manager", **asked) -> tuple:
+        r = await c.get("/shifts/uncounted", params={k: str(v) for k, v in asked.items()}, headers=env["h"][who])
+        assert r.status_code == 200, r.text
+        r = r.json()
+        return r["count"], D(r["total"]), r["oldest"] and r["oldest"]["cashier_name"]
+
+    async def opens(who, amount):
+        r = await c.post("/shifts/open", json={"warehouse_id": str(env["wh"]), "initial_amount": amount}, headers=env["h"][who])
+        assert r.status_code == 200, r.text
+
+    async with _client() as c:
+        first = await said()
+        assert first[:2] == (3, 1570) and first[2] in ("cashier", "cashier2")
+        assert await said(warehouse_id=env["wh2"]) == (1, 70, "cashier")
+        await opens("cashier2", "500")  # the same money, counted again by whoever opened on it
+        assert await said() == (2, 1070, "cashier")
+        await opens("cashier", "300")  # and nobody has said yet where the other 700 are
+        assert await said() == (2, 770, "cashier")
+        await _sql(env, "UPDATE users SET all_branches = false WHERE id = :u", u=env["manager"])
+        await _sql(env, "INSERT INTO user_warehouses (user_id, warehouse_id) VALUES (:u, :w)", u=env["manager"], w=env["wh2"])
+        assert await said() == (1, 70, "cashier")
+        r = await c.get("/shifts/uncounted", params={"warehouse_id": str(env["wh"])}, headers=env["h"]["manager"])
+        assert r.status_code == 403, r.text
+
+
 async def test_the_migration_takes_back_only_what_the_job_made_up():
     env = await _env()
     mark = "إغلاق آلي بواسطة محرك الأتمتة (Z-Report Auto Cutover) — مبيعات: 0 ج.م (0 فاتورة)"

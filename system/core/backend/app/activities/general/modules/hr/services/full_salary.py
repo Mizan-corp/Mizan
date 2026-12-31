@@ -2,7 +2,7 @@
 
 Whoever joined or left inside the month is paid for the calendar days between (20 of November's 30).
 Advances, deductions and bonuses are the month's records, as in every shop. Which shops are paid this
-way is a setting (`records_attendance`), never an empty month: see payroll.pay_basis.
+way is the feature `hr.attendance`, never an empty month: see payroll.pay_basis.
 
 An entry paid this way keeps its days as `unrecorded` (and `pre-hire` and `left` for those not paid) in its
 daily breakdown, and has no count of days, hours or absence: none was taken. Slips and screens read how it was paid from

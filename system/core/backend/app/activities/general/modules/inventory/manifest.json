@@ -1,7 +1,7 @@
 {
   "id": "inventory",
-  "name": "إدارة المخزون والتوريد",
-  "name_en": "Inventory & Supply",
+  "name": "المخزون",
+  "name_en": "Stock",
   "activity": "general",
   "kind": "business",
   "target_business_types": [
