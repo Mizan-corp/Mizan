@@ -240,9 +240,11 @@ async def test_it_costs_what_it_did_with_the_money_locked_first(monkeypatch, arr
         # Which of the two medicines comes first in the locks' order is chance: they are told by their part in the purchase.
         part = {env["a"]: "a", env["b"]: "b", env["whole"]: "whole", env["new"]: "new"}
         assert set(part) == set(name)
-        said.append((sorted((part[m.product_id], m.kind, m.qty, m.unit_cost, m.sold, m.more, m.rounding) for m in moved), sorted((part[c.product_id], c.qty, c.value_change) for c in changes), sorted((part[c.id], c.avg_cost, c.cost_price) for c in cost),
-                     sorted((b.code, b.dr, b.cr) for b in books)))
-    assert said[0] == said[1]
+        said.append((sorted((part[m.product_id], m.kind, m.qty, m.unit_cost, m.sold, m.more) for m in moved), sorted((part[c.product_id], c.qty, c.value_change) for c in changes), sorted((part[c.id], c.avg_cost, c.cost_price) for c in cost),
+                     sorted((b.code, b.dr, b.cr) for b in books),
+                     sorted((k, sum(m.rounding for m in moved if part[m.product_id] == k)) for k in part.values())))  # a count writes a product's once, on its last line
+    for with_the_money_first, with_it_last in zip(*said, strict=True):
+        assert with_the_money_first == with_it_last
 
 
 @pytest.mark.parametrize("held", [60, -65])
@@ -266,7 +268,7 @@ async def test_the_end_writes_what_rounding_left_as_each_line_would(held):
         await stock.settle(s, later, env["manager"])
 
     await _in(env, document)
-    a, whole = [[tuple(r.values()) for r in await _sql(env, "SELECT movement_type::text AS kind, qty, unit_cost, already_sold, sold_cost_change, COALESCE(cost_rounding, 0) AS rounding FROM stock_movements "
+    a, whole = [[tuple(r) for r in await _sql(env, "SELECT movement_type::text AS kind, qty, unit_cost, already_sold, sold_cost_change, COALESCE(cost_rounding, 0) AS rounding FROM stock_movements "
                                                             "WHERE product_id = :p AND warehouse_id = :w ORDER BY movement_type::text, qty, unit_cost", p=env[key], w=env["wh"])] for key in ("a", "whole")]
     assert a == whole and sum(1 for r in a if r[-1]) >= 4, a
     assert await _average(env, "a") == await _average(env, "whole")
