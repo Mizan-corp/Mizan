@@ -156,6 +156,7 @@ export default function PosPage() {
           </button>
           <Under of={`pos-split-${i}`} text={readMoney(p.amount).unread ? UNREAD : null} className="basis-full" />
           {goesToBank(p.method) && banks?.length === 0 && <div className="basis-full"><AddAccount kind="bank" branch={warehouseId} /></div>}
+          {p.method === "wallet" && wallets.data && !mine.length && <div className="basis-full"><AddAccount kind="wallet" branch={warehouseId} /></div>}
           {p.method === "cheque" && bankOf(banks, p.safe_id) && <p className="basis-full text-xs text-muted-foreground">{tf(CHEQUE_IN, { name: accountName(bankOf(banks, p.safe_id)) ?? "" })}</p>}
         </div>
       ))}

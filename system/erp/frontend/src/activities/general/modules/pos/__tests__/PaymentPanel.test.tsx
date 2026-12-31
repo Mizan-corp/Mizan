@@ -202,7 +202,8 @@ describe("a wallet", () => {
     world.wallets = [{ id: "a", name: "المعادي", ...other }];
     show(bill());
     await press("محفظة", "radio");
-    expect(await screen.findByText("مفيش محفظة للفرع ده. ضيفها من «الخزن والمحافظ».")).toBeTruthy();
+    expect(await screen.findByText(/^مفيش محفظة لسه تدخل فيها الفلوس/)).toBeTruthy();
+    expect(confirm().disabled).toBe(true);
   });
 });
 
@@ -408,6 +409,19 @@ describe("the bank account a transfer or a cheque goes into", () => {
     await screen.findByText("هتدخل «بنك مصر»، مش الدرج.");
     await press(/^التحويل وصل/);
     expect(parts()).toEqual([{ method: "bank", amount: "270.00", safe_id: "new" }]);
+  });
+
+  it("no wallet either: he adds it the same way", async () => {
+    user(["pos", "finance"]);
+    world.wallets = [];
+    sent.post.mockImplementation(async (_: string, body: object) => { world.wallets = [{ ...body, id: "new" }]; });
+    show(bill());
+    await press("محفظة", "radio");
+    type(await screen.findByLabelText("اسم المحفظة"), "فودافون كاش");
+    await press("ضيفها وكمّل");
+    expect(sent.post).toHaveBeenCalledWith("/wallets", { name: "فودافون كاش", warehouse_id: null, type: "mobile" });
+    await press(/^التحويل وصل/);
+    expect(parts()).toEqual([{ method: "wallet", amount: "270.00", wallet_id: "new" }]);
   });
 
   it("none, and he works in one branch: the account is that branch's; refused, it says why and keeps the name", async () => {

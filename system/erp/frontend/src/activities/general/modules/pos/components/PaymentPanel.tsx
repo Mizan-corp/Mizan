@@ -359,7 +359,7 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
           {wallets.map((w) => <button key={w.id} type="button" role="radio" aria-checked={choice.walletId === w.id} onClick={() => change({ walletId: w.id })} className={`min-h-13 px-2 py-1.5 ${pick(choice.walletId === w.id)}`}>{w.name}</button>)}
         </div>}
         <p className="text-sm text-muted-foreground">{t("استنى رسالة التحويل قبل ما تأكد.")}</p>
-      </>) : listed && <p className="text-sm text-muted-foreground">{t(listed.length ? "مفيش محفظة للفرع ده. ضيفها من «الخزن والمحافظ»." : "مفيش محافظ متسجّلة. ضيفها من «الخزن والمحافظ».")}</p>)}
+      </>) : listed && <AddAccount kind="wallet" branch={bill.warehouseId} />)}
       {choice.way === "bank" && (banks?.length === 0 ? <AddAccount kind="bank" branch={bill.warehouseId} /> : (<>
         {banks && banks.length > 1 && <><span className="font-semibold">{t("اختار الحساب البنكي")}</span>{pickBank(t("اختار الحساب البنكي"))}</>}
         {(bank || !banks) && <p className="text-sm text-muted-foreground">{bank ? tf("هتدخل «{name}»، مش الدرج.", { name: bank.name }) : t("الفلوس تدخل حساب البنك، مش الدرج.")}</p>}
