@@ -24,3 +24,10 @@ addErpStrings({
 export const RX_LIST_WORDS = {
   "الروشتة": "Prescription", "المريض": "Patient", "الطبيب": "Doctor", "الفاتورة": "Invoice", "التاريخ": "Date", "ملغية": "Cancelled",
 };
+
+/** The register of controlled medicines. */
+export const REGISTER_WORDS = {
+  "التاريخ": "Date", "الدواء": "Medicine", "التشغيلة": "Batch", "الكمية": "Quantity", "المريض": "Patient", "الرقم القومي": "National ID",
+  "الطبيب": "Doctor", "الفاتورة": "Invoice", "لا توجد عمليات صرف لأدوية مراقبة": "No controlled medicine has been dispensed",
+  "رجع بالمرتجع {number}": "Returned on {number}", "الفاتورة اتلغت": "The invoice was cancelled", "مش متسجّل مين": "Nobody is recorded",
+};

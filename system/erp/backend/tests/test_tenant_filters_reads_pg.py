@@ -41,7 +41,7 @@ _seeded: list[SimpleNamespace] = []
 TABLES = """archived_documents audit_log batches_lot_movements batches_lots categories collection_items customer_adjustments
 customer_payments customers doc_counters drawer_transactions expense_vendors expenses ext_records financial_categories
 hr_advances hr_attendance hr_audit_log hr_employees hr_payroll_entries hr_payroll_periods hr_settings hr_shifts
-module_retention payment_wallets pharmacy_batches pharmacy_controlled_logs pharmacy_drugs pharmacy_prescriptions product_collections products
+module_retention payment_wallets pharmacy_batches pharmacy_controlled_logs pharmacy_controlled_returns pharmacy_drugs pharmacy_prescriptions product_collections products
 purchase_order_items purchase_orders safe_transactions safes sale_items sale_payments sales shifts stock_balances
 stock_movements store_settings subcategories supplier_transactions suppliers users warehouses""".split()
 

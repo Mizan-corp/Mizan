@@ -91,6 +91,7 @@ Besides the ERP's own records, every workspace has (all tenant-scoped, with RLS)
 | `stock_movements.cost_rounding`, `product_cost_changes.cost_rounding` | What rounding left of it: the amount recorded, to the piastre, less what it changed in quantity × average, which has four places. Empty when nothing is left, on transfers, and on what is older than 20261231_03. |
 | `cost_roundings` | Those, summed and moved to the cost of goods sold once a night, a row for each branch. `night_id` is the one time it was done, and one entry in the ledger. Never changed (`inventory/services/cost_rounding.py`). |
 | `product_cost_changes` | A cost that changed what a product's stock is worth: typed (`products.cost_price`) while it has no average, or its first. A row for each branch that held some, with the pieces, the cost before and after, and the change in value. `change_id` is the one save of the one product, and one entry in the ledger; a first cost's rows are in the entry of that cost instead (`product.cost_found`). Never changed. |
+| `pharmacy_controlled_returns` | What came back of a line of the register of controlled medicines (`pharmacy_controlled_logs`, never changed): a return or its sale's cancelling, with the batch, the quantity, the date and who did it (empty when nobody is recorded). A table of its own, so that nothing reads it as another dispensing. |
 
 ### Money documents: where the money went (ADR-014 D4, migration `v81_money_flows_finance`)
 
