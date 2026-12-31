@@ -251,6 +251,20 @@ describe("ImportDialog", () => {
     expect(await screen.findByText("بنستورد الأصناف: 30 من 5,000")).toBeTruthy();
   });
 
+  it("closed before the answer came, one that had been cut doesn't hide the one under way later", async () => {
+    let answer = (_: unknown) => {};
+    const usual = state.get.getMockImplementation()!;
+    state.get.mockImplementation((path: string) => (path.endsWith("/jobs/current") ? new Promise((done) => { answer = done; }) : usual(path)));
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: "إغلاق النافذة" }));
+    const cut = { ...JOB, id: "j9", status: "stopped" as const, error: { message: "ميزان اتقفل", message_en: "Restarted" } };
+    await act(async () => answer({ job: cut }));
+    state.get.mockImplementation(usual);
+    server = { current: { ...JOB, id: "j2", done: 30, total: 5000 }, jobs: { j2: { ...JOB, id: "j2", done: 30, total: 5000 }, j9: cut } };
+    fireEvent.click(screen.getByText("افتح"));
+    expect(await screen.findByText("بنستورد الأصناف: 30 من 5,000")).toBeTruthy();
+  });
+
   it("cut by a restart, it says that nothing was saved, and one press begins it again", async () => {
     const cut = { ...JOB, status: "stopped" as const, error: { message: "ميزان اتقفل واتفتح تاني", message_en: "Mizan was restarted" } };
     state.postForm.mockResolvedValueOnce(GOOD).mockResolvedValueOnce(JOB).mockResolvedValueOnce(ended(DONE, "j2"));

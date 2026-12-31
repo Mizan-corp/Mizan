@@ -36,7 +36,7 @@ export function useImportJob(path: string, open: boolean, onEnd: (job: ImportJob
     refetchInterval: (q) => (!underWay(q.state.data) ? false : q.state.dataUpdateCount < 6 ? 400 : 1500),
   });
   useEffect(() => {
-    if (!id && job) follow(job);
+    if (!id && underWay(job)) follow(job); // one that ended is shown until the window is closed
     if (id && error instanceof ApiError && error.status === 404) follow(null);
   }, [id, job, error, follow]);
 
