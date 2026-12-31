@@ -99,3 +99,34 @@ it("a bill held and brought back starts again from what is due", async () => {
   byWallet("35");
   expect([cash().value, change()]).toEqual(["15.00", null]);
 }, 60_000);
+
+it("a transfer names its bank account before the bill is confirmed, and a line with no amount stops nothing", async () => {
+  ANSWERS["/safes"] = [{ id: "misr", name: "بنك مصر", safe_type: "bank" }, { id: "cib", name: "CIB", safe_type: "bank" }];
+  const byBank = async (amount: string) => {
+    await another();
+    fireEvent.change(paying().getAllByRole("combobox")[0], { target: { value: "bank" } });
+    await paying().findByLabelText("الحساب البنكي");
+    byWallet(amount);
+  };
+  const confirm = () => paying().getByRole<HTMLButtonElement>("button", { name: /تأكيد الفاتورة/ });
+  try {
+    await toPay();
+    await byBank("");
+    expect(confirm().disabled).toBe(false);
+    byWallet("50");
+    expect(confirm().disabled).toBe(true);
+    await click(paying().getByRole("button", { name: /إغلاق|Close/ }));
+    await key("F4");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "حذف الصنف" })).toBeNull());
+    await key("F4");
+    await click(await screen.findByRole("button", { name: "استئناف" }));
+    await screen.findByRole("button", { name: "حذف الصنف" });
+    await key("F2");
+    await screen.findByRole("dialog", { name: "إتمام الدفع والمحاسبة" });
+    await byBank("50");
+    expect(confirm().disabled).toBe(true);
+    fireEvent.change(paying().getByLabelText("الحساب البنكي"), { target: { value: "cib" } });
+    await click(confirm());
+    await waitFor(() => expect(api.post.mock.calls.find(([path]) => path === "/sales")?.[1]).toMatchObject({ payments: [{ method: "bank", amount: "50.00", safe_id: "cib" }] }));
+  } finally { delete ANSWERS["/safes"]; }
+}, 60_000);

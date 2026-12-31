@@ -39,7 +39,7 @@ export function usePayment({ total, sums, discount, setDiscount, maxDiscount, ca
 
   // As they are typed, and as they are read: the boxes keep the first, the sums take the second.
   const splits = split.map((p) => ({ ...p, amount: readAs(p.amount), safe_id: goesToBank(p.method) ? bankOf(banks, p.safe_id) || undefined : undefined }));
-  const noBank = !!banks && splits.some((p) => goesToBank(p.method) && !p.safe_id);
+  const noBank = !!banks && splits.some((p) => goesToBank(p.method) && !p.safe_id && D(p.amount || "0").gt(0));
   const cashInput = filled ? openingAmount(isCredit, total, cashAllowed, splits) : cashTyped;
   const typed = readAs(cashInput);
   const unread = readMoney(cashInput).unread || split.some((p) => readMoney(p.amount).unread);
