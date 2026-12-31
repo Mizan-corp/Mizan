@@ -8,6 +8,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, TriangleAlert } from "lucide-react";
 import { api } from "@/lib/api";
 import { date as fmtDate } from "@/lib/format";
+import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
 import { Badge, Button, Empty, ErrorBox, Input, Select } from "@/components/ui";
 import { countForm, type CountForms } from "@app/lib/countForm";
 import { useErpText } from "@app/lib/erpStrings";
@@ -540,7 +541,7 @@ function ReconciliationReport() {
               {d.ok ? <CheckCircle2 className="size-4" /> : <TriangleAlert className="size-4" />}
               {d.ok ? t("الدفاتر مطابقة للأرصدة التشغيلية") : tf(DIFFERENT[countForm(d.differences.length)], { n: d.differences.length })}
             </div>
-            <div className="overflow-x-auto rounded-xl border border-line bg-card">
+            <ResponsiveList tableFrom={600} table={<div className="overflow-x-auto rounded-xl border border-line bg-card">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-line text-xs text-muted">
@@ -566,7 +567,16 @@ function ReconciliationReport() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </div>}>
+              <ListRows label={t("المطابقة")}>
+                {d.items.map((i) => (
+                  <ListRow key={i.key} wholeName title={en ? i.label_en : i.label} wholeDetails
+                           amount={i.ok ? <Badge tone="success">{t("مطابق")}</Badge> : <Badge tone="warning">{t("فرق")}</Badge>}
+                           details={[<>{t("الدفاتر")} <Money value={i.ledger} /></>, <>{t("الأرصدة التشغيلية")} <Money value={i.operational} /></>, <>{t("الفرق")} <Money value={i.difference} /></>,
+                                     !!i.below_zero && tf(BELOW_ZERO[countForm(i.below_zero)], { n: i.below_zero })]} />
+                ))}
+              </ListRows>
+            </ResponsiveList>
             {d.parties.length > 0 && (
               <>
                 <h3 className="text-sm font-bold">{t("عملاء وموردون يختلف رصيدهم عن الدفاتر")}</h3>
