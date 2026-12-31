@@ -141,7 +141,9 @@ async def test_its_cash_is_said_until_the_count_and_stays_cash_in_the_books():
         await auto_close_stale_shifts(s)
     assert await now() == (1, 1200, 0, 200)
     async with AsyncSessionLocal() as s:
-        await enter_count(s, env["shift_id"], D("1180"), await books._user(s, env))
+        manager = await books._user(s, env)
+        manager.is_manager = True
+        await enter_count(s, env["shift_id"], D("1180"), manager)
     assert await now() == (0, 0, 0, 180)
 
 

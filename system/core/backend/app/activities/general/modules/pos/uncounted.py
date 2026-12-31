@@ -38,11 +38,11 @@ async def waiting(db: AsyncSession, branches: Branches) -> UncountedDrawers:
         shifts.setdefault(shift.warehouse_id, []).append(shift)
     held = []
     for theirs in shifts.values():
-        opened = followed(theirs)[1]
+        opened = {closed.id: later.initial_amount for closed, later in followed(theirs)[1]}
         for s in theirs:
             if s.status != ShiftStatus.closed or s.closing_balance is not None:
                 continue
-            cash = (s.expected_balance or Decimal("0")) - (opened[s.id].initial_amount if s.id in opened else Decimal("0"))
+            cash = (s.expected_balance or Decimal("0")) - opened.get(s.id, Decimal("0"))
             if cash > 0:
                 held.append((s, cash))
     if not held:

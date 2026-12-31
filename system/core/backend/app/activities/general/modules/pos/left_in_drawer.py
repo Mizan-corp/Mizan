@@ -23,17 +23,17 @@ def _found(left: list[Shift], cashier_id: uuid.UUID, opened_with: Decimal | None
         opened_with is not None and s.next_day_drawer == opened_with, s.cashier_id == cashier_id, s.closed_at))
 
 
-def followed(shifts: list[Shift]) -> tuple[list[Shift], dict[uuid.UUID, Shift]]:
-    """Of a branch's shifts: the closed ones whose cash no later one opened on, and closed shift's id → the one that did."""
+def followed(shifts: list[Shift]) -> tuple[list[Shift], list[tuple[Shift, Shift]]]:
+    """Of a branch's shifts: the closed ones whose cash no later one opened on, and the others, each with the one that did."""
     moves = [(s.started_at, 1, s) for s in shifts] + [(s.closed_at, 0, s) for s in shifts if s.closed_at]
     left: list[Shift] = []
-    found: dict[uuid.UUID, Shift] = {}
+    found: list[tuple[Shift, Shift]] = []
     for _at, opens, shift in sorted(moves, key=lambda m: m[:2]):  # a hand-over closes one as it opens the next
         if not opens:
             left.append(shift)
         elif taken := _found(left, shift.cashier_id, shift.initial_amount):
             left.remove(taken)
-            found[taken.id] = shift
+            found.append((taken, shift))
     return left, found
 
 
