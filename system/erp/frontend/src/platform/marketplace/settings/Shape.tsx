@@ -53,6 +53,7 @@ export default function ShapePage({ path, onWork }: SettingsViewProps) {
   const [pressing, setPressing] = useState("");
   const [saving, setSaving] = useState(false);
   const [told, setTold] = useState("");
+  const [justOn, setJustOn] = useState<string[]>([]);
   const body = useRef<HTMLDivElement>(null);
   const say = (words: Said) => (en ? words.en : words.ar);
   const names = (list: Said[]) => list.map(say).join(en ? ", " : "، ");
@@ -101,6 +102,7 @@ export default function ShapePage({ path, onWork }: SettingsViewProps) {
           setSaving(false);
         }
         setDraft(null);
+        setJustOn(draft.changes.filter((c) => c.on).map((c) => c.name));
         void fetchModules(); // the menu and the routes
       },
       discard: () => { setDraft(null); setTold(t("رجعنا زي ما كانت")); },
@@ -131,6 +133,8 @@ export default function ShapePage({ path, onWork }: SettingsViewProps) {
           <Lines title={t("تقدر تشغّله")} lines={page.lines.filter((l) => !l.on)} {...shared} />
         </>
       )}
+      {moduleDefinitions.map(({ id, turnedOn: Waiting }) => Waiting && justOn.includes(id)
+        ? <Suspense key={id} fallback={null}><Waiting onClose={() => setJustOn((names) => names.filter((name) => name !== id))} /></Suspense> : null)}
     </div>
   );
 }

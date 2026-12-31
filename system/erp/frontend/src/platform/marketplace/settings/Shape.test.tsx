@@ -10,6 +10,7 @@ vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: 
 
 import { ToastProvider } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
+import { moduleDefinitions } from "@app/framework/registry";
 import type { Work } from "@app/framework/settings/types";
 import { usePlace } from "@app/framework/settings/place";
 import { useModulesStore } from "@app/stores/modules";
@@ -152,6 +153,32 @@ describe("the parts of the work", () => {
     expect(h.post).toHaveBeenCalledWith("/modules/shape/look", { presses: [{ name: "inventory", on: false }] });
     expect(work, "still there to save").toBeTruthy();
     expect((await button("شغّل المخزون")).hasAttribute("disabled")).toBe(false);
+  });
+
+  it("open the window of one that has come on, only once it is saved, until it is closed", async () => {
+    const definition = moduleDefinitions.find((m) => m.id === "repairs")!, before = definition.turnedOn;
+    definition.turnedOn = ({ onClose }) => <div role="dialog"><button onClick={onClose}>بعدين</button></div>;
+    try {
+      h.post.mockResolvedValue(shape([stock(true), repairs(true, { was: false })], { presses: [{ name: "repairs", on: true }], changes: [change(repairs(true))] }));
+      h.put.mockImplementation(async () => (kept = shape([stock(true), repairs(true)])));
+      mount();
+      fireEvent.click(await button("شغّل الصيانة"));
+      await waitFor(() => expect(work).toBeTruthy());
+      expect(screen.queryByRole("dialog")).toBeNull();
+      await act(() => work!.save());
+      fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button"));
+      expect(screen.queryByRole("dialog")).toBeNull();
+
+      h.post.mockResolvedValue(shape([stock(true), repairs(false, { was: true })], { presses: [{ name: "repairs", on: false }], changes: [change(repairs(false))] }));
+      h.put.mockImplementation(async () => (kept = KEPT));
+      fireEvent.click(await button("اقفل الصيانة"));
+      await waitFor(() => expect(work).toBeTruthy());
+      await act(() => work!.save());
+      expect(await button("شغّل الصيانة")).toBeTruthy();
+      expect(screen.queryByRole("dialog"), "nor when it is turned off").toBeNull();
+    } finally {
+      definition.turnedOn = before;
+    }
   });
 
   it("say so when they don't load, and load again", async () => {
