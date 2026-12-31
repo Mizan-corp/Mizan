@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { api } from "@/lib/api";
-import { money } from "@/lib/format";
+import { money, moneyEGP } from "@/lib/format";
+import { ResponsiveList } from "@/components/app/list";
 import { Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { useBranch } from "@app/components/AppShell";
 import { PartyPicker } from "@app/components/PartyPicker";
@@ -17,6 +18,8 @@ import { readAmount } from "@activities/general/modules/inventory/lib";
 import type { PurchaseDetail } from "../api";
 import { type OrderLine, orderIssues, orderTotal } from "../lib";
 import { ORDER_WORDS } from "../orderStrings";
+import { Foot, FootTotal } from "./Foot";
+import { ProductName } from "./ProductName";
 
 export function OrderForm({ open, order, initialLines, onClose, onSaved }: {
   open: boolean; order?: PurchaseDetail | null; initialLines?: OrderLine[]; onClose: () => void; onSaved?: (id: string) => void;
@@ -61,6 +64,18 @@ export function OrderForm({ open, order, initialLines, onClose, onSaved }: {
     },
   });
 
+  const set = (idx: number, patch: Partial<OrderLine>) => setLines((ls) => ls.map((x, j) => (j === idx ? { ...x, ...patch } : x)));
+  const qty = (l: OrderLine, idx: number, name: string, look: string) => (
+    <Input className={`num ${look}`} inputMode="decimal" aria-label={tf("كمية {name}", { name })} value={l.qty} aria-invalid={readsTwoWays(l.qty, l.unit) || undefined}
+           onChange={(e) => set(idx, { qty: e.target.value })} />);
+  const readings = (l: OrderLine, idx: number, look: string) => readsTwoWays(l.qty, l.unit) && <TwoReadings typed={l.qty} unit={l.unit} className={look} onPick={(q) => set(idx, { qty: q })} />;
+  const cost = (l: OrderLine, idx: number, name: string, look: string) => (
+    <Input className={`num ${look}`} inputMode="decimal" aria-label={tf("تكلفة {name}", { name })} value={l.unit_cost} onChange={(e) => set(idx, { unit_cost: e.target.value })} />);
+  const remove = (idx: number, name: string, look: string) => (
+    <button type="button" className={`text-destructive hover:bg-elevated ${look}`} aria-label={tf("حذف {name}", { name })} onClick={() => setLines((ls) => ls.filter((_, j) => j !== idx))}>
+      <X className="size-4" />
+    </button>);
+
   return (
     <Modal open={open} onClose={onClose} title={order ? tf("تعديل {number}", { number: order.po_number }) : t("أمر شراء جديد")} wide>
       <form className="flex flex-col gap-5" onSubmit={(e) => { e.preventDefault(); if (!issues.length && !save.isPending) save.mutate(); }}>
@@ -71,19 +86,19 @@ export function OrderForm({ open, order, initialLines, onClose, onSaved }: {
           </div>
           <div>
             <label htmlFor="po-warehouse" className="mb-1 block text-xs font-semibold text-muted">{t("يُستلم في")}</label>
-            <Select id="po-warehouse" value={branch} onChange={(e) => setWarehouseId(e.target.value)}>
+            <Select id="po-warehouse" className="h-11 sm:h-9" value={branch} onChange={(e) => setWarehouseId(e.target.value)}>
               {warehouses.data?.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
             </Select>
           </div>
           <div>
             <label htmlFor="po-notes" className="mb-1 block text-xs font-semibold text-muted">{t("ملاحظات")}</label>
-            <Input id="po-notes" maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <Input id="po-notes" className="h-11 sm:h-9" maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
         </div>
         <ProductPicker showCost exclude={lines.map((l) => l.product_id)}
                        onPick={(p) => setLines((ls) => [...ls, { product_id: p.id, name: p.name, name_en: p.name_en, unit: p.unit, qty: "1", unit_cost: String(Number(p.cost_price ?? 0)) }])} />
         {!!lines.length && (
-          <div className="overflow-x-auto rounded-xl border border-line">
+          <ResponsiveList tableFrom={600} table={<div className="overflow-x-auto rounded-xl border border-line">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-line text-xs text-muted">
@@ -97,41 +112,44 @@ export function OrderForm({ open, order, initialLines, onClose, onSaved }: {
               <tbody>
                 {lines.map((l, idx) => { const name = named(l.name, l.name_en); return (
                   <tr key={l.product_id} className="border-b border-line/60 last:border-0">
-                    <td className="p-2 font-semibold" lang={lang(name)}>{name}</td>
-                    <td className="p-2">
-                      <Input className="num w-24" inputMode="decimal" aria-label={tf("كمية {name}", { name })} value={l.qty} aria-invalid={readsTwoWays(l.qty, l.unit) || undefined}
-                             onChange={(e) => setLines((ls) => ls.map((x, j) => (j === idx ? { ...x, qty: e.target.value } : x)))} />
-                      {readsTwoWays(l.qty, l.unit) && (
-                        <TwoReadings typed={l.qty} unit={l.unit} className="mt-1.5 w-24 flex-col items-stretch"
-                                     onPick={(qty) => setLines((ls) => ls.map((x, j) => (j === idx ? { ...x, qty } : x)))} />
-                      )}
-                    </td>
-                    <td className="p-2">
-                      <Input className="num w-28" inputMode="decimal" aria-label={tf("تكلفة {name}", { name })} value={l.unit_cost}
-                             onChange={(e) => setLines((ls) => ls.map((x, j) => (j === idx ? { ...x, unit_cost: e.target.value } : x)))} />
-                    </td>
+                    <td className="p-2 font-semibold"><ProductName name={name} lang={lang(name)} /></td>
+                    <td className="p-2">{qty(l, idx, name, "w-24")}{readings(l, idx, "mt-1.5 w-24 flex-col items-stretch")}</td>
+                    <td className="p-2">{cost(l, idx, name, "w-28")}</td>
                     <td className="num p-2 text-end font-bold">{money(orderTotal([l]))}</td>
-                    <td className="p-2">
-                      <button type="button" className="rounded p-1 text-destructive hover:bg-elevated" aria-label={tf("حذف {name}", { name })}
-                              onClick={() => setLines((ls) => ls.filter((_, j) => j !== idx))}>
-                        <X className="size-4" />
-                      </button>
-                    </td>
+                    <td className="p-2">{remove(idx, name, "rounded p-1")}</td>
                   </tr>
                 ); })}
               </tbody>
             </table>
-          </div>
+          </div>}>
+            <ul role="list" aria-label={t("الأصناف")} className="rounded-xl border border-line">
+              {lines.map((l, idx) => { const name = named(l.name, l.name_en); return (
+                <li key={l.product_id} className="flex flex-col gap-2 border-b border-line/60 p-3 last:border-0">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="min-w-0 pt-2.5 font-semibold wrap-anywhere"><ProductName name={name} lang={lang(name)} /></p>
+                    {remove(idx, name, "-me-2 grid size-11 shrink-0 place-items-center rounded-lg")}
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 text-[13px] text-muted">
+                    <label className="flex min-w-0 flex-col gap-1">{t("الكمية")}{qty(l, idx, name, "h-11 w-full text-foreground")}</label>
+                    <label className="flex min-w-0 flex-col gap-1">{t("تكلفة الوحدة")}{cost(l, idx, name, "h-11 w-full text-foreground")}</label>
+                  </div>
+                  {readings(l, idx, "")}
+                  <p className="flex items-baseline justify-between gap-3 pt-1 text-[13px] text-muted">{t("الإجمالي")} <b className="text-[15px] text-foreground">{moneyEGP(orderTotal([l]))}</b></p>
+                </li>
+              ); })}
+            </ul>
+          </ResponsiveList>
         )}
-        <div className="flex items-center justify-between border-t border-line/60 pt-3">
-          <span className="text-sm font-semibold text-muted">{t("إجمالي الأمر (قبل الضريبة إن لم تكن التكلفة شاملة)")}</span>
-          <span className="num text-xl font-black text-primary">{money(orderTotal(lines))} <span className="text-sm font-normal text-muted">{t("ج.م")}</span></span>
-        </div>
-        {lines.length > 0 && issues.length > 0 && <p className="text-xs text-muted">{issues.join(en ? ", " : "، ")}</p>}
-        {save.isError && <ErrorBox message={(save.error as Error).message} />}
-        <Button type="submit" className="h-11 w-full font-bold" disabled={!!issues.length || save.isPending}>
-          {save.isPending ? <Spinner /> : t(order ? "حفظ التعديل" : "حفظ أمر الشراء (مسودة)")}
-        </Button>
+        <Foot>
+          <FootTotal label={t("إجمالي الأمر (قبل الضريبة إن لم تكن التكلفة شاملة)")} className="text-primary sm:border-t sm:border-line/60 sm:pt-3">
+            {money(orderTotal(lines))} <span className="text-sm font-normal text-muted">{t("ج.م")}</span>
+          </FootTotal>
+          {lines.length > 0 && issues.length > 0 && <p className="text-xs text-muted max-sm:line-clamp-2">{issues.join(en ? ", " : "، ")}</p>}
+          {save.isError && <ErrorBox message={(save.error as Error).message} />}
+          <Button type="submit" className="h-11 w-full font-bold" disabled={!!issues.length || save.isPending}>
+            {save.isPending ? <Spinner /> : t(order ? "حفظ التعديل" : "حفظ أمر الشراء (مسودة)")}
+          </Button>
+        </Foot>
       </form>
     </Modal>
   );

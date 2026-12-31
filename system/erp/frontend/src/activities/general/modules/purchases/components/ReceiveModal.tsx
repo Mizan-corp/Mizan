@@ -20,6 +20,8 @@ import { readAmount } from "@activities/general/modules/inventory/lib";
 import type { PurchaseDetail } from "../api";
 import { type ReceiveRow, receiveIssues, receivePayload, receiveRows, receiveTotal } from "../lib";
 import { ORDER_WORDS } from "../orderStrings";
+import { Foot, FootTotal } from "./Foot";
+import { ProductName } from "./ProductName";
 import { SupplierField, useSupplierChoice } from "./SupplierField";
 import "../receiveStrings";
 
@@ -113,7 +115,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={r.item_id} className="border-b border-line/60 last:border-0">
-                    <td className="p-2 font-semibold" lang={lang(r.product_name)}>{r.product_name}</td>
+                    <td className="p-2 font-semibold"><ProductName name={r.product_name} lang={lang(r.product_name)} /></td>
                     <td className="num p-2 text-xs text-muted" lang={lang(r.unit)}><QtyUnit qty={r.remaining} unit={r.unit} /></td>
                     <td className="p-2">{qty(r, i, "w-24")}{readings(r, i, "mt-1.5 w-24 flex-col items-stretch")}</td>
                     <td className="p-2">{cost(r, i, "w-28")}</td>
@@ -129,7 +131,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
             {rows.map((r, i) => (
               <li key={r.item_id} className="flex flex-col gap-3 border-b border-line/60 p-3 last:border-0">
                 <div>
-                  <p className="font-semibold"><bdi lang={lang(r.product_name)}>{r.product_name}</bdi></p>
+                  <p className="font-semibold"><ProductName name={r.product_name} lang={lang(r.product_name)} /></p>
                   <p className="text-[13px] text-muted">{t("المتبقي")} <span lang={lang(r.unit)}><QtyUnit qty={r.remaining} unit={r.unit} /></span></p>
                 </div>
                 <div className="grid grid-cols-2 gap-3 text-[13px] text-muted">
@@ -148,7 +150,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
             ))}
           </ul>
         </ResponsiveList>
-        <div className="flex items-center justify-between text-sm">
+        <div className="flex items-center justify-between text-sm max-sm:hidden">
           <span className="font-semibold text-muted">{t(vat.data?.vat_registered ? "قيمة هذا الاستلام (قبل حساب الضريبة)" : "قيمة هذا الاستلام")}</span>
           <span className="num text-lg font-black">{moneyEGP(receiveTotal(rows))}</span>
         </div>
@@ -189,11 +191,14 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
           </div>
         </div>
         {!canPay && !nobody && <p className="text-[11px] text-muted">{t("الدفع للمورد يسجله من يملك صلاحية المالية؛ يُضاف كامل قيمة الاستلام إلى رصيد المورد.")}</p>}
-        {issues.length > 0 && <p id="rc-missing" className="text-[13px] font-medium text-foreground">{issues.join(en ? ", " : "، ")}</p>}
-        {receive.isError && <ErrorBox message={(receive.error as Error).message} />}
-        <Button type="submit" className="h-11 w-full font-bold" aria-describedby={[issues.length && "rc-missing", short && "rc-short"].filter(Boolean).join(" ") || undefined} disabled={!!issues.length || short || receive.isPending}>
-          {receive.isPending ? <Spinner /> : t("تأكيد الاستلام")}
-        </Button>
+        <Foot>
+          <FootTotal className="sm:hidden" label={t(vat.data?.vat_registered ? "قيمة هذا الاستلام (قبل حساب الضريبة)" : "قيمة هذا الاستلام")}>{moneyEGP(receiveTotal(rows))}</FootTotal>
+          {issues.length > 0 && <p id="rc-missing" className="text-[13px] font-medium text-foreground max-sm:line-clamp-2">{issues.join(en ? ", " : "، ")}</p>}
+          {receive.isError && <ErrorBox message={(receive.error as Error).message} />}
+          <Button type="submit" className="h-11 w-full font-bold" aria-describedby={[issues.length && "rc-missing", short && "rc-short"].filter(Boolean).join(" ") || undefined} disabled={!!issues.length || short || receive.isPending}>
+            {receive.isPending ? <Spinner /> : t("تأكيد الاستلام")}
+          </Button>
+        </Foot>
       </form>
     </Modal>
   );
