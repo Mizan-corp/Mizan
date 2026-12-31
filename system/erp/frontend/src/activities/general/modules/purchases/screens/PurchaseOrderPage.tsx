@@ -274,6 +274,7 @@ export default function PurchaseOrderPage() {
       <OrderForm open={editing} order={po} onClose={() => setEditing(false)} />
       <ReceiveModal order={receiving ? po : null} onClose={() => setReceiving(false)} />
       <ReturnModal order={returning ? po : null} onClose={() => setReturning(false)} />
+      <PriceModal order={pricing ? po : null} onClose={() => setPricing(false)} />
       {choosing && <ChooseSupplierModal order={po} onClose={() => setChoosing(false)} />}
       <ConfirmDialog
         open={!!confirm}
