@@ -9,6 +9,7 @@ database refused it. Now the entries of an import and of its undo are made as th
 - So does one on a new shop's first day, when it has no accounts yet: the first entry copies them, and would hold them too.
 - What the shop has already is saved last: it can be sold while the new products are written, wherever the file has it.
 - A row refused by itself («استورد السطور السليمة بس») leaves nothing in the books.
+- The first sale after a long file doesn't wait either, for a low-stock check planned when the shop had nothing.
 """
 import asyncio
 import contextvars
@@ -16,11 +17,15 @@ from decimal import Decimal
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy import text
 
 from app.activities.general.modules.accounting.services.posting import Held
 from app.activities.general.modules.inventory.services.importing import ProductImporter
+from app.activities.general.modules.inventory.services import stock
+from app.db.base import AsyncSessionLocal, engine as pool
 from app.platform.audit import service as audit
 from app.platform.imports import engine
+from app.platform.tenancy.context import bind_tenant
 from tests.test_import_once import KINDS, _run, _there
 from tests.test_import_undo import account, cleanup_db_connections, run, xlsx  # noqa: F401
 from tests.test_ready_finance import _client, _one, _sale, _sql, _ws, pytestmark  # noqa: F401
@@ -140,6 +145,35 @@ async def test_a_row_refused_by_itself_leaves_nothing_in_the_books(monkeypatch):
         r = await c.post("/products/import/run", files={"file": ("list.xlsx", again, "application/octet-stream")}, headers=env["h"]["admin"])
         assert r.json()["committed"] is False and "السطر 3" in r.json()["problems"][0]["message"]
     assert (await _books(env))[0] == numbers and await account(env, "inventory") == was + 360
+
+
+async def test_the_low_stock_check_of_a_sale_adds_up_only_what_it_sold():
+    """5,000 products that the database hasn't counted yet: all the shop's stock took 9 seconds with the plan it makes."""
+    env = await _ws()
+    async with AsyncSessionLocal() as db:
+        await bind_tenant(db, env["tenant_id"])
+        of = {"t": env["tenant_id"], "w": env["warehouse_id"]}
+        await db.execute(text("INSERT INTO products (id, tenant_id, name, is_active, cost_price, wholesale_price, retail_price, unit, stock_status, reorder_point) "
+                              "SELECT gen_random_uuid(), :t, 'صنف ' || i, true, 1, 1, 1, 'قطعة', 'tracked', 9 FROM generate_series(1, 5000) i"), of)
+        for into, more, value in (("warehouse_product_status", "status", "'tracked'"), ("stock_balances", "qty", "5")):
+            await db.execute(text(f"INSERT INTO {into} (tenant_id, product_id, warehouse_id, {more}) SELECT :t, id, :w, {value} FROM products WHERE tenant_id = :t AND name LIKE 'صنف %' "
+                                  "ON CONFLICT DO NOTHING"), of)
+        sold = (await db.execute(text("SELECT id FROM products WHERE tenant_id = :t AND name = 'صنف 7'"), of)).scalar_one()
+        await db.execute(text("SET LOCAL statement_timeout = '2s'"))
+        for found in (await stock.low_stock_products(db, among=[sold]), await stock.branch_low_stock(db, env["warehouse_id"], [sold])):
+            assert [(p.id, p.qty, p.reorder_point) for p in found] == [(sold, 5, 9)]
+        assert await stock.low_stock_products(db, among=[env["product_id"]]) == []
+
+
+async def test_the_database_counts_again_after_a_long_file(monkeypatch):
+    env = await _open_shop()
+    monkeypatch.setattr(engine, "MANY", 2)
+    async with _client() as c:
+        assert (await _run(c, env, "products")).json()["committed"]
+    async with pool.connect() as db:
+        for table in ProductImporter.fills:
+            known, there = (await db.execute(text(f"SELECT (SELECT reltuples FROM pg_class WHERE oid = '{table}'::regclass), (SELECT count(*) FROM {table})"))).one()
+            assert known == there, table
 
 
 def test_what_is_refused_apart_is_forgotten():

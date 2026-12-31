@@ -882,9 +882,15 @@ async def reorder_alerts_enabled(db: AsyncSession) -> bool:
 # product nobody set) is not read any more.
 LOW_STOCK = """p.is_active AND p.stock_status = 'tracked'
           AND COALESCE(b.qty, 0) <= GREATEST(COALESCE(p.reorder_point, 0), 0)"""
-IN_ALL_BRANCHES = f"""LEFT JOIN (SELECT product_id, SUM(qty) AS qty FROM (SELECT product_id, qty FROM {COUNTED_BALANCES} c WHERE tenant_id = :tid
-               UNION ALL SELECT product_id, qty FROM {ON_THE_WAY} w WHERE tenant_id = :tid) o GROUP BY product_id) b
+def _in_all_branches(only: str = "") -> str:
+    return f"""LEFT JOIN (SELECT product_id, SUM(qty) AS qty FROM (SELECT product_id, qty FROM {COUNTED_BALANCES} c WHERE tenant_id = :tid{only}
+               UNION ALL SELECT product_id, qty FROM {ON_THE_WAY} w WHERE tenant_id = :tid{only}) o GROUP BY product_id) b
                ON b.product_id = p.id"""
+
+
+IN_ALL_BRANCHES = _in_all_branches()
+# What a sale asks about its own few products adds up theirs alone: a sale made just after a long import waited here for all the stock.
+OF_THESE = _in_all_branches(" AND product_id = ANY(:among)")
 
 
 async def count_low_stock(db: AsyncSession, tenant_id: uuid.UUID | None = None, *, samples: bool = True) -> int:
@@ -906,7 +912,7 @@ async def low_stock_products(db: AsyncSession, limit: int = 50, among: list[uuid
         only, params["among"] = " AND p.id = ANY(:among)", list(among)
     return (await db.execute(text(f"""
         SELECT p.id, p.name, p.name_en, p.unit, COALESCE(b.qty, 0) AS qty, COALESCE(p.reorder_point, 0) AS reorder_point
-        FROM products p {IN_ALL_BRANCHES}
+        FROM products p {IN_ALL_BRANCHES if among is None else OF_THESE}
         WHERE p.tenant_id = :tid AND NOT p.is_demo AND {LOW_STOCK}{only}
         ORDER BY COALESCE(b.qty, 0), p.name
         LIMIT :lim
@@ -932,7 +938,7 @@ async def branch_low_stock(db: AsyncSession, warehouse_id: uuid.UUID, among: lis
           SELECT p.id, p.name, p.name_en, p.is_demo, p.unit, CASE WHEN s.product_id IS NOT NULL THEN COALESCE(h.qty, 0) END AS here,
                  COALESCE(b.qty, 0) AS qty, COALESCE(p.reorder_point, 0) AS reorder_point,
                  CASE WHEN {LOW_STOCK} THEN 'low' WHEN COALESCE(h.qty, 0) <= 0 THEN 'out_here' ELSE 'low_here' END AS state
-          FROM products p {IN_ALL_BRANCHES}
+          FROM products p {IN_ALL_BRANCHES if among is None else OF_THESE}
           LEFT JOIN stock_balances h ON h.product_id = p.id AND h.warehouse_id = :w AND h.tenant_id = :tid
           LEFT JOIN warehouse_product_status s ON s.product_id = p.id AND s.warehouse_id = :w AND s.status = 'tracked'
           WHERE p.tenant_id = :tid AND (({LOW_STOCK}) OR ({SHORT_HERE})){only}) r
