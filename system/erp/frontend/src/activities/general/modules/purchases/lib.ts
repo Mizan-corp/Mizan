@@ -39,9 +39,15 @@ export interface ReceiveRow {
 }
 
 type Say = (ar: string, vars: Record<string, string>) => string;
+const inArabic: Say = (ar, vars) => erpFormat("ar", ar, vars);
 
-/** An order's cost as its box starts. A 0 there may be a price nobody knew yet: an empty box, so whoever receives says which. */
+/** A product's cost as an order's box starts: with none written, the price isn't known yet. */
 export const costBox = (cost: string | number | null | undefined) => (D(cost ?? 0).isZero() ? "" : String(D(cost!)));
+/** An order's own cost in its box: empty while it isn't known, 0 for what comes for nothing. */
+export const orderCost = (cost: string | null) => (cost === null ? "" : String(D(cost)));
+
+/** What a typed price means where it isn't a number to pay, for the line under its box. */
+export const priceSays = (typed: string) => (!typed.trim() ? "السعر لسه مش معروف" : readAmount(typed, 2)?.isZero() ? "ببلاش (هدية من المورد)" : null);
 
 /** The form's starting point: every line with something left, all of it arriving at the order's cost. */
 export function receiveRows(lines: PurchaseLine[]): ReceiveRow[] {
@@ -49,22 +55,23 @@ export function receiveRows(lines: PurchaseLine[]): ReceiveRow[] {
     .filter((l) => D(l.qty_remaining).gt(0))
     .map((l) => ({
       item_id: l.id, product_name: l.product_name, unit: l.unit, remaining: String(D(l.qty_remaining)),
-      qty: String(D(l.qty_remaining)), unit_cost: costBox(l.unit_cost), batch_number: "", expiry_date: "",
+      qty: String(D(l.qty_remaining)), unit_cost: orderCost(l.unit_cost), batch_number: "", expiry_date: "",
     }));
 }
 
-/** Something of it arrives, and its price is still an empty box. */
+/** Something of it arrives, and its price is still an empty box: it waits for one, or asks for it now where no supplier would be owed for it later. */
 export const asksPrice = (r: ReceiveRow) => !r.unit_cost.trim() && (readQuantity(r.qty, r.unit)?.gt(0) ?? false);
 
+export const productsInWords = (n: number, tf: Say) =>
+  n === 1 ? tf("صنف واحد", {}) : n === 2 ? tf("صنفين", {}) : tf(n % 100 >= 3 && n % 100 <= 10 ? "{n} أصناف" : "{n} صنف", { n: String(n) });
+
 function noPrice(rows: ReceiveRow[], tf: Say): string {
-  const n = rows.length;
-  if (n === 1) return tf("اكتب سعر «{name}»، أو 0 لو ببلاش (هدية من المورد)", { name: rows[0].product_name });
-  const products = n === 2 ? tf("صنفين", {}) : tf(n % 100 >= 3 && n % 100 <= 10 ? "{n} أصناف" : "{n} صنف", { n: String(n) });
-  return tf("{products} من غير سعر. اكتب السعر، أو 0 لو ببلاش (هدية من المورد)", { products });
+  if (rows.length === 1) return tf("اكتب سعر «{name}»، أو 0 لو ببلاش (هدية من المورد)", { name: rows[0].product_name });
+  return tf("{products} من غير سعر. اكتب السعر، أو 0 لو ببلاش (هدية من المورد)", { products: productsInWords(rows.length, tf) });
 }
 
-/** Problems that stop the receipt (Arabic), one per line at most, plus "nothing arrives". */
-export function receiveIssues(rows: ReceiveRow[], tf: (ar: string, vars: Record<string, string>) => string = (ar, vars) => erpFormat("ar", ar, vars)): string[] {
+/** Problems that stop the receipt (Arabic), one per line at most, plus "nothing arrives". `later`: a price can be typed after it. */
+export function receiveIssues(rows: ReceiveRow[], tf: Say = inArabic, later = false): string[] {
   const out: string[] = [];
   let any = false, asked = false;
   for (const r of rows) {
@@ -75,7 +82,7 @@ export function receiveIssues(rows: ReceiveRow[], tf: (ar: string, vars: Record<
     if (q.gt(0)) {
       any = true;
       if (asksPrice(r)) {
-        if (!asked) out.push(noPrice(rows.filter(asksPrice), tf));
+        if (!asked && !later) out.push(noPrice(rows.filter(asksPrice), tf));
         asked = true;
       } else if (readAmount(r.unit_cost, 2) === null) out.push(tf("تكلفة «{name}» غير صحيحة", { name: r.product_name }));
     }
@@ -92,7 +99,7 @@ export function receivePayload(rows: ReceiveRow[]) {
     return {
       item_id: r.item_id,
       qty_received: q.toString(),
-      unit_cost: readAmount(r.unit_cost, 2)?.toString() ?? null,
+      ...(asksPrice(r) ? { price_later: true } : { unit_cost: readAmount(r.unit_cost, 2)?.toString() ?? null }),
       batch_number: r.batch_number.trim() || null,
       expiry_date: r.expiry_date || null,
     };
@@ -114,8 +121,6 @@ export interface OrderLine { product_id: string; name: string; name_en?: string 
 export function orderTotal(lines: OrderLine[]): Decimal {
   return lines.reduce((s, l) => s.plus((readQuantity(l.qty, l.unit) ?? D(0)).times(readAmount(l.unit_cost, 2) ?? D(0))), D(0));
 }
-
-const inArabic: Say = (ar, vars) => erpFormat("ar", ar, vars);
 
 export function orderIssues(lines: OrderLine[], tf: Say = inArabic): string[] {
   if (!lines.length) return [tf("أضف صنفاً واحداً على الأقل", {})];

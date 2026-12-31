@@ -5,13 +5,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Skeleton } from "@/components/kit/skeleton";
 import { useWriteOnce } from "@app/lib/writeOnce";
 import { api } from "@/lib/api";
-import { D, money, moneyEGP } from "@/lib/format";
+import { D, money, moneyEGP, qty as fq } from "@/lib/format";
 import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { useAuth } from "@/stores/auth";
 import { Button, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { useErpText } from "@app/lib/erpStrings";
 import { readAmount } from "@activities/general/modules/inventory/lib";
+import Decimal from "decimal.js";
 import type { PurchaseRow, Returnable } from "../api";
 import { ORDER_WORDS } from "../orderStrings";
 

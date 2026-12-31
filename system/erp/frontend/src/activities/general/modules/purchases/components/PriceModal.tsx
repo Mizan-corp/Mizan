@@ -1,12 +1,11 @@
 // The price of goods that arrived before it was known: a box for each, and what stays empty goes on waiting.
 import { useEffect, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api";
-import { D, moneyEGP, qty as fq } from "@/lib/format";
-import { readAmount } from "@/lib/number";
+import { useQueryClient } from "@tanstack/react-query";
+import { D, moneyEGP, qty as fq, readAmount } from "@/lib/format";
 import { Button, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
 import { QtyUnit } from "@app/components/QtyUnit";
 import { useErpText } from "@app/lib/erpStrings";
+import { useVat } from "@app/lib/vat";
 import { useWriteOnce } from "@app/lib/writeOnce";
 import "../orderStrings";
 import type { PurchaseDetail } from "../api";
@@ -17,7 +16,7 @@ export function PriceModal({ order, onClose }: { order: PurchaseDetail | null; o
   const qc = useQueryClient();
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [inclusive, setInclusive] = useState<boolean | null>(null);
-  const vat = useQuery({ queryKey: ["settings", "vat"], queryFn: () => api.get<{ vat_registered: boolean; prices_include_vat: boolean }>("/settings/vat"), enabled: !!order });
+  const vat = useVat();
   const lines = order?.waiting ?? [];
   const read = (id: string) => readAmount(typed[id] ?? "", 2);
   const priced = lines.filter((l) => (typed[l.id] ?? "").trim());

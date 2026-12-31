@@ -18,7 +18,7 @@ import { useVat } from "@app/lib/vat";
 import { useWriteOnce } from "@app/lib/writeOnce";
 import { readAmount } from "@activities/general/modules/inventory/lib";
 import type { PurchaseDetail } from "../api";
-import { asksPrice, type ReceiveRow, receiveIssues, receivePayload, receiveRows, receiveTotal } from "../lib";
+import { asksPrice, priceSays, type ReceiveRow, receiveIssues, receivePayload, receiveRows, receiveTotal } from "../lib";
 import { ORDER_WORDS } from "../orderStrings";
 import { SupplierField, useSupplierChoice } from "./SupplierField";
 import "../receiveStrings";
@@ -56,7 +56,8 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
 
   const all = nobody && !onAccount;
   const paying = canPay && (all ? receiveTotal(rows).gt(0) : readAmount(paid, 2)?.gt(0) ?? false);
-  const issues = receiveIssues(rows, tf);
+  const issues = receiveIssues(rows, tf, !all);
+  const waits = !all && rows.some(asksPrice);
   if (!all && paid.trim() && readAmount(paid, 2) === null) issues.push(t("المبلغ المدفوع غير صحيح"));
   if (paying && !source) issues.push(t("اختار الفلوس خارجة من أنهي خزنة أو محفظة"));
   if (nobody && !all && !choice.ready) issues.push(t(choice.adding ? "اكتب اسم المورد الجديد" : "اختار المورد"));
@@ -69,8 +70,11 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
   const readings = (r: ReceiveRow, i: number, look: string) => readsTwoWays(r.qty, r.unit) && <TwoReadings typed={r.qty} unit={r.unit} className={look} onPick={(q) => set(i, { qty: q })} />;
   const cost = (r: ReceiveRow, i: number, width: string) => (
     <Input className={`num ${width}`} inputMode="decimal" aria-label={tf("تكلفة {name}", { name: r.product_name })} value={r.unit_cost} onChange={(e) => set(i, { unit_cost: e.target.value })}
-           aria-invalid={asksPrice(r) || undefined} />);
-  const free = (r: ReceiveRow) => readAmount(r.unit_cost, 2)?.isZero() && <span className="text-xs text-muted">{t("ببلاش (هدية من المورد)")}</span>;
+           aria-invalid={(all && asksPrice(r)) || undefined} />);
+  const free = (r: ReceiveRow) => {
+    const says = asksPrice(r) && all ? null : priceSays(r.unit_cost);
+    return says && <span className="text-xs text-muted">{t(says)}</span>;
+  };
   const batch = (r: ReceiveRow, i: number, width: string) => (
     <Input className={`code ${width}`} dir="ltr" maxLength={64} aria-label={tf("تشغيلة {name}", { name: r.product_name })} value={r.batch_number} onChange={(e) => set(i, { batch_number: e.target.value })} />);
   const expiry = (r: ReceiveRow, i: number, width: string) => (
@@ -154,6 +158,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
           <span className="font-semibold text-muted">{t(vat.data?.vat_registered ? "قيمة هذا الاستلام (قبل حساب الضريبة)" : "قيمة هذا الاستلام")}</span>
           <span className="num text-lg font-black">{moneyEGP(receiveTotal(rows))}</span>
         </div>
+        {waits && <p className="text-[13px] text-muted">{t("اللي سعره لسه مش معروف هيدخل المخزن بتكلفة الصنف الحالية، وقيمته مش هتتسجل على المورد غير لما تكتب سعره من صفحة الأمر.")}</p>}
         {vat.data?.vat_registered && (
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={inclusive ?? vat.data.prices_include_vat} onChange={(e) => setInclusive(e.target.checked)} />

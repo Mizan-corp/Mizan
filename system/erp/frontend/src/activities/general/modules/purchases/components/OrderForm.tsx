@@ -14,7 +14,7 @@ import { useWarehouses } from "@activities/general/modules/inventory/api";
 import { ProductPicker } from "@activities/general/modules/inventory/components/ProductPicker";
 import { readAmount } from "@activities/general/modules/inventory/lib";
 import type { PurchaseDetail, Supplier } from "../api";
-import { costBox, type OrderLine, orderIssues, orderTotal } from "../lib";
+import { costBox, orderCost, type OrderLine, orderIssues, orderTotal, priceSays } from "../lib";
 import { ORDER_WORDS } from "../orderStrings";
 
 export function useSuppliers() {
@@ -46,7 +46,7 @@ export function OrderForm({ open, order, initialLines, onClose, onSaved }: {
     setWarehouseId(order?.warehouse_id ?? "");
     setNotes(order?.notes ?? "");
     setLines(order
-      ? order.items.map((i) => ({ product_id: i.product_id, name: i.product_name, name_en: i.product_name_en, unit: i.unit, qty: String(Number(i.qty_ordered)), unit_cost: costBox(i.unit_cost) }))
+      ? order.items.map((i) => ({ product_id: i.product_id, name: i.product_name, name_en: i.product_name_en, unit: i.unit, qty: String(Number(i.qty_ordered)), unit_cost: orderCost(i.unit_cost) }))
       : initialLines ?? []);
   }, [open, order, initialLines]);
 
@@ -55,7 +55,7 @@ export function OrderForm({ open, order, initialLines, onClose, onSaved }: {
   const issues = orderIssues(lines.map((l) => ({ ...l, name: named(l.name, l.name_en) })), tf);
   const save = useMutation({
     mutationFn: () => {
-      const items = lines.map((l) => ({ product_id: l.product_id, qty: readQuantity(l.qty, l.unit)!.toString(), unit_cost: (readAmount(l.unit_cost, 2) ?? 0).toString() }));
+      const items = lines.map((l) => ({ product_id: l.product_id, qty: readQuantity(l.qty, l.unit)!.toString(), unit_cost: readAmount(l.unit_cost, 2)?.toString() ?? null }));
       if (order) {
         return api.put(`/purchases/${order.id}`, {
           supplier_id: supplierId || null, clear_supplier: !supplierId, warehouse_id: branch, notes, items,
@@ -122,6 +122,7 @@ export function OrderForm({ open, order, initialLines, onClose, onSaved }: {
                     <td className="p-2">
                       <Input className="num w-28" inputMode="decimal" aria-label={tf("تكلفة {name}", { name })} value={l.unit_cost}
                              onChange={(e) => setLines((ls) => ls.map((x, j) => (j === idx ? { ...x, unit_cost: e.target.value } : x)))} />
+                      {priceSays(l.unit_cost) && <div className="mt-1 w-28 text-xs text-muted">{t(priceSays(l.unit_cost)!)}</div>}
                     </td>
                     <td className="num p-2 text-end font-bold">{money(orderTotal([l]))}</td>
                     <td className="p-2">
