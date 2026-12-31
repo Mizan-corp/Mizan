@@ -326,7 +326,7 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
             raise HTTPException(400, "Invalid cart submission") from None
     if qty is None or qty < 0 or qty > _MAX_QTY or (mode == "add" and qty == 0):
         raise HTTPException(400, "Invalid cart submission")
-    # «اشترِ الآن» (sf2 trial gap b): the add, then on to the checkout instead of back.
+    # «اشتري دلوقتي» (sf2 trial gap b): the add, then on to the checkout instead of back.
     go = posted.get("go")
     if go is not None and (go != "checkout" or mode != "add"):
         raise HTTPException(400, "Invalid cart submission")

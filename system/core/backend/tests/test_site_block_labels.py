@@ -42,21 +42,21 @@ def _render(ntype, lang, content=None, settings=None):
 class TheArabicPagePrintsArabicChrome(unittest.TestCase):
     def test_a_contact_form_labels_its_fields_in_arabic(self):
         out = _render("form", "ar", settings={"field_name": True, "field_phone": True})
-        for label in ("الاسم", "البريد الإلكتروني", "رقم الموبايل", "الرسالة", "إرسال"):
+        for label in ("الاسم", "الإيميل", "رقم الموبايل", "الرسالة", "إرسال"):
             self.assertIn(label, out)
         for english in (">Name<", ">Email<", ">Phone<", ">Message<", ">Send<"):
             self.assertNotIn(english, out)
 
     def test_a_checkout_asks_for_the_order_in_arabic(self):
         out = _render("checkout", "ar")
-        for label in ("الاسم", "رقم الهاتف", "العنوان", "ملاحظات", "تأكيد الطلب"):
+        for label in ("الاسم", "رقم الموبايل", "العنوان", "ملاحظات", "تأكيد الطلب"):
             self.assertIn(label, out)
 
     def test_a_checkout_confirmation_is_arabic(self):
         checkout = {"ordered": "ORD-260104-0042", "post_base": "/cart/x/y/checkout",
                     "confirmation": {"number": "ORD-260104-0042"}}
         out = render._render_node(_node("checkout"), "ar", "desktop", checkout=checkout)
-        self.assertIn("تم استلام طلبك بنجاح!", out)
+        self.assertIn("طلبك وصلنا!", out)
         self.assertIn("رقم الطلب", out)
         # Without its order, the note is Arabic too (sf5 trial).
         out = render._render_node(_node("checkout"), "ar", "desktop", checkout={**checkout, "confirmation": None})
@@ -67,14 +67,14 @@ class TheArabicPagePrintsArabicChrome(unittest.TestCase):
 
     def test_an_address_book_keeps_its_rows_in_arabic(self):
         out = _render("account_addresses", "ar")
-        for label in ("افتراضي", "اسم المستلم", "العنوان", "حفظ العنوان"):
+        for label in ("الأساسي", "اسم المستلم", "العنوان", "حفظ العنوان"):
             self.assertIn(label, out)
 
     def test_a_wishlist_row_removes_in_arabic(self):
         self.assertIn(">إزالة</button>", _render("account_wishlist", "ar"))
 
     def test_the_account_block_asks_for_the_phone_in_arabic(self):
-        self.assertIn("رقم الهاتف", _render("account", "ar"))
+        self.assertIn("رقم الموبايل", _render("account", "ar"))
 
 
 class TheEnglishPageIsUnchanged(unittest.TestCase):

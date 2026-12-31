@@ -74,6 +74,13 @@ OWNER["footer"] = {"lines": [{"ar": "وريا · السويس — صيانة ل�
                    "links": [{"label": "الرئيسية", "labels": {"en": "Home"}, "href": "/"},
                              {"label": "السياسات", "labels": {"en": "Policies"}, "href": "/policies"}],
                    "socials": [{"icon": "whatsapp", "label": "WhatsApp", "href": "https://wa.me/201067790350"}]}
+# A repair shop: its customers follow their devices, so the phone's bar has that. REPAIR_FULL also has accounts: six things
+# for five places. Its footer's phone line isn't about WhatsApp, so WhatsApp keeps its own word there.
+REPAIR = copy.deepcopy(WIRYA)
+REPAIR["footer"]["links"].append({"label": "تتبع الصيانة", "labels": {"en": "Track a repair"}, "href": "/track"})
+REPAIR_FULL = copy.deepcopy(REPAIR)
+REPAIR["header"]["icons"] = [i for i in REPAIR["header"]["icons"] if i["icon"] != "user"]
+REPAIR_FULL["footer"]["lines"] = [{"ar": "وريا · السويس", "en": "Wirya · Suez"}, {"ar": "تليفون: 01067790350", "en": "Phone: 01067790350"}]
 CATEGORIES = [{"label": "لابتوبات", "href": "/category/c/11111111-1111-4111-8111-111111111111"},
               {"label": "إكسسوارات", "href": "/category/c/33333333-3333-4333-8333-333333333333"}]
 
@@ -108,6 +115,8 @@ CASES = [
      "categories": CATEGORIES},
     {"name": "owner-home-ar-no-categories", "theme": OWNER, "lang": "ar", "page_path": "home", "is_home": True,
      "cart_count": None},
+    {"name": "repair-track-ar", "theme": REPAIR, "lang": "ar", "page_path": "track", "is_home": False, "cart_count": None},
+    {"name": "repair-full-home-en", "theme": REPAIR_FULL, "lang": "en", "page_path": "home", "is_home": True, "cart_count": 1},
 ]
 
 

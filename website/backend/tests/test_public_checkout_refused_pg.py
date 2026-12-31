@@ -1,7 +1,7 @@
 """A checkout the shop can't take as it is (tester, 28 Dec 2026), the whole app over a real, migrated Postgres.
 
 A customer filled in the checkout while the shop removed a product's price: no order, no message, and
-all he typed gone; the cart said «السلة فارغة» while the bar still counted 1. Pins, for a price removed,
+all he typed gone; the cart said «السلة فاضية» while the bar still counted 1. Pins, for a price removed,
 a product hidden, sold out, or fewer left than asked: the form comes back filled, names the product and
 why, and orders the rest in one press; the cart lists it as not available, with a way to take it out;
 the cart's number is the same on every page. What he typed is still there after a visit to the cart: it
@@ -196,7 +196,7 @@ class CheckoutRefusedTests(Shop):
                     cart = cart.text
                     self.assertIn(MOUSE, cart)
                     self.assertIn(why, cart)
-                    self.assertNotIn('السلة فارغة', cart)
+                    self.assertNotIn('السلة فاضية', cart)
                     self.assert_filled((await c.get('/checkout')).text)
                     self.assertEqual(await self.numbers(c), [['3']] * 3)
                     where, html = await self.send(c, without=str(mouse))
@@ -300,7 +300,7 @@ class CheckoutRefusedTests(Shop):
             await self.fill(c, cable=1)                # something to order again: what he typed is still there
             self.assert_filled((await c.get('/checkout')).text)
             await self.fill(c, mouse=0, cable=0)
-            self.assertIn('السلة فارغة', (await c.get('/cart')).text)
+            self.assertIn('السلة فاضية', (await c.get('/cart')).text)
             self.assertEqual(await self.numbers(c), [[]] * 3)
             where, html = await self.send(c)
             self.assertIn('السلة فاضية', html)

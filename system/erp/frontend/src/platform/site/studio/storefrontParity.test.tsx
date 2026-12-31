@@ -65,7 +65,7 @@ describe('storefront chrome markup matches render.py', () => {
     it(`${c.name}: footer, trust strip and tab bar`, () => {
       same(c.footer, renderToStaticMarkup(h(StorefrontFooter, { footer: c.theme.footer, header: c.theme.header, categories: c.categories, lang: c.lang, link })));
       same(c.trust, renderToStaticMarkup(h(TrustStrip, { sf: c.theme.storefront, lang: c.lang })));
-      same(c.tabbar, renderToStaticMarkup(h(StorefrontTabBar, { sf: c.theme.storefront, header: c.theme.header, lang: c.lang,
+      same(c.tabbar, renderToStaticMarkup(h(StorefrontTabBar, { sf: c.theme.storefront, header: c.theme.header, footer: c.theme.footer, lang: c.lang,
         link, pagePath: c.page_path, isHome: c.is_home, cartCount: c.cart_count })));
     });
     it(`${c.name}: page_band and empty_state`, () => {

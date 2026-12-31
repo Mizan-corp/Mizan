@@ -2,6 +2,7 @@
 each is sold by a unit that fits it."""
 import asyncio
 import random
+import re
 import uuid
 from types import SimpleNamespace
 
@@ -10,7 +11,7 @@ import pytest
 import main  # noqa: F401  (loads every model)
 from app.activities.general.modules.inventory import seed
 from app.catalog import activities
-from app.framework.demo import catalog_for
+from app.framework.demo import catalog_for, english_names
 
 OFFER = " (عرض خاص)"
 
@@ -21,7 +22,7 @@ class Db:
 
 
 def _samples(activity: str, size: int) -> list:
-    ctx = SimpleNamespace(rng=random.Random(size), catalog=catalog_for(activity), n_products=size, new_id=uuid.uuid4)
+    ctx = SimpleNamespace(rng=random.Random(size), catalog=catalog_for(activity), names_en=english_names(activity), n_products=size, new_id=uuid.uuid4)
     asyncio.run(seed.seed_catalog(Db(), ctx))
     return ctx.products
 
@@ -41,6 +42,16 @@ def test_an_offer_is_the_cheapest_of_its_item(activity):
             others = [o.retail_price for o in products if not o.name.endswith(OFFER) and o.name.split(" — ")[0] == item]
             wrong += [f"{p.name}: {p.retail_price} against {o}" for o in others + ([listed[item]] if item in listed else []) if p.retail_price >= o]
     assert offers and not wrong, "\n".join(sorted(set(wrong)))
+
+
+@pytest.mark.parametrize("activity", sorted(activities()))
+def test_every_sample_has_an_english_name(activity):
+    """An English site shows the samples' names in its menu, filters, cards and product pages."""
+    names = english_names(activity)
+    said = [n for category, items in catalog_for(activity) for n in (category, *(i if isinstance(i, str) else i[0] for i in items))]
+    assert [n for n in said if not names.get(n)] == []
+    assert [en for en in names.values() if re.search(r"[\u0600-\u06FF]", en)] == []
+    assert all(p.name_en and len(p.name_en) <= 256 and not re.search(r"[\u0600-\u06FF]", p.name_en) for p in _samples(activity, 60))
 
 
 # Every sample that isn't sold by the piece, by how its name begins. Anything else is one piece, or a box when it's a medicine.

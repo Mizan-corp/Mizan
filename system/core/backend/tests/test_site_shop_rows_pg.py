@@ -81,6 +81,7 @@ class ShopRowsTests(unittest.IsolatedAsyncioTestCase):
         section = {'id': 's', 'data': {'x': {'source': source, 'mode': mode, **({'ids': ids} if ids else {}), **binding}}}
         async with self.sm() as s:
             await bind_tenant(s, self.tid)
+            self.session = s
             try:
                 for key, value in settings.items():
                     await s.execute(text('INSERT INTO store_settings (tenant_id, key, value) VALUES (:t, :k, :v)'),
@@ -100,6 +101,29 @@ class ShopRowsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(r['offer'], r['price'] and r['price']['amount']) for r in rows[:4]],
                          [('add', '100.00'), ('add', '300.00'), ('add', '900.00'), ('ask', None)])
         self.assertTrue(rows[0]['category_path'].startswith('/category/'))
+
+    async def test_a_used_product_says_so_and_a_new_one_only_on_its_page(self):
+        from sqlalchemy import text
+
+        from app.activities.general.modules.inventory.storefront import catalog
+
+        async def said(condition, lang='ar', activity='electronics'):
+            async with self.sm() as s:
+                await s.execute(text('UPDATE tenants SET sector = :a WHERE id = :t'), {'a': activity, 't': self.tid})
+                await s.execute(text('UPDATE products SET extra = CAST(:e AS jsonb) WHERE tenant_id = :t AND id = :p'),
+                                {'e': json.dumps({'condition': condition, 'warranty_months': '3'} if condition else {}), 't': self.tid, 'p': self.ids['وسط']})
+                await s.commit()
+
+            async def ask(runtime, context):
+                detail = await catalog.read_detail(self.session, context, str(self.ids['وسط']))
+                return detail['tag'], [(x['name'], x['value']) for x in detail['specs']]
+            return await self.read(None, ask=ask, lang=lang)
+
+        self.assertEqual(await said('used'), ('مستعمل', [('حالة المنتج', 'مستعمل')]))
+        self.assertEqual(await said('refurbished', 'en'), ('Refurbished', [('Condition', 'Refurbished')]))
+        self.assertEqual(await said('new'), (None, [('حالة المنتج', 'جديد')]))
+        self.assertEqual(await said(None), (None, []))
+        self.assertEqual(await said('used', activity='retail'), (None, []))  # an activity without the field
 
     async def test_in_english_and_with_prices_hidden(self):
         rows = await self.read('inventory.category_rows', show_price=False, lang='en')

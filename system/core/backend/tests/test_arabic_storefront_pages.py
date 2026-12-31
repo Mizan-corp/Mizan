@@ -65,7 +65,7 @@ class TheArabicServicesPage(unittest.TestCase):
         # The English line is the Studio preset's own default (test_preset_default_titles.py).
         self.assertIn('<p class="mz-form-title">خدماتنا</p>', self.html)
         self.assertIn('<p class="mz-form-title">اطلب خدمة</p>', self.html)
-        self.assertIn('<p class="mz-form-note">أخبرنا بما تحتاجه وسنتصل بك.</p>', self.html)
+        self.assertIn('<p class="mz-form-note">قول لنا محتاج إيه وهنكلمك.</p>', self.html)
         self.assertNotIn("Our services", self.html)
 
     def test_an_english_only_title_the_owner_wrote_still_falls_back(self):
@@ -74,7 +74,7 @@ class TheArabicServicesPage(unittest.TestCase):
         self.assertIn('<p class="mz-form-title" lang="en" dir="auto">Repairs we do</p>', html)
 
     def test_the_request_form_keeps_its_arabic_labels(self):
-        for label in ("الاسم", "رقم الهاتف", "إرسال الطلب"):
+        for label in ("الاسم", "رقم الموبايل", "ابعت الطلب"):
             self.assertIn(label, self.html)
         self.assertNotIn("Your name", self.html)
 
@@ -96,7 +96,7 @@ class TheArabicServicesPage(unittest.TestCase):
     def test_an_empty_catalogue_says_so_in_arabic(self):
         html = render_page(page(("services_catalog", {"en": SERVICES_CATALOG})), lang="ar",
                            services={"items": []})
-        self.assertIn("لا توجد خدمات متاحة حاليًا.", html)
+        self.assertIn("مفيش خدمات متاحة دلوقتي.", html)
 
 
 class TheArabicCartAndCheckout(unittest.TestCase):
@@ -114,7 +114,7 @@ class TheArabicCartAndCheckout(unittest.TestCase):
         html = render_page(page(("checkout", {"en": CHECKOUT})), lang="ar",
                            cart={"lines": [], "total": "", "set_base": "/cart/site/cart/set"},
                            checkout={"post_base": "/cart/site/checkout/checkout"})
-        for label in (">الاسم<", ">رقم الهاتف<", ">العنوان<", ">ملاحظات<", ">تأكيد الطلب</button>"):
+        for label in (">الاسم<", ">رقم الموبايل<", ">العنوان<", ">ملاحظات<", ">تأكيد الطلب</button>"):
             self.assertIn(label, html)
         for english in (">Name<", ">Phone<", ">Address<", ">Notes<", ">Place order<"):
             self.assertNotIn(english, html)

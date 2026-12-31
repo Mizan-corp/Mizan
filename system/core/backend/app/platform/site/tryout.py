@@ -17,6 +17,7 @@ from types import SimpleNamespace
 from . import older_pages, stand_ins
 from .documents import new_document
 from .older_pages import Shop, Words, link_to
+from .spoken import spoken
 
 THEME = "tech"
 # What a pass (passes.py) opens: the ERP's link, and the cookie it leaves in the browser.
@@ -50,7 +51,7 @@ def _said(entry: Mapping, plain: str, by_language: str, languages: Iterable[str]
     """Words of today's header and footer: one string, and the same by language."""
     more = entry.get(by_language) if isinstance(entry.get(by_language), dict) else {}
     out = {lang: more.get(lang) or entry.get(plain) for lang in languages}
-    return {k: v.strip() for k, v in out.items() if isinstance(v, str) and v.strip()}
+    return {k: spoken(v.strip()) for k, v in out.items() if isinstance(v, str) and v.strip()}
 
 
 def _section(uid: str, kind: str, variant: str, languages, content: dict, types, data: dict | None = None, **settings) -> dict:
@@ -192,7 +193,7 @@ def make(pages: Iterable, theme: Mapping, *, served: set[str], whatsapp: bool, d
     languages = tuple(k for k in ("ar", "en") if (home.titles or {}).get(k)) or tuple(home.titles or {}) or ("ar",)
     shop = Shop(languages, {p.slug: str(p.id) for p in pages}, whatsapp)
     pages.sort(key=lambda p: not p.is_home)
-    titles = {p.slug: {k: v for k, v in (p.titles or {}).items() if k in languages and v} for p in pages}
+    titles = {p.slug: {k: spoken(v) for k, v in (p.titles or {}).items() if k in languages and v} for p in pages}
 
     header = theme.get("header") if isinstance(theme.get("header"), dict) else {}
     name = _said(header, "brand", "brand_labels", languages) or details.get("name") or {}

@@ -149,7 +149,7 @@ class CheckoutBlockTests(unittest.TestCase):
         self.assertEqual(html.count('aria-invalid="true"'), 1)
         # One short line on top for screen readers, linking to the field.
         self.assertIn(f'<div class="mz-form-error mz-form-summary" role="alert">الطلب ما اتبعتش. راجع: '
-                      f'<a href="#{field}">رقم الهاتف</a></div>', html)
+                      f'<a href="#{field}">رقم الموبايل</a></div>', html)
         self.assertEqual(html.count('role="alert"'), 1)
         en = self.refused("phone", lang="en")
         self.assertIn('Your order wasn&#x27;t sent. Check: <a href="#mz-f-n_chk001-phone">Phone</a>', en)
@@ -284,7 +284,7 @@ class CheckoutBlockTests(unittest.TestCase):
         tree = checkout_tree()
         tree["children"][0]["children"][0]["children"][0]["content"] = {
             "ar": {"title": "إتمام الطلب", "name_label": "الاسم",
-                   "phone_label": "رقم الهاتف", "submit_label": "تأكيد الطلب",
+                   "phone_label": "رقم الموبايل", "submit_label": "تأكيد الطلب",
                    "success_message": "شكرًا!", "order_label": "رقم الطلب"}}
         html = render_page(tree, lang="ar", checkout={"post_base": POST_BASE, "ordered": None})
         self.assertIn("إتمام الطلب", html)

@@ -1,0 +1,25 @@
+"""The English names of this activity's sample categories and products (seed.py), for an English site and screens."""
+
+NAMES_EN = {
+    "أسلاك وكوابل": "Wires and cables",
+    "سلك نحاس 1.5 مم أحمر": "Copper wire 1.5 mm, red",
+    "سلك نحاس 2.5 مم أزرق": "Copper wire 2.5 mm, blue",
+    "كوابل مسلحة 3×2.5": "Armoured cable 3×2.5",
+    "كرتونة سلك 100 متر": "Box of wire, 100 m",
+    "قواطع ولوحات": "Breakers and panels",
+    "قاطع كهربائي 16 أمبير": "Circuit breaker 16 A",
+    "قاطع رئيسي 63 أمبير": "Main breaker 63 A",
+    "مفتاح لمبة نقطة": "Single light switch",
+    "بريزة أرضية دبل": "Double floor socket",
+    "لوحة تجزيء 12 خط": "12-way distribution board",
+    "إضاءة": "Lighting",
+    "لمبة ليد 9 وات": "LED bulb 9 W",
+    "لمبة موفرة 14 وات": "Energy-saving bulb 14 W",
+    "كشاف سقف 24 وات": "Ceiling light 24 W",
+    "نيون ليد شريط 5 متر": "LED strip light, 5 m",
+    "مراوح وتجهيزات": "Fans and fittings",
+    "مروحة سقف 56 بوصة": "Ceiling fan 56 inch",
+    "مروحة حائط 16 بوصة": "Wall fan 16 inch",
+    "جرار تهوية 8 بوصة": "Extractor fan 8 inch",
+    "جرس باب كهربائي": "Electric doorbell",
+}

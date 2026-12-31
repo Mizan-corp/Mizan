@@ -5,6 +5,7 @@
 // storefrontParity.test.tsx renders the inputs in tests/fixtures/storefront_chrome/parity.json
 // and compares them, node for node, with what render.py produced for the same inputs.
 import { createContext, useContext, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { latinDigits } from '@/lib/format';
 import type { PageNode } from './pagetree';
 import { deriveTokens } from './storefrontTokens';
 import './storefront.generated.css';
@@ -57,6 +58,7 @@ type ChromeLink = { label?: unknown; labels?: LabelMap; href?: unknown; icon?: u
 type ThemeParts = { header?: ThemeChrome; footer?: FooterSpec };
 const SF_ICON_ORDER = ['whatsapp', 'user', 'cart'];
 const SF_ICON_LABELS: Record<string, [string, string]> = { whatsapp: ['واتساب', 'WhatsApp'], user: ['حسابي', 'My account'], cart: ['السلة', 'Cart'] };
+const TRACK_LABEL: LabelMap = { ar: 'تتبع جهازك', en: 'Track device' };
 const LOCALE_SHORT: Record<string, string> = { ar: 'ع', en: 'EN' };
 
 /** render.py _chrome_entries: every link the chrome names. */
@@ -77,6 +79,16 @@ export function whatsappHref(theme: ThemeParts): string | null {
     if (href && (e.icon === 'whatsapp' || /^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//.test(href))) return href;
   }
   return null;
+}
+/** render.py follows_devices: customers follow their devices on this site. */
+function followsDevices(theme: ThemeParts): boolean {
+  return chromeEntries(theme).some(e => { const h = safeUrl(e.href, 'href'); return !!h && h.startsWith('/') && linkPath(h) === '/track'; });
+}
+/** render.py _names_whatsapp: a footer line that says the shop's WhatsApp and its number becomes the link. */
+function namesWhatsapp(line: string, href: string): boolean {
+  const number = /(?:wa\.me\/|[?&]phone=)\+?(\d{8,15})/.exec(href)?.[1];
+  const digits = latinDigits(line).replace(/\D/g, '');
+  return !!number && /واتس|whats/i.test(line) && digits.includes(number.slice(-9));
 }
 /** render.py _storefront_icons. */
 export function storefrontIcons(theme: ThemeParts): ChromeLink[] {
@@ -173,8 +185,9 @@ export function StorefrontFooter({ footer, header, categories, lang, link = iden
   const lines = (footer.lines ?? []).slice(0, 4).map(x => chromeLabel(x, lang, 120).slice(0, 120)).filter(Boolean);
   const groups = (footer.groups ?? []).slice(0, 4).map(g => ({ title: chromeLabel(g?.title_labels, lang, 80, String(g?.title ?? '')).trim().slice(0, 40), links: linkRows(g?.links, 6, lang, link) }))
     .filter(g => g.title && g.links.length);
+  const wa = whatsappHref({ header, footer });
   const socials = (footer.socials ?? []).slice(0, 6).map(e => ({ icon: String(e?.icon ?? ''), href: safeUrl(e?.href, 'href'), label: String(e?.label ?? '').trim().slice(0, 40) }))
-    .filter(e => e.href && e.label && e.icon in SOCIAL_ICON_PATHS);
+    .filter(e => e.href && e.label && e.icon in SOCIAL_ICON_PATHS && e.href !== wa);
   const title = (ar: string, en: string) => ui(lang, ar, en);
   const columns: { title: string; body: ReactNode[] }[] = [];
   if (groups.length) for (const g of groups) columns.push({ title: g.title, body: g.links.map((l, j) => <a key={j} href={l.href} onClick={stop}>{l.label}</a>) });
@@ -188,9 +201,11 @@ export function StorefrontFooter({ footer, header, categories, lang, link = iden
   const pageRows = linkRows([...((header as { links?: ChromeLink[] } | undefined)?.links ?? []), ...((header as { actions?: ChromeLink[] } | undefined)?.actions ?? []), ...(footer.links ?? [])] as never, 10, lang, link)
     .filter(l => (seen.has(l.href) ? false : (seen.add(l.href), true)));
   columns.push({ title: title('الصفحات', 'Pages'), body: pageRows.map((l, j) => <a key={j} href={l.href} onClick={stop}>{l.label}</a>) });
-  const contact: ReactNode[] = lines.slice(1).map((x, i) => <span key={i} dir="auto">{isolatePhones(x)}</span>);
-  const wa = whatsappHref({ header, footer });
-  if (wa) contact.push(<a key="wa" href={link(wa)} onClick={stop}>{title('واتساب', 'WhatsApp')}</a>);
+  const named = wa ? lines.findIndex((x, i) => i > 0 && namesWhatsapp(x, wa)) : -1;
+  const contact: ReactNode[] = lines.slice(1).map((x, i) => i + 1 === named
+    ? <a key={i} href={link(wa as string)} onClick={stop}><span dir="auto">{isolatePhones(x)}</span></a>
+    : <span key={i} dir="auto">{isolatePhones(x)}</span>);
+  if (wa && named < 0) contact.push(<a key="wa" href={link(wa)} onClick={stop}>{title('واتساب', 'WhatsApp')}</a>);
   columns.push({ title: title('تواصل معنا', 'Contact us'), body: contact });
   const shown = columns.filter(c => c.body.length);
   const brand = header ? chromeLabel(header.brand_labels, lang, 80, typeof header.brand === 'string' ? header.brand : '') : '';
@@ -207,6 +222,7 @@ export function StorefrontFooter({ footer, header, categories, lang, link = iden
 const TAB_ICONS: Record<string, ReactNode> = {
   home: <><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h5v-6h4v6h5V9.5" /></>,
   grid: <><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></>,
+  track: <><rect x="5" y="4.5" width="14" height="16.5" rx="2" /><path d="M9 4.5V3h6v1.5" /><path d="m9 13 2 2 4-4" /></>,
   wrench: <path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.8 2.8-2-2 2.8-2.8z" />,
   cart: <><circle cx="8" cy="21" r="1" /><circle cx="19" cy="21" r="1" /><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" /></>,
   user: <><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></>,
@@ -218,7 +234,7 @@ export const TAB_ICON_NAMES = Object.keys(TAB_ICONS);
 const linkPath = (href: string) => '/' + href.split('?')[0].split('#')[0].replace(/^\/+|\/+$/g, '');
 
 /** The tab bar's rows: explicit ones, else derived from the header (render.py _derived_tabs). */
-export function storefrontTabs(sf: StorefrontSettings, header?: ThemeChrome): StorefrontTab[] {
+export function storefrontTabs(sf: StorefrontSettings, header?: ThemeChrome, footer?: FooterSpec): StorefrontTab[] {
   if (Array.isArray(sf.tabs) && sf.tabs.length) return sf.tabs;
   const tabs: StorefrontTab[] = [{ icon: 'home', href: '/', labels: { ar: 'الرئيسية', en: 'Home' } }];
   const rows = [...(header?.links ?? []), ...(header?.bar_links ?? []), ...(header?.actions ?? [])].filter(r => r && typeof r === 'object');
@@ -227,17 +243,18 @@ export function storefrontTabs(sf: StorefrontSettings, header?: ThemeChrome): St
   if (shop) tabs.push({ icon: 'grid', href: shop.href, label: shop.label || '', labels: shop.labels });
   const services = first(p => p === '/services');
   if (services) tabs.push({ icon: 'wrench', href: services.href, label: services.label || '', labels: services.labels });
+  if (followsDevices({ header, footer })) tabs.push({ icon: 'track', href: '/track', labels: TRACK_LABEL });
   for (const icon of ['cart', 'user']) {
     const entry = (header?.icons ?? []).find(r => r && r.icon === icon);
     if (entry) tabs.push({ icon, href: entry.href, label: entry.label || '', labels: entry.labels });
   }
-  return tabs;
+  return tabs.length <= 5 ? tabs : tabs.filter(t => t.icon !== 'wrench');
 }
 
 /** The tabs that draw: icon known, a safe link and a label (render.py _tab_bar). */
-export function tabRows(sf: StorefrontSettings, header: ThemeChrome | undefined, lang: string) {
+export function tabRows(sf: StorefrontSettings, header: ThemeChrome | undefined, lang: string, footer?: FooterSpec) {
   const out: { icon: string; href: string; label: string }[] = [];
-  for (const tab of storefrontTabs(sf, header).slice(0, 5)) {
+  for (const tab of storefrontTabs(sf, header, footer).slice(0, 5)) {
     if (!tab || !(tab.icon in TAB_ICONS)) continue;
     const href = safeUrl(tab.href, 'href');
     const label = chromeLabel(tab.labels, lang, 80, String(tab.label ?? '')).trim().slice(0, 40);
@@ -246,11 +263,11 @@ export function tabRows(sf: StorefrontSettings, header: ThemeChrome | undefined,
   return out;
 }
 
-export function StorefrontTabBar({ sf, header, lang, link = identity, pagePath, isHome, cartCount }: {
-  sf: StorefrontSettings; header?: ThemeChrome; lang: string; link?: Linker; pagePath?: string | null; isHome?: boolean; cartCount?: number | null;
+export function StorefrontTabBar({ sf, header, footer, lang, link = identity, pagePath, isHome, cartCount }: {
+  sf: StorefrontSettings; header?: ThemeChrome; footer?: FooterSpec; lang: string; link?: Linker; pagePath?: string | null; isHome?: boolean; cartCount?: number | null;
 }) {
   const current = pagePath && pagePath.replace(/^\/+|\/+$/g, '') ? linkPath(pagePath) : null;
-  const rows = tabRows(sf, header, lang);
+  const rows = tabRows(sf, header, lang, footer);
   if (rows.length < 3) return null;
   return <nav className="mz-tabbar" aria-label={ui(lang, 'التنقل السريع', 'Quick navigation')}>{rows.map((tab, i) => {
     const path = tab.href.startsWith('/') ? linkPath(tab.href) : null;
@@ -270,7 +287,7 @@ export function TrustStrip({ sf, lang }: { sf: StorefrontSettings; lang: string 
     text: chromeLabel(row?.text_labels, lang, 120, String(row?.text ?? '')).trim().slice(0, 80),
   })).filter(r => r.title);
   if (!items.length) return null;
-  return <section className="mz-trust" aria-label={ui(lang, 'ما نلتزم به', 'What we promise')}><ul>{items.map((r, i) => (
+  return <section className="mz-trust" aria-label={ui(lang, 'اللي بنلتزم بيه', 'What we promise')}><ul>{items.map((r, i) => (
     <li key={i}><IconGlyph name={r.icon} /><p><b dir="auto">{r.title}</b>{r.text ? <span dir="auto">{r.text}</span> : null}</p></li>
   ))}</ul></section>;
 }
@@ -378,10 +395,10 @@ export function StorefrontSite({ lang, theme, page, baseStyle, body }: { lang: s
   const sf = storefrontOf(theme)!;
   const ctx = canvasPageContext(theme, lang, page);
   const locale = (page?.languages ?? []).filter(code => code !== lang && code in LOCALE_LABELS).map(code => ({ code, label: LOCALE_LABELS[code], href: '#' }));
-  const tabs = <StorefrontTabBar sf={sf} header={theme.header} lang={lang} pagePath={page?.path} isHome={page?.isHome} />;
-  const hasTabs = tabRows(sf, theme.header, lang).length >= 3;
+  const tabs = <StorefrontTabBar sf={sf} header={theme.header} footer={theme.footer as FooterSpec | undefined} lang={lang} pagePath={page?.path} isHome={page?.isHome} />;
+  const hasTabs = tabRows(sf, theme.header, lang, theme.footer as FooterSpec | undefined).length >= 3;
   return <div className={hasTabs ? 'mz-site mz-sf mz-has-tabbar' : 'mz-site mz-sf'} dir={AR(lang) ? 'rtl' : 'ltr'} style={{ ...baseStyle, ...storefrontStyle(theme) }}>
-    <a className="mz-skip" href="#mz-main" onClick={stop}>{ui(lang, 'تخطَّ إلى المحتوى', 'Skip to content')}</a>
+    <a className="mz-skip" href="#mz-main" onClick={stop}>{ui(lang, 'روح للمحتوى', 'Skip to content')}</a>
     <StorefrontHeader header={theme.header} footer={theme.footer} categories={page?.categories} lang={lang} homeHref="/" locale={locale} pagePath={page?.path} />
     <PageCtx.Provider value={ctx}><main id="mz-main">{body}</main></PageCtx.Provider>
     <TrustStrip sf={sf} lang={lang} />

@@ -369,9 +369,9 @@ def _unavailable() -> HTTPException:
 # the page's own published title, already public through the template URL.
 _ROUTE_NOTICE = {
     "en": ("This item is not available", "It may have been removed or is no longer shared."),
-    "ar": ("هذا العنصر غير متاح", "ربما أُزيل أو لم يعد مشاركاً."),
+    "ar": ("الصفحة دي مش متاحة", "يمكن تكون اتشالت أو مبقتش على الموقع."),
 }
-_ROUTE_NOTICE_BACK = {"en": "Back to the shop", "ar": "العودة إلى المتجر"}
+_ROUTE_NOTICE_BACK = {"en": "Back to the shop", "ar": "ارجع للمتجر"}
 
 # A product address that answers nothing (never existed, or the owner switched
 # «يظهر في الموقع» off). Nothing in it comes from the product: the visitor already typed
@@ -861,18 +861,18 @@ _BREAK_RE = re.compile(r"</?(?:p|li|br|h[1-6]|div|blockquote|tr)\b[^>]*>", re.IG
 
 # What a page that holds only interactive blocks is for, when it has no words of its own: the
 # block's job in one plain line, (ar, en).
-_ACCOUNT_LINE = ("سجّل الدخول برقم موبايلك لتتابع طلباتك وعناوينك ومحفوظاتك.",
+_ACCOUNT_LINE = ("سجّل دخولك برقم موبايلك وتابع طلباتك وعناوينك ومحفوظاتك.",
                  "Sign in with your mobile number to see your orders, addresses and saved items.")
 _FUNCTION_LINES = {
-    "maintenance_track": ("تابع حالة صيانة جهازك بكود التتبع ورقم الهاتف.",
+    "maintenance_track": ("تابع حالة صيانة جهازك بكود التتبع ورقم الموبايل.",
                           "Check your repair's progress with your tracking code and phone number."),
-    "cart": ("سلة مشترياتك: راجع المنتجات والكميات قبل إتمام الطلب.",
+    "cart": ("سلة مشترياتك: راجع المنتجات والكميات قبل ما تكمّل الطلب.",
              "Your cart: review your items and quantities before you check out."),
-    "checkout": ("أكمل طلبك: بياناتك، والتوصيل أو الاستلام، والدفع.",
+    "checkout": ("كمّل طلبك: بياناتك، والتوصيل أو الاستلام، والدفع.",
                  "Complete your order: your details, delivery or pickup, and payment."),
     "account": _ACCOUNT_LINE, "account_orders": _ACCOUNT_LINE,
     "account_addresses": _ACCOUNT_LINE, "account_wishlist": _ACCOUNT_LINE,
-    "service_request": ("أخبرنا بما تحتاجه وسنتصل بك.", "Tell us what you need and we will call you."),
+    "service_request": ("قول لنا محتاج إيه وهنكلمك.", "Tell us what you need and we will call you."),
 }
 # Plain copy in these blocks introduces the page: a title band's or shop hero's lead line,
 # a request form's intro.

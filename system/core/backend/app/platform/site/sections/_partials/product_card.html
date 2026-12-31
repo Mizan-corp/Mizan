@@ -18,7 +18,7 @@
     with no cart page has no button; a price nobody set is a question, never a sale. -#}
 {% macro product_mini(p, tag="h3") -%}
 <article class="mz-mini">
-<div class="mz-mini-photo mz-plate" data-mz-photo>{% if p.image %}{{ image({"kind": "image", "file": p.image.src}, decorative=True, sizes="(min-width:640px) 10.5rem,34vw") }}{% else %}{{ icon("Package") }}{% endif %}</div>
+<div class="mz-mini-photo mz-plate" data-mz-photo>{% if p.image %}{{ image({"kind": "image", "file": p.image.src}, decorative=True, sizes="(min-width:640px) 10.5rem,34vw") }}{% else %}{{ icon("Package") }}{% endif %}{% if p.tag %}<span class="mz-mini-tag">{{ p.tag }}</span>{% endif %}</div>
 <{{ tag }} class="mz-mini-name">{% if p.href %}<a class="mz-card-link" href="{{ p.href }}" title="{{ p.name }}">{{ product_name(p.name) }}</a>{% else %}{{ product_name(p.name) }}{% endif %}</{{ tag }}>
 <div class="mz-mini-foot"><div class="mz-mini-words">
 {%- if p.price %}{{ price(p.price.amount, p.price.currency, p.compare_at.amount if p.compare_at else none) }}{% elif p.offer == "ask" %}<span class="mz-mini-ask">{{ ui("ask_price") }}</span>{% endif %}
