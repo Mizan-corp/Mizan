@@ -234,7 +234,7 @@ def _rest_filled(payments: list[Payment], total: Decimal, before: Decimal = ZERO
 
 async def _placed(db: AsyncSession, payment: Payment, branch: uuid.UUID, *, at_till: bool, sent_later: bool) -> Payment:
     """The payment with the account it goes into, which can take it; else it is refused. The till's cash and wallets have their own
-    checks. One `sent_later` isn't refused: it is in no account, for somebody to put in one."""
+    checks. One `sent_later` isn't refused: it is kept, in no account."""
     payment = replace(payment, safe_id=await accounts.into(db, payment.method, payment.safe_id, payment.wallet_id, branch))
     if at_till and payment.method not in accounts.INTO_BANK and not payment.safe_id:
         return payment

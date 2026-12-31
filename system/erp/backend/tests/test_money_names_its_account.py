@@ -1,6 +1,6 @@
 """A transfer or a cheque goes into a bank account, as a card's money and a wallet's do. The till, a table's bill and a repair name
 it; one that names none goes into the only one there is, and is refused otherwise. A sale a till made without a connection always goes
-in: with no account to put its money in, the payment says so and is settled later."""
+in: with no account to put its money in, the payment names none."""
 import uuid
 from datetime import timedelta
 from decimal import Decimal as D
