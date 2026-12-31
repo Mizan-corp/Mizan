@@ -140,6 +140,26 @@ describe("the accounting screens in English", () => {
     } finally { width.mockRestore(); }
   });
 
+  it("the opening entry's lines on a phone, and whether the books match", async () => {
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(358);
+    try {
+      show(<OpeningPage />);
+      fireEvent.click(await screen.findByRole("button", { name: "Preview the entry" }));
+      const row = (await screen.findByText("Employee's advances — Rania")).closest("li")!;
+      expect(row.textContent).toMatch(/5\.00 Debit1101 Cash$/);
+      expect(screen.getByText("Salary not paid yet — Rania").closest("li")!.textContent).toContain("7.00 Credit");
+      expect(screen.getByText("Total debit").closest("div")!.textContent).toContain("15.00");
+      expect(screen.queryByRole("table")).toBeNull();
+      noArabic();
+      cleanup();
+      show(<ReportsPage />, "/accounting/reports?tab=reconciliation");
+      const rows = within(await screen.findByRole("list", { name: "Reconciliation" })).getAllByRole("listitem").map((r) => r.textContent);
+      expect(rows[0]).toMatch(/^CustomersDiffersBooks 10\.00.*12\.00.*Difference \u2066-2\.00\u2069$/);
+      expect(rows[1]).toMatch(/^InventoryMatches.*2 products are below zero until they are counted$/);
+      noArabic();
+    } finally { width.mockRestore(); }
+  });
+
   it("the entry form, and what is wrong with a line", async () => {
     show(<JournalPage />);
     fireEvent.click((await screen.findAllByRole("button", { name: /New journal entry/ }))[0]);

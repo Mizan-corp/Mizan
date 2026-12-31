@@ -18,6 +18,8 @@ addErpStrings({
   "الطرف": "Party",
   "مدين": "Debit",
   "دائن": "Credit",
+  "إجمالي المدين": "Total debit",
+  "إجمالي الدائن": "Total credit",
   "جارٍ تحميل الدليل…": "Loading the accounts…",
   "— اختر الحساب —": "— Choose the account —",
   "مدين السطر {n}": "Debit of line {n}",
