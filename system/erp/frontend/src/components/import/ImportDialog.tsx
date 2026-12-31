@@ -171,10 +171,11 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
     <Modal open={open} onClose={close} title={title} wide>
       <div className="flex flex-col gap-5" dir={en ? "ltr" : "rtl"}>
         {step === "running" && job && <ImportProgress job={job} noun={noun} onClose={close} />}
+        {/* First: the window is back at its top, and the button that begins it again is below all the rows. */}
+        {stopped && (step === "upload" || step === "review") && <ErrorBox message={stopped} />}
 
         {step === "upload" && (
           <>
-            {stopped && <ErrorBox message={stopped} />}
             {job?.undone && <Undone result={job.undone} />}
             {result && <NotSaved result={result} entity={entity} msg={msg} />}
             <p className="text-sm text-muted-foreground">
@@ -215,7 +216,7 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
             preview={preview} mapping={mapping ?? preview.mapping} options={options ?? preview.options} mode={mode}
             busy={check.isPending} running={run.isPending} fileName={file?.name ?? preview.file_name} entity={entity}
             failed={result && !result.committed ? result : null}
-            runError={run.isError ? (run.error as Error).message : stopped ? stopped : check.isError ? (check.error as Error).message : null}
+            runError={run.isError ? (run.error as Error).message : check.isError ? (check.error as Error).message : null}
             numbers={numbers} asNew={asNew} onRemap={remap} onOption={reoption} onAnswer={answer} onAsNew={sayNew} onMode={setMode}
             onRun={() => { follow(null); run.mutate(); }}
             onChangeFile={() => { reset(); setTimeout(() => inputRef.current?.click(), 0); }}

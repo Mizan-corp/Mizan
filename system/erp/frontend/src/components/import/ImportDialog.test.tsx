@@ -271,7 +271,8 @@ describe("ImportDialog", () => {
     server.jobs.j1 = cut;
     const onImported = setup();
     await press();
-    expect(await screen.findByText("ميزان اتقفل واتفتح تاني")).toBeTruthy();
+    const said = await screen.findByText("ميزان اتقفل واتفتح تاني");
+    expect(said.compareDocumentPosition(screen.getByText("مراجعة السطور")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // seen without scrolling
     expect(onImported).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /استورد 5,000 سطر/ }));
     expect(await screen.findByText("خلص الاستيراد")).toBeTruthy();
