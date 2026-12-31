@@ -61,8 +61,16 @@ async def send_paper(db: AsyncSession, place: Place, *, key: str, title: str, bo
 
 
 async def withdraw(db: AsyncSession, key: str) -> bool:
-    """Take back a paper no device has had yet; the caller commits. False: it may be on paper already, so say so on another one."""
+    """Take back a paper no device has had yet; the caller commits. False: the place may know of it, from the paper or from somebody who told
+    them, so say so on another one."""
     found = await db.execute(update(PrintPaper).where(
         PrintPaper.tenant_id == bound_tenant_id(), PrintPaper.key == key, PrintPaper.times == 0, PrintPaper.printed_at.is_(None),
-        PrintPaper.dropped_at.is_(None)).values(dropped_at=clock.now()))
+        PrintPaper.dropped_at.is_(None), PrintPaper.known_at.is_(None)).values(dropped_at=clock.now()))
     return bool(found.rowcount)
+
+
+async def drop_waiting(db: AsyncSession, place: Place) -> None:
+    """The place doesn't print any more; the caller commits. Its papers that wait would be told as late for ever."""
+    await db.execute(update(PrintPaper).where(
+        PrintPaper.tenant_id == bound_tenant_id(), PrintPaper.branch_id == place.branch_id, PrintPaper.place == place.id, PrintPaper.printed_at.is_(None),
+        PrintPaper.dropped_at.is_(None)).values(dropped_at=clock.now()))

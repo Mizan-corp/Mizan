@@ -12,7 +12,26 @@
   "dependencies": [
     "core"
   ],
-  "brings_roles": ["receptionist"],
+  "brings_roles": [
+    {
+      "code": "repairs_desk",
+      "name": "استقبال الصيانة",
+      "name_en": "Repairs desk",
+      "about": "يستلم الأجهزة ويسلّمها، ويفتح ورديته وياخد فلوس الصيانة. تحديد السعر لأ.",
+      "about_en": "Takes devices in and hands them back, opens a shift and takes the repair's money. No pricing.",
+      "permissions": ["repairs:view", "repairs:manage", "repairs:bill", "customers", "shifts"],
+      "home": "repairs.tickets"
+    },
+    {
+      "code": "repairs_technician",
+      "name": "فني صيانة",
+      "name_en": "Repair technician",
+      "about": "يشتغل على التذاكر ويضيف قطع الغيار وينقل المراحل. تكلفة القطع والفلوس لأ.",
+      "about_en": "Works on tickets, adds spare parts and moves stages. No costs and no money.",
+      "permissions": ["repairs:view", "repairs:manage"],
+      "home": "repairs.tickets"
+    }
+  ],
   "features": [
     {
       "id": "parts_invoice",

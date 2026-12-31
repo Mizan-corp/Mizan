@@ -6,6 +6,7 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { arabicShown } from "@app/testing/arabicShown";
 import type { Person, Work } from "./work";
+import { managerSays } from "./parts";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
 vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), api }));
@@ -470,7 +471,22 @@ describe("someone new", () => {
     expect(form.queryByRole("checkbox", { name: "Maadi" })).toBeNull();
     expect(arabicShown()).toEqual([]);
     fireEvent.click(form.getByRole("button", { name: "Add them" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/users", { full_name: "Hana Aly", username: "hana", password: "Pass12345!", role: "admin", all_branches: true }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/users", { full_name: "Hana Aly", username: "hana", password: "Pass12345!", role: "admin", is_manager: true, all_branches: true }));
+  });
+
+  it.each([["as it starts", true], ["turned off by whoever adds them", false]])("the «مدير» switch is in sight for a manager only, %s", async (_, on) => {
+    await mount("", "en");
+    const form = await fill(HANA);
+    expect(form.queryByRole("switch")).toBeNull();
+    fireEvent.change(form.getByLabelText("Role"), { target: { value: "admin" } });
+    const manager = form.getByRole("switch", { name: "Manager" });
+    expect(manager.getAttribute("aria-checked")).toBe("true");
+    expect(document.getElementById(manager.getAttribute("aria-describedby")!)!.textContent).toMatch(/^Approves returns/); // this shop has no finance
+    expect(managerSays(["finance"])).toMatch(/^بيسحب من الخزنة/);
+    if (!on) fireEvent.click(manager);
+    fireEvent.click(form.getByRole("checkbox", { name: "Maadi" }));
+    fireEvent.click(form.getByRole("button", { name: "Add them" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/users", expect.objectContaining({ role: "admin", is_manager: on, warehouse_ids: ["w2"] })));
   });
 
   it("a branch's manager adds people to their own branch, chosen already when it is the only one", async () => {

@@ -72,7 +72,7 @@ async def _branch_stock(db: AsyncSession, user: User, warehouse_id: uuid.UUID, s
         elif found is None:
             row["status"] = "in_stock"
         else:
-            row["status"] = "out_here" if found.state == "out_here" else "out_of_stock" if found.qty <= 0 else "low_stock"
+            row["status"] = found.state if found.state != "low" else "out_of_stock" if found.qty <= 0 else "low_stock"
         rows.append(row)
     rows, keys = await with_fields(db, "product", rows, keys)
     return await to_excel(rows, "المخزون", keys, note)

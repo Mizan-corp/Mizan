@@ -99,7 +99,7 @@ addErpStrings({
   "تعديل {number}": "Edit {number}",
   "حُفظ أمر الشراء": "The order is saved",
   "أُنشئ أمر الشراء": "The order is made",
-  "— شراء نقدي بلا مورد —": "— Cash purchase, no supplier —",
+  "شراء نقدي بلا مورد": "Cash purchase, no supplier",
   "يُستلم في": "Received at",
   "ملاحظات": "Notes",
   "كمية {name}": "Quantity of {name}",

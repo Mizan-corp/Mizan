@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Ban, Barcode, CheckCheck, FileUp, PackageCheck, Pencil, Printer, Trash2, Undo2 } from "lucide-react";
+import { ResponsiveList } from "@/components/app/list";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api, apiUrl } from "@/lib/api";
 import { D, date as fmtDate, dateTime, money, moneyEGP, qty as fq, signedMoney } from "@/lib/format";
@@ -26,6 +27,7 @@ import { ReceiveModal } from "../components/ReceiveModal";
 import { ReturnModal } from "../components/ReturnModal";
 import { actionsFor, movementNote, productsInWords, receivedLabels, STATUS } from "../lib";
 import { ORDER_WORDS } from "../orderStrings";
+import { ProductName } from "../components/ProductName";
 
 type Confirm = "cancel" | "delete" | "close" | null;
 
@@ -170,7 +172,7 @@ export default function PurchaseOrderPage() {
 
       <section className="flex flex-col gap-3">
         <h2 className="text-base font-bold">{t("الأصناف")}</h2>
-        <div className="overflow-x-auto rounded-xl border border-line bg-card">
+        <ResponsiveList tableFrom={600} table={<div className="overflow-x-auto rounded-xl border border-line bg-card">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line text-xs text-muted">
@@ -184,7 +186,7 @@ export default function PurchaseOrderPage() {
             <tbody>
               {po.items.map((i) => (
                 <tr key={i.id} className="border-b border-line/60 last:border-0">
-                  <td className="p-3 font-semibold" lang={lang(named(i.product_name, i.product_name_en))}>{named(i.product_name, i.product_name_en)}</td>
+                  <td className="p-3 font-semibold"><ProductName name={named(i.product_name, i.product_name_en)} lang={lang(named(i.product_name, i.product_name_en))} /></td>
                   <td className="num p-3 text-end"><QtyUnit qty={fq(i.qty_ordered)} unit={i.unit} unitClass="text-xs text-muted" /></td>
                   <td className="num p-3 text-end">{fq(i.qty_received)}</td>
                   <td className={`num p-3 text-end ${D(i.qty_remaining).gt(0) ? "font-bold text-warning" : "text-muted"}`}>{fq(i.qty_remaining)}</td>
@@ -193,7 +195,23 @@ export default function PurchaseOrderPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </div>}>
+          <ul role="list" aria-label={t("الأصناف")} className="rounded-xl border border-line bg-card">
+            {po.items.map((i) => (
+              <li key={i.id} className="flex flex-col gap-2 border-b border-line/60 p-3 text-sm last:border-0">
+                <p className="font-semibold wrap-anywhere"><ProductName name={named(i.product_name, i.product_name_en)} lang={lang(named(i.product_name, i.product_name_en))} /></p>
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-[13px] text-muted">
+                  {([["المطلوب", <QtyUnit qty={fq(i.qty_ordered)} unit={i.unit} />], ["تكلفة الوحدة", price(i.unit_cost)], ["المستلم", fq(i.qty_received)], ["المتبقي", fq(i.qty_remaining)]] as const).map(([what, value]) => (
+                    <div key={what} className="flex flex-wrap items-baseline justify-between gap-x-2">
+                      <dt>{t(what)}</dt>
+                      <dd className={`num ms-auto ${what === "المتبقي" && D(i.qty_remaining).gt(0) ? "font-bold text-warning" : "text-foreground"}`}>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </li>
+            ))}
+          </ul>
+        </ResponsiveList>
       </section>
 
       <section className="flex flex-col gap-3">
@@ -220,7 +238,7 @@ export default function PurchaseOrderPage() {
                   <tbody>
                     {r.items.map((it) => (
                       <tr key={it.id} className="border-b border-line/40 last:border-0">
-                        <td className="px-4 py-2" lang={lang(named(it.product_name, it.product_name_en))}>{named(it.product_name, it.product_name_en)}</td>
+                        <td className="px-4 py-2"><ProductName name={named(it.product_name, it.product_name_en)} lang={lang(named(it.product_name, it.product_name_en))} /></td>
                         <td className="num px-4 py-2 text-end">{fq(it.qty)} × {price(it.unit_cost)}</td>
                         <td className="px-4 py-2 text-muted">{it.batch_number ? <>{t("تشغيلة")} <span className="code" dir="ltr">{it.batch_number}</span></> : ""}{it.expiry_date ? ` · ${tf("صلاحية {day}", { day: fmtDate(it.expiry_date) })}` : ""}</td>
                       </tr>
@@ -235,14 +253,14 @@ export default function PurchaseOrderPage() {
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {po.supplier_id && <section className="flex flex-col gap-3">
+        {po.supplier_id && <section className="flex min-w-0 flex-col gap-3">
           <h2 className="text-base font-bold">{t("حساب المورد من هذا الأمر")}</h2>
           {!po.payments.length ? <Empty text={t("لا حركات بعد")} hint={t("تُسجَّل قيمة كل استلام وما دُفع معه، ومرتجعاته.")} /> : (
             <ul className="divide-y divide-line/60 rounded-xl border border-line bg-card text-sm">
               {po.payments.map((m) => (
                 <li key={m.id} className="flex items-center justify-between gap-2 px-3 py-2">
                   <span className="min-w-0">
-                    <span className="block truncate">{movementNote(m, tf)}</span>
+                    <span className="block wrap-anywhere"><ProductName name={movementNote(m, tf)} /></span>
                     <span className="text-[11px] text-muted">{dateTime(m.created_at)}{m.safe_name || m.wallet_name ? ` · ${m.safe_name ?? m.wallet_name}` : ""}</span>
                   </span>
                   <span className={`num shrink-0 font-bold ${m.type === "debit" ? "text-destructive" : "text-success"}`}>
@@ -253,7 +271,7 @@ export default function PurchaseOrderPage() {
             </ul>
           )}
         </section>}
-        <section className="flex flex-col gap-3">
+        <section className="flex min-w-0 flex-col gap-3">
           <h2 className="text-base font-bold">{t(po.supplier_id ? "المرتجعات للمورد" : "المرتجعات")}</h2>
           {!po.returns.length ? <Empty text={t("لا مرتجعات")} /> : (
             <ul className="divide-y divide-line/60 rounded-xl border border-line bg-card text-sm">

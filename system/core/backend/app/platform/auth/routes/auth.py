@@ -17,6 +17,7 @@ from app.platform.auth.models.user import User
 from app.platform.auth.schemas.auth import LoginRequest, TokenResponse
 from app.platform.auth.schemas.user import UserPasswordUpdate
 from app.platform.auth.services import auth as auth_service
+from app.platform.permissions.access import seal
 from app.platform.permissions.branches import runs_company
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -118,6 +119,7 @@ async def me(current_user: User = Depends(get_current_user), db: AsyncSession = 
         "is_manager": bool(user.is_manager) if user.is_manager is not None else False,
         # They reach every branch, and what is the whole company's (permissions/branches.py): the screens ask it here.
         "all_branches": company,
+        "access": seal(current_user),
         # The workspace owner's own user (ADR-004): the app links to the owner panel (#76).
         "is_owner": user.owner_account_id is not None,
         "default_warehouse_id": str(user.default_warehouse_id) if user.default_warehouse_id else None,

@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import uuid
 from collections.abc import Iterable
@@ -83,11 +84,11 @@ def roles_with_work(active: list[str]) -> set[str]:
     nothing without a module is named by it ("brings_roles" in its manifest); the others always do."""
     from app.framework.loader import manifest_index
     from app.framework.screens import installed
-    from app.platform.permissions.roles import ROLE_LABELS
+    from app.platform.permissions.roles import ROLE_LABELS, brought
 
-    brought = {code for m in manifest_index().values() for code in m.get("brings_roles", [])}
-    here = {code for mid, m in manifest_index().items() if installed(mid, active) for code in m.get("brings_roles", [])}
-    return (set(ROLE_LABELS) - brought) | here
+    somewhere = {code for m in manifest_index().values() for code in brought(m)}
+    here = {code for mid, m in manifest_index().items() if installed(mid, active) for code in brought(m)}
+    return (set(ROLE_LABELS) - somewhere) | here
 
 
 async def roles_in_use(db: AsyncSession) -> set[str]:
@@ -167,6 +168,15 @@ async def load_acting(db: AsyncSession, user) -> None:
         user.one_place = await branches.one_place(db)
         if not user.one_place:
             user.effective_permissions -= branches.COMPANY
+
+
+def seal(user) -> str:
+    """A short mark of what the person may do in this request (after load_acting). Every answer carries it (X-Access), so that an
+    open app knows when it was changed, and asks again (frontend lib/myAccess.ts)."""
+    acting = getattr(user, "acting_role", None)
+    said = (sorted(user.effective_permissions), bool(user.is_manager), bool(user.all_branches), str(acting["id"]) if acting else None,
+            sorted(str(r["id"]) for r in getattr(user, "assigned_roles", [])))
+    return hashlib.sha256(repr(said).encode()).hexdigest()[:12]
 
 
 async def names_holding(db: AsyncSession, permission: str) -> list[str]:

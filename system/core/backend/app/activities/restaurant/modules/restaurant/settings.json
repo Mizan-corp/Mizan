@@ -1,0 +1,40 @@
+{
+  "sections": [
+    {
+      "page": "receipts",
+      "id": "kitchen",
+      "order": 50,
+      "permission": "settings",
+      "title": "ورق المطبخ",
+      "title_en": "Kitchen papers",
+      "settings": [
+        {
+          "key": "paper_lang",
+          "type": "choice",
+          "order": 10,
+          "default": "ar",
+          "options": [
+            {
+              "value": "ar",
+              "label": "عربي",
+              "label_en": "Arabic"
+            },
+            {
+              "value": "en",
+              "label": "إنجليزي",
+              "label_en": "English"
+            }
+          ],
+          "label": "لغة ورق المطبخ",
+          "label_en": "Language of the kitchen papers",
+          "help": "لغة اللي بيجهزوا، أيًا كانت لغة اللي بياخد الطلب.",
+          "help_en": "The cooks' language, whatever the language of whoever takes the order.",
+          "words": "مطبخ بار ورق بون طلب لغة عربي انجليزي طابعة kitchen bar paper ticket slip order language arabic english printer",
+          "read_by": [
+            "core/backend/app/activities/restaurant/modules/restaurant/services/paper.py"
+          ]
+        }
+      ]
+    }
+  ]
+}

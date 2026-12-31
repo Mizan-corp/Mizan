@@ -585,8 +585,9 @@ export function HandoverModal({ shift, expected, awaySince, stopped, onClose }: 
 
 // ── A past shift ──────────────────────────────────────────────────────────────────────────────
 
-export function ShiftSummaryModal({ shift, onCloseShift, onClose }: { shift: Shift | null; onCloseShift?: () => void; onClose: () => void }) {
-  const { t, tf } = useErpText();
+/** `branch`: its name, when it isn't the branch the page is about. */
+export function ShiftSummaryModal({ shift, branch, onCloseShift, onClose }: { shift: Shift | null; branch?: string; onCloseShift?: () => void; onClose: () => void }) {
+  const { t, tf, lang } = useErpText();
   const summary = useQuery({
     queryKey: ["shift-summary", shift?.id],
     queryFn: () => api.get<ShiftSummary>(`/shifts/${shift!.id}/summary`),
@@ -598,6 +599,7 @@ export function ShiftSummaryModal({ shift, onCloseShift, onClose }: { shift: Shi
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <ShiftBadge shift={shift} />
+            {branch && <span className="font-semibold text-foreground" lang={lang(branch)}>{branch}</span>}
             {shift.closed_at && <span>{tf("أُغلقت {when}", { when: dateTime(shift.closed_at) })}</span>}
             {summary.data?.opened_by_name && <span>{shift.closed_at ? "· " : ""}{tf("فتحها {name} باسم الكاشير", { name: `\u2068${summary.data.opened_by_name}\u2069` })}</span>}
             {shift.notes && <span>· {shift.notes}</span>}

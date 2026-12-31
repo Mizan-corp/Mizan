@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Skeleton } from "@/components/kit/skeleton";
+import { ResponsiveList } from "@/components/app/list";
 import { useWriteOnce } from "@app/lib/writeOnce";
 import { api } from "@/lib/api";
 import { D, money, moneyEGP, qty as fq } from "@/lib/format";
@@ -15,6 +16,8 @@ import { readAmount } from "@activities/general/modules/inventory/lib";
 import Decimal from "decimal.js";
 import type { PurchaseRow, Returnable } from "../api";
 import { ORDER_WORDS } from "../orderStrings";
+import { Foot, FootTotal } from "./Foot";
+import { ProductName } from "./ProductName";
 
 export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onClose: () => void }) {
   const qc = useQueryClient();
@@ -40,6 +43,8 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
   });
   // What has no price yet goes back first, and nothing is owed for it.
   const priced = (r: Returnable) => Decimal.max(readAmount(qty[r.product_id])!.minus(D(r.waiting ?? 0)), D(0));
+  const unitCost = (r: Returnable) => (D(r.waiting ?? 0).gt(0) && D(r.waiting!).gte(D(r.returnable)) ? t("السعر لسه مش معروف") : money(r.unit_cost));
+  const unpriced = (r: Returnable) => D(r.waiting ?? 0).gt(0) && D(r.waiting!).lt(D(r.returnable)) && <span className="block text-xs text-muted">{tf("منها {n} من غير سعر، بترجع الأول", { n: fq(r.waiting!) })}</span>;
   const total = lines.reduce((s, r) => s.plus(priced(r).times(D(r.unit_cost).plus(D(r.unit_tax ?? 0)))), D(0));
   const refunding = canPay && (readAmount(refund, 2)?.gt(0) ?? false);
   const badRefund = canPay && !!refund.trim() && !readAmount(refund, 2);
@@ -59,6 +64,10 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
     },
   });
 
+  const back = (r: Returnable, look: string) => (
+    <Input className={`num ${look}`} inputMode="decimal" disabled={D(r.returnable).lte(0)} aria-label={tf("الكمية المرتجعة من {name}", { name: name(r) })}
+           value={qty[r.product_id] ?? ""} onChange={(e) => setQty((q) => ({ ...q, [r.product_id]: e.target.value }))} />);
+
   return (
     <Modal open={!!order} onClose={close} title={`${t(order?.supplier_id ? "مرتجع للمورد" : "مرتجع")} — ${order?.po_number ?? ""}`} wide>
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!needs.length && !send.isPending) send.mutate(); }}>
@@ -70,37 +79,50 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
         {info.isLoading ? <Skeleton className="h-20 w-full" /> : info.isError ? (
           <ErrorBox message={(info.error as Error).message} onRetry={() => info.refetch()} />
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-line">
+          <ResponsiveList tableFrom={600} table={<div className="overflow-x-auto rounded-xl border border-line">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-line text-xs text-muted">
-                  <th className="px-1.5 py-2 sm:px-2 text-start">{t("الصنف")}</th>
-                  <th className="px-1.5 py-2 sm:px-2 text-start">{t("المستلم")}</th>
-                  <th className="px-1.5 py-2 sm:px-2 text-start">{t("المتاح للإرجاع")}</th>
-                  <th className="px-1.5 py-2 sm:px-2 text-start">{t("تكلفة الوحدة")}</th>
-                  <th className="px-1.5 py-2 sm:px-2 text-start">{t("الكمية المرتجعة")}</th>
+                  <th className="p-2 text-start">{t("الصنف")}</th>
+                  <th className="p-2 text-start">{t("المستلم")}</th>
+                  <th className="p-2 text-start">{t("المتاح للإرجاع")}</th>
+                  <th className="p-2 text-start">{t("تكلفة الوحدة")}</th>
+                  <th className="p-2 text-start">{t("الكمية المرتجعة")}</th>
                 </tr>
               </thead>
               <tbody>
                 {info.data?.returnable.map((r) => (
                   <tr key={r.product_id} className="border-b border-line/60 last:border-0">
-                    <td className="px-1.5 py-2 sm:px-2 font-semibold" lang={lang(name(r))}>{name(r)}</td>
-                    <td className="num px-1.5 py-2 sm:px-2 text-xs">{D(r.received).toString()}</td>
-                    <td className="num px-1.5 py-2 sm:px-2">{D(r.returnable).toString()}</td>
-                    <td className="num px-1.5 py-2 sm:px-2">{D(r.waiting ?? 0).lt(D(r.returnable)) || D(r.returnable).isZero() ? money(r.unit_cost) : t("السعر لسه مش معروف")}
-                      {D(r.waiting ?? 0).gt(0) && D(r.waiting!).lt(D(r.returnable)) && <span className="block text-xs text-muted">{tf("منها {n} من غير سعر، بترجع الأول", { n: fq(r.waiting!) })}</span>}</td>
-                    <td className="px-1.5 py-2 sm:px-2">
-                      <Input className="num w-[4.5rem] sm:w-24" inputMode="decimal" disabled={D(r.returnable).lte(0)} aria-label={tf("الكمية المرتجعة من {name}", { name: name(r) })}
-                             value={qty[r.product_id] ?? ""} onChange={(e) => setQty((q) => ({ ...q, [r.product_id]: e.target.value }))} />
-                    </td>
+                    <td className="p-2 font-semibold"><ProductName name={name(r)} lang={lang(name(r))} /></td>
+                    <td className="num p-2 text-xs">{D(r.received).toString()}</td>
+                    <td className="num p-2">{D(r.returnable).toString()}</td>
+                    <td className="num p-2">{unitCost(r)}{unpriced(r)}</td>
+                    <td className="p-2">{back(r, "w-24")}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </div>}>
+            <ul role="list" aria-label={t("الأصناف")} className="rounded-xl border border-line">
+              {info.data?.returnable.map((r) => (
+                <li key={r.product_id} className="flex flex-col gap-2 border-b border-line/60 p-3 last:border-0">
+                  <p className="font-semibold wrap-anywhere"><ProductName name={name(r)} lang={lang(name(r))} /></p>
+                  <div className="grid grid-cols-2 gap-3 text-[13px] text-muted">
+                    <dl className="flex flex-col justify-between gap-1 py-0.5">
+                      {([["المستلم", D(r.received).toString()], ["المتاح للإرجاع", D(r.returnable).toString()], ["تكلفة الوحدة", unitCost(r)]] as const).map(([what, value]) => (
+                        <div key={what} className="flex flex-wrap items-baseline justify-between gap-x-2"><dt>{t(what)}</dt><dd className="ms-auto text-foreground"><span className="num">{value}</span></dd></div>
+                      ))}
+                      {unpriced(r)}
+                    </dl>
+                    <label className="flex min-w-0 flex-col gap-1">{t("الكمية المرتجعة")}{back(r, "h-11 w-full text-foreground")}</label>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </ResponsiveList>
         )}
         {bad && <p className="text-xs text-destructive">{t("كمية غير صحيحة أو أكبر من المتاح للإرجاع.")}</p>}
-        <div className="flex items-center justify-between text-sm">
+        <div className="flex items-center justify-between text-sm max-sm:hidden">
           <span className="font-semibold text-muted">{t("قيمة المرتجع (تقريبية؛ الرقم النهائي بيتحسب عند الحفظ)")}</span>
           <span className="num font-black">{moneyEGP(total)}</span>
         </div>
@@ -114,19 +136,22 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
           {refunding && (
             <div>
               <label htmlFor="ret-source" className="mb-1 block text-xs font-semibold text-muted">{t("استُلم في *")}</label>
-              <PaySourceSelect into id="ret-source" branch={order?.warehouse_id} value={source} onChange={setSource} />
+              <PaySourceSelect into id="ret-source" className="h-11 sm:h-9" branch={order?.warehouse_id} value={source} onChange={setSource} />
             </div>
           )}
           <div className="sm:col-span-2">
             <label htmlFor="ret-notes" className="mb-1 block text-xs font-semibold text-muted">{t("السبب")}</label>
-            <Input id="ret-notes" maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <Input id="ret-notes" className="h-11 sm:h-9" maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
         </div>
-        {send.isError && <ErrorBox message={(send.error as Error).message} />}
-        <StillNeeded items={needs} />
-        <Button type="submit" className="h-11 w-full font-bold" disabled={needs.length > 0 || send.isPending}>
-          {send.isPending ? <Spinner /> : t("تأكيد المرتجع")}
-        </Button>
+        <Foot>
+          <FootTotal className="sm:hidden" label={t("قيمة المرتجع (تقريبية؛ الرقم النهائي بيتحسب عند الحفظ)")}>{moneyEGP(total)}</FootTotal>
+          <StillNeeded items={needs} />
+          {send.isError && <ErrorBox message={(send.error as Error).message} />}
+          <Button type="submit" className="h-11 w-full font-bold" disabled={needs.length > 0 || send.isPending}>
+            {send.isPending ? <Spinner /> : t("تأكيد المرتجع")}
+          </Button>
+        </Foot>
       </form>
     </Modal>
   );
