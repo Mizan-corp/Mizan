@@ -644,7 +644,7 @@ class ProductImporter:
         effects["tracking_was_off"] = p.stock_status == "untracked"
         effects["movements"] = []
         for warehouse_id, qty in row.data.get("opening") or []:
-            cost = v.get("cost_price") if v.get("cost_price") is not None else Decimal("0")
+            cost = v.get("cost_price") or None  # a 0 in a file is a cost nobody wrote
             qty -= ctx.recorded.get((p.id, warehouse_id), 0)  # bought since, where it wasn't counted
             data = StockMovementCreate(product_id=p.id, warehouse_id=warehouse_id, movement_type=MovementType.opening_stock,
                                        qty=qty, unit_cost=cost, note=note)

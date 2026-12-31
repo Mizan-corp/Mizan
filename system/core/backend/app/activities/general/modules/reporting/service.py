@@ -252,13 +252,17 @@ async def uncosted_sales(db: AsyncSession, start: datetime, end: datetime, scope
     every report of profit says how much that is. Per branch, and under None for all of them: `sales`,
     how many `products`, `without_cost`, those that still have none (their first cost corrects the sales),
     and `product_ids`, the 100 of those that sold most, for a screen to open. A service costs nothing and is
-    never here, sold or not; goods nobody counts (`never_count`) are, until they get a cost."""
+    never here, sold or not, nor are goods that came for nothing beside others that have a cost; goods nobody counts
+    (`never_count`) are, until they get a cost."""
     params: dict = {"tid": bound_tenant_id(), "start": start, "end": end}
     rows = (await db.execute(text(f"""
         WITH {await _lines_cte(db, scope, params)}, bare AS (
             SELECT l.warehouse_id, l.product_id, COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) = 0 AS no_cost, SUM(l.sign * l.value) AS sales
               FROM lines l JOIN products p ON p.id = l.product_id
              WHERE p.tenant_id = :tid AND l.cost = 0 AND p.kind <> 'service'
+               AND NOT (COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) > 0 AND EXISTS (SELECT 1 FROM stock_movements m
+                        WHERE m.tenant_id = :tid AND m.product_id = p.id AND m.unit_cost = 0
+                          AND m.movement_type::text IN ('purchase', 'adjustment_in', 'opening_stock')))
              GROUP BY 1, 2, 3 HAVING SUM(l.sign * l.qty) <> 0)
         SELECT warehouse_id, GROUPING(warehouse_id) = 1 AS everything, COALESCE(SUM(sales), 0) AS sales, COUNT(DISTINCT product_id) AS products,
                COUNT(DISTINCT product_id) FILTER (WHERE no_cost) AS without_cost, ARRAY_AGG(product_id ORDER BY sales DESC) FILTER (WHERE no_cost) AS ids

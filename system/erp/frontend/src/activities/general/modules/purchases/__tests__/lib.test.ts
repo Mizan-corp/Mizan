@@ -23,6 +23,17 @@ describe("the goods-receipt form", () => {
     expect(receiveIssues([{ ...rows[0], qty: "7" }, rows[1]])).toEqual(["كمية «صنف a» أكبر من المتبقي (6)"]);
     expect(receiveIssues([{ ...rows[0], qty: "x" }, rows[1]])).toEqual(["كمية «صنف a» غير صحيحة"]);
     expect(receiveIssues([{ ...rows[0], unit_cost: "-1" }, rows[1]])).toEqual(["تكلفة «صنف a» غير صحيحة"]);
+    // An empty price isn't free: free is typed as 0.
+    const [unpriced] = receiveRows([line("d", "2", "0", "0.00")]);
+    expect(unpriced.unit_cost).toBe("");
+    expect(receiveIssues([unpriced])).toEqual(["اكتب سعر «صنف d»، أو 0 لو ببلاش (هدية من المورد)"]);
+    expect(receiveIssues([{ ...unpriced, unit_cost: "0" }])).toEqual([]);
+    // Many of them are one line, wherever they are in the order; what isn't arriving needs no price.
+    const many = (n: number) => receiveIssues([rows[0], ...Array.from({ length: n }, () => unpriced), { ...unpriced, qty: "0" }]);
+    expect(many(2)).toEqual(["صنفين من غير سعر. اكتب السعر، أو 0 لو ببلاش (هدية من المورد)"]);
+    expect(many(3)).toEqual(["3 أصناف من غير سعر. اكتب السعر، أو 0 لو ببلاش (هدية من المورد)"]);
+    expect(many(40)).toEqual(["40 صنف من غير سعر. اكتب السعر، أو 0 لو ببلاش (هدية من المورد)"]);
+    expect(receivePayload([{ ...unpriced, unit_cost: "٠" }])[0]).toMatchObject({ unit_cost: "0" });
     expect(receiveIssues(rows.map((r) => ({ ...r, qty: "0" })))).toEqual(["أدخل كمية صنف واحد على الأقل"]);
   });
 
@@ -67,7 +78,7 @@ describe("orders", () => {
     const s: Suggestion = { id: "p", name: "صنف", sku: null, cost_price: "8", reorder_point: "10", reorder_qty: "0", total_stock: "3", unit: "قطعة" };
     expect(suggestionLine(s)).toEqual({ product_id: "p", name: "صنف", unit: "قطعة", qty: "17", unit_cost: "8" });
     expect(suggestionLine({ ...s, reorder_qty: "24" }).qty).toBe("24");
-    expect(suggestionLine({ ...s, total_stock: "-5", cost_price: null })).toMatchObject({ qty: "25", unit_cost: "0" });
+    expect(suggestionLine({ ...s, total_stock: "-5", cost_price: null })).toMatchObject({ qty: "25", unit_cost: "" });
   });
 });
 

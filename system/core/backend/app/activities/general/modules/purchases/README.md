@@ -91,6 +91,8 @@ docstrings are the contract. In short:
   owed to nobody. Orders received before that rule may have such a rest (`owed_to_nobody` on the order):
   `POST /purchases/{id}/supplier` puts a supplier on the order, once, and the rest goes on their account,
   dated that day (`purchase.supplier_chosen`).
+- **Free goods and a missing price:** a receipt's `unit_cost` of 0 is a gift from the supplier (inventory/README.md). An order's own 0 may
+  be a price nobody knew yet, so a receipt that leaves the cost of such a line out is refused (400).
 - **Closing:** `POST /purchases/{id}/close` makes a partly received order received with what arrived
   (the rest won't come); nothing is posted.
 - **Returns** are allowed from a partly or fully received order, up to what its receipts brought in
@@ -110,7 +112,7 @@ docstrings are the contract. In short:
 - `auto_update_purchase_price` (on by default): a receipt sets the product's listed cost
   (`cost_price`) to the purchase price (without VAT when registered). Off, the listed cost stays as it
   is; the price history still records the purchase price and the average cost (`avg_cost`) follows
-  every receipt either way.
+  every receipt either way. Goods that came for nothing never change the listed cost.
 
 ## Order totals (PUR-2)
 `GET /purchases` and `GET /purchases/{id}` return `total`: Σ quantity × unit cost of the lines, the

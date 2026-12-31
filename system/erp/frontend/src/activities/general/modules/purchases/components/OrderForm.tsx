@@ -16,7 +16,7 @@ import { useWarehouses } from "@activities/general/modules/inventory/api";
 import { ProductPicker } from "@activities/general/modules/inventory/components/ProductPicker";
 import { readAmount } from "@activities/general/modules/inventory/lib";
 import type { PurchaseDetail } from "../api";
-import { type OrderLine, orderIssues, orderTotal } from "../lib";
+import { costBox, type OrderLine, orderIssues, orderTotal } from "../lib";
 import { ORDER_WORDS } from "../orderStrings";
 import { Foot, FootTotal } from "./Foot";
 import { ProductName } from "./ProductName";
@@ -39,7 +39,7 @@ export function OrderForm({ open, order, initialLines, onClose, onSaved }: {
     setWarehouseId(order?.warehouse_id ?? "");
     setNotes(order?.notes ?? "");
     setLines(order
-      ? order.items.map((i) => ({ product_id: i.product_id, name: i.product_name, name_en: i.product_name_en, unit: i.unit, qty: String(Number(i.qty_ordered)), unit_cost: String(Number(i.unit_cost)) }))
+      ? order.items.map((i) => ({ product_id: i.product_id, name: i.product_name, name_en: i.product_name_en, unit: i.unit, qty: String(Number(i.qty_ordered)), unit_cost: costBox(i.unit_cost) }))
       : initialLines ?? []);
   }, [open, order, initialLines]);
 
@@ -48,7 +48,7 @@ export function OrderForm({ open, order, initialLines, onClose, onSaved }: {
   const issues = orderIssues(lines.map((l) => ({ ...l, name: named(l.name, l.name_en) })), tf);
   const save = useMutation({
     mutationFn: () => {
-      const items = lines.map((l) => ({ product_id: l.product_id, qty: readQuantity(l.qty, l.unit)!.toString(), unit_cost: readAmount(l.unit_cost, 2)!.toString() }));
+      const items = lines.map((l) => ({ product_id: l.product_id, qty: readQuantity(l.qty, l.unit)!.toString(), unit_cost: (readAmount(l.unit_cost, 2) ?? 0).toString() }));
       if (order) {
         return api.put(`/purchases/${order.id}`, {
           supplier_id: supplier?.id ?? null, clear_supplier: !supplier, warehouse_id: branch, notes, items,
@@ -96,7 +96,7 @@ export function OrderForm({ open, order, initialLines, onClose, onSaved }: {
           </div>
         </div>
         <ProductPicker showCost exclude={lines.map((l) => l.product_id)}
-                       onPick={(p) => setLines((ls) => [...ls, { product_id: p.id, name: p.name, name_en: p.name_en, unit: p.unit, qty: "1", unit_cost: String(Number(p.cost_price ?? 0)) }])} />
+                       onPick={(p) => setLines((ls) => [...ls, { product_id: p.id, name: p.name, name_en: p.name_en, unit: p.unit, qty: "1", unit_cost: costBox(p.cost_price) }])} />
         {!!lines.length && (
           <ResponsiveList tableFrom={600} table={<div className="overflow-x-auto rounded-xl border border-line">
             <table className="w-full text-sm">

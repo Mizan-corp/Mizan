@@ -38,20 +38,35 @@ export interface ReceiveRow {
   expiry_date: string;
 }
 
+type Say = (ar: string, vars: Record<string, string>) => string;
+
+/** An order's cost as its box starts. A 0 there may be a price nobody knew yet: an empty box, so whoever receives says which. */
+export const costBox = (cost: string | number | null | undefined) => (D(cost ?? 0).isZero() ? "" : String(D(cost!)));
+
 /** The form's starting point: every line with something left, all of it arriving at the order's cost. */
 export function receiveRows(lines: PurchaseLine[]): ReceiveRow[] {
   return lines
     .filter((l) => D(l.qty_remaining).gt(0))
     .map((l) => ({
       item_id: l.id, product_name: l.product_name, unit: l.unit, remaining: String(D(l.qty_remaining)),
-      qty: String(D(l.qty_remaining)), unit_cost: String(D(l.unit_cost)), batch_number: "", expiry_date: "",
+      qty: String(D(l.qty_remaining)), unit_cost: costBox(l.unit_cost), batch_number: "", expiry_date: "",
     }));
+}
+
+/** Something of it arrives, and its price is still an empty box. */
+export const asksPrice = (r: ReceiveRow) => !r.unit_cost.trim() && (readQuantity(r.qty, r.unit)?.gt(0) ?? false);
+
+function noPrice(rows: ReceiveRow[], tf: Say): string {
+  const n = rows.length;
+  if (n === 1) return tf("اكتب سعر «{name}»، أو 0 لو ببلاش (هدية من المورد)", { name: rows[0].product_name });
+  const products = n === 2 ? tf("صنفين", {}) : tf(n % 100 >= 3 && n % 100 <= 10 ? "{n} أصناف" : "{n} صنف", { n: String(n) });
+  return tf("{products} من غير سعر. اكتب السعر، أو 0 لو ببلاش (هدية من المورد)", { products });
 }
 
 /** Problems that stop the receipt (Arabic), one per line at most, plus "nothing arrives". */
 export function receiveIssues(rows: ReceiveRow[], tf: (ar: string, vars: Record<string, string>) => string = (ar, vars) => erpFormat("ar", ar, vars)): string[] {
   const out: string[] = [];
-  let any = false;
+  let any = false, asked = false;
   for (const r of rows) {
     const q = r.qty.trim() === "" ? D(0) : readQuantity(r.qty, r.unit);
     if (readsTwoWays(r.qty, r.unit)) { out.push(tf("اختار كمية «{name}»", { name: r.product_name })); continue; }
@@ -59,7 +74,10 @@ export function receiveIssues(rows: ReceiveRow[], tf: (ar: string, vars: Record<
     if (q.gt(D(r.remaining))) { out.push(tf("كمية «{name}» أكبر من المتبقي ({left})", { name: r.product_name, left: D(r.remaining).toString() })); continue; }
     if (q.gt(0)) {
       any = true;
-      if (readAmount(r.unit_cost, 2) === null) out.push(tf("تكلفة «{name}» غير صحيحة", { name: r.product_name }));
+      if (asksPrice(r)) {
+        if (!asked) out.push(noPrice(rows.filter(asksPrice), tf));
+        asked = true;
+      } else if (readAmount(r.unit_cost, 2) === null) out.push(tf("تكلفة «{name}» غير صحيحة", { name: r.product_name }));
     }
   }
   if (!any && !out.length) out.push(tf("أدخل كمية صنف واحد على الأقل", {}));
@@ -74,7 +92,7 @@ export function receivePayload(rows: ReceiveRow[]) {
     return {
       item_id: r.item_id,
       qty_received: q.toString(),
-      unit_cost: (readAmount(r.unit_cost, 2) ?? D(0)).toString(),
+      unit_cost: readAmount(r.unit_cost, 2)?.toString() ?? null,
       batch_number: r.batch_number.trim() || null,
       expiry_date: r.expiry_date || null,
     };
@@ -97,7 +115,6 @@ export function orderTotal(lines: OrderLine[]): Decimal {
   return lines.reduce((s, l) => s.plus((readQuantity(l.qty, l.unit) ?? D(0)).times(readAmount(l.unit_cost, 2) ?? D(0))), D(0));
 }
 
-type Say = (ar: string, vars: Record<string, string>) => string;
 const inArabic: Say = (ar, vars) => erpFormat("ar", ar, vars);
 
 export function orderIssues(lines: OrderLine[], tf: Say = inArabic): string[] {
@@ -107,7 +124,7 @@ export function orderIssues(lines: OrderLine[], tf: Say = inArabic): string[] {
     const q = readQuantity(l.qty, l.unit);
     if (readsTwoWays(l.qty, l.unit)) out.push(tf("اختار كمية «{name}»", { name: l.name }));
     else if (!q || q.lte(0)) out.push(tf("كمية «{name}» غير صحيحة", { name: l.name }));
-    if (readAmount(l.unit_cost, 2) === null) out.push(tf("تكلفة «{name}» غير صحيحة", { name: l.name }));
+    if (l.unit_cost.trim() && readAmount(l.unit_cost, 2) === null) out.push(tf("تكلفة «{name}» غير صحيحة", { name: l.name }));
   }
   return out;
 }
@@ -118,7 +135,7 @@ export function suggestionLine(s: Suggestion): OrderLine {
   const stock = D(s.total_stock);
   const point = D(s.reorder_point);
   const wanted = D(s.reorder_qty).gt(0) ? D(s.reorder_qty) : Decimal.max(point.times(2).minus(stock), D(1));
-  return { product_id: s.id, name: s.name, name_en: s.name_en, unit: s.unit, qty: wanted.toDecimalPlaces(3).toString(), unit_cost: String(D(s.cost_price ?? 0)) };
+  return { product_id: s.id, name: s.name, name_en: s.name_en, unit: s.unit, qty: wanted.toDecimalPlaces(3).toString(), unit_cost: costBox(s.cost_price) };
 }
 
 /** A label for each piece received: the products of a receipt (or of an older order received before
