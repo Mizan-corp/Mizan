@@ -12,7 +12,8 @@ vi.mock("@/lib/api", async (importOriginal) => ({
 }));
 
 import { ImportHistory, UndoImport } from "./UndoImport";
-import type { ImportBatch } from "./importApi";
+import { ImportDialog } from "./ImportDialog";
+import type { ImportBatch, ImportJob } from "./importApi";
 
 const BATCH: ImportBatch = {
   id: "b1", entity: "customers", file_name: "عملاء.xlsx", counts: { created: 20, updated: 2 }, status: "done",
@@ -26,29 +27,38 @@ function wrap(ui: React.ReactNode) {
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   state.get.mockReset();
   state.post.mockReset();
 });
 
 describe("UndoImport", () => {
-  it("asks first, then undoes and says what it did", async () => {
-    const onUndone = vi.fn();
-    state.post.mockResolvedValue({ ...BATCH, status: "undone", removed: 20, restored: 2, balances_reversed: 14,
-                                   kept: [{ message: "«عميل»: address اتعدّل بعد الاستيراد، فسيبناه زي ما هو", message_en: "" }] });
-    wrap(<UndoImport path="/customers/import" batch={BATCH} onUndone={onUndone} />);
+  it("asks first, then undoes, says how far it has got and what it did", async () => {
+    const onImported = vi.fn();
+    const job: ImportJob = { id: "j1", kind: "undo", status: "running", file_name: "عملاء.xlsx", created_at: "2026-12-31T10:00:00Z", created_by_name: "مدير",
+      done: 9, total: 20, result: null, undone: null, error: null };
+    let now = job;
+    state.get.mockImplementation(async (path: string) => (path.endsWith("/history") ? [BATCH] : path.endsWith("/current") ? { job: null } : now));
+    state.post.mockResolvedValue({ ...job, status: "waiting" });
+    wrap(<ImportDialog open onClose={() => undefined} path="/customers/import" entity="customers" noun={["العملاء", "Customers"]} onImported={onImported} />);
+    await screen.findByText("آخر عمليات الاستيراد");
     fireEvent.click(screen.getByRole("button", { name: /تراجع عن الاستيراد/ }));
     expect(state.post).not.toHaveBeenCalled();
     expect(screen.getByText(/بقيود عكسية في الحسابات. متأكد؟/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "أيوه، اتراجع" }));
-    expect(await screen.findByText("اتلغى الاستيراد")).toBeTruthy();
-    expect(state.post).toHaveBeenCalledWith("/customers/import/history/b1/undo");
+    expect(await screen.findByText("بنتراجع عن الاستيراد: 45%")).toBeTruthy();
+    expect(state.post).toHaveBeenCalledWith("/customers/import/history/b1/undo/start");
+    expect(onImported).not.toHaveBeenCalled();
+    now = { ...job, status: "done", undone: { ...BATCH, status: "undone", removed: 20, restored: 2, balances_reversed: 14,
+      kept: [{ message: "«عميل»: address اتعدّل بعد الاستيراد، فسيبناه زي ما هو", message_en: "" }] } };
+    expect(await screen.findByText("اتلغى الاستيراد", undefined, { timeout: 4000 })).toBeTruthy();
     expect(screen.getByRole("status").textContent).toContain("اتمسح 20 · رجع لما كان 2 · اتلغى 14 رصيد افتتاحي");
     expect(screen.getByRole("status").textContent).toContain("اتعدّل بعد الاستيراد");
-    expect(onUndone).toHaveBeenCalled();
+    expect(onImported).toHaveBeenCalledTimes(1);
   });
 
   it("says why it is no longer possible", () => {
-    wrap(<UndoImport path="/customers/import" batch={{ ...BATCH, can_undo: false,
+    wrap(<UndoImport path="/customers/import" onStart={vi.fn()} batch={{ ...BATCH, can_undo: false,
       reasons: [{ message: "العملاء من الاستيراد ليهم حركات بعده (فواتير أو دفعات أو تسويات): «عميل الدفعة»", message_en: "" }] }} />);
     expect(screen.queryByRole("button", { name: /تراجع/ })).toBeNull();
     expect(screen.getByText(/التراجع مش ممكن/).parentElement!.textContent).toContain("«عميل الدفعة»");
@@ -57,7 +67,7 @@ describe("UndoImport", () => {
   it("lists the latest imports, an undone one marked", async () => {
     state.get.mockResolvedValue([BATCH, { ...BATCH, id: "b0", status: "undone", can_undo: false, undone_by_name: "محاسب",
                                           reasons: [{ message: "الاستيراد ده اتلغى قبل كده", message_en: "" }] }]);
-    wrap(<ImportHistory path="/customers/import" />);
+    wrap(<ImportHistory path="/customers/import" onStart={vi.fn()} />);
     expect(await screen.findByText("آخر عمليات الاستيراد")).toBeTruthy();
     expect(state.get).toHaveBeenCalledWith("/customers/import/history", { limit: 5 });
     expect(screen.getAllByText("عملاء.xlsx")).toHaveLength(2);

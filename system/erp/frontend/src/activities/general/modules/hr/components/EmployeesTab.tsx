@@ -196,12 +196,12 @@ export function EmployeesTab() {
             <input type="checkbox" checked={all} onChange={(e) => { setAll(e.target.checked); setPage(1); }} /> {L("إظهار الموظفين الموقوفين", "Show stopped employees")}
           </label>
         </div>
-        <Button onClick={() => setForm({ ...empty })}><UserPlus className="size-4" /> {L("موظف جديد", "New employee")}</Button>
+        {(list.isLoading || list.isError || rows.length > 0) && <Button onClick={() => setForm({ ...empty })}><UserPlus className="size-4" /> {L("موظف جديد", "New employee")}</Button>}
       </div>
       {list.isLoading ? <Rows /> : list.isError ? (
         <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />
       ) : !rows.length ? (
-        <Empty text={q.trim() ? L("لا يوجد موظف بهذا الاسم أو الكود", "No employee has this name or code") : L("لا يوجد موظفون", "No employees yet")}
+        <Empty text={q.trim() ? L("لا يوجد موظف بهذا الاسم أو الكود", "No employee has this name or code") : L("لسه مفيش موظفين", "No employees yet")}
                hint={L("أضف الموظفين برواتبهم عشان تحسب رواتب الشهر", "Add your employees with their salaries to calculate the month's payroll")} icon={<Users className="size-10" />}
                action={<Button onClick={() => setForm({ ...empty })}><UserPlus className="size-4" /> {L("موظف جديد", "New employee")}</Button>} />
       ) : (

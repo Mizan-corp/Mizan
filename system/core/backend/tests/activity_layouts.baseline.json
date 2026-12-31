@@ -1783,39 +1783,50 @@
       "screen": "restaurant.recipes"
      },
      {
-      "label": "فواتير الطلبات والضيافة",
+      "label": "الفواتير والمرتجعات",
       "screen": "pos.sales"
+     },
+     {
+      "label": "الورديات",
+      "screen": "pos.shifts"
      }
     ],
-    "label": "الصالة والتشغيل الفندقي"
+    "label": "المطعم"
    },
    {
     "id": "kitchen_stock",
     "items": [
      {
-      "label": "المكونات والمخزون الغذائي",
+      "label": "الأصناف",
+      "screen": "inventory.products"
+     },
+     {
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
-      "label": "توريدات الأغذية والخضار",
+      "label": "المشتريات",
       "screen": "inventory.purchases"
+     },
+     {
+      "screen": "inventory.operations"
      }
     ],
-    "label": "المطبخ والمخزون الغذائي"
+    "label": "المخزون والمشتريات"
    },
    {
     "id": "dining_finance",
     "items": [
      {
-      "label": "حسابات عملاء الشركات والولاء",
+      "label": "العملاء",
       "screen": "finance.customers"
      },
      {
-      "label": "موردو اللحوم والأغذية",
+      "label": "الموردين",
       "screen": "finance.suppliers"
      },
      {
-      "label": "الخزينة والمالية اليومية",
+      "label": "الخزائن والمصروفات",
       "screen": "finance.finance"
      },
      {
@@ -1831,29 +1842,34 @@
       "screen": "accounting.periods"
      },
      {
-      "label": "تقارير المبيعات وهدر المطبخ",
+      "label": "التقارير",
       "screen": "reporting.reports"
      }
     ],
-    "label": "المالية وحسابات العملاء"
+    "label": "المالية"
    },
    {
     "id": "dining_staff",
     "items": [
      {
-      "label": "الشيفات وطاقم الخدمة",
+      "label": "فريق المطعم",
       "screen": "hr.hr"
      },
      {
-      "label": "ورديات العمل",
-      "screen": "pos.shifts"
+      "screen": "hr.hr_payroll"
      },
      {
-      "label": "إعدادات المطعم",
+      "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
+     },
+     {
+      "label": "الإعدادات",
       "screen": "core.settings"
      }
     ],
-    "label": "الكادر والإدارة"
+    "label": "الموظفين والإدارة"
    }
   ],
   "roles": {

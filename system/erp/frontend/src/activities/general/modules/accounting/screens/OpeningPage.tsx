@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, TriangleAlert } from "lucide-react";
 import { api } from "@/lib/api";
 import { date as fmtDate, qty } from "@/lib/format";
+import { ListRow, ListRows, ListSummary, ResponsiveList } from "@/components/app/list";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Spinner } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
@@ -93,7 +94,9 @@ export default function OpeningPage() {
               </ul>
             )}
             {p.taken_out && <TakenOutOfDrawers out={p.taken_out} />}
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <ListSummary figures={[{ label: t("إجمالي المدين"), value: <Money value={p.total_debit} /> }, { label: t("إجمالي الدائن"), value: <Money value={p.total_credit} /> }]}
+                         notes={Object.entries(p.sections).map(([k, s]) => <>{t(SECTION[k] ?? k)} ({s.count}) <Money value={s.debit || s.credit} /> {t(s.debit ? "مدين" : "دائن")}</>)} />
+            <div className="hidden gap-3 md:grid md:grid-cols-2 lg:grid-cols-4">
               {Object.entries(p.sections).map(([k, s]) => (
                 <div key={k} className="rounded-xl border border-line bg-card p-3">
                   <p className="text-xs text-muted">{t(SECTION[k] ?? k)} ({s.count})</p>
@@ -110,7 +113,7 @@ export default function OpeningPage() {
             {!p.lines.length ? (
               <Empty text={t("لا توجد أرصدة لترحيلها")} hint={t("لا عملاء ولا موردون ولا خزائن ولا مخزون بأرصدة")} />
             ) : (
-              <div className="overflow-x-auto rounded-xl border border-line bg-card">
+              <ResponsiveList tableFrom={600} table={<div className="overflow-x-auto rounded-xl border border-line bg-card">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-line text-xs text-muted">
@@ -140,7 +143,17 @@ export default function OpeningPage() {
                     </tr>
                   </tfoot>
                 </table>
-              </div>
+              </div>}>
+                {[...new Set(p.lines.map((l) => l.section))].map((k) => (
+                  <ListRows key={k} label={t("القيد الافتتاحي (معاينة)")} heading={t(SECTION[k] ?? k)}>
+                    {p.lines.filter((l) => l.section === k).map((l, i) => (
+                      <ListRow key={i} wholeName title={named(l.label, l.label_en)}
+                               amount={<><Money value={l.debit || l.credit} /> <span className="text-[13px] font-normal text-muted">{t(l.debit ? "مدين" : "دائن")}</span></>}
+                               details={[l.account ? <><span className="num" dir="ltr">{l.account.code}</span> <bdi lang={lang(named(l.account.name, l.account.name_en))}>{named(l.account.name, l.account.name_en)}</bdi></> : t("يُنشأ تلقائياً")]} />
+                    ))}
+                  </ListRows>
+                ))}
+              </ResponsiveList>
             )}
             {p.skipped_no_cost.length > 0 && (
               <div className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">

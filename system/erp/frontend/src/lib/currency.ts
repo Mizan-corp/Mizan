@@ -17,6 +17,12 @@ export function currencyLabel(raw: string | null | undefined, english = false): 
   return NAMES[v.toUpperCase()] ?? v;
 }
 
+/** The three-letter code of what the shop wrote, a code or a name shown after an amount; null for any other words. */
+export function currencyCode(raw: string | null | undefined): string | null {
+  const v = (raw ?? "").trim() || "EGP";
+  return /^[a-z]{3}$/i.test(v) ? v.toUpperCase() : Object.keys(NAMES).find((code) => NAMES[code] === v) ?? null;
+}
+
 /** An amount with the currency: "1,234.50 ج.م". */
 export function moneyIn(value: string | number | Decimal | null | undefined, currency: string): string {
   return `${money(value)} ${currency}`;
@@ -30,4 +36,10 @@ export function useCurrency(): string {
     staleTime: 5 * 60_000,
   });
   return currencyLabel(q.data?.currency, english);
+}
+
+/** The code of the shop's currency; null when it isn't known: still loading, not read, or written in other words. */
+export function useCurrencyCode(): string | null {
+  const q = useQuery({ queryKey: ["settings"], queryFn: () => api.get<{ currency?: string }>("/settings"), staleTime: 5 * 60_000 });
+  return q.data ? currencyCode(q.data.currency) : null;
 }

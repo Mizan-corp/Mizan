@@ -173,7 +173,8 @@
       "label_en": "Recipes and waste",
       "label": "الوصفات والهادر",
       "icon": "BookOpen",
-      "permission": "restaurant:recipes|restaurant:waste"
+      "permission": "restaurant:recipes|restaurant:waste",
+      "kept": ["restaurant_recipes", "restaurant_waste_logs"]
     }
   ],
   "widgets": [],

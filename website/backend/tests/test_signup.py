@@ -97,22 +97,22 @@ async def test_signup_offers_only_finished_activities(inbox):
     from app.db.base import AsyncSessionLocal
     from app.framework import sizes
 
-    assert activities()["restaurant"]["offered"] is False and "restaurant" in SECTORS
+    assert activities()["fashion"]["offered"] is False and "fashion" in SECTORS
     tag = uuid.uuid4().hex[:8]
-    body = {"company_name": f"مطعم {tag}", "sector": "restaurant", "scale": "small", "owner_username": f"su_{tag}",
+    body = {"company_name": f"محل {tag}", "sector": "fashion", "scale": "small", "owner_username": f"su_{tag}",
             "owner_password": "longpass1", "owner_full_name": "مالك الاختبار", "owner_email": f"r-{tag}@example.com",
             "owner_phone": "01001234567"}
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         page = (await c.get("/platform/branding")).json()
         offered = page["offered"]
         assert page["sizes"] == sizes.asked(OFFERED)
-        assert offered == OFFERED and "retail" in offered and "restaurant" not in offered
+        assert offered == OFFERED and {"retail", "restaurant"} <= set(offered) and "fashion" not in offered
         r = await c.post("/platform/signup", json=body)
         assert r.status_code == 422 and r.json()["detail"] == NOT_OFFERED
         # Every other one too, by its own id or an old name of it, whatever the page let through.
         old = json.loads((Path(app_catalog.__file__).parent / "legacy_ids.json").read_text(encoding="utf-8"))["legacy_activities"]
         closed = {a for a in SECTORS if a not in OFFERED}
-        assert {"restaurant", "healthcare", "dental"} <= closed
+        assert {"fashion", "healthcare", "dental"} <= closed
         for sector in sorted(closed | {name for name, now in old.items() if now in closed}):
             r = await c.post("/platform/signup", json={**body, "sector": sector})
             assert r.status_code == 422 and r.json()["detail"] == NOT_OFFERED, sector

@@ -201,6 +201,10 @@ the microphone or the location. The ERP's and the website's values are in `nginx
   Secure whatever a hop reports (`app/core/cookies.py`; tests: `tests/test_forwarded_proto.py` and
   `system/core/backend/tests/test_cookie_secure.py`).
 - Memory (measured): API ~190 MB, PostgreSQL ~60 MB, nginx ~5 MB.
+- Ubuntu's own package check (`apt-daily`) runs at 04:20, when nobody sells and none of the jobs above is due, at the lowest
+  CPU and disk priority (`Nice=19`, idle I/O): a systemd drop-in on the machine, not in this folder, so a new machine needs
+  it too. At its own random hour it ran at noon on 31 December 2026, kept the disk busy and memory short for three minutes,
+  and `/api/health` answered 503 (`database: timeout`) for under a minute.
 
 ## The hourly off-site dump
 

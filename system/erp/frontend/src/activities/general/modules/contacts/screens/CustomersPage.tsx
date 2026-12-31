@@ -37,6 +37,7 @@ import { ImportDialog } from "@app/components/import/ImportDialog";
 import { InactiveBalancesNotice } from "@app/components/InactiveBalancesNotice";
 import { SampleTag } from "@app/components/SampleTag";
 import { inCredit } from "@app/lib/customerBalance";
+import { countForm, type CountForms } from "@app/lib/countForm";
 import { useErpText } from "@app/lib/erpStrings";
 import { unbroken } from "@app/lib/unbroken";
 import { ReversePaymentDialog } from "../components/ReversePaymentDialog";
@@ -132,6 +133,8 @@ function accountState(c: Customer): { word: string; tone: "destructive" | "due" 
   if (balance.lt(0)) return { word: "ليه عندك", tone: "info" };
   return { word: "خالص", tone: "success" };
 }
+
+const OWING_OF: CountForms = ["عليهم فلوس من عميل واحد", "عليهم فلوس من عميلين", "عليهم فلوس من {n} عملاء", "عليهم فلوس من {n} عميل"];
 
 export default function CustomersPage() {
   const words = useErpText();
@@ -342,6 +345,7 @@ export default function CustomersPage() {
 
   const customers = list.data ?? [];
   const s = summary.data;
+  const listed = (s?.total ?? 0) + (showInactive ? 0 : s?.inactive_with_balance ?? 0);
   const matching = search ? found.data : s;
   // Without the counts (no permission for them), a full page means there may be another.
   const pages = matching
@@ -418,7 +422,7 @@ export default function CustomersPage() {
 
       <ListSummary figures={[{ label: t("إجمالي المديونيات"), value: s ? <Money value={Number(s.total_due)} /> : "—" }]}
                    notes={s && [
-                     <><Num value={s.debtors} /> {t("عليهم فلوس من")} <Num value={s.total + (showInactive ? 0 : s.inactive_with_balance)} /> {t("عميل")}</>,
+                     <><Num value={s.debtors} /> {tf(OWING_OF[countForm(listed)], { n: listed })}</>,
                      s.over_limit > 0 && <><Num value={s.over_limit} /> {t("فوق الحد المسموح")}</>,
                    ]} />
       <div className="hidden gap-4 md:grid md:grid-cols-2 lg:grid-cols-4">

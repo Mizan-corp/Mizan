@@ -7,6 +7,7 @@ addErpStrings({
   "فيه فواتير محفوظة ما اتسجّلتش. دوس على «ما اتسجّلتش، شوف السبب».": "Some saved invoices weren’t recorded. Press “Not recorded, see why”.",
   "هذه الشاشة تحتاج إلى اتصال": "This screen needs a connection",
   "لم تُحمَّل هذه الشاشة": "This screen didn’t load",
+  "تُفتح بعد عودة الاتصال.": "It opens when the connection is back.",
   "تُفتح بعد عودة الاتصال. نقطة البيع تعمل دون اتصال.": "It opens when the connection is back. The point of sale works without one.",
   "نقطة البيع": "Point of sale",
   "إعادة المحاولة": "Try again",

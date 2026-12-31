@@ -169,7 +169,7 @@ async def _over_with_a_manager():
         await s.commit()
     async with AsyncSessionLocal() as s:
         await books.pos_service.close_shift_with_manager(s, env["shift_id"], SimpleNamespace(
-            manager_id=env["cashier_id"], manager_password="Pass123!", closing_balance=D("1150"), next_day_drawer=None, notes=None), env["cashier_id"])
+            rest=None, manager_id=env["cashier_id"], manager_password="Pass123!", closing_balance=D("1150"), next_day_drawer=None, notes=None), env["cashier_id"])
     return env, made
 
 

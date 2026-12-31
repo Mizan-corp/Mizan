@@ -54,7 +54,8 @@ It replaced an advisory lock and a `MAX(number)` scan of the workspace's entries
 Every sale of the workspace waits for that row while another transaction holds it. So a transaction that posts many
 entries makes them first, inside `with holding(Held())`, where `post()` and `reverse()` check everything as always but
 write nothing and take no number, and calls `write()` last: it takes all their numbers in one step and writes them.
-Whatever is refused on the way leaves the numbers untouched.
+Whatever is refused on the way leaves the numbers untouched. A part with a savepoint of its own goes in `held.apart()`, which
+forgets its entries when it is refused. An Excel import and its undo are written this way (`import.saving`).
 
 **The shop's own money moving is never profit:** cash put in or taken out of a drawer or a safe by hand goes
 through the owner's current account (role `owner_current`, equity), unless whoever enters it says it is income.
@@ -389,7 +390,7 @@ missing part):
 | employees | employee advances: what no approved month has taken back, not cancelled and not settled outside the payroll | | employee |
 | salaries | | salaries payable: the net of every month approved and not paid yet | employee |
 | safes, banks, wallets | its money account (created if needed) | | |
-| drawers | each branch's drawer: the open shifts' initial amount + cash sales and deposits − returns, expenses, withdrawals, revenue delivery (wallet rows excluded, cancelled rows excluded), and what a closed shift left there if no later one opened on it (`services/drawers.py`) | | branch |
+| drawers | each branch's drawer: the open shifts' initial amount + cash sales and deposits − returns, expenses, withdrawals, revenue delivery (wallet rows excluded, cancelled rows excluded), and what a closed shift left there if no later one opened on it; one nobody counted, what it should hold less what a later one opened on it with, until its count (`services/drawers.py`) | | branch |
 | customer_deposits | | customer deposits: the money held with no bill yet | |
 | goods_unpriced | | goods received whose price isn't known yet, at what they came in at | |
 | inventory | inventory: Σ on-hand quantity × average cost per branch, less what it sold below zero, with what left for a repair or a website order not invoiced yet (a product with no cost is skipped and listed in `skipped_no_cost`) | | branch |

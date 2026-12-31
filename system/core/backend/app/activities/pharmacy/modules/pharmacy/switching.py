@@ -3,5 +3,6 @@
 RECORDS = (
     ("pharmacy_prescriptions", "الروشتات", "Prescriptions"),
     ("pharmacy_controlled_logs", "سجل الأدوية المراقبة", "Controlled medicines register"),
+    ("pharmacy_controlled_returns", "اللي رجع من الأدوية المراقبة", "Controlled medicines that came back"),
     ("pharmacy_drugs", "بيانات الأدوية", "Medicine details"),
 )
