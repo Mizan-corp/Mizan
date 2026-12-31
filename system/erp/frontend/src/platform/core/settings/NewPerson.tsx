@@ -5,14 +5,16 @@ import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { Button } from "@/components/kit/button";
+import { Switch } from "@/components/kit/switch";
 import { Editor } from "@app/framework/settings/Editor";
-import { FIELD } from "@app/framework/settings/SettingRow";
+import { EDGE, FIELD, SWITCH } from "@app/framework/settings/SettingRow";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { Chips } from "./Chips";
-import { ACCOUNTS, SHORTEST_NAME, SHORTEST_PASSWORD, STAFF } from "./parts";
+import { EveryBranch } from "./EveryBranch";
+import { HELP, managerSays, SHORTEST_NAME, SHORTEST_PASSWORD, STAFF } from "./parts";
 import type { Shop } from "./Staff";
-import { everywhere, mayGive, seesAccounts, worksInBranch } from "./work";
+import { manages, told, worksInBranch } from "./work";
 
 /** The field the server refused, when it named one of the form's. */
 const fieldOf = (e: unknown) => {
@@ -32,15 +34,22 @@ function Form({ shop, onDone }: { shop: Shop; onDone: () => void }) {
   const nav = useNavigate();
   const qc = useQueryClient();
   const id = useId();
-  const can = useAuth((s) => s.can);
-  const roles = shop.roles.filter((r) => r.standard && r.here && mayGive(r, can));
+  const reaches = useAuth((s) => !!s.user?.all_branches);
+  const roles = shop.roles.filter((r) => r.standard && r.here && r.may_give);
   const [form, setForm] = useState({ full_name: "", username: "", password: "", role: roles.find((r) => r.code === "cashier")?.code ?? roles[0]?.code ?? "" });
-  const [branches, setBranches] = useState<string[]>([]);
+  // Someone who works in one branch only adds people to it.
+  const places = shop.branches.filter((b) => b.mine !== false);
+  const [branches, setBranches] = useState<string[]>(!reaches && places.length === 1 ? [places[0].id] : []);
+  const [every, setEvery] = useState(false);
+  const [manager, setManager] = useState(true);
   const [tried, setTried] = useState(false);
   const role = roles.find((r) => r.code === form.role);
-  const all = !!role && everywhere({ permissions: role.grants, is_manager: false });
-  // With one branch the server gives it by itself; with several someone chooses.
-  const chooses = shop.branches.length > 1 && !all, needs = chooses && !!role && worksInBranch(role.grants);
+  // With one branch the server gives it by itself; with several someone chooses, and everyone starts on their own.
+  const chooses = shop.branches.length > 1, managing = !!role && manages({ permissions: role.grants, is_manager: false }, shop.permissions);
+  const all = chooses && every && managing && reaches, needs = chooses && !all && !!role && (!reaches || worksInBranch(role.grants));
+  const as = role && told(role, !chooses || all);
+  // The role that promises everything comes with the «مدير» switch on: without it, it takes nothing out of its own safe.
+  const boss = role?.code === "admin";
   const signIn = form.username.trim();
   const taken = shop.people.some((p) => p.username.toLowerCase() === signIn.toLowerCase());
   const wrong = {
@@ -76,7 +85,7 @@ function Form({ shop, onDone }: { shop: Shop; onDone: () => void }) {
       setTried(true);
       const first = (Object.keys(wrong) as (keyof typeof wrong)[]).find((k) => wrong[k]);
       if (first) document.getElementById(`${id}-${first}`)?.focus();
-      else if (!add.isPending) add.mutate({ full_name: form.full_name.trim(), username: signIn, password: form.password, role: form.role, ...(chooses && { warehouse_ids: branches }) });
+      else if (!add.isPending) add.mutate({ full_name: form.full_name.trim(), username: signIn, password: form.password, role: form.role, ...(boss && { is_manager: manager }), ...(chooses && (all ? { all_branches: true } : { warehouse_ids: branches })) });
     }}>
       <div className="grid gap-4 sm:grid-cols-2">
         {field("full_name", t("الاسم"), { autoFocus: true, dir: "auto" })}
@@ -89,19 +98,26 @@ function Form({ shop, onDone }: { shop: Shop; onDone: () => void }) {
       <div>
         <label htmlFor={`${id}-role`} className="mb-1.5 block text-sm font-medium">{t("الدور")}</label>
         <select id={`${id}-role`} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className={cn(FIELD, "h-11 md:h-10")}>
-          {roles.map((r) => <option key={r.code} value={r.code}>{named(r.name, r.name_en)}</option>)}
+          {roles.map((r) => { const x = r === role ? as! : told(r, chooses ? null : true); return <option key={r.code} value={r.code}>{named(x.name, x.name_en)}</option>; })}
         </select>
-        {role && <p className="mt-1.5 text-[13px] text-muted-foreground">{en ? role.about_en : role.about}</p>}
+        {as && <p className="mt-1.5 text-[13px] text-muted-foreground">{en ? as.about_en : as.about}</p>}
       </div>
       {chooses && (
         <div id={`${id}-branches`} tabIndex={-1} role="group" aria-labelledby={`${id}-where`} className="outline-none">
           <p id={`${id}-where`} className="mb-1.5 text-sm font-medium">{t("بيشتغل فين")}</p>
-          <Chips options={shop.branches} value={branches} onChange={setBranches} />
-          {role && seesAccounts(role.grants) && <p className="mt-1.5 text-[13px] text-muted-foreground">{t(ACCOUNTS)}</p>}
+          <div className="space-y-2.5">
+            {managing && reaches && <EveryBranch permissions={role.grants} checked={every} onChange={setEvery} />}
+            {!all && <Chips options={places} value={branches} onChange={setBranches} />}
+          </div>
           {why("branches")}
         </div>
       )}
-      {all && shop.branches.length > 1 && <p className="text-[13px] text-muted-foreground">{t("الدور ده بيشتغل في كل الفروع.")}</p>}
+      {boss && (
+        <div className={cn("flex items-center justify-between gap-5 rounded-lg border px-3.5 py-2.5 text-sm", EDGE)}>
+          <div className="min-w-0"><p id={`${id}-manager`} className="font-medium">{t("مدير")}</p><p id={`${id}-manager-says`} className={HELP}>{t(managerSays(role!.grants))}</p></div>
+          <Switch aria-labelledby={`${id}-manager`} aria-describedby={`${id}-manager-says`} checked={manager} className={SWITCH} onCheckedChange={setManager} />
+        </div>
+      )}
       {add.isError && !refused && <p role="alert" className="text-[13px] text-destructive-ink">{(add.error as Error).message || t("ماتضافش. جرّب تاني.")}</p>}
       <div className="flex gap-2 pt-1">
         <Button type="submit" className="h-11 px-7 max-sm:flex-1 md:h-10 md:px-5" disabled={add.isPending}>{t(add.isPending ? "بنضيفه…" : "ضيفه")}</Button>

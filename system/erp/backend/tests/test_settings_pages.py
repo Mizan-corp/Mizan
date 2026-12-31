@@ -47,13 +47,13 @@ async def test_a_page_is_there_only_with_its_module():
     assert refused.status_code == 403
 
 
-async def test_someone_with_no_permission_sees_nothing_and_changes_nothing():
+async def test_someone_with_no_permission_has_only_their_own_screen_and_changes_nothing():
     env = await _env()
     async with _client() as c:
         assert (await c.get("/settings/pages")).status_code == 401
         got = await _pages(c, env, "cashier")
         refused = await _put(c, env, "cashier", inventory__prevent_negative_stock=False)
-    assert got["pages"] == [] and got["sections"] == [] and got["values"] == {}
+    assert {p["id"] for p in got["pages"]} == {s["page"] for s in got["sections"]} == {"me"} and got["values"] == {}
     assert refused.status_code == 403
     assert await _stored(env, "mod_settings_inventory") is None
 
@@ -162,13 +162,12 @@ async def test_the_till_answers_every_setting_of_its_own():
     assert set(TillValues.model_fields) == {f.key for f in registry.get_manifest("pos").settings_schema}
 
 
-async def test_todays_screens_are_in_the_list_until_their_pages_are():
+async def test_every_page_is_in_the_settings_and_none_leads_to_an_old_screen():
     env = await _env()
     async with _client() as c:
         await _modules(env, "inventory", "pos", "repairs")
         got = await _pages(c, env)
-    # Staff is there too, for whoever holds `users`; this manager doesn't.
-    assert {p["id"]: p["to"] for p in got["pages"] if "to" in p} == {"modules": "/modules"}
+    assert got["pages"] and not [p["id"] for p in got["pages"] if "to" in p]
 
 
 async def test_the_first_page_says_how_each_is_set_and_what_is_still_to_finish():
@@ -176,6 +175,7 @@ async def test_the_first_page_says_how_each_is_set_and_what_is_still_to_finish()
     async with _client() as c:
         await _modules(env, "inventory", "pos", "sales")
         await _exec(env, "DELETE FROM store_settings WHERE tenant_id = :t AND key IN ('store_phone', 'store_address')", t=env["tenant_id"])
+        await _exec(env, "UPDATE users SET all_branches = false WHERE tenant_id = :t AND full_name = 'accountant'", t=env["tenant_id"])  # who has them all needs none
         first = await _pages(c, env)
         await _exec(env, "UPDATE sys_roles SET grants = grants || '[\"users\"]' WHERE tenant_id = :t AND code LIKE 'manager%'", t=env["tenant_id"])
         with_people = await _pages(c, env)
@@ -195,7 +195,7 @@ async def test_the_first_page_says_how_each_is_set_and_what_is_still_to_finish()
     todo = {check["page"]: check for check in first["checks"]}
     assert (todo["shop"]["done"], todo["shop"]["title_en"]) == (False, "Write the shop's phone and address")
     # Two have no branch, and are named only to whoever manages people.
-    assert "staff" not in todo and "accountant" not in json.dumps(first)
+    assert "staff" not in todo and "accountant" not in json.dumps([first["now"], first["checks"]])
     staff = next(check for check in with_people["checks"] if check["page"] == "staff")
     assert (staff["done"], staff["title"]) == (False, "accountant وواحد كمان من غير فرع")
     assert with_people["now"]["staff"] == {"ar": "4 شغالين · accountant وواحد كمان من غير فرع", "en": "4 active · accountant and 1 more have no branch"}
@@ -320,10 +320,10 @@ async def test_the_repairs_page_says_who_prices_and_leads_to_the_rest():
     async with _client() as c:
         await _modules(env, "inventory", "repairs", "website")
         got = await _pages(c, env)
-        assert got["now"]["repairs"]["en"] == "7 stages · Receipt on a roll"
+        assert got["now"]["repairs"]["en"] == "8 stages · Receipt on a roll"
         assert got["values"]["repairs.who_prices"] == {"ar": "manager", "en": "manager"}
         panels = {s["id"]: s for s in got["sections"] if s["page"] == "repairs"}
-        assert list(panels) == ["intake", "price", "stages", "device"]
+        assert list(panels) == ["intake", "price", "warranty", "stages", "device", "branches"]
         # Its receipt's settings stay on the receipts page; the panel that leads to them holds none.
         assert panels["intake"]["settings"] == []
         assert [s["name"] for p in got["sections"] for s in p["settings"] if "repairs/intake" in (s.get("also_on") or [])] == ["repairs.paper", "repairs.terms"]

@@ -213,6 +213,11 @@ async def test_taking_a_paper_back(shop):
     assert await shop.db(lambda s: withdraw(s, "2")) is True
     assert (await d.prints())["title"] == "ترابيزة 1"
     assert (await d.turn())["waiting"] == 0
+    await shop.send("3")
+    await shop.older(timedelta(minutes=2))
+    [told] = (await shop.get("/print/papers/late")).json()["papers"]
+    assert (await shop.post("/print/papers/known", {"papers": [told["id"]]})).status_code == 204
+    assert await shop.db(lambda s: withdraw(s, "3")) is False  # they were told: it can't be taken back in silence
 
 
 async def test_trying_it(shop):
@@ -272,6 +277,26 @@ async def test_a_paper_with_nobody_to_tell_reaches_the_manager_at_once(shop):
     await shop.older(timedelta(seconds=30))
     assert sorted(await titles(shop)) == ["ترابيزة 1", "ترابيزة 2"]  # the waiter's phone never asked: it is off
     assert await titles(shop, another) == []
+
+
+async def test_a_branchs_late_paper_reaches_the_manager_who_works_there(shop):
+    """Neither has «كل الفروع»: one works in the paper's branch, the other in the next."""
+    here, there = await _user(shop.id, "manager"), await _user(shop.id, "manager")
+    ids = {w: uuid.UUID((await shop.get("/auth/me", h=h)).json()["id"]) for w, h in ((shop.here, here), (shop.there, there))}
+    for branch, who in ids.items():
+        await shop.db(lambda s, b=branch, u=who: s.execute(text("INSERT INTO user_warehouses (user_id, warehouse_id) VALUES (:u, :b) ON CONFLICT DO NOTHING"), {"u": u, "b": uuid.UUID(b)}))
+        await shop.db(lambda s, b=branch, u=who: s.execute(text("DELETE FROM user_warehouses WHERE user_id = :u AND warehouse_id <> :b"), {"u": u, "b": uuid.UUID(b)}))
+    await shop.db(lambda s: s.execute(text("UPDATE users SET all_branches = false WHERE id = ANY(:ids)"), {"ids": list(ids.values())}))
+    await shop.send("1")  # from the website
+    assert (await shop.get("/print/papers/late", h=here)).json() == {"papers": [], "coming": True, "watch": True}
+    await shop.older(timedelta(seconds=70))
+    assert await titles(shop, here) == ["ترابيزة 1"]
+    assert (await shop.get("/print/papers/late", h=there)).json() == {"papers": [], "coming": False, "watch": False}
+    late = (await shop.get("/print/papers/late", h=here)).json()["papers"][0]["id"]
+    await shop.post("/print/papers/known", {"papers": [late]}, h=there)
+    assert await titles(shop, here) == ["ترابيزة 1"], "nor does the other branch's manager answer for it"
+    await shop.post("/print/papers/known", {"papers": [late]}, h=here)
+    assert await titles(shop, here) == []
 
 
 async def test_a_paper_they_told_the_kitchen_of_says_so(shop):

@@ -8,17 +8,51 @@ import { Button } from "@/components/kit/button";
 import { Skeleton } from "@/components/kit/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
 import { formatDateTime } from "@/lib/format";
+import { useAuth } from "@/stores/auth";
 import { useBranch } from "@app/components/AppShell";
+import { useBranchView } from "@app/components/branchView";
 import { KpiCard, PanelCard } from "@app/framework/widgets";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { owedOn, statusLabel } from "../sales/lib";
 import "../sales/salesStrings";
-import { useCurrentShift, useRecentSales } from "./api";
+import { useCurrentShift, useOpenShifts, useRecentSales } from "./api";
 import { SampleTag } from "@app/components/SampleTag";
 import "./widgetStrings";
 
+/** Over several branches: how many shifts are open, and where. One person's own shift says nothing about them. */
+function OpenShifts() {
+  const { t, tf, en } = useErpText();
+  const { nameOf } = useBranchView();
+  const { tenantTo } = useTenantNav();
+  const shifts = useOpenShifts(true);
+  const where = [...new Set((shifts.data ?? []).map((s) => nameOf(s.warehouse_id)).filter(Boolean))] as string[];
+  const named = where.slice(0, 2).join(en ? ", " : "، ");
+  return (
+    <KpiCard
+      label={t("الورديات المفتوحة")}
+      icon={Clock}
+      footer={
+        <div className="flex w-full items-center justify-between gap-2">
+          <span className="truncate">{shifts.isError ? t("تعذر معرفة حالتها الآن") : !where.length ? (shifts.isPending ? "" : t("لا توجد وردية مفتوحة"))
+            : where.length > 2 ? tf("{names} و{n} غيرهم", { names: named, n: where.length - 2 }) : named}</span>
+          <Link to={tenantTo("/shifts")} className="shrink-0 font-bold text-primary hover:underline max-sm:-my-3 max-sm:py-3.5">{t("الورديات ←")}</Link>
+        </div>
+      }
+    >
+      {shifts.isPending ? <Skeleton className="h-8 w-16" /> : <span className="num text-3xl font-black text-foreground">{shifts.isError ? "—" : shifts.data.length}</span>}
+    </KpiCard>
+  );
+}
+
+/** Who has no «الورديات» is given their own shifts only, so their card stays about their own. */
 export function ShiftStatus() {
+  const { all } = useBranchView();
+  const can = useAuth((s) => s.can);
+  return all && can("shifts") ? <OpenShifts /> : <MyShift />;
+}
+
+function MyShift() {
   const { t } = useErpText();
   const { branchId } = useBranch();
   const shift = useCurrentShift(branchId);
@@ -58,7 +92,8 @@ export function ShiftStatus() {
 
 export function RecentSales() {
   const { t, lang } = useErpText();
-  const recent = useRecentSales(7);
+  const { asked, all, nameOf } = useBranchView();
+  const recent = useRecentSales(7, asked);
   const keys = useHasKeys();
   const { tenantTo } = useTenantNav();
   const rows = recent.data ?? [];
@@ -73,7 +108,7 @@ export function RecentSales() {
       }
     >
       <ListState
-        status={recent.isLoading ? "loading" : recent.isError ? "error" : "ready"}
+        status={recent.isPending ? "loading" : recent.isError ? "error" : "ready"}
         isEmpty={rows.length === 0}
         onRetry={() => recent.refetch()}
         emptyTitle={t("لا توجد مبيعات مسجلة")}
@@ -92,6 +127,7 @@ export function RecentSales() {
               <TableRow className="border-b border-border/60 text-[11px]">
                 <TableHead>{t("رقم الفاتورة")}</TableHead>
                 <TableHead>{t("العميل")}</TableHead>
+                {all && <TableHead>{t("الفرع")}</TableHead>}
                 <TableHead className="text-end">{t("الإجمالي")}</TableHead>
               </TableRow>
             </TableHeader>
@@ -112,6 +148,7 @@ export function RecentSales() {
                       <SampleTag show={inv.is_demo} />
                     </span>
                   </TableCell>
+                  {all && <TableCell className="whitespace-nowrap text-muted-foreground">{nameOf(inv.warehouse_id ?? "")}</TableCell>}
                   <TableCell className="text-end">
                     <span className="flex flex-col items-end gap-1">
                       <span className="font-mono font-black text-foreground"><Money value={Number(inv.net_total)} /></span>
@@ -125,9 +162,9 @@ export function RecentSales() {
         </TableShell>}>
           <ListRows label={t("أحدث الفواتير والعمليات")}>
             {rows.map((inv) => (
-              <ListRow key={inv.id} title={inv.customer_name ? <span lang={lang(inv.customer_name)}>{inv.customer_name}</span> : t("عميل نقدي")}
+              <ListRow key={inv.id} wholeName title={inv.customer_name ? <span lang={lang(inv.customer_name)}>{inv.customer_name}</span> : t("عميل نقدي")}
                        amount={<Money value={Number(inv.net_total)} className={inv.status === "cancelled" ? "font-normal text-muted-foreground line-through" : ""} />}
-                       details={[inv.is_demo && <SampleTag show />, <bdi className="num">{inv.invoice_number}</bdi>, formatDateTime(inv.created_at)]}
+                       details={[inv.is_demo && <SampleTag show />, <bdi className="num">{inv.invoice_number}</bdi>, formatDateTime(inv.created_at), all && nameOf(inv.warehouse_id ?? "")]}
                        aside={Number(owedOn(inv)) > 0 ? <StatusBadge status="متبقي" tone="warning" label={t("متبقي")} /> : t(statusLabel(inv))} />
             ))}
           </ListRows>

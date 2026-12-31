@@ -50,6 +50,15 @@ it("lists the header's branch, and says where a doctor's visit in another one is
   expect(screen.getByText("باطنة")).toBeTruthy();
 });
 
+it("lists a visit nobody priced without saying it is free", async () => {
+  get.mockImplementation(async (url: string) => (url === "/clinic/appointments"
+    ? { items: [visit("v1", "b2"), { ...visit("v2", "b2"), consultation_fee: 0, fee_not_said: true }, { ...visit("v3", "b2"), consultation_fee: 0, fee_not_said: false }], total: 3, pages: 1 }
+    : url === "/stock/warehouses" ? BRANCHES : url === "/settings" ? { currency: "EGP" } : { items: [], total: 0 }));
+  renderWithQuery(<Day />);
+  await waitFor(() => expect(screen.getAllByText("منى السيد")).toHaveLength(3));
+  expect(screen.getAllByText(/ج\.م|^—$/).map((x) => x.textContent)).toEqual(["250.00 ج.م", "—", "0.00 ج.م"]);
+});
+
 it("writes a test in the header's branch", async () => {
   renderWithQuery(<LabOrderDialog patient={{ id: "p1", full_name: "منى السيد" }} onClose={() => undefined} />);
   await waitFor(() => expect(screen.getByRole("option", { name: /سارة/ })).toBeTruthy());

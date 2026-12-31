@@ -1,25 +1,28 @@
 import type Decimal from "decimal.js";
 import { useQuery } from "@tanstack/react-query";
 import { Banknote, CircleAlert, Landmark, NotebookPen, ReceiptText, Smartphone, Split, User } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button, ErrorBox, Spinner } from "@/components/ui";
 import { Kbd } from "@/components/kit/kbd";
 import { D, money, moneyEGP } from "@/lib/format";
 import { useHasKeys } from "@/lib/keyboard";
+import { type Account, ofBranch } from "@app/components/accounts";
 import { REMEMBERED, remembered } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
 import { useCurrentShift, useDiscountLimit, usePosSettings } from "../api";
+import { whyNot } from "../answerLost";
 import { type Discount, discountOf, gapDiscount, overLimit, paymentGate } from "../lib";
 import { asNotes, CASH, type Choice, notesFor, overAccount, type Part, paying, walletRow } from "../paying";
 import { Amount } from "./Amount";
+import { type Buyer, BuyerDetails } from "./BuyerDetails";
 import { AmountBox } from "./AmountBox";
 import { isNumberBox, Keypad } from "./Keypad";
 import { Name } from "./Name";
 import { TillSheet } from "./till/TillSheet";
 import { CustomerPick, Standing } from "./CustomerPick";
 import { type PayCustomer, useCustomers } from "../customers";
-import "../payStrings";
+import { PAY_WORDS } from "../payStrings";
 
 /** What is being paid for, whoever made it: the till's cart, a table, a visit. Amounts as the server sends them. */
 export interface PayBill {
@@ -47,6 +50,8 @@ export interface Payment {
   /** Piastres let go, under a pound: the server works out the same. */
   rounding: string;
   customerId: string | null;
+  /** Who bought it, when the tax authority asks and it was given. For the sale only: it is written nowhere else. */
+  buyer?: Buyer;
 }
 
 export type Saved =
@@ -61,7 +66,7 @@ const pick = (on: boolean) => `rounded-xl border bg-card font-semibold hover:bor
 
 /** Taking the money for a bill. It never reads the till's cart: the caller passes the bill, makes the sale in
  * `save`, and says what follows. The rules are paying.ts's. */
-export function PaymentPanel({ bill, save, onSaved, children, blocked = false, above, onCustomer, headed = false, columns = false, beside = false, hotkeys = true, ready, waiting = false, start, onChoice }: {
+export function PaymentPanel({ bill, save, onSaved, children, blocked = false, stop, above, onCustomer, headed = false, columns = false, beside = false, hotkeys = true, ready, waiting = false, start, onChoice }: {
   bill: PayBill;
   /** If it throws, its message is shown and what was typed stays. */
   save: (payment: Payment) => Promise<Saved>;
@@ -69,8 +74,11 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, a
   /** The activity's own fields, above the confirm button; `blocked` while one is missing. */
   children?: ReactNode;
   blocked?: boolean;
-  /** Lines between the customer and the total: the till's discount on the sale. */
-  above?: ReactNode;
+  /** Why the bill can't be charged as it is: said over the button, which waits until there is no reason. */
+  stop?: string | null;
+  /** Lines between the customer and the total: the till's discount on the sale. A discount given there on a bill that has
+   * `setDiscount` goes through `give`: what was chosen stays, and the new total isn't asked about. */
+  above?: ReactNode | ((give: (discount: Discount | null) => Promise<void>) => ReactNode);
   onCustomer?: (id: string | null) => void;
   /** The total is written over the panel: in the title of the sheet it is in. */
   headed?: boolean;
@@ -87,12 +95,13 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, a
   start?: Choice | null;
   onChoice?: (choice: Choice) => void;
 }) {
-  const { t, tf } = useErpText();
+  const { t, tf } = useErpText(PAY_WORDS);
   const keys = useHasKeys();
-  const wallets = useQuery({ queryKey: ["pos-wallets"], queryFn: () => remembered<{ id: string; name: string }[]>("/wallets"), ...REMEMBERED });
+  const listed = useQuery({ queryKey: ["pos-wallets"], queryFn: () => remembered<Account[]>("/wallets"), ...REMEMBERED }).data;
+  const wallets = useMemo(() => ofBranch(listed, bill.warehouseId), [listed, bill.warehouseId]);
   const shift = useCurrentShift(bill.warehouseId);
   const maxDiscount = useDiscountLimit();
-  const { requireActiveShift } = usePosSettings();
+  const { requireActiveShift, buyerDetailsFrom } = usePosSettings();
 
   const [choice, setChoice] = useState<Choice>(start ?? CASH);
   const [customerId, setCustomerId] = useState(bill.customer?.id ?? null);
@@ -102,6 +111,8 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, a
   const [error, setError] = useState("");
   const [seen, setSeen] = useState(bill.total);
   const [own, setOwn] = useState(false); // the next new total is this panel's own discount: not news
+  const [asking, setAsking] = useState(false);
+  const [buyer, setBuyer] = useState<{ name: string | null; id: string }>({ name: null, id: "" }); // no name typed: the customer's
   const [gapTaken, setGapTaken] = useState<{ was: Discount | null; gap: string } | null>(null);
 
   const total = D(bill.total);
@@ -122,7 +133,7 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, a
   const theirs = bill.customer?.id ?? null, first = useRef(true);
   useEffect(() => { if (first.current) first.current = false; else setCustomerId(theirs); }, [theirs]);
   // One wallet needs no choosing.
-  const only = wallets.data?.length === 1 ? wallets.data[0].id : "";
+  const only = wallets.length === 1 ? wallets[0].id : "";
   useEffect(() => { if (only) setChoice((c) => (c.walletId ? c : { ...c, walletId: only })); }, [only]);
 
   const change = (c: Partial<Choice>) => { chosen.current = true; setError(""); setChoice((was) => ({ ...was, ...c })); onChoice?.({ ...choice, ...c }); };
@@ -146,24 +157,40 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, a
     setBusy("discount"); setError(""); setOwn(true);
     try { await bill.setDiscount!(to); setGapTaken(taken); } catch (e) { setOwn(false); setError((e as Error).message); } finally { setBusy(null); }
   };
-  useEffect(() => { if (own) { setSeen(bill.total); setOwn(false); } }, [bill.total]);
+  /** The amounts typed for the last total fitted it when a discount was given above them. */
+  const fitted = useRef(false);
+  const unfit = p.short.gt(0) || p.extra.gt(0) || p.waits === "covered";
+  const give = (to: Discount | null) => { fitted.current = !unfit; return discountTo(to, null); };
+  useEffect(() => {
+    if (!own) return;
+    setSeen(bill.total); setOwn(false);
+    if (fitted.current && unfit) change({ received: "", split: {} });
+    fitted.current = false;
+  }, [bill.total]);
+  const top = typeof above === "function" ? above(give) : above;
 
-  const off = blocked || !bill.lines.length || !!busy || moved || !gate.canPay || (!!p.waits && p.waits !== "customer");
-  const confirm = async () => {
+  const off = blocked || !!stop || !bill.lines.length || !!busy || moved || !gate.canPay || (!!p.waits && p.waits !== "customer");
+  const label = p.waits === "customer" ? t("اختار العميل") : blocked ? t("كمّل البيانات الأول") : choice.way === "credit" ? t("سجّل على الحساب")
+    : choice.way === "wallet" || choice.way === "bank" ? t("التحويل وصل") : t("تم الدفع");
+  // Asked last, once the money is settled, and only while the total is what they ask it from.
+  const asks = !!buyerDetailsFrom && total.gte(buyerDetailsFrom), buyerShown = asking && asks && !moved && !picking;
+  const confirm = async (given?: Buyer | "later") => {
     if (off) return;
     if (p.waits === "customer") return setPicking(true);
+    if (asks && !given) return setAsking(true);
     const payment: Payment = { parts: p.parts, onAccount: p.onAccount.toFixed(2), rounding: p.rounding.toFixed(2), customerId };
+    if (asks && given && given !== "later") payment.buyer = given;
     setBusy("save"); setError("");
-    try { onSaved(await save(payment), payment); } catch (e) { setError((e as Error).message); } finally { setBusy(null); }
+    try { const saved = await save(payment); setBuyer({ name: null, id: "" }); onSaved(saved, payment); } catch (e) { setError(whyNot(e, label, { tf })); } finally { setAsking(false); setBusy(null); }
   };
 
   // Run later, it confirms the bill as it is by then.
   const latest = useRef(confirm);
   useEffect(() => { latest.current = confirm; });
-  const press = () => { if (ready) ready(() => void latest.current()); else void confirm(); };
+  const press = (given?: Buyer | "later") => { if (ready) ready(() => void latest.current(given)); else void confirm(given); };
 
   const pressed = useRef<Record<string, () => unknown>>({});
-  useEffect(() => { pressed.current = hotkeys ? { F2: press, F3: () => { if (!busy) choose("credit"); } } : {}; });
+  useEffect(() => { pressed.current = !hotkeys ? {} : buyerShown ? { F2: () => document.querySelector<HTMLFormElement>("#pay-buyer form")?.requestSubmit() } : { F2: () => press(), F3: () => { if (!busy) choose("credit"); } }; });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "F2" || e.key === "F3") { e.preventDefault(); void pressed.current[e.key]?.(); } };
     window.addEventListener("keydown", onKey);
@@ -180,26 +207,32 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, a
   const typed = useRef<HTMLDivElement>(null);
   useEffect(() => { if (columns) box.current = typed.current?.querySelector("[data-cart-number]") ?? null; }, [columns, choice.way]);
   useEffect(() => { if (typing && !keys && scroller.current?.contains(document.activeElement)) document.activeElement!.scrollIntoView({ block: "center" }); }, [typing, keys]);
+  // The change comes over the keypad once there is some, and takes its room from the box being typed in: that stays whole.
+  useEffect(() => { if (typing && !keys && scroller.current?.contains(document.activeElement)) document.activeElement!.scrollIntoView({ block: "nearest" }); }, [choice, typing, keys]);
 
   const pickCustomer = <CustomerPick customers={customers.data} failed={customers.error?.message} onRetry={() => customers.refetch()} picked={customerId} onBack={columns ? undefined : () => setPicking(false)}
       onPick={(c) => { setError(""); setCustomerId(c?.id ?? null); setPicking(false); onCustomer?.(c?.id ?? null); }} />;
   if (picking && !columns) return pickCustomer;
+  const buyerStep = buyerShown && (
+    <div id="pay-buyer" className="contents">
+      <BuyerDetails from={buyerDetailsFrom!} total={total} name={buyer.name ?? customer?.name.slice(0, 100) ?? ""} id={buyer.id} busy={!!busy || waiting}
+        onName={(name) => setBuyer((b) => ({ ...b, name }))} onId={(id) => setBuyer((b) => ({ ...b, id }))} onBack={columns ? undefined : () => setAsking(false)} onCharge={(b) => press(b ?? "later")} />
+    </div>
+  );
+  if (buyerStep && !columns) return buyerStep;
 
   const split = choice.way === "split";
   const splitting = <button type="button" className={`${link} shrink-0 whitespace-nowrap`} onClick={() => choose(split ? (cashAllowed ? "cash" : "wallet") : "split")}><Split className="size-4" aria-hidden />{split ? t("ادفع بطريقة واحدة") : t("قسّم الدفع")}</button>;
   const rows: [string, string, typeof Banknote][] = [
     ...(cashAllowed ? [["cash", t("كاش"), Banknote] as [string, string, typeof Banknote]] : []),
-    ...(wallets.data ?? []).map((w): [string, string, typeof Banknote] => [walletRow(w.id), w.name, Smartphone]),
+    ...wallets.map((w): [string, string, typeof Banknote] => [walletRow(w.id), w.name, Smartphone]),
     ["bank", t("بنك"), Landmark], ["cheque", t("شيك"), ReceiptText],
   ];
-  const label = p.waits === "customer" ? t("اختار العميل") : blocked ? t("كمّل البيانات الأول") : choice.way === "credit" ? t("سجّل على الحساب")
-    : choice.way === "wallet" || choice.way === "bank" ? t("التحويل وصل") : t("تم الدفع");
-
   const cashBox = (
     <label className={columns ? "flex flex-col gap-1.5" : "flex items-center justify-between gap-3"}>
       <span className="font-semibold">{t("استلمت")}</span>
       <AmountBox id="pay-received" value={choice.received} onType={(received) => change({ received })} placeholder={money(total)}
-        className={`num h-14 rounded-xl text-2xl font-bold ${columns ? "w-full text-center" : "w-44 text-end"}`} />
+        className={`num h-14 scroll-my-2 rounded-xl text-2xl font-bold ${columns ? "w-full text-center" : "w-44 text-end"}`} />
     </label>
   );
   const splitRows = (
@@ -210,7 +243,7 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, a
           <div key={row} className="grid grid-cols-[1fr_9.5rem] gap-2">
             <button type="button" onClick={() => takeRest(row)} className={`flex min-h-12 min-w-0 items-center gap-2.5 px-3 py-1.5 text-start ${pick(on)}`}><Icon className="size-5 shrink-0" aria-hidden /><Name>{name}</Name></button>
             <AmountBox aria-label={name} placeholder="0" value={choice.split[row] ?? ""} onType={(v) => typeSplit(row, v)}
-              className={`num h-12 rounded-xl text-end text-lg font-bold ${on ? "border-primary" : ""}`} />
+              className={`num h-12 scroll-my-2 rounded-xl text-end text-lg font-bold ${on ? "border-primary" : ""}`} />
           </div>
         );
       })}
@@ -233,12 +266,12 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, a
           : p.extra.gt(0) ? <Line name={t("زيادة عن المطلوب")} v={p.extra} tone="text-destructive-ink" />
             : p.change.gt(0) ? <><Line name={t("الباقي للعميل")} v={p.change} tone="text-success-ink" /><p className="text-end text-sm text-muted-foreground"><span className="num">{asNotes(p.change)}</span></p></>
               : p.rounding.gt(0) ? <p className="text-sm text-muted-foreground">{tf("الفرق {gap} خصم تقريب", { gap: moneyEGP(p.rounding) })}</p>
-                : split && !choice.rest && <p className="font-semibold text-success-ink">{t("المبلغ كامل")}</p>}
+                : split && !choice.rest && <p className="font-semibold text-success-ink">{t("كده المبلغ كامل")}</p>}
     </div>
   );
 
   const panel = (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-inherit text-base" onFocus={(e) => { if (isNumberBox(e.target)) { box.current = e.target; setTyping(true); } else if (e.target instanceof HTMLInputElement) setTyping(false); }}>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-inherit text-base" onFocus={(e) => { if (isNumberBox(e.target) && !e.target.closest("[data-discount-open]")) { box.current = e.target; setTyping(true); } else if (e.target instanceof HTMLInputElement) setTyping(false); }}>
      <div ref={scroller} className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-inherit px-1 pb-2">
       {bill.title && <h3 className="text-lg font-bold">{bill.title}</h3>}
       {headed && !columns ? (
@@ -257,8 +290,8 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, a
       </button>
       )}
 
-      {columns ? <div className="flex items-center justify-between gap-3">{above}{splitting}</div> : above}
-      <div>
+      {columns ? <div className="flex items-center justify-between gap-3">{top}{splitting}</div> : top}
+      <div className="empty:hidden">
         {bill.extras?.map((x) => <p key={x.name} className="flex justify-between text-sm text-muted-foreground"><span>{x.name}</span><span className="num">{money(x.amount)}</span></p>)}
         {!headed && <p className="flex items-baseline justify-between gap-3"><span className="text-lg font-semibold">{t("المطلوب")}</span><Amount v={total} className="text-5xl leading-tight" /></p>}
         {gapTaken && (
@@ -282,7 +315,7 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, a
         <div role="radiogroup" aria-label={t("طريقة الدفع")} className="grid grid-cols-4 gap-2">
           {WAYS.map(([way, name, Icon]) => (
             <button key={way} type="button" role="radio" aria-checked={choice.way === way} disabled={way === "cash" && noShift} onClick={() => choose(way)}
-              className={`flex min-h-16 flex-col items-center justify-center gap-0.5 disabled:opacity-45 ${pick(choice.way === way)}`}><Icon className="size-5.5" aria-hidden />{t(name)}</button>
+              className={`flex min-h-[clamp(3rem,8.5svh,4rem)] flex-col items-center justify-center gap-0.5 disabled:opacity-45 ${pick(choice.way === way)}`}><Icon className="size-5.5" aria-hidden />{t(name)}</button>
           ))}
         </div>
       )}
@@ -291,7 +324,8 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, a
 
       {choice.way === "cash" && (<>
         {!columns && cashBox}
-        {total.gt(0) && <div className="grid auto-cols-fr grid-flow-col gap-2">
+        {/* On the keypad the amount is typed, and there is no room to show these whole. */}
+        {total.gt(0) && !onKeypad && <div className="grid auto-cols-fr grid-flow-col gap-2">
           <button type="button" aria-pressed={!choice.received} onClick={() => change({ received: "" })} className={`min-h-12 ${pick(!choice.received)}`}>{t("بالظبط")}</button>
           {notesFor(total).map((v) => (
             <button key={v} type="button" aria-pressed={D(choice.received || "0").eq(v)} onClick={() => change({ received: String(v) })} className={`num min-h-12 ${pick(D(choice.received || "0").eq(v))}`}>{v.toLocaleString("en-US")}</button>
@@ -299,17 +333,17 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, a
         </div>}
       </>)}
 
-      {choice.way === "wallet" && (wallets.data?.length ? (<>
+      {choice.way === "wallet" && (wallets.length ? (<>
         {!only && <div role="radiogroup" aria-label={t("اختار المحفظة")} className="grid grid-cols-2 gap-2">
-          {wallets.data.map((w) => <button key={w.id} type="button" role="radio" aria-checked={choice.walletId === w.id} onClick={() => change({ walletId: w.id })} className={`min-h-13 px-2 py-1.5 ${pick(choice.walletId === w.id)}`}>{w.name}</button>)}
+          {wallets.map((w) => <button key={w.id} type="button" role="radio" aria-checked={choice.walletId === w.id} onClick={() => change({ walletId: w.id })} className={`min-h-13 px-2 py-1.5 ${pick(choice.walletId === w.id)}`}>{w.name}</button>)}
         </div>}
         <p className="text-sm text-muted-foreground">{t("استنى رسالة التحويل قبل ما تأكد.")}</p>
-      </>) : wallets.data && <p className="text-sm text-muted-foreground">{t("مفيش محافظ متسجّلة. ضيفها من «الخزن والمحافظ».")}</p>)}
+      </>) : listed && <p className="text-sm text-muted-foreground">{t(listed.length ? "مفيش محفظة للفرع ده. ضيفها من «الخزن والمحافظ»." : "مفيش محافظ متسجّلة. ضيفها من «الخزن والمحافظ».")}</p>)}
       {choice.way === "bank" && <p className="text-sm text-muted-foreground">{t("الفلوس تدخل حساب البنك، مش الدرج.")}</p>}
 
       {split && <div className="flex flex-col gap-2">{!columns && splitRows}{splitRest}</div>}
 
-      {!onKeypad && <div className="sticky bottom-0 z-10 bg-inherit">{status}</div>}
+      {!onKeypad && <div className="sticky -bottom-2 z-10 -mb-2 bg-inherit pb-2">{status}</div>}
       {p.short.gt(0) && p.short.lt(total) && (
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" className="h-12" onClick={() => { change({ way: "split", split: split ? choice.split : { cash: choice.received }, rest: true }); if (!customer) setPicking(true); }}>{t("سجّل الباقي آجل")}</Button>
@@ -325,9 +359,10 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, a
       <div className="sticky bottom-0 flex-none space-y-2.5 bg-inherit pt-2">
         {onKeypad && <>{status}<Keypad to={box} /></>}
         {columns && <p className="flex items-baseline justify-between gap-3"><span className="text-lg font-semibold">{t("المطلوب")}</span><Amount v={total} className="text-4xl" /></p>}
-        {error && <ErrorBox message={error} />}
-        <button type="button" disabled={off} onClick={press}
-          className={`flex min-h-18 w-full items-center gap-3 rounded-xl ${columns ? "justify-center" : ""} bg-primary px-5 text-lg font-bold text-primary-foreground hover:bg-primary-hover disabled:bg-muted disabled:text-muted-foreground`}>
+        {stop && <p role="status" className="font-semibold text-destructive-ink">{stop}</p>}
+        {error && !stop && <ErrorBox message={error} />}
+        <button type="button" disabled={off} onClick={() => press()}
+          className={`flex min-h-[clamp(3.5rem,9.5svh,4.5rem)] w-full items-center gap-3 rounded-xl ${columns ? "justify-center" : ""} bg-primary px-5 text-lg font-bold text-primary-foreground hover:bg-primary-hover disabled:bg-muted disabled:text-muted-foreground`}>
           {busy === "save" || waiting ? <span className="mx-auto"><Spinner /></span> : <><span>{label}</span>{!columns && <span className="ms-auto"><Amount v={total} className="text-2xl" /></span>}{keys && <Kbd className="border-current/40 bg-transparent text-current">F2</Kbd>}</>}
         </button>
       </div>
@@ -342,6 +377,7 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, a
       </div>
       {panel}
       <TillSheet open={picking} onClose={() => setPicking(false)} title={t("اختار العميل")}>{pickCustomer}</TillSheet>
+      <TillSheet open={!!buyerStep} onClose={() => { if (!busy) setAsking(false); }} title={t("بيانات المشتري")}>{buyerStep}</TillSheet>
     </div>
   );
 }

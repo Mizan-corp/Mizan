@@ -87,6 +87,8 @@ Besides the ERP's own records, every workspace has (all tenant-scoped, with RLS)
 | `drawer_transactions.cancelled_at`, `cancelled_by` | Drawer rows are cancelled, never deleted. Shift summaries, the ledger and the reports skip cancelled rows. Cancelling a sale cancels its drawer rows. |
 | `drawer_transactions.customer_payment_id` | The customer receipt a drawer deposit recorded; cancelling the row adds a negative receipt and puts the debt back. |
 | `products.avg_cost` | Weighted moving average cost, per workspace (not per branch), started from `cost_price`. Every costed receipt (purchase, opening stock, a return at the cost the line left at, an adjustment with a cost) recomputes it in `inventory.services.stock.apply_movement`; every other movement and every sale line (`sale_items.unit_cost`) is recorded at it, whatever the client sends. `cost_price` stays the last purchase price. |
+| `stock_movements.already_sold`, `stock_movements.sold_cost_change` | Of goods that came in while the product was below zero: the pieces sold before, and the change in their cost, which is cost of goods sold that day. Negative pieces on what went back to the supplier. Empty on movements older than 20261230_02. |
+| `product_cost_changes` | A cost that changed what a product's stock is worth: typed (`products.cost_price`) while it has no average, or its first. A row for each branch that held some, with the pieces, the cost before and after, and the change in value. `change_id` is the one save of the one product, and one entry in the ledger; a first cost's rows are in the entry of that cost instead (`product.cost_found`). Never changed. |
 
 ### Money documents: where the money went (ADR-014 D4, migration `v81_money_flows_finance`)
 
@@ -98,6 +100,8 @@ A bank account, used for bank transfers and cheques, is a safe with `safe_type =
 | Table | Columns | Meaning |
 |---|---|---|
 | `safes` | `safe_type` | `permanent`, `temporary` or `bank` (CHECK) |
+| `safes`, `payment_wallets` | `warehouse_id` | The branch it belongs to; NULL is the whole company's. Who may use it, never where its movements are counted (`finance/services/accounts.py`) |
+| `users` | `all_branches` | «كل الفروع»: what they manage, they manage in every branch, those opened later too; false is the branches in `user_warehouses` (ADR-025) |
 | `safe_transactions` | `ref_type`, `ref_id` | The document behind each movement: `expense`, `expense_cancel`, `customer_payment`, `supplier_payment`, `purchase`, `payroll`, `hr_advance`, `hr_advance_cancel` |
 | `wallet_transactions` | `tx_type`, `ref_id` | Same idea (`tx_type` carries the document kind); resetting a wallet is an `adjustment` row |
 | `expenses` | `status`, `cancelled_at`, `cancelled_by`, `cancel_reason` | `draft` → `approved` (money leaves the safe/wallet) or `rejected`; an approved expense is `cancelled`, which puts the money back, never deleted. Approving needs a safe or wallet. Payroll expenses have `payment_method = 'payroll'` and are managed from payroll |
@@ -107,6 +111,9 @@ A bank account, used for bank transfers and cheques, is a safe with `safe_type =
 | `customer_payments` | `method`, `safe_id`, `wallet_id`, `shift_id` | Where a receipt went: the cashier's open drawer (`shift_id`) or a safe/wallet. `customer_id` no longer cascades on delete. Amounts may be negative (reversals) |
 | `customer_adjustments` (new) | `kind` (`opening`/`adjustment`), `amount` (signed), `balance_before`, `balance_after`, `note`, `created_by` | Every balance change that isn't a sale or payment (`PUT /customers/{id}/balance`) |
 | `supplier_transactions` | `type`, `method`, `safe_id`, `wallet_id`, `purchase_id`, `created_by` | `type` is `debit` (we owe more: an invoice) or `credit` (a payment, from a safe/wallet). The unused duplicate `tx_type` column was dropped; `supplier_id` no longer cascades |
+| `supplier_transactions` | `from_module`, `from_record`, `category_id`, `warehouse_id` | An amount a module owes someone (`purchases/owed.py`), one line per record (unique), and the category and branch it is an expense of. A `credit` with these is less owed, not a payment. Empty on every other line |
+| `suppliers` | `type` = `person` | Someone a module owes; buying never offers him |
+| `financial_categories` | `key` | A category a module declares, found by its key after the shop renames it (unique per workspace) |
 | `purchase_orders` | `safe_id`, `wallet_id` | Where `amount_paid` comes from; it leaves at receipt |
 | `hr_advances` | `safe_id`, `wallet_id`, `status`, `cancelled_at`, `cancelled_by`, `cancel_reason` (v97) | An advance (`record_type = 'سلفة'`) is paid out from here; `خصم` and `مكافأة` move no cash. A record is `cancelled`, never deleted: a cancelled advance's cash goes back (`hr_advance_cancel`) and its entry is reversed; payroll ignores cancelled records |
 | `hr_payroll_periods` | `safe_id`, `wallet_id`, `paid_amount`, `expense_id`, `approved_amount` (v97) | Approving records the salaries expense (no money) and `approved_amount`; paying moves exactly `approved_amount` out once (refused if the entries no longer add up to it) and leaves the expense's amount alone; a paid month can't be reopened, reopening an approved one cancels `expense_id` |
@@ -146,6 +153,7 @@ reports (D8) only read these tables.
 | `acc_lines` | `entry_id`, `account_id`, `debit`, `credit` (exactly one positive, CHECK), `party_type` (`customer`/`supplier`/`employee`), `party_id`, `warehouse_id` | The entry's lines. The deferred constraint triggers `acc_lines_balanced` / `acc_entries_balanced` refuse, at commit, an entry whose debits ≠ credits or total 0; `acc_lines_immutable` refuses updates |
 | `acc_money_accounts` | `kind` (`safe`/`wallet`/`drawer`/`default_bank`), `ref_id`, `account_id` (unique per workspace, kind, ref) | The sub-account of each safe (bank safes under the bank group, others under the cash group), payment wallet, branch cashier drawer (`ref_id` = warehouse) and the default bank account, created on first use |
 | `acc_settings` | `fiscal_year_start` (1-12, default 1), `start_date` (set by the opening entry); one row per workspace (`uq_acc_settings_tenant`), created on first write | The first month of the fiscal year (D7) and the date the ledger starts (D10). Defaults apply while there is no row |
+| `acc_days_by_hand` | `day`, `said_by`, `said_at`; one row per day (`uq_acc_days_by_hand`) | A day the shop says it entered in the books itself while Accounting was off: what was recorded on it until then is no longer offered (accounting README, Missing days) |
 | `acc_drafts` | `date`, `memo`, `warehouse_id`, `status` (`draft`/`posted`, CHECK), `entry_id` (the entry it became), `created_by`, `updated_by`, `posted_by`, `posted_at` | A manual journal entry being written (D9, migration `v93_accounting_journal_drafts`). Kept apart from `acc_entries` (immutable, balanced at commit): a draft is edited and may be unbalanced. Posting writes an entry with source `manual` / the draft's id / event `post` and keeps the draft read-only; only drafts are deleted |
 | `acc_draft_lines` | `draft_id` (cascade), `position`, `account_id`, `debit`, `credit` (≥ 0, CHECK), `party_type` (`customer`/`supplier`/`employee`, CHECK), `party_id`, `warehouse_id` | A draft's lines, replaced as a whole on each save |
 | `financial_categories` | `account_id` | The account a category posts to; none → other income / other expenses |
@@ -236,6 +244,11 @@ How to write one, step by step: [writing-a-migration.md](writing-a-migration.md)
   rolls that migration back, stops the run and fails the command: nothing is skipped and nothing
   is recorded that did not apply (SYSTEM-REVIEW R2; the old runner skipped "already exists" and
   similar errors and recorded the migration anyway).
+- A migration's transaction runs **without the statement timeout** every connection otherwise carries
+  (`app/db/base.py`: a request's statement is cancelled after 15 s so a slow database cannot drain the
+  connection pool). `app/db/migrate.py` lifts it with `SET LOCAL statement_timeout = 0` around the
+  baseline, the foundation SQL and each migration, so a `CREATE INDEX` or a backfill over a real
+  table is not killed; nothing that serves a request lifts it.
 - Every migration must be **idempotent by its SQL**, never by error handling: `CREATE TABLE IF NOT
   EXISTS`, `ADD COLUMN IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, `DROP POLICY IF EXISTS` before
   `CREATE POLICY`, guarded `DO` blocks. It runs on a new database (built from the baseline, the

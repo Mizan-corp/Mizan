@@ -6,10 +6,11 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { arabicShown } from "@app/testing/arabicShown";
 import type { Person, Work } from "./work";
+import { managerSays } from "./parts";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
 vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), api }));
-const auth = vi.hoisted(() => ({ user: { id: "u1", full_name: "Ammar", is_manager: false }, tenant: null, perms: [] as string[] }));
+const auth = vi.hoisted(() => ({ user: { id: "u1", full_name: "Ammar", is_manager: false, all_branches: true }, tenant: null, perms: [] as string[] }));
 vi.mock("@/stores/auth", () => {
   const state = () => ({ ...auth, can: (p: string) => auth.perms.includes(p) });
   return { useAuth: Object.assign((sel?: (s: ReturnType<typeof state>) => unknown) => (sel ? sel(state()) : state()), { getState: state }) };
@@ -22,9 +23,9 @@ import { useI18nStore } from "@/i18n";
 import SettingsFrame from "@app/framework/settings/SettingsFrame";
 
 configure({ asyncUtilTimeout: 10_000 });
-const EVERY = ["pos", "shifts", "sales", "sales:discount", "supervise", "users", "clinic"];
+const EVERY = ["pos", "shifts", "sales", "sales:discount", "supervise", "users", "settings", "clinic"];
 const role = (code: string, name: string, name_en: string, grants: string[], more = {}) => ({
-  id: `r-${code}`, code, name, name_en, grants, standard: true, about: `شغل ${name}.`, about_en: `Work of ${name_en}.`, here: true, made_from: null, ...more });
+  id: `r-${code}`, code, name, name_en, grants, standard: true, about: `شغل ${name}.`, about_en: `Work of ${name_en}.`, here: true, made_from: null, may_give: true, ...more });
 const ROLES = [
   role("admin", "مدير عام", "General manager", EVERY), role("cashier", "كاشير", "Cashier", ["pos", "shifts", "sales:discount"]),
   role("keeper", "أمين مخازن", "Storekeeper", ["sales"]), role("doctor", "طبيب", "Doctor", ["clinic"], { here: false }),
@@ -37,8 +38,9 @@ const PERMISSIONS = [
   { id: "pos", name: "يبيع", name_en: "Sell", installed: true, area: SELLING }, { id: "shifts", name: "يفتح ورديته", name_en: "Open their shift", installed: true, area: SELLING },
   { id: "sales", name: "يشوف الفواتير", name_en: "See sales", installed: true, area: SELLING }, { id: "sales:discount", name: "يدّي خصم", name_en: "Give discounts", installed: true, area: SELLING },
   { id: "supervise", name: "يشرف على الفروع", name_en: "Supervise branches", installed: true, area: OFFICE }, { id: "users", name: "يدير الموظفين", name_en: "Manage staff", installed: true, area: OFFICE },
+  { id: "settings", name: "يغيّر الإعدادات", name_en: "Change settings", installed: true, area: OFFICE, company: true },
   { id: "clinic", name: "يكشف على المرضى", name_en: "Examine patients", installed: false, area: area("module:clinic", "العيادة", "Clinic") },
-];
+].map((p) => ({ company: false, ...p, manages: ["supervise", "users", "settings"].includes(p.id), may_give: true }));
 const TITLES = [{ id: "t1", name: "بائع", name_en: "Salesperson", activity: "general", standard: true, here: true, suggested_role_ids: ["r-cashier"] },
   { id: "t2", name: "أمين المخزن", name_en: "Stock clerk", activity: "general", standard: true, here: true, suggested_role_ids: ["r-keeper"] }];
 const person = (id: string, full_name: string, code: string, more: Partial<Person> = {}): Person => {
@@ -47,7 +49,7 @@ const person = (id: string, full_name: string, code: string, more: Partial<Perso
 };
 const workOf = (code: string, more: Partial<Work> = {}): Work => {
   const own = ROLES.find((r) => r.code === code)!, base = ROLES.find((r) => r.code === own.made_from) ?? own;
-  return { seen: "s1", locked: false, role_id: base.id, role_code: code, permissions: own.grants, other_role_ids: [], is_manager: false, position_id: null, warehouse_ids: [], ...more };
+  return { seen: "s1", locked: false, role_id: base.id, role_code: code, permissions: own.grants, other_role_ids: [], is_manager: false, position_id: null, warehouse_ids: [], all_branches: false, one_place: false, ...more };
 };
 const say = (ar: string, en: string, key: string) => ({ [key]: ar, [`${key}_en`]: en });
 const PAGE = { id: "staff", group: "team", order: 1, icon: "Users", view: "core.staff", each: { role: "roles" }, ...say("الموظفين والصلاحيات", "Staff and permissions", "title"), ...say("مين بيدخل.", "Who signs in.", "intro") };
@@ -55,7 +57,7 @@ const LIMIT = { page: "staff", id: "discounts", order: 1, each: "role", settings
   ...say("أقصى خصم", "Most off", "label"), ...say("نسبة من السعر.", "A share of the price.", "help"), ...say("%", "%", "unit"),
   grant: "sales:discount", ...say("الخصم مقفول عنده", "Discounts are off for them", "not_granted") }] };
 
-let people: Person[], work: Record<string, Work>, branches: { id: string; name: string }[], sections: unknown[], shifts: unknown[], titles: unknown[], wide: boolean;
+let people: Person[], work: Record<string, Work>, branches: { id: string; name: string; mine?: boolean }[], sections: unknown[], shifts: unknown[], titles: unknown[], wide: boolean;
 
 async function mount(at = "", locale: "ar" | "en" = "ar") {
   useI18nStore.getState().setLocale(locale);
@@ -80,11 +82,11 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = () => {};
   window.scrollTo = () => {};
   auth.perms = EVERY;
-  auth.user.id = "u1";
+  auth.user = { ...auth.user, id: "u1", all_branches: true };
   branches = [{ id: "w1", name: "Main shop" }, { id: "w2", name: "Maadi" }];
   people = [person("u1", "Ammar Mohamed", "admin", { all_branches: true }), person("u2", "Mona Ali", "cashier", { needs_branch: true }),
     person("u3", "Karim Saad", "cashier-0000000a", { branches: [branches[0]] }), person("u4", "Salma Hassan", "cashier", { is_active: false, branches: [branches[0]] })];
-  work = { u1: workOf("admin"), u2: workOf("cashier"), u3: workOf("cashier-0000000a", { warehouse_ids: ["w1"] }), u4: workOf("cashier", { warehouse_ids: ["w1"] }) };
+  work = { u1: workOf("admin", { all_branches: true }), u2: workOf("cashier"), u3: workOf("cashier-0000000a", { warehouse_ids: ["w1"] }), u4: workOf("cashier", { warehouse_ids: ["w1"] }) };
   sections = [LIMIT];
   titles = TITLES;
   shifts = [];
@@ -94,7 +96,8 @@ beforeEach(() => {
       values: { "sales.discount_limits@admin": 100, "sales.discount_limits@cashier": 10, "sales.discount_limits@cashier-0000000a": 10 } };
     const one = path.match(/^\/users\/(.+)\/work$/);
     if (one) return work[one[1]];
-    return { "/users": people, "/authz/access/roles": ROLES, "/authz/access/permissions": PERMISSIONS, "/authz/access/positions": titles, "/stock/warehouses": branches, "/shifts": shifts }[path] ?? {};
+    return { "/users": people, "/authz/access/roles": ROLES.map((r) => ({ ...r, may_give: r.grants.every((p) => auth.perms.includes(p)) })),
+      "/authz/access/permissions": PERMISSIONS.map((p) => ({ ...p, may_give: auth.perms.includes(p.id) })), "/authz/access/positions": titles, "/stock/warehouses": branches, "/shifts": shifts }[path] ?? {};
   });
   api.put.mockReset();
   api.put.mockImplementation(async (path: string, body: Work) => {
@@ -158,7 +161,7 @@ describe("one person", () => {
     expect(arabicShown()).toEqual([]);
     fireEvent.click(await button("Save"));
     await screen.findByText("Saved");
-    expect(saved()).toEqual([["/users/u2/work", { seen: "s1", role_id: "r-cashier", permissions: ["pos", "shifts", "sales"], other_role_ids: [], is_manager: false, position_id: null, warehouse_ids: ["w2"] }]]);
+    expect(saved()).toEqual([["/users/u2/work", { seen: "s1", role_id: "r-cashier", permissions: ["pos", "shifts", "sales"], other_role_ids: [], is_manager: false, position_id: null, warehouse_ids: ["w2"], all_branches: false }]]);
     expect(screen.queryByText(/What changes for/)).toBeNull();
   });
 
@@ -178,6 +181,20 @@ describe("one person", () => {
     await mount("/u4", "en");
     expect((await screen.findByText("Payroll file")).parentElement!.textContent).toBe("Payroll fileNot linked to an employee.");
     expect((await screen.findByRole("link", { name: "Link it" })).getAttribute("href")).toMatch(/\/hr$/);
+  });
+
+  it("their file and their branches are on one page: ticking all of them saves neither the file nor what the server alone knows", async () => {
+    const file = { title: "ملفه في المرتبات", title_en: "Payroll file", name: "كريم سعد", about: null, none: "", none_en: "", action: "افتح الملف", action_en: "Open it", to: "/hr?employee=e3", permission: "payroll" };
+    work.u2 = workOf("admin", { warehouse_ids: ["w1"], file });
+    await mount("/u2", "en");
+    // The salaries are the whole company's: whoever has no such right sees whose file it is, with no link.
+    expect((await screen.findByText("Payroll file")).parentElement!.textContent).toBe("Payroll fileكريم سعد");
+    expect(screen.queryByRole("link", { name: "Open it" })).toBeNull();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "All branches" }));
+    fireEvent.click(await button("Save"));
+    await screen.findByText("Saved");
+    expect(Object.keys(saved()[0][1] as object).sort()).toEqual(["all_branches", "is_manager", "other_role_ids", "permissions", "position_id", "role_id", "seen", "warehouse_ids"]);
+    expect(saved()[0][1]).toMatchObject({ all_branches: true });
   });
 
   it("another role brings its own permissions, as one change; putting it back is none", async () => {
@@ -210,17 +227,97 @@ describe("one person", () => {
     expect(saved()[0][1]).toMatchObject({ permissions: ["pos", "shifts", "sales:discount", "sales", "clinic"], warehouse_ids: ["w1", "w2"] });
   });
 
-  it("whoever becomes a manager works in every branch: that is said too, and what is left once it is taken back", async () => {
+  it("«كل الفروع» is asked of who manages something, and says what comes with it before it is saved, and what goes", async () => {
     await mount("/u3", "en");
     const says = () => screen.getByText(/What changes for/).parentElement!.textContent;
-    fireEvent.click(await screen.findByRole("switch", { name: "Manager" }));
+    await screen.findByRole("switch", { name: "Manager" });
+    expect(screen.queryByRole("checkbox", { name: "All branches" })).toBeNull(); // a cashier of every branch is still a cashier
+    fireEvent.click(screen.getByRole("switch", { name: "Manager" }));
     expect(says()).toContain("Gains: What a manager does");
-    expect(says()).toContain("Branches: all of them");
+    expect(says()).not.toContain("Branches:");
+    fireEvent.click(await button("Change"));
+    fireEvent.click(screen.getByRole("radio", { name: /General or branch manager/ }));
+    expect(screen.getByRole("heading", { name: "Role: Branch manager" })).toBeTruthy();
+    expect(screen.getByText("They manage only the branches you choose.")).toBeTruthy();
+    expect(says()).not.toContain("Change settings");
+
+    const every = () => screen.findByRole("checkbox", { name: "All branches" });
+    expect(document.getElementById((await every()).getAttribute("aria-describedby")!)!.textContent).toBe("And any branch opened later. It comes with shop settings.");
+    fireEvent.click(await every());
+    expect(screen.getByRole("heading", { name: "Role: General manager" })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "Maadi" })).toBeNull();
+    expect(says()).toContain("Role: from Cashier to General manager");
+    expect(says()).toMatch(/Gains: .*Change settings/);
+    expect(says()).toContain("Branches: all of them, and any opened later");
+    expect(arabicShown()).toEqual([]);
     fireEvent.click(await button("Save"));
     await screen.findByText("Saved");
-    fireEvent.click(await screen.findByRole("switch", { name: "Manager" }));
-    expect(says()).toContain("Loses: What a manager does");
+    expect(saved()[0][1]).toMatchObject({ role_id: "r-admin", all_branches: true, warehouse_ids: ["w1"] });
+
+    fireEvent.click(await every());
+    expect(screen.getByText("1 unsaved change")).toBeTruthy();
+    expect(says()).toContain("Loses: Change settings");
     expect(says()).toContain("Branches: \u2068Main shop\u2069");
+  });
+
+  it("goes with what it widened: a manager of every branch made a cashier is one of their own", async () => {
+    work.u2 = workOf("admin", { all_branches: true, warehouse_ids: ["w2"] });
+    await mount("/u2", "en");
+    fireEvent.click(await button("Change"));
+    fireEvent.click(screen.getByRole("radio", { name: /Cashier/ }));
+    expect(screen.queryByRole("checkbox", { name: "All branches" })).toBeNull();
+    fireEvent.click(await button("Save"));
+    await screen.findByText("Saved");
+    expect(saved()[0][1]).toMatchObject({ role_id: "r-cashier", all_branches: false, warehouse_ids: ["w2"] });
+  });
+
+  it("holds for their other role that manages: opening the page changes nothing, and the page says when it does", async () => {
+    work.u2 = workOf("cashier", { all_branches: true, other_role_ids: ["r-admin"], warehouse_ids: ["w1"] });
+    await mount("/u2", "en");
+    const every = await screen.findByRole("checkbox", { name: "All branches" });
+    expect((every as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText(/holds when they work as a role that manages/)).toBeTruthy();
+    expect(screen.queryByText(/unsaved change/)).toBeNull();
+    fireEvent.click(await button(/^Advanced/));
+    expect(await screen.findByRole("checkbox", { name: "General manager" })).toBeTruthy();
+    fireEvent.click(every);
+    expect(screen.getByText("1 unsaved change")).toBeTruthy();
+    expect(screen.getByText("No “All branches”")).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Branch manager" })).toBeTruthy();
+    fireEvent.click(await button("Save"));
+    await screen.findByText("Saved");
+    expect(saved()[0][1]).toMatchObject({ role_id: "r-cashier", other_role_ids: ["r-admin"], all_branches: false });
+  });
+
+  it("a right that waits for every branch is on and pale, and isn't counted among what they may do", async () => {
+    work.u2 = workOf("admin", { warehouse_ids: ["w1"] });
+    await mount("/u2", "en");
+    const settings = await right("Management", "Change settings");
+    expect([settings.getAttribute("aria-checked"), settings.className.includes("opacity-45")]).toEqual(["true", true]);
+    expect(document.getElementById(settings.getAttribute("aria-describedby")!)!.textContent).toBe("Needs “All branches”");
+    expect((await button(/^Management/)).textContent).toContain("2 of 3");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "All branches" }));
+    expect((await right("Management", "Change settings")).className).not.toContain("opacity-45");
+    expect((await button(/^Management/)).textContent).toContain("All");
+  });
+
+  it("a branch's manager puts people in their own branches, and is never offered them all", async () => {
+    auth.user.all_branches = false;
+    branches = [{ ...branches[0], mine: false }, { ...branches[1], mine: true }];
+    work.u2 = workOf("admin", { warehouse_ids: ["w2"] });
+    await mount("/u2", "en");
+    expect(await screen.findByRole("checkbox", { name: "Maadi" })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "Main shop" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "All branches" })).toBeNull();
+  });
+
+  it("a shop of one place never sees the question", async () => {
+    branches = [branches[0]];
+    work.u2 = workOf("admin", { warehouse_ids: ["w1"], one_place: true });
+    await mount("/u2", "en");
+    expect(await screen.findByRole("heading", { name: "Role: General manager" })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "All branches" })).toBeNull();
+    expect(screen.queryByText(/Needs/)).toBeNull();
   });
 
   it("a limit rests while what it limits isn't allowed", async () => {
@@ -254,18 +351,11 @@ describe("one person", () => {
     expect((await right("Selling", "See sales")).getAttribute("aria-disabled") ?? (await right("Selling", "See sales")).hasAttribute("data-disabled")).toBeTruthy();
     expect(screen.getByText("Your own role doesn't have it")).toBeTruthy();
     fireEvent.click(await button("Change"));
-    expect((screen.getByRole("radio", { name: /General manager/ }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole("radio", { name: /General or branch manager/ }) as HTMLInputElement).disabled).toBe(true);
     fireEvent.click(await row("Ammar Mohamed"));
     expect(await screen.findByText(/They can do more than you/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Stop access" })).toBeNull();
-  });
-
-  it("says what an accountant's branches are for: where they add and change, not what they see", async () => {
-    work.u2 = { ...work.u2, permissions: ["finance"] };
-    await mount("/u2", "en");
-    expect(await screen.findByText("They see every branch's accounts, and add or change only in the ones you choose.")).toBeTruthy();
-    expect(arabicShown()).toEqual([]);
   });
 
   it("the owner's card says where his details and password are", async () => {
@@ -368,13 +458,48 @@ describe("someone new", () => {
     expect(form.queryByText(/most used/)).toBeNull();
   });
 
-  it("isn't asked for a branch when the role reaches them all, or there is only one", async () => {
+  it("a manager starts in the branches chosen for them, or gets them all with one tick", async () => {
+    await mount("", "en");
+    const form = await fill(HANA), role = form.getByLabelText("Role") as HTMLSelectElement;
+    expect(form.queryByRole("checkbox", { name: "All branches" })).toBeNull();
+    fireEvent.change(role, { target: { value: "admin" } });
+    expect(role.selectedOptions[0].text).toBe("Branch manager");
+    fireEvent.click(form.getByRole("button", { name: "Add them" }));
+    expect(form.getByText(/Choose at least one branch/)).toBeTruthy();
+    fireEvent.click(form.getByRole("checkbox", { name: "All branches" }));
+    expect(role.selectedOptions[0].text).toBe("General manager");
+    expect(form.queryByRole("checkbox", { name: "Maadi" })).toBeNull();
+    expect(arabicShown()).toEqual([]);
+    fireEvent.click(form.getByRole("button", { name: "Add them" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/users", { full_name: "Hana Aly", username: "hana", password: "Pass12345!", role: "admin", is_manager: true, all_branches: true }));
+  });
+
+  it.each([["as it starts", true], ["turned off by whoever adds them", false]])("the «مدير» switch is in sight for a manager only, %s", async (_, on) => {
     await mount("", "en");
     const form = await fill(HANA);
+    expect(form.queryByRole("switch")).toBeNull();
     fireEvent.change(form.getByLabelText("Role"), { target: { value: "admin" } });
-    expect(form.queryByRole("checkbox")).toBeNull();
-    expect(form.getByText("This role works in every branch.")).toBeTruthy();
-    cleanup();
+    const manager = form.getByRole("switch", { name: "Manager" });
+    expect(manager.getAttribute("aria-checked")).toBe("true");
+    expect(document.getElementById(manager.getAttribute("aria-describedby")!)!.textContent).toMatch(/^Approves returns/); // this shop has no finance
+    expect(managerSays(["finance"])).toMatch(/^بيسحب من الخزنة/);
+    if (!on) fireEvent.click(manager);
+    fireEvent.click(form.getByRole("checkbox", { name: "Maadi" }));
+    fireEvent.click(form.getByRole("button", { name: "Add them" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/users", expect.objectContaining({ role: "admin", is_manager: on, warehouse_ids: ["w2"] })));
+  });
+
+  it("a branch's manager adds people to their own branch, chosen already when it is the only one", async () => {
+    auth.user.all_branches = false;
+    branches = [{ ...branches[0], mine: false }, { ...branches[1], mine: true }];
+    await mount("", "en");
+    const form = await fill(HANA);
+    expect(form.getAllByRole("checkbox")).toHaveLength(1);
+    fireEvent.click(form.getByRole("button", { name: "Add them" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/users", { full_name: "Hana Aly", username: "hana", password: "Pass12345!", role: "cashier", warehouse_ids: ["w2"] }));
+  });
+
+  it("isn't asked for a branch when there is only one", async () => {
     branches = [branches[0]];
     await mount("", "en");
     const one = await fill(HANA);

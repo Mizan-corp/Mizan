@@ -1,0 +1,23 @@
+{
+  "sections": [
+    {
+      "page": "data",
+      "id": "log",
+      "order": 30,
+      "permission": "audit",
+      "settings": [
+        {
+          "key": "trail",
+          "type": "link",
+          "to": "/audit",
+          "order": 10,
+          "label": "مين عمل إيه",
+          "label_en": "Who did what",
+          "help": "سجل بكل تعديل على الأسعار والصلاحيات والفواتير.",
+          "help_en": "A record of every change to prices, permissions and invoices.",
+          "words": "مين غيّر إيه وإمتى سجل تعديلات مراجعة تاريخ غيّر مسح حذف log audit history changes who"
+        }
+      ]
+    }
+  ]
+}

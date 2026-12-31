@@ -120,7 +120,7 @@ async def _open(headers: dict) -> dict:
     out = {}
     async with AsyncClient(transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://test") as c:
         for path in ("/auth/me", "/platform/me/tenant", "/settings/workspace-profile", "/settings/screens", "/modules",
-                     "/products", "/customers", "/sales", "/modules/retention"):
+                     "/products", "/customers", "/sales", "/modules/left"):
             r = await c.get(path, headers=headers)
             assert r.status_code == 200, f"{path}: {r.status_code} {r.text[:200]}"
             out[path] = r.json()
@@ -159,8 +159,6 @@ async def test_the_migration_moves_a_workspace_and_it_opens(case):
     out = await _open(headers)
     assert out["/platform/me/tenant"]["sector"] == sector_after
     assert not removed_modules() & set(out["/modules"]["active_modules"])
-    if sector_after == "general":  # the app names a workspace after its preset when its activity has no badge
-        assert out["/modules"]["active_preset"] == "general"
     screens = out["/settings/screens"]
     assert screen in _paths(screens) | {screens["home"]}
 

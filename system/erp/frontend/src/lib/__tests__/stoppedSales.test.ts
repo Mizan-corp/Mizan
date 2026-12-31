@@ -23,7 +23,7 @@ vi.mock("../offline", async (real) => ({
   },
 }));
 
-import { sendInNewShift, sendWaiting } from "../saleSync";
+import { notRecorded, sendInNewShift, sendWaiting } from "../saleSync";
 
 const sale = (id: string, user_id: string, extra: Partial<QueuedSale> = {}): QueuedSale => ({
   id, user_id, savedAt: id, status: "waiting", in_shift: true, payload: { local_id: `l-${id}`, warehouse_id: "w", shift_id: "old", items: [] }, ...extra,
@@ -81,4 +81,9 @@ it("the reader's own go out as before, naming no one", async () => {
   expect(api.get).toHaveBeenCalledWith("/shifts/current", { warehouse_id: "w" }, expect.anything());
   expect(api.post.mock.calls.map(([, b]) => [b.local_id, b.sold_by])).toEqual([["l-2", undefined]]);
   expect(device.sales.size).toBe(3);
+});
+
+it("says which button to press on the till, and where the till is on any other page", () => {
+  for (const path of ["/pos", "/c/shop/pos", "/c/shop/pos/new"]) expect(notRecorded(path)).toContain("«ما اتسجّلتش، شوف السبب»");
+  for (const path of ["/", "/c/pos", "/c/shop/shifts"]) expect(notRecorded(path)).toContain("افتح نقطة البيع");
 });

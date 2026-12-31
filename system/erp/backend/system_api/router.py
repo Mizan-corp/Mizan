@@ -15,6 +15,7 @@ from app.platform.archive.router import router as archive_router
 from app.platform.audit.router import router as audit_router
 from app.platform.auth.router import router as auth_router
 from app.platform.billing.router import router as billing_router
+from app.platform.exports.router import router as exports_router
 from app.platform.messaging.router import router as messaging_router
 from app.platform.notifications.router import router as notifications_router
 from app.platform.permissions.router import router as permissions_router
@@ -40,6 +41,7 @@ PLATFORM_ROUTERS = (
     messaging_router,
     updates_router,
     billing_router,
+    exports_router,
     permissions_router,
     eta_router,  # planned, so the module engine doesn't mount it: off unless the workspace is in ETA_WORKSPACES
 )

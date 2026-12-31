@@ -55,6 +55,7 @@ COPY deploy/server/deploy.sh deploy/server/host-drift.sh deploy/server/compose.y
      deploy/server/mizan-cron.sh \
      deploy/server/mizan-deploy-entry deploy/server/mizan-deploy-run deploy/server/mizan-tunnel-watch.sh \
      deploy/server/mizan-backup.service deploy/server/mizan-backup.timer \
+     deploy/server/mizan-backup-hourly.service deploy/server/mizan-backup-hourly.timer \
      deploy/server/mizan-uploads-offsite.service deploy/server/mizan-uploads-offsite.timer \
      deploy/server/mizan-tunnel-watch.service deploy/server/mizan-tunnel-watch.timer \
      deploy/server/mizan-cron@.service deploy/server/mizan-cron-hourly.timer \

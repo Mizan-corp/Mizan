@@ -100,7 +100,7 @@ export function Record({ s, r, just }: { s: Stocktake; r: Review; just: boolean 
               {s.counted_by.length > 0 && <Sum label={t("عدّه")}>{names(s.counted_by)}</Sum>}
               <Sum label={t("اتعتمد")}>{r.closed_by_name}<small className="block text-[13px] font-normal text-muted-foreground">{dateTime(r.closed_at)}</small></Sum>
               {!fresh && <Sum label={t("مطابق")}>{items(r.totals.same)}</Sum>}
-              {first.length > 0 && <Sum label={t("رصيد أول المدة")} n={first.length}>{worth(r.totals.first.value)}</Sum>}
+              {first.length > 0 && <Sum label={t("رصيد أول المدة")} n={first.length}><span className="whitespace-nowrap">{worth(r.totals.first.value)}</span></Sum>}
               {r.not_counted > 0 && <Sum label={t("ما اتعدّش")}>{items(r.not_counted)}</Sum>}
               {!r.phones_known && <Sum label={t("أجهزة ما خلّصتش")}>{t("مش معروف")}</Sum>}
               {r.phones.length > 0 && <Sum label={t("اتعتمد من غير اللي على")}>{r.phones.map((p) => <span key={p.user_id + p.device_id} className="block">{tf("{who} ({phone})", { who: names([p.full_name]), phone: phone(p.kind) })}<small className="block text-[13px] font-normal text-muted-foreground">{tf("آخر اتصال {when}", { when: when(p.last_seen_at) })}</small></span>)}</Sum>}

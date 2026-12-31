@@ -163,7 +163,7 @@ COPY = {
     "trust_cod_text": ("من غير دفع أونلاين", "No online payment"),
     "trust_whatsapp_title": ("اسألنا على واتساب", "Ask us on WhatsApp"),
     "trust_track_title": ("تتبع جهازك", "Track your device"),
-    "trust_track_text": ("برقم التذكرة من الموقع", "With your ticket code on the site"),
+    "trust_track_text": ("بكود التتبع من الموقع", "With your tracking code on the site"),
     "icon_cart": ("السلة", "Cart"),
     "icon_account": ("حسابي", "My account"),
     "icon_whatsapp": ("واتساب", "WhatsApp"),

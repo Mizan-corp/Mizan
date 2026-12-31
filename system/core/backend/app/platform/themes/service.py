@@ -149,6 +149,38 @@ def current_id(tenant) -> str:
     return (tenant.palette or {}).get("name") or DEFAULT
 
 
+def is_palette(theme_id: str) -> bool:
+    """Whether it is one of Mizan's colours: any font goes with them. Another theme brings its own of both."""
+    return theme_id in palette_registry()
+
+
+def worn(tenant) -> str:
+    """The id of the colours the workspace wears: a palette picked for its theme, or the theme's own."""
+    picked = palette_by_id((tenant.palette or {}).get("palette"))
+    return picked["id"] if picked else current_id(tenant)
+
+
+async def offered(db: AsyncSession, tenant) -> list[dict]:
+    """What the look's page offers: every theme of `available`, and the palette the workspace wears when no theme has it."""
+    out, wears = await available(db, tenant), worn(tenant)
+    if is_palette(wears) and not any(t["id"] == wears for t in out):
+        out.append({**palette_registry()[wears], "source": "mizan"})
+    return out
+
+
+async def wear(db: AsyncSession, tenant, colours: str, family: str | None) -> None:
+    """Put the workspace in these colours, and in this font for everything (None: the theme's own). Mizan's colours are worn
+    on Mizan's theme, so that they change nothing else. The caller commits."""
+    from app.platform.site.service import refresh_activation_themes
+
+    before = dict(tenant.palette or {})
+    theme, picked = (DEFAULT, "" if colours == DEFAULT else colours) if is_palette(colours) else (colours, "")
+    tenant.palette = palette_after(before, theme, picked, {"body": family, "display": family} if family else {})
+    await _sync_auto_profile(db, tenant, before)
+    await db.flush()
+    await refresh_activation_themes(db, commit=False)
+
+
 def _for_client(t: dict, tenant_id) -> dict:
     """What the app applies: the theme without server paths, with where its files are served."""
     out = {k: v for k, v in t.items() if not k.startswith("_")}
@@ -243,12 +275,22 @@ def site_colors(pack: dict, tenant) -> dict:
     return (colors or {}).get("light") or {}
 
 
+def light_hex(theme: dict, token: str) -> str | None:
+    """One of a theme's light colours as #hex, for what can't read oklch."""
+    from app.framework.manifest import color_rgb
+
+    value = ((theme.get("colors") or {}).get("light") or {}).get(token)
+    rgb = color_rgb(value) if value else None
+    return "#" + "".join(f"{round(c * 255):02x}" for c in rgb) if rgb else None
+
+
 def summary(t: dict, current: str) -> dict:
     light = (t.get("colors") or {}).get("light") or {}
     return {"id": t["id"], "name": t.get("name"), "name_en": t.get("name_en"), "description": t.get("description") or "",
             "version": t.get("version"), "source": t["source"], "developer": t.get("developer"),
             "activity": t.get("activity"), "current": t["id"] == current,
             "swatches": [light.get(k) for k in ("primary", "background", "sidebar", "accent", "card") if light.get(k)],
+            "colours": {k: light_hex(t, k) for k in ("primary", "background", "sidebar", "accent", "card")},
             "fonts": t.get("fonts") or {}, "radius": t.get("radius"), "motion": t.get("motion", "full")}
 
 
@@ -533,8 +575,4 @@ def check_file_themes() -> list[str]:
 
 async def print_color(db: AsyncSession, tenant) -> str | None:
     """The theme's brand colour as #hex, for printed documents (PDF engines don't all read oklch)."""
-    from app.framework.manifest import color_rgb
-
-    primary = ((await resolved(db, tenant)).get("colors") or {}).get("light", {}).get("primary")
-    rgb = color_rgb(primary) if primary else None
-    return "#" + "".join(f"{round(c * 255):02x}" for c in rgb) if rgb else None
+    return light_hex(await resolved(db, tenant), "primary")

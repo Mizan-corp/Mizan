@@ -229,8 +229,22 @@ async def _works_in(db: AsyncSession, user, head: str, lines: str, owner: str, i
 
 
 async def names_their_branches(db: AsyncSession, data, user) -> None:
-    """The branches a draft is about to name are ones the user works in."""
+    """The branches a draft is about to name are ones the user works in, and so are those of its safes and wallets."""
     await must_work_in(db, user, data.warehouse_id, *(ln.warehouse_id for ln in data.lines))
+    await _money_in_reach(db, user, {ln.account_id for ln in data.lines})
+
+
+async def draft_to_post(db: AsyncSession, draft_id: uuid.UUID, user) -> None:
+    """A draft whose money the user may move, whoever wrote it."""
+    await draft_to_change(db, draft_id, user)
+    await _money_in_reach(db, user, {ln.account_id for ln in await _draft_lines(db, draft_id)})
+
+
+async def _money_in_reach(db: AsyncSession, user, account_ids: set) -> None:
+    from app.activities.general.modules.finance.services import accounts as places
+
+    of = await _accounts(db, user.tenant_id, account_ids)
+    await places.must_run(db, user, *(a["money_ref"] for a in of.values() if a["money_kind"] in ("safe", "wallet")))
 
 
 async def _draft(db: AsyncSession, tenant_id: uuid.UUID, draft_id: uuid.UUID, lock: bool = False) -> Draft:

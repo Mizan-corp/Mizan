@@ -121,10 +121,13 @@ function WorkspaceCard({ w, onOpen, opening, planQuery = "" }: { w: Workspace; o
 function NewWorkspace({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   const create = useAction(actions.createWorkspace);
-  const sectors = offeredSectors(useWorkspaces().data?.offered);
-  const empty = { name: "", sector: "retail", scale: "small", demo_data: false, mode: "cloud_saas" as DeploymentMode };
+  const { offered, sizes: asked } = useWorkspaces().data ?? {};
+  const sectors = offeredSectors(offered);
+  const empty = { name: "", sector: "retail", scale: "small", size: "", demo_data: false, mode: "cloud_saas" as DeploymentMode };
   const [form, setForm] = useState(empty);
   const [error, setError] = useState<string | null>(null);
+  const sizes = asked?.[form.sector] ?? [];
+  const size = (sizes.find((s) => s.id === form.size) ?? sizes[0])?.id;
   const close = () => {
     setForm(empty);
     setError(null);
@@ -133,7 +136,7 @@ function NewWorkspace({ open, onClose }: { open: boolean; onClose: () => void })
   function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    create.mutateAsync(form).then(
+    create.mutateAsync({ ...form, size }).then(
       (w) => {
         toast.success(w.deployment_mode === "cloud_saas" ? `تم إنشاء ${w.name}` : `تم تسجيل ${w.name}. نزّل البرنامج من صفحتها.`);
         close();
@@ -187,6 +190,17 @@ function NewWorkspace({ open, onClose }: { open: boolean; onClose: () => void })
             ))}
           </Select>
         </Field>
+        {sizes.length > 0 && (
+          <Field label="شغلك شكله إيه؟">
+            <Select value={size} onChange={(e) => setForm({ ...form, size: e.target.value })}>
+              {sizes.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
         {form.mode === "cloud_saas" && (
         <label className="flex items-start gap-2.5 text-sm text-ink-2">
           <input type="checkbox" className="mt-1 size-4 accent-wine" checked={form.demo_data} onChange={(e) => setForm({ ...form, demo_data: e.target.checked })} />

@@ -42,6 +42,9 @@ services:
       EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-1025}
       EMAIL_SMTP_TLS: ${EMAIL_SMTP_TLS:-false}
       FIREBASE_CREDENTIALS: /app/firebase-service-account.json
+      # As in production (deploy/server/Dockerfile.api). uvicorn's own 5 seconds is also httpx's, so a test
+      # that asked again after 5 idle seconds could meet a connection the API was just closing.
+      UVICORN_TIMEOUT_KEEP_ALIVE: "30"
     volumes:
       - ./system/erp/backend:/app
       - ./system/core/backend/app:/shared/app

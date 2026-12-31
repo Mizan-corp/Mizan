@@ -30,11 +30,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BusinessError, ConflictError, NotFoundError, Refusal
 from app.framework.events import notify
+from app.framework.features import of_workspace, turn
 from app.activities.general.modules.finance.services.periods import is_closed
 from app.activities.general.modules.hr.services import full_salary, recalculation
-from app.activities.general.modules.hr.services.audit import audit
+from app.activities.general.modules.hr.services.attendance_feature import ATTENDANCE, COUNTS_FROM
+from app.activities.general.modules.hr.services.audit import audit, changes
+from app.activities.general.modules.hr.services.payroll_engine import ANSWERS, MAY_BE_EMPTY, effective_settings
 from app.activities.general.modules.hr.services.payroll_engine import calculate_payroll as calc_engine
-from app.activities.general.modules.hr.services.payroll_engine import ANSWERS, effective_settings
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -108,9 +110,12 @@ async def ensure_month_open(db: AsyncSession, month: str, what: str = "سجلا�
 
 
 async def load_hr_settings(db: AsyncSession) -> dict:
-    """The stored settings rows (key → text); the engine reads them through effective_settings."""
+    """The stored settings rows (key → text); the engine reads them through effective_settings. `records_attendance` is the
+    feature's own answer (attendance_feature.py), whatever its old row says."""
     rows = await db.execute(text("SELECT key, value FROM hr_settings WHERE tenant_id = :tid"), {"tid": bound_tenant_id()})
-    return {r[0]: r[1] for r in rows.fetchall()}
+    stored = {r[0]: r[1] for r in rows.fetchall() if r[0] != "records_attendance"}
+    said = (await of_workspace(db)).answered(ATTENDANCE)
+    return stored if said is None else {**stored, "records_attendance": str(said)}
 
 
 async def hr_settings(db: AsyncSession) -> dict:
@@ -118,22 +123,49 @@ async def hr_settings(db: AsyncSession) -> dict:
     return effective_settings(await load_hr_settings(db))
 
 
+async def save_rules(db: AsyncSession, sent: dict, user, *, logged: bool = False) -> dict:
+    """Keep the rules in `sent` and answer with all of them; it doesn't commit. A null takes a deduction rule or the
+    default shift away, and changes nothing else. `records_attendance` turns the feature on or off (`logged`: see features.turn)."""
+    records, sent = sent.get("records_attendance"), {k: v for k, v in sent.items() if k != "records_attendance"}
+    if records is not None:
+        await turn(db, ATTENDANCE, records, user, logged=logged)
+    before = await hr_settings(db)
+    dropped = [k for k, v in sent.items() if v is None and k in MAY_BE_EMPTY]
+    if dropped:
+        await db.execute(text("DELETE FROM hr_settings WHERE tenant_id = :t AND key = ANY(:keys)"), {"t": bound_tenant_id(), "keys": dropped})
+    for k, v in ((k, v) for k, v in sent.items() if v is not None):
+        # Flags are stored as the engine reads them ("True"/"False").
+        await db.execute(text("INSERT INTO hr_settings (key, value) VALUES (:k,:v) ON CONFLICT (tenant_id, key) DO UPDATE SET value=EXCLUDED.value"),
+                         {"k": k, "v": str(v)})
+    after = await hr_settings(db)
+    if changed := changes(before, after):  # they change everyone's pay
+        await audit(db, "update", "payroll_settings", None, user.id, "تعديل إعدادات الرواتب", changed)
+    return after
+
+
 ASK_FIRST = "قول الأول: المحل بيسجّل حضور الموظفين ولا لأ؟ المرتبات بتتحسب على أساسها."
 ASK_DAYS = "قول الأول: المرتب بيتقسم على كام يوم في الشهر، وكام يوم إجازة بأجر؟ المرتبات بتتحسب على أساسها."
 NOT_STARTED = "الشهر ده لسه مابدأش"
 
 
-async def pay_basis(db: AsyncSession, stored: dict) -> str:
-    """What the shop's months are calculated from: `attendance`, or `full` (it doesn't record any, so
-    salaries are paid whole). The setting says it. Until it does, a shop with attendance goes on being
-    calculated from it, and one that never had any is asked (`ask`): zero for everyone, or a full
-    month, would each be a guess."""
+async def records_attendance(db: AsyncSession, stored: dict) -> bool | None:
+    """Whether the shop records attendance: as it said, else yes for one that has any. None: it was never asked."""
     said = effective_settings(stored)["records_attendance"]
     if said is not None:
-        return "attendance" if said else "full"
+        return said
     any_day = await db.scalar(text("SELECT EXISTS (SELECT 1 FROM hr_attendance WHERE tenant_id = :tid)"),
                               {"tid": bound_tenant_id()})
-    return "attendance" if any_day else "ask"
+    return True if any_day else None
+
+
+async def pay_basis(db: AsyncSession, stored: dict, month: str) -> str:
+    """What `month` is calculated from: `attendance`, or `full` (the shop doesn't record any, or only from a later month
+    on, so salaries are paid whole). One that never said and never had any is asked (`ask`): zero for everyone, or a full
+    month, would each be a guess."""
+    records = await records_attendance(db, stored)
+    if records is None:
+        return "ask"
+    return "attendance" if records and month >= stored.get(COUNTS_FROM, "") else "full"
 
 
 def unanswered(basis: str, stored: dict) -> list[str]:
@@ -146,7 +178,7 @@ def unanswered(basis: str, stored: dict) -> list[str]:
 async def month_basis(db: AsyncSession, stored: dict, month: str) -> str:
     """The basis to calculate `month` with; refused while the shop hasn't said, and a whole salary isn't
     calculated for a month that hasn't started."""
-    basis = await pay_basis(db, stored)
+    basis = await pay_basis(db, stored, month)
     if basis == "ask":
         raise BusinessError(ASK_FIRST)
     if unanswered(basis, stored):

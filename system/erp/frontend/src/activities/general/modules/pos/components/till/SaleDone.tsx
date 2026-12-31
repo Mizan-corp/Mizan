@@ -12,15 +12,16 @@ import { asNotes, changeOf } from "../../paying";
 import { temporaryNumber } from "../../temporaryReceipt";
 import { Amount } from "../Amount";
 import type { Payment } from "../PaymentPanel";
+import "../../payStrings";
 import "../../posStrings";
-import "../../tillStrings";
+import { TILL_WORDS } from "../../tillStrings";
 
 /** What was just charged, as it was confirmed: the till's cart is empty by the time this is read. */
 export interface Charged { payment: Payment; total: string; customer: string | null }
 
 /** After a sale the change is what the cashier needs, so it is the biggest thing on the screen. `bare`: its buttons are elsewhere. */
 export function SaleDone({ till, charged, bare = false }: { till: Till; charged: Charged | null; bare?: boolean }) {
-  const { t, tf } = useErpText();
+  const { t, tf } = useErpText(TILL_WORDS);
   const { saleDone, savedSale, setSaleDone, setSavedSale, printTemporary } = till;
   const queue = useSaleQueue(), sent = !queue.waiting.length && !queue.failed.length;
   const quotation = saleDone?.status === "quotation";

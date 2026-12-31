@@ -63,9 +63,11 @@ class DishStation(BaseModel):
 
 
 class DishIn(BaseModel):
-    """The whole dish as its page shows it. With sizes, its price is the lowest one's."""
+    """The whole dish as its page shows it. With sizes, its price is the lowest one's. An English name not sent, its options' too,
+    stays as it is; null takes it away."""
     model_config = _TRIM
     name: str = Field(min_length=1, max_length=256)
+    name_en: Annotated[str, Field(min_length=1, max_length=256)] | None = None
     price: Price | None = None
     section: str | None = Field(None, max_length=128)
     made_here: bool = True
@@ -280,6 +282,17 @@ class OrderLineOut(BaseModel):
     cancelled_by: str | None
 
 
+class DiscountOut(BaseModel):
+    """`over`: dishes were cancelled after it, and it is more than who gave it could give. `most` is what he could."""
+    kind: Literal["percent", "amount"]
+    value: Decimal
+    off: Decimal
+    by: str
+    at: datetime
+    over: bool
+    most: Decimal
+
+
 class OrderOut(BaseModel):
     """`state`: what the hall shows. `bill` they asked for it, `ready` something waits to be carried, `made` nothing does.
     `to_carry`: «الأكل وصلهم» means something now, which on paper is as soon as it is sent."""
@@ -296,7 +309,11 @@ class OrderOut(BaseModel):
     to_carry: bool
     paid: bool
     handed_over: bool
-    total: Decimal
+    total: Decimal  # what they pay
+    tax: Decimal  # the part VAT adds to the prices, when they don't include it
+    before: Decimal  # the dishes, before a discount and that VAT
+    discount: DiscountOut | None
+    bill_old: Literal["without", "other"] | None  # the bill they have in hand was printed without the discount, or with another
     lines: list[OrderLineOut]
 
 
@@ -319,6 +336,68 @@ class CallOutIn(BaseModel):
 
 class BillIn(BaseModel):
     asked: bool = True
+
+
+# ── Paying ──
+class DiscountIn(BaseModel):
+    """On the whole bill, as the till's: a percentage of the dishes, or an amount off them."""
+    kind: Literal["percent", "amount"]
+    value: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
+
+
+class GiveIn(BaseModel):
+    discount: DiscountIn | None  # null takes it off
+
+
+class PriceIn(SendIn):
+    discount: DiscountIn | None = None
+
+
+class DueOut(BaseModel):
+    """`before`: the dishes, before the discount (`off`) and before the VAT that is added on top."""
+    total: Decimal
+    tax: Decimal
+    before: Decimal
+    off: Decimal
+
+
+class PaymentIn(BaseModel):
+    """Money taken now, or `credit`: on the customer's account."""
+    method: Literal["cash", "wallet", "bank", "cheque", "credit"]
+    amount: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
+    wallet_id: uuid.UUID | None = None
+
+
+class PayIn(BaseModel):
+    """`request_id`: this bill's, the same on a second tap and on a retry. `total`: the one on the screen."""
+    request_id: uuid.UUID
+    total: Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
+    payments: list[PaymentIn] = Field(default_factory=list, max_length=5)
+    customer_id: uuid.UUID | None = None
+    send: SendIn | None = None  # a takeaway paid as it is ordered: its lines go to the kitchen with the money
+    discount: DiscountIn | None = None  # that takeaway's. An order that is there already has its own
+
+
+class PaymentOut(BaseModel):
+    method: str
+    amount: Decimal
+    wallet_id: uuid.UUID | None
+
+
+class PaidOut(BaseModel):
+    order: OrderOut
+    sale_id: uuid.UUID
+    invoice_number: str
+    total: Decimal
+    already_recorded: bool
+    payments: list[PaymentOut]
+
+
+class NotPaid(BaseModel):
+    """`total`: what the order comes to now, when it isn't what the screen showed."""
+    detail: str
+    detail_en: str
+    total: Decimal | None = None
 
 
 # ── The kitchen ──

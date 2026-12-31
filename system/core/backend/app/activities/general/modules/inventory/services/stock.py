@@ -1,14 +1,15 @@
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BusinessError, ConflictError
 from app.activities.general.modules.inventory.models.product import Product
-from app.activities.general.modules.inventory.models.stock import MovementType, StockMovement
+from app.activities.general.modules.inventory.models.stock import MovementType, ProductCostChange, StockMovement
 from app.activities.general.modules.inventory.models.stock_balance import StockBalance
 from app.activities.general.modules.inventory.models.warehouse_product_status import WarehouseProductStatus
 from app.platform.tenancy.context import bound_tenant_id
@@ -253,6 +254,7 @@ COSTED_IN_TYPES = ("opening_stock", "purchase", "return_in", "adjustment_in")
 # supplier. The average is recalculated without them.
 COSTED_OUT_TYPES = ("return_out",)
 _AVG_PLACES = Decimal("0.0001")
+_CENT = Decimal("0.01")
 # Movements that change the stock's value without a document of their own (announced as stock.adjusted).
 ADJUSTMENT_TYPES = ("adjustment_in", "adjustment_out", "damage")
 # What may be entered by hand (POST /stock/movements, /stock/adjustment/bulk). Opening stock needs its
@@ -267,12 +269,52 @@ STOCKTAKE_NUMBER = """COALESCE(
     (SELECT s.number FROM stocktakes s WHERE sm.ref_type = 'stocktake' AND s.tenant_id = sm.tenant_id AND s.id = sm.ref_id),
     (SELECT s.number FROM stocktake_late_decisions d JOIN stocktakes s ON s.id = d.stocktake_id AND s.tenant_id = d.tenant_id
       WHERE sm.ref_type = 'stocktake_late' AND d.tenant_id = sm.tenant_id AND d.id = sm.ref_id)) AS stocktake_number"""
+# The same for a transfer: its number (inventory/transfers), or its order's, for one made before transfers had their own record.
+TRANSFER_NUMBER = """CASE WHEN sm.ref_type IN ('dispatch', 'dispatch_cancel', 'transfer_back', 'transfer_lost', 'transfer_first_count', 'transfer_counted') THEN COALESCE(
+    (SELECT t.number FROM stock_transfers t WHERE t.tenant_id = sm.tenant_id AND t.id = sm.ref_id),
+    (SELECT a.doc_number FROM archived_documents a WHERE a.tenant_id = sm.tenant_id AND a.ref_id = sm.ref_id AND a.doc_type::text = 'dispatch_order' LIMIT 1)) END AS transfer_number"""
 
 
 def _average_with(on_hand: Decimal, avg: Decimal, qty, cost: Decimal) -> Decimal:
-    """products.avg_cost once `qty` came in at `cost`."""
+    """products.avg_cost once `qty` came in at `cost`. While more was sold than came in, what is missing keeps the cost it was sold at."""
     qty = Decimal(str(qty))
-    return (cost if on_hand <= 0 or avg == 0 else (on_hand * avg + qty * cost) / (on_hand + qty)).quantize(_AVG_PLACES)
+    if on_hand <= 0 or avg == 0:
+        return (avg if avg and on_hand + qty < 0 else cost).quantize(_AVG_PLACES)
+    return ((on_hand * avg + qty * cost) / (on_hand + qty)).quantize(_AVG_PLACES)
+
+
+@dataclass
+class SoldBefore:
+    """Pieces that were sold before the goods they came with, at the average of then: `change` is what they cost more (less, when
+    negative) once their price is known. It goes to the cost of goods sold that day, so the stock left is worth what the ledger's
+    inventory account holds (`stock.sold_cost_changed`)."""
+    pieces: Decimal
+    change: Decimal
+
+
+def _sold_before(on_hand: Decimal, avg: Decimal, qty, cost: Decimal) -> SoldBefore | None:
+    """Of `qty` that comes in at `cost`."""
+    pieces = min(Decimal(str(qty)), -on_hand)
+    return SoldBefore(pieces, (pieces * (cost - avg)).quantize(_CENT)) if pieces > 0 and avg > 0 else None
+
+
+async def _sent_back(db: AsyncSession, product_id, purchase_id, on_hand: Decimal, avg: Decimal, qty: Decimal, cost: Decimal) -> tuple[Decimal, SoldBefore | None]:
+    """(the average, what changes in the cost of what was sold) once `qty` of a purchase goes back at `cost`, the price it came in at. What is left is worth
+    the rest. When nothing is left, the rest is what the pieces sold had cost. Below zero, pieces that had been covered by this
+    purchase are missing again, at the cost they were sold at."""
+    left, rest = on_hand - qty, on_hand * avg - qty * cost
+    if avg <= 0:
+        return avg, None
+    if left > 0:
+        return max(Decimal("0"), rest / left), None
+    had = (await db.execute(text("SELECT COALESCE(SUM(already_sold), 0) AS pieces, COALESCE(SUM(sold_cost_change), 0) AS change FROM stock_movements "
+                                 "WHERE tenant_id = :t AND purchase_id = :po AND product_id = :p AND already_sold <> 0"),
+                            {"t": bound_tenant_id(), "po": purchase_id, "p": product_id})).one()
+    pieces = min(had.pieces, qty, -left)
+    if pieces > 0:
+        avg += had.change * pieces / had.pieces / left
+    change = (rest - left * avg).quantize(_CENT)
+    return avg, SoldBefore(-pieces, change) if pieces > 0 or change else None
 
 
 async def first_costs(db: AsyncSession, costs: dict[uuid.UUID, Decimal], user_id=None) -> None:
@@ -281,22 +323,19 @@ async def first_costs(db: AsyncSession, costs: dict[uuid.UUID, Decimal], user_id
     cost of their own (the ledger, invoices, website orders). For products valued at 0 until now, before the
     stock that brings the cost is recorded; each movement is corrected once."""
     ids = {"t": bound_tenant_id(), "ids": sorted(costs, key=str)}
-    # The products, then their balances in every branch: a sale being made at no cost ends before this reads
-    # the movements, and the next one waits and finds the cost.
-    await db.execute(text("SELECT 1 FROM products WHERE tenant_id = :t AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE"), ids)
-    on_hand = (await db.execute(text("SELECT product_id, warehouse_id, qty FROM stock_balances WHERE tenant_id = :t AND product_id = ANY(:ids) "
-                                     "ORDER BY product_id, warehouse_id FOR UPDATE"), ids)).all()
-    on_hand += (await db.execute(text(f"SELECT product_id, warehouse_id, qty FROM {ON_THE_WAY} w WHERE tenant_id = :tid AND product_id = ANY(:ids)"),
-                                 {"tid": ids["t"], "ids": ids["ids"]})).all()
+    on_hand = await _lock_held(db, ids["ids"])  # so a sale being made at no cost ends before this reads the movements
     movements = (await db.execute(text("""
-        UPDATE stock_movements m SET unit_cost = v.cost
+        UPDATE stock_movements m SET unit_cost = v.cost, cost_found_at = now()
           FROM unnest(CAST(:ids AS uuid[]), CAST(:costs AS numeric[])) AS v(id, cost)
          WHERE m.tenant_id = :t AND m.product_id = v.id AND COALESCE(m.unit_cost, 0) = 0
         RETURNING m.id, m.product_id, m.warehouse_id, m.movement_type::text AS kind, m.qty, m.sale_id, m.ref_type, m.ref_id, m.first_count, m.created_at"""),
         {**ids, "costs": [costs[i] for i in ids["ids"]]})).all()
-    if not movements:
-        return
     moved = {m.product_id: costs[m.product_id] for m in movements}
+    changes = await _keep_changes(db, {p: (Decimal("0"), cost) for p, cost in costs.items()}, on_hand, user_id)
+    # A product whose cost was taken off meanwhile may have no movement without one: only what is held changes.
+    await _say_changed(db, [c for c in changes if c.product_id not in moved], user_id)
+    if not moved:
+        return
     await db.execute(text("UPDATE products p SET avg_cost = v.cost FROM unnest(CAST(:ids AS uuid[]), CAST(:costs AS numeric[])) AS v(id, cost) "
                           "WHERE p.tenant_id = :t AND p.id = v.id"), {"t": ids["t"], "ids": list(moved), "costs": list(moved.values())})
     from app.framework.events import notify
@@ -304,8 +343,74 @@ async def first_costs(db: AsyncSession, costs: dict[uuid.UUID, Decimal], user_id
     await notify("product.cost_found", db, costs=moved, movements=movements, on_hand=[b for b in on_hand if b.product_id in moved], user_id=user_id)
 
 
-async def _movement_cost(db: AsyncSession, product_id, movement_type, qty, unit_cost, user_id=None) -> Decimal:
-    """The cost a movement is recorded at, keeping products.avg_cost (weighted moving average,
+async def _lock_held(db: AsyncSession, product_ids) -> list:
+    """What each branch holds of these products, on its shelves and on the way to another, as the value of the stock counts it. The
+    products are locked, then their balances in every branch, as a receipt takes them: a sale being made ends before this
+    reads, and the next one waits and finds the new cost."""
+    ids = {"tid": bound_tenant_id(), "ids": sorted(product_ids, key=str)}
+    await db.execute(text("SELECT 1 FROM products WHERE tenant_id = :tid AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE"), ids)
+    await db.execute(text("SELECT 1 FROM stock_balances WHERE tenant_id = :tid AND product_id = ANY(:ids) ORDER BY product_id, warehouse_id FOR UPDATE"), ids)
+    return (await db.execute(text(
+        "SELECT product_id, warehouse_id, SUM(qty) AS qty FROM (SELECT product_id, warehouse_id, qty FROM stock_balances WHERE tenant_id = :tid "
+        f"UNION ALL SELECT product_id, warehouse_id, qty FROM {ON_THE_WAY} w WHERE tenant_id = :tid) o WHERE product_id = ANY(:ids) "
+        "GROUP BY product_id, warehouse_id ORDER BY product_id, warehouse_id"), ids)).all()
+
+
+async def type_costs(db: AsyncSession, costs: dict[uuid.UUID, Decimal], user_id=None) -> None:
+    """The one way the listed cost (`cost_price`) of a product that is there changes: its page, a file and its undo, a receipt. While it has
+    no average, its stock is valued at it: worth more or less from now on, by the change on what is held. What was sold keeps its cost."""
+    rows = (await db.execute(text("SELECT id, COALESCE(avg_cost, 0) AS avg, COALESCE(cost_price, 0) AS typed FROM products "
+                                  "WHERE tenant_id = :t AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE"),
+                             {"t": bound_tenant_id(), "ids": list(costs)})).all()
+    new = {r.id: Decimal(str(costs[r.id])).quantize(_CENT) for r in rows}
+    changed = {r.id: (Decimal(str(r.typed)), new[r.id]) for r in rows if r.typed != new[r.id]}
+    if not changed:
+        return
+    await db.execute(text("UPDATE products p SET cost_price = v.cost FROM unnest(CAST(:ids AS uuid[]), CAST(:costs AS numeric[])) AS v(id, cost) "
+                          "WHERE p.tenant_id = :t AND p.id = v.id"),
+                     {"t": bound_tenant_id(), "ids": list(changed), "costs": [after for _, after in changed.values()]})
+    valued = {r.id: changed[r.id] for r in rows if r.id in changed and not r.avg}
+    if first := {p: after for p, (before, after) in valued.items() if not before}:
+        await first_costs(db, first, user_id)
+    if rest := {p: cost for p, cost in valued.items() if p not in first}:
+        await _say_changed(db, await _keep_changes(db, rest, await _lock_held(db, rest), user_id), user_id)
+
+
+async def value_at_typed(db: AsyncSession, product_ids, user_id=None) -> None:
+    """An import that gave these products their average is undone, with nothing moved since: their stock is valued at the listed cost again."""
+    held = await _lock_held(db, product_ids)
+    ids = {"t": bound_tenant_id(), "ids": list(product_ids)}
+    rows = (await db.execute(text("SELECT id, avg_cost, cost_price FROM products WHERE tenant_id = :t AND id = ANY(:ids) AND avg_cost > 0"), ids)).all()
+    await db.execute(text("UPDATE products SET avg_cost = 0 WHERE tenant_id = :t AND id = ANY(:ids)"), ids)
+    changes = await _keep_changes(db, {r.id: (Decimal(str(r.avg_cost)), Decimal(str(r.cost_price or 0))) for r in rows}, held, user_id)
+    await _say_changed(db, changes, user_id)
+
+
+async def _keep_changes(db: AsyncSession, costs: dict[uuid.UUID, tuple[Decimal, Decimal]], held: list, user_id) -> list[ProductCostChange]:
+    """These products' stock was worth one cost a piece and is worth another from now: `costs` is (before, after), `held` from
+    _lock_held. Kept for each branch."""
+    saves, changes = {p: uuid.uuid4() for p in costs}, []
+    for h in held:
+        before, after = costs.get(h.product_id, (Decimal("0"), Decimal("0")))
+        qty = Decimal(str(h.qty))
+        if value := (qty * after).quantize(_CENT) - (qty * before).quantize(_CENT):
+            changes.append(ProductCostChange(change_id=saves[h.product_id], product_id=h.product_id, warehouse_id=h.warehouse_id, qty=h.qty,
+                                             cost_before=before, cost_after=after, value_change=value, changed_by=user_id))
+    db.add_all(changes)
+    await db.flush()
+    return changes
+
+
+async def _say_changed(db: AsyncSession, changes: list[ProductCostChange], user_id) -> None:
+    from app.framework.events import notify
+
+    if changes:
+        await notify("product.cost_changed", db, changes=changes, user_id=user_id)
+
+
+async def _movement_cost(db: AsyncSession, product_id, movement_type, qty, unit_cost, user_id=None,
+                         purchase_id=None) -> tuple[Decimal, SoldBefore | None]:
+    """The cost a movement is recorded at, and what it changes in the cost of goods sold before it, keeping products.avg_cost (weighted moving average,
     workspace-wide). Inbound stock with a cost moves the average:
     (old qty × old average + qty × cost) ÷ (old qty + qty). Everything else is valued at the
     average at this moment, whatever the caller sent. The first cost a product gets also values what
@@ -320,7 +425,7 @@ async def _movement_cost(db: AsyncSession, product_id, movement_type, qty, unit_
     row = (await db.execute(text("SELECT avg_cost, cost_price FROM products WHERE id = :pid"
                                  + (" FOR NO KEY UPDATE" if costed or costed_out else "")), {"pid": product_id})).one_or_none()
     if row is None:
-        return cost or Decimal("0")
+        return cost or Decimal("0"), None
     avg = Decimal(str(row.avg_cost or 0))
     if avg == 0:
         # A product that never had a costed receipt is valued at its listed cost.
@@ -331,23 +436,21 @@ async def _movement_cost(db: AsyncSession, product_id, movement_type, qty, unit_
         on_hand = await _owned(db, product_id)
         await db.execute(text("UPDATE products SET avg_cost = :a WHERE id = :pid"),
                          {"a": _average_with(on_hand, avg, qty, cost), "pid": product_id})
-        return cost
+        return cost, _sold_before(on_hand, avg, qty, cost)
     if costed_out:
-        on_hand = await _owned(db, product_id)
-        left = on_hand - Decimal(str(qty))
-        if left > 0 and avg > 0:
-            new_avg = max(Decimal("0"), (on_hand * avg - Decimal(str(qty)) * cost) / left)
+        new_avg, sold_before = await _sent_back(db, product_id, purchase_id, await _owned(db, product_id), avg, Decimal(str(qty)), cost)
+        if new_avg != avg:
             await db.execute(text("UPDATE products SET avg_cost = :a WHERE id = :pid"),
                              {"a": new_avg.quantize(_AVG_PLACES), "pid": product_id})
-        return cost
-    return avg.quantize(Decimal("0.01"))
+        return cost, sold_before
+    return avg.quantize(_CENT), None
 
 
 async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement_type, qty, unit_cost=None,
                          unit_price=None, created_by=None, ref_id=None, ref_type=None, sale_id=None,
                          purchase_id=None, note=None, lot: dict | None = None,
                          allow_negative: bool = False, happened_at: datetime | None = None,
-                         sold_on: date | None = None) -> tuple[StockMovement, list]:
+                         sold_on: date | None = None, waited: bool = False) -> tuple[StockMovement, list]:
     """The one way stock changes: the movement, its balance, and the inventory variant's rules
     (batches: a pharmacy receives stock into a batch and takes it out by first expiry, ADR-006
     phase 4). `lot` carries batch details for stock coming in. Returns the movement and the
@@ -362,14 +465,16 @@ async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement
     stock at the same cost, so the balance never goes below zero and the ledger's inventory account
     holds only what is recorded. The same for goods that left (`happened_at`) before a count that
     didn't see them (missed_by_count). The movement carries that time; left out, it is now. `sold_on` is the day the
-    batches are judged by, when the server can prove it isn't today (pos/offline.saved_at).
+    batches are judged by, when the server can prove it isn't today (pos/offline.saved_at). `waited`: a sale proven to have
+    waited on a till, whose goods are gone whatever the batches say (sales/services/short.py).
 
     The movement's unit_cost is decided here (ADR-014 D5): the given cost for costed inbound
     stock (purchases, opening stock, returns at the sold line's cost, adjustments with a cost),
     the product's average cost for everything else, including every sale."""
     kind = str(movement_type).split(".")[-1]
-    if kind in COSTED_OUT_TYPES:
-        # Same lock order as a receipt: the product first, then the balance (see _movement_cost).
+    if kind in COSTED_OUT_TYPES or (kind in ("adjustment_in", OPENING_TYPE) and not unit_cost):
+        # Same lock order as a receipt: the product first, then the balance (see _movement_cost). What comes in with no cost of its
+        # own takes the product's, which may be changing now (type_costs).
         await db.execute(text("SELECT 1 FROM products WHERE id = :pid FOR NO KEY UPDATE"), {"pid": product_id})
     balance = await get_balance(db, product_id, warehouse_id, for_update=True) if kind in OUT_TYPES else None
     here = await branch_state(db, product_id, warehouse_id)  # after the lock: a count may just have ended
@@ -386,10 +491,10 @@ async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement
             await _take_in(db, product_id, warehouse_id, MovementType.opening_stock, Decimal(str(qty)) - balance, refs)
         else:
             await _check_available(db, here, balance, qty, allow_negative)
-    unit_cost = await _movement_cost(db, product_id, movement_type, qty, unit_cost, created_by)
+    unit_cost, sold_before = await _movement_cost(db, product_id, movement_type, qty, unit_cost, created_by, purchase_id)
     mv = StockMovement(
         product_id=product_id, warehouse_id=warehouse_id, movement_type=movement_type, qty=qty,
-        unit_cost=unit_cost, unit_price=unit_price, note=note, **refs,
+        unit_cost=unit_cost, unit_price=unit_price, note=note, **_priced(sold_before), **refs,
     )
     db.add(mv)
     inbound = is_inbound(movement_type)
@@ -399,14 +504,26 @@ async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement
     await db.flush()
     if inbound and not here.counted:
         await _arrived(db, mv, kind, here)
-    results = await emit("inventory.after_movement", db, movement=mv, inbound=inbound, lot=lot, sold_on=sold_on, unseen=unseen)
+    results = await emit("inventory.after_movement", db, movement=mv, inbound=inbound, lot=lot, sold_on=sold_on, unseen=unseen, waited=waited)
     if kind in ADJUSTMENT_TYPES or kind == OPENING_TYPE:
         # Stock written up or off by hand, or opening stock: modules that follow it (the ledger,
         # ADR-014 D3) post it here (opening stock only once the ledger has its opening entry).
         from app.framework.events import notify
 
         await notify("stock.adjusted", db, movements=[mv], user_id=created_by)
+    await _say_priced(db, [mv], created_by)
     return mv, (results[0] or []) if results else []
+
+
+def _priced(sold_before: SoldBefore | None) -> dict:
+    return {"already_sold": sold_before.pieces, "sold_cost_change": sold_before.change} if sold_before else {}
+
+
+async def _say_priced(db: AsyncSession, movements, user_id) -> None:
+    from app.framework.events import notify
+
+    if priced := [m for m in movements if m.sold_cost_change]:
+        await notify("stock.sold_cost_changed", db, movements=priced, user_id=user_id)
 
 
 async def put_on_sale(db: AsyncSession, goods: dict[uuid.UUID, tuple[uuid.UUID, Decimal]], sale_id: uuid.UUID) -> dict[uuid.UUID, Decimal]:
@@ -432,7 +549,7 @@ async def _take_in(db: AsyncSession, product_id, warehouse_id, movement_type: Mo
     if qty <= 0:
         return None
     mv = StockMovement(product_id=product_id, warehouse_id=warehouse_id, movement_type=movement_type, qty=qty,
-                       unit_cost=await _movement_cost(db, product_id, movement_type, qty, None), note=UNCOUNTED_NOTE, **refs)
+                       unit_cost=(await _movement_cost(db, product_id, movement_type, qty, None))[0], note=UNCOUNTED_NOTE, **refs)
     db.add(mv)
     await _update_stock_balance(db, product_id, warehouse_id, qty)
     await db.flush()
@@ -452,7 +569,7 @@ class Difference:
     unit_cost: Decimal | None
     note: str
     lot: dict | None = None
-    first: bool = False  # a first count that found less than was recorded
+    first: bool = False  # what a first count found less than was recorded: opening stock put right, no loss
 
 
 @dataclass
@@ -492,9 +609,64 @@ async def lock_many(db: AsyncSession, warehouse_id: uuid.UUID, product_ids: list
     return {p.id: Locked(p.name, p.kind, p.id in counted, balances.get(p.id, Decimal("0"))) for p in products}
 
 
+@dataclass
+class Opening:
+    """What the shop said it had of a product in a branch before anyone counted it there (imported, typed, or the
+    examples'): `left`, how much of that a count may still find missing with nothing lost; `lost`, what the count that
+    is being added to took for a loss beyond it."""
+    left: Decimal
+    lost: Decimal = Decimal("0")
+
+    def shares(self, difference: Decimal) -> list[tuple[MovementType, Decimal, bool]]:
+        """The first real count's difference, as (movement, quantity, whether it puts the opening stock right)."""
+        if difference < 0:
+            right = min(-difference, self.left)
+            parts = [(MovementType.adjustment_out, right, True), (MovementType.adjustment_out, -difference - right, False)]
+        else:
+            back = min(difference, self.lost)
+            parts = [(MovementType.adjustment_in, back, False), (MovementType.opening_stock, difference - back, True)]
+        return [p for p in parts if p[1] > 0]
+
+
+async def never_counted_openings(db: AsyncSession, warehouse_id: uuid.UUID, product_ids, *, same_count: bool = False) -> dict[uuid.UUID, Opening]:
+    """Of these products, those whose balance here is known only because the shop said so: opening stock nobody has
+    counted or adjusted since. `same_count`: also those whose only count was that first one, for more of the same count.
+    A balance no movement explains is the examples' own. Plain reads, not a join (see approval._facts)."""
+    p = {"t": bound_tenant_id(), "w": warehouse_id, "ids": list(product_ids), "same": same_count}
+    counts = dict((await db.execute(text(
+        "SELECT product_id, counted_at IS NOT NULL FROM warehouse_product_status WHERE tenant_id = :t AND warehouse_id = :w "
+        "AND product_id = ANY(:ids) AND status = 'tracked' AND (counted_at IS NULL OR (:same AND counted_at = known_since))"), p)).tuples().all())
+    if not counts:
+        return {}
+    p = {"t": p["t"], "w": warehouse_id, "ids": list(counts)}
+    balances = dict((await db.execute(text("SELECT product_id, qty FROM stock_balances WHERE tenant_id = :t AND warehouse_id = :w "
+                                           "AND product_id = ANY(:ids)"), p)).tuples().all())
+    moved = {r.product_id: r for r in (await db.execute(text("""
+        SELECT product_id, SUM(CASE WHEN kind = ANY(:ins) THEN qty ELSE -qty END) AS net,
+               COALESCE(SUM(qty) FILTER (WHERE kind = 'opening_stock' AND note IS DISTINCT FROM :taken_in), 0) AS opening,
+               COALESCE(SUM(qty) FILTER (WHERE first_count), 0) AS righted,
+               COALESCE(SUM(CASE WHEN kind = 'adjustment_out' THEN qty ELSE -qty END)
+                        FILTER (WHERE kind IN ('adjustment_in', 'adjustment_out') AND NOT first_count AND ref_type IN ('count', 'stocktake', 'stocktake_late')), 0) AS lost,
+               COALESCE(bool_or(kind IN ('adjustment_in', 'adjustment_out') AND unit_cost IS NOT NULL
+                                AND COALESCE(ref_type, '') NOT LIKE 'transfer%'), false) AS adjusted
+          FROM (SELECT product_id, movement_type::text AS kind, qty, note, first_count, ref_type, unit_cost FROM stock_movements
+                 WHERE tenant_id = :t AND warehouse_id = :w AND product_id = ANY(:ids)) m
+         GROUP BY product_id"""), {**p, "ins": list(IN_TYPES), "taken_in": UNCOUNTED_NOTE})).all()}
+    out, zero = {}, Decimal("0")
+    for product_id, counted in counts.items():
+        m, balance = moved.get(product_id), balances.get(product_id, zero)
+        said = max(balance - m.net, zero) + m.opening if m else balance
+        if counted:
+            out[product_id] = Opening(max(said - m.righted, zero), max(m.lost, zero)) if m else Opening(max(said, zero))
+        elif said > 0 and not (m and m.adjusted):
+            out[product_id] = Opening(said)
+    return out
+
+
 async def apply_differences(db: AsyncSession, warehouse_id: uuid.UUID, lines: list[Difference], *, created_by, ref_type: str,
                             ref_id: uuid.UUID) -> list[StockMovement]:
-    """apply_movement for what a count found, each product once and locked by lock_many: the same cost
+    """apply_movement for what a count found, each product locked by lock_many (twice when only part of its difference is a
+    loss: Opening.shares; only one of the two can carry a cost): the same cost
     rule, the same hook for each movement, and the ledger hears of them together, so it posts one entry.
     The statements are per call, not per product: a stocktake of a whole shop ends in seconds."""
     if not lines:
@@ -513,19 +685,24 @@ async def apply_differences(db: AsyncSession, warehouse_id: uuid.UUID, lines: li
     movements, averages = [], {}
     for line in lines:
         p, kind = products[line.product_id], str(line.movement_type)
-        cost = Decimal(str(p.avg)).quantize(Decimal("0.01"))
+        cost, sold_before = Decimal(str(p.avg)).quantize(_CENT), None
         if kind in COSTED_IN_TYPES and line.unit_cost:
             cost = Decimal(str(line.unit_cost))
+            sold_before = _sold_before(Decimal(str(p.on_hand)), Decimal(str(p.avg)), line.qty, cost)
             averages[p.id] = _average_with(Decimal(str(p.on_hand)), Decimal(str(p.avg)), line.qty, cost)
         movements.append(StockMovement(id=uuid.uuid4(), product_id=p.id, warehouse_id=warehouse_id, movement_type=line.movement_type,
-                                       qty=line.qty, unit_cost=cost, note=line.note, created_by=created_by, ref_type=ref_type, ref_id=ref_id, first_count=line.first))
+                                       qty=line.qty, unit_cost=cost, note=line.note, created_by=created_by, ref_type=ref_type, ref_id=ref_id, first_count=line.first,
+                                       **_priced(sold_before)))
     db.add_all(movements)
     await db.flush()
+    deltas: dict[uuid.UUID, Decimal] = {}  # one row of a balance is updated once by a statement, however many deltas it has
+    for m in movements:
+        deltas[m.product_id] = deltas.get(m.product_id, Decimal("0")) + (m.qty if is_inbound(m.movement_type) else -m.qty)
     await db.execute(text("""
         UPDATE stock_balances b SET qty = b.qty + v.delta, updated_at = now()
           FROM unnest(CAST(:ids AS uuid[]), CAST(:deltas AS numeric[])) AS v(product_id, delta)
          WHERE b.tenant_id = :t AND b.warehouse_id = :w AND b.product_id = v.product_id"""),
-                     {**ids, "w": warehouse_id, "deltas": [m.qty if is_inbound(m.movement_type) else -m.qty for m in movements]})
+                     {"t": ids["t"], "w": warehouse_id, "ids": list(deltas), "deltas": list(deltas.values())})
     if averages:
         await db.execute(text("UPDATE products p SET avg_cost = v.avg FROM unnest(CAST(:ids AS uuid[]), CAST(:avgs AS numeric[])) AS v(id, avg) "
                               "WHERE p.tenant_id = :t AND p.id = v.id"), {"t": ids["t"], "ids": list(averages), "avgs": list(averages.values())})
@@ -536,12 +713,13 @@ async def apply_differences(db: AsyncSession, warehouse_id: uuid.UUID, lines: li
     for line, mv in zip(lines, movements, strict=True):
         await emit("inventory.after_movement", db, activity_id=activity, movement=mv, inbound=is_inbound(mv.movement_type), lot=line.lot, counted=True)
     await notify("stock.adjusted", db, movements=movements, user_id=created_by)
+    await _say_priced(db, movements, created_by)
     return movements
 
 
-async def mark_counted(db: AsyncSession, warehouse_id: uuid.UUID, counted_at: dict[uuid.UUID, datetime | None]) -> None:
+async def mark_counted(db: AsyncSession, warehouse_id: uuid.UUID, counted_at: dict[uuid.UUID, datetime | None], first=()) -> None:
     """These products were counted in this branch, at the time given (now when None). A first count is
-    also when their balance there became known."""
+    also when their balance there became known: `first`, those of them it was, though a number was typed or imported before."""
     if not counted_at:
         return
     ids = {"t": bound_tenant_id(), "ids": list(counted_at)}
@@ -550,8 +728,8 @@ async def mark_counted(db: AsyncSession, warehouse_id: uuid.UUID, counted_at: di
         SELECT :w, v.id, 'tracked', COALESCE(v.at, now()), COALESCE(v.at, now())
           FROM unnest(CAST(:ids AS uuid[]), CAST(:at AS timestamptz[])) AS v(id, at)
         ON CONFLICT (warehouse_id, product_id) DO UPDATE SET counted_at = EXCLUDED.counted_at, status = 'tracked',
-               known_since = CASE WHEN s.status = 'tracked' THEN s.known_since ELSE EXCLUDED.known_since END"""),
-                     {"w": warehouse_id, "ids": ids["ids"], "at": list(counted_at.values())})
+               known_since = CASE WHEN s.status = 'tracked' AND NOT s.product_id = ANY(CAST(:first AS uuid[])) THEN s.known_since ELSE EXCLUDED.known_since END"""),
+                     {"w": warehouse_id, "ids": ids["ids"], "at": list(counted_at.values()), "first": list(first)})
     await db.execute(text("UPDATE products SET stock_status = 'tracked', never_count = false "
                           "WHERE tenant_id = :t AND id = ANY(:ids) AND (stock_status <> 'tracked' OR never_count)"), ids)
 
@@ -586,22 +764,30 @@ async def recompute_avg_cost(db: AsyncSession, product_id: uuid.UUID) -> Decimal
     costed receipt gets 0, i.e. it is valued at its listed cost again. Transfers are left out: the goods are the
     workspace's in either branch and on the way, and a branch with one can't be reset, so both halves are here."""
     rows = (await db.execute(text(
-        "SELECT movement_type::text AS kind, qty, unit_cost FROM stock_movements "
+        "SELECT movement_type::text AS kind, qty, unit_cost, sold_cost_change, created_at FROM stock_movements "
         "WHERE tenant_id = :tid AND product_id = :pid ORDER BY created_at, id"), {"tid": bound_tenant_id(), "pid": product_id})).all()
+    # And what a new typed cost made of the stock while it had no average.
+    typed = [(r.created_at, r.cost_after) for r in (await db.execute(text(
+        "SELECT DISTINCT ON (created_at, change_id) created_at, change_id, cost_after FROM product_cost_changes "
+        "WHERE tenant_id = :tid AND product_id = :pid ORDER BY created_at, change_id"), {"tid": bound_tenant_id(), "pid": product_id})).all()]
     on_hand, avg = Decimal("0"), Decimal("0")
     for r in rows:
+        while typed and typed[0][0] <= r.created_at:
+            avg = typed.pop(0)[1]
         qty, cost = Decimal(str(r.qty or 0)), Decimal(str(r.unit_cost or 0))
         if r.kind in COSTED_IN_TYPES and cost > 0:
-            avg = cost if on_hand <= 0 or avg == 0 else (on_hand * avg + qty * cost) / (on_hand + qty)
+            avg = _average_with(on_hand, avg, qty, cost)
             on_hand += qty
         elif r.kind in COSTED_OUT_TYPES and cost > 0:
             left = on_hand - qty
             if left > 0 and avg > 0:
                 avg = max(Decimal("0"), (on_hand * avg - qty * cost) / left)
+            elif left < 0 and r.sold_cost_change is not None:
+                avg = (on_hand * avg - qty * cost - r.sold_cost_change) / left
             on_hand = left
         elif r.kind not in ("transfer_in", "transfer_out"):
             on_hand += qty if r.kind in IN_TYPES else -qty
-    avg = avg.quantize(_AVG_PLACES)
+    avg = (typed[-1][1] if typed and rows else avg).quantize(_AVG_PLACES)
     await db.execute(text("UPDATE products SET avg_cost = :a WHERE id = :pid"), {"a": avg, "pid": product_id})
     return avg
 
@@ -727,20 +913,91 @@ async def low_stock_products(db: AsyncSession, limit: int = 50, among: list[uuid
     """), params)).all()
 
 
-async def branch_low_stock(db: AsyncSession, warehouse_id: uuid.UUID) -> list:
-    """What a branch's screen lists: the products that are low (`state` "low"), then those counted at zero
-    here while other branches have them and that aren't low ("out_here": a transfer, not an order). Each with
-    this branch's quantity (`here`, null where it hasn't counted the product) and all branches' (`qty`)."""
+# The same number, judged on one branch's shelf (`s`: it counted the product, `h`: what it holds). Never so without LOW_STOCK in a shop
+# of one place. A transfer solves it, so what is bought (the purchase suggestions, the company overview) reads LOW_STOCK alone.
+SHORT_HERE = """p.is_active AND p.stock_status = 'tracked' AND s.product_id IS NOT NULL
+          AND COALESCE(h.qty, 0) <= GREATEST(COALESCE(p.reorder_point, 0), 0)"""
+
+
+async def branch_low_stock(db: AsyncSession, warehouse_id: uuid.UUID, among: list[uuid.UUID] | None = None) -> list:
+    """What a branch's screen lists: the products that are low (`state` "low"), then those out in this branch ("out_here") and
+    those at their point in it ("low_here") while all the branches together have enough. Each with this branch's
+    quantity (`here`, null where it hasn't counted the product) and all branches' (`qty`). `among`: only these products."""
+    params: dict = {"tid": bound_tenant_id(), "w": warehouse_id}
+    only = ""
+    if among is not None:
+        only, params["among"] = " AND p.id = ANY(:among)", list(among)
     return (await db.execute(text(f"""
-        SELECT p.id, p.name, p.name_en, p.is_demo, p.unit, CASE WHEN s.product_id IS NOT NULL THEN COALESCE(h.qty, 0) END AS here, COALESCE(b.qty, 0) AS qty,
-               COALESCE(p.reorder_point, 0) AS reorder_point, CASE WHEN {LOW_STOCK} THEN 'low' ELSE 'out_here' END AS state
-        FROM products p {IN_ALL_BRANCHES}
-        LEFT JOIN stock_balances h ON h.product_id = p.id AND h.warehouse_id = :w AND h.tenant_id = :tid
-        LEFT JOIN warehouse_product_status s ON s.product_id = p.id AND s.warehouse_id = :w AND s.status = 'tracked'
-        WHERE p.tenant_id = :tid AND (({LOW_STOCK})
-           OR (p.is_active AND s.product_id IS NOT NULL AND COALESCE(h.qty, 0) <= 0 AND COALESCE(b.qty, 0) > 0))
-        ORDER BY state, COALESCE(b.qty, 0), p.name
-    """), {"tid": bound_tenant_id(), "w": warehouse_id})).all()
+        SELECT * FROM (
+          SELECT p.id, p.name, p.name_en, p.is_demo, p.unit, CASE WHEN s.product_id IS NOT NULL THEN COALESCE(h.qty, 0) END AS here,
+                 COALESCE(b.qty, 0) AS qty, COALESCE(p.reorder_point, 0) AS reorder_point,
+                 CASE WHEN {LOW_STOCK} THEN 'low' WHEN COALESCE(h.qty, 0) <= 0 THEN 'out_here' ELSE 'low_here' END AS state
+          FROM products p {IN_ALL_BRANCHES}
+          LEFT JOIN stock_balances h ON h.product_id = p.id AND h.warehouse_id = :w AND h.tenant_id = :tid
+          LEFT JOIN warehouse_product_status s ON s.product_id = p.id AND s.warehouse_id = :w AND s.status = 'tracked'
+          WHERE p.tenant_id = :tid AND (({LOW_STOCK}) OR ({SHORT_HERE})){only}) r
+        ORDER BY array_position(ARRAY['low', 'out_here', 'low_here'], state), CASE WHEN state = 'low' THEN qty ELSE here END, name
+    """), params)).all()
+
+
+@dataclass(frozen=True)
+class Short:
+    """`products`: how many need goods in one of the branches asked about, bought or moved. `low`: those of them that are LOW_STOCK.
+    `sample`: some of them are the example products. `branches`: where a shelf is short, the most first: (id, name, products),
+    as many as that branch's screen lists."""
+    products: int
+    low: int
+    sample: bool
+    branches: list
+
+
+async def short_of(db: AsyncSession, branches: tuple[uuid.UUID, ...] | None = None, *, tenant_id: uuid.UUID | None = None,
+                   samples: bool = True) -> Short:
+    """What the home, the digest and the daily alert say of these branches (None: every open one)."""
+    found = (await db.execute(text(f"""
+        WITH low AS (SELECT p.id, p.is_demo FROM products p {IN_ALL_BRANCHES} WHERE p.tenant_id = :tid AND {LOW_STOCK} AND (:samples OR NOT p.is_demo)),
+        here AS (SELECT p.id, p.is_demo, s.warehouse_id FROM warehouse_product_status s
+                   JOIN products p ON p.id = s.product_id AND p.tenant_id = :tid AND (:samples OR NOT p.is_demo)
+                   JOIN warehouses w ON w.id = s.warehouse_id AND w.tenant_id = :tid AND w.is_active
+                   LEFT JOIN stock_balances h ON h.tenant_id = :tid AND h.product_id = s.product_id AND h.warehouse_id = s.warehouse_id
+                  WHERE s.tenant_id = :tid AND s.status = 'tracked' AND {SHORT_HERE} AND (:every OR s.warehouse_id = ANY(:branches))),
+        one AS (SELECT id, is_demo FROM low UNION SELECT id, is_demo FROM here),
+        there AS (SELECT w.id, w.name, (SELECT count(*) FROM low) + count(*) FILTER (WHERE low.id IS NULL) AS products
+                    FROM here JOIN warehouses w ON w.id = here.warehouse_id AND w.tenant_id = :tid LEFT JOIN low ON low.id = here.id GROUP BY w.id, w.name)
+        SELECT (SELECT count(*) FROM one) AS products, (SELECT count(*) FROM low) AS low, (SELECT bool_or(is_demo) FROM one) AS sample,
+               (SELECT json_agg(there ORDER BY products DESC, name) FROM there) AS branches
+    """), {"tid": tenant_id or bound_tenant_id(), "samples": samples, "every": branches is None, "branches": list(branches or ())})).one()
+    return Short(found.products, found.low, bool(found.sample), [(uuid.UUID(b["id"]), b["name"], b["products"]) for b in found.branches or ()])
+
+
+async def _named(items) -> tuple[str, str]:
+    from app.platform.notifications.write import isolated
+
+    return ("، ".join(f"{isolated(p.name)} (فاضل {_qty_text(p.qty)})" for p in items[:3]),
+            ", ".join(f"{isolated(p.name_en or p.name)} (in stock: {_qty_text(p.qty)})" for p in items[:3]))
+
+
+async def _tell_branch(db: AsyncSession, tenant_id: uuid.UUID, warehouse_id: uuid.UUID, within: timedelta, among: list[uuid.UUID] | None = None) -> list:
+    """What is short on a branch's shelves, to the people who keep that branch's stock. Who reaches every branch has the company's alert."""
+    from app.framework.settings import counted
+    from app.platform.notifications.write import claim_alert, count, isolated, notify_people, told_items
+    from app.platform.permissions.branches import called
+
+    told = await told_items(db, tenant_id, "low_stock", branch=warehouse_id) if among is not None else set()
+    short = [p for p in await branch_low_stock(db, warehouse_id, among) if p.here is not None and not p.is_demo and str(p.id) not in told]
+    if not short or not await claim_alert(db, tenant_id, "low_stock", within, branch=warehouse_id):
+        return []
+    name = await db.scalar(text("SELECT name FROM warehouses WHERE id = :w AND tenant_id = :t"), {"w": warehouse_id, "t": tenant_id})
+    n, left = len(short), [SimpleNamespace(name=p.name, name_en=p.name_en, qty=p.here) for p in short[:3]]
+    ar, en = await _named(left)
+    return await notify_people(
+        db, "inventory", tenant_id=tenant_id, branch=warehouse_id, everywhere=False, type="low_stock", severity="warning",
+        title=(f"{isolated(called(name))}: أصناف قرّبت تخلص أو خلصت", f"{isolated(name)}: products running low or out"),
+        body=(f"{counted(n, 'صنف واحد', 'صنفين', 'أصناف', 'صنف')} في الفرع عند حد الطلب أو أقل{'، منها' if n > 3 else ''}: {ar}. "
+              "حوّل من فرع تاني أو اطلب شراء.",
+              f"{count(n, 'product')} in this branch at or below the reorder point{', including' if n > 3 else ''}: {en}. "
+              "Transfer from another branch, or order more."),
+        link="/inventory", data={"count": n, "items": [str(p.id) for p in short[:50]], "branch": str(warehouse_id), "daily": among is None})
 
 
 async def check_low_stock_and_notify(
@@ -751,16 +1008,19 @@ async def check_low_stock_and_notify(
 ):
     """
     After a sale: when a product just sold is low now (LOW_STOCK), an in-app notification for those who
-    keep the stock (`inventory`) and, where set up, an email to the managers. Nothing about a product they were
-    told of already today, by a sale before or by the bell's scan (told_items). Nothing when the workspace switched `enable_reorder_alerts` off (INV-10).
+    keep the stock (`inventory`); in a shop of several branches, to whoever reaches them all, and what is short in the branch
+    that sold (SHORT_HERE) to that branch's people. Nothing about a product they were told of already today, by a sale before or
+    by the bell's scan (told_items). Nothing when the workspace switched `enable_reorder_alerts` off (INV-10).
     """
-    from datetime import timedelta
-
     from app.framework.settings import counted
-    from app.platform.notifications.write import claim_alert, count, isolated, notify_people, told_items
+    from app.platform.notifications.write import claim_alert, count, notify_people, told_items
+    from app.platform.permissions.branches import one_place
 
     if not await reorder_alerts_enabled(db):
         return
+
+    if not await one_place(db) and await _tell_branch(db, tenant_id, warehouse_id, timedelta(hours=4), product_ids):
+        await db.commit()
 
     told = await told_items(db, tenant_id, "low_stock")
     low_stock_items = [p for p in await low_stock_products(db, limit=500, among=product_ids) if str(p.id) not in told]
@@ -771,11 +1031,11 @@ async def check_low_stock_and_notify(
         return
 
     n = len(low_stock_items)
-    sample_str = "، ".join([f"{isolated(p.name)} (فاضل {_qty_text(p.qty)})" for p in low_stock_items[:3]])
-    sample_en = ", ".join([f"{isolated(p.name_en or p.name)} (in stock: {_qty_text(p.qty)})" for p in low_stock_items[:3]])
+    sample_str, sample_en = await _named(low_stock_items)
     await notify_people(
         db, "inventory",
         tenant_id=tenant_id,
+        everywhere=True,
         type="low_stock",
         severity="warning",
         title=("أصناف قرّبت تخلص أو خلصت", "Products at their reorder point or out of stock"),
@@ -787,4 +1047,44 @@ async def check_low_stock_and_notify(
         data={"count": n, "items": [str(p.id) for p in low_stock_items]},
     )
     await db.commit()
+
+
+async def tell_low_stock(db: AsyncSession, tenant_id: uuid.UUID, within: timedelta) -> list[uuid.UUID]:
+    """The day's alert, by the same rules; returns who got one. Each branch's people read of their shelves, and who reaches every
+    branch reads one alert: what to buy, and which branches are short. The caller commits."""
+    from app.framework.settings import counted
+    from app.platform.notifications.write import claim_alert, count, isolated, notify_people
+    from app.platform.permissions.branches import one_place
+
+    # Everyone who opens the app asks for it, and counting every shelf isn't free: once it went out today, only this is asked.
+    if not await reorder_alerts_enabled(db) or await db.scalar(text("""
+            SELECT 1 FROM notifications WHERE tenant_id = :t AND type = 'low_stock' AND created_at >= now() - CAST(:w AS interval)
+               AND data_json->>'daily' = 'true' LIMIT 1"""), {"t": tenant_id, "w": within}):
+        return []
+    told: list[uuid.UUID] = []
+    branches = (await short_of(db, samples=False)).branches if not await one_place(db) else []
+    for branch, _, _ in sorted(branches):  # two people opening the app at once claim them in one order
+        told += await _tell_branch(db, tenant_id, branch, within)
+    low = await low_stock_products(db, 50)
+    if not (low or branches) or not await claim_alert(db, tenant_id, "low_stock", within):
+        return told
+    n = await count_low_stock(db, samples=False) if low else 0
+    ar, en = [], []
+    if low:
+        more = n > 3
+        ar.append(f"{counted(n, 'صنف واحد', 'صنفين', 'أصناف', 'صنف')} عند حد الطلب أو أقل{'، منها' if more else ''}: "
+                  f"{'، '.join(isolated(p.name) for p in low[:3])}. اعمل أمر شراء.")
+        en.append(f"{count(n, 'product')} at or below the reorder point{', including' if more else ''}: "
+                  f"{', '.join(isolated(p.name_en or p.name) for p in low[:3])}. Please raise a purchase order.")
+    if branches:
+        most = [(isolated(name), products) for _, name, products in branches[:3]]
+        ar.append(f"في {counted(len(branches), 'فرع واحد', 'فرعين', 'فروع', 'فرع')} أصناف قرّبت تخلص أو خلصت{'، أكترهم' if len(branches) > 3 else ''}: "
+                  f"{'، '.join(f'{name} ({products:,})' for name, products in most)}.")
+        en.append(f"{count(len(branches), 'branch', 'branches')} with products running low or out{', most of all' if len(branches) > 3 else ''}: "
+                  f"{', '.join(f'{name} ({products:,})' for name, products in most)}.")
+    return told + await notify_people(
+        db, "inventory", tenant_id=tenant_id, everywhere=True, type="low_stock", severity="warning",
+        title=("أصناف قرّبت تخلص من المخزن", "Products running low in stock"), body=(" ".join(ar), " ".join(en)), link="/inventory",
+        # What it counts, also beyond the three it names: a sale doesn't tell of these again (told_items).
+        data={"count": n or len(branches), "items": [str(p.id) for p in low], "daily": True})
 

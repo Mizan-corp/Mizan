@@ -1,6 +1,8 @@
 """shifts + safes: open/close shift, drawer transactions, transfer,
 revenue-delivery, manager-close, summary; safes CRUD + deposit/withdraw/
 transfer + history."""
+import json
+
 from helpers import uid
 
 from conftest import (admin_api, owner_api, cashier_api, product, wh, safe, wallet, db,
@@ -24,17 +26,22 @@ def test_open_current_close_flow(admin_api, reg, wh):
     assert closed.get("status") == "closed" or "final_amount" in closed
 
 
-def test_an_open_shift_closes_while_the_till_is_off_and_no_other_opens(owner_api, admin_api, reg, wh):
+def test_an_open_shift_keeps_the_till_on_and_still_closes_where_it_was_turned_off(owner_api, admin_api, reg, wh, db):
     sh = open_shift(admin_api, reg, wh["id"], initial="100")
-    work = owner_api.ok(owner_api.get("/modules/pos/uninstall-preview"))["open_work"]
-    assert any(w["module"] == "pos" and w["text"] and w["text_en"] and w["at"] for w in work)
-    owner_api.ok(owner_api.post("/modules/pos/uninstall", json={"data": "keep"}))
+    pressed = {"presses": [{"name": "pos", "on": False}]}
+    stopped = owner_api.ok(owner_api.post("/modules/shape/look", json=pressed))["unfinished"]
+    assert stopped["name"] == "pos" and any(w["text"] and w["text_en"] and w["at"] for w in stopped["work"])
+    assert owner_api.put("/modules/shape", json={**pressed, "expects": ["pos", "sales"]}).status_code == 409
+    tid = owner_api.ok(owner_api.get("/auth/me"))["tenant_id"]
+    before = db.one("SELECT active_modules FROM tenants WHERE id = %s", (tid,))[0]
+    # A till that was off before that rule was there, or that support turned off.
+    db.q("UPDATE tenants SET active_modules = active_modules - 'pos' - 'sales' WHERE id = %s", (tid,))
     try:
         admin_api.ok(admin_api.post(f"/shifts/{sh['id']}/close", json={"closing_balance": "100"}))
         r = admin_api.post("/shifts/open", json={"initial_amount": "0", "warehouse_id": wh["id"]})
-        assert r.status_code == 409 and "نقطة البيع" in r.json()["detail"], r.text[:200]
+        assert r.status_code == 409 and "الكاشير" in r.json()["detail"], r.text[:200]
     finally:
-        owner_api.ok(owner_api.post("/modules/pos/toggle", json={"enabled": True}))
+        db.q("UPDATE tenants SET active_modules = %s::jsonb WHERE id = %s", (json.dumps(before), tid))
     open_shift(admin_api, reg, wh["id"], initial="0")
 
 

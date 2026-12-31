@@ -122,10 +122,12 @@ async def _must_say(db: AsyncSession, t: StockTransfer, warehouse_id: uuid.UUID,
 
 async def _counted_as(db: AsyncSession, product_id: uuid.UUID, warehouse_id: uuid.UUID, since: datetime) -> str:
     """Whether the count that already has the goods (made after `since`) is the branch's first of the product or
-    a later one: the ledger posted them differently (accounting/posting/inventory.py COUNTED)."""
+    a later one: the ledger posted them differently (accounting/posting/inventory.py COUNTED). An open stocktake's is
+    the first when nobody had counted the number recorded there."""
     here = (await db.execute(text("SELECT known_since, counted_at FROM warehouse_product_status WHERE tenant_id = :t AND warehouse_id = :w "
                                   "AND product_id = :p AND status = 'tracked'"), {"t": bound_tenant_id(), "w": warehouse_id, "p": product_id})).one_or_none()
-    first = here is None or (here.known_since == here.counted_at and here.counted_at > since)
+    first = (here is None or (here.known_since == here.counted_at and here.counted_at > since)
+             or bool(await stock.never_counted_openings(db, warehouse_id, [product_id])))
     return REF_FIRST_COUNT if first else REF_COUNTED
 
 

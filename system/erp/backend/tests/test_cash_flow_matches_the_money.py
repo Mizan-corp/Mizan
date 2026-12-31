@@ -141,11 +141,15 @@ async def _steps(shop: Shop):
         s.add(bill)
         await s.commit()
     user = await shop.user()
-    for amount in (120.0, 80.0):
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tenant_id"])
+        bank = await s.scalar(text("INSERT INTO safes (tenant_id, name, safe_type, balance, is_active) VALUES (:t, 'بنك مصر', 'bank', 0, true) RETURNING id"), {"t": env["tenant_id"]})
+        await s.commit()
+    for amount, where in ((100.0, {}), (50.0, {"safe_id": safe}), (30.0, {"wallet_id": wallet}), (20.0, {"safe_id": bank})):
         async with AsyncSessionLocal() as s:
-            await clinic_router.pay_invoice(bill.id, clinic_router.InvoicePayRequest(amount=amount, payment_method="cash"),
+            await clinic_router.pay_invoice(bill.id, clinic_router.InvoicePayRequest(amount=amount, payment_method="cash", **where),
                                             db=s, tenant_id=str(env["tenant_id"]), current_user=user, _=user)
-        yield "a clinic's bill, in two parts"
+        yield f"a clinic's bill, in four parts: {where or 'the drawer'}"
 
     async def hold(act, *args, **kw):
         return await do(act, *args, user=await shop.user(), request=uuid.uuid4(), **kw)
@@ -206,6 +210,7 @@ async def _steps(shop: Shop):
         if "wallet_id" in where:
             await _post(env, f"/expenses/{spent['id']}/cancel", reason="twice")
             yield "an expense cancelled"
+    await _sql(env, "UPDATE tenants SET active_modules = active_modules - 'hr' || CAST(:hr AS jsonb) WHERE id = :t", hr='["hr"]', t=env["tenant_id"])
     staff = await _payroll(env, month := clock.today().strftime("%Y-%m"))
     yield BEFORE
     for undo in (False, True):

@@ -73,6 +73,8 @@ export interface ModuleDefinition {
   /** In the window that turns the module off: what this device still holds of its work, or nothing. What the server
    * knows comes from the module's `open_work.py`. */
   openWork?: ComponentType;
+  /** A window of its own once the module is on and saved: what waits in it since it was off. Shows nothing when nothing does. */
+  turnedOn?: ComponentType<{ onClose: () => void }>;
   /** The samples its seeder writes, for the sample-data bar and its dialog. */
   samples?: ModuleSamples;
 }

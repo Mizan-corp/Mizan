@@ -1,7 +1,6 @@
 """API endpoints for Mizan Modular App Engine."""
 from __future__ import annotations
 
-import uuid
 from dataclasses import asdict
 from typing import Any
 
@@ -9,30 +8,18 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.framework.activation import (
-    BUSINESS_PRESETS,
-    get_active_modules,
-    get_active_preset,
-    set_active_modules,
-    with_dependencies,
-)
+from app.framework.activation import get_active_modules
 from app.catalog import activities, canonical_module
 from app.framework.loader import registry
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_perm
 from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
-from app.platform.tenancy.context import bound_tenant_id
+from app.platform.marketplace import left, shape
 
 router = APIRouter(prefix="/modules", tags=["modules"])
-
-
-class ToggleModuleRequest(BaseModel):
-    enabled: bool
-
-
-class ApplyPresetRequest(BaseModel):
-    preset_id: str
+router.include_router(shape.router)
+router.include_router(left.router)
 
 
 class UpdateModuleSettingsRequest(BaseModel):
@@ -44,26 +31,19 @@ def _catalog() -> dict:
     return {m.id: m for m in registry.get_all_manifests()}
 
 
-def _comes_with(module_id: str, active: list[str]) -> list[str]:
-    """What turning a module on turns on besides it: what it needs and what those need in turn (sales: pos, finance,
-    contacts…), and what a module already on came to need in an update."""
-    return [mid for mid in with_dependencies([*active, module_id]) if mid not in active and mid != module_id]
-
-
 @router.get("")
 async def list_modules(
     db: AsyncSession = Depends(get_db),
     _=Depends(get_current_user),
 ):
-    """List all available modules, current tenant active modules, and business presets."""
+    """Every module there is, and those that are on. Turning one on or off is shape.py's."""
     active_mods = await get_active_modules(db)
-    active_preset = await get_active_preset(db)
 
     combined = _catalog()
 
     catalog_list = []
     from app.framework import variants
-    from app.framework.composition import base_modules, coming_back, installable, listed, stopped
+    from app.framework.composition import base_modules, installable, listed, stopped
     from app.framework.hooks import workspace_activity
     from app.framework.screens import installed
 
@@ -80,24 +60,17 @@ async def list_modules(
         d["installable"], d["not_installable_reason"] = installable(m.id, activity)
         d["in_base"] = m.id in base
         # Mizan's own engine (its scheduler, the themes, this page) is never the shop's to turn on or off.
-        d["listed"] = m.kind != "platform" and (d["is_installed"] or listed(m.id, activity) or (d["installable"] and m.id in kept))
-        d["comes_with"] = []
-        if not d["is_installed"]:  # said before it's turned on: what it needs, then what comes back with it
-            needed = _comes_with(m.id, active_mods)
-            d["comes_with"] = [*needed, *coming_back([m.id, *needed], active_mods, kept, activity)]
+        d["listed"] = m.offered and m.kind != "platform" and (d["is_installed"] or listed(m.id, activity) or (d["installable"] and m.id in kept))
         catalog_list.append(d)
 
-    presets_list = [asdict(p) for p in BUSINESS_PRESETS.values()]
     categories = registry.get_categories()
     # Its own name (a paint shop's isn't retail's), or a developer's activity. The general one names nobody's.
     own = activities().get(activity or "") or variants.activity(activity)
 
     return {
         "activity": {"name": own["name"], "name_en": own.get("name_en") or own["name"]} if own and own["id"] != "general" else None,
-        "active_preset": active_preset,
         "active_modules": active_mods,
         "catalog": catalog_list,
-        "presets": presets_list,
         "categories": categories,
     }
 
@@ -159,124 +132,6 @@ async def save_module_settings_endpoint(
         raise HTTPException(status_code=404, detail="الوحدة المطلوبة غير مسجلة")
     except SettingsError as e:
         raise HTTPException(status_code=422, detail=str(e))
-
-
-class UninstallRequest(BaseModel):
-    confirm: str = ""  # one of DELETE_WORDS, asked for only where data can be deleted
-    data: str = "keep"  # keep (hidden) or delete (now, after an export)
-
-
-DELETE_WORDS = ("delete", "مسح")  # what is typed, on an English or an Arabic screen
-
-
-@router.post("/{module_id}/toggle")
-async def toggle_module(
-    module_id: str,
-    data: ToggleModuleRequest,
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_perm("settings")),
-):
-    """Add a module, with its dependencies and what had stopped along with it, if the workspace's activity allows it.
-    Removing one goes through the uninstall flow: a preview, then a yes (ADR-006 D2)."""
-    from app.framework.composition import coming_back, installable, restore_on_install, stopped
-    from app.framework.hooks import workspace_activity
-
-    module_id = canonical_module(module_id)
-    if module_id not in _catalog():
-        raise HTTPException(status_code=404, detail="الوحدة المطلوبة غير موجودة في الدليل")
-    if not data.enabled:
-        raise HTTPException(status_code=409, detail="إيقاف الوحدة بيتم من صفحة الوحدات، بعد ما تراجع اللي هيقف معاها")
-    activity = await workspace_activity(db)
-    ok, reason = installable(module_id, activity)
-    if not ok:
-        raise HTTPException(status_code=403, detail=reason)
-    active = list(await get_active_modules(db))
-    added = [module_id, *_comes_with(module_id, active)]
-    for mid in added:
-        ok, reason = installable(mid, activity)
-        if not ok:
-            raise HTTPException(status_code=403, detail=f"{_catalog().get(mid).name if mid in _catalog() else mid}: {reason}")
-    added += coming_back(added, active, await stopped(db), activity)
-    restored = [mid for mid in added if await restore_on_install(db, mid)]
-    if new := [mid for mid in added if mid not in active]:
-        await audit_log(db, "module", "install", user.id, user.full_name, None, {"added": new}, f"إضافة وحدة {module_id}")
-    await set_active_modules(db, list(dict.fromkeys(active + added)))
-    return {
-        "detail": "تم تثبيت الوحدة" + (" واستعادة بياناتها المحفوظة" if restored else ""),
-        "active_modules": await get_active_modules(db),
-        "restored": restored,
-        "added": added,  # itself first, then all that came on or back with it
-    }
-
-
-@router.get("/{module_id}/uninstall-preview")
-async def uninstall_preview(module_id: str, db: AsyncSession = Depends(get_db), _=Depends(require_perm("settings"))):
-    """What removing the module takes with it: modules that need it, its data, roles using it."""
-    from app.framework.composition import uninstall_preview as preview
-    from app.framework.hooks import workspace_activity
-
-    module_id = canonical_module(module_id)
-    active = await get_active_modules(db)
-    if module_id not in active:
-        raise HTTPException(status_code=404, detail="الوحدة غير مثبتة")
-    if module_id == "core":
-        raise HTTPException(status_code=400, detail="لا يمكن إزالة النواة الأساسية للنظام")
-    return await preview(db, module_id, active, await workspace_activity(db))
-
-
-@router.post("/{module_id}/uninstall")
-async def uninstall_module(module_id: str, data: UninstallRequest, db: AsyncSession = Depends(get_db),
-                           user=Depends(require_perm("settings"))):
-    """Turn a module off, with those that need it. Where some of the data can be deleted, the owner typed the word for it
-    and chose: kept, or deleted now (ADR-006 D2)."""
-    from app.framework.composition import going_with, keeps_data, uninstall
-    from app.platform.tenancy.models import Tenant
-
-    module_id = canonical_module(module_id)
-    ends = any(not keeps_data(mid) for mid in going_with(module_id, await get_active_modules(db)))
-    if ends and data.confirm.strip().lower() not in DELETE_WORDS:
-        raise HTTPException(status_code=422, detail="اكتب «مسح» للتأكيد")
-    if data.data not in ("keep", "delete"):
-        raise HTTPException(status_code=422, detail="اختر الاحتفاظ بالبيانات أو حذفها")
-    tenant = await db.get(Tenant, user.tenant_id)
-    result = await uninstall(db, tenant, module_id, data.data, user.id)
-    await audit_log(db, "module", "uninstall", user.id, user.full_name, None,
-                    {"removed": result["removed"], "data": data.data}, f"إزالة وحدة {module_id}")
-    await db.commit()
-    return {**result, "active_modules": await get_active_modules(db)}
-
-
-@router.get("/retention")
-async def retention(db: AsyncSession = Depends(get_db), _=Depends(require_perm("settings"))):
-    """Removed modules: their data kept (reinstalling restores it), or deleted with an export."""
-    from sqlalchemy import text as sqltext
-
-    rows = (await db.execute(sqltext("""
-        SELECT id, module_id, mode, removed_at, export IS NOT NULL AS has_export
-        FROM module_retention WHERE tenant_id = :tid AND mode IN ('kept', 'deleted') ORDER BY removed_at DESC
-    """), {"tid": bound_tenant_id()})).mappings().all()
-    return [{**r, "module_id": canonical_module(r["module_id"])} for r in rows]
-
-
-@router.get("/retention/{retention_id}/export")
-async def retention_export(retention_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("settings"))):
-    """The export taken before deleting a module's data (gzip JSON)."""
-    from fastapi.responses import Response
-    from sqlalchemy import text as sqltext
-
-    row = (await db.execute(sqltext("SELECT module_id, export FROM module_retention WHERE id = CAST(:i AS uuid)"),
-                            {"i": retention_id})).first()
-    if not row or not row.export:
-        raise HTTPException(status_code=404, detail="لا توجد نسخة")
-    return Response(content=row.export, media_type="application/gzip",
-                    headers={"Content-Disposition": f'attachment; filename="{row.module_id}-data.json.gz"'})
-
-
-@router.post("/presets/apply")
-async def apply_preset(_=Depends(require_perm("settings"))):
-    """Retired: a workspace has one activity, and its modules follow it (ADR-006 D2). Changing
-    activity is a guided conversion done with the Mizan team."""
-    raise HTTPException(status_code=410, detail="تغيير نشاط المنشأة يتم عبر فريق ميزان؛ ثبّت الوحدات المناسبة من الدليل")
 
 
 # ─── The store: developers' listed modules and themes (ADR-007 milestone 2, #105) ────────────

@@ -12,7 +12,7 @@ import { Amount } from "../Amount";
 import { DiscountControl, WHOLE_SALE } from "../DiscountControl";
 import { PriceField } from "../PriceField";
 import { QuantityField } from "../QuantityField";
-import "../../tillStrings";
+import { TILL_WORDS } from "../../tillStrings";
 
 /** `--off`: on a narrow screen the discounts take their width only once there is one, and the names have it until then. */
 const COLUMNS = "grid grid-cols-[minmax(0,1fr)_76px_128px_var(--off)_92px_36px] items-center border-b border-line max-xl:ps-3 xl:grid-cols-[48px_minmax(0,1fr)_92px_152px_132px_112px_44px]";
@@ -20,7 +20,7 @@ const step = "grid size-9 place-items-center rounded-lg border border-line bg-ca
 
 /** The sale as an invoice: the newest line on top, beside the scan box it came from. */
 export function InvoiceRows({ till }: { till: Till }) {
-  const { t } = useErpText();
+  const { t } = useErpText(TILL_WORDS);
   const { cart, selectedId } = till;
   const selected = cart.some((x) => x.product.id === selectedId) ? selectedId : cart.at(-1)?.product.id;
   return (
@@ -37,7 +37,7 @@ export function InvoiceRows({ till }: { till: Till }) {
 }
 
 function Row({ till, i, at, on }: { till: Till; i: CartItem; at: number; on: boolean }) {
-  const words = useErpText(), { t, tf } = words;
+  const words = useErpText(TILL_WORDS), { t, tf } = words;
   const { setCart, setQty, setSelectedId, barcodeRef, mode, override, pricing, setPricing, discounts, maxDiscount, sums, inFractions, unitPrice, editDiscount } = till;
   const p = i.product, { amount, off } = sums.lines[at];
   const left = p.current_qty == null ? null : D(p.current_qty);

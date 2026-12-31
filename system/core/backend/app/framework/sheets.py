@@ -25,6 +25,7 @@ from app.platform.tenancy.clock import TZ
 
 COSTS = "reports:finance"
 EXPORT_LIMIT = 50000
+SHEET_ROWS = 1_000_000  # a sheet holds 1,048,576
 WALK_IN = "عميل نقدي"  # a sale to no one by name, as the sales page and the printed invoice say it
 
 
@@ -51,9 +52,13 @@ TITLES = {
     "supplier": "المورد", "total_cost": "إجمالي التكلفة", "tax_amount": "ضريبة القيمة المضافة",
     "who": "مين", "what": "عمل إيه", "was": "كان", "now": "بقى", "all_details": "التفاصيل", "reason": "السبب",
     "delivery_fee": "التوصيل", "source": "المصدر", "order_number": "رقم طلب الموقع",
+    "product": "الصنف", "unit_price": "سعر الوحدة", "discount": "الخصم", "unit_cost": "تكلفة الوحدة", "qty_ordered": "الكمية المطلوبة",
+    "qty_received": "الكمية المستلمة", "tracking_code": "كود المتابعة", "device": "الجهاز", "fault": "العطل", "stage": "المرحلة",
+    "internal_note": "ملاحظة للمحل", "emp_code": "كود الموظف", "position": "الوظيفة", "monthly_salary": "الراتب الشهري",
+    "hire_date": "تاريخ التعيين",
 }
 STATUSES = {"quotation": "عرض سعر", "in_stock": "متوفر", "low_stock": "وصل لحد الطلب", "out_of_stock": "نفد الرصيد",
-            "out_here": "خلص في الفرع ده", "uncounted": "لسه ما اتجردش", "confirmed": "مؤكدة", "returned": "مرتجع", "draft": "مسودة", "approved": "معتمد", "rejected": "مرفوض",
+            "out_here": "خلص في الفرع ده", "low_here": "قرّب يخلص في الفرع ده", "uncounted": "لسه ما اتجردش", "confirmed": "مؤكدة", "returned": "مرتجع", "draft": "مسودة", "approved": "معتمد", "rejected": "مرفوض",
             "cancelled": "ملغى", "received": "مستلم", "partial": "مستلم جزئيًا", "pending": "قيد الانتظار",
             "tracked": "اتجرد", "untracked": "لسه ما اتجردش", "never_count": "ما بيتعدّش", "service": "خدمة",
             "over_limit": "تجاوز السقف", "owes": "عليه مستحق", "in_credit": "ليه عندك", "settled": "خالص"}
@@ -65,23 +70,25 @@ MONEY_FORMAT = "#,##0.00"
 QTY_FORMAT = "#,##0.###"
 
 
-def _cell(ws, row: int, col: int, val, key: str) -> None:
+def _cell(ws, val, key: str):
+    from openpyxl.cell import WriteOnlyCell
+
+    c = WriteOnlyCell(ws, value="")
     if isinstance(val, bool):
-        ws.cell(row=row, column=col, value="نعم" if val else "لا")
+        c.value = "نعم" if val else "لا"
     elif isinstance(val, (Decimal, float, int)):
-        c = ws.cell(row=row, column=col, value=float(val) if isinstance(val, Decimal) else val)
-        if key in ("qty", "on_the_way"):
+        c.value = float(val) if isinstance(val, Decimal) else val
+        if key.startswith("qty") or key == "on_the_way":
             c.number_format = QTY_FORMAT
         elif not isinstance(val, int):
             c.number_format = MONEY_FORMAT
     elif isinstance(val, datetime):
-        c = ws.cell(row=row, column=col, value=val.astimezone(TZ).replace(tzinfo=None) if val.tzinfo else val)
+        c.value = val.astimezone(TZ).replace(tzinfo=None) if val.tzinfo else val
         c.number_format = "yyyy-mm-dd hh:mm"
     elif isinstance(val, date):
-        ws.cell(row=row, column=col, value=val).number_format = "yyyy-mm-dd"
-    elif val is None:
-        ws.cell(row=row, column=col, value="")
-    else:
+        c.value = val
+        c.number_format = "yyyy-mm-dd"
+    elif val is not None:
         val = getattr(val, "value", val)
         text_val = str(val)
         if key in ("status", "stock_status", "account_state"):
@@ -90,45 +97,67 @@ def _cell(ws, row: int, col: int, val, key: str) -> None:
             text_val = METHODS.get(text_val, text_val)
         elif key == "source":
             text_val = SOURCES.get(text_val, text_val)
-        write_text(ws.cell(row=row, column=col), text_val)
+        write_text(c, text_val)
+    return c
+
+
+class Book:
+    """An Excel file written as its rows come, so a list of any length takes little memory: right to left, a
+    header row of Arabic titles, then the rows. A file with no row still has its header; a list longer than
+    a sheet can be goes on in another. `note` is a line above the header: what the file leaves out."""
+
+    def __init__(self, name: str, keys: list[str], note: str | None = None):
+        import openpyxl
+
+        self.file, self.name, self.keys, self.note, self.rows = openpyxl.Workbook(write_only=True), name, keys, note, 0
+        self._sheet()
+
+    def _sheet(self) -> None:
+        from openpyxl.cell import WriteOnlyCell
+        from openpyxl.styles import Alignment, Font, PatternFill
+        from openpyxl.utils import get_column_letter
+
+        n = len(self.file.worksheets) + 1
+        self.ws = ws = self.file.create_sheet(self.name if n == 1 else f"{self.name} {n}")
+        ws.sheet_view.rightToLeft = True
+        ws.freeze_panes = "A3" if self.note else "A2"
+        if self.note:
+            write_text(cell := WriteOnlyCell(ws, value=""), self.note)
+            cell.font = Font(bold=True, size=11)
+            cell.alignment = Alignment(horizontal="right", readingOrder=2)
+            ws.append([cell])
+            ws.merged_cells.ranges.add(f"A1:{get_column_letter(max(len(self.keys), 1))}1")
+        head = []
+        for i, k in enumerate(self.keys, 1):
+            ws.column_dimensions[get_column_letter(i)].width = 20
+            head.append(cell := WriteOnlyCell(ws, value=""))
+            write_text(cell, TITLES.get(k, k))
+            cell.fill = PatternFill(start_color="1e3a5f", end_color="1e3a5f", fill_type="solid")
+            cell.font = Font(bold=True, color="ffffff", size=11)
+            cell.alignment = Alignment(horizontal="center")
+        ws.append(head)
+
+    def add(self, rows: list[dict]) -> None:
+        for row in rows:
+            if self.rows and self.rows % SHEET_ROWS == 0:
+                self._sheet()
+            self.ws.append([_cell(self.ws, row.get(k), k) for k in self.keys])
+            self.rows += 1
+
+    def save(self, to) -> None:
+        self.file.save(to)
 
 
 async def to_excel(rows: list[dict], sheet_name: str = "Sheet1", keys: list[str] | None = None, note: str | None = None) -> bytes:
-    """One sheet, right to left: a header row of Arabic titles (`keys`, else the first row's), then
-    the rows. An export with no row still has its header. `note` is a line above it all: what the file leaves out.
+    """The rows as one file, with the columns of `keys`, else the first row's, under `note` if there is one."""
+    book = Book(sheet_name, keys if keys is not None else (list(rows[0].keys()) if rows else []), note)
 
-    Written in a thread: thousands of rows take seconds, and the other requests don't wait for them."""
-    return await asyncio.to_thread(_written, rows, sheet_name, keys, note)
+    def write() -> bytes:
+        book.add(rows)
+        book.save(buf := io.BytesIO())
+        return buf.getvalue()
 
-
-def _written(rows: list[dict], sheet_name: str, keys: list[str] | None, note: str | None = None) -> bytes:
-    import openpyxl
-    from openpyxl.styles import Alignment, Font, PatternFill
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = sheet_name
-    ws.sheet_view.rightToLeft = True
-    keys = keys if keys is not None else (list(rows[0].keys()) if rows else [])
-    top = 1
-    if note:
-        write_text(cell := ws.cell(row=1, column=1), note)
-        cell.font = Font(bold=True, size=11)
-        cell.alignment = Alignment(horizontal="right", readingOrder=2)
-        ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=max(len(keys), 1))
-        top = 2
-    for ci, k in enumerate(keys, 1):
-        cell = ws.cell(row=top, column=ci)
-        write_text(cell, TITLES.get(k, k))
-        cell.fill = PatternFill(start_color="1e3a5f", end_color="1e3a5f", fill_type="solid")
-        cell.font = Font(bold=True, color="ffffff", size=11)
-        cell.alignment = Alignment(horizontal="center")
-        ws.column_dimensions[openpyxl.utils.get_column_letter(ci)].width = 20
-    ws.freeze_panes = f"A{top + 1}"
-    for ri, row in enumerate(rows, top + 1):
-        for ci, k in enumerate(keys, 1):
-            _cell(ws, ri, ci, row.get(k), k)
-    wb.save(buf := io.BytesIO())
-    return buf.getvalue()
+    return await asyncio.to_thread(write)
 
 
 def download(data: bytes, filename: str) -> StreamingResponse:
@@ -179,8 +208,14 @@ async def sheet(db: AsyncSession, sql: str, params: dict, sheet_name: str, narro
 
 
 async def with_fields(db: AsyncSession, record: str, rows: list[dict], keys: list[str]) -> tuple[list[dict], list[str]]:
-    """The rows with one column per custom field of the record (titled by its label), taken from
-    the row's `extra` (ADR-006 phase 5: custom fields are usable in reports), and the columns.
+    """The rows with the columns of the record's custom fields (field_columns), and the columns."""
+    keys, put = await field_columns(db, record, keys)
+    return [put(row) for row in rows], keys
+
+
+async def field_columns(db: AsyncSession, record: str, keys: list[str]) -> tuple[list[str], Callable[[dict], dict]]:
+    """The columns with one for each custom field of the record (titled by its label), and what puts
+    a row's `extra` in them (ADR-006 phase 5: custom fields are usable in reports).
     A sensitive field reads «••••» whoever downloads: a file leaves the shop (ERP-GAPS G4, R19)."""
     from app.framework.fields import fields_for, masker
     from app.framework.hooks import workspace_activity
@@ -193,13 +228,12 @@ async def with_fields(db: AsyncSession, record: str, rows: list[dict], keys: lis
     for f in fields:
         title = f.get("label") or f["key"]
         titles.append((f["key"], title if title not in keys and title not in [t for _, t in titles] else f"{title} ({f['key']})"))
-    out = []
-    for row in rows:
+
+    def put(row: dict) -> dict:
         extra = mask(row.pop("extra", None) or {}) or {}
-        for key, title in titles:
-            row[title] = _field_cell(extra.get(key), kinds[key])
-        out.append(row)
-    return out, keys + [t for _, t in titles]
+        return {**row, **{title: _field_cell(extra.get(key), kinds[key]) for key, title in titles}}
+
+    return keys + [t for _, t in titles], put
 
 
 def _field_cell(value, kind: str):

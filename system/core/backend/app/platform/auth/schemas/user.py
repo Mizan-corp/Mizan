@@ -3,7 +3,7 @@ from datetime import datetime
 
 from pydantic import AliasChoices, BaseModel, Field, field_validator
 
-_VALID_ROLES = {"admin", "manager", "cashier", "storekeeper", "accountant", "doctor", "nurse", "receptionist", "lab_tech", "pharmacist"}
+from app.platform.permissions.roles import ROLE_LABELS
 
 
 class UserCreate(BaseModel):
@@ -13,6 +13,8 @@ class UserCreate(BaseModel):
     password: str
     # The branches they work in; left out, a shop with one branch gives that one.
     warehouse_ids: list[uuid.UUID] | None = Field(None, max_length=500)
+    all_branches: bool = False
+    is_manager: bool = False  # the «مدير» switch: takes money out of a safe, approves for others
 
     @field_validator("username", "full_name")
     @classmethod
@@ -22,8 +24,8 @@ class UserCreate(BaseModel):
     @field_validator("role")
     @classmethod
     def validate_role(cls, v: str) -> str:
-        if v not in _VALID_ROLES:
-            raise ValueError(f"role must be one of: {', '.join(sorted(_VALID_ROLES))}")
+        if v not in ROLE_LABELS:
+            raise ValueError(f"role must be one of: {', '.join(sorted(ROLE_LABELS))}")
         return v
 
 
@@ -41,8 +43,8 @@ class UserUpdate(BaseModel):
     @field_validator("role")
     @classmethod
     def validate_role(cls, v: str | None) -> str | None:
-        if v is not None and v not in _VALID_ROLES:
-            raise ValueError(f"role must be one of: {', '.join(sorted(_VALID_ROLES))}")
+        if v is not None and v not in ROLE_LABELS:
+            raise ValueError(f"role must be one of: {', '.join(sorted(ROLE_LABELS))}")
         return v
 
 
@@ -76,6 +78,8 @@ class WorkIn(BaseModel):
     is_manager: bool
     position_id: uuid.UUID | None
     warehouse_ids: list[uuid.UUID] = Field(max_length=500)
+    # «كل الفروع»: what they manage, they manage in every branch. Left out (a page opened before it was asked), it stays as it is.
+    all_branches: bool | None = None
 
 
 class PersonFile(BaseModel):
@@ -106,6 +110,9 @@ class WorkOut(BaseModel):
     is_manager: bool
     position_id: uuid.UUID | None
     warehouse_ids: list[uuid.UUID]
+    all_branches: bool
+    # The shop has one place, so nobody is asked about «كل الفروع»: whoever manages, manages all of it.
+    one_place: bool
     file: PersonFile | None = None
 
 

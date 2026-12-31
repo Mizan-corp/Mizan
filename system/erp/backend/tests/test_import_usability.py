@@ -45,7 +45,7 @@ async def test_opening_stock_turning_tracking_on_is_said_and_the_rows_are_listed
     env = await _ws()
     await _sql(env, "INSERT INTO categories (id, name) VALUES (gen_random_uuid(), 'مشروبات')")
     content = xlsx(["الاسم", "السعر", "التصنيف", "التكلفة", "الرصيد الافتتاحي"],
-                   [["شاي", "45", "مشروبات", "30", "12"], ["سكر", "20", None, None, None], ["صنف", "100", None, None, "100"]])
+                   [["شاي", "45", "مشروبات", "30", "12"], ["سكر", "20", None, None, None], ["أرز", "100", None, None, "100"]])
     async with _client() as c:
         prev = (await post(c, "/products/import/preview", content, env["h"]["admin"])).json()
         assert [x["key"] for x in prev["preview_columns"]] == ["name", "retail_price", "category", "stock"]
@@ -57,7 +57,7 @@ async def test_opening_stock_turning_tracking_on_is_said_and_the_rows_are_listed
         assert prev["notes"][0]["message"].startswith("هيتفعّل تتبع المخزون في 2 منتج")
         out = (await post(c, "/products/import/run", content, env["h"]["admin"])).json()
     assert out["committed"] is True
-    assert out["notes"][0]["message"] == "اتفعّل تتبع المخزون للمنتجات دي عشان ليها رصيد افتتاحي (2): شاي، صنف"
+    assert out["notes"][0]["message"] == "اتفعّل تتبع المخزون للمنتجات دي عشان ليها رصيد افتتاحي (2): شاي، أرز"
     rows = await _sql(env, "SELECT name, stock_status FROM products WHERE name IN ('شاي', 'سكر') ORDER BY name")
     assert [(r.name, r.stock_status) for r in rows] == [("سكر", "untracked"), ("شاي", "tracked")]
     note = (await _sql(env, "SELECT note FROM stock_movements m JOIN products p ON p.id = m.product_id WHERE p.name = 'شاي'"))[0].note

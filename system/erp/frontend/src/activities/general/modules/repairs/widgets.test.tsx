@@ -5,7 +5,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
 const get = vi.hoisted(() => vi.fn());
+const samples = vi.hoisted(() => ({ records: {} as Record<string, string[]> }));
 vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), api: { get } }));
+vi.mock("@app/lib/samples", () => ({ useSampleData: () => samples }));
 vi.mock("@app/lib/tenant", () => ({ useTenantNav: () => ({ tenantTo: (p: string) => `/c/shop${p}` }) }));
 
 import { useI18nStore } from "@/i18n";
@@ -39,6 +41,15 @@ it("speaks the reader's language on the home, where no ticket page was opened be
   expect(await screen.findByText("No price is waiting for an answer.")).toBeTruthy();
   expect(screen.getAllByText("Show them →")).toHaveLength(2);
   act(() => useI18nStore.setState({ locale: "ar" }));
+});
+
+it("a card that counts sample tickets says so, and an empty one doesn't", async () => {
+  samples.records = { repair_tickets: ["t1"] };
+  get.mockResolvedValue({ ready: 1, answer: 0, workshop: 2 });
+  open();
+  await screen.findAllByText("2");
+  expect(screen.getAllByText("تجريبي")).toHaveLength(4); // two cards, each also a row on a phone
+  samples.records = {};
 });
 
 it("a count that didn't come is not a zero", async () => {

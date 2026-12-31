@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/kit/dialog";
+import { Card } from "@/components/kit/card";
 import { DropdownMenuGroup, DropdownMenuItem } from "@/components/kit/dropdown-menu";
 import { Input } from "@/components/kit/input";
 import { Textarea } from "@/components/kit/textarea";
@@ -41,13 +42,16 @@ import {
 import { cn } from "@/lib/utils";
 import { callableNumber, type PhoneRule } from "@app/lib/phone";
 import { useStudioWords } from "@app/lib/studioWords";
+import { SampleTag } from "@app/components/SampleTag";
+import { useIsSample } from "@app/lib/samples";
 import { useTenantNav } from "@app/lib/tenant";
-import { useModulesStore } from "@app/stores/modules";
-import { type Branch, createRepairsClient, type OpenIn, type Ticket } from "../api";
+import { useFeature } from "@app/lib/nav";
+import { type Branch, createRepairsClient, type EarlierRepair, type Elsewhere, type OpenIn, type Ticket } from "../api";
 import CancelDialog from "../components/CancelDialog";
 import { NameInput, PhoneInput } from "../components/CustomerFields";
 import { BookingBranch } from "../components/Branches";
 import { ForCustomerDialog } from "../components/ForCustomer";
+import { CameFrom, EarlierRepairs } from "../components/Returns";
 import ReceiptSettingsDialog from "../components/ReceiptSettingsDialog";
 import StageDialog from "../components/StageDialog";
 import { badgeVariant, canCancel, canChange, currentKey, extraSummary, fieldLabel, OPEN_IN, PRICE_STATE, priceText, STANDARD, STEP_CHIPS, STEP_LABELS, ticketStageName, TOUCH, updatedLabel } from "../ticketView";
@@ -56,8 +60,10 @@ import "../repairsStrings";
 
 const API_BASE: string = (import.meta.env.VITE_API_URL as string | undefined) ?? "/api";
 
-/** The filter that isn't a stage: handed over without the invoice of their agreed price. A stage's id has no colon. */
+/** A filter that isn't a stage: handed over without the invoice of their agreed price. A stage's id has no colon. */
 const UNBILLED = "is:unbilled";
+/** Those that came back under their warranty: one more. */
+const RETURNED = "is:returned";
 
 /** The customer hasn't said yes to the price: a yes is what everyone expects, the rest asks for someone. */
 const unsettled = (row: Ticket): boolean => !!row.price && row.price.state !== "approved" && canChange(row);
@@ -67,8 +73,9 @@ export default function RepairsPage() {
   const can = useAuth((s) => s.can);
   const manage = can("repairs:manage");
   // Who may make the invoice looks for the tickets that went without theirs.
-  const bills = useModulesStore((s) => s.hasModule("inventory") && s.hasModule("sales")) && can("repairs:bill");
+  const bills = useFeature("repairs.parts_invoice") && can("repairs:bill");
   const { tenantTo } = useTenantNav();
+  const isSample = useIsSample("repair_tickets");
   const navigate = useNavigate();
   useStudioWords();
   const lang = useUILang();
@@ -86,6 +93,8 @@ export default function RepairsPage() {
   const filter = card ? `now:${card}` : address.get("stage") ?? "all";
   const branch = address.get("branch") ?? "";
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [elsewhere, setElsewhere] = useState<Elsewhere | null>(null);
+  const [anyReturned, setAnyReturned] = useState(false);
   const show = (value: string, where: string) => setAddress({
     ...(value === "all" ? {} : value.startsWith("now:") ? { now: value.slice(4) } : { stage: value }), ...(where ? { branch: where } : {}),
   }, { replace: true });
@@ -103,8 +112,10 @@ export default function RepairsPage() {
   const load = useCallback(async () => {
     setStatus("loading");
     try {
-      const out = await api.list({ ...(card ? { now: card } : filter === UNBILLED ? { unbilled: true } : { stage: filter }), ...(branch ? { branch } : {}), search: query });
+      const out = await api.list({ ...(card ? { now: card } : filter === UNBILLED ? { unbilled: true } : filter === RETURNED ? { returned: true } : { stage: filter }), ...(branch ? { branch } : {}), search: query });
       setBranches(out.branches ?? []);
+      setElsewhere(out.elsewhere ?? null);
+      setAnyReturned(!!out.any_returned);
       setRows(out.items);
       setStages(out.stages?.length ? out.stages : STANDARD);
       setFields((out.fields ?? []).filter((f) => !f.hidden));
@@ -132,6 +143,8 @@ export default function RepairsPage() {
   // Their answer to being messaged about the device; null while they haven't been asked.
   const [messagesOk, setMessagesOk] = useState<boolean | null>(null);
   const [takenIn, setTakenIn] = useState("");
+  // The ticket this device was handed over on before, when it came back.
+  const [before, setBefore] = useState<EarlierRepair | null>(null);
   const [createBusy, setCreateBusy] = useState(false);
   const [createError, setCreateError] = useState("");
   const editable = fields.filter((f) => !f.readonly && f.type !== "reference" && f.type !== "structured");
@@ -192,16 +205,36 @@ export default function RepairsPage() {
     setDeviceOwn(false);
     setMessagesOk(null);
     setTakenIn("");
+    setBefore(null);
     setCreateError("");
     setCreateOpen(true);
   };
+  /** The device of an earlier ticket again: its customer and the device's own details are filled in, over nothing that was typed. The
+   * fault, what came with it and the rest belong to the day it came in, and are asked again. */
+  const cameBack = async (id: string) => {
+    try {
+      const { item, device_fields = [], handed_over_on } = await api.get(id);
+      const device = Object.fromEntries(device_fields.filter((k) => item.extra?.[k] != null).map((k) => [k, item.extra![k]]));
+      setDraft((d) => ({ ...d, customer_name: d.customer_name.trim() ? d.customer_name : item.customer_name,
+        customer_phone: d.customer_phone.trim() ? d.customer_phone : item.customer_phone, device_label: item.device_label }));
+      setDeviceOwn(true);
+      setExtra((x) => ({ ...x, ...device }));
+      setBefore({ id, tracking_code: item.tracking_code, device_label: item.device_label, warranty: item.warranty, handed_over_on: handed_over_on ?? item.updated_at ?? "" });
+    } catch {
+      setCreateError(t("مقدرناش نجيب بيانات الجهاز من تذكرته اللي فاتت. اكتبها هنا."));
+    }
+  };
 
   // The home's «استلم جهاز» opens the new ticket. The address lets go of it, so a reload or Back doesn't open it again.
-  const asked = address.has("new");
+  // So does «الجهاز رجع» on a ticket's page, with that ticket's customer and device.
+  const again = address.get("again");
+  const asked = address.has("new") || !!again;
   useEffect(() => {
     if (!asked) return;
     setAddress({}, { replace: true });
-    if (manage) openCreate();
+    if (!manage) return;
+    openCreate();
+    if (again) void cameBack(again);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked]);
 
@@ -221,6 +254,7 @@ export default function RepairsPage() {
         ...(Object.keys(values).length ? { extra: values } : {}),
         ...(messagesOk === null ? {} : { messages_ok: messagesOk }),
         ...(branches.length && takenIn ? { warehouse_id: takenIn } : {}),
+        ...(before ? { returned_from: before.id } : {}),
       });
       setCreateOpen(false);
       setTell({ ticket: out.item, title: t("اتسجلت التذكرة") });
@@ -250,8 +284,9 @@ export default function RepairsPage() {
   const chipFilters: { value: string; label: string }[] = [
     { value: "all", label: t("الكل") },
     ...(card ? [{ value: filter, label: t(OPEN_IN[card]) }] : []),
-    ...stages.filter((s) => !s.hidden).map((s) => ({ value: s.id, label: chipLabel(s) })),
+    ...stages.filter((s) => !s.hidden || s.in_use).map((s) => ({ value: s.id, label: chipLabel(s) })),
     ...(bills ? [{ value: UNBILLED, label: t("من غير فاتورة") }] : []),
+    ...(anyReturned || filter === RETURNED ? [{ value: RETURNED, label: t("رجعت في الضمان") }] : []),
   ];
 
   const narrowed = filter !== "all" || !!branch || !!query;
@@ -312,7 +347,13 @@ export default function RepairsPage() {
         )}
       </ListFilters>
 
-      <ListState
+      {elsewhere && status === "ready" && (
+        <Card role="status" className="gap-1 p-4">
+          <p className="m-0 font-medium">{tf("الجهاز ده في فرع تاني: {branch}", { branch: elsewhere.branch })}</p>
+          <p className="m-0 text-sm text-muted-foreground"><bdi>{elsewhere.device_label}</bdi> · <bdi dir="ltr">{elsewhere.tracking_code}</bdi> · <bdi>{name(elsewhere.stage)}</bdi></p>
+        </Card>
+      )}
+      {(!elsewhere || status !== "ready" || !!rows?.length) && <ListState
         status={status}
         isEmpty={status === "ready" && !rows?.length}
         onRetry={() => void load()}
@@ -342,7 +383,7 @@ export default function RepairsPage() {
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-col">
-                      <span>{row.customer_name}</span>
+                      <span className="flex items-center gap-1.5">{row.customer_name}<SampleTag show={isSample(row.id)} /></span>
                       <span className="text-muted-foreground text-sm" dir="ltr">
                         {row.customer_phone}
                       </span>
@@ -416,6 +457,7 @@ export default function RepairsPage() {
                 onOpen={() => navigate(tenantTo(`/repairs/tickets/${row.id}`))}
                 amount={row.price && <bdi>{priceText(row.price, lang)}</bdi>}
                 details={[
+                  isSample(row.id) && <SampleTag show />,
                   <bdi>{row.customer_name}</bdi>,
                   row.branch && <bdi>{row.branch.name}</bdi>,
                   row.price && unsettled(row)
@@ -428,7 +470,7 @@ export default function RepairsPage() {
             ))}
           </ListRows>
         </ResponsiveList>
-      </ListState>
+      </ListState>}
 
       {/* Create ------------------------------------------------------------ */}
       <Dialog open={createOpen} onOpenChange={(open) => !open && setCreateOpen(false)}>
@@ -438,8 +480,10 @@ export default function RepairsPage() {
               <DialogTitle>{t("تذكرة صيانة جديدة")}</DialogTitle>
             </DialogHeader>
             <div className="flex flex-col gap-3">
+              {before && <CameFrom before={before} onDrop={() => setBefore(null)} />}
               <NameInput value={draft.customer_name} onChange={(v) => setDraft((d) => ({ ...d, customer_name: v }))} />
               <PhoneInput value={draft.customer_phone} rule={phoneRule} onChange={(v) => setDraft((d) => ({ ...d, customer_phone: v }))} />
+              {!before && createOpen && phoneRule && callableNumber(draft.customer_phone, phoneRule) && <EarlierRepairs phone={draft.customer_phone.trim()} api={api} onPick={(id) => void cameBack(id)} />}
               {branches.length > 0 && <BookingBranch value={takenIn} onChange={setTakenIn} />}
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span id="maint-messages">{t("يحب نبعتله أخبار جهازه على واتساب؟")}</span>
@@ -467,6 +511,8 @@ export default function RepairsPage() {
                           value={extra[f.key]}
                           onChange={(v) => setExtra((x) => ({ ...x, [f.key]: v }))}
                         />
+                        {f.searchable && !before && typeof extra[f.key] === "string" && (extra[f.key] as string).trim().length > 3
+                          && <div className="mt-2"><EarlierRepairs serial={(extra[f.key] as string).trim()} api={api} onPick={(id) => void cameBack(id)} /></div>}
                       </div>
                     ))}
                   </div>
@@ -497,7 +543,8 @@ export default function RepairsPage() {
 
       <StageDialog ticket={stageTarget} stages={stages} api={api} onSaved={saved} onClose={() => setStageTarget(null)}
         onInvoice={can("repairs:bill") ? (ticket) => navigate(tenantTo(`/repairs/tickets/${ticket.id}?invoice=1`)) : undefined} />
-      <CancelDialog ticket={cancelTarget} api={api} onSaved={saved} onClose={() => setCancelTarget(null)} />
+      <CancelDialog ticket={cancelTarget} stages={stages} api={api} onSaved={saved} onClose={() => setCancelTarget(null)}
+        onInspection={(ticket, done) => navigate(tenantTo(`/repairs/tickets/${ticket.id}${done ? "" : "?invoice=inspection"}`))} />
       <ForCustomerDialog ticket={tell?.ticket ?? null} stages={stages} title={tell?.title ?? ""} api={api} onClose={() => setTell(null)} />
       <ReceiptSettingsDialog open={receiptOpen} api={api} onClose={() => setReceiptOpen(false)} />
     </section>

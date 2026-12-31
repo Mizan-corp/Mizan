@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 
 const get = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api", () => ({ api: { get } }));
 
+import { useAuth } from "@/stores/auth";
 import { WAITING, useWaiting } from "@app/lib/waiting";
 
 const menu = (...paths: string[]) => [{ id: "g", label: "g", items: paths.map((path) => ({ id: path, path, label: path, icon: "" })) }] as never;
@@ -16,6 +17,7 @@ function Counts({ paths }: { paths: string[] }) {
 const client = new QueryClient();
 const show = (paths: string[]) => render(<QueryClientProvider client={client}><Counts paths={paths} /></QueryClientProvider>);
 
+beforeEach(() => useAuth.setState({ user: { id: "u1", permissions: ["site.orders", "helpdesk:view"] } } as never));
 afterEach(() => {
   cleanup();
   get.mockReset();
@@ -41,6 +43,13 @@ it("counts the messages nobody sent yet on their entry, and again when an order 
 
 it("asks for nothing when the role's menu has neither", async () => {
   show(["/pos"]);
+  await waitFor(() => screen.getByText("0 0 0 0"));
+  expect(get).not.toHaveBeenCalled();
+});
+
+it("doesn't ask what the server refuses: the entry is there for who only edits the site too", async () => {
+  useAuth.setState({ user: { id: "u1", permissions: ["site.edit"] } } as never);
+  show(["/website", "/pos"]);
   await waitFor(() => screen.getByText("0 0 0 0"));
   expect(get).not.toHaveBeenCalled();
 });

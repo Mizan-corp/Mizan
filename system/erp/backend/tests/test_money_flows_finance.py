@@ -36,7 +36,7 @@ async def ws():
         db.add(Tenant(id=tid, name=f"Money {tid.hex[:6]}", slug=f"money-{tid.hex[:8]}", status="active"))
         await db.flush()
         db.add(User(id=uid, tenant_id=tid, username=f"money_{tid.hex[:8]}", full_name="محاسب", role="admin",
-                    password_hash="x", is_active=True))
+                    password_hash="x", is_active=True, is_manager=True, all_branches=True))
         await db.commit()
     async with AsyncSessionLocal() as db:
         await bind_tenant(db, tid)
@@ -350,7 +350,8 @@ async def test_advances_are_paid_out_and_bonuses_are_not_deducted(ws):
 
         assert await payroll.load_hr_records_for_month(db, emp, "2026-08") == {"advance": 100.0, "deduction": 30.0, "bonus": 50.0}
         # A shop that records attendance, in a month with none.
-        await db.execute(text("INSERT INTO hr_settings (key, value) VALUES ('records_attendance', 'True'), ('days_in_month', '26'), ('paid_leave_days', '4') "
+        await db.execute(text("INSERT INTO workspace_choices (tenant_id, name, place_id, value) VALUES (:t, 'hr.attendance', :t, 'on')"), {"t": ws["tid"]})
+        await db.execute(text("INSERT INTO hr_settings (key, value) VALUES ('days_in_month', '26'), ('paid_leave_days', '4') "
                               "ON CONFLICT DO NOTHING"))
         await db.commit()
         await payroll.calculate_payroll_month(db, "2026-08", str(user.id), employee_id=emp)

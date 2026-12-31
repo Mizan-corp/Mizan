@@ -10,7 +10,7 @@ from app.platform.settings.branding import SIGN_IN_LOOKS
 from app.platform.settings.models import StoreSetting
 from app.platform.tenancy.addresses import moved_workspace
 from app.platform.tenancy.models import Tenant
-from app.platform.themes.service import resolved as workspace_theme
+from app.platform.themes.service import light_hex, resolved as workspace_theme
 
 router = APIRouter(prefix="/tenants", tags=["tenants"])
 
@@ -65,8 +65,6 @@ async def resolve_tenant_slug(slug_or_domain: str, db: AsyncSession = Depends(ge
                 "login_subtitle",
                 "login_cover_url",
                 "login_support_contact",
-                "theme_primary",
-                "theme_color",
                 "login_show_powered_by",
                 "login_look",
             ])
@@ -74,6 +72,7 @@ async def resolve_tenant_slug(slug_or_domain: str, db: AsyncSession = Depends(ge
     )).scalars().all()
     s_map = {row.key: row.value for row in s_rows}
 
+    theme = await workspace_theme(db, tenant)
     login_config = {
         # The business name as the owner wrote it, per language. company_name stays the
         # fallback so a workspace that has only ever set one name reads exactly as before.
@@ -85,7 +84,7 @@ async def resolve_tenant_slug(slug_or_domain: str, db: AsyncSession = Depends(ge
         "login_subtitle": s_map.get("login_subtitle") or (tenant.palette or {}).get("login_subtitle"),
         "cover_url": s_map.get("login_cover_url") or (tenant.palette or {}).get("login_cover_url"),
         "support_contact": s_map.get("login_support_contact") or (tenant.palette or {}).get("support_contact"),
-        "primary_color": s_map.get("theme_primary") or s_map.get("theme_color") or (tenant.palette or {}).get("primary"),
+        "primary_color": light_hex(theme, "primary"),
         "show_powered_by": s_map.get("login_show_powered_by", "true") != "false",
         "look": s_map["login_look"] if s_map.get("login_look") in SIGN_IN_LOOKS else SIGN_IN_LOOKS[0],
     }
@@ -106,7 +105,7 @@ async def resolve_tenant_slug(slug_or_domain: str, db: AsyncSession = Depends(ge
         "status": tenant.status,
         "plan": tenant.plan,
         "palette": tenant.palette,
-        "theme": await workspace_theme(db, tenant),
+        "theme": theme,
         "deployment_mode": tenant.deployment_mode,
         "active_modules": active_mods,
         "limits": tenant.limits,

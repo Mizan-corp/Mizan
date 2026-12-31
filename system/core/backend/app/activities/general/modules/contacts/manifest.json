@@ -1,7 +1,7 @@
 {
   "id": "contacts",
-  "name": "جهات الاتصال والعملاء والموردين",
-  "name_en": "Contacts & Partners",
+  "name": "العملاء والموردين",
+  "name_en": "Customers and suppliers",
   "activity": "general",
   "kind": "business",
   "version": "3.1.0",

@@ -162,6 +162,8 @@ export interface ReconciliationItem {
   operational: number;
   difference: number;
   ok: boolean;
+  /** inventory: products a branch sold more of than it had recorded */
+  below_zero?: number;
 }
 
 /** GET /accounting/reconciliation: flags only, nothing is changed. */
@@ -191,17 +193,25 @@ export interface VatReport {
 }
 
 export interface OpeningLine {
-  section: "customers" | "suppliers" | "safes" | "wallets" | "drawers" | "inventory" | "equity";
+  section: "customers" | "customer_deposits" | "suppliers" | "employees" | "salaries" | "safes" | "wallets" | "drawers" | "inventory" | "equity";
   label: string;
   label_en: string;
   account: { id: string; code: string; name: string; name_en: string | null } | null;
-  party_type: "customer" | "supplier" | null;
+  party_type: "customer" | "supplier" | "employee" | null;
   party_id: string | null;
   warehouse_id: string | null;
   operational: number;
   ledger: number;
   debit: number;
   credit: number;
+}
+
+/** Cash counted at a closing, not left in the drawer, and in no safe: the last closings, and all of them counted. */
+export interface TakenOut {
+  count: number;
+  total: number;
+  /** `received`: `who` is the manager who took it, else who closed the shift. */
+  rows: { shift_id: string; branch: string | null; closed_at: string; who: string | null; received: boolean; amount: number }[];
 }
 
 /** GET /accounting/opening/preview?date (nothing posted); POST /accounting/opening {date} returns the same plus `entry`. */
@@ -214,6 +224,8 @@ export interface OpeningPreview {
   sections: Record<string, { count: number; debit: number; credit: number }>;
   skipped_no_cost: { product_id: string; name: string; code: string | null; qty: number }[];
   notes: string[];
+  /** The preview's only. */
+  taken_out?: TakenOut | null;
   can_post: boolean;
   blockers: string[];
   opening_entry: { id: string; number: string; date: string } | null;

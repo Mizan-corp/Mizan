@@ -29,6 +29,7 @@ it("shows each whole, and cancels one from its row", async () => {
   const list = await screen.findByRole("list", { name: "السلف والخصومات والمكافآت" });
   expect(screen.queryByRole("table")).toBeNull();
   const said = within(list).getAllByRole("listitem").map((row) => row.textContent!.replace(/[\u2066-\u2069]/g, ""));
+  expect(within(list).getByText("نورهان").className).toContain("line-clamp-3");
   expect(said[0]).toMatch(/^نورهان.*150\.00.*خصم · 10 نوفمبر 2026 · كسر شاشة/);
   expect(said[1]).toMatch(/^كريم.*مكافأة.*في مرتبات 2026-11$/);
   // A shift's shortage isn't cancelled from here, so it has no button that could only refuse.

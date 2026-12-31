@@ -11,11 +11,11 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCheck, Download, FilePenLine, MessageCircle, Printer, Receipt, ShoppingCart, Trash2, Undo2, Wallet, XCircle,
 } from "lucide-react";
-import { api, downloadExport } from "@/lib/api";
+import { api, type ApiError, downloadExport } from "@/lib/api";
 import { D, dateTime, dayHeading, formatDateTime, formatTime, money, moneyEGP, qty as fq } from "@/lib/format";
 import { useDebounced } from "@/lib/useDebounced";
 import { ListFilters, ListRow, ListRows, ListSummary, ResponsiveList, RowMenu } from "@/components/app/list";
@@ -30,12 +30,14 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/kit/tabs";
 import { ConfirmDialog, ErrorBox, Input, Modal, Select, useToast } from "@/components/ui";
 import { useAuth } from "@/stores/auth";
 import { useBranch } from "@app/components/AppShell";
+import { showBranches, useBranchView } from "@app/components/branchView";
 import { BranchNote } from "@app/components/BranchNote";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
+import { useWriteOnce } from "@app/lib/writeOnce";
 import { useCurrentShift } from "../../pos/api";
 import { temporaryNumber } from "../../pos/temporaryReceipt";
-import type { SaleDetail, SaleRow, SalesPage as Paged, SalesSummary, SaleSource } from "../api";
+import type { PaidFrom, SaleDetail, SaleRow, SalesPage as Paged, SalesSummary, SaleSource, StuckAccount } from "../api";
 import { printReceipt, printSale, receiptParams } from "@app/lib/documents";
 import { fullyReturned, hasReceipt, owedOn, PERM, pagesOf, paymentLabel, returnItems, saleActions, statusLabel } from "../lib";
 import "../salesStrings";
@@ -44,13 +46,16 @@ import { InvoiceMessageDialog } from "../components/InvoiceMessageDialog";
 import { EditDocumentModal } from "../components/EditDocumentModal";
 import { HeldMoney } from "../components/HeldMoney";
 import { OrdersWithoutInvoice } from "../components/OrdersWithoutInvoice";
+import { ReturnFrom } from "../components/ReturnFrom";
 import { SampleTag } from "@app/components/SampleTag";
 
 type View = "invoices" | "quotations";
+type Return =
+  | { kind: "full-return"; sale: SaleRow; instead?: PaidFrom[] }
+  | { kind: "partial-return"; sale: SaleRow; items: { line_id: string; qty: string }[]; instead?: PaidFrom[] };
 type Pending =
+  | Return
   | { kind: "cancel"; sale: SaleRow }
-  | { kind: "full-return"; sale: SaleRow }
-  | { kind: "partial-return"; sale: SaleRow; items: { line_id: string; qty: string }[] }
   | { kind: "delete"; sale: SaleRow };
 
 /** Everything taken off a document: its lines' discounts and its own. */
@@ -99,7 +104,10 @@ export default function SalesPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const { tenantTo } = useTenantNav();
-  const { branchId } = useBranch();
+  const { branchId, warehouses = [], setBranchId } = useBranch();
+  // The same choice as the top bar's: every branch, or one.
+  const branches = useBranchView();
+  const { asked, nameOf } = branches;
   const [searchInput, setSearchInput] = useState("");
   const search = useDebounced(searchInput.trim());
   const [view, setView] = useState<View>("invoices");
@@ -113,22 +121,26 @@ export default function SalesPage() {
   const [confirming, setConfirming] = useState<SaleRow | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
+  // A return refused because the account its money went into can't pay it: where else it comes out of is asked.
+  const [elsewhere, setElsewhere] = useState<{ act: Return; stuck: StuckAccount; tried: string[]; message: string } | null>(null);
   const [messageFor, setMessageFor] = useState<Pick<SaleRow, "id" | "invoice_number"> | null>(null);
   const [returned, setReturned] = useState<{ id: string; number: string } | null>(null);
 
-  useEffect(() => setPage(1), [search, view, from, to, source]);
-  useEffect(() => setReturnQty({}), [detailId]);
+  useEffect(() => setPage(1), [search, view, from, to, source, asked.branch]);
+  useEffect(() => { setReturnQty({}); act.reset(); }, [detailId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const period = { from_date: from || undefined, to_date: to || undefined, source: source || undefined };
+  const period = { from_date: from || undefined, to_date: to || undefined, source: source || undefined, warehouse_id: asked.branch };
   const filters = { search: search || undefined, ...period };
   const list = useQuery({
     queryKey: ["sales", "page", view, page, pageSize, filters],
     queryFn: () => api.get<Paged>("/sales/page", { kind: view, page, page_size: pageSize, ...filters }),
     placeholderData: keepPreviousData,
+    enabled: asked.ready,
   });
   const summary = useQuery({
     queryKey: ["sales-summary", period],
     queryFn: () => api.get<SalesSummary>("/sales/summary", period),
+    enabled: asked.ready,
   });
   const detail = useQuery({
     queryKey: ["sale", detailId],
@@ -145,13 +157,25 @@ export default function SalesPage() {
     for (const key of ["sales", "sale", "sales-summary", "shift", "customers"]) qc.invalidateQueries({ queryKey: [key] });
   };
   const onFail = (e: unknown) => toast("error", (e as Error).message);
+  const refusedReturn = (e: unknown, act: Return) => {
+    const message = (e as Error).message, body = (e as ApiError).body as { code?: string; about?: StuckAccount } | undefined, stuck = body?.about;
+    const picked = act.instead?.some((p) => stuck && [p.safe_id, p.wallet_id].includes(stuck.account));
+    const last = act.instead?.at(-1), cannotPay = body?.code === "account_short" || body?.code === "account_stopped";
+    if (stuck && !picked) setElsewhere({ act, stuck, tried: [], message });
+    else if (elsewhere) {  // the place just picked won't do: the same question stays, with that place out of it
+      const place = stuck?.account ?? last?.safe_id ?? last?.wallet_id ?? "drawer";
+      setElsewhere({ ...elsewhere, message, tried: cannotPay ? [...elsewhere.tried, place] : elsewhere.tried });
+      qc.invalidateQueries({ queryKey: ["return-from"] });
+    }
+    else onFail(e);
+  };
 
-  const act = useMutation({
-    mutationFn: async (p: Pending): Promise<{ doc_number?: string; sale_id?: string; detail?: string } | undefined> => {
+  const act = useWriteOnce({
+    mutationFn: async (p: Pending, once): Promise<{ doc_number?: string; sale_id?: string; detail?: string } | undefined> => {
       const id = p.sale.id;
       if (p.kind === "cancel") return api.put(`/sales/${id}/cancel`);
-      if (p.kind === "full-return") return api.post(`/sales/${id}/return`);
-      if (p.kind === "partial-return") return api.post(`/sales/${id}/partial-return`, { items: p.items });
+      if (p.kind === "full-return") return p.instead ? api.post(`/sales/${id}/return`, { instead: p.instead }) : api.post(`/sales/${id}/return`);
+      if (p.kind === "partial-return") return once.post(`/sales/${id}/partial-return`, { items: p.items, instead: p.instead });
       await api.del(`/sales/${id}`);
       return undefined;
     },
@@ -163,11 +187,13 @@ export default function SalesPage() {
       if (res?.doc_number && res.sale_id) setReturned({ id: res.sale_id, number: res.doc_number });
       if (p.kind === "partial-return") setReturnQty({});
       setPending(null);
+      setElsewhere(null);
       refresh();
     },
-    onError: (e) => {
+    onError: (e, p) => {
       setPending(null);
-      onFail(e);
+      if (p.kind === "full-return" || p.kind === "partial-return") refusedReturn(e, p);
+      else onFail(e);
     },
   });
 
@@ -178,15 +204,16 @@ export default function SalesPage() {
   /** The ways an invoice was paid, each with the account that has it: only when a safe or a bank account was named. */
   const paidInto = (sale: SaleDetail) => {
     const ways = sale.paid_by ?? [];
-    if (!ways.some((p) => p.safe_name)) return null;
-    return ways.map((p, i) => {
-      const account = p.safe_name ?? p.wallet_name;
-      return (
-        <span key={i}>{i > 0 && " · "}{t(paymentLabel({ payment_method: p.method, is_credit: p.method === "credit" }))}{account && <> — <bdi lang={lang(account)}>{account}</bdi></>}
-          {ways.length > 1 && <span className="num"> {moneyEGP(p.amount)}</span>}
-        </span>
-      );
-    });
+    if (!ways.some((p) => p.safe_name || p.of_method)) return null;
+    const way = (method: string, account?: string | null) => (
+      <>{t(paymentLabel({ payment_method: method, is_credit: method === "credit" }))}{account && <> — <bdi lang={lang(account)}>{account}</bdi></>}</>
+    );
+    return ways.map((p, i) => (
+      <span key={i}>{i > 0 && " · "}{way(p.method, p.safe_name ?? p.wallet_name ?? (p.of_method ? t("درج الوردية") : null))}
+        {ways.length > 1 && <span className="num"> {moneyEGP(p.amount)}</span>}
+        {p.of_method && <> {t("بدل")} {way(p.of_method, p.of_account)}</>}
+      </span>
+    ));
   };
 
   const rows = list.data?.items ?? [];
@@ -321,7 +348,7 @@ export default function SalesPage() {
                              Number(s.delivery_sales) > 0 && <>{t("منها توصيل")} <Money value={Number(s.delivery_sales)} /></>]} />
       )}
       <div className={`gap-4 md:grid md:grid-cols-2 lg:grid-cols-4 ${s ? "hidden" : "grid"}`}>
-        {summary.isLoading ? (
+        {summary.isPending ? (
           Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-24 rounded-xl" />)
         ) : summary.isError ? (
           <div className="md:col-span-2 lg:col-span-4">
@@ -345,7 +372,7 @@ export default function SalesPage() {
 
       <BranchNote />
       <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
-        <ListFilters active={[from, to, source].filter(Boolean).length}
+        <ListFilters active={[from, to, source, asked.branch].filter(Boolean).length}
                      search={<SearchField value={searchInput} onChange={setSearchInput} placeholder={t("رقم المستند أو اسم العميل")} />}>
           <div>
             <label htmlFor="sales-from" className="mb-1 block text-xs font-medium text-muted-foreground">{t("من تاريخ")}</label>
@@ -363,6 +390,16 @@ export default function SalesPage() {
               <option value="website">{t("الموقع")}</option>
             </Select>
           </div>
+          {branches.several && (
+            <div>
+              <label htmlFor="sales-branch" className="mb-1 block text-xs font-medium text-muted-foreground">{t("الفرع")}</label>
+              <Select id="sales-branch" className="max-md:h-11 md:w-40" value={asked.branch ?? ""}
+                      onChange={(e) => { if (e.target.value) setBranchId(e.target.value); showBranches(e.target.value ? "one" : "all"); }}>
+                <option value="">{t("كل فروعي")}</option>
+                {warehouses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </Select>
+            </div>
+          )}
         </ListFilters>
         <Tabs value={view} onValueChange={(v) => setView(v as View)}>
           <TabsList className="max-md:h-13! max-md:w-full max-md:justify-start max-md:rounded-none max-md:border-b max-md:bg-transparent max-md:p-0 max-md:*:h-full max-md:*:flex-none max-md:*:rounded-none max-md:*:border-0 max-md:*:px-3 max-md:*:shadow-none! max-md:*:data-active:border-b-2 max-md:*:data-active:border-foreground max-md:*:data-active:bg-transparent!">
@@ -373,7 +410,7 @@ export default function SalesPage() {
       </div>
 
       <ListState
-        status={list.isLoading ? "loading" : list.isError ? "error" : "ready"}
+        status={list.isPending ? "loading" : list.isError ? "error" : "ready"}
         isEmpty={rows.length === 0}
         onRetry={() => list.refetch()}
         emptyIcon={Receipt}
@@ -398,6 +435,7 @@ export default function SalesPage() {
                   <TableHead className="w-[180px] whitespace-nowrap">{t("المستند والتاريخ")}</TableHead>
                   <TableHead>{t("العميل")}</TableHead>
                   <TableHead className="hidden lg:table-cell">{t("طريقة الدفع")}</TableHead>
+                  {branches.all && <TableHead>{t("الفرع")}</TableHead>}
                   <TableHead className="hidden xl:table-cell">{t("بواسطة")}</TableHead>
                   <TableHead>{t("الإجمالي")}</TableHead>
                   <TableHead>{t("الحالة")}</TableHead>
@@ -421,6 +459,7 @@ export default function SalesPage() {
                     </TableCell>
                     <TableCell className="w-full max-w-0 truncate">{customer(inv)}</TableCell>
                     <TableCell className="hidden lg:table-cell">{t(paymentLabel(inv))}</TableCell>
+                    {branches.all && <TableCell className="text-xs text-muted-foreground">{nameOf(inv.warehouse_id) ?? "—"}</TableCell>}
                     <TableCell className="hidden xl:table-cell text-xs text-muted-foreground">{inv.created_by_name ? <bdi lang={lang(inv.created_by_name)}>{inv.created_by_name}</bdi> : "—"}</TableCell>
                     <TableCell><Money value={Number(inv.net_total)} className="font-medium" /></TableCell>
                     <TableCell><SaleStatus sale={inv} /></TableCell>
@@ -436,10 +475,10 @@ export default function SalesPage() {
           {byDay(rows).map(([heading, sales]) => (
             <ListRows key={heading} label={t("المبيعات")} heading={heading}>
               {sales.map((inv) => (
-                <ListRow key={inv.id} title={inv.customer_name ? <span lang={lang(inv.customer_name)}>{inv.customer_name}</span> : t("عميل نقدي")} onOpen={() => setDetailId(inv.id)}
+                <ListRow key={inv.id} wholeName title={inv.customer_name ? <span lang={lang(inv.customer_name)}>{inv.customer_name}</span> : t("عميل نقدي")} onOpen={() => setDetailId(inv.id)}
                          openLabel={`${inv.customer_name ?? t("عميل نقدي")} · ${inv.invoice_number}`}
                          amount={<Money value={Number(inv.net_total)} className={inv.status === "cancelled" ? "font-normal text-muted-foreground line-through" : ""} />}
-                         details={[inv.is_demo && <SampleTag show />, <bdi className="num">{inv.invoice_number}</bdi>, formatTime(inv.created_at),
+                         details={[inv.is_demo && <SampleTag show />, <bdi className="num">{inv.invoice_number}</bdi>, formatTime(inv.created_at), branches.all && nameOf(inv.warehouse_id),
                                    inv.source === "website" ? t("من الموقع") : !USUAL.has(paymentLabel(inv)) && (en && inv.payment_method === "cod" ? "On delivery" : t(paymentLabel(inv)))]}
                          aside={<QuietStatus sale={inv} />} />
               ))}
@@ -448,7 +487,7 @@ export default function SalesPage() {
         </ResponsiveList>
       </ListState>
 
-      {!list.isLoading && !list.isError && rows.length > 0 && (
+      {!list.isPending && !list.isError && rows.length > 0 && (
         <div className="flex flex-col gap-1">
           <TablePagination page={page} pages={pages} onPage={setPage} pageSize={pageSize}
                            onPageSize={(n) => { setPageSize(n); setPage(1); }} />
@@ -660,6 +699,10 @@ export default function SalesPage() {
         message={pending ? pendingText[pending.kind].message : ""}
         confirmLabel={pending ? pendingText[pending.kind].label : ""}
       />
+      {elsewhere && (
+        <ReturnFrom key={elsewhere.stuck.account} sale={elsewhere.act.sale} stuck={elsewhere.stuck} tried={elsewhere.tried} message={elsewhere.message} busy={act.isPending} onClose={() => setElsewhere(null)}
+                    onPick={(from) => act.mutate({ ...elsewhere.act, instead: [...(elsewhere.act.instead ?? []), from] })} />
+      )}
       <ConfirmDocumentDialog doc={confirming} onClose={() => setConfirming(null)} />
       <EditDocumentModal docId={editingId} onClose={() => setEditingId(null)} />
 

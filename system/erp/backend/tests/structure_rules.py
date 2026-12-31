@@ -38,6 +38,7 @@ RESERVED = {
     "platform/billing": ("billing",),
     "platform/community": ("ext",),
     "platform/marketplace": ("modules",),
+    "platform/exports": ("exports",),
     "platform/notifications": ("notifications",),
     "platform/permissions": ("authz",),
     "platform/printing": ("print",),

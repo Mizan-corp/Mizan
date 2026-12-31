@@ -14,6 +14,7 @@ const definition: ModuleDefinition = {
   widgets: {},
   routes: [
     { path: "clinic", perm: "", module: "clinic", component: lazy(() => import("./ClinicHealthcarePage")) },
+    { path: "clinic/day", perm: "", module: "clinic", component: lazy(() => import("./day/ClinicDayPage")) },
   ],
   samples,
 };

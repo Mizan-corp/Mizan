@@ -86,6 +86,15 @@ def test_a_start_that_fails_for_something_else_isnt_repeated(pg):
     assert len(pg.started) == 1
 
 
+def test_a_program_windows_doesnt_start_is_a_postgres_error(pg, monkeypatch):
+    def refuses(*_, **__):
+        raise OSError("[WinError 216] This version of %1 is not compatible")
+
+    monkeypatch.setattr(postgres.subprocess, "run", refuses)
+    with pytest.raises(postgres.PostgresError, match="pg_ctl.* can't run"):
+        postgres.stop(pg.cfg)
+
+
 @pytest.mark.parametrize(("saved", "asks"), [
     ("https://mizan-co-owner-api.vercel.app/api", Config.cloud_url), ("https://mizan-co-owner-api.vercel.app/api/", Config.cloud_url),
     ("http://127.0.0.1:9000/api", "http://127.0.0.1:9000/api"), (None, Config.cloud_url)])
@@ -108,3 +117,22 @@ def test_a_new_account_has_none_of_the_folders_yet(tmp_path, monkeypatch):
     with pytest.raises(engine.InstallError, match="At least 1 GB"):
         engine.install(licence_key="key", admin_password="Secret123!", data_dir=tmp_path / ".local" / "share" / "mizan", emit=lambda *a, **k: None)
     assert asked == [tmp_path]
+
+
+@pytest.mark.parametrize("still_running", [False, True])
+def test_a_database_that_ends_by_itself_before_it_is_told_to_is_stopped(pg, monkeypatch, still_running):
+    """On an uninstall its service is removed first, and it may still be closing: running when asked, gone when told to stop."""
+    told = []
+
+    def pg_ctl(cmd, **_):
+        told.append(cmd[1])
+        up = cmd[1] == "status" and (still_running or told.count("status") == 1)
+        return types.SimpleNamespace(returncode=0 if up else 1, stdout="", stderr='pg_ctl: PID file "postmaster.pid" does not exist')
+
+    monkeypatch.setattr(postgres.subprocess, "run", pg_ctl)
+    if still_running:
+        with pytest.raises(postgres.PostgresError, match="does not exist"):
+            postgres.stop(pg.cfg)
+    else:
+        postgres.stop(pg.cfg)
+    assert told == ["status", "stop", "status"]

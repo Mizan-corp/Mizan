@@ -2,14 +2,13 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Building2,
   Clock,
   LogOut,
   Briefcase,
   Menu,
   Search,
   Settings,
-  Palette,
+  Monitor,
   ChevronDown,
   Volume2,
   VolumeX,
@@ -64,7 +63,8 @@ import { CLASSIC_SHELL, SHELL_VARIANTS } from "@app/framework/shellVariants";
 import { SettingsBar, SettingsNav } from "@app/framework/settings/SettingsNav";
 import { sound } from "@/lib/sound";
 import { Kbd } from "@/components/kit/kbd";
-import { AppearanceSettingsModal } from "@app/components/AppearanceSettingsModal";
+import { useMenuPlace } from "@app/lib/menuPlace";
+import { BranchMenu } from "@app/components/BranchMenu";
 import { NotificationCenter } from "@app/components/NotificationCenter";
 import { useTenantNav } from "@app/lib/tenant";
 
@@ -141,9 +141,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { locale, t, tf } = useErpText();
   // The name the owner wrote, in this shell's language, ahead of the tenant record.
   const brand = businessName(tenant?.login_config, tenant?.name, locale === "ar");
-  const { activePreset, presets } = useModulesStore();
   const { tenantTo, isPathActive } = useTenantNav();
-  const currentPreset = presets.find((p) => p.id === activePreset);
   // In the trial's last week the banner says when it ends, instead of the card here.
   const access = useAccess();
   const tenantTrialEnds = access?.trial && access.ends_at ? dayMonth(access.ends_at) : "";
@@ -168,15 +166,11 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
         <div className="flex flex-col leading-tight min-w-0">
           <div className="flex items-center gap-1.5">
             <span className="font-bold truncate max-w-[125px]">{brand || t("مساحة العمل")}</span>
-            {sectorBadge ? (
+            {sectorBadge && (
               <span className="rounded-full bg-chip px-2 py-0.5 text-[12px] font-bold text-chip-foreground shrink-0">
                 {t(sectorBadge.split(" ")[0])}
               </span>
-            ) : currentPreset ? (
-              <span className="rounded-full bg-chip px-2 py-0.5 text-[12px] font-bold text-chip-foreground shrink-0">
-                {t(currentPreset.name.split(" ")[0])}
-              </span>
-            ) : null}
+            )}
           </div>
           <span className="truncate text-xs text-sidebar-foreground/60">{tenant?.slug ? (HOST_WORKSPACE ? window.location.host : `/${tenant.slug}`) : t("مساحة العمل")}</span>
         </div>
@@ -247,7 +241,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
       {access?.trial && access.pays && !noticeDue(access) && (
         <div className="shrink-0 border-t border-sidebar-border bg-sidebar/95 p-3 backdrop-blur">
-          <Link to="/pricing" className="block rounded-xl bg-sidebar-primary/15 p-2.5 ring-1 ring-sidebar-primary/30 transition hover:bg-sidebar-primary/25">
+          <Link to={tenantTo("/settings/plan")} onClick={onNavigate} className="block rounded-xl bg-sidebar-primary/15 p-2.5 ring-1 ring-sidebar-primary/30 transition hover:bg-sidebar-primary/25">
             <p className="text-xs font-bold text-sidebar-foreground">{t("فعّل خطتك")}</p>
             {tenantTrialEnds && (
               <p className="mt-0.5 text-[10px] leading-4 text-sidebar-foreground/70">
@@ -267,7 +261,6 @@ function AppRail({ onNavigate }: { onNavigate?: () => void }) {
   const { tenant } = useAuth();
   const { locale, t } = useErpText();
   const brand = businessName(tenant?.login_config, tenant?.name, locale === "ar");
-  const setAppearanceModalOpen = useUiStore((s) => s.setAppearanceModalOpen);
 
   const { data } = useRoleScreens();
   const groups = data?.menu ?? [];
@@ -314,13 +307,15 @@ function AppRail({ onNavigate }: { onNavigate?: () => void }) {
 
       {/* Bottom Pinned Controls */}
       <div className="flex flex-col items-center gap-2 pt-2 border-t border-sidebar-border/60">
-        <button
-          onClick={() => setAppearanceModalOpen(true)}
-          title={t("تخصيص المظهر والتخطيط")}
+        <Link
+          to={tenantTo("/settings/me")}
+          onClick={onNavigate}
+          title={t("شاشتي على الجهاز ده")}
+          aria-label={t("شاشتي على الجهاز ده")}
           className="flex size-9 items-center justify-center rounded-lg text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition"
         >
-          <Palette className="size-4" />
-        </button>
+          <Monitor className="size-4" />
+        </Link>
       </div>
     </div>
   );
@@ -408,17 +403,17 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
   // Act as another assigned role: its permissions replace the current ones (#94).
   const switchRole = useMutation({
     mutationFn: (roleId: string) =>
-      api.post<{ acting_role: RoleRef; permissions: string[] }>("/auth/me/acting-role", { role_id: roleId }),
+      api.post<{ acting_role: RoleRef; permissions: string[]; all_branches: boolean }>("/auth/me/acting-role", { role_id: roleId }),
     onSuccess: (res) => {
-      if (user) setUser({ ...user, acting_role: res.acting_role, permissions: res.permissions });
+      if (user) setUser({ ...user, acting_role: res.acting_role, permissions: res.permissions, all_branches: res.all_branches });
       sound.success();
       queryClient.invalidateQueries();
       navigate(tenantTo("/"));
     },
     onError: () => sound.error(),
   });
-  const { warehouses, branchId, branchName, setBranchId } = useBranch();
-  const { density, toggleDensity, soundMuted, toggleSound, setAppearanceModalOpen } = useUiStore();
+  const { branchId } = useBranch();
+  const { soundMuted, toggleSound } = useUiStore();
   const { locale, toggleLocale } = useI18nStore();
   const { t, tf, named, lang } = useErpText();
   // The role the user acts as, in the shell's language (a role the owner named shows as written).
@@ -456,32 +451,7 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
           <Menu className="size-4" />
         </Button>
 
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="h-8 min-w-0 shrink gap-1.5 px-2.5 font-medium border-border bg-white hover:bg-muted/50 max-lg:h-11" />}>
-            <Building2 className="size-3.5 text-primary max-sm:hidden" data-icon="inline-start" />
-            <span className="truncate text-xs font-semibold sm:max-w-32">{branchName}</span>
-            <ChevronDown className="size-3 opacity-50" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-56">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>{t("الفروع والمخازن")}</DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={branchId ?? ""}
-                onValueChange={(v) => {
-                  sound.click();
-                  localStorage.setItem("mizan.branch", String(v));
-                  setBranchId(String(v));
-                }}
-              >
-                {warehouses.map((b: Warehouse) => (
-                  <DropdownMenuRadioItem key={b.id} value={b.id}>
-                    {b.name}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <BranchMenu />
 
         {/* Active Shift Indicator: for whoever opens one */}
         {can("shifts") && <Link to={tenantTo("/shifts")} className="hidden shrink-0 whitespace-nowrap sm:block">
@@ -566,14 +536,9 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
                 <span>{t("إعدادات النظام العامة")}</span>
               </DropdownMenuItem>
 
-              <DropdownMenuItem onClick={() => setAppearanceModalOpen(true)}>
-                <Palette className="size-4" />
-                <span>{t("تخصيص المظهر والثيمات")}</span>
-              </DropdownMenuItem>
-
-              <DropdownMenuItem onClick={toggleDensity}>
-                <Clock className="size-4 opacity-70" />
-                <span>{tf("كثافة الواجهة ({mode})", { mode: `${t(density === "compact" ? "كثيف" : "مريح")} ✓` })}</span>
+              <DropdownMenuItem onClick={() => navigate(tenantTo("/settings/me"))}>
+                <Monitor className="size-4" />
+                <span>{t("شاشتي على الجهاز ده")}</span>
               </DropdownMenuItem>
 
               <DropdownMenuItem onClick={toggleSound}>
@@ -622,13 +587,9 @@ export default function Shell() {
   const [searchOpen, setSearchOpen] = useState(false);
   const { pathname, search } = useLocation();
   const fetchModules = useModulesStore((s) => s.fetchModules);
-  const { layoutMode, appearanceModalOpen, setAppearanceModalOpen } = useUiStore();
   const { locale, t } = useErpText();
 
-  // A person's own choice (Appearance) wins; otherwise the activity's default shell; otherwise classic.
-  const activityShell = useRoleScreens().data?.shell;
-  const hasOwnChoice = typeof localStorage !== "undefined" && !!localStorage.getItem("mizan.layout");
-  const mode = !hasOwnChoice && activityShell && SHELL_VARIANTS[activityShell] ? activityShell : layoutMode;
+  const mode = useMenuPlace();
   const variant = SHELL_VARIANTS[mode] ?? SHELL_VARIANTS[CLASSIC_SHELL];
 
   // In Settings their list takes the menu's place, in every layout; its arrow goes back to the screen
@@ -696,7 +657,6 @@ export default function Shell() {
             data's, the others are laid out like it */}
         <div className={NOTICES}>{notices}</div>
         <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
-        <AppearanceSettingsModal open={appearanceModalOpen} onOpenChange={setAppearanceModalOpen} />
         <main className="flex-1 px-4 py-6 md:px-6 lg:px-[25px] lg:pt-[26px]">
           {/* Around the transition, not in each screen: the one on screen stays until the next one's code is here. */}
           <Suspense fallback={<PageSpinner />}>

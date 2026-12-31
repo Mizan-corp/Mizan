@@ -75,6 +75,7 @@ describe("with a scan box", () => {
         <input aria-label="qty" data-cart-number="true" defaultValue="1" onKeyDown={(e) => { if (e.key === "Escape") { undone(); e.currentTarget.value = "1"; } }} />
         <input aria-label="cash" data-cart-number="typed" onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.value = ""; }} />
         <input aria-label="doctor" />
+        <input aria-label="person" pattern="[23]\d{0,13}" />
         <button type="button">card</button>
       </>
     );
@@ -225,6 +226,23 @@ describe("with a scan box", () => {
     type("د. أحمد"); type("6221000000041", () => 120); key("Enter");
     expect(onScan.mock.calls).toEqual([["6221000000041", true]]);
     expect(field("doctor").value).toBe("د. أحمد");
+  });
+
+  it("a national ID is the field's own, though one in ten reads as a barcode; a code scanned there still is one", () => {
+    render(<Till />); focus("person");
+    expect(barcodeAtEnd("29001011234564")).toBe("29001011234564");
+    for (const id of ["29001011234564", "2900101123456"]) {
+      field("person").value = ""; type(id);
+      expect(key("Enter").defaultPrevented).toBe(false);
+      expect(field("person").value).toBe(id);
+    }
+    expect(onScan).not.toHaveBeenCalled();
+    for (const already of ["", "290010", "29001011234564"]) {
+      now += 20_000; field("person").value = already; type("6221000000041", () => 120);
+      expect(key("Enter").defaultPrevented).toBe(true);
+      expect(onScan).toHaveBeenLastCalledWith("6221000000041", true);
+      expect(field("person").value).toBe(already);
+    }
   });
 });
 

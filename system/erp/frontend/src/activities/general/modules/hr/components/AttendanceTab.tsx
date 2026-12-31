@@ -1,6 +1,6 @@
 // Attendance: the month's days, paged and filtered by employee; a day entered or corrected by hand
 // (kept by later imports); the fingerprint device's file, or one like the sample; the month's attendance report.
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, Download, FileText, Pencil, Plus, Upload } from "lucide-react";
 import { api, downloadExport } from "@/lib/api";
@@ -8,6 +8,7 @@ import { date as fmtDate } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { Button, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { printDocument, receiptParams, showDocumentError } from "@app/lib/documents";
+import { newClientId } from "../../finance/api";
 import { pageCount } from "../../finance/lib";
 import { ATTENDANCE_STATUS, clockOf, currentMonth, type Paged } from "../lib";
 import { useText } from "../strings";
@@ -18,7 +19,7 @@ interface Attendance {
   status: string; edited: boolean | null; edit_reason: string | null; notes: string | null; shift_override: string | null;
   excuse_no_late: boolean | null; excuse_no_early: boolean | null; excuse_allow_overtime: boolean | null;
 }
-interface ImportResult { saved: boolean; added: number; updated: number; skipped: number; total: number; errors: string[] }
+interface ImportResult { saved: boolean; added: number; updated: number; skipped: number; total: number; errors: string[]; kept?: string[] }
 
 const PAGE_SIZE = 50;
 const NO_REASON = "تعديل يدوي"; // what the server writes when no reason was given
@@ -35,8 +36,10 @@ export function AttendanceTab() {
   const [page, setPage] = useState(1);
   const [form, setForm] = useState<Form | null>(null);
   const [importing, setImporting] = useState(false);
-  const [result, setResult] = useState<(ImportResult & { of: File }) | null>(null);
+  const keptId = useId();
+  const [result, setResult] = useState<(ImportResult & { of: File; attempt: string }) | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const sending = useRef(false);
 
   const employees = useEmployeeOptions();
   const shifts = useShifts();
@@ -64,14 +67,15 @@ export function AttendanceTab() {
   });
   const upload = useMutation({
     // Read first: a file with a row that can't be imported is saved only once whoever chose it has seen which.
-    mutationFn: async ({ of, seen }: { of: File; seen: boolean }) => {
+    mutationFn: async ({ of, attempt, seen }: { of: File; attempt: string; seen: boolean }) => {
       const send = (check: boolean) => {
         const data = new FormData();
         data.append("file", of);
+        data.append("client_id", attempt);
         return api.postForm<ImportResult>(`/hr/attendance/import-csv?lang=${en ? "en" : "ar"}${check ? "&check=true" : ""}`, data);
       };
       const read = seen ? null : await send(true);
-      return { ...(read?.errors.length ? read : await send(false)), of };
+      return { ...(read?.errors.length ? read : await send(false)), of, attempt };
     },
     onSuccess: (r) => {
       setResult(r);
@@ -81,7 +85,14 @@ export function AttendanceTab() {
       qc.invalidateQueries({ queryKey: ["payroll-period"] });
     },
     onError: () => sound.error(),
+    onSettled: () => { sending.current = false; },
   });
+  // The second press of a double click comes before the button is drawn as disabled.
+  const importFile = (file: Parameters<typeof upload.mutate>[0]) => {
+    if (sending.current) return;
+    sending.current = true;
+    upload.mutate(file);
+  };
 
   const rows = att.data?.items ?? [];
   const pages = pageCount(att.data?.total ?? 0, PAGE_SIZE);
@@ -250,7 +261,7 @@ export function AttendanceTab() {
               "The fingerprint device's file as it is, or an Excel or CSV file with the employee's code or name, the date, and the check-in and check-out times. Days recorded by hand, and those of an approved month, stay as they are.")}
           </p>
           <input ref={file} type="file" hidden accept=".dat,.csv,.txt,.xlsx,.xls" aria-label={L("ملف الحضور", "Attendance file")}
-                 onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { setResult(null); upload.mutate({ of: f, seen: false }); } }} />
+                 onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { setResult(null); importFile({ of: f, attempt: newClientId(), seen: false }); } }} />
           <div className="flex flex-wrap gap-2">
             <Button className="h-11" disabled={upload.isPending} onClick={() => file.current?.click()}>
               {upload.isPending ? <Spinner /> : <Upload className="size-4" />} {L("اختار الملف", "Choose the file")}
@@ -266,9 +277,15 @@ export function AttendanceTab() {
               {!!result.errors.length && (
                 <ul className="mt-2 list-disc ps-5 text-xs text-destructive-ink">{result.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
               )}
+              {!!result.kept?.length && (
+                <div className="mt-3">
+                  <p id={keptId}>{L("أيام المسجّل فيها غير اللي في الملف، وبتفضل زي ما هي. لو الملف هو الصح، عدّل اليوم بإيدك:", "Days recorded differently from the file. They stay as they are; if the file is right, change the day by hand:")}</p>
+                  <ul aria-labelledby={keptId} className="mt-2 list-disc ps-5 text-xs text-muted">{result.kept.map((e) => <li key={e}>{e}</li>)}</ul>
+                </div>
+              )}
               {!result.saved && <p className="mt-3">{imported(result)}</p>}
               {!result.saved && result.added + result.updated > 0 && (
-                <Button className="mt-3 h-11" disabled={upload.isPending} onClick={() => upload.mutate({ of: result.of, seen: true })}>{L("استورد الباقي", "Import the rest")}</Button>
+                <Button className="mt-3 h-11" disabled={upload.isPending} onClick={() => importFile({ of: result.of, attempt: result.attempt, seen: true })}>{L("استورد الباقي", "Import the rest")}</Button>
               )}
             </div>
           )}

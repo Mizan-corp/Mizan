@@ -1,0 +1,25 @@
+{
+  "sections": [
+    {
+      "page": "notifications",
+      "id": "work",
+      "permission": "settings",
+      "settings": [
+        {
+          "key": "told_day",
+          "type": "notice",
+          "order": 30,
+          "label": "ملخص اليوم",
+          "label_en": "The day's summary",
+          "help": "المبيعات والنواقص، كل ليلة.",
+          "help_en": "Sales and low items, every night.",
+          "told": "reports",
+          "words": "ملخص تقرير يومي مبيعات اليوم daily summary digest report",
+          "read_by": [
+            "core/backend/app/platform/automation_worker/runner.py"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,7 +1,9 @@
 """The attendance file is read by its titles in Arabic or English, as people write them and as fingerprint devices do. What
 can't be read is said, in the reader's language: it is never saved as a day with a punch missing, which costs money."""
+import asyncio
 import io
 import os
+import uuid
 from datetime import date, datetime
 
 import openpyxl
@@ -134,15 +136,16 @@ async def test_it_is_written_to_the_right_employee_and_answers_in_the_readers_la
                                     files={"file": ("days.csv", f"الكود,الاسم,التاريخ,الحضور,الانصراف\n{rows}".encode(), "text/csv")})
 
         seen = (await send("31,,3/2/2025,09:00,17:00\n31,,4/2/2025,تسعة,17:00\n", "ar", "&check=true")).json()
-        assert seen == {"saved": False, "added": 1, "updated": 0, "skipped": 1, "total": 2, "errors": ["السطر 3: الوقت «تسعة» مش مقروء."]}
+        assert seen == {"saved": False, "added": 1, "updated": 0, "skipped": 1, "total": 2, "errors": ["السطر 3: الوقت «تسعة» مش مقروء."], "kept": []}
         assert await _scalar(db, "SELECT count(*) FROM hr_attendance WHERE tenant_id = :t", t=ws["tid"]) == 0
         got = (await send("00000031,,3/2/2025,09:00,17:00\n,موظف ب,3/2/2025,09:00,17:00\n,موظف ب,4/2/2025,09:00,17:00\n99,,3/2/2025,09:00,17:00\n", "en")).json()
         assert (got["saved"], got["added"], got["skipped"], len(got["errors"])) == (True, 1, 3, 2)
         assert got["errors"][0].startswith("More than one employee is called “موظف ب”") and "“99”" in got["errors"][1]
         assert await _scalar(db, "SELECT work_date FROM hr_attendance WHERE employee_id = :e", e=a) == date(2025, 2, 3)
         assert await _scalar(db, "SELECT count(*) FROM hr_attendance WHERE employee_id = :e", e=b) == 0
-        again = (await send("31,,3/2/2025,10:00,17:00\n", "ar")).json()
-        assert (again["added"], again["updated"]) == (0, 1)
+        later = (await send("31,,3/2/2025,10:00,17:00\n", "en")).json()
+        assert (later["added"], later["updated"], later["skipped"], later["errors"]) == (0, 0, 1, [])
+        assert later["kept"][0].endswith(", Mon 3 Feb 2025: recorded 09:00 to 17:00; the file says 10:00 to 17:00.")
         async with _client() as c:
             refused = await c.post("/hr/attendance/import-csv?lang=en", headers=_headers(ws, "admin"), files={"file": ("x.csv", b"code,check in\n31,09:00\n", "text/csv")})
             assert refused.status_code == 400 and "no column for: date" in refused.json()["detail"]
@@ -174,4 +177,102 @@ async def test_a_devices_whole_history_twice_changes_nothing_the_second_time():
         assert [(d.day, i and i.hour, o and o.hour) for d, i, o in days] == [(3, 8, 17), (4, None, 17)]
         await db.commit()
         again = await send("104\t2025-02-04 09:01:00\t1\t0\t1\t0\r\n")
-        assert (again["added"], again["updated"], again["skipped"]) == (0, 1, 3)
+        assert (again["added"], again["updated"], again["skipped"], again["kept"]) == (0, 1, 3, [])
+
+
+@pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
+async def test_an_older_file_after_a_newer_one_takes_no_punch_away():
+    """QA's order on r704: the device's file, the same with the evening's punch, and the first one again."""
+    from sqlalchemy import text
+
+    ws = await _workspace()
+    db, _ = await _session(ws)
+    a, _ = ws["emps"]
+    async with db:
+        await db.execute(text("UPDATE hr_employees SET emp_code = '902', name = 'منى' WHERE tenant_id = :t AND id = :a"), {"t": ws["tid"], "a": a})
+        await db.commit()
+
+        async def send(rows: str, name: str = "1_attlog.dat", query: str = "") -> tuple:
+            async with _client() as c:
+                r = await c.post(f"/hr/attendance/import-csv{query}", headers=_headers(ws, "admin"), files={"file": (name, rows.encode(), "application/octet-stream")})
+                assert r.status_code == 200, r.text
+                return tuple(r.json()[k] for k in ("added", "updated", "skipped", "kept"))
+
+        async def days() -> list:
+            await db.rollback()
+            rows = (await db.execute(text("SELECT work_date, check_in, check_out, status FROM hr_attendance WHERE employee_id = :a ORDER BY 1"), {"a": a})).all()
+            return [(d.day, i and f"{i:%H:%M}", o and f"{o:%H:%M}", st) for d, i, o, st in rows]
+
+        older = "902\t2025-12-27 08:54:00\t1\t0\t1\t0\n902\t2025-12-27 17:38:00\t1\t1\t1\t0\n902\t2025-12-29 09:10:00\t1\t0\t1\t0\n"
+        newer = older + "902\t2025-12-29 17:01:00\t1\t0\t1\t0\n"
+        whole = [(27, "08:54", "17:38", "present"), (29, "09:10", "17:01", "present")]
+        assert await send(older) == (2, 0, 0, [])
+        assert await send(newer) == (0, 1, 1, [])
+        assert await days() == whole
+        kept = ["منى، الاثنين 29 ديسمبر 2025: المسجّل حضور 09:10 وانصراف 17:01، وفي الملف حضور 09:10 من غير انصراف."]
+        assert await send(older, query="?check=true") == (0, 0, 2, kept)  # said before it is saved too
+        assert await send(older) == (0, 0, 2, kept)
+        assert await days() == whole
+
+        # What a file adds is still added: the check-in from one device and the check-out from another, an earlier check-in.
+        assert await send("902\t2025-12-30 09:05:00\t2\t0\t1\t0\n") == (1, 0, 0, [])
+        assert await send("902\t2025-12-30 17:03:00\t3\t1\t1\t0\n902\t2025-12-27 08:40:00\t3\t0\t1\t0\n") == (0, 2, 0, [])
+        whole = [(27, "08:40", "17:38", "present"), (29, "09:10", "17:01", "present"), (30, "09:05", "17:03", "present")]
+        assert await days() == whole
+
+        # A leave is given to a day with nothing in it. It never empties one that was worked, nor does an absence take a leave away.
+        sheet = "الكود,التاريخ,الحضور,الانصراف,الحالة\n"
+        assert await send(sheet + "902,31/12/2025,,,غائب\n", "days.csv") == (1, 0, 0, [])
+        assert await send(sheet + "902,31/12/2025,,,إجازة\n902,30/12/2025,,,غائب\n", "days.csv") == (
+            0, 1, 1, ["منى، الثلاثاء 30 ديسمبر 2025: المسجّل حضور 09:05 وانصراف 17:03، وفي الملف غائب."])
+        assert await send(sheet + "902,31/12/2025,,,غائب\n902,30/12/2025,,,\n", "days.csv") == (
+            0, 0, 2, ["منى، الأربعاء 31 ديسمبر 2025: المسجّل إجازة، وفي الملف غائب."])  # an empty row says nothing
+        assert await days() == [*whole, (31, None, None, "leave")]
+
+
+@pytest.mark.parametrize("recorded, given, day, differs", [
+    (("09:00", None), ("09:00", None), ("09:00", None), False),
+    (("09:00", None), (None, "17:00"), ("09:00", "17:00"), False),
+    ((None, "17:00"), ("09:00", None), ("09:00", "17:00"), False),
+    (("09:00", "13:00"), ("09:00", "17:00"), ("09:00", "17:00"), False),  # the first file was taken at noon
+    (("09:00", "17:00"), ("09:00", "13:00"), ("09:00", "17:00"), True),
+    (("09:00", "17:00"), ("08:30", "16:00"), ("08:30", "17:00"), True),  # added to, and it still says otherwise
+    (("17:02", None), (None, "17:02"), (None, "17:02"), False),  # one punch, better read: it was the check-out
+    ((None, "17:02"), ("17:02", None), (None, "17:02"), True),
+    (("09:00", "09:03"), ("09:00", None), ("09:00", "09:03"), True),
+    (("22:00", "06:00"), ("22:00", "+06:00"), ("22:00", "+06:00"), False),  # a night's check-out used to be written on the same date
+])
+def test_a_file_adds_to_a_recorded_day_and_never_takes_from_it(recorded, given, day, differs):
+    from app.activities.general.modules.hr.services.attendance_file import joined
+
+    def at(clock):
+        return clock and datetime.fromisoformat(f"2025-02-0{4 if clock[0] == '+' else 3} {clock.lstrip('+')}")
+
+    first, last, status, said = joined((*map(at, recorded), "present"), (*map(at, given), "present"))
+    assert ((first, last), status, said) == ((at(day[0]), at(day[1])), "present", differs)
+
+
+@pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
+async def test_a_file_sent_twice_at_once_is_imported_once_and_answered_the_same():
+    """A double click: the second answer said every day was left, though the first had just saved them."""
+    from sqlalchemy import text
+
+    ws = await _workspace()
+    db, _ = await _session(ws)
+    async with db:
+        await db.execute(text("UPDATE hr_employees SET emp_code = '31' WHERE tenant_id = :t AND id = :a"), {"t": ws["tid"], "a": ws["emps"][0]})
+        await db.commit()
+
+        async def send(rows: str, attempt: str, query: str = ""):
+            async with _client() as c:
+                return await c.post(f"/hr/attendance/import-csv?lang=ar{query}", headers=_headers(ws, "admin"), data={"client_id": attempt},
+                                    files={"file": ("days.csv", f"الكود,التاريخ,الحضور,الانصراف\n{rows}".encode(), "text/csv")})
+
+        rows, attempt = "31,3/2/2025,09:00,17:00\n31,4/2/2025,09:00,17:00\n31,5/2/2025,تسعة,17:00\n", str(uuid.uuid4())
+        assert (await send(rows, attempt, "&check=true")).json()["saved"] is False  # reading it first takes nothing of the attempt
+        one, two = (r.json() for r in await asyncio.gather(send(rows, attempt), send(rows, attempt)))
+        assert one == two and (one["saved"], one["added"], one["skipped"], len(one["errors"])) == (True, 2, 1, 1)
+        assert await _scalar(db, "SELECT count(*) FROM hr_audit_log WHERE tenant_id = :t AND action_type = 'import'", t=ws["tid"]) == 1
+        assert (await send("31,6/2/2025,09:00,17:00\n", attempt)).status_code == 422  # another file is another attempt
+        later = (await send(rows, str(uuid.uuid4()))).json()  # and the same file chosen again is read again
+        assert (later["added"], later["skipped"]) == (0, 3)

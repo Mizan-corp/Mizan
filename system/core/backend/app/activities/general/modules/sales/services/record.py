@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
@@ -34,10 +34,11 @@ from sqlalchemy.orm import selectinload
 from app.activities.general.modules.finance.services import accounts
 from app.activities.general.modules.inventory.services import stock
 from app.activities.general.modules.pos.models import Shift, ShiftStatus
+from app.activities.general.modules.pos.offline import waited
 from app.activities.general.modules.pos.recount import recount
 from app.activities.general.modules.pos.service import own_drawer
 from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleSource, SaleStatus
-from app.activities.general.modules.sales.services import checks, discounts, sold_at
+from app.activities.general.modules.sales.services import checks, discounts, short, sold_at
 from app.activities.general.modules.sales.services import sales as S
 from app.activities.general.modules.sales.services.papers import WORDS
 from app.core.exceptions import BusinessError, ConflictError, ForbiddenError, NotFoundError
@@ -191,6 +192,12 @@ async def sale_of(db: AsyncSession, source: Source) -> Sale | None:
     return (await db.execute(select(Sale).options(selectinload(Sale.items)).where(*_live(source)))).scalar_one_or_none()
 
 
+async def billed(db: AsyncSession, module: str, records: Iterable[uuid.UUID]) -> set[uuid.UUID]:
+    """Those of a module's records that have a live sale."""
+    return set((await db.execute(select(Sale.from_record).where(
+        Sale.tenant_id == bound_tenant_id(), Sale.from_module == module, Sale.from_record.in_(list(records)), Sale.from_live))).scalars())
+
+
 async def payments_of(db: AsyncSession, sale: Sale) -> list[Payment | HeldMoney]:
     """How a sale was paid when it was made, with what was paid before it."""
     return [HeldMoney(amount) if method == "held" else Payment(method, amount, wallet_id, safe_id)
@@ -232,7 +239,7 @@ async def record_sale(
     rules: dict | None = None,
     notes: str | None = None, sale_mode: str = "retail",
     till: TillMoney | None = None, till_time: datetime | None = None, shift: uuid.UUID | None = None, extra: dict | None = None,
-    seller: uuid.UUID | None = None, kept_at: datetime | None = None,
+    seller: uuid.UUID | None = None, kept_at: datetime | None = None, sent_later: bool = False,
 ) -> Recorded:
     """A confirmed sale, in the caller's transaction. It never commits.
 
@@ -242,7 +249,8 @@ async def record_sale(
     - What was paid for the record before (services/held.py) comes off first, then what is held for the records in
       `held_also`, of the same `customer`. Only what the bill needs is used; the rest stays held.
     - `payments` cover what is left. Money goes into the user's open shift in the branch; a sale that takes none (all
-      on the customer's account, or a total of zero) needs no shift, and one to collect later (`cod`) has none.
+      on the customer's account, or a total of zero) needs no shift, and one to collect later (`cod`) has none. Money paid beside
+      `cod` is money like any other.
     - `shift_needed` False, which the module says on purpose: what goes into a safe, a bank account or a wallet it names is
       taken with no shift open. With one open, the sale is on it all the same. Cash it names no safe for needs one always.
     - `delivery` is charged beside the goods, its VAT inside it.
@@ -255,7 +263,10 @@ async def record_sale(
     there are no `payments`, and `till_time` when it was made, for one sent later (sold_at.py). `seller` is whose sale
     it is, when `user` is the manager sending what a stopped cashier's till kept (pos/stopped_till.py): the sale, its shift
     and its money are the seller's, and it is allowed what the manager is. `kept_at` is when a till without a connection
-    kept it, as far as that can be proven (pos/offline.saved_at): what had expired is judged by that day.
+    kept it, as far as that can be proven (pos/offline.saved_at): what had expired is judged by that day, and what
+    the stock lacks by now doesn't refuse it (short.py). `sent_later`: such a till sends it now, so its money is already
+    in the account it names. A till says `till_time` of every sale, also of one made with a connection, whose account is
+    asked about.
 
     The same `request` again returns the first sale whatever it says now, also one returned since."""
     actor = await checks.load_actor(db, user.id, user)
@@ -280,6 +291,8 @@ async def record_sale(
     money = till or TillMoney()
     wallets = [money.wallet_id, *[p.wallet_id for p in payments or []]]
     await checks.check_references(db, warehouse_id=branch, customer_id=customer, wallet_ids=wallets)
+    if not sent_later:  # its money is there already: it is recorded where the till put it
+        await accounts.must_reach(db, actor, *wallets, *([p.safe_id for p in payments or []] if source else []))  # the till names no safe
     if source is not None:
         other_prices = await _check_module_lines(db, lines, discount, agreed, actor)
         cash = any(p.method == "cash" and not p.safe_id for p in payments or [])
@@ -293,7 +306,7 @@ async def record_sale(
                                     wallet_id=money.wallet_id, payment_method=money.method)
     checks.totals(lines, discount)
     to_collect = any(p.method == COD for p in payments or [])
-    shift_id = None if to_collect else await checks.sale_shift(
+    shift_id = None if to_collect and not takes_money else await checks.sale_shift(
         db, seller, branch, shift, cash=cash, require_setting=takes_money, sold_at=till_time)
     if money.is_credit or any(p.method == "credit" for p in payments or []):
         await S._lock_account(db, customer)
@@ -312,7 +325,8 @@ async def record_sale(
     left = {i.left: (i.product_id, i.qty) for i in lines if getattr(i, "left", None)}
     gone = [bool(getattr(i, "left", None)) or getattr(i, "cost", None) is not None for i in lines]
     leaving = [i for i, before in zip(lines, gone, strict=True) if not before]
-    allow_neg = await S._check_stock(db, leaving, branch, actor, sale.sold_offline_at)
+    missing: dict[uuid.UUID, Decimal] | None = {} if waited(kept_at) else None
+    allow_neg = await S._check_stock(db, leaving, branch, actor, sale.sold_offline_at, missing)
     sale.invoice_number = await S._invoice_number(db)
     await S._lock_money(db, wallets, [getattr(p, "safe_id", None) for p in payments or []])
     if extra:
@@ -331,6 +345,7 @@ async def record_sale(
     # The activity's sale rules (ADR-006 phase 4): e.g. a pharmacy's prescription checks.
     await emit("pos.before_confirm", db, sale=sale, lines=items, **(rules or {}))
     costs = await stock.put_on_sale(db, left, sale.id) if left else {}
+    no_batch: dict[uuid.UUID, Decimal] = {}  # what the batches didn't have
     # The balances are locked already (_check_stock); goods leave in the same order all the same.
     for line, item in sorted(zip(lines, items, strict=True), key=lambda pair: str(pair[0].product_id)):
         if getattr(line, "left", None):
@@ -338,8 +353,9 @@ async def record_sale(
         elif getattr(line, "cost", None) is not None:
             item.unit_cost = line.cost
         else:
-            await S._take_stock(db, item, branch, sale.id, seller, allow_negative=allow_neg, sold_at=sale.sold_offline_at,
-                                sold_on=local_date(kept_at) if kept_at else None)
+            lots = await S._take_stock(db, item, branch, sale.id, seller, allow_negative=allow_neg, sold_at=sale.sold_offline_at,
+                                       sold_on=local_date(kept_at) if kept_at else None, waited=missing is not None)
+            no_batch[item.product_id] = no_batch.get(item.product_id, ZERO) + sum((x["qty"] for x in lots if x.get("missing")), ZERO)
     await emit("pos.after_confirm", db, sale=sale, lines=items)
 
     sale.total = sum((S._d(i.qty) * S._d(i.unit_price) for i in lines), ZERO)
@@ -385,6 +401,8 @@ async def record_sale(
         name = await db.scalar(text("SELECT full_name FROM users WHERE id = :u AND tenant_id = :t"), {"u": seller, "t": bound_tenant_id()})
         changes, said = {**changes, "sold_by": name}, f" للبائع {name}، أُرسلت بحساب {actor.full_name}"
     await S._audit(db, actor, "sale", "create", sale.id, changes, f"فاتورة {sale.invoice_number}{said}", branch)
+    if missing is not None:
+        await short.record(db, sale, actor, {p: max(missing.get(p, ZERO), n) for p, n in no_batch.items()}, seller, kept_at)
     _send_after_commit(db, sale, await S._sale_event(db, "sale.confirmed", sale, items, user_id=seller))
     await db.flush()
     sale = await S._sale_with_items(db, sale.id)
@@ -410,10 +428,12 @@ def _send_after_commit(db: AsyncSession, document: Sale, hooks: list) -> None:
     event.listen(session, "after_rollback", when_over(False))
 
 
-async def undo_sale(db: AsyncSession, source: Source, *, user, reason: str, work_started: bool) -> Sale:
+async def undo_sale(db: AsyncSession, source: Source, *, user, reason: str, work_started: bool,
+                    instead: dict[uuid.UUID, accounts.Place] | None = None) -> Sale:
     """Take a module's whole sale back: a return like any other, with its reason, in the caller's transaction. Who
     made it needs nobody's permission while the shift it went into is still open and his, and the work hasn't
-    started (a coffee not begun). Anything else takes the permission returns take. Returns the return document."""
+    started (a coffee not begun). Anything else takes the permission returns take. `instead`: another place for the money that went
+    into an account that can't give it back now, by the account's id. Returns the return document."""
     await lock_record(db, source)
     sale_id = await db.scalar(select(Sale.id).where(*_live(source)))
     if sale_id:
@@ -427,7 +447,7 @@ async def undo_sale(db: AsyncSession, source: Source, *, user, reason: str, work
         shift = await db.get(Shift, sale.shift_id) if sale.shift_id else None
         if work_started or sale.created_by != actor.id or shift is None or shift.cashier_id != actor.id or shift.status != ShiftStatus.open:
             raise ForbiddenError("إرجاع الفاتورة دي محتاج حد معاه صلاحية المرتجعات")
-    ret, hooks = await S.return_all(db, sale, actor, reason=reason)
+    ret, hooks = await S.return_all(db, sale, actor, reason=reason, instead=instead)
     _send_after_commit(db, ret, hooks)
     return ret
 

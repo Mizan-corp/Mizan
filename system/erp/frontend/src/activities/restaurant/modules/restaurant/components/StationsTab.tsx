@@ -6,6 +6,8 @@ import { Badge, Button, ErrorBox, Spinner, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { StillNeeded } from "@app/components/AmountInput";
 import { useErpText } from "@app/lib/erpStrings";
+import { useTenantNav } from "@app/lib/tenant";
+import { onPaper, onScreen } from "../ordersApi";
 import { type How, keys, type Menu, setupApi, type Station } from "../setupApi";
 import { Panel, type PanelProps, TextField, Tick } from "./setupParts";
 
@@ -55,17 +57,16 @@ export function StationsTab({ stations, menu, more, picked, onPick }: {
   );
 }
 
-const onScreen = (how: How | null) => how === "screen" || how === "both";
-
-/** The page to open on the screen that is there, once its station is saved. */
-function OpenThere({ station }: { station: string | null }) {
+/** A page that has to be open on the device in the kitchen, once its station is saved. */
+function OpenThere({ title, note, path }: { title: string; note: string; path: string }) {
   const { t } = useErpText();
   const { toast } = useToast();
-  const url = window.location.origin + useHref(`/restaurant/kitchen${station ? `/${station}` : ""}`);
+  const { tenantTo } = useTenantNav();
+  const url = window.location.origin + useHref(tenantTo(path));
   return (
     <div className="flex flex-col gap-2 rounded-lg bg-muted p-3">
-      <p><strong className="block font-semibold">{t("افتح الصفحة دي على الجهاز اللي هناك")}</strong>
-        <span className="block text-sm text-muted-foreground">{t("وسجّل دخول بحد شغال في المطبخ.")}</span></p>
+      <p><strong className="block font-semibold">{title}</strong>
+        <span className="block text-sm text-muted-foreground">{note}</span></p>
       <bdi dir="ltr" className="text-sm font-medium break-all">{url}</bdi>
       {navigator.clipboard && <Button type="button" variant="outline" className="h-11 bg-card" onClick={() => void navigator.clipboard.writeText(url).then(() => toast("success", t("اللينك اتنسخ")), () => toast("error", t("ما اتنسخش. انسخه بإيدك.")))}>{t("انسخ اللينك")}</Button>}
     </div>
@@ -124,7 +125,12 @@ export function StationPanel({ station, stations, menu, branch, onDirty, onClose
           </label>
         ))}
       </fieldset>
-      {station && onScreen(station.how) && onScreen(how) && <OpenThere station={stations.length > 1 ? station.id : null} />}
+      {station && onScreen(station.how) && onScreen(how) && (
+        <OpenThere title={t("افتح الصفحة دي على الجهاز اللي هناك")} note={t("وسجّل دخول بحد شغال في المطبخ.")} path={`/restaurant/kitchen${stations.length > 1 ? `/${station.id}` : ""}`} />
+      )}
+      {station && onPaper(station.how) && onPaper(how) && (
+        <OpenThere title={t("افتح الصفحة دي على الجهاز الموصول بالطابعة")} note={t("جرّب منها ورقة، وسيبها مفتوحة. الورق بيطلع منها.")} path="/print" />
+      )}
       {!station?.main && menu.sections.length > 0 && (
         <section>
           <h3 className="mb-1 font-semibold">{t("بيجهز إيه من المنيو؟")}</h3>

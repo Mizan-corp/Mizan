@@ -32,11 +32,11 @@ const PAGES: Record<string, unknown> = {
 vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: {
   get: async (path: string) => PAGES[Object.keys(PAGES).find((x) => path.startsWith(x)) ?? ""] ?? [], post: (p: string, b: unknown) => send(p, b), put: (p: string, b: unknown) => send(p, b) } }));
 
-const show = (tab: string) => render(
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <ToastProvider><MemoryRouter initialEntries={[`/hr?tab=${tab}`]}><HrPage /></MemoryRouter></ToastProvider>
-  </QueryClientProvider>,
-);
+const show = (tab: string) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  client.setQueryData(["role-screens", "none"], { features: { "hr.attendance": true, "hr.advances": true } });
+  return render(<QueryClientProvider client={client}><ToastProvider><MemoryRouter initialEntries={[`/hr?tab=${tab}`]}><HrPage /></MemoryRouter></ToastProvider></QueryClientProvider>);
+};
 const plain = (el: Element) => el.textContent!.replace(/[\u2066-\u2069]/g, "");
 const ARABIC = /[\u0600-\u06FF]/;
 const unread = () => [...document.querySelectorAll("*")].flatMap((el) => [...[...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent!), el.getAttribute("aria-label"), el.getAttribute("placeholder"), el.getAttribute("title")])
@@ -102,10 +102,10 @@ it("the log says each change in words, in both languages", async () => {
   // the payroll settings: which, from what to what, by the names of their own screen
   const settings = { grace_period_minutes: { from: 10, to: 15 }, late_penalty_multiplier: { from: null, to: 1.5 }, weekend_day: { from: 4, to: 5 }, default_shift_start_hour: { from: "09:00", to: "10:00" },
     records_attendance: { from: null, to: false }, missing_checkout_penalty_hours: { from: 2, to: null }, apply_missing_checkout_penalty: { from: true, to: false } };
-  expect(inWords(settings, ar, "ج.م")).toBe("سماح التأخير (دقائق): 10 ← 15 · مضاعف خصم التأخير: مش متحدد ← 1.5 · يوم العطلة الأسبوعية: الجمعة ← السبت · بداية الوردية الافتراضية: 09:00 ← 10:00"
-    + " · تسجيل الحضور: مش متحدد ← لأ · خصم نسيان البصمة (ساعات): 2 ← مش متحدد");
-  expect(inWords(settings, (_, en) => en, "EGP")).toBe("Lateness allowed (minutes): 10 → 15 · Lateness multiplier: not set → 1.5 · Weekly day off: Friday → Saturday · Default shift starts at: 09:00 → 10:00"
-    + " · Recording attendance: not set → no · Deduction for a missed punch (hours): 2 → not set");
+  expect(inWords(settings, ar, "ج.م")).toBe("سماح التأخير: 10 ← 15 · خصم التأخير: مش متحدد ← 1.5 · يوم الإجازة الأسبوعية: الجمعة ← السبت · وردية اللي مالوش وردية: 09:00 ← 10:00"
+    + " · تسجيل الحضور: مش متحدد ← لأ · خصم نسيان البصمة: 2 ← مش متحدد");
+  expect(inWords(settings, (_, en) => en, "EGP")).toBe("Late arrival allowance: 10 → 15 · Lateness deduction: not set → 1.5 · Weekly day off: Friday → Saturday · Hours for people with no shift: 09:00 → 10:00"
+    + " · Recording attendance: not set → no · Deduction for a missed punch: 2 → not set");
   expect(reasonOf("كسر شاشة", (_, en) => en)).toBe("كسر شاشة");
   expect(reasonOf("سلفة مرحّلة من رواتب شهر 2026-11 (لم يغطها صافي الراتب)", (_, en) => en)).toBe("Advance carried over from the salaries of 2026-11 (the net pay didn't cover it)");
 });

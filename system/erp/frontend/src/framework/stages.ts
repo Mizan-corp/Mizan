@@ -17,6 +17,8 @@ export type Stage = {
   hidden: boolean;
   /** The customer is told when a record gets here (repair tickets). */
   notify?: boolean;
+  /** Hidden, yet a ticket still stands at it (the repair tickets list). */
+  in_use?: boolean;
 };
 
 /** One move in a record's stage history, newest first. */

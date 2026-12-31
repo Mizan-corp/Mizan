@@ -13,6 +13,7 @@ from app.framework.questions import ask
 from app.platform.auth.schemas.user import WorkIn, WorkOut
 from app.platform.auth.services.branches import set_branches
 from app.platform.permissions import access, positions, rights
+from app.platform.permissions.branches import in_order, one_place
 
 CHANGED = (409, "حد تاني غيّر الموظف ده وانت فاتح الصفحة. دي حالته دلوقتي، بص عليها واحفظ تاني.",
            "Someone else changed this person while you had the page open. This is how they are now: look, and save again.")
@@ -29,9 +30,9 @@ async def _role(db: AsyncSession, user, roles: list[dict]) -> tuple[dict | None,
 async def work_of(db: AsyncSession, by, user) -> WorkOut:
     working, role = await _role(db, user, await access.available_roles(db))
     others = [r["id"] for r in await access.roles_of(db, user.id) if r["id"] != working["id"]] if working else []
-    branches = (await db.execute(text("""
+    branches = (await db.execute(text(f"""
         SELECT w.id FROM user_warehouses uw JOIN warehouses w ON w.id = uw.warehouse_id
-         WHERE uw.user_id = :u AND w.tenant_id = :t AND w.is_active ORDER BY w.code, w.name"""), {"u": user.id, "t": user.tenant_id})).scalars().all()
+         WHERE uw.user_id = :u AND w.tenant_id = :t AND w.is_active ORDER BY {in_order()}"""), {"u": user.id, "t": user.tenant_id})).scalars().all()
     position = await db.scalar(text("""
         SELECT position_id FROM user_positions WHERE user_id = :u AND tenant_id = :t
          ORDER BY is_primary DESC, created_at DESC LIMIT 1"""), {"u": user.id, "t": user.tenant_id})
@@ -44,9 +45,10 @@ async def work_of(db: AsyncSession, by, user) -> WorkOut:
         "role_id": role and role["id"], "role_code": working and working["code"],
         "permissions": sorted(await access.grants_of(db, working)) if working else [], "other_role_ids": others,
         "is_manager": bool(user.is_manager), "position_id": position, "warehouse_ids": branches,
+        "all_branches": bool(user.all_branches or user.owner_account_id),
     }
     seen = hashlib.sha256(json.dumps(out, default=str, sort_keys=True).encode()).hexdigest()[:16]
-    return WorkOut(**out, seen=seen, locked=locked, file=await ask(db, "person.file", user_id=user.id))
+    return WorkOut(**out, seen=seen, locked=locked, one_place=await one_place(db), file=await ask(db, "person.file", user_id=user.id))
 
 
 async def save_work(db: AsyncSession, by, user, wanted: WorkIn) -> None:
@@ -75,12 +77,14 @@ async def save_work(db: AsyncSession, by, user, wanted: WorkIn) -> None:
 
     if (role["id"], permissions, {r["id"] for r in others}) != (now.role_id, set(now.permissions), set(now.other_role_ids)):
         await rights.give_work(db, by, user, role, permissions, others)
-    rights.set_manager(by, user, wanted.is_manager)
+    await rights.set_manager(db, by, user, wanted.is_manager)
     if wanted.position_id != now.position_id:
         if wanted.position_id and not await db.scalar(text("SELECT 1 FROM org_positions WHERE id = :p AND (tenant_id = :t OR tenant_id IS NULL) AND is_active"),
                                                           {"p": wanted.position_id, "t": user.tenant_id}):
             raise Refusal(404, "المسمى الوظيفي ده مابقاش موجود", "This job title is no longer there")
         await positions.set_position(db, user, wanted.position_id)
+    if wanted.all_branches is not None:
+        await rights.set_every_branch(db, by, user, wanted.all_branches)
     if set(wanted.warehouse_ids) != set(now.warehouse_ids):
         rows = {r.id: r for r in await db.execute(text("""
             SELECT w.id, w.is_active, uw.user_id IS NOT NULL AS had FROM warehouses w
@@ -88,6 +92,7 @@ async def save_work(db: AsyncSession, by, user, wanted: WorkIn) -> None:
              WHERE w.tenant_id = :t"""), {"u": user.id, "t": user.tenant_id})}
         if set(wanted.warehouse_ids) - rows.keys():
             raise Refusal(404, "الفرع ده مابقاش موجود", "This branch is no longer there")
+        await rights.may_place(db, by, wanted.warehouse_ids)
         # The stopped ones they had stay: they come back with the branch.
         await set_branches(db, user.id, [*wanted.warehouse_ids, *(i for i, r in rows.items() if r.had and not r.is_active)])
     await db.flush()
@@ -95,6 +100,16 @@ async def save_work(db: AsyncSession, by, user, wanted: WorkIn) -> None:
 
     if changes := await _recorded(db, now, await work_of(db, by, user), roles):
         await log(db, "user", "change_work", by.id, by.full_name, user.id, changes, f"تغيير شغل {user.full_name} وصلاحياته")
+    if user.all_branches != now.all_branches:
+        await say_every_branch(db, by, user)
+
+
+async def say_every_branch(db: AsyncSession, by, user) -> None:
+    """A line of its own in the audit trail, not one of the things that changed in somebody's work."""
+    from app.platform.audit.service import log
+
+    await log(db, "user", "give_every_branch" if user.all_branches else "take_every_branch", by.id, by.full_name, user.id, None,
+              f"{user.full_name}: {'كل الفروع' if user.all_branches else 'فروعه بس'}")
 
 
 async def _recorded(db: AsyncSession, was: WorkOut, now: WorkOut, roles: dict) -> dict:

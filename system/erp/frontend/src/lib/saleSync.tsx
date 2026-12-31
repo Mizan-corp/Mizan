@@ -8,7 +8,7 @@ import { api, ApiError, isUnreachable } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
 import { readAccess } from "./access";
 import { checkConnection, isReachable, noteConnection, remembered, useConnection } from "./connection";
-import { forgetAnswers, idb, KV, kvDelete, kvSet, SHIFT_KEY } from "./deviceStore";
+import { forgetAnswers, idb, KV, kvDelete, kvGet, kvSet, LET_GO_KEY, SHIFT_KEY } from "./deviceStore";
 import { useErpText } from "./erpStrings";
 import {
   beingSent, changeSale, getSale, listQueue, newLocalId, type NewSale, putSale, type QueuedSale, type RecordedSale, recordSale, removeSale, seenSale, sendSales, whenReleased,
@@ -174,6 +174,7 @@ export function sendWaiting(soldBy?: string): Promise<SendResult | null> {
       });
       const { stopped, ...counts } = done;
       if (stopped && isUnreachable(stopped)) noteConnection(false);
+      else if (!soldBy) await sendLetGo().catch(() => undefined);
       return Object.assign(result, counts);
     } finally {
       const news = result.sent || result.failed || result.finished || result.shiftError;
@@ -199,10 +200,49 @@ export async function retrySale(sale: QueuedSale): Promise<void> {
   await refreshQueue();
 }
 
-export async function discardSale(id: string): Promise<void> {
-  await removeSale(id);
+// ── A refused sale that leaves the device (server: pos/let_go.py) ─────────────────────────
+
+/** What the server is told of it: it never had it, so this is all there is to write down. */
+const letGo = (s: QueuedSale) => {
+  const { warehouse_id, shift_id } = s.payload;
+  return {
+    local_id: s.payload.local_id, warehouse_id, cashier_id: s.user_id, shift_id: shift_id === LOCAL_SHIFT ? null : shift_id, sold_at: s.savedAt, refused: s.error?.slice(0, 1000),
+    total: s.summary?.total, cash: s.summary?.cash, lines: (s.summary?.lines ?? []).map(({ name, qty }) => ({ name, qty })),
+  };
+};
+const LET_GO = "/pos/offline/let-go", WAIT = { timeoutMs: 8000 };
+
+/** Deletes it once the server has written that and why, so not without a connection. Its number, when it had been recorded after all. */
+export async function discardSale(sale: QueuedSale, reason: string): Promise<string | null> {
+  const { recorded } = await api.post<{ recorded: string | null }>(LET_GO, { ...letGo(sale), reason }, WAIT);
+  await removeSale(sale.id);
   await refreshQueue();
+  return recorded;
 }
+
+/** One put back in the cart is written down too. The cart doesn't wait for it: with no connection it is told later. */
+export async function tellBackInCart(sale: QueuedSale): Promise<void> {
+  await kvSet(`${LET_GO_KEY}${sale.user_id}|${sale.id}`, { ...letGo(sale), to_cart: true });
+  await sendLetGo();
+}
+async function sendLetGo(): Promise<void> {
+  const prefix = `${LET_GO_KEY}${useAuth.getState().user?.id}|`;
+  const keys = (await idb<IDBValidKey[]>(KV, "readonly", (s) => s.getAllKeys())).map(String).filter((k) => k.startsWith(prefix));
+  for (const k of keys) {
+    try {
+      await api.post(LET_GO, await kvGet(k), WAIT);
+    } catch (e) {
+      if (isUnreachable(e)) noteConnection(false); // so that it is told of when the connection is back
+      if (!(e instanceof ApiError) || isUnreachable(e) || e.status === 401 || e.status === 429 || e.status >= 500) return; // next time
+    }
+    await kvDelete(k);
+  }
+}
+
+/** What to do about sales the server refused: the till has the button that says why, and other pages say where the till is. */
+export const notRecorded = (path: string) => (/^\/pos(\/new)?\/?$/.test(path.replace(/^\/c\/[^/]+/, ""))
+  ? "فيه فواتير محفوظة ما اتسجّلتش. دوس على «ما اتسجّلتش، شوف السبب»."
+  : "فيه فواتير محفوظة ما اتسجّلتش. افتح نقطة البيع تشوف السبب وتعمل إيه.");
 
 /** Mounted once in the shell: watches the connection, and sends what is waiting when it is back, when
  * the app opens and after signing in again. */
@@ -242,7 +282,7 @@ export function SaleSync() {
     useStore.setState({ last: null });
     if (last.sent) toast("success", tf("أُرسلت الفواتير المحفوظة على هذا الجهاز ({n})", { n: last.sent }));
     if (last.sent || last.finished) for (const key of CHANGED) void qc.invalidateQueries({ queryKey: [key] });
-    if (last.failed) toast("error", t("لم يقبل الخادم بعض الفواتير المحفوظة. افتح نقطة البيع لتعرف السبب."));
+    if (last.failed) toast("error", t(notRecorded(window.location.pathname)));
     if (last.shiftError) {
       toast("error", tf(last.theirs ? "لم تُفتح الوردية التي بدأها زميلك دون اتصال: {why}" : "لم تُفتح الوردية التي بدأتها دون اتصال: {why}", { why: last.shiftError }));
     }

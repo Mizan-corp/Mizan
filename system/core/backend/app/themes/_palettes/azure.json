@@ -1,5 +1,7 @@
 {
   "id": "azure",
+  "name": "لازوردي",
+  "name_en": "Azure",
   "source": "Original Mizan palette (hand-crafted): sky blue on cool white",
   "license": "Original Mizan composition",
   "colors": {

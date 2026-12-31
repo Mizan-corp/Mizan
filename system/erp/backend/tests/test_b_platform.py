@@ -85,7 +85,7 @@ async def test_a_users_branches_stay_in_the_workspace_and_bad_ids_are_422s():
         assert (await c.get("/archive", params={"from_date": "2026-01-01"}, headers=mgr)).status_code == 200
         # The archive holds customers' names and amounts: `archive` reads it, not any signed-in user.
         assert (await c.get("/archive", headers=_auth(env["users"]["cashier"], env["tenant_id"]))).status_code == 403
-        assert (await c.get("/modules/retention/abc/export", headers=admin)).status_code == 422
+        assert (await c.get("/modules/left/abc/copy", headers=admin)).status_code == 422
         assert (await c.get("/notifications/tokens", params={"user_id": "abc"}, headers=admin)).status_code == 422
     other_rows = await _sql(other, "SELECT warehouse_id FROM user_warehouses WHERE user_id = :u", u=other["users"]["clerk"])
     assert [r[0] for r in other_rows] == [other["warehouse_id"]]

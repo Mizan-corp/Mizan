@@ -80,7 +80,9 @@ class LiveMenuTests(unittest.IsolatedAsyncioTestCase):
 
         from app.db.base import get_db
         from app.dependencies import get_current_user
+        from app.platform.site.module_menu import module_menu_router
         from app.platform.site.router import pages_router, settings_router
+        from app.platform.site.simple.preview import router as preview_router
         from app.platform.site.simple.router import router
         from app.platform.tenancy.context import current_tenant_id
 
@@ -104,7 +106,7 @@ class LiveMenuTests(unittest.IsolatedAsyncioTestCase):
 
         app.dependency_overrides[get_current_user] = user
         app.dependency_overrides[get_db] = db
-        for r in (router, pages_router, settings_router):
+        for r in (router, preview_router, pages_router, settings_router, module_menu_router):
             app.include_router(r)
         return app
 
@@ -243,6 +245,213 @@ class LiveMenuTests(unittest.IsolatedAsyncioTestCase):
         menu = await self.ok('POST', '/site/simple/menu/discard')
         self.assertFalse(menu['draft'] or menu['conflict'])
         self.assertEqual(len(menu['header']['links']), 4)
+
+    async def test_what_a_module_brings_is_offered_once_there_is_something_and_never_adds_itself(self):
+        from app.framework import public_pages
+
+        there = []
+
+        async def nothing(*_):
+            return None
+
+        async def entries(db, ctx):
+            return there
+
+        async def dead():
+            view = await self.ok('GET', '/site/simple/publish')
+            return next(i for i in view['checklist'] if i['id'] == 'links').get('count') or 0
+
+        await self.build()
+        self.assertEqual((await self.press()).status_code, 200)
+        notes = public_pages.PublicPages(prefix='notes', name=('ملاحظات', 'Notes'), read=nothing, entries=entries, module='repairs')
+        with patch.object(public_pages, '_all', return_value=(notes,)):
+            self.assertNotIn('notes', [x['slug'] for x in (await self.ok('GET', '/site/simple/menu'))['pages']])
+            there.append(public_pages.Entry('', ('ar',)))
+            menu = await self.ok('GET', '/site/simple/menu')
+            self.assertEqual([x['titles'] for x in menu['pages'] if x['slug'] == 'notes'], [{'ar': 'ملاحظات', 'en': 'Notes'}])
+            self.assertNotIn('/notes', [x['href'] for x in menu['header']['links']])
+            await self.ok('PUT', '/site/simple/menu', {
+                'token': menu['token'], 'header': {'links': [*menu['header']['links'], {'href': '/notes', 'labels': {'ar': 'ملاحظات'}}],
+                                                   'bar_links': menu['header']['bar_links']},
+                'footer': menu['footer'], 'parked': menu['parked']})
+            self.assertEqual(await dead(), 0)
+            there.clear()  # the last one was taken off the site
+            self.assertGreater(await dead(), 0)
+
+    async def test_a_modules_strip_is_a_section_the_shop_can_add(self):
+        from app.framework import public_pages
+
+        there = []
+
+        async def nothing(*_):
+            return None
+
+        async def entries(db, ctx):
+            return there
+
+        async def newest(db, ctx, count):
+            return [public_pages.Card('one', 'الأولى')][:count]
+
+        async def kind():
+            return next(k for k in (await self.ok('GET', '/site/simple/sections'))['kinds'] if k['kind'] == 'module:notes')
+
+        await self.build()
+        home = next(p for p in (await self.ok('GET', '/site/pages'))['items'] if p['slug'] == 'home')
+        tree = (await self.ok('GET', f"/site/pages/{home['id']}"))['draft_tree']
+        body = {'page_id': home['id'], 'tree': tree, 'at': 1, 'lang': 'ar', 'options': {}}
+        notes = public_pages.PublicPages(
+            prefix='notes', name=('ملاحظات', 'Notes'), read=nothing, entries=entries, module='repairs',
+            strip=public_pages.Strip(title=('آخر الملاحظات', 'Latest notes'), line=('سطر', 'A line'), empty=('اكتب واحدة الأول.', 'Write one first.'), read=newest))
+        with patch.object(public_pages, '_all', return_value=(notes,)):
+            self.assertEqual((await kind())['reason'], 'اكتب واحدة الأول.')
+            self.assertEqual((await self.call('POST', '/site/simple/sections/module:notes', body)).status_code, 422)
+            there.append(public_pages.Entry('', ('ar',)))
+            got = await kind()
+            self.assertEqual((got['reason'], got['name'], got['line']), (None, {'ar': 'آخر الملاحظات', 'en': 'Latest notes'}, {'ar': 'سطر', 'en': 'A line'}))
+            rows = (await self.ok('POST', '/site/simple/sections/module:notes', body))['rows']
+            shown = await self.ok('POST', '/site/simple/preview', {'page_id': home['id'], 'language': 'ar', 'device': 'mobile',
+                                                                  'tree': {**tree, 'children': [*tree['children'], *rows]}})
+            self.assertIn('آخر الملاحظات</h2>', shown['html'])
+            self.assertIn('الأولى</h3>', shown['html'])
+        self.assertEqual((await self.call('POST', '/site/simple/sections/module:notes', body)).status_code, 404)  # nobody brings it
+
+    async def test_a_module_that_looks_the_site_up_for_its_pages_is_asked_once(self):
+        """The Studio asks a module for its pages, and the first one (the guides) answered from what the Studio loads."""
+        from app.framework import public_pages
+        from app.platform.site.simple.service import load_snapshot
+
+        asked = []
+
+        async def entries(db, ctx):
+            asked.append(ctx.audience)
+            if len(asked) > 5:
+                raise AssertionError('asked without end')
+            snap = await load_snapshot(db)
+            return [public_pages.Entry('', tuple(snap.pages[0].titles))]
+
+        async def nothing(*_):
+            return None
+
+        await self.build()
+        with patch.object(public_pages, '_all', return_value=(public_pages.PublicPages(
+                prefix='notes', name=('ملاحظات', 'Notes'), read=nothing, entries=entries, module='repairs'),)):
+            for n in (1, 2):
+                self.assertIn('notes', [x['slug'] for x in (await self.ok('GET', '/site/simple/menu'))['pages']])
+                self.assertEqual(len(asked), n)
+
+    async def test_a_modules_pages_join_the_menu_with_one_press_and_are_asked_for_once(self):
+        from app.framework import public_pages
+
+        there = []
+
+        async def nothing(*_):
+            return None
+
+        async def entries(db, ctx):
+            return there
+
+        async def offered(address='notes'):
+            return (await self.ok('GET', f'/site/module-menu/{address}'))['offered']
+
+        async def say(add, address='notes'):
+            return await self.call('POST', f'/site/module-menu/{address}', {'add': add})
+
+        def paths(value, part='header'):
+            return [x['href'] for x in value[part]['links']]
+
+        def brings(*names):
+            return patch.object(public_pages, '_all', return_value=tuple(
+                public_pages.PublicPages(prefix=n, name=('ملاحظات', 'Notes'), read=nothing, entries=entries, module='repairs') for n in names))
+
+        with brings('notes'):
+            self.assertFalse(await offered())  # no site yet
+        await self.build()
+        with brings('notes', 'tips', 'shop'):
+            self.assertFalse(await offered())  # nothing to show yet
+            self.assertEqual((await say(True)).status_code, 409)
+            there.append(public_pages.Entry('', ('ar',)))
+            self.assertEqual((await self.press()).status_code, 200)
+            self.assertTrue(await offered())
+            self.assertFalse(await offered('shop'))  # the shop has a page of its own there
+            self.assertFalse(await offered('nobody'))
+            self.assertEqual((await say(True, 'nobody')).status_code, 404)
+
+            # A menu being edited, with a link taken out, waits for «انشر»: the yes adds to both and publishes nothing of it.
+            menu = await self.ok('GET', '/site/simple/menu')
+            contact = menu['header']['links'][-1]
+            put = {'token': menu['token'], 'header': {'links': menu['header']['links'][:-1], 'bar_links': menu['header']['bar_links']},
+                   'footer': {k: menu['footer'][k] for k in ('lines', 'links', 'groups', 'follows')},
+                   'parked': {**menu['parked'], 'header': [contact]}}
+            self.assertEqual((await self.ok('PUT', '/site/simple/menu', put))['outcome'], 'draft')
+            before = await self.themes()
+            self.assertEqual((await say(True)).json(), {'where': 'header'})
+            live = await self.settings()
+            self.assertEqual(paths(live), ['/', '/shop', '/contact', '/notes'])
+            self.assertEqual(live['header']['links'][-1]['labels'], {'ar': 'ملاحظات', 'en': 'Notes'})
+            after = await self.themes()
+            self.assertEqual({p: paths(t) for p, t in after.items()}, {p: [*paths(t), '/notes'] for p, t in before.items()})
+            for path, theme in after.items():
+                self.assertEqual({k: v for k, v in theme.items() if k not in ('header', 'footer')},
+                                 {k: v for k, v in before[path].items() if k not in ('header', 'footer')})
+            menu = await self.ok('GET', '/site/simple/menu')
+            self.assertEqual((menu['draft'], menu['conflict'], [x['href'] for x in menu['header']['links']]),
+                             (True, False, ['/', '/shop', '/notes']))
+            self.assertFalse(await offered())
+            self.assertEqual((await say(True)).status_code, 409)
+            self.assertEqual((await self.press()).status_code, 200)
+            self.assertEqual(paths(await self.settings()), ['/', '/shop', '/notes'])
+
+            # Taken out in the advanced editor, or answered no: not asked again.
+            now = await self.ok('GET', '/site/settings')
+            now['value']['header']['links'].pop()
+            now['value']['footer']['links'] = []
+            await self.ok('PUT', '/site/settings', {'value': now['value'], 'expected_token': now['edit_token']})
+            self.assertFalse(await offered())
+            self.assertTrue(await offered('tips'))
+            kept = await self.settings()
+            self.assertEqual((await say(False, 'tips')).json(), {'where': None})
+            self.assertEqual(await self.settings(), kept)
+            self.assertFalse(await offered('tips'))
+
+    async def test_a_full_menu_leaves_a_modules_pages_the_page_bottom(self):
+        from types import SimpleNamespace
+
+        from app.platform.site.module_menu import _join
+
+        links = [{'label': str(n), 'labels': {'ar': str(n)}, 'href': f'/p{n}'} for n in range(8)]
+        page = SimpleNamespace(slug='notes', titles={'ar': 'ملاحظات', 'en': 'Notes'})
+        value, where = _join({'header': {'links': links}, 'footer': {'lines': [], 'links': []}}, page, ['ar'], None)
+        self.assertEqual((where, len(value['header']['links']), value['footer']['links']),
+                         ('footer', 8, [{'label': 'ملاحظات', 'labels': {'ar': 'ملاحظات'}, 'href': '/notes'}]))
+        full = {'header': {'links': links}, 'footer': {'lines': [], 'links': links}}
+        self.assertEqual(_join(full, page, ['ar'], None), (full, None))
+
+    async def test_the_pages_of_every_module_there_is_open_with_the_studio_and_never_load_it(self):
+        """The modules themselves, not a made-up one: their pages and the Studio's menu, together, for one shop."""
+        from sqlalchemy import text
+
+        from app.framework import public_pages
+        from app.framework.storefront_runtime import SourceContext
+        from app.platform.tenancy.context import bind_tenant
+
+        await self.build()
+        async with self.engine.begin() as conn:
+            await conn.execute(text('UPDATE tenants SET active_modules = CAST(:m AS jsonb) WHERE id = :t'), {
+                't': self.tid, 'm': json.dumps(['inventory', 'website', 'repairs', *(p.module for p in public_pages._all())])})
+        await self.ok('GET', '/site/simple/menu')
+        with patch('app.platform.site.simple.service.load_snapshot', side_effect=AssertionError('a visitor would load the Studio')):
+            for pages in public_pages._all():
+                with self.subTest(pages.module):
+                    async with self.sm() as s:
+                        await bind_tenant(s, self.tid)
+                        ctx = SourceContext(self.tid, 'ar', frozenset([pages.module]), audience='public')
+                        await pages.entries(s, ctx)
+                        await pages.read(s, ctx, '')
+                        self.assertIsNone(await pages.read(s, ctx, 'no-such-page'))
+                        if pages.strip:
+                            await pages.strip.read(s, ctx, 3)
+                        if pages.photo_shown:
+                            self.assertFalse(await pages.photo_shown(s, ctx, '/uploads/none.webp'))
 
 
 if __name__ == '__main__':

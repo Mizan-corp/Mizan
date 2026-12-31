@@ -11,7 +11,7 @@ route serves a file only when ALL of these hold:
 
 1. the path is a well-formed tenant/kind/file triple;
 2. a workspace_files row records the exact URL with a public site-asset kind
-   (logo, logo_icon, cover, site_image, product_image);
+   (logo, logo_icon, cover, site_image, product_image, record_photo);
 3. the asset is referenced by the workspace's CURRENT public surface:
    - logo / logo_icon / cover: an enabled site_activation theme contains the
      URL on this deployment's configured host;
@@ -26,7 +26,9 @@ route serves a file only when ALL of these hold:
      it right now - a v1+ display consent with show_image for the owning
      product, the product selected for website publication and active, and
      its stored image_url matching exactly; its extra photos, while its page
-     shows them; a category's own photo, while the site shows the category.
+     shows them; a category's own photo, while the site shows the category;
+   - record_photo: a page of an active module has it, and a visitor can open that page now
+     (framework/public_pages.py, `photo_shown`).
 
 Everything else - wrong shape, non-public kind, unrecorded URL, unreferenced
 asset, missing file - gets the one generic 404: no existence oracle.
@@ -51,7 +53,7 @@ router = APIRouter()
 
 # Kinds a public page is allowed to reference (see framework/files.py and
 # platform/site/media.py), each still subject to the reference rule.
-PUBLIC_KINDS = ("logo", "logo_icon", "cover", "site_image", "product_image")
+PUBLIC_KINDS = ("logo", "logo_icon", "cover", "site_image", "product_image", "record_photo")
 # The widths of those photos: each answers for the photo it was made from.
 WIDTH_KINDS = {kind + files.WIDTH_SUFFIX: kind for kind in files.PHOTO_KINDS}
 
@@ -161,6 +163,32 @@ async def _shop_photo_public(db: AsyncSession, tid: str, owner_id: str, url: str
         current_tenant_id.reset(bound)
 
 
+async def _record_photo_public(db: AsyncSession, tid: str, host: str, url: str) -> bool:
+    """A photo of a module's own page: asked of the modules this workspace has on, while its site is live."""
+    from app.framework import public_pages
+    from app.framework.activation import get_active_modules
+    from app.framework.storefront_runtime import SourceContext, SourceUnavailable
+    from app.platform.tenancy.context import bind_tenant, unbind_tenant
+
+    if (await db.execute(text("SELECT 1 FROM site_activation WHERE tenant_id = :t AND host = :h AND enabled IS TRUE LIMIT 1"),
+                         {"t": tid, "h": host})).first() is None:
+        return False
+    # A module's reader runs as on its page: in its workspace, never under the bypass.
+    await db.execute(text("SELECT set_config('app.bypass', 'off', true)"))
+    await bind_tenant(db, uuid.UUID(tid))
+    try:
+        on = frozenset(await get_active_modules(db))
+        ctx = SourceContext(uuid.UUID(tid), "ar", on, audience="public")
+        for pages in public_pages.pages(on):
+            if pages.photo_shown is not None and await pages.photo_shown(db, ctx, url):
+                return True
+        return False
+    except SourceUnavailable:
+        return False
+    finally:
+        await unbind_tenant(db)
+
+
 async def _public_host_for(db: AsyncSession, tid: str) -> str:
     """The public host this workspace's storefront uses on this deployment.
 
@@ -192,6 +220,8 @@ async def _referenced_publicly(db: AsyncSession, tid: str, kind: str, owner_id: 
         return await _site_image_referenced(db, tid, host, url)
     if kind == "product_image":
         return await _product_image_public(db, tid, owner_id, url)
+    if kind == "record_photo":
+        return await _record_photo_public(db, tid, host, url)
     return False
 
 

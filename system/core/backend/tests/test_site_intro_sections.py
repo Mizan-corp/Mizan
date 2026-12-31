@@ -108,12 +108,14 @@ class PageHeaderTests(unittest.TestCase):
     def test_the_way_to_the_page(self):
         def way(place, **kw):
             nav = draw(section('page-header'), place=place, **kw).split('<nav class="mz-crumbs"')[1].split('</nav>')[0]
-            return re.findall(r'<a href="([^"]+)">([^<]+)', nav), re.search(r'aria-current="page">([^<]+)', nav).group(1)
+            self.assertEqual(nav.count('<svg'), nav.count('<li>') - 1)  # an arrow between two, none after the last
+            return re.findall(r'<a href="([^"]+)">([^<]+)', nav), re.findall(r'aria-current="page">([^<]+)', nav)
 
-        self.assertEqual(way('track'), ([('/', 'الرئيسية'), ('/services', 'الخدمات')], 'تتبع جهازك'))
+        # Under another page it ends there: the heading right below is this page's title.
+        self.assertEqual(way('track'), ([('/', 'الرئيسية'), ('/services', 'الخدمات')], []))
         self.assertEqual(way('ticket')[0], [('/', 'الرئيسية'), ('/services', 'الخدمات'), ('/track', 'تتبع الأجهزة')])
         self.assertEqual(way('checkout', served=frozenset({'cart'}))[0], [('/', 'الرئيسية'), ('/cart', 'السلة')])
-        self.assertEqual(way('track', served=frozenset())[0], [('/', 'الرئيسية')])
+        self.assertEqual(way('track', served=frozenset()), ([('/', 'الرئيسية')], ['تتبع جهازك']))
         for html in (draw(section('page-header'), place='home'), draw(section('page-header', settings={'breadcrumbs': False}))):
             self.assertNotIn('mz-crumbs', html)
 

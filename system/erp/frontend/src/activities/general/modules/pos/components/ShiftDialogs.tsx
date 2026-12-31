@@ -8,11 +8,14 @@ import { ChevronDown } from "lucide-react";
 import { api } from "@/lib/api";
 import { D, date, dateTime, money, moneyEGP, pound, signedMoney } from "@/lib/format";
 import { Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
+import { type Account, cashSafeOf, useAccountPlaces } from "@app/components/accounts";
 import { useErpText } from "@app/lib/erpStrings";
 import { unbroken } from "@app/lib/unbroken";
+import { useWriteOnce } from "@app/lib/writeOnce";
 import { closeDifference, HELD_LABEL, nextDayIssue } from "../lib";
 import { type Issue, moneyIssue, readAs } from "../money";
 import { useIssues } from "../hooks/useIssues";
+import { type Owed, StillOwed } from "./StillOwed";
 import { RED_WHEN_WRONG, Under, wrong } from "./Under";
 import "../shiftStrings";
 import { UnsentNotice, useUnsentSales } from "./SavedSales";
@@ -49,7 +52,7 @@ export interface HeldLine {
 export interface PaymentLine { method: string; wallet_name: string | null; safe_name?: string | null; count: number; total: string | number }
 
 /** What went into a safe or a bank account somebody named: not in the drawer. */
-export interface Elsewhere { method: string; safe_name: string; amount: string }
+export interface Elsewhere { method: string; wallet_name: string | null; safe_name: string | null; amount: string }
 
 export interface ShiftSummary {
   shift_id: string;
@@ -60,11 +63,16 @@ export interface ShiftSummary {
   deposits_total: string;
   withdrawals_total: string;
   revenue_delivery_total: string;
+  /** Taken before there was a bill, less what was given back (below zero when an earlier shift took it); nothing when there was neither. */
+  held_cash?: string | null;
   discounts_total?: string;
   rounding_total?: string;
   /** Sales made before it closed that arrived after, and their cash: already in the expected and the variance. */
   late_count?: number;
   late_cash?: string;
+  /** Refused sales deleted from the device, and the cash it said was in them: in none of the figures. */
+  deleted_count?: number;
+  deleted_cash?: string;
   /** Its till was last heard from then, and may hold sales not sent yet. */
   till_away_since?: string | null;
   /** The cashier can't sign in any more: a manager sends what their till holds, from it. */
@@ -85,13 +93,14 @@ export interface ShiftSummary {
   held_lines?: HeldLine[];
   elsewhere?: Elsewhere[];
   elsewhere_total?: string;
+  still_owed?: Owed[];
 }
 
 interface Person { id: string; full_name: string }
 interface People { approvers: Person[]; receivers: Person[] }
-interface SafeRow { id: string; name: string; safe_type: string; is_active?: boolean }
+interface SafeRow extends Account { safe_type: string; is_active?: boolean }
 
-const METHOD_LABEL: Record<string, string> = { cash: "كاش", wallet: "محفظة", credit: "آجل", bank: "تحويل بنكي", card: "كارت", cheque: "شيك", held: "مدفوع قبل كده" };
+const METHOD_LABEL: Record<string, string> = { cash: "كاش", wallet: "محفظة", credit: "آجل", bank: "تحويل بنكي", card: "كارت", cheque: "شيك", held: "مدفوع قبل كده", cod: "عند الاستلام، لسه ما اتحصّلش" };
 
 /** A way of paying and the safe or bank account named with it. Cash in a safe is said so: it isn't in this drawer. */
 function wayInto(t: (key: string) => string, p: { method: string; safe_name?: string | null }): string {
@@ -183,8 +192,8 @@ function OtherAccounts({ rows }: { rows: Elsewhere[] }) {
       <p className="mb-1.5 text-xs font-semibold text-muted-foreground">{t("حسابات وخزن تانية (مش في الدرج)")}</p>
       <ul className="flex flex-col gap-1 text-sm">
         {rows.map((p) => (
-          <li key={`${p.method} ${p.safe_name}`} className="flex items-center justify-between gap-2">
-            <span className="min-w-0 wrap-anywhere">{wayInto(t, p)}</span>
+          <li key={`${p.method} ${p.wallet_name} ${p.safe_name}`} className="flex items-center justify-between gap-2">
+            <span className="min-w-0 wrap-anywhere">{p.wallet_name ?? wayInto(t, p)}</span>
             <span className="num shrink-0 whitespace-nowrap font-semibold">{moneyEGP(p.amount)}</span>
           </li>
         ))}
@@ -207,13 +216,27 @@ export function Corrections({ s }: { s: ShiftSummary }) {
   );
 }
 
+/** What may explain a surplus: sales the server never had, deleted from the device. */
+export function DeletedSales({ s }: { s: ShiftSummary }) {
+  const { tf } = useErpText();
+  if (!s.deleted_count) return null;
+  return (
+    <p className="rounded-lg border border-line bg-muted/40 p-2.5 text-xs leading-5 text-muted-foreground">
+      {tf("فواتير ما اتسجّلتش واتحذفت من الجهاز: {n}، والجهاز قال إن فيها كاش {cash}. مش محسوبة في الأرقام دي، وتفاصيلها في «مين عمل إيه».", { n: s.deleted_count, cash: moneyEGP(s.deleted_cash) })}
+    </p>
+  );
+}
+
 /** The figures of a shift: what came in and out of the drawer and how its sales were paid. */
 export function SummaryView({ s }: { s: ShiftSummary }) {
   const { t, tf } = useErpText();
   const sold = s.payment_breakdown.length > 0, held = !!s.held_lines?.length, elsewhere = s.elsewhere ?? [];
+  // They add up to the cash expected: whoever counts the drawer adds them.
+  const before = s.held_cash ?? null;
   const tiles: [string, string | number, ("+" | "−")?][] = [
     [t("العهدة الافتتاحية"), s.initial_amount],
     [t("مبيعات نقدي"), s.sales_total, "+"],
+    ...(before === null ? [] : [[t("كاش قبل الفاتورة"), before, "+"] as [string, string, "+"]]),
     [t("الإيداعات"), s.deposits_total, "+"],
     [t("المرتجعات"), s.returns_total, "−"],
     [t("المصروفات"), s.expenses_total, "−"],
@@ -226,10 +249,10 @@ export function SummaryView({ s }: { s: ShiftSummary }) {
         {tiles.map(([label, value, sign]) => (
           <div key={label} className="rounded-lg border border-line p-2.5">
             <p className="text-[11px] text-muted-foreground">{label}</p>
-            <p className="num text-sm font-semibold">{sign && D(value).gt(0) ? signedMoney(sign, value) : money(value)}</p>
+            <p className="num text-sm font-semibold">{sign && !D(value).isZero() ? signedMoney(sign, value) : money(value)}</p>
           </div>
         ))}
-        <div className="rounded-lg border border-primary/40 bg-primary/5 p-2.5">
+        <div className={`rounded-lg border border-primary/40 bg-primary/5 p-2.5 ${before === null ? "" : "col-span-full"}`}>
           <p className="text-[11px] font-semibold text-primary">{t("النقدية المتوقعة في الدرج")}</p>
           <p className="num text-base font-bold">{moneyEGP(s.expected_balance)}</p>
         </div>
@@ -246,7 +269,7 @@ export function SummaryView({ s }: { s: ShiftSummary }) {
             : t("المتوقع هو الدرج بس، من غير الحسابات والخزن التانية.")}
         </p>
       )}
-      {(sold || held) && (
+      {(sold || held || elsewhere.length > 0) && (
         <div className={`grid items-start gap-3 ${sold && held ? "sm:grid-cols-2" : ""}`}>
           {sold && (
             <div className="rounded-lg border border-line p-2.5">
@@ -356,6 +379,7 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
       <form className={`flex flex-col gap-4 max-sm:[&_input:not([type=checkbox])]:h-11 max-sm:[&_select]:h-11 ${RED_WHEN_WRONG}`} onSubmit={(e) => { e.preventDefault(); if (!blocked && form.ready()) close.mutate(); }} ref={form.form} noValidate>
         <UnsentNotice warehouseId={shift?.warehouse_id} cashierId={shift?.cashier_id} />
         <TillAway since={away} stopped={summary?.cashier_stopped} />
+        <StillOwed owed={summary?.still_owed} />
         {summary ? <SummaryView s={summary} /> : <p className="text-xs text-muted-foreground">{t("جارٍ حساب ملخص الوردية…")}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
@@ -409,6 +433,7 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
 export function RevenueDeliveryModal({ shift, expected, onClose }: { shift: Shift | null; expected: string | undefined; onClose: () => void }) {
   const qc = useQueryClient();
   const { t, tf } = useErpText();
+  const { byPlace, named } = useAccountPlaces();
   const { toast } = useToast();
   const [safeId, setSafeId] = useState("");
   const [amount, setAmount] = useState("");
@@ -416,12 +441,16 @@ export function RevenueDeliveryModal({ shift, expected, onClose }: { shift: Shif
   const [managerId, setManagerId] = useState("");
   const [password, setPassword] = useState("");
   const people = usePeople(shift?.id ?? null);
-  const safes = useQuery({ queryKey: ["safes"], queryFn: () => api.get<SafeRow[]>("/safes"), enabled: !!shift });
+  const branch = shift?.warehouse_id ?? undefined;
+  const safes = useQuery({ queryKey: ["safes", { branch }], queryFn: () => api.get<SafeRow[]>("/safes", { branch }), enabled: !!shift });
   const active = (safes.data ?? []).filter((s) => s.is_active !== false);
 
   useEffect(() => {
     setSafeId(""); setAmount(""); setNotes(""); setManagerId(""); setPassword("");
-  }, [shift?.id]);
+    deliver.reset();
+  }, [shift?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const own = cashSafeOf(safes.data, branch);
+  useEffect(() => { if (own) setSafeId((was) => was || own); }, [own, shift?.id]);
 
   const over = expected !== undefined && D(readAs(amount) || "0").gt(D(expected));
   const form = useIssues({
@@ -429,8 +458,8 @@ export function RevenueDeliveryModal({ shift, expected, onClose }: { shift: Shif
     amount: over ? { text: "المبلغ أكبر من النقدية المتوقعة في الدرج", now: true } : moneyIssue(amount, "اكتب مبلغ أكبر من صفر", true),
     ...managerIssues(managerId, password),
   }, shift?.id);
-  const deliver = useMutation({
-    mutationFn: () => api.post<{ doc_number: string; safe: string; received_by: string }>(`/shifts/${shift!.id}/revenue-delivery`, {
+  const deliver = useWriteOnce({
+    mutationFn: (_: void, once) => once.post<{ doc_number: string; safe: string; received_by: string }>(`/shifts/${shift!.id}/revenue-delivery`, {
       amount: readAs(amount), safe_id: safeId, manager_id: managerId, manager_password: password, notes: notes.trim() || null,
     }),
     onSuccess: (r) => {
@@ -455,7 +484,10 @@ export function RevenueDeliveryModal({ shift, expected, onClose }: { shift: Shif
           ) : (
             <Select {...wrong("rd-safe", form.said("safe"))} value={safeId} onChange={(e) => setSafeId(e.target.value)} disabled={safes.isLoading}>
               <option value="">{safes.isSuccess && !active.length ? t("لا توجد خزائن — أضفها من شاشة المالية") : t("— اختر الخزنة —")}</option>
-              {active.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              {(byPlace(active, branch) ?? [{ label: "", rows: active }]).map((p) => {
+                const rows = p.rows.map((s) => <option key={s.id} value={s.id}>{named(s, branch)}</option>);
+                return p.label ? <optgroup key={p.label} label={p.label}>{rows}</optgroup> : rows;
+              })}
             </Select>
           )}
           <Under of="rd-safe" text={form.said("safe")} />
@@ -553,8 +585,9 @@ export function HandoverModal({ shift, expected, awaySince, stopped, onClose }: 
 
 // ── A past shift ──────────────────────────────────────────────────────────────────────────────
 
-export function ShiftSummaryModal({ shift, onCloseShift, onClose }: { shift: Shift | null; onCloseShift?: () => void; onClose: () => void }) {
-  const { t, tf } = useErpText();
+/** `branch`: its name, when it isn't the branch the page is about. */
+export function ShiftSummaryModal({ shift, branch, onCloseShift, onClose }: { shift: Shift | null; branch?: string; onCloseShift?: () => void; onClose: () => void }) {
+  const { t, tf, lang } = useErpText();
   const summary = useQuery({
     queryKey: ["shift-summary", shift?.id],
     queryFn: () => api.get<ShiftSummary>(`/shifts/${shift!.id}/summary`),
@@ -566,6 +599,7 @@ export function ShiftSummaryModal({ shift, onCloseShift, onClose }: { shift: Shi
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <ShiftBadge shift={shift} />
+            {branch && <span className="font-semibold text-foreground" lang={lang(branch)}>{branch}</span>}
             {shift.closed_at && <span>{tf("أُغلقت {when}", { when: dateTime(shift.closed_at) })}</span>}
             {summary.data?.opened_by_name && <span>{shift.closed_at ? "· " : ""}{tf("فتحها {name} باسم الكاشير", { name: `\u2068${summary.data.opened_by_name}\u2069` })}</span>}
             {shift.notes && <span>· {shift.notes}</span>}
@@ -590,6 +624,7 @@ export function ShiftSummaryModal({ shift, onCloseShift, onClose }: { shift: Shi
               {shift.status === "closed" && <ShiftCount key={shift.id} shift={shift} s={summary.data} onCounted={onClose} />}
               <LateSales s={summary.data} counted={summary.data.closing_balance != null} />
               <Corrections s={summary.data} />
+              <DeletedSales s={summary.data} />
               {onCloseShift && <Button variant="outline" className="h-11 self-start" onClick={onCloseShift}>{t("عدّ الدرج وإغلاق الوردية")}</Button>}
             </>
           )}

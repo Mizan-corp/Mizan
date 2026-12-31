@@ -1,7 +1,7 @@
 {
   "id": "hr",
-  "name": "الموارد البشرية والرواتب",
-  "name_en": "Human Resources & Payroll",
+  "name": "الموظفين والمرتبات",
+  "name_en": "Staff and salaries",
   "activity": "general",
   "kind": "business",
   "version": "3.0.0",
@@ -32,6 +32,30 @@
       "name": "يصرف المرتبات",
       "name_en": "Pay salaries",
       "area": "money"
+    }
+  ],
+  "features": [
+    {
+      "id": "attendance",
+      "name": "الحضور والشيفتات",
+      "name_en": "Attendance and shifts",
+      "opens": "تسجيل الحضور بالإيد أو من ملف البصمة، والشيفتات، والمرتب بيتحسب على الأيام والساعات.",
+      "opens_en": "Attendance by hand or from the fingerprint device's file, shifts, and pay counted from the days and hours.",
+      "default": "on",
+      "open_work": false,
+      "stays": "اللي اتسجّل بيتشاف من صفحة الموظف، والشهور المعتمدة زي ما هي.",
+      "stays_en": "What was recorded is read from the employee's page, and approved months stay as they are."
+    },
+    {
+      "id": "advances",
+      "name": "السلف",
+      "name_en": "Cash advances",
+      "opens": "صرف سلفة لموظف من الخزنة أو المحفظة، وبتتخصم من مرتبه.",
+      "opens_en": "Paying an employee an advance from a safe or a wallet, taken out of the salary.",
+      "default": "on",
+      "open_work": false,
+      "stays": "السلف اللي اتصرفت بتفضل ظاهرة وبتتخصم. والخصومات والمكافآت شغّالة.",
+      "stays_en": "Advances already paid are still shown and collected. Deductions and bonuses go on."
     }
   ],
   "screens": [

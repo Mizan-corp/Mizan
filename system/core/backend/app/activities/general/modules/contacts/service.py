@@ -4,21 +4,42 @@ import uuid
 from decimal import Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ForbiddenError, NotFoundError
+from app.core.search import EITHER
 from app.framework.events import notify
 from app.activities.general.modules.contacts import settlements
 from app.activities.general.modules.contacts.models.customer_payment import CustomerPayment
 from app.activities.general.modules.contacts.models.party import Customer
 from app.activities.general.modules.sales.models.sale import Sale
 from app.platform.audit.service import log as audit_log
+from app.platform.settings import countries
+from app.platform.settings.countries import phone as phones
+from app.platform.site.phone_match import phone_digits, phone_tail_expr
 from app.platform.tenancy.context import bound_tenant_id
 
 CUSTOMER_NOT_FOUND = "العميل غير موجود"
-# Written either way: «أحمد» and «احمد», «مكتبة» and «مكتبه», and the digits of an Arabic keyboard.
-EITHER = ("أإآىة٠١٢٣٤٥٦٧٨٩", "ااايه0123456789")
+
+
+async def known_customers(db: AsyncSession, name: str, phone: str) -> dict:
+    """The customers with this number, however either was written, or, with no number, of exactly this name. Stopped ones
+    too: a second record would hide what the first still owes."""
+    if phone.strip():
+        country = await countries.workspace_country(db)
+        number = phones.callable_number(phone, country)
+        if number is None:
+            return {"wrong": phones.uncallable(country)}
+        tail = phone_digits(number)
+        same = phone_tail_expr(Customer.phone) == tail if tail else func.regexp_replace(Customer.phone, "[^0-9]", "", "g") == number
+    elif words := " ".join(name.lower().split()).translate(str.maketrans(*EITHER)):
+        number = None
+        same = func.translate(func.lower(func.regexp_replace(func.trim(Customer.name), r"\s+", " ", "g")), *EITHER) == words
+    else:
+        return {}
+    found = (await db.execute(select(Customer).where(same).order_by(Customer.is_active.desc(), Customer.created_at).limit(5))).scalars()
+    return {"phone": number, "customers": [{k: getattr(c, k) for k in ("id", "name", "phone", "balance", "credit_limit", "is_active")} for c in found]}
 
 
 async def default_credit_limit(db: AsyncSession) -> Decimal | None:
@@ -64,12 +85,13 @@ async def receive_payment(db: AsyncSession, customer_id: uuid.UUID, amount: Deci
     oldest debts (settlements.py), and goes where the payment says (ADR-014 D4): into the chosen safe or wallet, or, for cash with
     no source chosen, into the cashier's own open drawer in `warehouse_id`, the branch he works in. He may have one open in
     another branch too, and the invoice may be of another: the cash is in neither. Without any of them it is refused."""
-    from app.activities.general.modules.finance.services import payments
+    from app.activities.general.modules.finance.services import accounts, payments
 
     if amount <= 0:
         raise HTTPException(400, "المبلغ يجب أن يكون أكبر من 0")
     if safe_id and wallet_id:
         raise HTTPException(400, payments.ONE_SOURCE)
+    await accounts.must_reach(db, user, safe_id, wallet_id)
     method = payments.method_of(safe_id, wallet_id, method)
     shift = None
     if not safe_id and not wallet_id:
@@ -225,7 +247,7 @@ async def reverse_payment(db: AsyncSession, payment_id: uuid.UUID, reason: str, 
     A receipt into a cashier's drawer is undone with its drawer movement while its shift is open, as on the shift screen
     (pos.cancel_movement). Once the shift is closed, its drawer was counted with the money in it, so its figures stay:
     the money is given back today (for `finance`), out of the safe or the open drawer (`shift_id`) the user names."""
-    from app.activities.general.modules.finance.services import payments, safes
+    from app.activities.general.modules.finance.services import accounts, payments, safes
     from app.activities.general.modules.pos import service as pos
     from app.platform.permissions.access import can
 
@@ -241,6 +263,7 @@ async def reverse_payment(db: AsyncSession, payment_id: uuid.UUID, reason: str, 
         return (await db.execute(select(CustomerPayment).where(CustomerPayment.reverses_id == payment_id))).scalar_one()
     if not can(user, "finance"):
         raise ForbiddenError("رد دفعة ورديتها اتقفلت محتاج حد معاه صلاحية المالية" if closed else "إلغاء دفعة من خزنة أو محفظة لمن معه صلاحية المالية")
+    await accounts.must_run(db, user, safe_id)
     given_from = await pos.drawer_to_give_from(db, shift_id, user) if shift_id else None  # its row is locked before the customer's
     paid = (await db.execute(select(CustomerPayment).where(CustomerPayment.id == payment_id).with_for_update())).scalar_one_or_none()
     if paid is None:
@@ -291,11 +314,10 @@ async def reverse_payment(db: AsyncSession, payment_id: uuid.UUID, reason: str, 
 async def give_back_from(db: AsyncSession, user) -> dict:
     """Where a payment whose shift was closed may be given back from: the working safes, and the open drawers of the
     branches the user works in, with what each holds. `strict`: none of them may go below zero."""
-    from app.activities.general.modules.finance.services import safes
+    from app.activities.general.modules.finance.services import accounts, safes
     from app.activities.general.modules.pos import service as pos
 
-    rows = (await db.execute(text("SELECT id, name, balance FROM safes WHERE tenant_id = :tid AND is_active AND safe_type <> 'person' ORDER BY name"),
-                             {"tid": bound_tenant_id()})).mappings().all()
+    rows = [r for r in await accounts.offered(db, user) if r["theirs"]]
     return {"strict": await safes.strict_balance(db), "safes": rows, "drawers": await pos.open_drawers(db, user)}
 
 

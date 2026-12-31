@@ -91,7 +91,7 @@ async def test_a_shop_with_no_website_books_and_moves_tickets(shops):
 
         # Reading needs repairs:view; booking and moving need repairs:manage.
         one = (await c.get(path, headers=h["viewer"])).json()
-        assert (one["item"]["public_note"], len(one["stages"])) == ("بنفحصه", 7)
+        assert (one["item"]["public_note"], sum(not s["hidden"] for s in one["stages"])) == ("بنفحصه", 8)
         assert [m["to"] for m in (await c.get(f"{path}/history", headers=h["viewer"])).json()["items"]] == ["diagnosis"]
         for who, method, p, body in [("viewer", "POST", "/repairs/tickets", TICKET), ("viewer", "POST", f"{path}/cancel", {}),
                                      ("seller", "GET", "/repairs/tickets", None), ("seller", "GET", path, None)]:
@@ -102,7 +102,7 @@ async def test_managers_and_the_front_desk_take_devices_in_by_default():
     from app.platform.permissions.roles import ROLE_LABELS, standard_permissions
 
     holds = {r for r in ROLE_LABELS if {"repairs:view", "repairs:manage"} <= set(standard_permissions(r))}
-    assert holds == {"admin", "manager", "receptionist"}
+    assert holds == {"admin", "manager", "receptionist", "repairs_desk", "repairs_technician"}
 
 
 async def test_a_shop_without_the_module_and_another_shop_see_nothing(shops):

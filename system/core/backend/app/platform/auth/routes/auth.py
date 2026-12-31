@@ -17,6 +17,8 @@ from app.platform.auth.models.user import User
 from app.platform.auth.schemas.auth import LoginRequest, TokenResponse
 from app.platform.auth.schemas.user import UserPasswordUpdate
 from app.platform.auth.services import auth as auth_service
+from app.platform.permissions.access import seal
+from app.platform.permissions.branches import runs_company
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -25,10 +27,13 @@ password_limiter = RateLimiter(max_requests=3, window_seconds=300)
 reauth_limiter = RateLimiter(max_requests=5, window_seconds=60)
 
 
-def _role_ref(role: dict) -> dict:
-    """A role as the shell shows it: in both languages (name_en is None when it has no English)."""
-    from app.platform.permissions.roles import role_name_en
+def _role_ref(role: dict, company: bool) -> dict:
+    """A role as the shell shows it: in both languages (name_en is None when it has no English). `company`: they reach every
+    branch; the general manager's role in who doesn't is a branch manager's."""
+    from app.platform.permissions.roles import BRANCH_MANAGER, role_name_en
 
+    if role["code"] == "admin" and not company:
+        return {"id": str(role["id"]), "code": role["code"], "name": BRANCH_MANAGER[0], "name_en": BRANCH_MANAGER[1]}
     return {"id": str(role["id"]), "code": role["code"], "name": role["name"], "name_en": role_name_en(role)}
 
 
@@ -99,7 +104,8 @@ async def me(current_user: User = Depends(get_current_user), db: AsyncSession = 
     # The acting role's permissions (ADR-006 phase 3): no "*", even for admins.
     perms = sorted(getattr(current_user, "effective_permissions", frozenset()))
     acting = getattr(current_user, "acting_role", None)
-    roles = [_role_ref(r) for r in getattr(current_user, "assigned_roles", [])]
+    company = await runs_company(db, current_user)
+    roles = [_role_ref(r, company) for r in getattr(current_user, "assigned_roles", [])]
 
     return {
         "id": str(user.id),
@@ -108,9 +114,12 @@ async def me(current_user: User = Depends(get_current_user), db: AsyncSession = 
         "role": user.role,
         "tenant_id": str(user.tenant_id) if user.tenant_id else None,
         "permissions": perms,
-        "acting_role": _role_ref(acting) if acting else None,
+        "acting_role": _role_ref(acting, company) if acting else None,
         "roles": roles,
         "is_manager": bool(user.is_manager) if user.is_manager is not None else False,
+        # They reach every branch, and what is the whole company's (permissions/branches.py): the screens ask it here.
+        "all_branches": company,
+        "access": seal(current_user),
         # The workspace owner's own user (ADR-004): the app links to the owner panel (#76).
         "is_owner": user.owner_account_id is not None,
         "default_warehouse_id": str(user.default_warehouse_id) if user.default_warehouse_id else None,
@@ -203,5 +212,5 @@ async def switch_acting_role(data: ActingRoleIn, current_user: User = Depends(ge
 
     role = await switch_role(db, current_user, data.role_id)
     await db.commit()
-    return {"acting_role": _role_ref(role),
-            "permissions": sorted(current_user.effective_permissions)}
+    company = await runs_company(db, current_user)
+    return {"acting_role": _role_ref(role, company), "permissions": sorted(current_user.effective_permissions), "all_branches": company}

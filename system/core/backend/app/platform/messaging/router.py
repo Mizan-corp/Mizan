@@ -34,13 +34,13 @@ async def _allowed(db: AsyncSession, user: User) -> list[Messages]:
 @router.get("/waiting", response_model=WaitingOut)
 async def waiting(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     """The messages ready for someone of the team to send, about the records they may open."""
-    return {"items": await queue.waiting(db, await _allowed(db, user))}
+    return {"items": await queue.waiting(db, await _allowed(db, user), user)}
 
 
 @router.get("/waiting/count", response_model=WaitingCount)
 async def waiting_count(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     """How many `GET /waiting` lists, for the menu."""
-    return {"n": len(await queue.waiting(db, await _allowed(db, user)))}
+    return {"n": len(await queue.waiting(db, await _allowed(db, user), user))}
 
 
 @router.post("/waiting/{message_id}/drop")
@@ -48,7 +48,8 @@ async def drop(message_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: 
     """This one won't be sent."""
     row = await db.scalar(select(CustomerMessage).where(
         CustomerMessage.tenant_id == bound_tenant_id(), CustomerMessage.id == message_id))
-    if row is None or row.record not in {s.record for s in await _allowed(db, user)}:
+    source = row and next((s for s in await _allowed(db, user) if s.record == row.record), None)
+    if not source or not await queue.open_to(db, source, user, [row.record_id]):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     await queue.drop(db, row, user)
     await db.commit()
@@ -76,8 +77,8 @@ async def switches(db: AsyncSession = Depends(get_db), _: User = Depends(require
 
 @router.put("/switches/{message_id}", response_model=SwitchesOut)
 async def switch(message_id: str, data: SwitchIn, db: AsyncSession = Depends(get_db),
-                 _: User = Depends(require_perm("settings"))):
-    if not await queue.switch(db, message_id, data.on):
+                 user: User = Depends(require_perm("settings"))):
+    if not await queue.switch(db, message_id, data.on, user):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     await db.commit()
     return {"items": await queue.switches(db)}

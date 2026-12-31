@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy import and_, column, func, or_, select, table, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,14 +12,18 @@ from sqlalchemy.orm import selectinload
 from app.core.exceptions import NotFoundError
 from app.db.base import get_db
 from app.dependencies import decides_after_end, require_is_manager, require_open_period, require_perm, verify_warehouse_access
+from app.activities.general.modules.finance.services.accounts import Place
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleSource, SaleStatus
+from app.framework import idempotency
 from app.platform.auth.models.user import User
 from app.platform.permissions.branches import must_change, must_read, readable
 from app.activities.general.modules.sales.schemas import (
     ConfirmQuotationRequest,
     PaidBy,
     PartialReturnRequest,
+    PlacesToPayFrom,
+    ReturnRequest,
     SaleCreate,
     SaleItemUpdate,
     SaleMade,
@@ -481,11 +485,13 @@ async def get_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), curre
         "created_at": p.created_at.isoformat() if p.created_at else None,
     } for p in payments]
     result["paid_before"] = float((await held.paid_before(db, [sale_id])).get(sale_id, 0))
-    # How it was paid (or, a return, given back): the way, and the wallet, safe or bank account that has it.
+    # How it was paid (or, a return, given back): the way, and the wallet, safe or bank account that has it. `of_*`: what a
+    # return was paid instead of, when it came out of another place than the sale's money went into.
     result["paid_by"] = [dict(r) for r in (await db.execute(sqlt("""
-        SELECT p.method, w.name AS wallet_name, f.name AS safe_name, SUM(p.amount)::text AS amount FROM sale_payments p
-        LEFT JOIN payment_wallets w ON w.id = p.wallet_id LEFT JOIN safes f ON f.id = p.safe_id
-        WHERE p.tenant_id = :tid AND p.sale_id = :id AND p.amount > 0 GROUP BY 1, 2, 3 ORDER BY 1, 2, 3"""),
+        SELECT p.method, w.name AS wallet_name, f.name AS safe_name, p.of_method, COALESCE(ow.name, o.name) AS of_account, SUM(p.amount)::text AS amount
+        FROM sale_payments p LEFT JOIN payment_wallets w ON w.id = p.wallet_id LEFT JOIN safes f ON f.id = p.safe_id
+        LEFT JOIN payment_wallets ow ON ow.id = p.of_wallet_id LEFT JOIN safes o ON o.id = p.of_safe_id
+        WHERE p.tenant_id = :tid AND p.sale_id = :id AND p.amount > 0 GROUP BY 1, 2, 3, 4, 5 ORDER BY 1, 2, 3, 4, 5"""),
         {"tid": bound_tenant_id(), "id": sale_id})).mappings()]
     # Returns are their own documents (ADR-014 D4): the sale lists them and how much of each
     # product came back; a return names the sale it returns.
@@ -532,20 +538,33 @@ async def cancel_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db),
     return {"detail": "تم إلغاء الفاتورة", "invoice_number": sale.invoice_number}
 
 
+def _instead(data: ReturnRequest | None) -> dict[uuid.UUID, Place]:
+    return {p.account: Place(p.method, p.safe_id, p.wallet_id) for p in data.instead} if data else {}
+
+
+@router.get("/{sale_id}/return-from", response_model=PlacesToPayFrom)
+async def return_from(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales:return"))):
+    """Where a return's money can come out of when the account it went into can't pay it."""
+    sale = await _sale_in_reach(db, sale_id, current_user)
+    return await sale_service.places_to_return_from(db, sale.warehouse_id, current_user)
+
+
 @router.post("/{sale_id}/return")
-async def return_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db),
+async def return_sale(sale_id: uuid.UUID, data: ReturnRequest | None = None, db: AsyncSession = Depends(get_db),
                       current_user: User = Depends(require_perm("sales:return")), _=Depends(require_open_period)):
     """Full return of a confirmed sale; cash comes out of the user's own open shift (SAL-7)."""
     await _sale_in_reach(db, sale_id, current_user)
-    return await sale_service.return_sale(db, sale_id, current_user.id, actor=current_user)
+    return await sale_service.return_sale(db, sale_id, current_user.id, actor=current_user, instead=_instead(data))
 
 
 @router.post("/{sale_id}/partial-return")
 async def partial_return(sale_id: uuid.UUID, data: PartialReturnRequest, db: AsyncSession = Depends(get_db),
-                         current_user: User = Depends(require_perm("sales:return")), _=Depends(require_open_period)):
+                         current_user: User = Depends(require_perm("sales:return")), _=Depends(require_open_period),
+                         idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
     """مرتجع جزئي — body: {items:[{line_id | product_id, qty}], shift_id?}"""
     await _sale_in_reach(db, sale_id, current_user)
-    return await sale_service.partial_return_sale(db, sale_id, data.model_dump(), current_user.id, actor=current_user)
+    return await sale_service.partial_return_sale(db, sale_id, data.model_dump(exclude={"instead", "client_id"}), current_user.id, actor=current_user,
+                                                  instead=_instead(data), key=idempotency.key_of(idempotency_key, data.client_id))
 
 
 @router.put("/{sale_id}/items/{item_id}")
