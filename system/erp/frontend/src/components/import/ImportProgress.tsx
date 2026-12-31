@@ -70,7 +70,7 @@ export function ImportProgress({ job, noun, onClose }: { job: ImportJob; noun: [
              aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-2 overflow-hidden rounded-full bg-line">
           <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${percent}%` }} />
         </div>
-        {job.file_name && <p className="truncate text-xs text-muted-foreground"><bdi>{job.file_name}</bdi>{job.created_by_name && <> · {job.created_by_name}</>}</p>}
+        {job.file_name && <p className="truncate text-xs text-muted-foreground"><bdi>{job.file_name}</bdi>{job.created_by_name && <> · <bdi>{job.created_by_name}</bdi></>}</p>}
       </div>
       <p className="text-sm text-muted-foreground">
         {undoing
