@@ -9,6 +9,7 @@ import { AmountInput } from "@app/components/AmountInput";
 import { amountProblem } from "@app/lib/amount";
 import Choices from "@app/components/Choices";
 import { BilingualField } from "@app/framework/BilingualField";
+import { currencyLabel, useCurrencyCode } from "@app/lib/currency";
 import { useErpText } from "@app/lib/erpStrings";
 import { useI18nStore } from "@/i18n";
 import { priceWords, SERVICE_ICONS, type PriceKind, type Service, type ServiceValues } from "../service";
@@ -31,7 +32,12 @@ export default function ServiceForm({ service, onSaved, onClose, onReload }: {
 }) {
   const { t, tf } = useErpText();
   const locale = useI18nStore((s) => s.locale);
-  const [now, setNow] = useState<ServiceValues>(service ? values(service) : EMPTY);
+  const [typedIn, setNow] = useState<ServiceValues>(service ? values(service) : EMPTY);
+  // A new service is in the shop's currency; it is asked for only where the shop's isn't known or isn't one a service can have.
+  const shops = useCurrencyCode();
+  const own = CURRENCIES.find((c) => c === shops);
+  const now = typedIn.currency || !own ? typedIn : { ...typedIn, currency: own };
+  const asks = !own || (!!service && service.currency !== own);
   const set = (more: Partial<ServiceValues>) => setNow((v) => ({ ...v, ...more }));
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -46,7 +52,7 @@ export default function ServiceForm({ service, onSaved, onClose, onReload }: {
       const body = { ...now, starting_amount: quote ? "0" : amount };
       return service ? api.patch(`/helpdesk/offerings/${service.id}`, { expected: values(service), values: body }) : api.post("/helpdesk/offerings", body);
     },
-    onSuccess: () => { if (!service) setNow({ ...EMPTY, currency: now.currency }); onSaved(); },
+    onSuccess: () => { if (!service) setNow({ ...EMPTY, currency: typedIn.currency }); onSaved(); },
   });
   const typed = quote || (!!amount && !wrong);
 
@@ -63,14 +69,19 @@ export default function ServiceForm({ service, onSaved, onClose, onReload }: {
           <span id="svc-price-kind" className="block text-xs font-semibold">{t("السعر")}</span>
           <Choices<PriceKind> labelledBy="svc-price-kind" picked={now.price_kind} onPick={(id) => id && set({ price_kind: id })}
             options={[{ id: "starting_at", name: t("يبدأ من") }, { id: "fixed", name: t("سعر ثابت") }, { id: "quote", name: t("حسب الحالة") }]} />
-          {/* The currency is asked for even without an amount: the service keeps it for the day it gets one. */}
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            {!quote && <AmountInput aria-label={t("المبلغ")} placeholder={t("المبلغ")} required {...rule} value={now.starting_amount}
-              onChange={(starting_amount) => set({ starting_amount })} className="pointer-coarse:h-11" />}
-            <Select aria-label={t("العملة")} required value={now.currency} onChange={(e) => set({ currency: e.target.value })} className="pointer-coarse:h-11">
-              <option value="">{t("اختر العملة")}</option>
-              {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
-            </Select>
+          <div className={cn("grid gap-2 pt-1", asks && !quote && "grid-cols-2")}>
+            {!quote && <div className="space-y-1">
+              <label htmlFor="svc-amount" className="block text-xs font-semibold">{asks ? t("المبلغ") : tf("المبلغ ({currency})", { currency: currencyLabel(now.currency, locale === "en") })}</label>
+              <AmountInput id="svc-amount" required {...rule} value={now.starting_amount}
+                onChange={(starting_amount) => set({ starting_amount })} className="pointer-coarse:h-11" />
+            </div>}
+            {asks && <div className="space-y-1">
+              <label htmlFor="svc-currency" className="block text-xs font-semibold">{t("العملة")}</label>
+              <Select id="svc-currency" required value={now.currency} onChange={(e) => set({ currency: e.target.value })} className="pointer-coarse:h-11">
+                <option value="">{t("اختر العملة")}</option>
+                {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </Select>
+            </div>}
           </div>
           {typed && now.currency && <p className="text-xs text-muted-foreground">{tf("يقرأه الزائر: {price}", { price: priceWords({ ...now, starting_amount: amount }, { t, tf }, locale) })}</p>}
         </div>

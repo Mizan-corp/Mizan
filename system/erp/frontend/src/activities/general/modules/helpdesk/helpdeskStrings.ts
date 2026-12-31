@@ -2,20 +2,22 @@
 import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
-  "مكتب الخدمات والدعم": "Services and support",
-  "ليست لديك صلاحية عرض خدمات مكتب الدعم.": "You don’t have permission to see the services.",
-  "خدماتك وأسعارها كما يقرأها الزائر. السعر هنا لا ينشئ فاتورة ولا حجزًا.": "Your services and their prices, as a visitor reads them. A price here makes no invoice and no booking.",
-  "تظهر هذه الخدمات في موقعك عندما يكون «كتالوج الخدمات» مفعّلًا في إعدادات مكتب الدعم. إيقافه لا يحذف الخدمات ولا طلباتها، وترجع كما هي عند تفعيله مرة أخرى.":
-    "They show on your website while “Service catalogue” is on in this module’s settings. Turning it off deletes nothing; services and requests come back as they were.",
+  "الخدمات": "Services",
+  "مالكش صلاحية تشوف الخدمات.": "You don’t have permission to see the services.",
+  "خدماتك وأسعارها، زي ما بتظهر في موقعك.": "Your services and their prices, as your website shows them.",
+  "خدماتك مش ظاهرة دلوقتي، لا هنا ولا في موقعك، لأن «اعرض خدماتك وأسعار البداية» مقفول. كلها محفوظة وهترجع لما تشغّله.":
+    "Your services aren’t showing now, here or on your website, because “Show your services and starting prices” is off. They are all kept, and come back when it is turned on.",
+  "افتح إعداد الخدمات": "Open the services setting",
+  "اطلب من صاحب المحل يشغّله.": "Ask the shop’s owner to turn it on.",
   "جارٍ تحميل الخدمات...": "Loading services…",
   "كتالوج الخدمات غير متاح": "The service catalogue isn’t available",
   "قد تكون الميزة أو الموديول غير مفعّلين، أو لا يملك دورك صلاحية الوصول. لم تُحذف أي بيانات. راجع إعدادات الموديول أو اطلب من المسؤول مراجعتها.":
     "The feature or the module may be off, or your role may not have access. Nothing was deleted. Check the module’s settings or ask your manager to.",
   "إعادة المحاولة": "Try again",
-  "الخدمات المسجلة": "Services",
+  "الخدمات المسجلة": "Your services",
   "العدد: {n}": "Count: {n}",
   "ابدأ بأول خدمة": "Start with your first service",
-  "أضف اسم الخدمة ووصفها، واختر كيف يُحسب سعرها: يبدأ من مبلغ، أو سعر ثابت، أو حسب الحالة.":
+  "اكتب اسمها ووصفها، واختار سعرها: يبدأ من مبلغ، أو ثابت، أو حسب الحالة.":
     "Add its name and description, and choose how it is priced: from an amount, a fixed price, or on inspection.",
   "مؤرشفة": "Archived",
   "تعديل الخدمة": "Edit service",
@@ -36,6 +38,7 @@ addErpStrings({
   "سعر ثابت": "Fixed price",
   "حسب الحالة": "On inspection",
   "المبلغ": "Amount",
+  "المبلغ ({currency})": "Amount ({currency})",
   "العملة": "Currency",
   "اختر العملة": "Currency",
   "مجانًا": "Free",
@@ -56,11 +59,10 @@ addErpStrings({
   "موعد": "Appointment", "إنترنت": "Internet", "عناية": "Care", "تجميل": "Beauty",
   // Requests from the website
   "طلبات الخدمة من الموقع": "Requests from the website",
-  "طلبات وصلت من صفحات الموقع المنشورة. كل طلب يوضح من طلبه ورقم هاتفه والخدمة التي اختارها وملاحظته. لا يصبح السعر المعلن مبلغًا مستحقًا من هنا.":
-    "Requests sent from your published pages: who asked, their phone, the service they chose and their note. A price shown on the website doesn’t become an amount due here.",
+  "اللي طلب خدمة من موقعك: كلّمه واتفق معاه على السعر.": "Who asked for a service on your website: call them and agree on the price.",
   "جارٍ تحميل طلبات الموقع...": "Loading requests…",
   "تعذر تحميل طلبات الموقع. لم تتغير أي بيانات.": "The requests couldn’t be loaded. Nothing changed.",
-  "لا توجد طلبات خدمة من الموقع بعد.": "No requests from the website yet.",
+  "لسه مفيش طلبات من الموقع.": "No requests from the website yet.",
   "جديد": "New",
   "تم التواصل": "Contacted",
   "مغلق": "Closed",

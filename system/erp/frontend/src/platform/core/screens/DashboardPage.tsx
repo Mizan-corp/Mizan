@@ -14,6 +14,7 @@ import { Link } from "react-router-dom";
 import { ArrowLeft, ArrowRight, LayoutDashboard, ShoppingCart } from "lucide-react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Button } from "@/components/kit/button";
+import { Kbd } from "@/components/kit/kbd";
 import { Skeleton } from "@/components/kit/skeleton";
 import { longDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -111,7 +112,7 @@ export default function DashboardPage() {
               <Button nativeButton={false} render={<Link to={tenantTo("/pos")} />} size="sm" className="font-bold text-xs shadow-xs gap-1.5">
                 <ShoppingCart data-icon="inline-start" className="size-3.5" />
                 <span>{t("نقطة البيع")}</span>
-                <kbd className="ms-1 max-sm:hidden rounded bg-primary-foreground/20 px-1.5 py-0.5 text-[10px] font-mono">F2</kbd>
+                <Kbd className="ms-1 border-transparent bg-primary-foreground/20 text-primary-foreground shadow-none dark:border-transparent dark:bg-primary-foreground/20 dark:shadow-none">F2</Kbd>
               </Button>
             )}
           </div>
@@ -133,7 +134,7 @@ export default function DashboardPage() {
               </p>
             )}
           </div>
-          <Button nativeButton={false} render={<Link to={tenantTo(homeScreen.path)} />} size="sm" className="h-9 w-full gap-2 px-4 text-xs font-bold shadow-xs md:w-auto">
+          <Button nativeButton={false} render={<Link to={tenantTo(homeScreen.path)} />} size="sm" variant={canSell || starts.length ? "outline" : "default"} className="h-9 w-full gap-2 px-4 text-xs font-bold shadow-xs md:w-auto">
             <span>{tf("فتح {screen}", { screen: menuLabel(homeScreen, locale) })}</span>
             {en ? <ArrowRight className="size-3.5" /> : <ArrowLeft className="size-3.5" />}
           </Button>

@@ -89,7 +89,7 @@ export default function PurchasesPage() {
         <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />
       ) : !list.data?.items.length ? (
         <Empty
-          text={t(status || search ? "لا توجد أوامر مطابقة" : "لا توجد أوامر شراء")}
+          text={t(status || search ? "لا توجد أوامر مطابقة" : "لسه مفيش أوامر شراء")}
           hint={t(status || search ? "غيّر الحالة أو البحث" : "أنشئ أول أمر شراء، أو ابدأ من «اقتراحات الشراء» للأصناف تحت حد الطلب.")}
           icon={<Truck className="size-10" />}
           action={!status && !search && canBuy ? <Button onClick={() => setCreating(true)}><Plus className="size-4" /> {t("أمر شراء جديد")}</Button> : undefined}

@@ -4,6 +4,7 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+import {MemoryRouter} from 'react-router-dom';
 
 const state = vi.hoisted(() => ({
   perms: new Set<string>(),
@@ -12,7 +13,7 @@ const state = vi.hoisted(() => ({
   post: vi.fn(),
 }));
 
-vi.mock('@/lib/api', () => ({api: {get: state.get, post: state.post, patch: state.patch}}));
+vi.mock('@/lib/api', async (real) => ({ApiError: (await real<typeof import('@/lib/api')>()).ApiError, api: {get: state.get, post: state.post, patch: state.patch}}));
 vi.mock('@/stores/auth', () => ({
   useAuth: (sel: any) => sel({
     can: (p: string) => state.perms.has(p),
@@ -22,12 +23,13 @@ vi.mock('@/stores/auth', () => ({
 
 import HelpdeskPage, {enquiryServiceLabel} from './HelpdeskPage';
 import {useI18nStore} from '@/i18n';
+import {ApiError} from '@/lib/api';
 
 function mount() {
   const qc = new QueryClient({defaultOptions: {queries: {retry: false}}});
   return render(
     <QueryClientProvider client={qc}>
-      <HelpdeskPage />
+      <MemoryRouter><HelpdeskPage /></MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -41,14 +43,14 @@ afterEach(() => {
 describe('HelpdeskPage gating', () => {
   it('shows the no-permission alert and calls no endpoint without the view grant', () => {
     mount();
-    expect(screen.getByRole('alert').textContent).toContain('ليست لديك صلاحية عرض خدمات مكتب الدعم');
+    expect(screen.getByRole('alert').textContent).toContain('مالكش صلاحية تشوف الخدمات');
     expect(state.get).not.toHaveBeenCalled();
   });
 
-  it('shows the disabled-catalog state with records-preserved copy when offerings fail (409)', async () => {
+  it('says nothing was deleted when the services can\'t be read', async () => {
     state.perms = new Set(['helpdesk:view']);
     state.get.mockImplementation((url: string) =>
-      url === '/helpdesk/offerings' ? Promise.reject(new Error('409 disabled'))
+      url === '/helpdesk/offerings' ? Promise.reject(new Error('failed'))
         : Promise.resolve({items: [], limit: 200, truncated: false, read_only: true}),
     );
     mount();
@@ -56,6 +58,24 @@ describe('HelpdeskPage gating', () => {
     expect(alert.textContent).toContain('كتالوج الخدمات غير متاح');
     expect(alert.textContent).toContain('لم تُحذف أي بيانات');
     expect(alert.textContent).toContain('راجع إعدادات الموديول');
+  });
+
+  it('says the website shows no services while the catalogue is off, and leads who may to the switch', async () => {
+    state.perms = new Set(['helpdesk:view', 'settings']);
+    state.get.mockImplementation((url: string) =>
+      url === '/helpdesk/offerings' ? Promise.reject(new ApiError(409, 'disabled'))
+        : Promise.resolve({items: [], limit: 200, truncated: false, read_only: true}));
+    mount();
+    await screen.findByText(/مش ظاهرة دلوقتي/);
+    expect(screen.queryByText(/زي ما بتظهر في موقعك/)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('افتح إعداد الخدمات').getAttribute('href')).toMatch(/\/settings\/services$/);
+    cleanup();
+
+    state.perms = new Set(['helpdesk:view']);
+    mount();
+    await screen.findByText('اطلب من صاحب المحل يشغّله.');
+    expect(screen.queryByText('افتح إعداد الخدمات')).toBeNull();
   });
 });
 
@@ -80,7 +100,7 @@ describe('HelpdeskPage website enquiries', () => {
     expect(screen.getByText('الخدمة: تنظيف')).toBeTruthy();
     expect(screen.getByText('عايزة تنظيف يوم الجمعة')).toBeTruthy();
     expect(screen.queryByText(/يبدأ من/)).toBeNull();
-    expect(screen.getByText(/لا يصبح السعر المعلن مبلغًا مستحقًا/)).toBeTruthy();
+    expect(screen.getByText(/كلّمه واتفق معاه على السعر/)).toBeTruthy();
   });
 
   it('shows the service in the ERP language when the visitor picked it on the other-language page', async () => {
@@ -106,7 +126,7 @@ describe('HelpdeskPage website enquiries', () => {
   it('says there are no website enquiries yet instead of showing an empty list', async () => {
     withEnquiries({items: [], limit: 200, truncated: false, read_only: true});
     mount();
-    expect(await screen.findByText('لا توجد طلبات خدمة من الموقع بعد.')).toBeTruthy();
+    expect(await screen.findByText('لسه مفيش طلبات من الموقع.')).toBeTruthy();
   });
 
   it('reports a failed read without claiming anything changed', async () => {
@@ -214,6 +234,30 @@ describe('a service, its price and its icon', () => {
     fireEvent.click(screen.getByRole('button', {name: 'إضافة الخدمة'}));
     await waitFor(() => expect(state.post).toHaveBeenCalledWith('/helpdesk/offerings', {name: 'سباكة', name_en: 'Plumbing', description: 'كشف تسريب',
       description_en: 'Leak check', starting_amount: '200.00', currency: 'EGP', price_kind: 'starting_at', icon: 'Wrench'}));
+  });
+
+  it('takes the shop\'s currency without asking, keeps the one a service has, and asks only where the shop\'s can\'t be used', async () => {
+    const shop = (currency: string) => {
+      serve();
+      const rest = state.get.getMockImplementation()!;
+      state.get.mockImplementation((url: string) => url === '/settings' ? Promise.resolve({currency}) : rest(url));
+      return mount();
+    };
+    state.post.mockResolvedValue({});
+    shop('ر.س');  // as a shop may write it
+    await screen.findByText('صيانة تكييف');
+    await waitFor(() => expect(screen.queryByLabelText('العملة')).toBeNull());
+    type('اسم الخدمة بالعربي', 'سباكة');
+    type('المبلغ (ر.س)', '200');
+    fireEvent.click(screen.getByRole('button', {name: 'إضافة الخدمة'}));
+    await waitFor(() => expect(state.post).toHaveBeenLastCalledWith('/helpdesk/offerings', expect.objectContaining({currency: 'SAR'})));
+    fireEvent.click(await screen.findByRole('button', {name: 'تعديل الخدمة'}));
+    expect(screen.getByLabelText<HTMLSelectElement>('العملة').value).toBe('EGP');  // priced in pounds before: still is, and can be changed
+    cleanup();
+
+    shop('KWD');
+    await screen.findByText('صيانة تكييف');
+    expect(screen.getByLabelText<HTMLSelectElement>('العملة').value).toBe('');
   });
 
   it('asks for no amount when the price comes after a look', async () => {

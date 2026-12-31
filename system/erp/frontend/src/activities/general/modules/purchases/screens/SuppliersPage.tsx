@@ -28,6 +28,7 @@ import { ExcelActions } from "@app/components/ExcelActions";
 import { ImportDialog } from "@app/components/import/ImportDialog";
 import { InactiveBalancesNotice } from "@app/components/InactiveBalancesNotice";
 import { SampleTag } from "@app/components/SampleTag";
+import { countForm, type CountForms } from "@app/lib/countForm";
 import { useErpText } from "@app/lib/erpStrings";
 import { useWriteOnce } from "@app/lib/writeOnce";
 import "../purchasesStrings";
@@ -101,6 +102,8 @@ function accountState(s: { balance: string }): { word: string; tone: "due" | "in
   const balance = D(s.balance || "0");
   return balance.gt(0) ? { word: "علينا ليه", tone: "due" } : balance.lt(0) ? { word: "لينا عنده", tone: "info" } : { word: "خالص", tone: "success" };
 }
+
+const OWED_OF: CountForms = ["ليهم فلوس من مورد واحد", "ليهم فلوس من موردين", "ليهم فلوس من {n} موردين", "ليهم فلوس من {n} مورد"];
 
 export default function SuppliersPage() {
   const { t, tf, lang } = useErpText();
@@ -261,6 +264,7 @@ export default function SuppliersPage() {
   const dueCount = sum?.due_count ?? 0;
   const settledCount = sum?.settled_count ?? 0;
   const totalSuppliers = sum?.total ?? 0;
+  const listed = totalSuppliers + (showInactive ? 0 : sum?.inactive_with_balance ?? 0);
 
   return (
     <div className="flex flex-col gap-6">
@@ -278,7 +282,7 @@ export default function SuppliersPage() {
                       noun={["الموردين", "Suppliers"]} onImported={() => qc.invalidateQueries({ queryKey: ["suppliers"] })} />
 
       <ListSummary figures={[{ label: t("المستحق للموردين"), value: sum ? <Money value={Number(totalPayables)} /> : "—" }]}
-                   notes={sum && [<><Num value={dueCount} /> {t("ليهم فلوس من")} <Num value={totalSuppliers + (showInactive ? 0 : sum.inactive_with_balance)} /> {t("مورد")}</>,
+                   notes={sum && [<><Num value={dueCount} /> {tf(OWED_OF[countForm(listed)], { n: listed })}</>,
                      sum.owes_us_count > 0 && <>{t("لينا عند موردين")} <Money value={Number(sum.owes_us)} /></>]} />
       <div className="grid grid-cols-2 gap-3 max-md:hidden sm:grid-cols-4">
         <Card className="p-4">

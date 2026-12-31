@@ -48,27 +48,29 @@ it("is in English for an English reader", async () => {
 
 const TICKETS = { id: "repairs.tickets", path: "/repairs", label: "تذاكر الصيانة", label_en: "Repair tickets", icon: null };
 const TILL = { id: "pos.pos", path: "/pos", label: "الكاشير", label_en: "Cashier", icon: null };
-function shop(permissions: string[], screens: object[], dashboard: object[] = []) {
+function shop(permissions: string[], screens: object[], dashboard: object[] = [], home = "/") {
   localStorage.setItem("mizan.branch", "w1");
   useAuth.setState({ token: "t", user: { id: "u1", permissions }, tenant: { id: "t1", name: "Nour", slug: "nour", sector: "electronics" } } as never);
-  get.mockImplementation((url: string) => url === "/settings/screens" ? Promise.resolve({ home: "/", custom: false, shell: null, menu: [], screens, dashboard })
+  get.mockImplementation((url: string) => url === "/settings/screens" ? Promise.resolve({ home, custom: false, shell: null, menu: [], screens, dashboard })
     : url === "/stock/warehouses" ? Promise.resolve([{ id: "w1", name: "Main shop", mine: true }])
       : url === "/repairs/tickets/open" ? Promise.resolve({ ready: 2, answer: 1, workshop: 3 }) : Promise.reject(new Error("not in this test: " + url)));
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><DashboardPage /></MemoryRouter></QueryClientProvider>);
 }
-const starts = (name: string) => screen.queryAllByRole("button", { name }).concat(screen.queryAllByRole("link", { name }));
+const starts = (name: string | RegExp) => screen.queryAllByRole("button", { name }).concat(screen.queryAllByRole("link", { name }));
 
 it("starts a ticket from the top: the main button of who takes devices in, beside the till for who sells too", async () => {
-  shop(["repairs:view", "repairs:manage"], [TICKETS]);
+  shop(["repairs:view", "repairs:manage"], [TICKETS], [], "/repairs");
   await screen.findByText("استلم جهاز");
   const alone = starts("استلم جهاز")[0];
   expect(alone.getAttribute("href")).toMatch(/\/repairs\?new=1$/);
   expect(alone.className).toContain("bg-primary");
+  expect(starts(/^فتح /)[0].className).not.toContain("bg-primary "); // the main screen's own button steps back
   expect(screen.queryByText("نقطة البيع")).toBeNull();
   cleanup();
 
   shop(["repairs:view", "repairs:manage", "pos"], [TILL, TICKETS]);
   await screen.findByText("نقطة البيع");
+  expect(screen.getByText("F2").className).toContain("pointer-coarse:hidden");
   expect(starts("استلم جهاز")[0].className).not.toContain("bg-primary ");
   cleanup();
 
