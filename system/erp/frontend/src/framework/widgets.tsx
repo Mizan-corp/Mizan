@@ -38,19 +38,21 @@ export function KpiCard({ label, icon: Icon, tone = "default", sample, children,
 }
 
 /** A list or chart with a title bar and an optional action. */
-export function PanelCard({ label, icon: Icon, iconClassName, sample, action, children, className }: {
+export function PanelCard({ label, icon: Icon, iconClassName, sample, action, stacked, children, className }: {
   label: ReactNode;
   icon: LucideIcon;
   iconClassName?: string;
   /** Its figures count sample data. */
   sample?: boolean;
   action?: ReactNode;
+  /** On a phone the action goes on a line under the title, which is then whole. */
+  stacked?: boolean;
   children: ReactNode;
   className?: string;
 }) {
   return (
     <section className={cn("precision-surface flex h-full flex-col overflow-hidden rounded-2xl", className)}>
-      <div className="flex items-center justify-between gap-2 border-b border-border/80 bg-card p-3.5">
+      <div className={cn("flex items-center justify-between gap-2 border-b border-border/80 bg-card p-3.5", stacked && "max-sm:flex-col max-sm:items-start")}>
         <div className="flex min-w-0 items-center gap-2">
           <Icon className={cn("size-4 shrink-0 text-primary", iconClassName)} />
           <h2 className="truncate text-xs font-bold text-foreground">{label}</h2>

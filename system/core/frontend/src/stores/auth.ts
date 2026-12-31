@@ -12,6 +12,8 @@ export interface User {
   is_manager: boolean;
   /** They reach every branch, and what is the whole company's; the rest work in the branches they are put in. */
   all_branches?: boolean;
+  /** The server's mark of the above, as this session last heard it (onAccess in lib/api). */
+  access?: string;
   /** The workspace owner's own user: the app offers the owner panel (#76). */
   is_owner?: boolean;
   tenant_id?: string | null;

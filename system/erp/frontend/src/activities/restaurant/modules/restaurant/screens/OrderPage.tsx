@@ -15,8 +15,10 @@ import { noteConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
 import { useFeature, useRoleScreens } from "@app/lib/nav";
 import { useTenantNav } from "@app/lib/tenant";
+import { LATE } from "@app/platform/printing/api";
 import { CallOutBox, SentCallOut } from "../components/CallOut";
 import { CancelLine } from "../components/CancelLine";
+import { BillDiscount, useGive } from "../components/BillDiscount";
 import { NextStep, useMayPay } from "../components/NextStep";
 import { OptionsSheet } from "../components/OptionsSheet";
 import { OrderMenu } from "../components/OrderMenu";
@@ -95,6 +97,7 @@ function Writing({ branch, menu, order, table, at, now, reachable, kitchen }: {
     onSuccess: async (sent) => {
       clear();
       noteConnection(true);
+      void qc.invalidateQueries({ queryKey: LATE });
       await leave(tf(kitchen ? "{name}: الطلب وصل المطبخ" : "{name}: الطلب اتسجّل", { name: words.title(sent) }));
     },
     onError: (e, { lines }) => {
@@ -151,6 +154,7 @@ function Writing({ branch, menu, order, table, at, now, reachable, kitchen }: {
   const first = pays && !order && !table && !waiting && !send.isPending; // a new takeaway, at the counter
   const later = first && n > 0;
   const mended = wrong ? rest : draft;
+  const give = useGive(branch, order ?? null);
   const sendButton = (
     <button type="button" className={cn(mainButton, n > 0 && (first ? cn(outlined, "min-h-12 border text-base lg:min-h-12 lg:text-base") : filled))} disabled={!n || send.isPending || (wrong && !rest.lines.length)} onClick={() => go(wrong ? rest : draft)}>
       {send.isPending && <Spinner />}
@@ -158,6 +162,7 @@ function Writing({ branch, menu, order, table, at, now, reachable, kitchen }: {
     </button>
   );
   const button = (phone: boolean) => !n && order ? <>
+      {(!phone || open) && !order.paid && <BillDiscount before={order.before} discount={order.discount} old={pays ? order.bill_old : null} onGive={give} />}
       {phone && open && pays && !order.paid && <PrintBill order={order} onAsked={() => void fresh()} className="h-12" />}
       <NextStep order={order} onPay={() => setPaying(owing.ofOrder(order))} onDone={(said) => void leave(said)} />
     </> : first ? <>
@@ -167,7 +172,7 @@ function Writing({ branch, menu, order, table, at, now, reachable, kitchen }: {
   const live = paying && !paying.send && order && !order.paid ? owing.ofOrder(order) : paying;
   const taking = live && (
     <Pay key={live.id} owing={live} title={title} inSheet={!wide()} branch={branch} onBack={() => setPaying(null)}
-         onPaid={(paid) => { if (paying?.send) change((d) => without(d, paid.order.lines)); void fresh(); }} onChanged={(lost) => { if (lost && paying?.send) change(tried); void fresh(); }}
+         onPaid={(paid) => { if (paying?.send) { change((d) => without(d, paid.order.lines)); void qc.invalidateQueries({ queryKey: LATE }); } void fresh(); }} onChanged={(lost) => { if (lost && paying?.send) change(tried); void fresh(); }}
          onUnsent={(why, message) => { setPaying(null); setUnsent(why); setOpen(true); toast("error", message); }} onClose={() => { setPaying(null); hall(); }} />
   );
   return (

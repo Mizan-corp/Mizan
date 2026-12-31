@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
@@ -190,6 +190,12 @@ def _live(source: Source):
 async def sale_of(db: AsyncSession, source: Source) -> Sale | None:
     """The live sale of a module's record, with its lines."""
     return (await db.execute(select(Sale).options(selectinload(Sale.items)).where(*_live(source)))).scalar_one_or_none()
+
+
+async def billed(db: AsyncSession, module: str, records: Iterable[uuid.UUID]) -> set[uuid.UUID]:
+    """Those of a module's records that have a live sale."""
+    return set((await db.execute(select(Sale.from_record).where(
+        Sale.tenant_id == bound_tenant_id(), Sale.from_module == module, Sale.from_record.in_(list(records)), Sale.from_live))).scalars())
 
 
 async def payments_of(db: AsyncSession, sale: Sale) -> list[Payment | HeldMoney]:

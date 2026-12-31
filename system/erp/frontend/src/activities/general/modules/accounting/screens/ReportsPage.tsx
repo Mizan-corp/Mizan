@@ -231,7 +231,7 @@ function IncomeReport({ range }: { range: Range }) {
                 {rows.map((r, i) => (
                   <tr key={i} className={`border-b border-line/60 last:border-0 ${r.kind === "result" ? "bg-elevated/60 font-black" : r.kind === "section" ? "font-semibold" : ""}`}>
                     <td className="p-2.5" style={r.kind === "line" ? indent(1) : undefined}>
-                      {r.code && <span className="num me-1.5 text-xs text-muted" dir="ltr">{r.code}</span>}<bdi lang={lang(r.label)}>{r.label}</bdi>
+                      {r.code && <><span className="num text-xs text-muted" dir="ltr">{r.code}</span>{" "}</>}<bdi lang={lang(r.label)}>{r.label}</bdi>
                     </td>
                     <td className="p-2.5 text-end"><Money value={r.amount} /></td>
                   </tr>

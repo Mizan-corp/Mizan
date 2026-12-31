@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const state = vi.hoisted(() => ({ manage: true, price: true, setPrice: vi.fn(), answerPrice: vi.fn(), get: vi.fn(), bill: vi.fn(), correctCustomer: vi.fn(), history: vi.fn(), setStage: vi.fn(), cancel: vi.fn(), messages: vi.fn(), messageOpened: vi.fn(), print: vi.fn() }));
+vi.mock("@app/lib/samples", () => ({ useIsSample: () => (id: string) => id === "sample" }));
 vi.mock("@app/lib/documents", () => ({ printDocument: state.print }));
 vi.mock("@app/components/AppShell", () => ({ useBranch: () => ({ branchId: "b1", warehouses: [] }) }));
 vi.mock("@/stores/auth", () => ({
@@ -182,6 +183,18 @@ describe("a repair ticket's page", () => {
     expect(state.print).toHaveBeenCalledWith("/repairs/tickets/t1/receipt", { lang: "ar" });
   });
 
+  it("opens no chat and calls no one from a sample: its number may be somebody's", async () => {
+    state.get.mockResolvedValue({ ...DETAIL, item: { ...ITEM, id: "sample" } });
+    state.messages.mockResolvedValueOnce({ ...MESSAGES, whatsapp: null, sample: true });
+    open();
+    await screen.findByText("دي بيانات تجريبية، فمفيش رسالة بتتبعت منها.");
+    expect(screen.getByText("(رقم تجريبي)")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "افتح واتساب" })).toBeNull();
+    expect(document.querySelector('a[href^="tel:"]')).toBeNull();
+    expect(screen.queryByText("موافق يوصله رسايل على واتساب.")).toBeNull();
+    expect(screen.getByRole("button", { name: "اطبع إيصال الاستلام" })).toBeTruthy();
+  });
+
   it("still prints without a WhatsApp number, or when the messages can't be fetched", async () => {
     state.messages.mockResolvedValueOnce({ ...MESSAGES, whatsapp: null });
     open();
@@ -209,6 +222,33 @@ describe("a repair ticket's page", () => {
     state.get.mockResolvedValue({ ...ended, item: { ...ITEM, stage: "cancelled", step_key: "cancelled", cancelled: true, moves: [] } });
     open();
     await screen.findByRole("button", { name: "اطبع إيصال الاستلام" });
+  });
+
+  it("handed back unrepaired and never priced: says it cost nothing, and waits for no invoice", async () => {
+    const stages = [...DETAIL.stages, stage("delivered", "تم التسليم", "Delivered", "done"), stage("returned_unrepaired", "تم التسليم دون إصلاح", "Returned unrepaired", "done")];
+    const at = (key: string, more = {}) => ({ ...DETAIL, stages, has_bill: true, item: { ...ITEM, stage: key, step_key: key, moves: [], ...more } });
+    const bill = { parts: [], parts_total: "0.00", labour: null, inspection: null, over_by: null, branch_id: null, adds: true, bills: true, can_change: false, can_bill: false, invoice: null };
+    const free = "اتسلّم للعميل من غير تكلفة إصلاح.", unpriced = "لسه مفيش سعر للإصلاح.", later = "الفاتورة بتتعمل بعد ما تحدد السعر والعميل يوافق عليه.";
+    state.get.mockResolvedValue(at("returned_unrepaired"));
+    state.bill.mockResolvedValue(bill);
+    open();
+    await screen.findByText(free);
+    await screen.findByText("مفيش قطع على التذكرة.");
+    expect(screen.queryByText(unpriced) ?? screen.queryByText(later)).toBeNull();
+    // Money was taken for it: nobody says it cost nothing.
+    cleanup();
+    const paid = { id: "h1", amount: "100.00", left: "100.00", method: "cash", place: null, safe_id: null, at: ITEM.updated_at, by: "Omar" };
+    state.bill.mockResolvedValue({ ...bill, held: { total: "100.00", left: null, payments: [paid] } });
+    open();
+    await screen.findByText("مفيش قطع على التذكرة.");
+    expect(screen.queryByText(free)).toBeNull();
+    // Still in the shop: the price and the invoice are to come.
+    cleanup();
+    state.get.mockResolvedValue(at("repairing"));
+    state.bill.mockResolvedValue(bill);
+    open();
+    await screen.findByText(later);
+    expect(screen.getByText(unpriced)).toBeTruthy();
   });
 
   const ASKED = {

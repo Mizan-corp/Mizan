@@ -27,6 +27,7 @@ from app.activities.general.modules.pos.schemas import (
     ShiftSummary,
     StoppedCashier,
     TransferDrawerRequest,
+    UncountedDrawers,
 )
 from app.activities.general.modules.pos import service as shift_service, stopped_till, uncounted
 from app.activities.general.modules.pos.left_in_drawer import left_in_drawer
@@ -245,6 +246,13 @@ async def list_shifts(
         o.cashier_name = cashier_name
         out.append(o)
     return out
+
+
+@router.get("/uncounted", response_model=UncountedDrawers)
+async def uncounted_drawers(warehouse_id: uuid.UUID | None = None, db: AsyncSession = Depends(get_db),
+                            current_user: User = Depends(require_perm("shifts", "supervise", "finance", "reports:finance"))):
+    """What sits in drawers closed without a count, in the branches the user reads (or in `warehouse_id`): said beside the cash totals."""
+    return await uncounted.waiting(db, await readable(db, current_user, warehouse_id))
 
 
 # ── Delete transaction ─────────────────────────────────────────────────────────

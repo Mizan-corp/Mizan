@@ -6,11 +6,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
-const post = vi.hoisted(() => vi.fn());
+const { get, post, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
 const left = vi.hoisted(() => ({ n: 0 }));
 const siteOrders = vi.hoisted(() => vi.fn());
 vi.mock("./siteOrders", () => ({ createSiteOrdersClient: () => ({ listOrders: siteOrders, history: vi.fn() }) }));
-vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), api: { get: vi.fn(async (path: string) => (path === "/site/orders/unfinished" ? left : { screens: [] })), post } }));
+vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), api: { get, post, put } }));
 vi.mock("@/lib/sound", async (original) => ({ ...(await original<typeof import("@/lib/sound")>()), sound: { click: vi.fn(), success: vi.fn(), error: vi.fn() } }));
 
 import { useI18nStore } from "@/i18n";
@@ -38,7 +38,13 @@ function open(permissions: string[], off = WebsiteOff) {
     </QueryClientProvider>,
   );
 }
-beforeEach(() => { post.mockReset(); left.n = 0; useI18nStore.setState({ locale: "ar" }); });
+beforeEach(() => {
+  [get, post, put].forEach((f) => f.mockReset());
+  get.mockImplementation(async (path: string) => (path === "/modules" ? { active_modules: ["core", "pos", "website"] }
+    : path === "/site/orders/unfinished" ? left : { screens: [] }));
+  left.n = 0;
+  useI18nStore.setState({ locale: "ar" });
+});
 afterEach(cleanup);
 
 it("is what /website shows while the module is off, and the orders already in have their own screen", () => {
@@ -57,7 +63,7 @@ it("finishes the orders already in while the website is off", async () => {
 it("says only that it is off to someone who may not see the orders", () => {
   siteOrders.mockClear();
   open(["pos"], OrdersWhileOff);
-  expect(screen.getByRole("heading", { name: "الوحدة دي مقفولة" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "الجزء ده مقفول" })).toBeTruthy();
   expect(siteOrders).not.toHaveBeenCalled();
 });
 
@@ -68,12 +74,14 @@ it("offers the website where no order ever came", async () => {
 });
 
 it("switches the website on with one button, then opens it", async () => {
-  post.mockResolvedValue({ detail: "", active_modules: ["core", "pos", "website"] });
+  const presses = [{ name: "website", on: true }];
+  post.mockResolvedValue({ presses, changes: [{ name: "website" }] });
   open(["settings", "site.design"]);
   expect(document.body.textContent).not.toMatch(/وحدة|الوحدات|تطبيقات/); // no module-centre talk
   fireEvent.click(screen.getByRole("button", { name: "شغّل الموقع" }));
   expect(await screen.findByText("pages")).toBeTruthy();
-  expect(post).toHaveBeenCalledExactlyOnceWith("/modules/website/toggle", { enabled: true });
+  expect(post).toHaveBeenCalledExactlyOnceWith("/modules/shape/look", { presses });
+  expect(put).toHaveBeenCalledExactlyOnceWith("/modules/shape", { presses, expects: ["website"] });
 });
 
 it("says so when it fails, and can be tried again", async () => {

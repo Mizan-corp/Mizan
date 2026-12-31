@@ -30,6 +30,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/kit/tabs";
 import { ConfirmDialog, ErrorBox, Input, Modal, Select, useToast } from "@/components/ui";
 import { useAuth } from "@/stores/auth";
 import { useBranch } from "@app/components/AppShell";
+import { showBranches, useBranchView } from "@app/components/branchView";
 import { BranchNote } from "@app/components/BranchNote";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
@@ -103,7 +104,10 @@ export default function SalesPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const { tenantTo } = useTenantNav();
-  const { branchId } = useBranch();
+  const { branchId, warehouses = [], setBranchId } = useBranch();
+  // The same choice as the top bar's: every branch, or one.
+  const branches = useBranchView();
+  const { asked, nameOf } = branches;
   const [searchInput, setSearchInput] = useState("");
   const search = useDebounced(searchInput.trim());
   const [view, setView] = useState<View>("invoices");
@@ -122,19 +126,21 @@ export default function SalesPage() {
   const [messageFor, setMessageFor] = useState<Pick<SaleRow, "id" | "invoice_number"> | null>(null);
   const [returned, setReturned] = useState<{ id: string; number: string } | null>(null);
 
-  useEffect(() => setPage(1), [search, view, from, to, source]);
+  useEffect(() => setPage(1), [search, view, from, to, source, asked.branch]);
   useEffect(() => { setReturnQty({}); act.reset(); }, [detailId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const period = { from_date: from || undefined, to_date: to || undefined, source: source || undefined };
+  const period = { from_date: from || undefined, to_date: to || undefined, source: source || undefined, warehouse_id: asked.branch };
   const filters = { search: search || undefined, ...period };
   const list = useQuery({
     queryKey: ["sales", "page", view, page, pageSize, filters],
     queryFn: () => api.get<Paged>("/sales/page", { kind: view, page, page_size: pageSize, ...filters }),
     placeholderData: keepPreviousData,
+    enabled: asked.ready,
   });
   const summary = useQuery({
     queryKey: ["sales-summary", period],
     queryFn: () => api.get<SalesSummary>("/sales/summary", period),
+    enabled: asked.ready,
   });
   const detail = useQuery({
     queryKey: ["sale", detailId],
@@ -342,7 +348,7 @@ export default function SalesPage() {
                              Number(s.delivery_sales) > 0 && <>{t("منها توصيل")} <Money value={Number(s.delivery_sales)} /></>]} />
       )}
       <div className={`gap-4 md:grid md:grid-cols-2 lg:grid-cols-4 ${s ? "hidden" : "grid"}`}>
-        {summary.isLoading ? (
+        {summary.isPending ? (
           Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-24 rounded-xl" />)
         ) : summary.isError ? (
           <div className="md:col-span-2 lg:col-span-4">
@@ -366,7 +372,7 @@ export default function SalesPage() {
 
       <BranchNote />
       <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
-        <ListFilters active={[from, to, source].filter(Boolean).length}
+        <ListFilters active={[from, to, source, asked.branch].filter(Boolean).length}
                      search={<SearchField value={searchInput} onChange={setSearchInput} placeholder={t("رقم المستند أو اسم العميل")} />}>
           <div>
             <label htmlFor="sales-from" className="mb-1 block text-xs font-medium text-muted-foreground">{t("من تاريخ")}</label>
@@ -384,6 +390,16 @@ export default function SalesPage() {
               <option value="website">{t("الموقع")}</option>
             </Select>
           </div>
+          {branches.several && (
+            <div>
+              <label htmlFor="sales-branch" className="mb-1 block text-xs font-medium text-muted-foreground">{t("الفرع")}</label>
+              <Select id="sales-branch" className="max-md:h-11 md:w-40" value={asked.branch ?? ""}
+                      onChange={(e) => { if (e.target.value) setBranchId(e.target.value); showBranches(e.target.value ? "one" : "all"); }}>
+                <option value="">{t("كل فروعي")}</option>
+                {warehouses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </Select>
+            </div>
+          )}
         </ListFilters>
         <Tabs value={view} onValueChange={(v) => setView(v as View)}>
           <TabsList className="max-md:h-13! max-md:w-full max-md:justify-start max-md:rounded-none max-md:border-b max-md:bg-transparent max-md:p-0 max-md:*:h-full max-md:*:flex-none max-md:*:rounded-none max-md:*:border-0 max-md:*:px-3 max-md:*:shadow-none! max-md:*:data-active:border-b-2 max-md:*:data-active:border-foreground max-md:*:data-active:bg-transparent!">
@@ -394,7 +410,7 @@ export default function SalesPage() {
       </div>
 
       <ListState
-        status={list.isLoading ? "loading" : list.isError ? "error" : "ready"}
+        status={list.isPending ? "loading" : list.isError ? "error" : "ready"}
         isEmpty={rows.length === 0}
         onRetry={() => list.refetch()}
         emptyIcon={Receipt}
@@ -419,6 +435,7 @@ export default function SalesPage() {
                   <TableHead className="w-[180px] whitespace-nowrap">{t("المستند والتاريخ")}</TableHead>
                   <TableHead>{t("العميل")}</TableHead>
                   <TableHead className="hidden lg:table-cell">{t("طريقة الدفع")}</TableHead>
+                  {branches.all && <TableHead>{t("الفرع")}</TableHead>}
                   <TableHead className="hidden xl:table-cell">{t("بواسطة")}</TableHead>
                   <TableHead>{t("الإجمالي")}</TableHead>
                   <TableHead>{t("الحالة")}</TableHead>
@@ -442,6 +459,7 @@ export default function SalesPage() {
                     </TableCell>
                     <TableCell className="w-full max-w-0 truncate">{customer(inv)}</TableCell>
                     <TableCell className="hidden lg:table-cell">{t(paymentLabel(inv))}</TableCell>
+                    {branches.all && <TableCell className="text-xs text-muted-foreground">{nameOf(inv.warehouse_id) ?? "—"}</TableCell>}
                     <TableCell className="hidden xl:table-cell text-xs text-muted-foreground">{inv.created_by_name ? <bdi lang={lang(inv.created_by_name)}>{inv.created_by_name}</bdi> : "—"}</TableCell>
                     <TableCell><Money value={Number(inv.net_total)} className="font-medium" /></TableCell>
                     <TableCell><SaleStatus sale={inv} /></TableCell>
@@ -460,7 +478,7 @@ export default function SalesPage() {
                 <ListRow key={inv.id} wholeName title={inv.customer_name ? <span lang={lang(inv.customer_name)}>{inv.customer_name}</span> : t("عميل نقدي")} onOpen={() => setDetailId(inv.id)}
                          openLabel={`${inv.customer_name ?? t("عميل نقدي")} · ${inv.invoice_number}`}
                          amount={<Money value={Number(inv.net_total)} className={inv.status === "cancelled" ? "font-normal text-muted-foreground line-through" : ""} />}
-                         details={[inv.is_demo && <SampleTag show />, <bdi className="num">{inv.invoice_number}</bdi>, formatTime(inv.created_at),
+                         details={[inv.is_demo && <SampleTag show />, <bdi className="num">{inv.invoice_number}</bdi>, formatTime(inv.created_at), branches.all && nameOf(inv.warehouse_id),
                                    inv.source === "website" ? t("من الموقع") : !USUAL.has(paymentLabel(inv)) && (en && inv.payment_method === "cod" ? "On delivery" : t(paymentLabel(inv)))]}
                          aside={<QuietStatus sale={inv} />} />
               ))}
@@ -469,7 +487,7 @@ export default function SalesPage() {
         </ResponsiveList>
       </ListState>
 
-      {!list.isLoading && !list.isError && rows.length > 0 && (
+      {!list.isPending && !list.isError && rows.length > 0 && (
         <div className="flex flex-col gap-1">
           <TablePagination page={page} pages={pages} onPage={setPage} pageSize={pageSize}
                            onPageSize={(n) => { setPageSize(n); setPage(1); }} />

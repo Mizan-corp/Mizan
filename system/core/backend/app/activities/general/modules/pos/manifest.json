@@ -1,7 +1,7 @@
 {
   "id": "pos",
-  "name": "نقطة البيع السريعة والكاشير",
-  "name_en": "Point of Sale (POS)",
+  "name": "الكاشير",
+  "name_en": "Till",
   "activity": "general",
   "kind": "business",
   "target_business_types": [

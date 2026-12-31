@@ -950,14 +950,38 @@ def _track_warranty(result: dict, lang: str) -> str:
     return f'<p class="mz-track-warranty">{what} <b><bdi>{_esc(until)}</bdi></b></p>'
 
 
+def _track_paid(result: dict, lang: str) -> str:
+    """What the customer paid so far and what is left of the price, when the module says (`paid`: amount, left, currency)."""
+    from app.platform.settings.countries import money
+
+    paid = result.get("paid")
+    if not isinstance(paid, dict):
+        return ""
+    ar = lang == "ar"
+
+    def line(what: str, amount) -> str:
+        return f"{what}: <bdi>{_esc(money.format(amount, lang, paid.get('currency')))}</bdi>"
+    try:
+        said, left = f'<p>{line("دفعت" if ar else "Paid", paid.get("amount"))}</p>', paid.get("left")
+        if left is None:
+            return said
+        if left == 0:
+            stands = "مدفوع بالكامل" if ar else "Paid in full"
+        else:
+            stands = line("الباقي عليك" if ar else "Left to pay", left) if left > 0 else line("ليك عندنا" if ar else "We owe you", -left)
+        return f'{said}<p class="mz-track-amount">{stands}</p>'  # what they came to read, as heavy as the price
+    except ValueError:
+        return ""
+
+
 def _track_price(result: dict, track, lang: str) -> str:
     """The price in a tracking result: what the repair costs and, while the shop waits for the answer,
     the two buttons that give it (a one-time token names this exact price: public_track.answer_price)."""
     from app.platform.settings.countries import money
 
-    price = result.get("price")
+    price, paid = result.get("price"), _track_paid(result, lang)
     if not isinstance(price, dict):
-        return ""
+        return f'<div class="mz-track-price">{paid}</div>' if paid else ""
     ar = lang == "ar"
     try:
         amount = money.format(price.get("amount"), lang, price.get("currency"))
@@ -976,6 +1000,7 @@ def _track_price(result: dict, track, lang: str) -> str:
     note = price.get("note")
     if isinstance(note, str) and note:
         parts.append(f'<p class="mz-track-covers">{_esc(note)}</p>')
+    parts.append(paid)
     on = _track_day(price.get("on"), lang)
     state, token = price.get("state"), result.get("answer_token")
     base = track.get("post_base") if isinstance(track, dict) else None
@@ -3714,7 +3739,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                  + (f"<style>{CATEGORY_ROW_CSS}</style>" if category_rows(tree) else "")
                                  + (_PAGER_CSS if pager_html(pagination, lang) else "")
                                  + (f"<style>{_TRACK_HINT_CSS}</style>" if 'class="mz-track-hint"' in page_html else "")
-                                 + (f"<style>{_TRACK_PRICE_CSS}</style>" if isinstance(track, dict) and (track.get("result") or {}).get("price") else "")
+                                 + (f"<style>{_TRACK_PRICE_CSS}</style>" if isinstance(track, dict) and any((track.get("result") or {}).get(k) for k in ("price", "paid")) else "")
                                  + (f"<style>{_DELIVERY_CSS}</style>" if isinstance(checkout, dict) and checkout.get("delivery") else "")
                                  + (f"<style>{_UPDATES_CSS}</style>" if isinstance(checkout, dict) and checkout.get("updates") else "")
                                  + (f"<style>{_CHECKOUT_ERROR_CSS}</style>" if isinstance(checkout, dict) and "draft" in checkout or isinstance(cart, dict) and cart.get("error") == "cart_stock" else "")

@@ -213,6 +213,11 @@ async def test_taking_a_paper_back(shop):
     assert await shop.db(lambda s: withdraw(s, "2")) is True
     assert (await d.prints())["title"] == "ترابيزة 1"
     assert (await d.turn())["waiting"] == 0
+    await shop.send("3")
+    await shop.older(timedelta(minutes=2))
+    [told] = (await shop.get("/print/papers/late")).json()["papers"]
+    assert (await shop.post("/print/papers/known", {"papers": [told["id"]]})).status_code == 204
+    assert await shop.db(lambda s: withdraw(s, "3")) is False  # they were told: it can't be taken back in silence
 
 
 async def test_trying_it(shop):

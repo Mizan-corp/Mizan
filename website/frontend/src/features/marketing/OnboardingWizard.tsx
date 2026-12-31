@@ -639,8 +639,8 @@ export default function OnboardingWizard() {
                   <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                     {asksForDevices(sectorSearch) && filteredSectors.some((s) => s.value === "retail") && (
                       <p role="status" className="col-span-full text-xs leading-relaxed text-muted-foreground">
-                        {L("محلات الكمبيوتر والموبايل والصيانة تبدأ بالتجارة والتجزئة. تذاكر الصيانة تضيفها بعد التسجيل من «الوحدات».",
-                           "Computer, mobile and repair shops start with Retail. Add repair tickets after sign-up, from Modules.")}
+                        {L("محلات الكمبيوتر والموبايل والصيانة تبدأ بالتجارة والتجزئة. تذاكر الصيانة تضيفها بعد التسجيل من «شكل الشغل».",
+                           "Computer, mobile and repair shops start with Retail. Add repair tickets after sign-up, under “How you work”.")}
                       </p>
                     )}
                     {filteredSectors.map((o) => {
@@ -1176,7 +1176,7 @@ export default function OnboardingWizard() {
                 <p className="mt-1 text-xs text-muted-foreground">
                   {L("كل ده جاهز من أول دخول لنشاط", "All of this is ready from the first sign-in for")}{" "}
                   <span className="font-bold text-primary">{selectedSectorObj ? sectorName(selectedSectorObj) : L("منشأتك", "your business")}</span>
-                  {L("، وتقدر تضيف وحدات أو تشيلها بعدين من شاشة الوحدات.", ". You can add or remove modules later, from the Modules screen.")}
+                  {L("، وتقدر تشغّل أقسام أو تقفلها بعدين من صفحة «شكل الشغل».", ". You can turn sections on or off later, on the “How you work” page.")}
                 </p>
               </div>
 

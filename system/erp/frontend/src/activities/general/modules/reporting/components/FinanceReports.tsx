@@ -7,6 +7,7 @@ import { Money } from "@/components/app/shared";
 import { api } from "@/lib/api";
 import { date as fmtDate, D } from "@/lib/format";
 import { Badge, Empty, ErrorBox, Modal, Select } from "@/components/ui";
+import { UncountedDrawers } from "@app/components/UncountedDrawers";
 import { UncostedNotice } from "@app/components/UncostedNotice";
 import { countForm, type CountForms } from "@app/lib/countForm";
 import { moneyIn, useCurrency } from "@app/lib/currency";
@@ -420,6 +421,7 @@ export function OverviewView({ range, onRange }: { range: Range; onRange: (r: Ra
                 <Stat label={t("صافي رأس المال العامل")} value={moneyIn(s.net_capital, cur)}
                       hint={tf("لنا {owed} · علينا {owing}", { owed: moneyIn(s.total_customer_debt, cur), owing: moneyIn(s.total_supplier_debt, cur) })} />
               </div>
+              <UncountedDrawers total />
               <UncostedNotice uncosted={o.uncosted} />
               <Table title={t("الفروع")} main={2} head={[t("الفرع"), t("الفواتير"), t("صافي المبيعات"), t("مجمل الربح"), t("منه من غير تكلفة"), t("كاش"), t("آجل")]}
                      rows={o.branches.map((b) => [b.name, b.invoice_count, moneyIn(b.revenue, cur), moneyIn(b.gross_profit, cur), moneyIn(b.uncosted_sales ?? 0, cur), moneyIn(b.cash_sales, cur), moneyIn(b.credit_sales, cur)])} />

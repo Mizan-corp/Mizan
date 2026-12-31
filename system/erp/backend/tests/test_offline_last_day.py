@@ -9,6 +9,7 @@ from decimal import Decimal
 from app.activities.general.modules.pos.offline import _sign
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import current_tenant_id
+from tests.midday import midday  # noqa: F401
 from tests.test_order_is_a_sale import _sql
 from tests.test_prescription_every_road import _pharmacy, _sold
 from tests.test_reporting import _client

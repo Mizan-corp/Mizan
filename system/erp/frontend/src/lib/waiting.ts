@@ -4,6 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import type { MenuGroup } from "@app/lib/nav";
+import { useAuth } from "@/stores/auth";
 
 export type Waiting = { orders: number; messages: number; requests: number };
 
@@ -33,11 +34,15 @@ function useUnsentCount(enabled: boolean): number {
   return (enabled && data?.n) || 0;
 }
 
+/** Who the server answers: the menu shows «الموقع» to who only edits the site too. */
+const ANSWERED = "site.orders|site.messages|helpdesk:view";
+
 /** The count of a menu entry by its path; 0 for the entries that have none. Each is asked for only when
  * the role's menu has its entry. */
 export function useWaiting(menu: MenuGroup[]): (path: string) => number {
   const has = (counted: (path: string) => boolean) => menu.some((g) => g.items.some((i) => counted(i.path)));
-  const data = useWaitingCounts(has((path) => path in COUNTED));
+  const can = useAuth((s) => s.can);
+  const data = useWaitingCounts(can(ANSWERED) && has((path) => path in COUNTED));
   const unsent = useUnsentCount(has((path) => path === UNSENT_PATH));
   return (path) => (path === UNSENT_PATH ? unsent : (data && COUNTED[path]?.(data)) || 0);
 }

@@ -86,8 +86,10 @@ async def put(db: AsyncSession, shift, amount: Decimal, rest: RestTo | None, use
     if safe is None:
         raise BusinessError("الخزنة دي مش متاحة دلوقتي. اختار غيرها، أو اقفل من غير ما تختار")
     note = "إيداع نقدية وردية عند الإغلاق بحضور المدير" if manager else "باقي الدرج عند قفل الوردية"
-    await finance.deposit(db, safe.id, amount, user, shift_id=shift.id, warehouse_id=shift.warehouse_id, received_by_id=manager.id if manager else None, notes=note)
-    await notify("safe.deposited", db, movement_id=uuid.uuid4(), safe_id=safe.id, amount=amount, shift_id=shift.id, note=note, user_id=user.id)
+    movement_id = uuid.uuid4()
+    await finance.deposit(db, safe.id, amount, user, shift_id=shift.id, warehouse_id=shift.warehouse_id, received_by_id=manager.id if manager else None, notes=note,
+                          movement_id=movement_id)
+    await notify("safe.deposited", db, movement_id=movement_id, safe_id=safe.id, amount=amount, shift_id=shift.id, note=note, user_id=user.id)
     if manager is None:
         from app.activities.general.modules.inventory.transfers.messages import who_holds
 

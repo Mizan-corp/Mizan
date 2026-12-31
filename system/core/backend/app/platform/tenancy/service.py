@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalog import canonical_activity, canonical_modules
-from app.framework.activation import SECTOR_TO_PRESET, set_active_modules
+from app.framework.activation import set_active_modules
 from app.platform.billing.plans import PLANS_CONFIG, get_plan_limits
 from app.catalog.plans import TRIAL_DAYS
 from app.catalog.sectors import PALETTE_HUES, SECTORS
@@ -319,5 +319,5 @@ async def create_workspace(
     from app.activities.general.modules.finance.services.safes import ensure_default_safe
 
     await ensure_default_safe(db, tenant.id)  # expenses and receipts need a safe from the first day
-    await set_active_modules(db, modules, preset_id=SECTOR_TO_PRESET.get(sector))
+    await set_active_modules(db, modules)
     return tenant, admin

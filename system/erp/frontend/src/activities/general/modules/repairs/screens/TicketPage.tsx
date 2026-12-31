@@ -8,9 +8,11 @@ import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
 import { Card } from "@/components/kit/card";
 import { useAuth } from "@/stores/auth";
-import { t } from "@app/platform/site/simple/simpleStrings";
+import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
+import { SampleTag } from "@app/components/SampleTag";
+import { useIsSample } from "@app/lib/samples";
 import { useTenantNav } from "@app/lib/tenant";
 import { createRepairsClient, type Ticket, type TicketBill, type TicketDetail } from "../api";
 import BillCard from "../components/BillCard";
@@ -23,7 +25,7 @@ import { ReturnLines } from "../components/Returns";
 import { WarrantyDialog, WarrantyLine } from "../components/Warranty";
 import TicketHistory from "../components/TicketHistory";
 import TicketPriceCard from "../components/TicketPriceCard";
-import { badgeVariant, canCancel, canChange, currentKey, extraSummary, heldOf, isClosed, nextStep, ticketStageName, TOUCH, TOUCH_LINK, updatedLabel } from "../ticketView";
+import { badgeVariant, canCancel, canChange, currentKey, extraSummary, heldOf, isClosed, nextStep, ticketStageName, TOUCH, TOUCH_LINK, updatedLabel, wentBackUnrepaired } from "../ticketView";
 import { callableNumber } from "@app/lib/phone";
 import { useStudioWords } from "@app/lib/studioWords";
 import "../repairs.css";
@@ -45,6 +47,7 @@ export default function TicketPage() {
   const [, setAddress] = useSearchParams();
   const can = useAuth((s) => s.can);
   const manage = can("repairs:manage");
+  const isSample = useIsSample("repair_tickets");
   const { tenantTo } = useTenantNav();
   const navigate = useNavigate();
   useStudioWords();
@@ -52,6 +55,8 @@ export default function TicketPage() {
   const api = useMemo(() => createRepairsClient({ baseUrl: API_BASE }), []);
   const [detail, setDetail] = useState<TicketDetail | null>(null);
   const [status, setStatus] = useState<"loading" | "error" | "missing" | "ready">("loading");
+  /** The branch it was just sent to, when this person doesn't see that branch's tickets. */
+  const [sentTo, setSentTo] = useState<string | null>(null);
   // The server says whether there are parts and an invoice to show; without them the ticket is whole all the same.
   const billable = !!detail?.has_bill;
   const [bill, setBill] = useState<TicketBill | "failed" | null>(null);
@@ -85,6 +90,9 @@ export default function TicketPage() {
   const canBill = !!bill && bill !== "failed" && bill.can_bill;
   // The inspection they agreed to can be billed alone, when the repair isn't done.
   const canBillInspection = !!bill && bill !== "failed" && !!bill.agreed_inspection && can("repairs:bill");
+  // It cost the customer nothing: no price, no invoice and no money taken, once that is known.
+  const uncharged = !!ticket && !ticket.price && wentBackUnrepaired(ticket, stages)
+    && (!billable || (!!bill && bill !== "failed" && !bill.invoice && heldOf(bill).payments.length === 0));
   const next = ticket ? nextStep(ticket, stages, !!detail?.message_waiting, can, canBill, detail?.prices) : null;
   return (
     <section dir={lang === "en" ? "ltr" : "rtl"} aria-label={t("بيانات التذكرة")} className="flex flex-col gap-4 sm:p-6">
@@ -93,10 +101,10 @@ export default function TicketPage() {
       </Link>
       <ListState
         status={status === "missing" ? "ready" : status}
-        isEmpty={status === "missing"}
+        isEmpty={status === "missing" || !!sentTo}
         onRetry={() => void load()}
-        emptyTitle={t("التذكرة مش موجودة")}
-        emptyDescription=""
+        emptyTitle={sentTo ? tf("الجهاز اتنقل، وتذكرته بقت عند فرع تاني: {branch}", { branch: sentTo }) : t("التذكرة مش موجودة")}
+        emptyDescription={sentTo && ticket ? `${t("كود التتبع")}: ${ticket.tracking_code}` : ""}
       >
         {ticket && (
           <>
@@ -105,6 +113,7 @@ export default function TicketPage() {
                 <h1 className="text-lg font-semibold"><bdi>{ticket.device_label}</bdi></h1>
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <span dir="ltr">{ticket.tracking_code}</span>
+                  <SampleTag show={isSample(ticket.id)} />
                   <Badge variant={badgeVariant(stages, currentKey(ticket))}>{ticketStageName(stages, currentKey(ticket), lang)}</Badge>
                 </div>
                 <WarrantyLine ticket={ticket} onChange={manage ? () => setDialog("warranty") : undefined} />
@@ -123,7 +132,7 @@ export default function TicketPage() {
             <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto_auto_1fr]">
               <Card className="gap-3 p-4">
                 <h2 className="m-0 text-xs font-semibold text-muted-foreground">{t("السعر")}</h2>
-                <TicketPriceCard ticket={ticket} prices={detail?.prices ?? []} bill={bill === "failed" ? null : bill} stages={stages} next={next} api={api} onChanged={() => void load(true)} />
+                <TicketPriceCard ticket={ticket} prices={detail?.prices ?? []} bill={bill === "failed" ? null : bill} uncharged={uncharged} stages={stages} next={next} api={api} onChanged={() => void load(true)} />
               </Card>
               {billable && bill && (bill === "failed" || bill.adds || bill.parts.length > 0 || bill.invoice || ticket.unbilled || heldOf(bill).payments.length > 0) && (
                 <Card className="gap-3 p-4">
@@ -151,7 +160,8 @@ export default function TicketPage() {
                 <dl className="m-0 grid gap-3 sm:grid-cols-2">
                   <Line label={t("العميل")}>{ticket.customer_name}</Line>
                   <Line label={t("رقم التليفون")}>
-                    {callable ? <a className={TOUCH_LINK} href={`tel:${ticket.customer_phone}`} dir="ltr">{ticket.customer_phone}</a>
+                    {isSample(ticket.id) ? <><bdi dir="ltr">{ticket.customer_phone}</bdi> <span className="text-muted-foreground">{t("(رقم تجريبي)")}</span></>
+                      : callable ? <a className={TOUCH_LINK} href={`tel:${ticket.customer_phone}`} dir="ltr">{ticket.customer_phone}</a>
                       : <>{ticket.customer_phone} <span className="text-destructive-ink">{t("(مش رقم كامل)")}</span></>}
                   </Line>
                   {!!detail?.branches?.length && (
@@ -180,7 +190,8 @@ export default function TicketPage() {
               onInvoice={(canBill && can("repairs:bill")) || canBillInspection ? () => { setDialog(null); setAddress({ invoice: "1" }, { replace: true }); } : undefined} />
             <WarrantyDialog ticket={dialog === "warranty" ? ticket : null} handedOver={detail?.handed_over_on} api={api} onSaved={saved} onClose={() => setDialog(null)} />
             <CustomerDialog ticket={dialog === "customer" ? ticket : null} rule={detail?.phone ?? null} api={api} onSaved={saved} onClose={() => setDialog(null)} />
-            <BranchDialog ticket={dialog === "branch" ? ticket : null} branches={detail?.branches ?? []} api={api} onSaved={saved} onClose={() => setDialog(null)} />
+            <BranchDialog ticket={dialog === "branch" ? ticket : null} branches={detail?.branches ?? []} sees={detail?.sees} api={api}
+              onSaved={(now) => (now.branch && detail?.sees && !detail.sees.includes(now.branch.id) ? setSentTo(now.branch.name) : saved(now))} onClose={() => setDialog(null)} />
             <CancelDialog ticket={dialog === "cancel" ? ticket : null} stages={stages} api={api} onSaved={saved} onClose={() => setDialog(null)}
               onInspection={(_, done) => {
                 setDialog(null);

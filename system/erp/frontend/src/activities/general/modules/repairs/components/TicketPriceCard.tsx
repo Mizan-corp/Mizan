@@ -23,8 +23,8 @@ const VIA: Record<NonNullable<TicketPrice["answered_via"]>, string> = {
 
 /** The repair's one total price, or the inspection's when nothing is repaired, and the customer's answer to it. An answer is for the exact price on the
  * screen: a changed one asks the customer again, and the ones before it stay listed. */
-export default function TicketPriceCard({ ticket, prices, bill, stages, next, api, onChanged }: {
-  ticket: Ticket; prices: TicketPrice[]; bill: TicketBill | null; stages: Stage[]; next: Step | null; api: RepairsClient; onChanged: () => void;
+export default function TicketPriceCard({ ticket, prices, bill, uncharged = false, stages, next, api, onChanged }: {
+  ticket: Ticket; prices: TicketPrice[]; bill: TicketBill | null; uncharged?: boolean; stages: Stage[]; next: Step | null; api: RepairsClient; onChanged: () => void;
 }) {
   const can = useAuth((s) => s.can);
   const lang = useUILang();
@@ -60,7 +60,7 @@ export default function TicketPriceCard({ ticket, prices, bill, stages, next, ap
           {facts(price).map((line) => <p key={line} className="m-0 text-xs text-muted-foreground">{line}</p>)}
         </div>
       ) : (
-        <p className="m-0 text-muted-foreground">{t("لسه مفيش سعر للإصلاح.")}</p>
+        <p className="m-0 text-muted-foreground">{t(uncharged ? "اتسلّم للعميل من غير تكلفة إصلاح." : "لسه مفيش سعر للإصلاح.")}</p>
       )}
       {billed && (
         <p className="m-0 text-warning-ink">

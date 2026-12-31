@@ -320,10 +320,10 @@ async def test_the_repairs_page_says_who_prices_and_leads_to_the_rest():
     async with _client() as c:
         await _modules(env, "inventory", "repairs", "website")
         got = await _pages(c, env)
-        assert got["now"]["repairs"]["en"] == "7 stages · Receipt on a roll"
+        assert got["now"]["repairs"]["en"] == "8 stages · Receipt on a roll"
         assert got["values"]["repairs.who_prices"] == {"ar": "manager", "en": "manager"}
         panels = {s["id"]: s for s in got["sections"] if s["page"] == "repairs"}
-        assert list(panels) == ["intake", "price", "warranty", "stages", "device"]
+        assert list(panels) == ["intake", "price", "warranty", "stages", "device", "branches"]
         # Its receipt's settings stay on the receipts page; the panel that leads to them holds none.
         assert panels["intake"]["settings"] == []
         assert [s["name"] for p in got["sections"] for s in p["settings"] if "repairs/intake" in (s.get("also_on") or [])] == ["repairs.paper", "repairs.terms"]

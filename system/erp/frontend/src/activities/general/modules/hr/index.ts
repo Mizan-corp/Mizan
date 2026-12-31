@@ -13,6 +13,7 @@ const definition: ModuleDefinition = {
   widgets: {},
   settings: {
     "hr.day-pay": lazy(() => import("./settings/DayPay")),
+    "hr.turning": lazy(() => import("./settings/Turning")),
   },
   routes: [
     { path: "hr", perm: "payroll", module: "hr", component: lazy(() => import("./HrPage")) },

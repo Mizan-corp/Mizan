@@ -66,7 +66,7 @@ def test_other_activities_show_the_standard_ladder():
 
     stages = S.declared("repair_ticket", "retail")
     assert [s["id"] for s in stages if s["shown"]] == [
-        "received", "diagnosis", "waiting_parts", "repairing", "ready", "delivered", "cancelled"]
+        "received", "diagnosis", "waiting_parts", "repairing", "ready", "delivered", "returned_unrepaired", "cancelled"]
     # The rest are there for a ticket that stands at one: a shop may have changed activity.
     assert [s["id"] for s in stages] == REPAIR_STAGES
 
@@ -79,25 +79,16 @@ def test_the_site_kit_tracks_repairs_and_sells_products_and_services():
     assert kit["sells"] == {"products": True, "services": True, "track": True, "accounts": False}
 
 
-def test_the_demo_products_say_their_condition_and_warranty():
-    from types import SimpleNamespace as P
-
+def test_the_demo_records_name_no_maker_and_promise_no_warranty():
+    """A shop opens on them, and its site can show them: neither stock figures of a brand nor terms it never gave."""
     from app.activities.electronics import seed
 
-    products = [P(name=n, unit=None, extra=None) for _, items in seed.CATALOG for n, _ in items]
-
-    class Db:
-        async def flush(self):
-            pass
-
-    import asyncio
-
-    asyncio.run(seed.seed(Db(), P(products=products)))
-    conditions = {p.name: (p.extra["condition"], p.extra["warranty_months"]) for p in products}
-    assert conditions["لابتوب Dell Latitude 5490 مستعمل"] == ("used", 3)
-    assert conditions["موبايل iPhone 11 64 جيجا مجدد"] == ("refurbished", 3)
-    assert conditions["رامة DDR4 8 جيجا 3200"] == ("new", 12)
-    assert {p.unit for p in products} == {"عدد"}
+    names = [n for _, items in seed.CATALOG for n, _ in items]
+    words = " ".join([*names, *(" ".join(map(str, t)) for t in (*seed.TICKETS, seed.DELIVERED)), *(" ".join(map(str, s)) for s in seed.SERVICES)])
+    for said in ("ضمان", "warranty", "أصلي", "HP", "Dell", "Lenovo", "Samsung", "Xiaomi", "iPhone", "Apple", "JBL", "Logitech"):
+        assert said.lower() not in words.lower(), said
+    assert len(names) == len(set(names)) and len(dict(seed.CATALOG)["قطع غيار"]) >= 10
+    assert any("مستعمل" in n for n in names) and any("مجدد" in n for n in names)
 
 
 @pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
@@ -106,6 +97,7 @@ async def test_a_new_electronics_workspace_gets_the_package():
     from app.framework import fields as F
     from app.framework import stages as S
     from app.framework.activation import get_active_modules
+    from app.activities.general.modules.repairs.bill import view
     from app.activities.general.modules.repairs.router import create_ticket, list_tickets, move_ticket
     from app.activities.general.modules.repairs.schemas import StageMoveIn, TicketIn
     from app.platform.tenancy.context import bind_tenant, current_tenant_id
@@ -132,6 +124,18 @@ async def test_a_new_electronics_workspace_gets_the_package():
             used = await db.scalar(text("SELECT count(*) FROM products WHERE tenant_id = :t AND extra ->> 'condition' = 'used'"),
                                    {"t": tenant.id})
             assert used and used > 0
+            assert not await db.scalar(text("SELECT count(*) FROM products WHERE tenant_id = :t AND extra ? 'warranty_months'"), {"t": tenant.id})
+
+            # A ticket at each point of a repair, the delivered one with its invoice, and what the shop does.
+            tickets = (await list_tickets(page=1, page_size=50, db=db, user=SimpleNamespace(tenant_id=tenant.id)))["items"]
+            assert {i["stage"] for i in tickets} == {"received", "diagnosis", "quote_sent", "repairing", "ready", "delivered"} and len(tickets) == 6
+            assert {i["stage"]: i["price"]["state"] for i in tickets if i["price"]} == {
+                "quote_sent": "asked", "repairing": "approved", "ready": "approved", "delivered": "approved"}
+            done = next(i for i in tickets if i["stage"] == "delivered")
+            bill = await view(db, uuid.UUID(done["id"]), SimpleNamespace(tenant_id=tenant.id))
+            assert bill["invoice"]["total"] == bill["invoice"]["paid"] == done["price"]["amount"] and len(bill["parts"]) == 1
+            assert bill["labour"] == "300.00" and not bill["can_bill"] and not bill["can_change"]
+            assert await db.scalar(text("SELECT count(*) FROM helpdesk_offerings WHERE tenant_id = :t AND is_active"), {"t": tenant.id}) == 4
 
             # A ticket booked as the front desk would, by someone without the privacy permission.
             desk = SimpleNamespace(tenant_id=tenant.id, id=owner.id, full_name="الاستقبال", effective_permissions=frozenset())

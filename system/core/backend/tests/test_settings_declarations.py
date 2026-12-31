@@ -132,11 +132,22 @@ def test_what_a_setting_needs_is_a_switch_or_a_choice_on_its_page():
     switches = {_name(o, s): sec["page"] for o, sec, s in SETTINGS if s["type"] == "boolean"}
     switches |= {f"{_name(o, s)}={option['value']}": sec["page"] for o, sec, s in SETTINGS if s["type"] == "choice" for option in s["options"]}
     paired = [(_name(o, s), s["needs"], sec["page"]) for o, sec, s in SETTINGS if "needs" in s]
-    paired += [(f"{sec['page']}/{sec['id']}", sec["needs"], sec["page"]) for _, sec in SECTIONS if "needs" in sec]
+    paired += [(f"{sec['page']}/{sec['id']}", sec["needs"], sec["page"]) for _, sec in SECTIONS if "." in sec.get("needs", "")]
     # A whole section rests on one that is always there to be changed.
     resting = {_name(o, s) for o, sec, s in SETTINGS if "needs" in sec or "needs" in s}
     assert not [sec["id"] for _, sec in SECTIONS if sec.get("needs", "").partition("=")[0] in resting]
     assert paired and not [name for name, needs, page in paired if needs == name or switches.get(needs) != page]
+
+
+def test_what_a_section_needs_is_something_a_workspace_may_not_have_yet():
+    # The word a screen says it with (framework/screens.py); one with a dot names a setting, as above.
+    assert {s["needs"] for _, s in SECTIONS if "." not in s.get("needs", ".")} == {"branches"}
+    active, granted = [o.id for o in OWNERS.values()], frozenset({"*", "settings"})
+
+    def branches(**has) -> list[dict]:
+        return [s for s in frame.layout(active, granted, **has)["sections"] if (s["page"], s["id"]) == ("repairs", "branches")]
+    assert [s.get("needs") for s in branches()] == [None], "answered here: the screen looks for a setting of that name"
+    assert branches(without=frozenset({"branches"})) == []
 
 
 def test_only_an_empty_text_is_offered_words():

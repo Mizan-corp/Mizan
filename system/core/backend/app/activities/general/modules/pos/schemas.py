@@ -217,3 +217,10 @@ class ShiftOut(BaseModel):
     closed_at: datetime | None = None
     till_seen_at: datetime | None = None  # when its till last synced
     model_config = {"from_attributes": True}
+
+
+class UncountedDrawers(BaseModel):
+    """Drawers closed without a count, and their cash that is in no total (uncounted.py)."""
+    count: int = 0
+    total: Decimal = Decimal("0")
+    oldest: ShiftOut | None = None  # the one to count first

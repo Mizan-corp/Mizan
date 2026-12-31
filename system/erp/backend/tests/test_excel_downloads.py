@@ -131,7 +131,7 @@ async def test_a_branch_s_stock_is_filtered_by_state_on_all_its_products():
     for name, point, mine, theirs, more in (
         ("a متوفر", 0, 50, None, {}), ("b وصل للحد", 10, 4, 5, {}), ("c خلص", 0, 0, None, {}), ("d خلص هنا", 0, 0, 40, {}),
         ("e ما اتجردش", 0, None, 9, {}), ("f خلص هناك", 3, None, 0, {}), ("g خدمة", 0, None, None, {"kind": "service"}),
-        ("h ما بيتعدش", 0, None, None, {"never": True})):
+        ("h ما بيتعدش", 0, None, None, {"never": True}), ("i قرّب هنا", 5, 3, 40, {})):
         pid = uuid.uuid4()
         await _sql(env, "INSERT INTO products (id, tenant_id, name, unit, retail_price, wholesale_price, cost_price, is_active, reorder_point, "
                         "stock_status, kind, never_count) VALUES (:id, :t, :n, 'قطعة', 10, 9, 5, true, :r, :s, :k, :nv)", id=pid, t=t, n=name, r=point,
@@ -142,7 +142,7 @@ async def test_a_branch_s_stock_is_filtered_by_state_on_all_its_products():
                 await _sql(env, "INSERT INTO stock_balances (tenant_id, warehouse_id, product_id, qty) VALUES (:t, :w, :p, :q)", t=t, w=branch, p=pid, q=qty)
     h = _auth(env["users"]["manager"], t)
     async with _client() as c:
-        for state, names in (("in_stock", ["a متوفر"]), ("low_stock", ["b وصل للحد"]), ("out_of_stock", ["c خلص"]), ("out_here", ["d خلص هنا"]),
+        for state, names in (("in_stock", ["a متوفر"]), ("low_stock", ["b وصل للحد"]), ("out_of_stock", ["c خلص"]), ("out_here", ["d خلص هنا"]), ("low_here", ["i قرّب هنا"]),
                              ("uncounted", ["e ما اتجردش", "f خلص هناك", "صنف"])):
             r = (await c.get("/products", params={"warehouse_id": str(here), "stock_state": state, "page_size": 1}, headers=h)).json()
             assert r["total"] == r["pages"] == len(names), (state, r)

@@ -25,7 +25,7 @@ async def my_screens(db: AsyncSession = Depends(get_db), user: User = Depends(ge
     from app.framework.screens import offers, resolve
 
     from app.platform.community.service import menu_items
-    from app.platform.permissions.branches import several
+    from app.platform.permissions.branches import lacking
 
     acting = getattr(user, "acting_role", None)
     layout = await layouts.get(db, "role", str(acting["id"])) if acting else {}
@@ -40,7 +40,7 @@ async def my_screens(db: AsyncSession = Depends(get_db), user: User = Depends(ge
     modules, features = await open_to(db, user)
     granted, active = getattr(user, "effective_permissions", frozenset()), [*modules, *features]
     out = resolve(layout, activity, acting["code"] if acting else None, granted, active, own, activity_override=override,
-                  without=frozenset() if await several(db) else frozenset({"branches"}), finishing=await finishing(db))
+                  without=await lacking(db), finishing=await finishing(db))
     out["menu"] += offers(activity, granted, active)
     # Community modules' screens (ADR-007) the menu doesn't place, in a group of their own.
     placed = {i["path"] for g in out["menu"] for i in g["items"]}

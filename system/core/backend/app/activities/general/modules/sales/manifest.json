@@ -1,7 +1,7 @@
 {
   "id": "sales",
-  "name": "إدارة المبيعات والفوترة",
-  "name_en": "Sales & Invoicing",
+  "name": "المبيعات",
+  "name_en": "Sales",
   "activity": "general",
   "kind": "business",
   "version": "3.0.0",

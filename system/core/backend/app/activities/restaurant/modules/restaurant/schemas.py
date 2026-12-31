@@ -282,6 +282,17 @@ class OrderLineOut(BaseModel):
     cancelled_by: str | None
 
 
+class DiscountOut(BaseModel):
+    """`over`: dishes were cancelled after it, and it is more than who gave it could give. `most` is what he could."""
+    kind: Literal["percent", "amount"]
+    value: Decimal
+    off: Decimal
+    by: str
+    at: datetime
+    over: bool
+    most: Decimal
+
+
 class OrderOut(BaseModel):
     """`state`: what the hall shows. `bill` they asked for it, `ready` something waits to be carried, `made` nothing does.
     `to_carry`: «الأكل وصلهم» means something now, which on paper is as soon as it is sent."""
@@ -300,6 +311,9 @@ class OrderOut(BaseModel):
     handed_over: bool
     total: Decimal  # what they pay
     tax: Decimal  # the part VAT adds to the prices, when they don't include it
+    before: Decimal  # the dishes, before a discount and that VAT
+    discount: DiscountOut | None
+    bill_old: Literal["without", "other"] | None  # the bill they have in hand was printed without the discount, or with another
     lines: list[OrderLineOut]
 
 
@@ -325,9 +339,26 @@ class BillIn(BaseModel):
 
 
 # ── Paying ──
+class DiscountIn(BaseModel):
+    """On the whole bill, as the till's: a percentage of the dishes, or an amount off them."""
+    kind: Literal["percent", "amount"]
+    value: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
+
+
+class GiveIn(BaseModel):
+    discount: DiscountIn | None  # null takes it off
+
+
+class PriceIn(SendIn):
+    discount: DiscountIn | None = None
+
+
 class DueOut(BaseModel):
+    """`before`: the dishes, before the discount (`off`) and before the VAT that is added on top."""
     total: Decimal
     tax: Decimal
+    before: Decimal
+    off: Decimal
 
 
 class PaymentIn(BaseModel):
@@ -344,6 +375,7 @@ class PayIn(BaseModel):
     payments: list[PaymentIn] = Field(default_factory=list, max_length=5)
     customer_id: uuid.UUID | None = None
     send: SendIn | None = None  # a takeaway paid as it is ordered: its lines go to the kitchen with the money
+    discount: DiscountIn | None = None  # that takeaway's. An order that is there already has its own
 
 
 class PaymentOut(BaseModel):

@@ -231,7 +231,7 @@ async def request(db: AsyncSession, tenant, owner_id, to: str, data_mode: str, n
 async def apply(db: AsyncSession, change: ActivityChange, tenant, admin_user_id) -> dict:
     """Carry out an approved change. Binds the workspace and commits its changes; the caller then
     records the decision on `change` (unbound)."""
-    from app.framework.activation import SECTOR_TO_PRESET, set_active_modules
+    from app.framework.activation import set_active_modules
     from app.framework.composition import ModuleRetention, _delete_data, _export, restore_on_install
     from app.catalog.sectors import PALETTE_HUES
     from app.platform.tenancy.context import bind_tenant
@@ -266,7 +266,7 @@ async def apply(db: AsyncSession, change: ActivityChange, tenant, admin_user_id)
     if new_theme:
         tenant.palette = {**(tenant.palette or {}), "name": new_theme, "hue": PALETTE_HUES.get(new_theme, PALETTE_HUES["mizan"])}
     modules = [m["id"] for m in p["staying"]] + [m["id"] for m in p["joining"]]
-    await set_active_modules(db, modules, preset_id=SECTOR_TO_PRESET.get(to))  # commits
+    await set_active_modules(db, modules)  # commits
 
     return {
         "from": old,

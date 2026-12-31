@@ -316,7 +316,7 @@ def product_filters(search: str | None = None, subcategory_id: uuid.UUID | None 
     return where
 
 
-StockState = Literal["in_stock", "low_stock", "out_of_stock", "out_here", "uncounted"]
+StockState = Literal["in_stock", "low_stock", "out_of_stock", "out_here", "low_here", "uncounted"]
 
 
 async def in_stock_state(db: AsyncSession, warehouse_id: uuid.UUID, state: StockState) -> list:
@@ -328,7 +328,7 @@ async def in_stock_state(db: AsyncSession, warehouse_id: uuid.UUID, state: Stock
         WarehouseProductStatus.warehouse_id == warehouse_id, WarehouseProductStatus.status == "tracked"))
     if state == "uncounted":
         return [Product.kind != stock.SERVICE, Product.never_count.is_(False), ~counted]
-    named = {r.id: "out_here" if r.state == "out_here" else "out_of_stock" if r.qty <= 0 else "low_stock"
+    named = {r.id: r.state if r.state != "low" else "out_of_stock" if r.qty <= 0 else "low_stock"
              for r in await stock.branch_low_stock(db, warehouse_id)}
     of_state = Product.id.not_in(named) if state == "in_stock" else Product.id.in_([i for i, s in named.items() if s == state])
     return [Product.kind != stock.SERVICE, counted, of_state]

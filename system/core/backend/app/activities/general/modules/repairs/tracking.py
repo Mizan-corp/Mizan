@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.repairs import branch as B
+from app.activities.general.modules.repairs import parts
 from app.activities.general.modules.repairs import prices as P
 from app.activities.general.modules.repairs.models import RepairTicket
 from app.activities.general.modules.repairs.service import RECORD, answer_from_site, closed, stages_of
@@ -44,7 +45,7 @@ def public_view(stages: list[dict], stage: str, cancelled: bool, device_label: s
         "step_key": "cancelled" if cancelled else (shown["id"] if shown else stage),
         "step_name": shown["name"] if shown else None, "step_name_en": shown["name_en"] if shown else None,
         "step_position": None if cancelled else position, "step_total": len(rail["steps"]),
-        "public_note": public_note or None, "price": None, "branch": None, "warranty": None,
+        "public_note": public_note or None, "price": None, "branch": None, "paid": None, "warranty": None,
         "updated_on": clock.local_date(updated_at).isoformat() if updated_at else None,
     }
 
@@ -75,6 +76,10 @@ async def visitor_view(db: AsyncSession, ticket_id: uuid.UUID) -> dict | None:
                 view |= {"step_name": "بانتظار موافقتك على تكلفة الكشف", "step_name_en": "Waiting for your answer on the inspection cost"}
             elif P.agreed_after_refusal(price, t.stage, await P.stage_ids(db)):
                 view |= {"step_name": "وافقت على تكلفة الكشف", "step_name_en": "You agreed to the inspection cost"}
+    if (paid := (await parts.paid_so_far(db, [ticket_id])).get(ticket_id)) is not None:
+        agreed = price is not None and P.state(price) == "approved" and not closed(t, stages)
+        # `left` of the price they agreed to; less than nothing: owed to them.
+        view["paid"] = {"amount": paid, "left": price.amount - paid if agreed else None, "currency": price and price.currency}
     return view
 
 
