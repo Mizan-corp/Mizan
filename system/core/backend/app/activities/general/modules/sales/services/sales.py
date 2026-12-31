@@ -917,17 +917,22 @@ async def _other_places(db: AsyncSession, refunds: dict[tuple, Decimal], instead
         await accounts.must_run(db, user, place.safe_id, place.wallet_id)
         out[key] = place
     if drawer := sum((refunds[key] for key, place in out.items() if place == accounts.DRAWER), Decimal("0")):
-        from app.activities.general.modules.pos.service import compute_summary
-
         if not shift_id:
             raise Refusal(400, "مفيش وردية مفتوحة ليك في فرع الفاتورة. افتح وردية، أو اختار مكان تاني.",
                           "You have no open shift in the invoice’s branch. Open one, or choose another place.", code="account_missing")
-        cash = _d((await compute_summary(db, shift_id))["expected_balance"])
-        if cash < drawer:
-            why = ((f"فيه {cash:,.2f} ج.م والمرتجع {drawer:,.2f} ج.م", f"has EGP {cash:,.2f} and the return is EGP {drawer:,.2f}") if sees_balances(user) else
-                   ("مفيهوش كفاية للمرتجع ده", "doesn’t have enough for this return"))
-            raise Refusal(400, f"درجك {why[0]}. اختار مكان تاني.", f"Your drawer {why[1]}. Choose another place.", code="account_short")
+        await drawer_must_hold(db, shift_id, drawer, user)
     return out
+
+
+async def drawer_must_hold(db: AsyncSession, shift_id, amount: Decimal, user) -> None:
+    """Money given back that this drawer never took has to be in it."""
+    from app.activities.general.modules.pos.service import compute_summary
+
+    cash = _d((await compute_summary(db, shift_id))["expected_balance"])
+    if cash < amount:
+        why = ((f"فيه {cash:,.2f} ج.م والمرتجع {amount:,.2f} ج.م", f"has EGP {cash:,.2f} and the return is EGP {amount:,.2f}") if sees_balances(user) else
+               ("مفيهوش كفاية للمرتجع ده", "doesn’t have enough for this return"))
+        raise Refusal(400, f"درجك {why[0]}. اختار مكان تاني.", f"Your drawer {why[1]}. Choose another place.", code="account_short")
 
 
 async def places_to_return_from(db: AsyncSession, warehouse_id, user) -> dict:

@@ -190,7 +190,9 @@ export type HeldPayment = {
   id: string;
   amount: string;
   left: string;
-  method: "cash" | "wallet" | "bank" | "card";
+  /** `before`: paid before the shop had Mizan, on `paid_on`, into nothing here. */
+  method: "cash" | "wallet" | "bank" | "card" | "before";
+  paid_on: string | null;
   /** The wallet or bank account it went into, when one was named; `safe_id`: the bank account's. */
   place: string | null;
   safe_id: string | null;
@@ -198,6 +200,8 @@ export type HeldPayment = {
   by: string | null;
   by_id: string | null;
 };
+/** Where what was paid before Mizan is given back from: no drawer or account here has it. */
+export type OutOf = { method: "cash" | "wallet" | "bank" } & PaidInto;
 export type HeldMoney = {
   total: string;
   /** Of the price, still to be paid; null with no price to count from, or once it is billed. */
@@ -251,10 +255,11 @@ export type InvoiceDraft = {
   warranty_days?: number | null;
   /** What it leaves of the money held: given back, or on `customer_id`'s account. Left out, it stays held. */
   rest?: "back" | "account";
+  before_from?: OutOf;
 };
 
 /** Money taken before the invoice: made for one press of the button, as an invoice's request is. */
-export type DepositDraft = { request_id: string; amount: string; method: HeldPayment["method"] } & PaidInto;
+export type DepositDraft = { request_id: string; amount: string; method: Exclude<HeldPayment["method"], "before"> } & PaidInto;
 export type DepositResult = { payment_id: string; bill: TicketBill };
 
 export type StageChange = {
@@ -343,7 +348,7 @@ export function createRepairsClient({ baseUrl }: { baseUrl: string }) {
     setStage: (ticketId: string, change: StageChange) =>
       request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/stage`, change),
     /** `held`: what becomes of money held for it, `back` from the shift open in `warehouse_id` now. */
-    cancel: (ticketId: string, cancel: { internal_note?: string; held?: "back" | "later"; request_id?: string; warehouse_id?: string | null } = {}) =>
+    cancel: (ticketId: string, cancel: { internal_note?: string; held?: "back" | "later"; request_id?: string; warehouse_id?: string | null; before_from?: OutOf } = {}) =>
       request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/cancel`, cancel),
     history: (ticketId: string) =>
       request<TicketHistory>(baseUrl, "GET", `/repairs/tickets/${ticketId}/history`),
@@ -379,7 +384,13 @@ export function createRepairsClient({ baseUrl }: { baseUrl: string }) {
       request<DepositResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/deposits`, draft),
     correctDeposit: (ticketId: string, paymentId: string, draft: DepositDraft & { reason: string }) =>
       request<DepositResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/deposits/${paymentId}/correct`, draft),
-    giveBack: (ticketId: string, back: { request_id: string; amount: string; warehouse_id: string | null; reason: string }) =>
+    /** Paid before the shop had Mizan, on `paid_on`. */
+    writeBefore: (ticketId: string, draft: { request_id: string; amount: string; paid_on: string; warehouse_id: string | null }) =>
+      request<DepositResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/deposits/before`, draft),
+    /** With no `amount`, it is taken off: he never paid it. */
+    correctBefore: (ticketId: string, paymentId: string, draft: { request_id: string; reason: string; amount?: string; paid_on?: string }) =>
+      request<DepositResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/deposits/before/${paymentId}/correct`, draft),
+    giveBack: (ticketId: string, back: { request_id: string; amount: string; before_from?: OutOf; warehouse_id: string | null; reason: string }) =>
       request<TicketBill>(baseUrl, "POST", `/repairs/tickets/${ticketId}/deposits/give-back`, back),
     receiptSettings: () => request<ReceiptSettings>(baseUrl, "GET", "/repairs/settings/receipt"),
     saveReceiptSettings: (settings: ReceiptSettings) =>

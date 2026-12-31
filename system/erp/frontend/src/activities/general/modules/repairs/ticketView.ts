@@ -167,6 +167,13 @@ export function settle(price: string, held: string): { left: string; over: strin
   return left.lt(0) ? { left: "0.00", over: left.neg().toFixed(2) } : { left: left.toFixed(2), over: null };
 }
 
+/** How much of `amount` given back was paid before the shop had Mizan, or null. It is given back last (sales, held.py). */
+export function beforeIn(held: HeldMoney, amount: string): string | null {
+  const here = held.payments.reduce((sum, p) => (p.paid_on ? sum : sum.plus(readAmount(p.left, 2)!)), readAmount("0", 2)!);
+  const old = readAmount(amount, 2)!.minus(here);
+  return old.gt(0) ? old.toFixed(2) : null;
+}
+
 /** The button that takes money before the invoice. */
 export const takeWord = (price: TicketPrice | null | undefined): string => (forInspection(price) ? "استلم الكشف" : "استلم مقدم");
 
