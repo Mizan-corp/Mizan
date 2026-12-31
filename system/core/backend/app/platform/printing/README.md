@@ -12,8 +12,8 @@ document in a new tab with `?token=` (`openPrintDoc`, `system/erp/frontend/src/l
 token is refused, and a print token opens nothing but documents (#154).
 
 ## Who prints what (`guard` in `routes/__init__.py`)
-Each document needs its permission and a branch the user works in (a manager, `supervise` or
-`reports:finance` reach every branch). An unknown document, or another workspace's (RLS), is a 404.
+Each document needs its permission and a branch the user reaches
+(`permissions/branches.py`). An unknown document, or another workspace's (RLS), is a 404.
 
 | Route | Permission | Branch |
 |---|---|---|
@@ -41,7 +41,8 @@ with its fonts inside the page (`typefaces.py`) and the total in words (`amount_
   pages and keeps its last line, the total and the foot together: give `sums` and `foot` to `lines(end=…)`, which
   puts them in the table's last body (Chrome forgets `break-before: avoid` after a table that has crossed a page).
   The page's script tells which it is; for a PDF, `html_to_pdf` does.
-- A line's unit goes through `unit`: Mizan's own units are in the paper's language, a unit the shop made up is as typed.
+- A line's unit goes through `unit`: Mizan's own units are in the paper's language, a unit the shop made up is as typed. After a
+  count it goes through `beside`: a made-up unit with a number in it stands apart, «30 × كرتونة 24».
 - The logo the shop uploaded goes inside the page, at the size it prints: a PDF can't read `/uploads/…`.
 - A sheet laid out another way (the repairs' intake receipt, two copies on one A4) starts from `BASE` and `heading`, and
   is put together with `style`, `shell` and `when_ready`.
@@ -78,8 +79,8 @@ Tests: `system/erp/backend/tests/test_print_documents.py`, `test_invoice_pdf.py`
 A device beside a printer keeps one page open and prints the papers of its places (a kitchen, a bar). The paper is the module's; the
 station only prints it.
 - A module names its places in its own `papers.py` (`PAPERS = Papers(places)`) and calls `send_paper(…)` in the transaction of what the paper
-  tells of. `key` is its name for the paper: sent twice, it is one paper. `withdraw(key)` takes back one that no device has had; when it
-  answers False, print another paper that says so.
+  tells of. `key` is its name for the paper: sent twice, it is one paper. `withdraw(key)` takes back one that no device has had and
+  nobody told the place of; when it answers False, print another paper that says so. `drop_waiting(place)` is for a place that stops printing.
 - One open page prints for a place. Another waits, and takes over when the first is closed or silent for 90 seconds, or by hand.
 - A page gets one paper at a time and reports it with its next question. A paper that may be out already, or is asked for again, is headed
   «نسخة تانية».

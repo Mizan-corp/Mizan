@@ -204,3 +204,28 @@ def test_the_attendance_report_counts_each_ones_days():
     said = _said(papers.attendance(_shop("ar"), MONTH, days, 4))
     assert said.count("3 أيام حضور") == 2 and "6 أيام حضور" in said and said.count("10.5 ساعة") == 2 and "إجمالي الساعات 21" in said
     assert "بصمة ناقصة في يومين" in said and said.count("ماسجّلش انصراف") == 2 and said.count("عطلة أسبوعية") == 2 and "الجمعة، 6 نوفمبر" in said
+
+
+@pytest.mark.parametrize("lang, came, one, errand, alone_is", [
+    ("ar", ("4 أيام حضور · ", "إجازة يومين · يوم فوق حد الإجازات"), "يوم واحد حضور", "مأمورية عمل", "مأمورية"), ("en", ("4 days attended · ", "leave 2 days · 1 day over the leave limit"), "1 day attended", "Work errand", "Work errand")])
+def test_the_days_are_as_many_on_the_three_reports(lang, came, one, errand, alone_is):
+    """An errand with no time on it was counted by the salary and not by the attendance report, which counted a leave beyond the
+    paid ones where the salary didn't. That one has words of its own, or the counts come to less than the days listed."""
+    odd = [_day(8, status="mission"), *(_day(n, status="leave") for n in (9, 10, 11))]
+    days = [*(_day(n, _at(n, 9), _at(n, 17)) for n in (2, 3, 4)), *odd]
+    pay = {**calculate_payroll(MONA, days, {**RULES, "paid_leave_days": "2"}, {}, month=MONTH), "calculated_from": None}
+    rows = [{**d, "employee_id": 1, "name": "Mona", "emp_code": "", "position": ""} for d in days]
+    entry = {"net_salary": 0, "base_salary": 0, "overtime_pay": 0, "bonus_payment": 0, "bonus": 0, "lateness_deduction": 0, "deductions": 0, "advances": 0, **pay}
+    page = papers.attendance(_shop(lang), MONTH, rows, 4, {1: pay})
+    for said in (_said(page), _said(_detailed(MONA, pay, lang)), _said(papers.payroll(_shop(lang), MONTH, [({"name": "Mona", "emp_code": "", "position": ""}, entry)]))):
+        assert all(x in said for x in came), said[:600]
+    assert errand in _of_each_day(page)[{"ar": "الأحد، 8 نوفمبر", "en": "Sun, 8 November"}[lang]][1]
+    # Two people's together, and nobody over it.
+    two = _said(papers.attendance(_shop(lang), MONTH, [*rows, *({**r, "employee_id": 2} for r in rows)], 4, {1: pay, 2: pay}))
+    assert {"ar": "8 أيام حضور · إجازة 4 أيام · يومين فوق حد الإجازات", "en": "8 days attended · leave 4 days · 2 days over the leave limit"}[lang] in two
+    within = {**calculate_payroll(MONA, days, RULES, {}, month=MONTH), "calculated_from": None}
+    for said in (_said(papers.attendance(_shop(lang), MONTH, rows, 4, {1: within})), _said(_detailed(MONA, within, lang))):
+        assert not any(x in said for x in ("فوق حد", "over the leave limit")), said[:600]
+    # A shop whose salaries aren't counted from attendance: every leave recorded, and the errand is a day attended all the same.
+    alone = _said(papers.attendance(_shop(lang), MONTH, [{**rows[3]}, {**rows[4]}], 4))
+    assert one in alone and alone_is in alone

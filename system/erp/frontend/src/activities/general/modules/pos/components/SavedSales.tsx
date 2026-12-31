@@ -1,10 +1,10 @@
 // Sales saved on this device: the notice that there is no connection, the counts in the till's
 // ribbon, and the list with what each one waits for or why it was refused.
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { CloudOff, CloudUpload, Printer, TriangleAlert } from "lucide-react";
 import { Money } from "@/components/app/shared";
-import { Button, ConfirmDialog, Modal, Spinner } from "@/components/ui";
+import { Button, Input, Modal, Spinner, useToast } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
 import { D, dateTime, formatTime, moneyEGP, qty } from "@/lib/format";
@@ -26,8 +26,8 @@ export function ConnectionNotice({ syncedAt }: { syncedAt?: string }) {
       <div role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-xs text-destructive-ink">
         <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
         <p className="leading-5">
-          <strong>{t("هذا الجهاز لا يحفظ الفواتير (المساحة ممتلئة، أو نافذة خاصة).")}</strong>{" "}
-          {reachable ? t("لا تغلق الصفحة قبل أن يظهر رقم الفاتورة، ولا بيع إذا انقطع الاتصال.") : t("لا يوجد اتصال أيضًا، فلا بيع حتى يعود.")}
+          <strong>{t("الجهاز ده مش بيحفظ الفواتير (المساحة مليانة، أو نافذة خاصة).")}</strong>{" "}
+          {reachable ? t("ماتقفلش الصفحة قبل ما رقم الفاتورة يظهر، ولو النت قطع البيع هيقف.") : t("والنت كمان قاطع، فالبيع واقف لحد ما يرجع.")}
         </p>
       </div>
     );
@@ -67,7 +67,7 @@ export function SavedSalesChips({ onOpen }: { onOpen: () => void }) {
       )}
       {failed.length > 0 && (
         <button type="button" onClick={open} className={`${chip} bg-destructive/10 text-destructive-ink hover:bg-destructive/20`}>
-          <TriangleAlert size={12} aria-hidden /> {tf("لم تُقبل وتحتاج مراجعة: {n}", { n: failed.length })}
+          <TriangleAlert size={12} aria-hidden /> {tf("ما اتسجّلتش، شوف السبب: {n}", { n: failed.length })}
         </button>
       )}
     </>
@@ -90,6 +90,49 @@ export function useStoppedSellers(): { id: string; full_name: string }[] {
   return may && ids.length ? stopped.data ?? [] : [];
 }
 
+const WHY = ["العميل رجّع الحاجة", "سجّلتها من جديد", "كانت تجربة"];
+
+/** Deleting one whose money may be in the drawer: why, for whoever looks at that drawer later. Enter alone doesn't
+ * delete, as a scan into the box ends with it. */
+function DeleteSale({ sale, onClose }: { sale: QueuedSale; onClose: () => void }) {
+  const { t, tf } = useErpText();
+  const { toast } = useToast();
+  const reachable = useConnection((s) => s.reachable);
+  const [why, setWhy] = useState("");
+  const del = useMutation({
+    mutationFn: () => discardSale(sale, why.trim()),
+    onSuccess: (number) => {
+      if (number) toast("success", tf("البيعة دي طلعت متسجّلة برقم {number}، فاتشالت من الجهاز بس.", { number }));
+      onClose();
+    },
+    onError: (e) => toast("error", (e as Error).message),
+  });
+  return (
+    <Modal open onClose={onClose} title={t("حذف فاتورة ما اتسجّلتش")}>
+      <div className="flex flex-col gap-4 text-sm leading-6">
+        {sale.summary && <p className="flex items-center justify-between gap-3"><bdi className="num text-muted-foreground">{temporaryNumber(sale.id)}</bdi><Money value={Number(sale.summary.total)} className="text-base font-bold" /></p>}
+        <p>{t("مش هتبان في المبيعات ولا الدرج ولا المخزون. احذفها بس لو لغيت البيع أو سجّلته من جديد.")}</p>
+        <div className="flex flex-col gap-2">
+          <span id="delete-why" className="font-semibold">{t("بتحذفها ليه؟")}</span>
+          <div className="flex flex-wrap gap-2">
+            {WHY.map((w) => (
+              <button key={w} type="button" aria-pressed={why === t(w)} onClick={() => setWhy(t(w))}
+                className={`min-h-11 rounded-lg border px-3 font-medium ${why === t(w) ? "border-primary bg-primary/8 text-primary" : "border-input hover:border-primary/50"}`}>{t(w)}</button>
+            ))}
+          </div>
+          <Input aria-labelledby="delete-why" dir={why ? "auto" : undefined} className="h-11" maxLength={200} value={why} placeholder={t("أو اكتب السبب")} onChange={(e) => setWhy(e.target.value)} />
+        </div>
+        <p className="text-[13px] text-muted-foreground">{t("هيتكتب باسمك في «مين عمل إيه» بالمبلغ والسبب، وصاحب المحل ومدير الفرع هيوصلهم خبر.")}</p>
+        {!reachable && <p role="alert" className="text-[13px] font-medium text-warning-ink">{t("الحذف محتاج نت. استنى لما يرجع.")}</p>}
+        <div className="flex gap-2">
+          <Button variant="danger" className="h-11 flex-1" disabled={why.trim().length < 2 || !reachable || del.isPending} onClick={() => del.mutate()}>{del.isPending ? <Spinner /> : t("حذفها من الجهاز")}</Button>
+          <Button variant="ghost" className="h-11" onClick={onClose}>{t("رجوع")}</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 /** `mine`: the reader's to send, theirs or a stopped colleague's. */
 function SavedSale({ sale, mine, onDiscard }: { sale: QueuedSale; mine: boolean; onDiscard: () => void }) {
   const { t, tf, named } = useErpText();
@@ -98,7 +141,7 @@ function SavedSale({ sale, mine, onDiscard }: { sale: QueuedSale; mine: boolean;
   const me = useAuth((a) => a.user?.id);
   const theirs = !!sale.user_id && sale.user_id !== me;
   const state = !mine ? tf("تُرسل عندما يدخل {name} بحسابه على هذا الجهاز", { name: sale.user_name ?? "—" })
-    : sale.status === "failed" ? t("لم يقبلها الخادم")
+    : sale.status === "failed" ? t("ما اتسجّلتش")
       : sale.needs_renewal ? t("محفوظة على الجهاز، وتُرسل بعد تجديد الاشتراك")
       : sale.needs_shift ? t(theirs ? "لا توجد له وردية مفتوحة تُسجَّل فيها" : "تنتظر وردية مفتوحة: افتح وردية لتُرسل فيها") : t(theirs ? "محفوظة على الجهاز، ولم تُرسل بعد" : "محفوظة على الجهاز ده، وهتتبعت لما النت يرجع");
   return (
@@ -112,6 +155,7 @@ function SavedSale({ sale, mine, onDiscard }: { sale: QueuedSale; mine: boolean;
       </div>
       {s && <p className="line-clamp-2 text-muted-foreground">{s.lines.map((l) => `${l.name} × ${qty(l.qty)}`).join(t("، "))}</p>}
       {sale.error && <p className="font-medium text-destructive-ink">{tf("السبب: {why}", { why: named(sale.error, sale.error_en) })}</p>}
+      {mine && sale.status === "failed" && <p className="text-muted-foreground">{t("صلّح السبب ده وبعدها دوس «إعادة الإرسال». لو محتاج صلاحية مش عندك، نادي المدير قبل ما تحذفها.")}</p>}
       {mine && sale.status === "failed" && (
         <div className="flex gap-2">
           <Button variant="outline" className="h-9 pointer-coarse:h-11 text-xs" onClick={async () => { sound.click(); await retrySale(sale); void sendWaiting(theirs ? sale.user_id : undefined); }}>{t("إعادة الإرسال")}</Button>
@@ -179,14 +223,7 @@ export function SavedSalesDialog({ open, onClose }: { open: boolean; onClose: ()
           })}
         </div>
       </Modal>
-      <ConfirmDialog
-        open={!!discarding}
-        onClose={() => setDiscarding(null)}
-        onConfirm={() => { if (discarding) void discardSale(discarding.id); setDiscarding(null); }}
-        title={t("حذف فاتورة لم تُسجَّل")}
-        message={t("لن تظهر هذه البيعة في المبيعات أو الدرج أو المخزون. احذفها فقط إذا ألغيت البيع أو سجّلته من جديد.")}
-        confirmLabel={t("حذفها من الجهاز")}
-      />
+      {discarding && <DeleteSale sale={discarding} onClose={() => setDiscarding(null)} />}
     </>
   );
 }
@@ -233,7 +270,7 @@ export function UnsentNotice({ warehouseId, cashierId }: { warehouseId: string |
         <p>{tf("على هذا الجهاز فواتير تُرسل بعد تجديد الاشتراك ({n})، ونقديتها {cash} غير محسوبة في المتوقع.", { n: later.length, cash: cash(later) })}</p>
       )}
       {refused.length > 0 && (
-        <p>{tf("على هذا الجهاز فواتير لم يقبلها الخادم ({n})، ونقديتها {cash} غير محسوبة في المتوقع. راجعها من نقطة البيع قبل الإغلاق.", { n: refused.length, cash: cash(refused) })}</p>
+        <p>{tf("على الجهاز ده فواتير ما اتسجّلتش ({n})، ونقديتها {cash} غير محسوبة في المتوقع. راجعها من نقطة البيع قبل الإغلاق.", { n: refused.length, cash: cash(refused) })}</p>
       )}
     </div>
   );

@@ -208,6 +208,7 @@ CHECKED_INSIDE = {
     ("GET", "/repairs/tickets/{ticket_id}/receipt"): _PRINT.format("repairs:view or repairs:manage, with the module on (repairs _print_user)"),
     ("GET", "/repairs/tickets/{ticket_id}/invoice/print"): _PRINT.format("repairs:view or repairs:manage, with the module on (repairs _print_user)"),
     ("GET", "/sales/held/{payment_id}/receipt"): _PRINT.format("sales, pos, accounting:view, shifts or shifts:own, in the payment's branch (printing guard)"),
+    ("GET", "/restaurant/orders/{order_id}/bill"): _PRINT.format("restaurant:serve, in the order's branch, with the module on (restaurant _printer)"),
     ("GET", "/reports/inventory/print"): _PRINT.format("reports or inventory, in a branch the user reaches"),
 }
 
@@ -632,7 +633,7 @@ async def test_an_activitys_module_answers_only_workspaces_that_use_the_activity
     async with _client() as c:
         for path in ("/modules/restaurant/summary", "/modules/restaurant/kitchen-orders", "/pharmacy/summary"):
             r = await c.get(path, headers=admin)
-            assert r.status_code == 403 and "غير مفعلة" in r.json()["detail"], (path, r.text)
+            assert r.status_code == 403 and "مقفول" in r.json()["detail"], (path, r.text)
         await _set_modules(tid, ["core", "pos", "finance", "batches"])
         # Any module of the activity opens the one the loader guards (require_activity).
         assert (await c.get("/pharmacy/summary", headers=admin)).status_code == 200

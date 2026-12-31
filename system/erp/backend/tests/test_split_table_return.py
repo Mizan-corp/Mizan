@@ -123,7 +123,7 @@ async def test_another_place_only_when_the_drawer_cannot_pay_or_for_who_moves_mo
 
     # His drawer can't cover it: he picks another, and one that can't is refused as in any return, with nothing recorded.
     await _sql(env, "UPDATE shifts SET initial_amount = 0 WHERE id = :s", s=env["shift_id"])
-    await _sql(env, "UPDATE drawer_transactions SET amount = 50 WHERE shift_id = :s", s=env["shift_id"])
+    await _sql(env, "UPDATE drawer_transactions SET amount = 50 WHERE shift_id = :s AND tenant_id = :t", s=env["shift_id"], t=env["tenant_id"])
     before = await _written(env)
     refused = await _refusal(_return(env, sale, seller, out_of=DRAWER))
     assert refused.code == "account_short" and "50" not in refused.detail + refused.en, "he isn't told what is in it"

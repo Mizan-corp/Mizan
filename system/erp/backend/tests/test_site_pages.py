@@ -77,7 +77,9 @@ def test_the_registry_covers_the_contract_blocks():
                                 "account_orders", "wishlist_toggle", "account_wishlist",
                                 "services_catalog", "service_request", "page_band", "empty_state",
                                 # ADR-020 Phase 2: the shop's blocks and the home hero.
-                                "product_listing", "product_detail", "product_rail", "category_tiles", "shop_hero"}
+                                "product_listing", "product_detail", "product_rail", "category_tiles", "shop_hero",
+                                # The newest few of the pages a module brings.
+                                "module_strip"}
     assert all(b["version"] == 1 for b in PAGE_BLOCKS.values())
 
 

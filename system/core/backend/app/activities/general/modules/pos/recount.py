@@ -52,7 +52,7 @@ def _words(difference: Decimal) -> tuple[str, str]:
 
 
 async def _tell(db: AsyncSession, shift: Shift, was: Decimal, invoice: str) -> None:
-    who = {shift.closed_by, shift.counted_by, shift.deposit_received_by, *await people(db, shift.tenant_id, "supervise")} - {None}
+    who = {shift.closed_by, shift.counted_by, shift.deposit_received_by, *await people(db, shift.tenant_id, "supervise", branch=shift.warehouse_id)} - {None}
     unread = {n.user_id: n for n in (await db.execute(select(Notification).where(
         Notification.type == NOTICE, Notification.is_read.is_(False), Notification.user_id.in_(who),
         Notification.data_json["shift_id"].astext == str(shift.id)))).scalars()}

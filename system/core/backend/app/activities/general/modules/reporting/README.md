@@ -26,7 +26,7 @@ are not built yet.
 | `/reports/sales/daily`, `/reports/sales/trend` (the "today's revenue" widget) | `reports` or `pos` |
 | `/reports/sales/monthly`, `top-products`, `by-cashier`, `/reports/ledger/daily-items`, `/reports/ledger/periodic`, `/reports/fields/{record}/{key}`, `/export/sales` | `reports` |
 | `/reports/profit`, `/reports/profit/stock`, `/reports/profit/shifts`, `/reports/cash-flow`, `/reports/aging` | `reports:finance` |
-| `/admin/overview` | `reports:finance` and every branch (manager or `supervise`) |
+| `/admin/overview` | `reports:finance` and every branch |
 | `/reports/inventory/print` (print token) | `reports` or `inventory`; costs only with `reports:finance` |
 | `/export/products`, `/export/stock` | `inventory` (stock costs only with `reports:finance`) |
 | `/export/customers` / `suppliers` / `expenses` / `purchases` | `customers` / `purchases` / `finance` / `purchases` |
@@ -36,7 +36,7 @@ are not built yet.
 `finance` or `admin`.
 
 ## Branches
-A manager or a holder of `supervise` sees every branch, or the one they pick. Anyone else sees only
+Whoever reaches every branch (`permissions/branches.py`) sees them all, or the one they pick. Anyone else, a branch manager too, sees only
 the branches assigned to them (`user_warehouses`) when no branch is picked, and gets a 403 for
 another branch; with no branch assigned their reports are empty. An unknown branch is a 404.
 Expenses with no branch (company expenses, salaries), customers' and suppliers' payments and
@@ -69,7 +69,7 @@ ledger dates its entries in; there is no workspace time zone setting yet). `to` 
 - **What drawers were short of** («عجز الورديات», an expense) **and over by** (other income) is in the profit either
   way (`_shift_differences`): what a shift closed or was counted with, and on its own day, in the shift's branch, what
   changed it later: a sale that arrived after closing, a payment found never taken, what a cashier who left is owed
-  back. The line is below zero where only corrections are in the dates. What a month's salaries were deducted for a
+  back, cash somebody was said to hold and the owner made a shortage of. The line is below zero where only corrections are in the dates. What a month's salaries were deducted for a
   shortage is less of it, in the shift's branch. `/reports/profit/shifts` lists what is behind the line; a month's
   salaries are there by branch, with nobody's name: whose pay it was is for whoever sees the payroll.
 - **Salaries** are all that was earned, not only what was paid, split as the ledger's entry splits them
@@ -87,6 +87,8 @@ ledger dates its entries in; there is no workspace time zone setting yet). `to` 
   (`accounting/posting/inventory.py`). `without_cost` counts the products in a line with no known cost: the line
   is there for them even at 0.00. A cost found later is on the movement's day from the documents and on the
   day it was found in the ledger. `/reports/profit/stock` lists the movements behind a line.
+- **Goods sold before they came in** (below zero) were sold at the average of then. What they cost more or less once
+  their price is known (`stock_movements.sold_cost_change`) is in the cost of goods sold on the day they came in, either way.
 - **The two lists behind the lines** give `value` as what it adds to the line, as `expenses_detail` gives its amounts.
   The screen shows a cost below zero in both, so a list ends with its line's own number.
 - **Cash flow** (REP-8), as `lines` keyed like the ledger's sources (`sale`, `sale_return`,
@@ -148,7 +150,7 @@ staying as they are; a change to one of them must update `service.py`, `routes/`
 |---|---|
 | sales | `sales` (status, return_of, warehouse_id, cashier_id, customer_id, net_total, tax_amount, discount_amount, is_credit, paid_amount, created_at), `sale_items` (net_amount, unit_cost), `sale_payments` |
 | pos | `shifts`, `drawer_transactions` (type, category_id, cancelled_at) |
-| inventory | `products` (avg_cost, cost_price, retail_price), `categories`, `subcategories`, `stock_movements` (movement_type, `IN_TYPES`, unit_cost, ref_type, ref_id, first_count), `stock_transfers`, `stocktakes` (number), `stock_balances`, `warehouses` |
+| inventory | `products` (avg_cost, cost_price, retail_price), `categories`, `subcategories`, `stock_movements` (movement_type, `IN_TYPES`, unit_cost, ref_type, ref_id, first_count, sold_cost_change), `stock_transfers`, `stocktakes` (number), `stock_balances`, `warehouses` |
 | purchases | `purchase_orders`, `purchase_order_items`, `purchase_returns`, `suppliers`, `supplier_transactions` |
 | finance | `expenses` (status, date, payment_method, tax_amount, warehouse_id), `expense_vendors`, `financial_categories`, `safes` |
 | contacts | `customers`, `customer_payments`, `customer_adjustments`, `customer_settlements` |

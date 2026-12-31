@@ -8,8 +8,9 @@ export interface ExpiringBatch {
 }
 
 /** Expired batches with stock, then those expiring within `days`, soonest first. */
-export function useExpiringBatches(warehouseId: string | null | undefined, days = 90) {
+export function useExpiringBatches(warehouseId: string | null | undefined, days = 90, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["batches", "expiring", warehouseId, days],
     queryFn: () => api.get<ExpiringBatch[]>("/modules/batches/expiring", { days, ...(warehouseId ? { warehouse_id: warehouseId } : {}) }),
   });

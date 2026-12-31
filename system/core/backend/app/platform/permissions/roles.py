@@ -31,6 +31,9 @@ ROLE_LABELS_EN = {
     "kitchen":       "Kitchen",
 }
 
+# The general manager's role in somebody without «كل الفروع»: (Arabic, English).
+BRANCH_MANAGER = ("مدير فرع", "Branch manager")
+
 # What each does, in a sentence for whoever gives it.
 ROLE_ABOUT = {
     "admin":         ("كل حاجة، ومنها الموظفين والإعدادات.", "Everything, including staff and settings."),
@@ -50,6 +53,24 @@ ROLE_ABOUT = {
                       "Takes orders at the tables and for takeaway, and sends them. No cancelling once sent."),
     "kitchen":       ("شاشة المطبخ: اللي مطلوب، واللي جهز، واللي خلص.", "The kitchen's screen: what is wanted, what is ready, what ran out."),
 }
+
+
+def brought(manifest: dict) -> list[str]:
+    """The codes of the roles a module brings (`brings_roles`)."""
+    return [r["code"] if isinstance(r, dict) else r for r in manifest.get("brings_roles", [])]
+
+
+def _add_module_roles() -> None:
+    """The roles modules make themselves: a whole role in `brings_roles`, where a code is one of those above."""
+    from app.framework.loader import manifest_index
+
+    for manifest in manifest_index().values():
+        for role in manifest.get("brings_roles", []):
+            if isinstance(role, dict):
+                code = role["code"]
+                ROLE_LABELS[code], ROLE_LABELS_EN[code] = role["name"], role["name_en"]
+                ROLE_ABOUT[code] = (role["about"], role["about_en"])
+                ROLE_DEFAULT_PERMISSIONS[code] = role["permissions"]
 
 
 def role_name_en(role) -> str | None:
@@ -152,3 +173,6 @@ def standard_permissions(role: str) -> list[str]:
         return all_permissions()
     from_modules = {p["id"] for p in declared_permissions() if role in p.get("roles", ())}
     return sorted(set(ROLE_DEFAULT_PERMISSIONS.get(role, [])) | set(ROLE_IMPLIED_PERMISSIONS.get(role, [])) | from_modules)
+
+
+_add_module_roles()

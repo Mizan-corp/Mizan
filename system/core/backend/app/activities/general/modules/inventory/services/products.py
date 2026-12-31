@@ -21,6 +21,7 @@ from app.activities.general.modules.inventory.models.product import (
     category_photo_owner,
 )
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
+from app.framework import idempotency
 from app.platform.auth.models.user import User
 from app.activities.general.modules.inventory.schemas.product import (
     CategoryCreate,
@@ -315,7 +316,7 @@ def product_filters(search: str | None = None, subcategory_id: uuid.UUID | None 
     return where
 
 
-StockState = Literal["in_stock", "low_stock", "out_of_stock", "out_here", "uncounted"]
+StockState = Literal["in_stock", "low_stock", "out_of_stock", "out_here", "low_here", "uncounted"]
 
 
 async def in_stock_state(db: AsyncSession, warehouse_id: uuid.UUID, state: StockState) -> list:
@@ -327,7 +328,7 @@ async def in_stock_state(db: AsyncSession, warehouse_id: uuid.UUID, state: Stock
         WarehouseProductStatus.warehouse_id == warehouse_id, WarehouseProductStatus.status == "tracked"))
     if state == "uncounted":
         return [Product.kind != stock.SERVICE, Product.never_count.is_(False), ~counted]
-    named = {r.id: "out_here" if r.state == "out_here" else "out_of_stock" if r.qty <= 0 else "low_stock"
+    named = {r.id: r.state if r.state != "low" else "out_of_stock" if r.qty <= 0 else "low_stock"
              for r in await stock.branch_low_stock(db, warehouse_id)}
     of_state = Product.id.not_in(named) if state == "in_stock" else Product.id.in_([i for i, s in named.items() if s == state])
     return [Product.kind != stock.SERVICE, counted, of_state]
@@ -624,7 +625,7 @@ async def _open_stock(db: AsyncSession, p: Product, qty: Decimal, warehouse_id: 
 async def add_product(db: AsyncSession, data: ProductCreate, user: User, *, by_itself: bool = False) -> Product:
     """A new product, with its first count when a quantity is given. The caller commits. `by_itself`: a module makes it for its
     own use, as repairs does the item labour is sold as; nobody added it, so the activity log leaves it out of «المهم»."""
-    payload = data.model_dump(exclude={"kind", "stock_status", "never_count", "opening_qty", "opening_warehouse_id"})
+    payload = data.model_dump(exclude={"kind", "stock_status", "never_count", "opening_qty", "opening_warehouse_id", "client_id"})
     if data.opening_qty is not None and (data.kind == stock.SERVICE or data.never_count):
         raise HTTPException(422, "الخدمة مالهاش كمية." if data.kind == stock.SERVICE else "صنف ما بيتعدّش ومكتوب له كمية: اختار واحدة منهم.")
     for key in ("code", "barcode", "name_en", "warranty", "warranty_en", "description", "description_en"):
@@ -654,9 +655,18 @@ async def add_product(db: AsyncSession, data: ProductCreate, user: User, *, by_i
     return p
 
 
-async def create_product(db: AsyncSession, data: ProductCreate, user: User) -> ProductOut:
+async def create_product(db: AsyncSession, data: ProductCreate, user: User, key: str | None = None) -> ProductOut | dict:
+    """`key` is the attempt's (app/framework/idempotency.py): sent again, it gets the first answer."""
+    if (first := await idempotency.claim(db, "product.create", key, data.model_dump(exclude={"client_id"}), user.id)) is not None:
+        return first
     p = await add_product(db, data, user)
-    await _commit_or_conflict(db, _barcode_in_use(p.barcode))
+
+    async def keep() -> None:
+        if key:
+            await db.refresh(p)
+            await idempotency.remember(db, "product.create", key, ProductOut.model_validate(p))
+
+    await _commit_or_conflict(db, _barcode_in_use(p.barcode), keep)
     await db.refresh(p)
     return p
 
@@ -751,15 +761,14 @@ async def update_product(
     changes = changed({k: getattr(p, k) for k in sent}, sent)
     named = p.name
     await _set_stock_kind(db, p, payload)
-    had_cost = p.avg_cost or p.cost_price
+    if (cost := payload.pop("cost_price", None)) is not None and cost != p.cost_price:
+        await stock.type_costs(db, {p.id: cost}, current_user.id)
+        await db.refresh(p, ["cost_price", "avg_cost"])
     filed = (p.category_id, p.subcategory_id)
     for k, v in payload.items():
         setattr(p, k, v)
     if (p.category_id, p.subcategory_id) != filed:
         await _bring_to_site(db, products={p.id})
-    if not had_cost and p.cost_price:
-        await db.flush()
-        await stock.first_costs(db, {p.id: p.cost_price}, current_user.id)
     if changes:
         await audit_log(db, "product", "update", current_user.id, current_user.full_name, product_id,
                         {"product": named, **await with_names(db, changes, FILED_IN)}, "تعديل المنتج")
@@ -821,13 +830,13 @@ async def product_movements(
     params["offset"] = (page - 1) * page_size
     rows = await db.execute(text(f"""
         SELECT sm.*, p.name as product_name, w.name as warehouse_name,
-               u.full_name as created_by_name, {stock.STOCKTAKE_NUMBER}
+               u.full_name as created_by_name, {stock.STOCKTAKE_NUMBER}, {stock.TRANSFER_NUMBER}
         FROM stock_movements sm
         LEFT JOIN products p ON p.id = sm.product_id
         LEFT JOIN warehouses w ON w.id = sm.warehouse_id
         LEFT JOIN users u ON u.id = sm.created_by
         WHERE sm.tenant_id = :tid AND {where_sql}
-        ORDER BY sm.created_at DESC LIMIT :limit OFFSET :offset
+        ORDER BY sm.created_at DESC, sm.id LIMIT :limit OFFSET :offset
     """), params)
     items = [dict(r._mapping) for r in rows.fetchall()]
     return {"items": items, "total": total, "page": page, "size": page_size, "pages": pages}

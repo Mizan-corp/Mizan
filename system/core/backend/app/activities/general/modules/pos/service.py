@@ -10,9 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BusinessError, ForbiddenError, NotFoundError
 from app.core.ratelimit import RateLimiter
+from app.framework import idempotency
 from app.framework.events import notify
 from app.platform.audit.service import log as audit_log
+from app.activities.general.modules.pos.by_hand import undone_elsewhere
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
+from app.activities.general.modules.pos.schemas import DrawerTxOut
 from app.activities.general.modules.pos.offline import away_since, within
 from app.platform.tenancy.clock import local_date, stamp
 from app.platform.tenancy.context import bound_tenant_id
@@ -103,9 +106,15 @@ async def own_drawer(db: AsyncSession, user_id: uuid.UUID, warehouse_id: uuid.UU
     return shift
 
 
+def locked(shift_id: uuid.UUID):
+    """The shift under its lock, as it is now. A route has often read it already, and without `populate_existing` that copy is
+    the answer: one closed while this waited would still be open in it, and be closed again."""
+    return select(Shift).where(Shift.id == shift_id).with_for_update().execution_options(populate_existing=True)
+
+
 async def close_shift(db: AsyncSession, shift_id: uuid.UUID, closing_balance: Decimal, next_day_drawer: Decimal | None, notes: str | None, closed_by: uuid.UUID) -> dict:
     """Close a shift: compute summary, store expected_balance + difference."""
-    result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
+    result = await db.execute(locked(shift_id))
     shift = result.scalar_one_or_none()
     if not shift:
         raise NotFoundError(SHIFT_NOT_FOUND)
@@ -144,25 +153,23 @@ async def close_shift(db: AsyncSession, shift_id: uuid.UUID, closing_balance: De
 
 async def _deposit_to_safe(db: AsyncSession, shift: Shift, amount: Decimal, manager_id, user_id) -> None:
     """The cash a manager takes out of the drawer when closing a shift (ADR-014 D4) goes into the
-    workspace's safe, as a deposit for that shift (the ledger moves it from the branch drawer to the
-    safe). The close request names no safe, so this happens only when the workspace has exactly one
-    active cash safe; with none or several the amount stays recorded on the shift and nothing moves."""
-    from app.activities.general.modules.finance.services import safes
+    branch's safe, or the company's (accounts.cash_safe), as a deposit for that shift (the ledger moves it from the
+    branch drawer to the safe). The close request names no safe: with several to choose from, or none, the amount stays
+    recorded on the shift and nothing moves."""
+    from app.activities.general.modules.finance.services import accounts, safes
     from app.platform.auth.models.user import User
 
     if not amount or amount <= 0:
         return
-    safe_ids = (await db.execute(sqlt(
-        "SELECT id FROM safes WHERE tenant_id = :tid AND is_active AND COALESCE(safe_type, 'cash') <> 'bank' "
-        "ORDER BY created_at, id"
-    ), {"tid": shift.tenant_id})).scalars().all()
-    if len(safe_ids) != 1:
+    safe_id = await accounts.cash_safe(db, shift.warehouse_id)
+    if safe_id is None:
         return
     user = await db.get(User, user_id)
     note = "إيداع نقدية وردية عند الإغلاق بحضور المدير"
-    await safes.deposit(db, safe_ids[0], amount, user, shift_id=shift.id, warehouse_id=shift.warehouse_id,
-                        received_by_id=manager_id, notes=note)
-    await notify("safe.deposited", db, movement_id=uuid.uuid4(), safe_id=safe_ids[0], amount=amount,
+    movement_id = uuid.uuid4()
+    await safes.deposit(db, safe_id, amount, user, shift_id=shift.id, warehouse_id=shift.warehouse_id,
+                        received_by_id=manager_id, notes=note, movement_id=movement_id)
+    await notify("safe.deposited", db, movement_id=movement_id, safe_id=safe_id, amount=amount,
                  shift_id=shift.id, note=note, user_id=user_id)
 
 
@@ -203,12 +210,13 @@ async def _actor(db: AsyncSession, actor) -> "User":
     return user
 
 
-async def verify_approver(db: AsyncSession, manager_id: uuid.UUID, password: str, actor) -> "User":
-    """The manager approving `actor`'s request with their password: an active user of this
-    workspace who can approve (can_approve). Rate limited and locked after repeated failures."""
+async def verify_approver(db: AsyncSession, manager_id: uuid.UUID, password: str, actor, shift_id: uuid.UUID) -> "User":
+    """The manager approving `actor`'s request about this shift with their password: an active user of this
+    workspace who can approve (can_approve) and works in the shift's branch. Rate limited and locked after repeated failures."""
     from app.platform.auth.models.user import User
     from app.platform.auth.security import verify_password
     from app.platform.permissions.access import load_acting
+    from app.platform.permissions.branches import works_in
 
     tid = actor.tenant_id
     await APPROVAL_ATTEMPTS.hit(f"pos-approve:user:{actor.id}")
@@ -224,6 +232,9 @@ async def verify_approver(db: AsyncSession, manager_id: uuid.UUID, password: str
             await load_acting(db, mgr)
     if mgr is None or not mgr.is_active or mgr.tenant_id != tid or not can_approve(mgr):
         raise BusinessError(NOT_AN_APPROVER)
+    shift = (await db.execute(select(Shift.warehouse_id).where(Shift.id == shift_id))).first()
+    if shift and not await works_in(db, mgr, shift.warehouse_id):
+        raise BusinessError(f"«{mgr.full_name}» مش مضاف على فرع الوردية دي. اختار مدير من الفرع.")
     if not verify_password(password or "", mgr.password_hash):
         for key in keys:
             await APPROVAL_FAILURES.add(key)
@@ -251,9 +262,9 @@ async def close_shift_with_manager(db: AsyncSession, shift_id: uuid.UUID, data, 
     actor = await _actor(db, actor)
     current_user_id = actor.id
     keep = _next_day_drawer(data.closing_balance, data.next_day_drawer)
-    mgr = await verify_approver(db, data.manager_id, data.manager_password, actor)
+    mgr = await verify_approver(db, data.manager_id, data.manager_password, actor, shift_id)
 
-    result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
+    result = await db.execute(locked(shift_id))
     shift = result.scalar_one_or_none()
     if not shift:
         raise NotFoundError(SHIFT_NOT_FOUND)
@@ -469,10 +480,14 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
 
     stopped = shift.closed_at is None and await db.scalar(
         sqlt("SELECT NOT is_active FROM users WHERE id = :u"), {"u": shift.cashier_id}) is True
+    from app.activities.general.modules.pos.let_go import deleted_of
     from app.activities.general.modules.pos.never_taken import corrections
 
+    deleted, deleted_cash = await deleted_of(db, shift)
     return {
         "shift_id": shift_id,
+        "deleted_count": deleted,
+        "deleted_cash": deleted_cash,
         "corrections": await corrections(db, shift),
         "late_count": late.n if late else 0,
         "late_cash": late.cash if late else Decimal("0"),
@@ -511,10 +526,10 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
 
 async def _receiver(db: AsyncSession, to_user_id: uuid.UUID, shift: Shift):
     """Who takes over a drawer (POS-5): an active user of this workspace, not the shift's own
-    cashier, whose role holds `shifts`, and who works in the shift's branch (assigned to it, or a
-    manager / `supervise` holder)."""
-    from app.platform.auth.models.user import User, user_warehouses
+    cashier, whose role holds `shifts`, and who works in the shift's branch."""
+    from app.platform.auth.models.user import User
     from app.platform.permissions.access import can, load_acting
+    from app.platform.permissions.branches import works_in
 
     if to_user_id == shift.cashier_id:
         raise BusinessError("لا يمكن تسليم العهدة إلى صاحب الوردية نفسه")
@@ -524,11 +539,8 @@ async def _receiver(db: AsyncSession, to_user_id: uuid.UUID, shift: Shift):
     await load_acting(db, user)
     if not can(user, "shifts"):
         raise BusinessError(f"{user.full_name} لا يملك صلاحية الورديات والدرج")
-    if not (user.is_manager or can(user, "supervise")):
-        assigned = (await db.execute(select(user_warehouses.c.warehouse_id).where(
-            user_warehouses.c.user_id == user.id, user_warehouses.c.warehouse_id == shift.warehouse_id))).first()
-        if assigned is None:
-            raise BusinessError(f"{user.full_name} غير مسند إلى فرع هذه الوردية")
+    if not await works_in(db, user, shift.warehouse_id):
+        raise BusinessError(f"{user.full_name} غير مسند إلى فرع هذه الوردية")
     return user
 
 
@@ -540,7 +552,7 @@ async def transfer_drawer(db: AsyncSession, shift_id: uuid.UUID, to_user_id: uui
     from app.platform.archive.models import ArchivedDocument, DocType
     from app.platform.auth.models.user import User
 
-    result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
+    result = await db.execute(locked(shift_id))
     shift = result.scalar_one_or_none()
     if not shift:
         raise NotFoundError(SHIFT_NOT_FOUND)
@@ -619,11 +631,12 @@ async def transfer_drawer(db: AsyncSession, shift_id: uuid.UUID, to_user_id: uui
 
 
 async def shift_people(db: AsyncSession, shift: Shift) -> dict:
-    """Who the shifts screen offers for a shift: the managers who can approve at the counter
-    (closing with a manager, revenue delivery: can_approve) and the colleagues the drawer can be
+    """Who the shifts screen offers for a shift, of those who work in its branch: the managers who can approve at
+    the counter (closing with a manager, revenue delivery: can_approve) and the colleagues the drawer can be
     handed to (the rules of _receiver, and no open shift of their own in the branch)."""
     from app.platform.auth.models.user import User, user_warehouses
     from app.platform.permissions.access import can, load_acting
+    from app.platform.permissions.branches import every_branch
 
     users = (await db.execute(select(User).where(User.tenant_id == shift.tenant_id, User.is_active.is_(True))
                               .order_by(User.full_name).limit(500))).scalars().all()
@@ -634,11 +647,12 @@ async def shift_people(db: AsyncSession, shift: Shift) -> dict:
     approvers, receivers = [], []
     for user in users:
         await load_acting(db, user)
+        if user.id not in assigned and not every_branch(user):
+            continue
         person = {"id": str(user.id), "full_name": user.full_name}
         if can_approve(user):
             approvers.append(person)
-        if user.id != shift.cashier_id and user.id not in busy and can(user, "shifts") \
-                and (user.is_manager or can(user, "supervise") or user.id in assigned):
+        if user.id != shift.cashier_id and user.id not in busy and can(user, "shifts"):
             receivers.append(person)
     return {"approvers": approvers, "receivers": receivers}
 
@@ -646,12 +660,17 @@ async def shift_people(db: AsyncSession, shift: Shift) -> dict:
 MANUAL_TYPES = (DrawerTxType.deposit, DrawerTxType.expense, DrawerTxType.withdrawal)
 
 
-async def add_transaction(db: AsyncSession, shift_id: uuid.UUID, tx_type: DrawerTxType, amount: Decimal, created_by: uuid.UUID, note: str | None = None, category_id: uuid.UUID | None = None, payment_method: str = "cash", wallet_id: uuid.UUID | None = None, customer_id: uuid.UUID | None = None, income: bool = False) -> DrawerTransaction:
+async def add_transaction(db: AsyncSession, shift_id: uuid.UUID, tx_type: DrawerTxType, amount: Decimal, created_by: uuid.UUID, note: str | None = None, category_id: uuid.UUID | None = None, payment_method: str = "cash", wallet_id: uuid.UUID | None = None, customer_id: uuid.UUID | None = None, income: bool = False, key: str | None = None) -> DrawerTransaction | dict:
     """Add a drawer row by hand to the user's open shift: money in, an expense or money out
     (POS-1). Sale and return rows come only from their documents (a hand-made one lowered the
     expected cash and posted nothing), revenue delivery only from revenue_delivery(). The wallet,
     category and customer named are checked in this workspace. Money in is the shop's own, unless
-    `income` or an income category says it was earned outside the sales."""
+    `income` or an income category says it was earned outside the sales. `key` is the attempt's
+    (app/framework/idempotency.py): sent again, it gets the first answer."""
+    sent = {"shift_id": shift_id, "type": getattr(tx_type, "value", tx_type), "amount": amount, "note": note, "category_id": category_id,
+            "payment_method": payment_method, "wallet_id": wallet_id, "customer_id": customer_id, "income": income}
+    if (first := await idempotency.claim(db, "shift.transaction", key, sent, created_by)) is not None:
+        return first
     tx_type = DrawerTxType(str(getattr(tx_type, "value", tx_type)))
     if tx_type not in MANUAL_TYPES:
         raise BusinessError("لا يُسجَّل يدوياً في الدرج إلا إيداع أو مصروف أو سحب")
@@ -660,7 +679,7 @@ async def add_transaction(db: AsyncSession, shift_id: uuid.UUID, tx_type: Drawer
     payment_method = payment_method or "cash"
     if payment_method not in ("cash", "wallet"):
         raise BusinessError("طريقة الدفع في الدرج نقدي أو محفظة فقط")
-    result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
+    result = await db.execute(locked(shift_id))
     shift = result.scalar_one_or_none()
     if not shift:
         raise NotFoundError(SHIFT_NOT_FOUND)
@@ -740,24 +759,32 @@ async def add_transaction(db: AsyncSession, shift_id: uuid.UUID, tx_type: Drawer
     await audit_log(db, "shift", f"drawer_{tx_type.value}", created_by, None, shift_id,
                     {"tx_id": str(dt.id), "amount": str(amount), "payment_method": payment_method,
                      **({"customer_payment": True} if customer_id else {})}, note, branch_id=shift.warehouse_id)
+    if key:
+        await db.flush()
+        await db.refresh(dt)
+        await idempotency.remember(db, "shift.transaction", key, DrawerTxOut.model_validate(dt))
     await db.commit()
     await db.refresh(dt)
     return dt
 
 
-async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_user: "User") -> dict:
+async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_user: "User", key: str | None = None) -> dict:
     """Mid-shift revenue delivery from the drawer to a safe — authorised by a manager's password.
     The money goes in through the finance safes service (row lock, numbered DEP document), never
     more than the cash the drawer should hold, from the user's own shift (or, for a supervisor, a
     shift of a branch they reach) into an active safe (POS-2)."""
-    from app.activities.general.modules.finance.services import safes
+    from app.activities.general.modules.finance.services import accounts, safes
     from app.platform.permissions.access import can
     from app.platform.permissions.branches import must_change
 
     current_user = await _actor(db, current_user)
-    mgr = await verify_approver(db, data.manager_id, data.manager_password, current_user)
+    mgr = await verify_approver(db, data.manager_id, data.manager_password, current_user, shift_id)
+    # Not the password: what is kept of the request is a hash of the rest.
+    sent = {"shift_id": shift_id, **data.model_dump(exclude={"client_id", "manager_password"})} if key else {}
+    if (first := await idempotency.claim(db, "shift.revenue_delivery", key, sent, current_user.id)) is not None:
+        return first
 
-    result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
+    result = await db.execute(locked(shift_id))
     shift = result.scalar_one_or_none()
     if not shift:
         raise NotFoundError(SHIFT_NOT_FOUND)
@@ -768,6 +795,7 @@ async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_
     if shift.cashier_id and shift.cashier_id != current_user.id and not privileged:
         raise ForbiddenError("الدرج مسجل باسم موظف آخر")
 
+    await accounts.must_reach(db, current_user, data.safe_id)
     safe = (await db.execute(sqlt("SELECT name, is_active FROM safes WHERE id = :id FOR UPDATE"),
                              {"id": data.safe_id})).first()
     if safe is None:
@@ -798,13 +826,15 @@ async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_
                     {"amount": str(amount), "safe_id": str(data.safe_id), "doc_number": out["doc_number"],
                      "safe": safe.name, "received_by": str(mgr.id), "approved_by": mgr.full_name},
                     f"تسليم إيرادات {out['doc_number']}", branch_id=shift.warehouse_id)
-    await db.commit()
-    return {
+    answer = {
         "doc_number": out["doc_number"],
         "amount": float(amount),
         "safe": safe.name,
         "received_by": mgr.full_name,
     }
+    await idempotency.remember(db, "shift.revenue_delivery", key, answer)
+    await db.commit()
+    return answer
 
 
 def _opposite(tx: dict, amount: Decimal) -> str:
@@ -835,7 +865,7 @@ async def drawer_to_give_from(db: AsyncSession, shift_id: uuid.UUID, user) -> Sh
     """An open drawer of a branch the user works in, locked: it can't be closed until the money has left it."""
     from app.platform.permissions.branches import must_change
 
-    shift = await db.scalar(select(Shift).where(Shift.id == shift_id).with_for_update())
+    shift = await db.scalar(locked(shift_id))
     if shift is None:
         raise NotFoundError(SHIFT_NOT_FOUND)
     await must_change(db, user, shift.warehouse_id, missing=SHIFT_NOT_FOUND, what="الوردية دي")
@@ -858,15 +888,15 @@ async def give_from_drawer(db: AsyncSession, shift: Shift, amount: Decimal, note
 
 async def open_drawers(db: AsyncSession, user) -> list[dict]:
     """The open drawers of the branches the user works in, with the cash each should hold."""
-    from app.platform.permissions.branches import changes_every_branch
+    from app.platform.permissions.branches import every_branch, in_order
 
-    params = {"tid": bound_tenant_id(), "every": changes_every_branch(user), "u": user.id}
-    rows = (await db.execute(sqlt("""
+    params = {"tid": bound_tenant_id(), "every": every_branch(user), "u": user.id}
+    rows = (await db.execute(sqlt(f"""
         SELECT s.id, w.name AS branch, u.full_name AS cashier FROM shifts s
         LEFT JOIN warehouses w ON w.id = s.warehouse_id LEFT JOIN users u ON u.id = s.cashier_id
         WHERE s.tenant_id = :tid AND s.status = 'open'
           AND (:every OR s.warehouse_id IN (SELECT warehouse_id FROM user_warehouses WHERE user_id = :u))
-        ORDER BY w.name, u.full_name"""), params)).mappings().all()
+        ORDER BY {in_order()}, u.full_name"""), params)).mappings().all()
     return [{**r, "cash": (await compute_summary(db, r["id"]))["expected_balance"]} for r in rows]
 
 
@@ -874,8 +904,8 @@ async def delete_drawer_transaction(db: AsyncSession, tx_id: uuid.UUID, current_
     """Cancel a drawer row entered by hand (who may: cancel_movement). The row is kept and marked cancelled (ADR-014 D4), so the
     shift's totals skip it; a wallet movement it made is reversed, and a customer receipt it
     recorded is reversed by a negative receipt and the debt comes back, on the customer and on the
-    invoice it paid (contacts.service.reverse_drawer_receipt). Rows of a sale or a return
-    are changed through the sale (cancel or return), not here. Audited."""
+    invoice it paid (contacts.service.reverse_drawer_receipt). Every other row is undone where
+    it was made (by_hand.py), not here. Audited."""
     result = await db.execute(sqlt("""
         SELECT dt.*, sh.status as shift_status, sh.warehouse_id
         FROM drawer_transactions dt
@@ -891,13 +921,8 @@ async def delete_drawer_transaction(db: AsyncSession, tx_id: uuid.UUID, current_
         raise BusinessError("لا يمكن حذف معاملة من وردية مغلقة")
     if tx["cancelled_at"] is not None:
         raise BusinessError("هذه العملية ملغاة بالفعل")
-    if tx["ref_id"] is not None:
-        raise BusinessError("هذه العملية تخص فاتورة — ألغِ الفاتورة أو سجّل مرتجعاً بدلاً من حذفها")
-    if tx["held_payment_id"] is not None:
-        raise BusinessError("دي فلوس مدفوعة قبل الفاتورة. صحّحها أو ردّها من الشغل اللي اتدفعت عليه، مش من هنا")
-
-    if tx["type"] == "withdrawal" and tx.get("customer_payment_id"):
-        raise BusinessError("الفلوس دي رجعت لعميل من كشف حسابه، ودينه رجع عليه. لو رجّعها للدرج، سجّلها دفعة جديدة منه")
+    if elsewhere := undone_elsewhere(tx):
+        raise BusinessError(elsewhere)
 
     amt = Decimal(str(tx["amount"]))
     from app.activities.general.modules.finance.services.periods import is_closed

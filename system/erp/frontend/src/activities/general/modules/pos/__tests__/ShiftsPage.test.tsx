@@ -63,10 +63,10 @@ let shift: typeof SHIFT | null;
 const NOTHING = { amount: null as string | null, cashier_name: null as string | null, closed_at: null as string | null };
 let left = NOTHING;
 
-async function mount(locale: "ar" | "en") {
+async function mount(locale: "ar" | "en", state?: object) {
   await useI18nStore.getState().setLocale(locale);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={["/c/shop/shifts"]}><ToastProvider><ShiftsPage /></ToastProvider></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={[{ pathname: "/c/shop/shifts", state }]}><ToastProvider><ShiftsPage /></ToastProvider></MemoryRouter></QueryClientProvider>);
 }
 
 describe("the shifts screen", () => {
@@ -95,11 +95,26 @@ describe("the shifts screen", () => {
   it("goes on to the till once the shift is open", async () => {
     await mount("ar");
     const amount = await screen.findByLabelText("العهدة الافتتاحية (ج.م)");
-    expect(screen.queryByRole("button", { name: "ابدأ البيع" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "ابدأ البيع" })).toBeNull();
     fireEvent.change(amount, { target: { value: "200" } });
     fireEvent.click(screen.getByRole("button", { name: "فتح الوردية" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/shifts/open", { warehouse_id: "a", initial_amount: "200" }));
-    expect((await screen.findByRole("button", { name: "ابدأ البيع" })).getAttribute("href")).toMatch(/\/pos$/);
+    expect((await screen.findByRole("link", { name: "ابدأ البيع" })).getAttribute("href")).toMatch(/\/pos$/);
+  });
+
+  it("opens the drawer somebody came to count, and names its branch when the page is about another", async () => {
+    auth.user.is_manager = true;
+    branches = [{ id: "a", name: "Main shop", mine: true }, { id: "b", name: "Maadi", mine: true }];
+    const viewShift = { ...SHIFT, id: "s9", cashier_name: "Sara", warehouse_id: "b", status: "closed", expected_balance: "2509.50", closed_at: "2026-12-29T09:00:00Z" };
+    summary = { ...SUMMARY, shift_id: "s9", expected_balance: "2509.50" };
+    await mount("en", { viewShift });
+    const opened = await screen.findByRole("dialog", { name: /Sara/ });
+    expect(await within(opened).findByText("Maadi")).toBeTruthy();
+    fireEvent.change(await within(opened).findByLabelText("Cash counted"), { target: { value: "2500" } });
+    fireEvent.click(within(opened).getByRole("button", { name: "Record the count" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/shifts/s9/count", { closing_balance: "2500" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    auth.user.is_manager = false;
   });
 
   it("opens with what the last shift left, says whose it was, and keeps what is typed instead", async () => {
@@ -139,7 +154,7 @@ describe("the shifts screen", () => {
     auth.perms = ["shifts"];
     await mount("ar");
     await screen.findByText("وردية مفتوحة");
-    expect(screen.queryByRole("button", { name: "ابدأ البيع" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "ابدأ البيع" })).toBeNull();
   });
 
   it("takes money in as the shop's own unless it is said to be income", async () => {

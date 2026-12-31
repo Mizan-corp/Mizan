@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy import and_, column, func, or_, select, table, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,6 +15,7 @@ from app.dependencies import decides_after_end, require_is_manager, require_open
 from app.activities.general.modules.finance.services.accounts import Place
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleSource, SaleStatus
+from app.framework import idempotency
 from app.platform.auth.models.user import User
 from app.platform.permissions.branches import must_change, must_read, readable
 from app.activities.general.modules.sales.schemas import (
@@ -557,11 +558,12 @@ async def return_sale(sale_id: uuid.UUID, data: ReturnRequest | None = None, db:
 
 @router.post("/{sale_id}/partial-return")
 async def partial_return(sale_id: uuid.UUID, data: PartialReturnRequest, db: AsyncSession = Depends(get_db),
-                         current_user: User = Depends(require_perm("sales:return")), _=Depends(require_open_period)):
+                         current_user: User = Depends(require_perm("sales:return")), _=Depends(require_open_period),
+                         idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
     """مرتجع جزئي — body: {items:[{line_id | product_id, qty}], shift_id?}"""
     await _sale_in_reach(db, sale_id, current_user)
-    return await sale_service.partial_return_sale(db, sale_id, data.model_dump(exclude={"instead", "out_of"}), current_user.id, actor=current_user,
-                                                  **_from(data))
+    return await sale_service.partial_return_sale(db, sale_id, data.model_dump(exclude={"instead", "out_of", "client_id"}), current_user.id, actor=current_user,
+                                                  **_from(data), key=idempotency.key_of(idempotency_key, data.client_id))
 
 
 @router.put("/{sale_id}/items/{item_id}")

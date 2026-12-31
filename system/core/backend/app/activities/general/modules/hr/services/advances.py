@@ -13,7 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import Refusal
 from app.framework.events import notify
+from app.framework.features import must_have
 from app.platform.tenancy import clock
+from app.activities.general.modules.hr.services.attendance_feature import ADVANCES
 from app.activities.general.modules.hr.services.audit import audit
 from app.activities.general.modules.hr.services.payroll import record_kind
 
@@ -37,7 +39,8 @@ async def add_record(db: AsyncSession, data, user) -> uuid.UUID:
         raise HTTPException(400, "الموظف موقوف")
     is_advance = record_kind(record_type) == "advance"
     if is_advance:
-        payments.check_source(data.safe_id, data.wallet_id, "حدد الخزنة أو المحفظة التي تُصرف منها السلفة")
+        await must_have(db, ADVANCES, None)
+        await payments.chosen(db, user, data.safe_id, data.wallet_id, "حدد الخزنة أو المحفظة التي تُصرف منها السلفة")
     safe_id, wallet_id = (data.safe_id, data.wallet_id) if is_advance else (None, None)
     advance_id = (await db.execute(text("""
         INSERT INTO hr_advances (employee_id, amount, date, note, created_by, record_type, safe_id, wallet_id)

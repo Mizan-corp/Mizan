@@ -2,9 +2,9 @@
 // opening stock (its own permission). Whoever may send goods to a branch does it from the transfers; the form here
 // is for who only has the stock permission. Adjustments and damage post to
 // the ledger (stock.adjusted); purchases, sales and returns only come from their documents.
-import { useState } from "react";
-import { Link } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, ClipboardEdit, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { qty as fq } from "@/lib/format";
@@ -12,7 +12,7 @@ import { useAuth } from "@/stores/auth";
 import { useBranch } from "@app/components/AppShell";
 import { Button, Card, Empty, ErrorBox, Input, Select, Spinner, useToast } from "@/components/ui";
 import { AmountInput } from "@app/components/AmountInput";
-import { type ProductRow, STOCK_KEYS, saveCount, useWarehouses } from "../api";
+import { type Paged, type ProductRow, STOCK_KEYS, saveCount, useWarehouses } from "../api";
 import { InventoryHeader } from "../components/InventoryHeader";
 import { ToTransfers } from "../transfers/ToTransfers";
 import { MovementsList } from "../components/MovementsList";
@@ -23,6 +23,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { unitName } from "@app/lib/unitName";
 import { readQuantity, readsTwoWays } from "@app/lib/quantity";
+import { useWriteOnce } from "@app/lib/writeOnce";
 import "../inventoryStrings";
 
 /** What the branch has of a product: null when it hasn't counted it (or it is a service), undefined until known. */
@@ -91,6 +92,16 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
   const empty = { type: "count" as HandMovement, warehouse_id: "", qty: "", unit_cost: "", note: "", batch: "", expiry: "" };
   const [f, setF] = useState(empty);
   const [product, setProduct] = useState<ProductRow | null>(null);
+  // "?count=<product>&branch=<branch>": what a sale left short is counted here.
+  const [asked, setAsked] = useSearchParams();
+  const toCount = asked.get("count"), itsBranch = asked.get("branch") ?? "";
+  const named = useQuery({ queryKey: ["products", "one", toCount], queryFn: () => api.get<Paged<ProductRow>>("/products", { ids: toCount! }), enabled: !!toCount }).data?.items[0];
+  useEffect(() => {
+    if (!named) return;
+    setProduct(named);
+    setF((was) => ({ ...was, type: "count", warehouse_id: itsBranch }));
+    setAsked({}, { replace: true });
+  }, [named, itsBranch, setAsked]);
   const { branchId } = useBranch();
   const warehouseId = f.warehouse_id || branchId || warehouses.data?.[0]?.id || "";
   const available = useAvailable(product?.id, warehouseId);
@@ -100,8 +111,8 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
   const types = HAND_MOVEMENTS.filter((m) => m.type !== "opening_stock" || canOpening);
   const issues = handMovementIssues({ type: f.type, product_id: product?.id ?? "", warehouse_id: warehouseId, qty: f.qty, unit: product?.unit, unit_cost: f.unit_cost, note: f.note });
 
-  const send = useMutation({
-    mutationFn: async () => {
+  const send = useWriteOnce({
+    mutationFn: async (_: void, once) => {
       if (f.type === "count") {
         const [line] = (await saveCount({
           warehouse_id: warehouseId, note: f.note.trim() || null,
@@ -116,7 +127,7 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
         }
         return;
       }
-      await api.post("/stock/movements", {
+      await once.post("/stock/movements", {
       product_id: product!.id,
       warehouse_id: warehouseId,
       movement_type: f.type,
@@ -225,8 +236,8 @@ function TransferForm() {
   const same = !!source && source === target;
   const ready = !!product && !!q && q.gt(0) && !same && !!target && available !== null;
 
-  const send = useMutation({
-    mutationFn: () => api.post<{ detail: string }>("/stock/transfer", {
+  const send = useWriteOnce({
+    mutationFn: (_: void, once) => once.post<{ detail: string }>("/stock/transfer", {
       product_id: product!.id, from_warehouse_id: source, to_warehouse_id: target, qty: q!.toString(), note: note.trim() || null,
     }),
     onSuccess: () => {

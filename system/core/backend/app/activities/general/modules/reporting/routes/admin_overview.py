@@ -18,6 +18,7 @@ from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANC
 from app.activities.general.modules.reporting.scope import FINANCE, Scope, company_scope, day_range, today
 from app.db.base import get_db
 from app.dependencies import require_perm
+from app.platform.permissions.branches import in_order
 from app.platform.auth.models.user import User
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -39,22 +40,23 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
 
     # 1. Net sales (less returns, without VAT), their cost and gross profit per branch.
     branches = (await db.execute(text(f"""
-        WITH docs AS (
-            SELECT s.id, s.warehouse_id, s.is_credit, COALESCE(s.payment_method, 'cash') AS payment_method, {rs.SIGN} AS sign, {v['doc']} AS value, {v['delivery']} AS delivery,
-                   (SELECT COALESCE(SUM(si.qty * COALESCE(si.unit_cost, 0)), 0) FROM sale_items si WHERE si.sale_id = s.id) AS cost,
-                   s.status
-            FROM sales s WHERE s.tenant_id = :tid AND {rs.DOCS} AND s.created_at >= :start AND s.created_at < :end
+        WITH made AS NOT MATERIALIZED (SELECT s.* FROM sales s WHERE s.tenant_id = :tid AND {rs.DOCS} AND s.created_at >= :start AND s.created_at < :end),
+        docs AS (
+            SELECT s.warehouse_id, COUNT(*) FILTER (WHERE s.status = 'confirmed') AS invoice_count, SUM({rs.SIGN} * {v['doc']}) AS revenue,
+                   SUM({rs.SIGN} * {v['delivery']}) AS delivery,
+                   SUM({rs.SIGN} * {v['doc']}) FILTER (WHERE s.is_credit) AS credit_sales,
+                   SUM({rs.SIGN} * {v['doc']}) FILTER (WHERE NOT s.is_credit AND COALESCE(s.payment_method, 'cash') <> 'cod') AS cash_sales
+            FROM made s GROUP BY s.warehouse_id
+        ), costs AS (  -- by branch, apart: fetched for each invoice they took most of the page's time
+            SELECT s.warehouse_id, SUM({rs.SIGN} * si.qty * COALESCE(si.unit_cost, 0)) AS cost
+            FROM made s JOIN sale_items si ON si.sale_id = s.id GROUP BY s.warehouse_id
         )
         SELECT w.id, w.name, w.warehouse_type,
-               COUNT(d.id) FILTER (WHERE d.status = 'confirmed') AS invoice_count,
-               COALESCE(SUM(d.sign * d.value), 0) AS revenue,
-               COALESCE(SUM(d.sign * d.delivery), 0) AS delivery,
-               COALESCE(SUM(d.sign * (d.value - d.delivery - d.cost)), 0) AS gross_profit,
-               COALESCE(SUM(d.sign * d.value) FILTER (WHERE d.is_credit), 0) AS credit_sales,
-               COALESCE(SUM(d.sign * d.value) FILTER (WHERE NOT d.is_credit AND d.payment_method <> 'cod'), 0) AS cash_sales
-        FROM warehouses w LEFT JOIN docs d ON d.warehouse_id = w.id
+               COALESCE(d.invoice_count, 0) AS invoice_count, COALESCE(d.revenue, 0) AS revenue, COALESCE(d.delivery, 0) AS delivery,
+               COALESCE(d.revenue - d.delivery - COALESCE(c.cost, 0), 0) AS gross_profit,
+               COALESCE(d.credit_sales, 0) AS credit_sales, COALESCE(d.cash_sales, 0) AS cash_sales
+        FROM warehouses w LEFT JOIN docs d ON d.warehouse_id = w.id LEFT JOIN costs c ON c.warehouse_id = w.id
         WHERE w.tenant_id = :tid
-        GROUP BY w.id, w.name, w.warehouse_type
         ORDER BY revenue DESC
     """), params)).mappings().all()
     uncosted = await rs.uncosted_sales(db, start, end, Scope(None))
@@ -106,7 +108,7 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
     # 6. Cash in the open drawers, as each shift's close expects it: the opening amount, cash sales
     # and deposits in; refunds (stored as 'return_', the enum's name), expenses, withdrawals and
     # revenue deliveries out. A row paid by wallet doesn't touch the drawer.
-    cash = (await db.execute(text("""
+    cash = (await db.execute(text(f"""
         SELECT w.name, u.full_name AS cashier, s.initial_amount,
                COALESCE((SELECT SUM(CASE WHEN CAST(dt.type AS text) IN ('sale', 'deposit') THEN dt.amount
                                          WHEN CAST(dt.type AS text) IN ('expense', 'withdrawal', 'return_', 'revenue_delivery') THEN -dt.amount
@@ -115,7 +117,7 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
                          WHERE dt.shift_id = s.id AND dt.cancelled_at IS NULL AND COALESCE(dt.payment_method, 'cash') <> 'wallet'), 0) AS net_movement
         FROM shifts s JOIN warehouses w ON w.id = s.warehouse_id LEFT JOIN users u ON u.id = s.cashier_id
         WHERE s.tenant_id = :tid AND s.status = 'open'
-        ORDER BY w.name
+        ORDER BY {in_order()}
     """), {"tid": tid})).mappings().all()
     cash_data = [{"name": c["name"], "cashier": c["cashier"], "initial_amount": rs.money(c["initial_amount"]),
                   "net_movement": rs.money(c["net_movement"]),

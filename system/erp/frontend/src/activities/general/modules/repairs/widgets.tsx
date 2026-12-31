@@ -7,9 +7,11 @@ import { Num } from "@/components/app/shared";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { SampleTag } from "@app/components/SampleTag";
 import { KpiCard } from "@app/framework/widgets";
 import { counted, type CountForms } from "@app/lib/countForm";
 import { addErpStrings, useErpText } from "@app/lib/erpStrings";
+import { useSampleData } from "@app/lib/samples";
 import { useTenantNav } from "@app/lib/tenant";
 import type { OpenIn } from "./api";
 import { HOME_WORDS } from "./homeWords";
@@ -25,13 +27,14 @@ function Card({ of, icon, none }: { of: OpenIn; icon: LucideIcon; none: string }
   const { tenantTo } = useTenantNav();
   const open = useOpenTickets();
   const count = open.data?.[of] ?? 0;
+  const sample = !!useSampleData()?.records?.repair_tickets?.length && count > 0;
   const name = t(OPEN_IN[of]), to = tenantTo(`/repairs?now=${of}`);
   const Arrow = en ? ChevronRight : ChevronLeft;
   const figure = (look: string) => open.isLoading ? <Skeleton className="h-8 w-20 max-sm:h-6 max-sm:w-8" />
     : open.isError ? <span className="text-xs text-destructive-ink">{t("تعذر التحميل")}</span>
       : <span className={cn("num font-mono font-black tracking-tight text-foreground", look)}><Num value={count} /></span>;
   const row = "flex min-h-13 items-center gap-3 px-4 py-2 text-sm font-medium text-foreground";
-  const cells = <><span className="min-w-0 flex-1">{name}</span>{figure("text-xl")}<Arrow aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground", !count && "invisible")} /></>;
+  const cells = <><span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{name}<SampleTag show={sample} /></span>{figure("text-xl")}<Arrow aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground", !count && "invisible")} /></>;
   return (
     <>
       <div className="sm:hidden">
@@ -39,7 +42,7 @@ function Card({ of, icon, none }: { of: OpenIn; icon: LucideIcon; none: string }
           : <div className={row}>{cells}</div>}
       </div>
       <div className="h-full max-sm:hidden">
-        <KpiCard label={name} icon={icon} footer={open.data && (count
+        <KpiCard label={name} icon={icon} sample={sample} footer={open.data && (count
           ? <Link to={to} className="font-medium text-primary hover:underline">{t("اعرضها ←")}</Link>
           : t(none))}>
           {figure("text-3xl")}

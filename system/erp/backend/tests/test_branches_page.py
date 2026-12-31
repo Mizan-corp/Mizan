@@ -6,6 +6,9 @@ import uuid
 
 import pytest
 
+from app.db.base import AsyncSessionLocal
+from app.platform.auth.services.branches import branches_of_users
+from app.platform.tenancy.context import bind_tenant
 from tests.test_c_stock_pur import _client, _env, _exec, _rows, cleanup_db_connections  # noqa: F401
 from tests.test_print_receipt import _till
 
@@ -41,7 +44,7 @@ async def test_each_branch_says_who_works_there_and_what_it_holds():
         await _exec(env, "UPDATE users SET is_active = false WHERE id = :u", u=gone)
         left = [name for b in (await _branches(c, env))["branches"] for name in b["people"]]
     first, second = sorted(got["branches"], key=lambda b: b["name"])
-    everywhere = {row[0] for row in await _all(env, "SELECT id FROM users WHERE tenant_id = :t AND is_manager")}
+    everywhere = {row[0] for row in await _all(env, "SELECT id FROM users WHERE tenant_id = :t AND all_branches")}
     assert set(first["people"]) == {names[i] for i in here | everywhere} and set(second["people"]) >= {names[i] for i in everywhere}
     held = dict(await _all(env, "SELECT warehouse_id, count(*) FROM stock_balances WHERE tenant_id = :t AND qty <> 0 GROUP BY 1"))
     assert {b["id"]: b["stock"] for b in got["branches"]} == {b["id"]: held.get(uuid.UUID(b["id"]), 0) for b in got["branches"]}
@@ -100,3 +103,24 @@ async def test_a_branchs_own_address_heads_its_papers():
         # Another branch's papers are none of its business.
         await c.put(f"/stock/warehouses/{env['warehouse_id']}", headers=headers, json={"address": "فرع تاني"})
         assert not any("فرع تاني" in page for page in await papers())
+
+
+async def test_every_list_of_branches_is_in_the_order_of_their_numbers():
+    """Twenty branches came as 1, 10, 11, 2: a list nobody could find a branch in."""
+    env = await _env()
+    await _plan(env, "enterprise")
+    await _exec(env, "DELETE FROM user_warehouses WHERE user_id = :u", u=env["users"]["cashier"])
+    for n in (10, 2, 1):
+        w = uuid.uuid4()
+        await _exec(env, "INSERT INTO warehouses (id, tenant_id, code, name, warehouse_type, is_active) VALUES (:w, :t, :c, :n, 'showroom', true)",
+                    w=w, c=f"BR{n}", n=f"فرع {n}")
+        await _exec(env, "INSERT INTO user_warehouses (user_id, warehouse_id) VALUES (:u, :w)", u=env["users"]["cashier"], w=w)
+    want = ["فرع 1", "فرع 2", "فرع 10"]
+    ours = lambda rows: [b["name"] for b in rows if b["name"] in want]  # noqa: E731
+    async with _client() as c:
+        for who in ("manager", "cashier"):
+            r = await c.get("/stock/warehouses", headers=env["h"][who])
+            assert r.status_code == 200 and ours(r.json()) == want, r.text
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tenant_id"])
+        assert ours((await branches_of_users(s))[env["users"]["cashier"]]["branches"]) == want

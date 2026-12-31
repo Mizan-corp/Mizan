@@ -112,11 +112,14 @@ async def create_user(db: AsyncSession, data, by: User) -> User:
     from app.core.exceptions import Refusal
     from app.platform.auth.services.branches import assign_only_branch, set_branches
     from app.platform.permissions import rights
+    from app.platform.auth.services.person import say_every_branch
     from app.platform.permissions.roles import ROLE_DEFAULT_PERMISSIONS, standard_permissions
     from app.platform.tenancy.context import current_tenant_id, primary_tenant_id
     logins.check_name(data.username)
     logins.check_password(data.password, data.username)
     rights.may_give(by, standard_permissions(data.role), role_name=data.role)
+    if data.warehouse_ids is not None or not data.all_branches:
+        await rights.may_place(db, by, data.warehouse_ids or [])
     tid = current_tenant_id.get() or await primary_tenant_id(db)
     user = User(
         username=data.username,
@@ -125,6 +128,7 @@ async def create_user(db: AsyncSession, data, by: User) -> User:
         password_hash=hash_password(data.password),
         permissions=ROLE_DEFAULT_PERMISSIONS.get(data.role, []),
         tenant_id=tid,
+        all_branches=False,
     )
     db.add(user)
     try:
@@ -143,9 +147,13 @@ async def create_user(db: AsyncSession, data, by: User) -> User:
         raise
     await db.refresh(user)
     # Access comes from roles (ADR-006 phase 3): the standard role for their role name.
-    await rights.give_access(db, by, user, data.role)
-    await audit_log(db, "user", "create", by.id, by.full_name, user.id, {"username": user.username, "role": user.role},
+    await rights.give_access(db, by, user, data.role, manager=data.is_manager)
+    await audit_log(db, "user", "create", by.id, by.full_name, user.id,
+                    {"username": user.username, "role": user.role, **({"is_manager": True} if user.is_manager else {})},
                     f"إضافة {user.full_name}")
+    if data.all_branches:
+        await rights.set_every_branch(db, by, user, True)
+        await say_every_branch(db, by, user)
     await db.commit()
     await db.refresh(user)
     return user

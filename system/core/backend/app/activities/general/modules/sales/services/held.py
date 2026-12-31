@@ -146,9 +146,10 @@ def _known(method: str) -> None:
         raise BusinessError("طريقة الدفع كاش أو محفظة أو بنك أو كارت")
 
 
-async def _check_way(db: AsyncSession, place: Place) -> None:
+async def _check_way(db: AsyncSession, place: Place, user, *, out: bool = False) -> None:
     _known(place.method)
     await accounts.check(db, place.method, place.safe_id, place.wallet_id)
+    await (accounts.must_run if out else accounts.must_reach)(db, user, place.safe_id, place.wallet_id)
 
 
 async def _move(db: AsyncSession, place: Place, amount: Decimal, kind: str, ref: uuid.UUID, note: str, user) -> None:
@@ -198,7 +199,7 @@ async def _take(db: AsyncSession, user, payments: list[HeldPayment], shift_neede
     """Everything is checked, and every wallet and safe locked, before the first is written."""
     places, one = [_place(p) for p in payments], payments[0]
     for place in places:
-        await _check_way(db, place)
+        await _check_way(db, place, user)
     await checks.check_references(db, warehouse_id=one.warehouse_id, customer_id=one.customer_id)
     shift = await _own_shift(db, user, one.warehouse_id)
     if shift is None and (shift_needed or any(not (x.safe_id or x.wallet_id) for x in places)):
@@ -334,7 +335,7 @@ async def give_back(db: AsyncSession, source: Source, amount: Decimal | None, us
         return done
     elsewhere = to is not None and any(_place(p) != to for p, _ in shares)
     if elsewhere:
-        await _check_way(db, to)
+        await _check_way(db, to, user, out=True)
     shift = await _own_shift(db, user, branch)
     if not checks.can(user, "sales:return"):
         open_now = set((await db.execute(select(Shift.id).where(
@@ -362,7 +363,7 @@ async def give_back(db: AsyncSession, source: Source, amount: Decimal | None, us
                                      held_payment_id=p.id))
         else:
             await _move(db, place, -step, "held_back", use.id, note, user)
-        await _audit(db, "give_back", user, p, step, reason, **await _in_and_out(db, _place(p), place, step))
+        await _audit(db, "give_back", user, p, step, reason, branch, **await _in_and_out(db, _place(p), place, step))
         await notify("held.given_back", db, use=use, payment=p, user_id=user.id)
         out.append(use)
     await db.flush()
@@ -461,6 +462,8 @@ async def _in_and_out(db: AsyncSession, took: Place, gave: Place, amount: Decima
             **({"first_place": "had_it"} if first and first.has else {})}
 
 
-async def _audit(db: AsyncSession, action: str, user, payment, amount: Decimal, note: str, **more) -> None:
+async def _audit(db: AsyncSession, action: str, user, payment, amount: Decimal, note: str, branch: uuid.UUID | None = None, **more) -> None:
+    """`branch`: where it happened, when that isn't the branch that took the money."""
     await audit_log(db, "held_payment", action, user.id, user.full_name, payment.id,
-                    {"module": payment.module, "record": str(payment.record), "amount": str(amount), "method": payment.method, **more}, note)
+                    {"module": payment.module, "record": str(payment.record), "amount": str(amount), "method": payment.method, **more}, note,
+                    branch_id=branch or payment.warehouse_id)

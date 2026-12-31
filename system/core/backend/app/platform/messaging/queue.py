@@ -16,11 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.framework import samples
 from app.framework.messages import LANGS, Message, Messages, Ready, source_of, sources
+from app.platform.audit.service import log
 from app.platform.messaging import consent, providers
 from app.platform.messaging.models import OPEN, CustomerMessage
 from app.platform.settings import countries
 from app.platform.settings.branding import upsert_setting
 from app.platform.settings.models import StoreSetting
+from app.platform.settings.shop_name import shop_of
 from app.platform.tenancy.context import bound_tenant_id
 
 logger = logging.getLogger("mizan.messaging")
@@ -58,17 +60,22 @@ async def _choices(db: AsyncSession) -> dict[str, bool]:
 
 
 async def switches(db: AsyncSession) -> list[dict]:
-    """Every message that can be queued, and whether it is."""
+    """Every message that can be queued, whether it is, and how it reads to a customer."""
     chosen = await _choices(db)
-    return [{"id": m.id, "record": s.record, "name": m.name, "name_en": m.name_en, "on": chosen.get(m.id, m.on)}
+    shop = {lang: (await shop_of(db, lang))["name"] for lang in LANGS}
+    return [{"id": m.id, "record": s.record, "group": s.title, "group_en": s.title_en, "name": m.name, "name_en": m.name_en,
+             "on": chosen.get(m.id, m.on), "says": {lang: m.text(lang, {lang: {**s.sample[lang], "shop": shop[lang]}}) for lang in LANGS}}
             for s in await sources(db) for m in s.messages if m.on is not None]
 
 
-async def switch(db: AsyncSession, message_id: str, on: bool) -> bool:
+async def switch(db: AsyncSession, message_id: str, on: bool, user) -> bool:
     """Queue this message from now on, or don't. What already waits stays. False: no such message."""
-    if message_id not in {m["id"] for m in await switches(db)}:
+    now = next((m["on"] for m in await switches(db) if m["id"] == message_id), None)
+    if now is None:
         return False
     await upsert_setting(db, SETTING_KEY, json.dumps({**await _choices(db), message_id: on}))
+    if now != on:
+        await log(db, "settings", "change", user.id, user.full_name, changes={f"messaging.{message_id}": {"from": now, "to": on}})
     return True
 
 
@@ -130,9 +137,14 @@ def _apply(row: CustomerMessage, outcome: providers.Outcome) -> None:
         row.sent_at = datetime.now(UTC)
 
 
-async def waiting(db: AsyncSession, allowed: list[Messages], record_id: uuid.UUID | None = None) -> list[dict]:
-    """What waits for one tap about the records of `allowed` (or about one), the oldest first. Each is checked against its record as it
-    is now: one that expired, is no longer true, or whose customer has since said no, is left out."""
+async def open_to(db: AsyncSession, source: Messages, user, ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    """Those of a source's records this person may open."""
+    return await source.open_to(db, user, ids) if source.open_to and ids else set(ids)
+
+
+async def waiting(db: AsyncSession, allowed: list[Messages], user, record_id: uuid.UUID | None = None) -> list[dict]:
+    """What waits for one tap from `user` about the records of `allowed` (or about one), the oldest first. Each is checked against its
+    record as it is now: one that expired, is no longer true, or whose customer has since said no, is left out."""
     M = CustomerMessage
     rows = (await db.execute(select(M).where(
         M.tenant_id == bound_tenant_id(), M.status == "waiting", M.expires_at > datetime.now(UTC),
@@ -144,7 +156,8 @@ async def waiting(db: AsyncSession, allowed: list[Messages], record_id: uuid.UUI
     country, found = await countries.workspace_country(db), []
     for source in allowed:
         mine = [r for r in rows if r.record == source.record]
-        ready = await source.ready(db, list({r.record_id for r in mine})) if mine else {}
+        ids = await open_to(db, source, user, list({r.record_id for r in mine}))
+        ready = await source.ready(db, list(ids)) if ids else {}
         answers = await consent.of(db, [r.phone for r in ready.values()])
         for row in mine:
             r, message = ready.get(row.record_id), source.get(row.message)
@@ -171,7 +184,7 @@ async def drop(db: AsyncSession, row: CustomerMessage, user) -> None:
 async def opened(db: AsyncSession, source: Messages, record_id: uuid.UUID, message_id: str, lang: str, user) -> bool:
     """Someone of the team opened WhatsApp with this message written, from any screen: it no longer waits.
     False when there is no such record or message in the workspace."""
-    ready = (await source.ready(db, [record_id])).get(record_id)
+    ready = (await source.ready(db, [record_id])).get(record_id) if await open_to(db, source, user, [record_id]) else None
     message = source.get(message_id)
     if ready is None or message is None or lang not in LANGS:
         return False

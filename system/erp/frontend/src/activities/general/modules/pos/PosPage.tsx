@@ -15,6 +15,7 @@ import {
   Building2,
 } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
+import { ofBranch } from "@app/components/accounts";
 import { printReceipt, printSale } from "@app/lib/documents";
 import { D, formatTime, money, moneyEGP, qty as fq, signedMoney } from "@/lib/format";
 import { Money } from "@/components/app/shared";
@@ -24,10 +25,12 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/kit/i
 import { Kbd } from "@/components/kit/kbd";
 import { inCredit } from "@app/lib/customerBalance";
 import { LOCAL_SHIFT } from "@app/lib/saleSync";
+import { standsApart } from "@app/lib/unitWords";
 import { sound } from "@/lib/sound";
 import { ThermalReceiptSettingsModal } from "./components/ThermalReceiptSettingsModal";
 import { DiscountControl, WHOLE_SALE } from "./components/DiscountControl";
 import { MissedCodes } from "./components/MissedCodes";
+import { SellingIn } from "@app/components/SellingIn";
 import { NoBranch } from "./components/NoBranch";
 import { SellingEnded } from "./components/SellingEnded";
 import { AccountBalance } from "./components/AccountBalance";
@@ -47,6 +50,7 @@ import { DrugInfo, PrescriptionPanel, UndatedNote } from "@activities/pharmacy/v
 import { PAGE } from "./customers";
 import { temporaryNumber } from "./temporaryReceipt";
 import "./posStrings";
+import { whyNot } from "./answerLost";
 import { hasPrice, itemCount, listedPrice, priceChanged, stepQty } from "./lib";
 import { readMoney, UNREAD } from "./money";
 import { type Bill, useTill } from "./hooks/useTill";
@@ -56,7 +60,7 @@ export default function PosPage() {
     search, setSearch, asked, missed, setMissed, cart, setCart, mode, setMode, saleDiscount, setSaleDiscount, maxDiscount, discounts, payOpen,
     setPayOpen, customerId, setCustomerId, saleDone, setSaleDone, lastSale, selectedId, setSelectedId, held, resumeOpen, setResumeOpen, openShiftFor,
     setOpenShiftFor, initialAmount, setInitialAmount, leftInDrawer, barcodeRef, confirmClear, setConfirmClear, toast, t, tf, can, reachable, keys, savedSale,
-    setSavedSale, settings, override, pricing, setPricing, priceNow, setPriceNow, profile, pharmacy, rx, setRx, branchName, noBranch, warehouses,
+    setSavedSale, settings, override, pricing, setPricing, priceNow, setPriceNow, profile, pharmacy, rx, setRx, rxAsked, branchName, noBranch, warehouses,
     branchError, reloadBranches, warehouseId, customers, wallets, kept, shift, products, customer, shiftMissing, gate, ended, canOpenShift, setQty,
     addToCart, scanBarcode, queueOpen, setQueueOpen, unfinished, hardwareModalOpen, setHardwareModalOpen, shortcutsModalOpen, setShortcutsModalOpen,
     scannable, rxNeeds, inFractions, unitPrice, vat, sums, vatTotals, total, subtotalBeforeDiscount, totalDiscount, payment, isCredit, cashInput,
@@ -65,6 +69,7 @@ export default function PosPage() {
   } = useTill();
 
   if (noBranch) return <NoBranch title="نقطة البيع" />;
+  const mine = ofBranch(wallets.data, warehouseId);
 
   // Payments by wallet, bank or cheque: with cash, or as a down payment brought along to a credit sale.
   const splitPanel = (
@@ -75,7 +80,7 @@ export default function PosPage() {
           type="button"
           onClick={() => {
             sound.click();
-            setSplit((s) => [...s, { method: "wallet", amount: payment.remaining.gt(0) ? payment.remaining.toFixed(2) : "", wallet_id: wallets.data?.[0]?.id ?? "" }]);
+            setSplit((s) => [...s, { method: "wallet", amount: payment.remaining.gt(0) ? payment.remaining.toFixed(2) : "", wallet_id: mine[0]?.id ?? "" }]);
           }}
           className="text-xs font-bold text-primary hover:underline"
         >
@@ -87,7 +92,7 @@ export default function PosPage() {
         <div>
           <Select value={payment.walletId} onChange={(e) => { sound.click(); payment.setWalletId(e.target.value); }}>
             <option value="">— اختيار محفظة للدفع الكامل —</option>
-            {wallets.data?.map((w) => <option key={w.id} value={w.id}>{w.name} ({w.type})</option>)}
+            {mine.map((w) => <option key={w.id} value={w.id}>{w.name} ({w.type})</option>)}
           </Select>
         </div>
       )}
@@ -112,7 +117,7 @@ export default function PosPage() {
               onChange={(e) => setSplit((s) => s.map((x, j) => (j === i ? { ...x, wallet_id: e.target.value } : x)))}
             >
               <option value="">اختر المحفظة</option>
-              {wallets.data?.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+              {mine.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
             </Select>
           )}
 
@@ -140,8 +145,11 @@ export default function PosPage() {
     </div>
   );
 
+  // The button that records the sale, and what asks for it to be pressed again, say the same.
+  const confirmName = settings.autoPrintReceipt ? "تأكيد وطباعة الفاتورة" : "تأكيد الفاتورة";
   return (
     <div className="flex flex-col gap-3 pb-24 lg:pb-2">
+      <SellingIn />
       {/* ── Terminal Hardware Shortcut Ribbon ── */}
       <div className="precision-glass flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
@@ -478,7 +486,7 @@ export default function PosPage() {
                             )}
                             <span>×</span>
                             <span className="num font-bold text-foreground">{fq(i.qty)}</span>
-                            <span className="font-sans">{i.product.unit}</span>
+                            <span className="font-sans">{standsApart(i.product.unit) && "× "}<bdi>{i.product.unit}</bdi></span>
                             {discounts && (
                               <DiscountControl
                                 what={i.product.id} name={i.product.name} of={amount} value={i.discount} max={maxDiscount}
@@ -911,12 +919,12 @@ export default function PosPage() {
           )}
 
           {pharmacy && (
-            <PrescriptionPanel fields={profile.data?.fields.sale ?? []} value={rx} onChange={setRx} needs={rxNeeds} />
+            <PrescriptionPanel fields={profile.data?.fields.sale ?? []} value={rx} onChange={setRx} needs={rxNeeds} asked={rxAsked} />
           )}
 
           {/* Action triggers - Sticky pinned at bottom */}
           <div className="sticky -bottom-4 -mx-5 -mb-4 mt-2 flex flex-wrap gap-2 border-t border-border/80 bg-card/95 px-5 py-3.5 backdrop-blur shadow-lg">
-            {checkout.isError && <div className="w-full"><ErrorBox message={(checkout.error as Error).message} /></div>}
+            {checkout.isError && <div className="w-full"><ErrorBox message={whyNot(checkout.error, confirmName, { tf })} /></div>}
             {!isCredit && !payment.unread && settled.short.gt(0) && (
               <div className="w-full space-y-2">
                 <p role="status" className="text-xs font-bold text-warning-ink">{tf("المدفوع أقل من المطلوب بـ {gap} ج.م", { gap: money(settled.short) })}</p>
@@ -932,7 +940,7 @@ export default function PosPage() {
               disabled={payBlocked}
               onClick={() => pay()}
             >
-              {checkout.isPending ? <Spinner /> : <span>{settings.autoPrintReceipt ? "تأكيد وطباعة الفاتورة" : "تأكيد الفاتورة"}{keys ? " [F2]" : ""}</span>}
+              {checkout.isPending ? <Spinner /> : <span>{confirmName}{keys ? " [F2]" : ""}</span>}
             </Button>
             <Button
               variant="outline"

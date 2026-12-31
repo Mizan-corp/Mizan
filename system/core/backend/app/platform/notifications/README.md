@@ -16,7 +16,7 @@ each person who holds the permission their own, and the workspace's owner:
 | Notification | Type | Who gets it |
 |---|---|---|
 | Nightly digest (the day's sales) | `system` | `reports` |
-| Low stock (after a sale, and when the ERP opens) | `low_stock` | `inventory` |
+| Low stock (after a sale, and once a day when the ERP opens) | `low_stock` | `inventory`: a branch's shelves to who works there, the company's to who reaches every branch |
 | New website order, orders waiting | `storefront_order` | `site.orders`; the old shop's: `sales` |
 | Website message, service request | `site_message`, `site_request` | `site.messages`, `helpdesk:view` |
 | The plan: trial, subscription, invoice limit | `billing_alert` | `settings` |

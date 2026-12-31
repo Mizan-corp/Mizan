@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { checkConnection, REMEMBERED, remembered, useConnection } from "@app/lib/connection";
-import { keys, type Hall, type Menu, type Station } from "./setupApi";
+import { type How, keys, type Hall, type Menu, type Station } from "./setupApi";
 
 export type Kind = "table" | "takeaway" | "delivery";
 /** A dish or an option as the menu called it when it was sent, in both languages. */
@@ -14,12 +14,18 @@ export interface OrderLine extends Named {
   price: string;
   state: "sent" | "ready" | "handed" | "cancelled"; cancel_reason: string | null; cancelled_by: string | null;
 }
+/** The discount on a bill. `over`: dishes were cancelled after it, and it is more than who gave it could give (`most`). */
+export interface Given { kind: "percent" | "amount"; value: string; off: string; by: string | null; at: string | null; over: boolean; most: string }
 export interface Order {
   id: string; kind: Kind; table_id: string | null; table: string | null; number: number; people: number | null; call_out: string | null; waiter: string | null; opened_at: string;
   state: "making" | "ready" | "made" | "bill" | "cancelled";
   /** There is something to say reached them. */
   to_carry: boolean;
-  paid: boolean; handed_over: boolean; total: string; lines: OrderLine[];
+  paid: boolean; handed_over: boolean;
+  /** What they pay. `tax`: the part VAT adds to the prices, when they don't include it. */
+  total: string; tax: string; lines: OrderLine[];
+  /** The dishes, before a discount and that VAT. `bill_old`: the bill they have was printed without the discount, or with another. */
+  before: string; discount: Given | null; bill_old: "without" | "other" | null;
 }
 /** `now`: the server's clock when it answered, so what was kept says how old it is. */
 export interface Orders { now: string; orders: Order[] }
@@ -32,6 +38,13 @@ export interface SendBody {
   id: string; branch_id: string; table_id: string | null; people: number | null; call_out: string | null; samples: boolean;
   lines: { id: string; product_id: string; qty: string; options: string[]; note: string | null; price: string }[];
 }
+type Off = Pick<Given, "kind" | "value">;
+interface PaidBy { method: string; amount: string; wallet_id?: string | null }
+export interface PayBody { request_id: string; total: string; payments: PaidBy[]; customer_id: string | null; send?: SendBody; discount?: Off | null }
+/** `already_recorded`: this payment had been recorded before, whatever it says now. */
+export interface Paid { order: Order; sale_id: string; invoice_number: string; total: string; already_recorded: boolean; payments: PaidBy[] }
+
+export interface Due { total: string; tax: string; before: string; off: string }
 
 export const liveKeys = {
   orders: (branch: string) => ["restaurant", "orders", branch] as const,
@@ -40,6 +53,9 @@ export const liveKeys = {
 
 export const ordersApi = {
   send: (body: SendBody) => api.post<Order>("/restaurant/orders/send", body, { timeoutMs: 15_000 }),
+  price: (body: SendBody, discount: Off | null = null) => api.post<Due>("/restaurant/orders/price", { ...body, discount }),
+  give: (id: string, discount: Off | null) => api.put<Order>(`/restaurant/orders/${id}/discount`, { discount }),
+  pay: (id: string, body: PayBody) => api.post<Paid>(`/restaurant/orders/${id}/pay`, body, { timeoutMs: 20_000 }),
   handOver: (id: string) => api.post<Order>(`/restaurant/orders/${id}/handed-over`),
   askBill: (id: string) => api.put<Order>(`/restaurant/orders/${id}/bill`, { asked: true }),
   callOut: (id: string, call_out: string | null) => api.put<Order>(`/restaurant/orders/${id}/call-out`, { call_out }),
@@ -47,6 +63,9 @@ export const ordersApi = {
   done: (ticket: string) => api.put<void>(`/restaurant/tickets/${ticket}/done`),
   callBack: (ticket: string) => api.del<void>(`/restaurant/tickets/${ticket}/done`),
 };
+
+export const onScreen = (how: How | null) => how === "screen" || how === "both";
+export const onPaper = (how: How | null) => how === "paper" || how === "both";
 
 const EVERY = 5000;
 

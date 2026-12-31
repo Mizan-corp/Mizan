@@ -21,6 +21,8 @@ report (D6, step 6).
 | `services/ledger.py` | Reads: account tree, entries, entry detail (its `trial_balance` calls `reports.trial_balance`) |
 | `services/reports.py` | The reports of D8 and the reconciliation, from the ledger tables only |
 | `services/opening.py` | The opening entry (D10): plan, preview, post |
+| `services/drawers.py` | The cash in the drawers when the books open, and what was taken out at a closing and written in no safe |
+| `services/gap.py`, `posting/later.py`, `services/catch_up.py` | Missing days (below): the records with no entry, the rule that posts each, and a day's totals, posting, and the shop's word that it entered it |
 | `services/closing.py` | The year-end closing entry (D7) and its reversal |
 | `services/settings.py` | `acc_settings` (migration `v92_accounting_settings`): `fiscal_year_start`, `start_date` |
 | `services/journal.py` | Manual journal entries (D9): drafts, the posting rules, keeping the operational balances along; reversing manual and opening entries (D1) |
@@ -37,7 +39,9 @@ lines of zero are dropped; every line is debit or credit; debits = credits > 0; 
 stopped account; the month of `date` must not be closed (Arabic `BusinessError` otherwise). The
 same `(source_type, source_id, event)` returns the existing entry. It flushes, never commits.
 `reverse(db, entry, date, user_id)` posts the opposite lines with `event = 'reverse'` and
-`reverses_id`. The database also refuses an unbalanced entry at commit (deferred constraint
+`reverses_id`. A source has one reversal: reversing the same entry again returns it, and reversing another entry of
+that source is refused, as it would stay in the books unseen. So what may be undone together with something else
+gets a source of its own (`sold_cost` beside `stock_movement`). The database also refuses an unbalanced entry at commit (deferred constraint
 trigger) and any update of a posted entry or line.
 
 Entry numbers (`JE-000001`…) count per workspace (ACC-1): each post takes the next value of the
@@ -70,6 +74,7 @@ wallet movements) post on today's date in Africa/Cairo; an approved expense post
 | `sale.returned` (full or partial return document) | `sale_return` / `confirm` | sales returns = the refund total less the return's `tax_amount`; VAT output = `tax_amount` | each refund line, as above |
 | …cost of the return (same entry) | | inventory | cost of goods sold |
 | `sale.cancelled` | `sale` / `reverse` | the sale's entry, reversed | |
+| …goods whose cost was found after it was posted | `sale` / `cost_undone` | inventory, what they have in their product's `cost` entry | cost of goods sold |
 | `customer_payment.received` (customers screen, or a drawer deposit for a customer) | `customer_payment` / `confirm` | the safe / wallet / drawer of its shift's branch / default bank | receivables (party: customer) |
 | `customer_payment.reversed` (`POST /customers/payments/{id}/reverse`, a receipt into a safe or wallet) | `customer_payment` / `reverse` | the receipt's entry, reversed | |
 | the same, one nobody took, of a closed shift (`shortage`) | `customer_payment` / `confirm` | receivables (party) | cash shortage; cash surplus for what is over the shortage |
@@ -118,13 +123,20 @@ document's transaction. The modules emit generic events and never import account
 | …of a branch's first count that found less than was recorded (`first_count`), only once the opening entry is in force | | opening balance equity | inventory |
 | …`adjustment_in` | | inventory | other income |
 | …`opening_stock`, only once the ledger's opening entry is in force (before it, the opening entry takes the stock in) | | inventory | opening balance equity |
+| `stock.sold_cost_changed` (goods came in after they were sold, the stock being below zero, or went back to the supplier since) | `sold_cost` / `confirm` (id: the movement's) | cost of goods sold, what they cost more than they were sold at (the other way when less) | inventory |
 | `product.cost_found` (a product valued at 0 gets its first cost) | `stock_movement` / `cost`, dated that day | inventory (on hand, and out for a website order or a repair not invoiced yet), cost of goods sold (what was sold without a cost), inventory shortage and goods lost in transfer (written off) | opening balance equity; other income (written up). Before the opening entry: inventory instead of equity |
-| `stock.resetting` (a warehouse's stock reset) | refuses (409) when one of its movements is posted or the opening entry is in force | | |
+| `product.cost_changed` (a new typed cost on stock valued at it: the product has no average yet), only once the opening entry is in force | `cost_change` / `confirm` (id: the save's, `product_cost_changes.change_id`), dated that day | inventory, the change on what each branch holds, below zero too (the other way when the cost goes down) | opening balance equity (`COST_CHANGED_AGAINST`) |
+| `import.undoing` (an Excel import undone) | the same source / `reverse`, naming the file | what its opening stock and balances posted, reversed | |
+| …opening stock that took its cost later | `stock_movement` / `cost_undone` | opening balance equity, what these pieces put in the `cost` entry they share with other movements | inventory |
+| `stock.resetting` (a warehouse's stock reset) | refuses (409) when one of its movements is posted, also as a part of a product's first-cost entry held by another warehouse's movement, or the opening entry is in force | | |
 | `payroll.approved` (`approve_payroll_period`) | `payroll` (id: the approval's salaries expense) / `approve` | salaries expense = what was earned; cash shortage (goes back for a shift's shortage, on its branch) | salaries payable per employee (net, party: employee); employee advances per employee (advances recovered, party: employee); cash shortage (deducted for a shift's shortage, on its branch); other income (the other deductions) |
 | `payroll.reopened` (reopening an approved, unpaid month) | `payroll` / `reverse` | the approval's entry, reversed | |
+| the same, for a month approved before the opening entry | `payroll` / `reopen` | salaries payable per employee (what the opening entry carried of it); employee advances per employee (what the month had taken back, owed again) | opening balance equity |
 | `payroll.paid` (`pay_payroll_period`) | `payroll` (id: the period) / `pay` | salaries payable per employee (party: employee) | the safe or wallet it was paid from |
 | `hr_advance.paid` (`POST /hr/advances`, kind سلفة) | `hr_advance` / `pay` | employee advances (party: employee) | the safe or wallet |
 | `hr_advance.cancelled` (`POST /hr/advances/{id}/cancel`, an advance) | `hr_advance` / `reverse` | the advance's entry, reversed | |
+| the same, for an advance given before the opening entry | `hr_advance` / `cancel` | the safe or wallet | employee advances (party: employee), up to what the opening entry or a manual one put there; opening balance equity for the rest |
+| a sale, a customer's payment, an expense, a drawer row or money taken before the bill, from before the opening entry and cancelled (or corrected) after it: it has no entry of its own to reverse (`posting/common.py` `undo`) | the document's / `cancel` | its lines the other way round, for what the opening entry counted: the safe, wallet or drawer, receivables, inventory, customer deposits | opening balance equity for the rest: sales, cost, expense, VAT, bank money with no account named, and a sale's cash that no drawer has |
 | the sample data removed (`samples.py`), once the opening entry is in force | `samples` / `remove` (`opening.follow`) | opening balance equity for the sample stock, cash and customer balances the opening entry took in | inventory, the safe or wallet, receivables (party) |
 | `clinic.invoice_paid` (`POST /clinic/invoices/{id}/pay`) | `clinic_invoice` / `revenue`, once | receivables (the patient's share not yet paid, no party); insurance receivables (the insurer's share) | sales (patient's + insurer's share) |
 | …each payment | `clinic_payment` (id: the `sale_payments` row) / `confirm` | cash: the drawer of the branch of the cashier's open shift; bank, card, wallet…: the default bank | receivables |
@@ -159,8 +171,8 @@ Decisions where the design was open:
   made before accounting was enabled are not part of it. The chart's `insurance_receivables` (127) sits
   beside the customers' receivables account (122), not under it, because 122 takes postings.
 - Manager's shift deposit: the request names no safe, so the cash taken out is deposited (with the
-  shift, through `finance.services.safes.deposit`) only when the workspace has exactly one active
-  non-bank safe; with none or several it stays recorded as `deposit_amount` on the shift and nothing moves.
+  shift, through `finance.services.safes.deposit`) only when there is one place for it: the branch's only
+  cash safe, or the company's only one when the branch has none (`accounts.cash_safe`); otherwise it stays recorded as `deposit_amount` on the shift and nothing moves.
 
 Not posted yet (later steps of D12): insurance claim approval and payment
 (the insurer's receivable stays open), cancelling a clinic invoice's sale, and money modules outside
@@ -219,6 +231,10 @@ their reversal). The year-end closing never touches the VAT accounts, and the re
 | `PUT /accounting/settings` | `accounting:settings` | `fiscal_year_start` (1-12); refused while a year-end closing is in force |
 | `GET /accounting/opening/preview?date` | `accounting:view` | The opening entry's lines and totals, nothing posted |
 | `POST /accounting/opening` `{date}` | `accounting:settings` | Post the opening entry |
+| `GET /accounting/missing-days` | `accounting:view` | The days with something missing from the books: how many records of each kind, `waits_for` (the closed day that holds it), `said_by`, `said_at`; and `entries_by_hand`, those written since |
+| `GET /accounting/missing-days/totals?day&day…` | `accounting:view` | For up to 31 of them, what posting each would move every account by, with its `token`; or the `problem` that stops it (`kind`, `why`, and `account` when that is a stopped one). Nothing is saved |
+| `POST /accounting/missing-days/{day}` `{token}` | `accounting:settings` | Post the day, whole or not at all. 409 when its amounts aren't those the token was given for |
+| `PUT /accounting/missing-days`, `PUT /accounting/missing-days/back` `{days}` | `accounting:settings` | The shop entered these days itself; put them back on the list |
 | `POST /accounting/year-end?year=YYYY` | `accounting:close` | Post the year-end closing entry |
 | `POST /accounting/year-end/reverse?year=YYYY` | `accounting:close` | Reverse a year's closing entry (the only way to reopen its months) |
 | `GET /accounting/periods` | `accounting:view`, `:close` or `:settings` | Every month from the books' first one to the current month (newest first) with its status, who closed or reopened it and why, and `can_close` (with `closes_with`, the open months that close with it) / `can_reopen` (the latest closed one; D7); each fiscal year with its closing entry in force and its open months. Closing and reopening stay on `/periods` (finance) |
@@ -229,8 +245,8 @@ their reversal). The year-end closing never touches the VAT accounts, and the re
 | `POST /accounting/drafts/{id}/post` | `accounting:journal` | Post it (again: the same entry, `already: true`) |
 | `POST /accounting/entries/{id}/reverse` `{date?, memo?}` | `accounting:journal` (manual) / `accounting:settings` (opening) | Reverse an entry by hand (below) |
 
-**Branches** (ACC-3), as in the reports (`reporting/scope.py`): a manager, a holder of `supervise` or
-of `reports:finance` sees the whole company or the branch they pick. Anyone else holding
+**Branches** (ACC-3), as in the reports (`reporting/scope.py`): whoever reaches every branch
+(`permissions/branches.py`) sees the whole company or the branch they pick. Anyone else holding
 `accounting:view` sees only their branches (`user_warehouses`): the trial balance, income statement,
 balance sheet, general ledger and party statement cover the branch they pick (403 for another, 404
 for an unknown one) or, when they pick none, their only branch (with several: 403, pick one). The
@@ -302,6 +318,7 @@ module too (App.tsx), so a workspace without accounting sees nothing of it.
 | `screens/AccountsPage.tsx` | `/accounting/accounts` | view (settings to edit) | The chart as a tree with today's balances; add a sub-account, rename, stop; the financial categories' accounts |
 | `screens/ReportsPage.tsx` | `/accounting/reports?tab=` | view | Trial balance, income statement, balance sheet, general ledger (paged, running balance), party statement, reconciliation, VAT (`tab=vat`: per month or range); date range and branch; CSV and print |
 | `screens/PeriodsPage.tsx` | `/accounting/periods` | close or settings | Months (closing one closes those before it, and says which; reopen with a reason), fiscal years (close, reverse the closing), the fiscal year's first month, the opening entry |
+| `screens/MissingDaysPage.tsx` | `/accounting/missing-days` (no menu entry: from the line under the tabs) | view (settings to post) | The days missing from the books, by month, what each month would move every account by, and one button that posts them |
 | `screens/OpeningPage.tsx` | `/accounting/opening` | settings | The opening wizard: start date, preview (lines, products skipped for having no cost), post. Every accounting screen shows a reminder while no opening entry is in force |
 
 Export is in the browser (`lib.ts`): CSV with a byte-order mark so Excel reads the Arabic, and a
@@ -346,12 +363,12 @@ typed in `system/erp/frontend/src/activities/general/modules/accounting/api.ts`.
   whole ledger's, `difference` = operational − ledger and `matches` says whether they agree.
 - **Reconciliation** (a check; it changes nothing): receivables vs Σ `customers.balance`, payables vs Σ
   `suppliers.balance`, each safe/bank and each wallet vs its money account, inventory vs Σ on-hand
-  quantity × average cost (`products.avg_cost`, else `cost_price`; difference under 1.00 is rounding), with what
+  quantity × average cost (`products.avg_cost`, else `cost_price`; below zero too, and `below_zero` says how many products are; difference under 1.00 is rounding), with what
   left for a repair or a website order that has no invoice yet (`reports.goods_out`),
   customer deposits vs the money still held with no bill,
   and up to 50 customers/suppliers whose own balance differs. Cashier drawers are not compared: a
   drawer's cash is the open shift's, which the ledger only learns from the opening entry. Employee
-  advances are not compared (HR keeps no open-advance balance). A workspace that never posted an
+  advances are not compared. A workspace that never posted an
   opening entry will show differences until it does.
 
 ## Opening entry (D10)
@@ -367,17 +384,37 @@ missing part):
 |---|---|---|---|
 | customers | receivables, customer balance > 0 | receivables, balance < 0 | customer |
 | suppliers | payables, balance < 0 | payables, balance > 0 | supplier |
+| employees | employee advances: what no approved month has taken back, not cancelled and not settled outside the payroll | | employee |
+| salaries | | salaries payable: the net of every month approved and not paid yet | employee |
 | safes, banks, wallets | its money account (created if needed) | | |
-| drawers | each branch's drawer: the open shifts' initial amount + cash sales and deposits − returns, expenses, withdrawals, revenue delivery (wallet rows excluded, cancelled rows excluded) | | branch |
+| drawers | each branch's drawer: the open shifts' initial amount + cash sales and deposits − returns, expenses, withdrawals, revenue delivery (wallet rows excluded, cancelled rows excluded), and what a closed shift left there if no later one opened on it (`services/drawers.py`) | | branch |
 | customer_deposits | | customer deposits: the money held with no bill yet | |
-| inventory | inventory: Σ on-hand quantity × average cost per branch, with what left for a repair or a website order not invoiced yet (a product with no cost is skipped and listed in `skipped_no_cost`) | | branch |
+| inventory | inventory: Σ on-hand quantity × average cost per branch, less what it sold below zero, with what left for a repair or a website order not invoiced yet (a product with no cost is skipped and listed in `skipped_no_cost`) | | branch |
 | equity | opening balance equity (role `opening_equity`) when credits exceed debits | the same when debits exceed credits | |
 
 Rules: the date can't be in the future, must be on or before the first existing entry of the workspace
 (opening entries themselves don't count), and its month must be open; only one opening entry may be in
 force: a second POST is refused until the first is reversed through the normal reversal, then a new one
 is built from the then-current balances (each round has its own source id, so the same call is
-idempotent). Employee advances are not carried.
+idempotent). A shop that opened its books before staff's balances were carried corrects it with a manual entry, for
+what stood that day: Dr employee advances (the employee) / Cr opening balance equity for what they owed, and Dr opening
+balance equity / Cr salaries payable (the employee) for an approved salary not paid yet.
+
+## Missing days
+
+While Accounting is off, what the shop records gets no entry. Nothing keeps a history of on and off: a record made after the
+opening entry was posted, and that has no entry of its own, is missing (`services/gap.py`). So is what undid a record, when the undoing has
+none. Every kind the ledger posts has its query there and its rule in `posting/later.py`, which hands the record to the listener that would
+have posted it, with its own day. **A new posting rule needs both,** or what it misses while Accounting is off is never found.
+
+- **A day is posted whole or not at all,** and only as it was shown: the totals come from the same code, not saved, and the token holds them.
+- **A closed month keeps its days,** and a day that goes on from one of its records waits with it.
+- **A record that can't be posted** (its account is stopped) leaves its day out, and the others go in.
+- **Entered by hand:** a shop that wrote those days itself says so (`acc_days_by_hand`), and they are left out until it takes it back. What
+  is recorded on them later shows up by itself.
+- **The search reads every record since the opening entry,** so only the accounting pages ask for it, never the home or a sale.
+- **What can't be given back:** a branch's stock reset meanwhile deletes its movements, and a salary month approved and reopened leaves no
+  figures. «المطابقة» shows what remains.
 
 ## Year-end closing (D7)
 
@@ -393,4 +430,4 @@ Reports take `include_closing=false` to show the closed year's profit.
 
 Permissions (D11): `accounting:view`, `accounting:journal`, `accounting:close`,
 `accounting:settings`; the accountant role holds all four, the manager holds view, the admin
-everything. Periods (`/periods`, in finance) close and reopen with `accounting:close` or `finance`.
+everything. Periods (`/periods`, in finance) close and reopen with `accounting:close` or `finance`, by who reaches every branch.

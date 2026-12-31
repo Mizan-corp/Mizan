@@ -1,6 +1,6 @@
 {
   "id": "repairs",
-  "name": "تذاكر الصيانة",
+  "name": "الصيانة",
   "name_en": "Repairs",
   "activity": "general",
   "kind": "business",
@@ -12,20 +12,39 @@
   "dependencies": [
     "core"
   ],
-  "brings_roles": ["receptionist"],
+  "brings_roles": [
+    {
+      "code": "repairs_desk",
+      "name": "استقبال الصيانة",
+      "name_en": "Repairs desk",
+      "about": "يستلم الأجهزة ويسلّمها، ويفتح ورديته وياخد فلوس الصيانة. تحديد السعر لأ.",
+      "about_en": "Takes devices in and hands them back, opens a shift and takes the repair's money. No pricing.",
+      "permissions": ["repairs:view", "repairs:manage", "repairs:bill", "customers", "shifts"],
+      "home": "repairs.tickets"
+    },
+    {
+      "code": "repairs_technician",
+      "name": "فني صيانة",
+      "name_en": "Repair technician",
+      "about": "يشتغل على التذاكر ويضيف قطع الغيار وينقل المراحل. تكلفة القطع والفلوس لأ.",
+      "about_en": "Works on tickets, adds spare parts and moves stages. No costs and no money.",
+      "permissions": ["repairs:view", "repairs:manage"],
+      "home": "repairs.tickets"
+    }
+  ],
   "features": [
     {
       "id": "parts_invoice",
       "name": "قطع الغيار وفاتورة الصيانة",
       "name_en": "Parts and invoice",
-      "opens": "القطع بتخرج من المخزون وهي على التذكرة، وفاتورة الإصلاح بتتعمل وتتحصّل من التذكرة نفسها.",
-      "opens_en": "Parts leave stock from the ticket, and the repair is invoiced and paid for there.",
+      "opens": "القطع بتخرج من المخزون وهي على التذكرة، وتقدر تستلم مقدم قبل الفاتورة، وفاتورة الإصلاح بتتعمل وتتحصّل من التذكرة نفسها.",
+      "opens_en": "Parts leave stock from the ticket, a deposit can be taken before the invoice, and the repair is invoiced and paid for there.",
       "default": "on",
       "why_on": "New, and on from the start: no repairs shop was live yet, so no shop's way of working changes; the owner approved it as how repairs work; and there was no page yet to turn it on.",
       "needs": ["inventory", "sales"],
       "open_work": false,
-      "stays": "القطع اللي على التذاكر تفضل عليها لحد ما تدخل في فاتورة أو تتشال وترجع المخزون. والفواتير اللي اتعملت، وسبب التسليم من غير فاتورة، يفضلوا زي ما هم.",
-      "stays_en": "Parts already on tickets stay there until they are invoiced or taken off, back to stock. Invoices already made, and why a device went without one, stay as they are."
+      "stays": "القطع اللي على التذاكر تفضل عليها لحد ما تدخل في فاتورة أو تتشال وترجع المخزون. والمقدم اللي اتاخد يفضل محفوظ لحد ما يتخصم من فاتورته أو يرجع للعميل. والفواتير اللي اتعملت، وسبب التسليم من غير فاتورة، يفضلوا زي ما هم.",
+      "stays_en": "Parts already on tickets stay there until they are invoiced or taken off, back to stock. Deposits already taken stay held until they come off their invoice or are given back. Invoices already made, and why a device went without one, stay as they are."
     }
   ],
   "permissions": [

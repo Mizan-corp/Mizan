@@ -1,15 +1,19 @@
 import { AmountInput } from "@app/components/AmountInput";
+import Choices from "@app/components/Choices";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/kit/dialog";
 import { Textarea } from "@/components/kit/textarea";
 import { useAuth } from "@/stores/auth";
 import { writeWhen, type Stage } from "@app/framework/stages";
+import { useTenantNav } from "@app/lib/tenant";
+import { moneyText } from "@app/platform/site/money";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
-import type { PriceAnswer, RepairsClient, Ticket, TicketPrice } from "../api";
-import { isClosed, PRICE_STATE, priceText, type Step, typedAmount, TOUCH } from "../ticketView";
+import type { PriceAnswer, PricePurpose, RepairsClient, Ticket, TicketBill, TicketPrice } from "../api";
+import { agreedInspection, forInspection, heldOf, isClosed, PRICE_STATE, priceText, repairPart, repairRefused, settle, sum, type Step, typedAmount, TOUCH, TOUCH_LINK } from "../ticketView";
 
 const VIA: Record<NonNullable<TicketPrice["answered_via"]>, string> = {
   counter: "في المحل",
@@ -17,17 +21,20 @@ const VIA: Record<NonNullable<TicketPrice["answered_via"]>, string> = {
   site: "من صفحة التتبع",
 };
 
-/** The repair's one total price and the customer's answer to it. An answer is for the exact price on the
+/** The repair's one total price, or the inspection's when nothing is repaired, and the customer's answer to it. An answer is for the exact price on the
  * screen: a changed one asks the customer again, and the ones before it stay listed. */
-export default function TicketPriceCard({ ticket, prices, stages, next, api, onChanged }: {
-  ticket: Ticket; prices: TicketPrice[]; stages: Stage[]; next: Step | null; api: RepairsClient; onChanged: () => void;
+export default function TicketPriceCard({ ticket, prices, bill, uncharged = false, stages, next, api, onChanged }: {
+  ticket: Ticket; prices: TicketPrice[]; bill: TicketBill | null; uncharged?: boolean; stages: Stage[]; next: Step | null; api: RepairsClient; onChanged: () => void;
 }) {
   const can = useAuth((s) => s.can);
   const lang = useUILang();
+  const { tenantTo } = useTenantNav();
   const [pricing, setPricing] = useState(false);
   const [answer, setAnswer] = useState<PriceAnswer | null>(null);
   const price = ticket.price ?? null;
   const open = !isClosed(ticket, stages);
+  // Its invoice holds the ticket's price: said here, before someone types another.
+  const billed = open && forInspection(price) ? bill?.invoice : null;
   const facts = (p: TicketPrice) => [
     tf("اتحدد {when}", { when: writeWhen(p.set_at, lang, "short") }) + (p.set_by ? ` · ${p.set_by}` : ""),
     p.answered_via && `${t(PRICE_STATE[p.state].label)} ${t(VIA[p.answered_via])} · ${writeWhen(p.answered_at, lang, "short")}`
@@ -37,17 +44,32 @@ export default function TicketPriceCard({ ticket, prices, stages, next, api, onC
     <div className="flex flex-col gap-3 text-sm">
       {price ? (
         <div className="flex flex-col gap-1.5">
+          {forInspection(price) && <p className="m-0">{t("سعر الكشف بس")}</p>}
           <div className="flex flex-wrap items-center gap-2">
             <bdi className="text-xl font-semibold">{priceText(price, lang)}</bdi>
             <Badge variant={PRICE_STATE[price.state].tone}>{t(PRICE_STATE[price.state].label)}</Badge>
           </div>
+          {price.inspection && (
+            <p className="m-0">
+              {Number(price.inspection) ? tf("الإصلاح {repair} والكشف {inspection}", {
+                repair: moneyText(repairPart(price), lang, price.currency), inspection: moneyText(price.inspection, lang, price.currency),
+              }) : t("الكشف مخصوم من الإصلاح")}
+            </p>
+          )}
           {price.note && <p className="m-0"><bdi>{price.note}</bdi></p>}
           {facts(price).map((line) => <p key={line} className="m-0 text-xs text-muted-foreground">{line}</p>)}
         </div>
       ) : (
-        <p className="m-0 text-muted-foreground">{t("لسه مفيش سعر للإصلاح.")}</p>
+        <p className="m-0 text-muted-foreground">{t(uncharged ? "اتسلّم للعميل من غير تكلفة إصلاح." : "لسه مفيش سعر للإصلاح.")}</p>
       )}
-      {open && (
+      {billed && (
+        <p className="m-0 text-warning-ink">
+          {t("الكشف اتعمله فاتورة. رجّعها الأول عشان تحدد سعر الإصلاح")}{": "}
+          {can("sales") ? <Link className={`text-primary underline underline-offset-4 ${TOUCH_LINK}`} to={tenantTo(`/sales?sale=${billed.id}`)}>{t("فاتورة")} <bdi>{billed.number}</bdi></Link>
+            : <>{t("فاتورة")} <bdi>{billed.number}</bdi></>}
+        </p>
+      )}
+      {open && !billed && (
         <div className="flex flex-wrap gap-2">
           {price && can("repairs:manage") && price.state !== "approved" && (
             <Button type="button" className={TOUCH} variant={next === "answer" ? "default" : "outline"} onClick={() => setAnswer("approved")}>{t("العميل وافق")}</Button>
@@ -68,7 +90,7 @@ export default function TicketPriceCard({ ticket, prices, stages, next, api, onC
           <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
             {prices.slice(1).map((p) => (
               <li key={p.id} className="border-s-2 ps-3 text-xs">
-                <bdi className="font-medium">{priceText(p, lang)}</bdi> · {t(p.state === "asked" ? "اتغيّر قبل رد العميل" : PRICE_STATE[p.state].label)}
+                <bdi className="font-medium">{priceText(p, lang)}</bdi>{forInspection(p) && <> · {t("الكشف")}</>} · {t(p.state === "asked" ? "اتغيّر قبل رد العميل" : PRICE_STATE[p.state].label)}
                 {p.note && <> · <bdi>{p.note}</bdi></>}
                 {facts(p).map((line) => <div key={line} className="text-muted-foreground">{line}</div>)}
               </li>
@@ -76,44 +98,63 @@ export default function TicketPriceCard({ ticket, prices, stages, next, api, onC
           </ul>
         </details>
       )}
-      <PriceDialog open={pricing} ticket={ticket} api={api} onClose={() => setPricing(false)} onChanged={onChanged} />
+      <PriceDialog open={pricing} ticket={ticket} prices={prices} bill={bill} api={api} onClose={() => setPricing(false)} onChanged={onChanged} />
       <AnswerDialog answer={answer} ticket={ticket} api={api} onClose={() => setAnswer(null)} onChanged={onChanged} />
     </div>
   );
 }
 
 /** Give the repair a price, or another one. */
-export function PriceDialog({ open, ticket, api, onClose, onChanged }: {
-  open: boolean; ticket: Ticket; api: RepairsClient; onClose: () => void; onChanged: () => void;
+export function PriceDialog({ open, ticket, prices, bill, api, onClose, onChanged }: {
+  open: boolean; ticket: Ticket; prices: TicketPrice[]; bill: TicketBill | null; api: RepairsClient; onClose: () => void; onChanged: () => void;
 }) {
   const lang = useUILang();
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent dir={lang === "en" ? "ltr" : "rtl"} className="text-start sm:max-w-md">
-        <PriceForm ticket={ticket} api={api} onClose={onClose} onChanged={onChanged} />
+        <PriceForm ticket={ticket} prices={prices} bill={bill} api={api} onClose={onClose} onChanged={onChanged} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function PriceForm({ ticket, api, onClose, onChanged }: { ticket: Ticket; api: RepairsClient; onClose: () => void; onChanged: () => void }) {
+function PriceForm({ ticket, prices, bill, api, onClose, onChanged }: {
+  ticket: Ticket; prices: TicketPrice[]; bill: TicketBill | null; api: RepairsClient; onClose: () => void; onChanged: () => void;
+}) {
   const lang = useUILang();
   const price = ticket.price;
-  const [typed, setTyped] = useState(price?.amount.replace(/\.00$/, "") ?? "");
-  const [note, setNote] = useState(price?.note ?? "");
+  const [purpose, setPurpose] = useState<PricePurpose>(price?.purpose ?? "repair");
+  const inspection = purpose === "inspection";
+  // Each of the two starts from the last price given for it.
+  const last = (of: PricePurpose) => prices.find((p) => p.purpose === of);
+  const start = (of: PricePurpose) => ({ typed: last(of) ? repairPart(last(of)!).replace(/\.00$/, "") : "", note: last(of)?.note ?? "" });
+  const [drafts, setDrafts] = useState(() => ({ repair: start("repair"), inspection: start("inspection") }));
+  const { typed, note } = drafts[purpose];
+  const write = (change: { typed?: string; note?: string }) => setDrafts((d) => ({ ...d, [purpose]: { ...d[purpose], ...change } }));
+  // An inspection they agreed to: whether it comes off the repair is asked once, and shown as answered from then on.
+  const agreed = agreedInspection(prices);
+  const [off, setOff] = useState<boolean | null>(() => {
+    const said = agreed && prices.slice(0, prices.indexOf(agreed)).find((p) => p.inspection);
+    return said ? !Number(said.inspection) : null;
+  });
+  const asks = !inspection && !!agreed;
   // A note to the customer from before this price may name another amount beside it.
   const [clear, setClear] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const amount = typedAmount(typed);
+  const money = (value: string) => moneyText(value, lang, price?.currency);
+  // Less than what they paid already: said now, before they are asked to agree to it.
+  const held = bill ? heldOf(bill).total : "0";
+  const over = amount && Number(held) > 0 ? settle(asks && off === false ? sum(amount, agreed.amount) : amount, held).over : null;
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!amount || busy) return;
+    if (!amount || (asks && off === null) || busy) return;
     setBusy(true);
     setError("");
     try {
-      await api.setPrice(ticket.id, { amount, note: note.trim() || null, clear_public_note: !!ticket.public_note && clear });
+      await api.setPrice(ticket.id, { amount, purpose, inspection: asks ? { price_id: agreed.id, off: off! } : null, note: note.trim() || null, clear_public_note: !!ticket.public_note && clear });
       onChanged();
       onClose();
     } catch (err) {
@@ -125,17 +166,35 @@ function PriceForm({ ticket, api, onClose, onChanged }: { ticket: Ticket; api: R
   return (
     <form onSubmit={save} className="flex flex-col gap-4">
       <DialogHeader>
-        <DialogTitle>{t("سعر الإصلاح")}</DialogTitle>
-        <DialogDescription className="text-start">{t("سعر واحد للإصلاح كله. العميل بيوافق على المبلغ ده بالظبط.")}</DialogDescription>
+        <DialogTitle>{t(inspection ? "سعر الكشف" : "سعر الإصلاح")}</DialogTitle>
+        <DialogDescription className="text-start">
+          {t(inspection ? "للكشف لوحده. العميل بيوافق على المبلغ ده بالظبط." : "سعر واحد للإصلاح كله. العميل بيوافق على المبلغ ده بالظبط.")}
+        </DialogDescription>
       </DialogHeader>
       <div className="flex flex-col gap-1.5 text-sm">
+        <span id="repair-price-for">{t("السعر ده مقابل إيه؟")}</span>
+        <Choices labelledBy="repair-price-for" picked={purpose} onPick={(p) => p && setPurpose(p)}
+          options={[{ id: "repair", name: t("الإصلاح") }, { id: "inspection", name: t("الكشف بس") }]} />
+        {inspection && bill?.adds && !repairRefused(prices) && <p className="m-0 text-xs text-muted-foreground">{t("تقدر تستلم فلوس الكشف دلوقتي من غير فاتورة. فاتورته بتتعمل في الآخر.")}</p>}
+      </div>
+      <div className="flex flex-col gap-1.5 text-sm">
         <label htmlFor="repair-price">{t("المبلغ")}</label>
-        <AmountInput id="repair-price" className="pointer-coarse:h-11" autoComplete="off" dir="ltr" positive value={typed} onChange={setTyped}
+        <AmountInput id="repair-price" className="pointer-coarse:h-11" autoComplete="off" dir="ltr" positive value={typed} onChange={(next) => write({ typed: next })}
           note={!typed.trim() && t("اكتب المبلغ عشان تقدر تحفظ.")} />
       </div>
+      {asks && (
+        <div className="flex flex-col gap-1.5 text-sm">
+          <span id="repair-price-inspection">{tf("العميل وافق على كشف بـ {amount}. هيتحسب إزاي؟", { amount: money(agreed.amount) })}</span>
+          <Choices labelledBy="repair-price-inspection" picked={off === null ? null : off ? "off" : "on"} onPick={(p) => p && setOff(p === "off")}
+            options={[{ id: "off", name: t("يتخصم من الإصلاح") }, { id: "on", name: t("يتدفع فوق الإصلاح") }]} />
+          <p className="m-0 text-xs text-muted-foreground">
+            {off === null ? t("اختار عشان تقدر تحفظ.") : amount && tf("العميل هيدفع {total} للإصلاح والكشف مع بعض.", { total: money(off ? amount : sum(amount, agreed.amount)) })}
+          </p>
+        </div>
+      )}
       <label className="flex flex-col gap-1.5 text-sm" htmlFor="repair-price-note">
         <span>{t("بيشمل إيه (اختياري، العميل بيشوفه)")}</span>
-        <Textarea id="repair-price-note" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("مثال: تغيير الشاشة")} />
+        <Textarea id="repair-price-note" rows={2} maxLength={500} value={note} onChange={(e) => write({ note: e.target.value })} placeholder={t(inspection ? "مثال: فحص الجهاز وتحديد العطل" : "مثال: تغيير الشاشة")} />
       </label>
       {ticket.public_note && (
         <label className="repairs-choice" data-selected={clear ? "true" : "false"}>
@@ -143,15 +202,20 @@ function PriceForm({ ticket, api, onClose, onChanged }: { ticket: Ticket; api: R
           <span>{t("شيل الملاحظة القديمة اللي العميل بيشوفها:")} <bdi>{ticket.public_note}</bdi></span>
         </label>
       )}
-      {price?.state === "approved" && (
+      {price?.state === "approved" && !(forInspection(price) && !inspection) && (
         <p className="m-0 text-sm text-warning-ink">
           {tf("العميل وافق على {amount}. لو غيّرت المبلغ أو اللي بيشمله، موافقته دي بتسقط ولازم تسأله تاني.", { amount: priceText(price, lang) })}
+        </p>
+      )}
+      {over && (
+        <p role="status" className="m-0 text-sm text-warning-ink">
+          {tf("العميل دافع {held} قبل الفاتورة، يعني أكتر من السعر ده. هيبقى له {over}، وهتختار مع الفاتورة ترجع له ولا تتحط على حسابه.", { held: money(held), over: money(over) })}
         </p>
       )}
       {error && <p role="alert" className="m-0 text-sm text-destructive-ink">{error}</p>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>{t("إلغاء")}</Button>
-        <Button type="submit" disabled={!amount || busy}>{t(busy ? "جارٍ الحفظ..." : "احفظ السعر")}</Button>
+        <Button type="submit" disabled={!amount || (asks && off === null) || busy}>{t(busy ? "جارٍ الحفظ..." : "احفظ السعر")}</Button>
       </DialogFooter>
     </form>
   );

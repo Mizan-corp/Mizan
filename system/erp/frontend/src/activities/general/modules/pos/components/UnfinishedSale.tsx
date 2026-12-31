@@ -7,7 +7,7 @@ import { useBarcodeReader } from "@app/lib/barcodeReader";
 import { useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
 import { type QueuedSale, takeBack } from "@app/lib/offline";
-import { refreshQueue, sendWaiting, told } from "@app/lib/saleSync";
+import { refreshQueue, sendWaiting, tellBackInCart, told } from "@app/lib/saleSync";
 import { useAuth } from "@/stores/auth";
 import { forgetCart } from "../openCart";
 import "../posStrings";
@@ -57,7 +57,10 @@ export function UnfinishedSale({ sale, onBack, onPrint }: {
     if (userId) forgetCart(userId, sale.id);
     if (sale.status !== "failed") return told(sale.id);
     const back = await takeBack(sale.id);
-    if (back) onBack(back);
+    if (back) {
+      onBack(back);
+      void tellBackInCart(back).catch(() => undefined);
+    }
     await refreshQueue();
   }
 

@@ -121,7 +121,7 @@ async def test_overlapping_appointments_are_refused():
                              headers=h["reception"])).status_code == 200
         r = await c.post("/clinic/appointments", json={**base, "patient_id": p2, "doctor_user_id": doc_b, "time_slot": "12:10 PM"},
                          headers=h["reception"])
-        assert r.status_code == 409 and "د. بسمة" in r.json()["detail"]
+        assert r.status_code == 409 and r.json()["detail"] == "المعاد ده اتحجز. اختار معاد تاني."
         ok = await c.post("/clinic/appointments", json={**base, "patient_id": p2, "doctor_user_id": doc_b, "time_slot": "12:15"},
                           headers=h["reception"])
         assert ok.status_code == 200
@@ -130,7 +130,7 @@ async def test_overlapping_appointments_are_refused():
                                                            "room_id": room["id"]}, headers=h["reception"])).status_code == 200
         r = await c.post("/clinic/appointments", json={**base, "patient_id": p2, "doctor_user_id": doc_b, "time_slot": "13:00",
                                                        "room_id": room["id"]}, headers=h["reception"])
-        assert r.status_code == 409 and "غرفة" in r.json()["detail"]
+        assert r.status_code == 409
 
         # A cancelled appointment frees its time; rescheduling into a taken one is refused.
         assert (await c.post(f"/clinic/appointments/{ok.json()['id']}/cancel", json={"reason": "اعتذار"}, headers=h["reception"])).status_code == 200

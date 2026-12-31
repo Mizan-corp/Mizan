@@ -16,7 +16,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   api: {
     get: vi.fn(async (path: string) => {
       if (path === "/settings/screens") return { home: "/", custom: false, shell: null, dashboard: [], screens: [], menu: [] };
-      if (path === "/modules") return { active_modules: [], catalog: [], presets: [], families: [] };
+      if (path === "/modules") return { active_modules: [] };
       if (path === "/settings/pages") return { groups: [], pages: [], sections: [], values: {}, now: {}, checks: [] };
       return [];
     }),
@@ -30,7 +30,6 @@ vi.mock("@app/lib/tenant", () => ({
     return { tenantTo: (p: string) => p, isPathActive: (p: string) => at === p || at.startsWith(`${p}/`) };
   },
 }));
-vi.mock("@app/components/AppearanceSettingsModal", () => ({ AppearanceSettingsModal: () => null }));
 vi.mock("@app/components/OnPremLicenceBanner", () => ({ OnPremLicenceBanner: () => null }));
 
 import { Guard } from "@app/App";

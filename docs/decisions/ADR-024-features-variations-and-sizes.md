@@ -5,7 +5,7 @@ Proposed 2026-12-28. The owner agreed to the design the same day (`scale/DESIGN.
 flexible, and the shop can turn any part on or off by hand. This is that design, checked against the code. Where they differ, this file
 is the one to build from; the last section lists each difference.
 
-Nothing here is built. It builds on ADR-006 (activities, activation), ADR-014 (events) and ADR-022 (a module carries everything of its own).
+Built so far: features and who may switch them (`framework/features.py`), a size picked at sign-up (`framework/sizes.py`: D8 without `extends` and `set`), and «شكل الشغل», the page for areas and their switches (`framework/shape.py`). The rest isn't. It builds on ADR-006 (activities, activation), ADR-014 (events) and ADR-022 (a module carries everything of its own).
 
 ## Context
 One Mizan has to fit a kiosk and a group of twenty branches. Today the smallest thing a shop can turn on or off is a module.
@@ -103,7 +103,9 @@ anyway. Reading costs one indexed query a request, kept for the rest of it.
 **Something new may start `on` when no live shop's way of working changes**, with the reason written beside it in the manifest (`why_on`). The first
 is repairs' parts and invoice: no repairs shop was live yet, the owner approved it as how repairs work, and there was no page to turn it on.
 
-So no update and no migration writes a row in any shop, in the cloud or on its own computer. A size writes a row for every feature of its modules, on
+So no update and no migration writes a row in any shop, in the cloud or on its own computer. **The one exception** is
+`20261230_02_attendance_is_a_feature.sql` (HR): shops had already answered «المحل بيسجّل حضور الموظفين؟», and that answer moved to its new place,
+`hr.attendance`, "no" as well as "yes". It is the shop's own answer (`source` is `hand`), not the update's, and a shop that never answered got no row. A size writes a row for every feature of its modules, on
 or off, so a shop that picked one doesn't depend on defaults. CI refuses a change of `default` on master: it would turn something on or off in every
 shop that has no row.
 
@@ -207,6 +209,17 @@ In `activity.json`:
   writes one, `area_line(on, chosen)` in its `features.py`, in both languages and without the database; without one, it names the first two things that are on.
 - **Sign-up asks** only when the activity offers two sizes or more. `BUSINESS_PRESETS` goes when «شكل الشغل» replaces the page that uses it.
 
+**As built in step 4** (`app/framework/shape.py`, `platform/marketplace/`): areas, their switches and their closing, for modules and features. Seeing
+the shop's size here, changing it and «اللي غيّرته بإيدك» are a step of their own, after sign-up asks for one; `BUSINESS_PRESETS` is gone.
+- What was pressed is a list. `play` goes through it over what the shop has, and the page shows the same answer that `save` keeps. A save says what it
+  expects to change, and is refused if someone else changed the shop meanwhile.
+- An area also has `along`: modules that come and go with its first one and have no switch (a till's sales, a stock's purchases). `intro` is said over what
+  is inside it. A module that is off alone, from before, has a line of its own until it is on. An area has its first module's name unless it writes its own.
+- `area_line(on)` is in the module's `switching.py`, beside `says(db, part, on)`: what a press will do, said before it is saved. Its `open_work.py` names
+  what isn't finished, and that press alone is refused.
+- A module that is closed keeps a row in `module_retention` with no end date, so that turning the first one on again brings back those that closed with it.
+  Its data is deleted only from «بياناتك», after saying how many of each kind go (`RECORDS` in `switching.py`), with its word typed, and a copy stays to download. Who deleted it, which part and the counts stay on «مين عمل إيه», also when a change of activity deleted it.
+
 ### D9. On a shop's own computer
 - Everything above comes from the installed version and the shop's own database. Nothing needs the internet.
 - **The licence key carries `workspace.size` beside `modules`, and both are read once, when the shop is first set up.** Later keys change the dates and the
@@ -245,7 +258,7 @@ over a mix it didn't cause.
 | 1 | `framework/features.py`, the table, routes, listeners, screens, the app's hook, the guard. Tested with the scratch module of ADR-022 D12; no real module declares anything | M0 | 0, #637, #641 |
 | 2 | Payroll pays a salary without attendance | settings | |
 | 3 | HR cut into features, as the proof | settings | 1, 2 |
-| 4 | «شكل الشغل», in place of the modules page. `BUSINESS_PRESETS` goes | settings | 1, and its mockup approved |
+| 4 | «شكل الشغل», in place of the modules page. `BUSINESS_PRESETS` goes. **Done** | settings | 1, and its mockup approved |
 | 5 | Clinics and restaurants declare features from their first PR | their lanes | 1, and ADR-022 D3: until then a module that is off answers while another of its activity is on |
 | 6 | Other modules when next reworked; the till's view first | their lanes | 1 |
 

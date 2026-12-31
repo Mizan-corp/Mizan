@@ -9,7 +9,8 @@ on:
     branches: [master, main]
     tags: ['v*']
     # No paths filter: the release guard (deploy/server/verify-release.sh) wants the four
-    # required checks green on the exact master commit it ships, docs-only merges included.
+    # required checks green on the exact master commit it ships, docs-only merges included. A run
+    # started by hand on a release's branch stands for master's when both hold the same files (green-tree.sh).
   schedule:
     - cron: '17 3 * * 1'   # weekly Monday 03:17 UTC (private-repo minutes; was nightly)
   workflow_dispatch:
@@ -48,6 +49,7 @@ jobs:
         run: |
           docker compose down -v --remove-orphans >/dev/null 2>&1 || true
           docker compose up -d --build
+          bash .github/ci/fast-db.sh
 
       - name: Restore the dependency cache
         uses: actions/cache@v4
@@ -106,6 +108,10 @@ jobs:
   ci-browser:
     name: Browser flows (#80)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -118,6 +124,7 @@ jobs:
         run: |
           docker compose down -v --remove-orphans >/dev/null 2>&1 || true
           docker compose up -d --build
+          bash .github/ci/fast-db.sh
 
       - name: Restore the dependency cache
         uses: actions/cache@v4
@@ -174,7 +181,9 @@ jobs:
           E2E_BROWSER: "1"
           E2E_API_BASE: http://localhost:8000
           E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5433/inventory_db
-        run: python -m pytest -q --no-header browser
+        run: |
+          files=$(python ../.github/ci/shard.py browser ${{ matrix.part }} 2)
+          python -m pytest -q --no-header $files
 
       - name: Debug container logs on failure
         if: failure()

@@ -16,7 +16,7 @@ from app.platform.tenancy.context import bind_tenant
 from tests.shortage_steps import approved, call, decide, hired, lines, net
 from tests.test_accounting_ledger import _balances
 from tests.test_ready_finance import _sql, cleanup_db_connections, pytestmark  # noqa: F401
-from tests.test_returns_in_a_closed_month import _shop
+from tests.test_returns_in_a_closed_month import _shop as _open_shop
 
 FIRST = clock.today().replace(day=1)
 LAST = (FIRST - timedelta(days=1)).replace(day=1)
@@ -56,9 +56,15 @@ async def _hr_on(env) -> None:
     await _sql(env, "UPDATE tenants SET active_modules = active_modules || CAST(:hr AS jsonb) WHERE id = :t", hr='["hr"]', t=env["tenant_id"])
 
 
+async def _shop(accounting: bool) -> dict:
+    """A shop with an open shift, and the employees' module."""
+    env = await _open_shop(accounting)
+    await _hr_on(env)
+    return env
+
+
 async def _employed() -> dict:
     env = await _shop(False)
-    await _hr_on(env)
     env["employee"] = await hired(env)
     return env
 
@@ -577,7 +583,6 @@ async def test_an_account_is_free_once_its_employee_stops():
 
 async def test_the_staff_page_says_whose_file_it_is():
     env = await _shop(False)
-    await _hr_on(env)
     path = f"/users/{env['users']['cashier']}/work"
     first = await call(env, "GET", path)
     assert (first["file"]["name"], first["file"]["action"], first["file"]["to"]) == (None, "اربطه", "/hr?tab=employees")

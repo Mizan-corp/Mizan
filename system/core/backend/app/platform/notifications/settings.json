@@ -1,0 +1,45 @@
+{
+  "pages": [
+    {
+      "id": "notifications",
+      "group": "messages",
+      "order": 10,
+      "icon": "Bell",
+      "title": "التنبيهات",
+      "title_en": "Notifications",
+      "intro": "مين بيتبلّغ بإيه جوه ميزان.",
+      "intro_en": "Who is told about what, inside Mizan."
+    }
+  ],
+  "sections": [
+    {
+      "page": "notifications",
+      "id": "work",
+      "permission": "settings",
+      "order": 20,
+      "title": "من الشغل",
+      "title_en": "From the shop"
+    },
+    {
+      "page": "notifications",
+      "id": "how",
+      "permission": "settings",
+      "order": 90,
+      "note": "التنبيه بيوصل للي معاه صلاحية الشغلانة نفسها. عشان حد ياخده أو مايخدوش، غيّر صلاحيته.",
+      "note_en": "A notification goes to whoever may do that work. To give it to someone, or not, change what they may do.",
+      "words": "مين بيوصله اشعار تنبيه صلاحية who gets notified permission",
+      "settings": [
+        {
+          "key": "who_may",
+          "type": "link",
+          "to": "/settings/staff",
+          "order": 10,
+          "permission": "users",
+          "label": "غيّر مين بيتبلّغ",
+          "label_en": "Change who is told",
+          "words": "مين بيوصله تنبيه اشعار who gets notified"
+        }
+      ]
+    }
+  ]
+}

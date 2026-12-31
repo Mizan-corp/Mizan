@@ -58,6 +58,7 @@ class RevenueDeliveryRequest(BaseModel):
     manager_id: uuid.UUID
     manager_password: str = Field(..., min_length=1, max_length=256)
     notes: str | None = Field(default=None, max_length=1000)
+    client_id: uuid.UUID | None = None  # or the Idempotency-Key header
 
 
 class DrawerTxCreate(BaseModel):
@@ -73,6 +74,7 @@ class DrawerTxCreate(BaseModel):
     income: bool = False
     payment_method: Literal["cash", "wallet"] = "cash"
     wallet_id: uuid.UUID | None = None
+    client_id: uuid.UUID | None = None  # or the Idempotency-Key header
 
 
 class ShiftCount(BaseModel):
@@ -133,6 +135,13 @@ class ShortageCorrected(BaseModel):
     customer: str | None
 
 
+class StillOwed(BaseModel):
+    """Work of another module in the shift's branch that isn't paid (a restaurant's order)."""
+    name: str
+    name_en: str
+    total: Decimal
+
+
 class ShiftSummary(BaseModel):
     shift_id: uuid.UUID
     initial_amount: Decimal
@@ -149,6 +158,9 @@ class ShiftSummary(BaseModel):
     # Sales made before it closed that arrived after, and their cash: already in expected_balance and variance.
     late_count: int = 0
     late_cash: Decimal = Decimal("0")
+    # Refused sales deleted from the device, as it told of them (let_go.py): in none of the figures.
+    deleted_count: int = 0
+    deleted_cash: Decimal = Decimal("0")
     till_away_since: datetime | None = None  # its till was last heard from then, and may hold sales not sent yet
     cashier_stopped: bool = False  # an open shift's cashier can't sign in to send them
     opened_by_name: str | None = None  # a manager, in the cashier's name
@@ -171,6 +183,7 @@ class ShiftSummary(BaseModel):
     # What came in and isn't in the drawer, before a bill or with one: wallets, safes and bank accounts.
     elsewhere: list[Elsewhere] = []
     elsewhere_total: Decimal = Decimal("0")
+    still_owed: list[StillOwed] = []
 
 
 class LeftInDrawer(BaseModel):
@@ -200,3 +213,10 @@ class ShiftOut(BaseModel):
     closed_at: datetime | None = None
     till_seen_at: datetime | None = None  # when its till last synced
     model_config = {"from_attributes": True}
+
+
+class UncountedDrawers(BaseModel):
+    """Drawers closed without a count, and their cash that is in no total (uncounted.py)."""
+    count: int = 0
+    total: Decimal = Decimal("0")
+    oldest: ShiftOut | None = None  # the one to count first

@@ -266,6 +266,7 @@ def known_catalogue() -> dict:
     widgets = {w["id"] for m in business.values() for w in m.get("widgets") or [] if isinstance(w, dict)}
     # Records that take extra fields: those the module's forms declare, and those Mizan's own
     # activities already extend through its variants (POS sales).
+    from app.framework.stages import ONE_LIST
     from app.framework.variants import all_variants
 
     records = {mid: set((m.get("forms") or {}).keys()) for mid, m in business.items()}
@@ -280,8 +281,11 @@ def known_catalogue() -> dict:
         themes = None
     # Records that move through stages: those a module's standard variant declares (framework/stages.py).
     stage_records: dict[str, set] = {}
+    one_list: dict[str, list] = {}
     for mid, variants in all_variants().items():
-        stage_records.setdefault(mid, set()).update(((variants.get("standard") or {}).get("stages") or {}).keys())
+        declared = (variants.get("standard") or {}).get("stages") or {}
+        stage_records.setdefault(mid, set()).update(declared)
+        one_list.update({r: declared[r] for r in ONE_LIST if r in declared})
     # A package signed before a module was renamed names it as it was then.
     for old, new in legacy_ids().items():
         if new in business:
@@ -290,4 +294,4 @@ def known_catalogue() -> dict:
             for ids in (screens, widgets):
                 ids |= {f"{old}.{i.partition('.')[2]}" for i in ids if i.partition(".")[0] == new}
     return {"modules": set(business), "screens": screens, "widgets": widgets, "records": records, "themes": themes,
-            "stage_records": stage_records}
+            "stage_records": stage_records, "one_list": one_list}

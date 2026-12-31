@@ -4,8 +4,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { QueuedSale } from "@app/lib/offline";
 
-const { told, takeBack } = vi.hoisted(() => ({ told: vi.fn(), takeBack: vi.fn() }));
-vi.mock("@app/lib/saleSync", () => ({ told, refreshQueue: vi.fn(), sendWaiting: vi.fn(() => new Promise(() => {})) }));
+const { told, takeBack, tellBackInCart } = vi.hoisted(() => ({ told: vi.fn(), takeBack: vi.fn(), tellBackInCart: vi.fn(async () => {}) }));
+vi.mock("@app/lib/saleSync", () => ({ told, tellBackInCart, refreshQueue: vi.fn(), sendWaiting: vi.fn(() => new Promise(() => {})) }));
 vi.mock("@app/lib/offline", () => ({ takeBack }));
 vi.mock("@/lib/sound", () => ({ sound: { click: vi.fn(), error: vi.fn(), scan: vi.fn() } }));
 
@@ -68,5 +68,6 @@ describe("a sale found unfinished", () => {
     expect(screen.getByRole("status").textContent).toBe("المخزون غير كافي");
     fireEvent.click(screen.getByRole("button", { name: "رجّع الأصناف للسلة" }));
     await waitFor(() => expect(onBack).toHaveBeenCalledWith(refused));
+    expect(tellBackInCart).toHaveBeenCalledWith(refused); // and it is written down
   });
 });

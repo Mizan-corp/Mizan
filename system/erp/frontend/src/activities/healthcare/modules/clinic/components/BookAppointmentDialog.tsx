@@ -15,6 +15,7 @@ import { labelClass, selectClass } from "./formStyles";
 import FeeInput from "./FeeInput";
 import PatientPicker from "./PatientPicker";
 import { localToday } from "../dates";
+import { oclock } from "../day/words";
 
 // Books a consultation (POST /clinic/appointments); the chosen doctor joins the care team (#113).
 // Department from the master, doctors from its roster, times from the doctor's roster (#36).
@@ -150,7 +151,7 @@ export default function BookAppointmentDialog({ patient, onClose }: { patient?: 
                 <option value="">{slotList?.slots.length ? "اختر وقتاً من جدول الطبيب" : "الطبيب لا يعمل في هذا اليوم"}</option>
                 {slotList?.slots.map((s) => (
                   <option key={`${s.time}-${s.room_id}`} value={s.time} disabled={!s.available}>
-                    {s.time}{s.room_name ? ` · ${s.room_name}` : ""}{s.available ? "" : " — محجوز"}
+                    {oclock(s.time)}{s.room_name ? ` · ${s.room_name}` : ""}{s.available ? "" : " — محجوز"}
                   </option>
                 ))}
               </select>

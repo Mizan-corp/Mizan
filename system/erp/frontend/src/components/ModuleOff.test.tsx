@@ -17,12 +17,12 @@ import { ModuleOff } from "./ModuleOff";
 beforeEach(() => useI18nStore.setState({ locale: "en" }));
 afterEach(() => { cleanup(); useI18nStore.setState({ locale: "ar" }); });
 
-it.each([[true, "You can turn it on under Modules.", ["Modules"]], [false, "Ask the shop’s owner to turn it on.", []]])(
-  "says it in English (may turn it on: %s), and links to the modules only then", (may, says, buttons) => {
+it.each([[true, "You can turn it on under “How you work”.", ["How you work"]], [false, "Ask the shop’s owner to turn it on.", []]])(
+  "says it in English (may turn it on: %s), and links to the modules only then", (may, says, links) => {
     who.may = may;
     render(<MemoryRouter><ModuleOff /></MemoryRouter>);
-    expect(screen.getByRole("heading").textContent).toBe("This module is off");
+    expect(screen.getByRole("heading").textContent).toBe("This part is off");
     expect(screen.getByText(says)).toBeTruthy();
-    expect(screen.queryAllByRole("button").map((b) => b.textContent)).toEqual(buttons);
+    expect(screen.queryAllByRole("link").map((a) => a.textContent)).toEqual(links);
     expect(arabicShown()).toEqual([]);
   });

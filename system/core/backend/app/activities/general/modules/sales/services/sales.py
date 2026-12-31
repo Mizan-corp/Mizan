@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import BusinessError, Refusal
+from app.framework import idempotency
 from app.platform.tenancy.clock import local_date
 from app.platform.tenancy.context import bound_tenant_id
 from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleStatus
@@ -97,12 +98,14 @@ def _discount(sale: Sale) -> Decimal:
     return sum((_d(i.discount) for i in sale.items), _d(sale.discount_amount))
 
 
-async def _check_stock(db, items, warehouse_id, actor, sold_at=None) -> bool:
+async def _check_stock(db, items, warehouse_id, actor, sold_at=None, missing: dict | None = None) -> bool:
     """What the branch has counted is in stock there for all the lines that sell it (every product's balance is locked,
     stock.lock_balances; a service, a product not counted yet and goods sold before a count that missed them have no number to
     go below), unless the server allows selling below it (SAL-1: never a flag from the client). A shortage that is
     allowed is recorded in the audit log. Returns whether one was allowed: the stock path
-    (inventory's apply_movement, which knows only the workspace setting) is then told so."""
+    (inventory's apply_movement, which knows only the workspace setting) is then told so.
+    With `missing` the sale waited on a till (short.py): a shortage is always allowed, and what was missing of each
+    product is put there."""
     allowed = None
     wanted: dict[uuid.UUID, Decimal] = {}
     for item in items:
@@ -118,13 +121,16 @@ async def _check_stock(db, items, warehouse_id, actor, sold_at=None) -> bool:
         name = here.name
         if allowed is None:
             allowed = await checks.negative_stock_allowed(db, actor)
+        if not allowed and missing is not None:
+            missing[product_id] = qty - max(balance, Decimal("0"))
+            continue
         if not allowed:
             raise BusinessError(f"المخزون غير كافي لـ {name} ({await stock.for_sale_words(db, product_id, warehouse_id, balance)})")
         await _audit(db, actor, "product", "inventory_discrepancy", product_id, {
             "product_name": name, "warehouse_id": str(warehouse_id), "balance_before": float(balance),
             "sold_qty": float(qty), "deficit": float(qty - balance),
         }, f"بيع بأكثر من الرصيد المتاح لـ {name}", warehouse_id)
-    return bool(allowed)
+    return bool(allowed or missing)
 
 
 _CENT = Decimal("0.01")
@@ -481,7 +487,7 @@ async def confirm_quotation(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.
     if destination == "wallet":
         if not wallet_id:
             raise BusinessError("يجب اختيار المحفظة")
-        await checks.check_references(db, wallet_ids=[wallet_id])
+        await checks.check_references(db, wallet_ids=[wallet_id], chosen_by=actor)
 
     sorted_items = sorted(sale.items, key=lambda i: str(i.product_id))
     await checks.check_document_priced(db, sorted_items, sale.sale_mode, actor)
@@ -530,6 +536,7 @@ async def confirm_quotation(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.
         if destination == "safe":
             if not safe_id:
                 raise BusinessError("يجب اختيار خزنة لإيداع المقبوضات")
+            await accounts.must_reach(db, actor, safe_id)
             active = (await db.execute(text("SELECT is_active FROM safes WHERE id=:id"), {"id": safe_id})).scalar()
             if not active:
                 raise BusinessError("الخزنة غير موجودة")
@@ -579,7 +586,7 @@ async def create_draft_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor
     the confirming user's own open shift."""
     actor = await checks.load_actor(db, cashier_id, actor)
     await checks.check_references(db, warehouse_id=data.warehouse_id, customer_id=data.customer_id,
-                                  wallet_ids=[data.wallet_id])
+                                  wallet_ids=[data.wallet_id], chosen_by=actor)
     if data.shift_id:
         await checks.sale_shift(db, cashier_id, data.warehouse_id, data.shift_id, cash=False, require_setting=False)
     other_prices = await checks.check_prices(db, data.items, data.sale_mode, data.discount_amount, actor)
@@ -690,7 +697,7 @@ def _return_lots(item, qty: Decimal, skip: Decimal = Decimal("0")) -> list[tuple
 
 
 async def _take_stock(db: AsyncSession, item, warehouse_id, sale_id, user_id, allow_negative: bool = False, sold_at=None,
-                      sold_on=None) -> list:
+                      sold_on=None, waited: bool = False) -> list:
     """A sale line leaves stock through the one stock path (apply_movement), at the product's
     average cost. A service has no stock and costs nothing here. The batches it came from (if the workspace tracks batches) are kept on the
     line's extra values."""
@@ -701,7 +708,7 @@ async def _take_stock(db: AsyncSession, item, warehouse_id, sale_id, user_id, al
         db, product_id=item.product_id, warehouse_id=warehouse_id, movement_type=MovementType.sale,
         qty=item.qty, unit_price=item.unit_price, created_by=user_id,
         ref_id=sale_id, ref_type="sale", sale_id=sale_id, allow_negative=allow_negative, happened_at=sold_at,
-        sold_on=sold_on,
+        sold_on=sold_on, waited=waited,
     )
     # The cost of the line is the product's average cost now, never what the client sent (D5).
     item.unit_cost = mv.unit_cost
@@ -752,7 +759,7 @@ async def till_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None) -
     done = await record.record_sale(
         db, user=actor, seller=cashier_id, branch=data.warehouse_id, customer=data.customer_id, lines=data.items, discount=data.discount_amount,
         payments=data.payments or None, sale_mode=data.sale_mode, notes=data.notes, request=data.local_id, shift=data.shift_id,
-        till_time=data.created_at, kept_at=saved_at(data), extra=getattr(data, "extra", None),
+        till_time=data.created_at, kept_at=saved_at(data), sent_later=getattr(data, "saved_seconds_ago", None) is not None, extra=getattr(data, "extra", None),
         till=record.TillMoney(getattr(data, "payment_method", None) or "cash", getattr(data, "wallet_id", None),
                               getattr(data, "paid_amount", None), data.is_credit))
     await db.commit()
@@ -903,18 +910,19 @@ async def _other_places(db: AsyncSession, refunds: dict[tuple, Decimal], instead
         place = instead.get(key[1] or key[2])
         if place is None or amount <= 0 or place == accounts.Place(key[0], key[2], key[1]):
             continue
-        await _can_pay_from(db, place)
+        await _can_pay_from(db, place, user)
         out[key] = place
     if drawer := sum((refunds[key] for key, place in out.items() if place == accounts.DRAWER), Decimal("0")):
         await _drawer_has(db, shift_id, drawer, user)
     return out
 
 
-async def _can_pay_from(db: AsyncSession, place: accounts.Place) -> None:
+async def _can_pay_from(db: AsyncSession, place: accounts.Place, user) -> None:
     if place.method not in ("cash", "wallet", "bank") or place.method == "bank" and not place.safe_id:
         raise Refusal(400, "اختار الخزنة أو المحفظة أو الحساب البنكي اللي الفلوس هتطلع منه.",
                       "Choose the safe, wallet or bank account the money comes out of.", "instead", code="account_missing")
     await accounts.check(db, place.method, place.safe_id, place.wallet_id)
+    await accounts.must_run(db, user, place.safe_id, place.wallet_id)
 
 
 async def _drawer_cash(db: AsyncSession, shift_id) -> Decimal:
@@ -944,7 +952,7 @@ async def _out_of_one(db: AsyncSession, refunds: dict[tuple, Decimal], out_of: a
         raise Refusal(400, "الفاتورة دي اتدفعت على كذا مرة. اختار المكان اللي المرتجع هيطلع منه.",
                       "This invoice was paid in shares. Choose where the return comes out of.", code="choose_place",
                       about={"amount": str(amount), "off_account": str(account)})
-    await _can_pay_from(db, out_of)
+    await _can_pay_from(db, out_of, user)
     if out_of == accounts.DRAWER:
         await _drawer_has(db, shift_id, amount, user)
     elif not checks.can(user, "finance"):
@@ -958,13 +966,12 @@ async def _out_of_one(db: AsyncSession, refunds: dict[tuple, Decimal], out_of: a
 
 
 async def places_to_return_from(db: AsyncSession, warehouse_id, user) -> dict:
-    """The safes, bank accounts and wallets in use, and the user's own open drawer in the sale's branch. What each holds, his
-    drawer too, is only for who sees balances: a shop may have its cashier count his drawer without being told the figure."""
+    """The safes, bank accounts and wallets he may take money out of, the sale's branch's first, and his own open drawer there.
+    What each holds, his drawer too, is only for who sees balances: a shop may have its cashier count his drawer without being
+    told the figure."""
     seen = sees_balances(user)
-    rows = (await db.execute(text("""
-        SELECT id, name, CASE WHEN safe_type = 'bank' THEN 'bank' ELSE 'safe' END AS kind, balance FROM safes WHERE tenant_id = :t AND is_active
-        UNION ALL SELECT id, name, 'wallet', balance FROM payment_wallets WHERE tenant_id = :t AND is_active ORDER BY kind DESC, name"""),
-        {"t": bound_tenant_id()})).all()
+    rows = [{**r, "kind": "wallet" if wallets else "bank" if r["safe_type"] == "bank" else "safe"} for wallets in (False, True)
+            for r in await accounts.offered(db, user, warehouse_id, wallets=wallets, people=not wallets) if r["theirs"]]
     shift = await db.scalar(select(Shift.id).where(Shift.cashier_id == user.id, Shift.warehouse_id == warehouse_id, Shift.status == "open")
                             .order_by(Shift.started_at.desc()).limit(1))
     drawer = {"cash": None} if shift else None
@@ -972,7 +979,7 @@ async def places_to_return_from(db: AsyncSession, warehouse_id, user) -> dict:
         from app.activities.general.modules.pos.service import compute_summary
 
         drawer = {"cash": str(_d((await compute_summary(db, shift))["expected_balance"]))}
-    return {"accounts": [{"id": str(r.id), "name": r.name, "kind": r.kind, "balance": str(r.balance) if seen else None} for r in rows],
+    return {"accounts": [{"id": str(r["id"]), "name": r["name"], "kind": r["kind"], "balance": None if r["balance"] is None else str(r["balance"])} for r in rows],
             "drawer": drawer}
 
 
@@ -1198,7 +1205,13 @@ async def return_all(db: AsyncSession, sale: Sale, actor, *, shift_id=None, reas
 
 
 async def partial_return_sale(db: AsyncSession, sale_id: uuid.UUID, data: dict, current_user_id: uuid.UUID,
-                              actor=None, instead: dict[uuid.UUID, accounts.Place] | None = None, out_of: accounts.Place | None = None) -> dict:
+                              actor=None, instead: dict[uuid.UUID, accounts.Place] | None = None,
+                              out_of: accounts.Place | None = None, key: str | None = None) -> dict:
+    """`key` is the attempt's (app/framework/idempotency.py): sent again, it gets the first answer."""
+    sent = {"sale_id": sale_id, **data, "instead": sorted((str(k), repr(v)) for k, v in (instead or {}).items()),
+            **({"out_of": repr(out_of)} if out_of else {})} if key else {}
+    if (first := await idempotency.claim(db, "sale.partial_return", key, sent, current_user_id)) is not None:
+        return first
     await _lock_account(db, sale_id=sale_id)
     orig = (await db.execute(select(Sale).options(selectinload(Sale.items)).where(Sale.id == sale_id)
                              .with_for_update())).scalar_one_or_none()
@@ -1207,8 +1220,8 @@ async def partial_return_sale(db: AsyncSession, sale_id: uuid.UUID, data: dict, 
         raise NotFoundError("الفاتورة غير موجودة")
     wanted: dict[str, Decimal] = {}
     for i in data.get("items", []):
-        key = str(i.get("line_id") or i["product_id"])
-        wanted[key] = wanted.get(key, Decimal("0")) + _d(i["qty"])
+        line = str(i.get("line_id") or i["product_id"])
+        wanted[line] = wanted.get(line, Decimal("0")) + _d(i["qty"])
     if not wanted:
         raise BusinessError("اختر صنفاً واحداً على الأقل للإرجاع")
     actor = await checks.load_actor(db, current_user_id, actor)
@@ -1218,10 +1231,12 @@ async def partial_return_sale(db: AsyncSession, sale_id: uuid.UUID, data: dict, 
                   "items": {k: str(v) for k, v in wanted.items()}, **await _in_and_out(db, ret.id)},
                  f"مرتجع جزئي {ret.invoice_number} من {orig.invoice_number}", orig.warehouse_id)
     _hooks = await _sale_event(db, "sale.returned", orig, [], returned=ret)
+    answer = {"doc_number": ret.invoice_number, "sale_id": str(ret.id), "total": float(ret.net_total),
+              "original": orig.invoice_number}
+    await idempotency.remember(db, "sale.partial_return", key, answer)
     await db.commit()
     _send(_hooks)
-    return {"doc_number": ret.invoice_number, "sale_id": str(ret.id), "total": float(ret.net_total),
-            "original": orig.invoice_number}
+    return answer
 
 
 async def cancel_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, actor=None, *,

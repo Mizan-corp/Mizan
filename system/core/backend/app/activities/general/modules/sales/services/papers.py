@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.contacts import settlements
 from app.core.exceptions import NotFoundError
+from app.framework import printed
 from app.platform.printing import sheet
 from app.platform.printing.sheet import Html, Line, Shop, dec, h
 from app.platform.tenancy.context import bound_tenant_id
@@ -91,6 +92,11 @@ class Paper:
     refunds: list[tuple] = field(default_factory=list)  # what those returns gave back of a credit invoice's money, as `ways`
     on_account: bool = False
     owed: Decimal = NONE
+    said: list[str] = field(default_factory=list)  # by the module whose record it was made for (framework/printed.py): a repair's warranty
+
+    def closing(self, words: str | None) -> Html:
+        """What stands at the foot of an invoice: what its module says, then the shop's own `words`."""
+        return Html("\n".join([*(f"<b>{h(line)}</b>" for line in self.said), *([sheet.text(words)] if words else [])]))
 
     @property
     def w(self) -> dict:
@@ -231,8 +237,9 @@ async def read(db: AsyncSession, sale_id: uuid.UUID, lang: str = "ar") -> Paper:
         elif not sale["is_credit"]:
             ways = [(sale["payment_method"] or "cash", total, None)]  # from before the payment lines were kept
     was_paid = await _paid_elsewhere(db, sale_id, WORDS[lang]) if returned else ""
+    said = await printed.lines(db, sale["from_module"], sale["from_record"], lang) if status == "confirmed" else []
     return Paper(
-        lang=lang, kind={"quotation": "quotation", "returned": "return"}.get(status) or ("tax_invoice" if taxed else "invoice"),
+        said=said, lang=lang, kind={"quotation": "quotation", "returned": "return"}.get(status) or ("tax_invoice" if taxed else "invoice"),
         number=sale["invoice_number"], at=sale["created_at"], seller=sale["seller"] or "", branch=sale["branch"] or "",
         branch_address=sale["branch_address"] or "", branch_phone=sale["branch_phone"] or "",
         void=status if status in ("cancelled", "draft") else "", customer=sale["customer_name"] or "", phone=sale["customer_phone"] or "",

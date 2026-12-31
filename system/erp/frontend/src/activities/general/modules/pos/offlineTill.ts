@@ -6,7 +6,7 @@ import { api, ApiError } from "@/lib/api";
 import { useI18nStore } from "@/i18n";
 import { useAuth } from "@/stores/auth";
 import { erpFormat } from "@app/lib/erpStrings";
-import { deviceKey, noteConnection } from "@app/lib/connection";
+import { deviceKey, isReachable, noteConnection } from "@app/lib/connection";
 import { stockWords } from "@app/lib/unitWords";
 import { kvGet, kvSet, SYNCED_KEY } from "@app/lib/deviceStore";
 import type { QueuedSale, SalePayload } from "@app/lib/offline";
@@ -55,6 +55,14 @@ export async function keptCatalogue(warehouseId: string): Promise<Catalogue | nu
   const catalogue = await kvGet<Catalogue>(key(warehouseId)).catch(() => undefined);
   if (catalogue) loaded = { key: key(warehouseId), catalogue };
   return catalogue ?? null;
+}
+
+const FRESH_MS = 5000;
+/** What is kept, asked for again when that was more than a few seconds ago and the server can be reached. */
+export async function freshCatalogue(warehouseId: string): Promise<Catalogue | null> {
+  const kept = await keptCatalogue(warehouseId);
+  if (!isReachable() || (kept && Date.parse(tillTime(kept)) - Date.parse(kept.at) < FRESH_MS)) return kept;
+  return syncCatalogue(warehouseId).catch(() => keptCatalogue(warehouseId));
 }
 
 /** The time now by the server's clock, as of the last sync. */
@@ -127,6 +135,16 @@ function unpriced(c: Catalogue | null, lines: SoldLine[], sale?: SalePayload): s
   }).map((l) => l.product.name);
 }
 
+/** The first line that asks for more than can be sold here; null where the server lets this seller go below the stock. */
+export function shortOf(c: Catalogue | null, lines: SoldLine[], queue: QueuedSale[]) {
+  if (!c?.stock_checked) return null;
+  for (const l of lines) {
+    const p = c.products.find((x) => x.id === l.product.id), left = p ? availableQty(p, c.warehouse_id, queue) : null;
+    if (left && left.lt(l.qty)) return { id: l.product.id, name: l.product.name, left, available: stockWords(left, p!.unit, p!, useI18nStore.getState().locale === "en") };
+  }
+  return null;
+}
+
 /** What the server would refuse, said while the customer is still there; null when the sale can be
  * saved. Only for a sale that was never sent: once a request has gone, the server decides. A product
  * with no price is thrown as the server's own refusal is. */
@@ -134,11 +152,6 @@ export function refusal(c: Catalogue | null, lines: SoldLine[], queue: QueuedSal
   { name: string; available: string } | null {
   const free = unpriced(c, lines, sale);
   if (free.length) throw new ApiError(400, erpFormat(useI18nStore.getState().locale, NO_PRICE, { name: free.join("» و«") }));
-  if (!c?.stock_checked) return null;
-  for (const l of lines) {
-    const p = c.products.find((x) => x.id === l.product.id);
-    const left = p ? availableQty(p, c.warehouse_id, queue) : null;
-    if (left && left.lt(l.qty)) return { name: l.product.name, available: stockWords(left, p!.unit, p!, useI18nStore.getState().locale === "en") };
-  }
-  return null;
+  const short = shortOf(c, lines, queue);
+  return short && { name: short.name, available: short.available };
 }

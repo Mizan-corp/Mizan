@@ -1,7 +1,7 @@
 {
   "id": "restaurant",
-  "name": "إدارة المطاعم والصالة",
-  "name_en": "Restaurant & Dining Hall",
+  "name": "المطعم",
+  "name_en": "Restaurant",
   "activity": "restaurant",
   "kind": "business",
   "target_business_types": [
@@ -17,6 +17,7 @@
   "dependencies": [
     "core",
     "pos",
+    "sales",
     "inventory"
   ],
   "is_core": false,

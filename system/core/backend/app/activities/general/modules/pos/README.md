@@ -60,10 +60,15 @@ The till goes on selling when the server can't be reached (`lib/connection.ts`, 
   shortage of its closed shift today; the shift's own difference stays, and its details list each correction (`corrections`).
   What was deducted from the cashier for it is hr's to put right, and it says what that comes to before it is done.
 - **The cashier's pay:** closing a shift, with a manager or not, or handing it over, touches nobody's pay. The difference stays on the shift;
-  hr asks for the short ones ("shifts.short", `answers.py`), and whoever prepares the payroll decides (hr's README).
+  hr asks for the short ones ("shifts.short", `answers.py`), and whoever prepares the payroll decides (hr's README). Cash a closing put in
+  somebody's name and the owner made a shortage since (finance's `safes.held_shortages`) counts in it, with whose name it was in.
 - **Nobody counted it:** the nightly job closes a shift open for over 24 hours with its expected cash only: no
   counted figure, no difference, nothing in the ledger. The shift says so until a manager enters the count
-  (`uncounted.py`).
+  (`uncounted.py`). Its cash is in no total meanwhile, though the books still have it as cash: the home, the finance page
+  and the overview say how much it is and open the count (`GET /shifts/uncounted`).
+- **A refused sale taken off the device** (`let_go.py`, `POST /pos/offline/let-go`): deleted with a reason, or put back in
+  the cart. The server never had it, so it writes what the device says of it in the audit trail, on its shift, and no figure
+  counts it. It is deleted only once that is written.
 - **Closing from another device:** each sync marks the user's open shift (`till_seen_at`). When its till hasn't
   been heard from for 10 minutes, or its cashier's access is stopped, the closing and hand-over dialogs say since
   when, on any other device: it may hold sales not sent yet. It doesn't stop the closing.

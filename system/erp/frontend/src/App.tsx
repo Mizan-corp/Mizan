@@ -12,7 +12,6 @@ const ActivityPage = lazy(() => import("@app/platform/core/screens/ActivityPage"
 const ReportsPage = lazy(() => import("@app/activities/general/modules/reporting/screens/ReportsPage"));
 const ArchivePage = lazy(() => import("@app/activities/general/modules/documents/screens/ArchivePage"));
 const OperationsPage = lazy(() => import("@app/activities/general/modules/operations/screens/OperationsPage"));
-const ModulesPage = lazy(() => import("@app/platform/marketplace/screens/ModulesPage"));
 const HelpdeskPage = lazy(() => import("@app/activities/general/modules/helpdesk/screens/HelpdeskPage"));
 const EtaCodesPage = lazy(() => import("@app/integrations/eta_einvoice/screens/EtaCodesPage"));
 const EtaSetupPage = lazy(() => import("@app/integrations/eta_einvoice/screens/EtaSetupPage"));
@@ -24,7 +23,6 @@ import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { PageSpinner } from "@app/components/PageSpinner";
 import { ModuleOff } from "@app/components/ModuleOff";
 import { ScreenBoundary } from "@app/components/ScreenBoundary";
-import PricingPage from "@/features/billing/PricingPage";
 import { Lock } from "lucide-react";
 import { useAuth } from "@/stores/auth";
 
@@ -119,9 +117,7 @@ function renderErpChildRoutes(includeIndex: boolean = true) {
       <Route path="eta/codes" element={<Guard perm="settings"><EtaCodesPage /></Guard>} />
       {/* Community modules (ADR-007): their records, drawn from the entity they declare. */}
       <Route path="x/:module/:entity" element={<CommunityEntityPage />} />
-      <Route path="modules" element={<Guard perm=""><ModulesPage /></Guard>} />
       <Route path="helpdesk" element={<Guard perm="helpdesk:view" module="helpdesk"><HelpdeskPage /></Guard>} />
-      <Route path="pricing" element={<Guard perm=""><PricingPage /></Guard>} />
       <Route path="login" element={<LoginPage />} />
       {/* Routes the modules declare in their index.ts (migration step 2). */}
       {moduleDefinitions.flatMap((m) => m.routes ?? []).map((r) => (

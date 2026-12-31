@@ -30,6 +30,9 @@ struct SetupInfo {
     found: Option<licence::Found>,
     licence: Option<Value>,
     installed: Option<Value>,
+    /// The version installed here, when its program is. An app.json alone is the data an uninstall kept.
+    installed_version: Option<String>,
+    running: bool,
     has_payload: bool,
 }
 
@@ -37,6 +40,8 @@ struct SetupInfo {
 fn setup_info() -> SetupInfo {
     let emb = embedded::read_self().ok();
     let found = emb.as_ref().and_then(|e| licence::find(e.stamp.as_deref(), &e.exe));
+    let installed = platform::installed_config();
+    let running = installed.as_ref().and_then(platform::local_url).is_some_and(|url| wait_for(&url, Duration::from_millis(300)));
     SetupInfo {
         version: env!("CARGO_PKG_VERSION").into(),
         platform: if cfg!(windows) { "windows" } else { "linux" },
@@ -44,7 +49,9 @@ fn setup_info() -> SetupInfo {
         install_dir: install::default_install_dir().display().to_string(),
         licence: found.as_ref().and_then(|f| licence::peek(&f.key)),
         found,
-        installed: platform::installed_config(),
+        installed_version: installed.as_ref().and_then(|_| install::installed(&install::default_install_dir())).and_then(|d| install::version_in(&d)),
+        running,
+        installed,
         has_payload: emb.map(|e| e.payload.is_some()).unwrap_or(false) || std::env::var("MIZAN_PAYLOAD_DIR").is_ok(),
     }
 }
@@ -136,6 +143,28 @@ fn headless(args: &[String]) -> i32 {
     };
     let dir = std::env::var("MIZAN_INSTALL_DIR").map(PathBuf::from).unwrap_or_else(|_| install::default_install_dir());
     if args.first().map(String::as_str) == Some("install") {
+        if let Some(why) = install::not_yours() {
+            eprintln!("✘ {why}");
+            return 1;
+        }
+        if let Some(there) = install::installed(&dir) {
+            println!("Unpacking Mizan beside {} …", there.display());
+            let beside = match install::Beside::unpack(&emb, &there, |_, _| {}) {
+                Ok(b) => b,
+                Err(e) => {
+                    eprintln!("✘ {e}\nNothing was changed.");
+                    return 1;
+                }
+            };
+            match std::process::Command::new(beside.program()).args(args).arg("--over").status() {
+                Ok(s) if s.code() == Some(install::NOTHING_HERE) => {}
+                Ok(s) => return s.code().unwrap_or(1),
+                Err(e) => {
+                    eprintln!("✘ {}: {e}\nNothing was changed.", beside.program().display());
+                    return 1;
+                }
+            }
+        }
         println!("Unpacking Mizan to {} …", dir.display());
         if let Err(e) = embedded::extract(&emb, &dir, |_, _| {}) {
             eprintln!("✘ {e}");

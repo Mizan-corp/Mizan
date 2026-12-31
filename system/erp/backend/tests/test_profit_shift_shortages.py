@@ -7,6 +7,7 @@ from decimal import Decimal as D
 
 import pytest
 
+from app.activities.general.modules.finance.services import safes
 from app.activities.general.modules.pos import service as pos_service
 from app.activities.general.modules.sales.services import sales as sales_service
 from app.db.base import AsyncSessionLocal
@@ -15,6 +16,7 @@ from app.platform.tenancy.context import bind_tenant
 from tests.shortage_steps import approved, decide, hired, lines, net
 from tests.test_accounting_ledger import _sale
 from tests.test_cancel_a_drawer_payment import BOTH, _owing, _paid, _shift
+from tests.test_cash_with_a_person import _do, _held
 from tests.test_payment_never_taken import _counted, _never
 from tests.test_ready_finance import _sql, _ws, cleanup_db_connections, pytestmark  # noqa: F401
 from tests.test_returns_in_a_closed_month import _call, _last_month
@@ -138,6 +140,40 @@ async def test_a_shift_nobody_counted_is_short_on_the_day_it_is_counted(accounti
     p = await _profit(env, today, today)
     assert _short(p) == 60 and p["net_profit"] == "-60.00"
     assert [x["value"] for x in (await _behind(env, today, today))["items"]] == ["60.00"]
+
+
+@BOTH
+async def test_cash_somebody_never_got_is_short_on_the_day_the_owner_says_so(accounting):
+    """100 written as with one person when the shift closed: 60 of it becomes a shortage and the rest goes in a safe."""
+    env, shift, safe = await _held(accounting)
+    env["books"], today = accounting, clock.today()
+    p = await _profit(env, today, today)
+    assert _short(p) is None and p["net_profit"] == "0.00"
+    await _do(env, safes.settle_held, shift, env["users"]["cashier"], D(60), "shortage")
+    await _do(env, safes.settle_held, shift, env["users"]["cashier"], D(40), "safe", safe_id=env["safe_id"])
+    p = await _profit(env, today, today)
+    assert _short(p) == 60 and p["net_profit"] == "-60.00"
+    behind = await _behind(env, today, today)
+    [[name]] = await _sql(env, "SELECT full_name FROM users WHERE id = :u", u=env["users"]["cashier"])
+    assert [(x["kind"], x["value"], x["shift_id"], x["ref"]) for x in behind["items"]] == [("held", "60.00", shift, name)] and behind["total_value"] == "60.00"
+    assert _short(await _profit(env, today, today, warehouse_id=str(await _other(env)))) is None
+
+
+async def test_who_was_said_to_have_it_goes_by_the_name_they_have_now():
+    env, shift, safe = await _held(False)
+    env["books"], today = False, clock.today()
+    await _do(env, safes.settle_held, shift, env["users"]["cashier"], D(60), "shortage")
+
+    async def named():
+        [x] = (await _behind(env, today, today))["items"]
+        return x["ref"]
+    await _sql(env, "UPDATE safes SET name = 'نادر' WHERE id = :s", s=uuid.UUID(safe))
+    await _sql(env, "UPDATE users SET full_name = 'نادر سمير' WHERE id = :u", u=env["users"]["cashier"])
+    assert await named() == "نادر سمير"
+    await _sql(env, "UPDATE safes SET holder_id = NULL WHERE id = :s", s=uuid.UUID(safe))  # as when their account is deleted
+    assert await named() == "نادر"
+    await _sql(env, "UPDATE safes SET name = ' ' WHERE id = :s", s=uuid.UUID(safe))
+    assert await named() is None
 
 
 async def test_books_opened_midway_count_no_shift_twice():

@@ -49,8 +49,8 @@ Whatever the client sends:
   rest goes on a customer's account or is a discount. A gap under 1 EGP (`ROUNDING_BELOW`) is rounding: the sale
   costs what was received, and the gap is in `rounding_amount`, a part of `discount_amount` that the cashier's
   maximum doesn't count. No amount, or 0, means the exact total. A credit sale paid in full is refused.
-- **Branch**: writes check `verify_warehouse_access`; lists show only the user's branches
-  (managers and `supervise`: all); reading needs `sales` or `pos`.
+- **Branch**: writes check `verify_warehouse_access`; lists show only the branches the user
+  reaches; reading needs `sales` or `pos`.
 - **Ids** (branch, customer, wallets, products) are found in the workspace first (404 in Arabic).
 
 ## A sale made by a module (`services/record.py`)

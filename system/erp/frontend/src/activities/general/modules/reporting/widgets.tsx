@@ -4,6 +4,7 @@ import { Money } from "@/components/app/shared";
 import { Skeleton } from "@/components/kit/skeleton";
 import { formatMoney, formatNumber, pound } from "@/lib/format";
 import { KpiCard, PanelCard } from "@app/framework/widgets";
+import { useBranchView } from "@app/components/branchView";
 import { countForm, type CountForms } from "@app/lib/countForm";
 import { useErpText } from "@app/lib/erpStrings";
 import { useDailySales, useMonthlySales, useSalesTrend } from "./api";
@@ -34,8 +35,9 @@ function YesterdayChange({ today, yesterday }: { today: number; yesterday: numbe
 
 export function SalesToday() {
   const { t, tf } = useErpText();
-  const daily = useDailySales();
-  const trend = useSalesTrend(14);
+  const { asked } = useBranchView();
+  const daily = useDailySales(asked);
+  const trend = useSalesTrend(asked);
   const total = Number(daily.data?.total_sales ?? 0);
   const count = daily.data?.invoice_count ?? 0;
   const days = trend.data ?? [];
@@ -47,13 +49,13 @@ export function SalesToday() {
       icon={Receipt}
       footer={
         <>
-          {!trend.isLoading && !trend.isError && <YesterdayChange today={total} yesterday={yesterday} />}
+          {!trend.isPending && !trend.isError && <YesterdayChange today={total} yesterday={yesterday} />}
           <span className="whitespace-nowrap"><strong className="text-foreground">{tf(INVOICES[countForm(count)], { n: formatNumber(count) })}</strong></span>
           <span className="whitespace-nowrap">{t("متوسط:")} <strong className="num text-foreground"><Money value={count > 0 ? total / count : 0} /></strong></span>
         </>
       }
     >
-      {daily.isLoading ? (
+      {daily.isPending ? (
         <Skeleton className="h-8 w-32" />
       ) : daily.isError ? (
         <span className="text-xs text-destructive-ink">{t("تعذر التحميل")}</span>
@@ -69,7 +71,7 @@ export function SalesToday() {
 
 export function SalesMonth() {
   const { t, tf } = useErpText();
-  const monthly = useMonthlySales();
+  const monthly = useMonthlySales(useBranchView().asked);
   const sales = monthly.data?.invoice_count ?? 0;
   return (
     <KpiCard
@@ -78,7 +80,7 @@ export function SalesMonth() {
       icon={CalendarRange}
       footer={<span>{tf(SALES[countForm(sales)], { n: formatNumber(sales) })}</span>}
     >
-      {monthly.isLoading ? (
+      {monthly.isPending ? (
         <Skeleton className="h-8 w-32" />
       ) : monthly.isError ? (
         <span className="text-xs text-destructive-ink">{t("تعذر التحميل")}</span>
@@ -114,7 +116,7 @@ function Sparkline({ data, className }: { data: number[]; className?: string }) 
 
 export function SalesTrend() {
   const { t } = useErpText();
-  const trend = useSalesTrend(14);
+  const trend = useSalesTrend(useBranchView().asked);
   const values = (trend.data ?? []).map((d) => Number(d.total_sales || 0));
   const total = values.reduce((s, v) => s + v, 0);
   return (
@@ -122,6 +124,7 @@ export function SalesTrend() {
       label={t("منحنى المبيعات والنشاط (14 يوماً)")}
       sample={trend.data?.some((d) => d.has_samples)}
       icon={TrendingUp}
+      stacked
       action={
         <span className="text-xs text-muted-foreground">
           {t("الإجمالي:")} <strong className="num font-mono text-foreground"><Money value={total} /></strong>
@@ -133,7 +136,7 @@ export function SalesTrend() {
       }
     >
       <div className="px-2 pt-2">
-        {trend.isLoading ? (
+        {trend.isPending ? (
           <Skeleton className="h-20 w-full" />
         ) : trend.isError ? (
           <p className="py-6 text-center text-xs text-destructive-ink">{t("تعذر تحميل المنحنى")}</p>

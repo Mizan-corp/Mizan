@@ -23,7 +23,7 @@ import { ShiftsOff, TillOff } from "../components/TillOff";
 import { ToastProvider } from "@/components/ui";
 import { useModulesStore } from "@app/stores/modules";
 
-const OFF = "الوحدة دي مقفولة";
+const OFF = "الجزء ده مقفول";
 const SAVED = { id: "1", status: "waiting", payload: { warehouse_id: "a", local_id: "l1" }, summary: { cash: "50", lines: [] } };
 const shift = { id: "s1", cashier_id: "u1", warehouse_id: "a", status: "open", initial_amount: "100", started_at: "2026-12-28T08:00:00Z" };
 const summary = { ...Object.fromEntries(["sales", "returns", "expenses", "deposits", "withdrawals", "revenue_delivery", "discounts"].map((k) => [`${k}_total`, "0"])),
@@ -53,7 +53,7 @@ describe("the till while its module is off", () => {
     here.mine = [SAVED];
     mount(TillOff, shift);
     expect(screen.getByRole("status").textContent).toContain("لسه ما اتبعتتش (1)");
-    expect((await screen.findByRole("button", { name: "اقفل الوردية" })).getAttribute("href")).toContain("/shifts");
+    expect((await screen.findByRole("link", { name: "اقفل الوردية" })).getAttribute("href")).toContain("/shifts");
     fireEvent.click(screen.getByRole("button", { name: "شوف الفواتير المحفوظة" }));
     expect(await screen.findByRole("dialog")).toBeTruthy();
   });
@@ -63,7 +63,7 @@ describe("the shifts while the till is off", () => {
   it("counts and closes the shift of whoever has only their own", async () => {
     here.may = ["shifts:own"];
     mount(TillOff, shift);
-    expect(await screen.findByRole("button", { name: "اقفل الوردية" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "اقفل الوردية" })).toBeTruthy();
     cleanup();
     mount(ShiftsOff, shift);
     fireEvent.click(await screen.findByRole("button", { name: "إغلاق الوردية" }));
@@ -74,7 +74,8 @@ describe("the shifts while the till is off", () => {
     mount(ShiftsOff, shift);
     expect(await screen.findByRole("button", { name: "إغلاق الوردية" })).toBeTruthy();
     expect(screen.getByText(/نقطة البيع مقفولة. اقفل الوردية المفتوحة/)).toBeTruthy();
-    for (const name of ["ابدأ البيع", "توريد إلى خزنة", "تسليم العهدة"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(screen.queryByRole("link", { name: "ابدأ البيع" })).toBeNull();
+    for (const name of ["توريد إلى خزنة", "تسليم العهدة"]) expect(screen.queryByRole("button", { name })).toBeNull();
   });
 
   it("opens one only for the sales saved here, and tells the server so", async () => {

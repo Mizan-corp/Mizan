@@ -45,7 +45,6 @@ vi.mock("@/lib/sound", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/sound")>()),
   sound: { click: vi.fn(), success: vi.fn(), error: vi.fn() },
 }));
-vi.mock("@app/components/AppearanceSettingsModal", () => ({ AppearanceSettingsModal: () => null }));
 vi.mock("@app/components/OnPremLicenceBanner", () => ({ OnPremLicenceBanner: () => null }));
 
 import Shell from "./AppShell";

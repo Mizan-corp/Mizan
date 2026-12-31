@@ -1,26 +1,30 @@
-"""Orders: sending what is new, carrying it, asking for the bill, cancelling. Paying is the till's."""
+"""Orders: sending what is new, carrying it, asking for the bill, cancelling. Paying is in bill.py."""
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from decimal import Decimal
+from typing import NamedTuple
 
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import false, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.inventory.models import Warehouse
 from app.activities.general.modules.inventory.models.product import Product
+from app.activities.general.modules.sales.services import discounts
 from app.activities.restaurant.modules.restaurant import schemas
 from app.activities.restaurant.modules.restaurant.models import (
     RestaurantDish, RestaurantDishOption, RestaurantHallTable, RestaurantOption, RestaurantOptionGroup, RestaurantOrder, RestaurantOrderLine,
     RestaurantOrderLineOption, RestaurantSoldOut, RestaurantStation, RestaurantStationItem, RestaurantTicket, RestaurantTicketLine,
 )
+from app.activities.restaurant.modules.restaurant.services import paper
 from app.activities.restaurant.modules.restaurant.services.branch import branch, record
 from app.activities.restaurant.modules.restaurant.services.floor import FEATURE as TABLES
 from app.activities.restaurant.modules.restaurant.services.floor import NO_TABLE
-from app.core.exceptions import ConflictError, NotFoundError
+from app.core.exceptions import BusinessError, ConflictError, NotFoundError
 from app.framework.features import must_have
 from app.platform.audit.service import log as audit_log
 from app.platform.auth.models.user import User
 from app.platform.permissions.branches import must_change
+from app.platform.settings import vat
 from app.platform.tenancy import clock
 
 NO_ORDER = "الطلب ده مش موجود."
@@ -46,20 +50,29 @@ def _state(order: RestaurantOrder, lines: Sequence[RestaurantOrderLine]) -> str:
     return "ready" if "ready" in states else "making" if "sent" in states else "made"
 
 
+def _discount(order: RestaurantOrder, due: "Owed") -> schemas.DiscountOut | None:
+    if (it := given(order)) is None:
+        return None
+    limit = most(order, due.before)
+    return schemas.DiscountOut(kind=it.kind, value=it.value, off=due.off, by=order.discount_by, at=order.discount_at, over=it.of(due.before) > limit, most=limit)
+
+
 async def _out(db: AsyncSession, orders: Sequence[RestaurantOrder]) -> list[schemas.OrderOut]:
     ids = [o.id for o in orders]
     lines: dict[uuid.UUID, list[RestaurantOrderLine]] = {}
     for x in await db.scalars(select(RestaurantOrderLine).where(RestaurantOrderLine.order_id.in_(ids)).order_by(RestaurantOrderLine.sent_at, RestaurantOrderLine.position)):
         lines.setdefault(x.order_id, []).append(x)
     options = await picked(db, [x.id for rows in lines.values() for x in rows])
-    paper = {t.order_id for t, _ in await _on_paper(db, ids)}
+    carry = {t.order_id for t, _ in await _on_paper(db, ids)}
+    due = await owed(db, {o.id: lines.get(o.id, []) for o in orders}, {o.id: given(o) for o in orders})
     tables = dict((await db.execute(select(RestaurantHallTable.id, RestaurantHallTable.name).where(RestaurantHallTable.id.in_({o.table_id for o in orders if o.table_id})))).all())
     people = {o.waiter_id for o in orders} | {x.cancelled_by for rows in lines.values() for x in rows}
     names = dict((await db.execute(select(User.id, User.full_name).where(User.id.in_({p for p in people if p})))).all())
     return [schemas.OrderOut(
         id=o.id, kind=o.kind, table_id=o.table_id, table=tables.get(o.table_id), number=o.number, people=o.people, call_out=o.call_out, waiter=names.get(o.waiter_id),
-        opened_at=o.opened_at, state=_state(o, lines.get(o.id, [])), to_carry=o.id in paper or any(x.state == "ready" for x in lines.get(o.id, [])), paid=o.paid_at is not None, handed_over=o.handed_over_at is not None,
-        total=sum((amount(x) for x in lines.get(o.id, []) if x.state != "cancelled"), Decimal(0)),
+        opened_at=o.opened_at, state=_state(o, lines.get(o.id, [])), to_carry=o.id in carry or any(x.state == "ready" for x in lines.get(o.id, [])), paid=o.paid_at is not None, handed_over=o.handed_over_at is not None,
+        total=due[o.id].total, tax=due[o.id].tax, before=due[o.id].before, discount=_discount(o, due[o.id]),
+        bill_old=_old(o),
         lines=[schemas.OrderLineOut(id=x.id, product_id=x.product_id, name=x.name, name_en=x.name_en, options=options.get(x.id, []), note=x.note, qty=x.qty, price=x.price,
                                     state=x.state, cancel_reason=x.cancel_reason, cancelled_by=names.get(x.cancelled_by)) for x in lines.get(o.id, [])],
     ) for o in orders]
@@ -67,6 +80,56 @@ async def _out(db: AsyncSession, orders: Sequence[RestaurantOrder]) -> list[sche
 
 def amount(line: RestaurantOrderLine) -> Decimal:
     return (line.qty * line.price).quantize(Decimal("0.01"))
+
+
+class Owed(NamedTuple):
+    total: Decimal  # what the customer pays
+    tax: Decimal  # the part of it that VAT adds to the menu's prices: none when they include it
+    before: Decimal  # the dishes, before the discount and that VAT
+    off: Decimal
+
+
+class Discount(NamedTuple):
+    kind: str
+    value: Decimal
+
+    def of(self, dishes: Decimal) -> Decimal:
+        return discounts.cents(dishes * self.value / 100) if self.kind == "percent" else self.value
+
+
+def given(order: RestaurantOrder) -> Discount | None:
+    return Discount(order.discount_kind, order.discount_value) if order.discount_kind and order.discount_value else None
+
+
+def on_paper(less: Discount | None) -> str | None:
+    """A discount as an order remembers the one on its last printed bill."""
+    return f"{less.kind} {discounts.cents(less.value)}" if less else None
+
+
+def _old(order: RestaurantOrder) -> str | None:
+    """Whether the bill they have in hand says another discount than the order's, or none where it has one now."""
+    if not order.bill_printed or order.bill_discount == on_paper(given(order)):
+        return None
+    return "other" if order.bill_discount else "without"
+
+
+def most(order: RestaurantOrder, dishes: Decimal) -> Decimal:
+    """What whoever gave the discount could take off a bill of these dishes."""
+    return discounts.cents(dishes * (order.discount_limit or 0) / 100)
+
+
+async def owed(db: AsyncSession, bills: Mapping[uuid.UUID, Iterable[RestaurantOrderLine]], less: Mapping[uuid.UUID, Discount | None]) -> dict[uuid.UUID, Owed]:
+    """What each bill comes to without its cancelled lines, with its discount, by the sum its sale is made with."""
+    rules = await vat.vat_settings(db)
+    wanted = {i: [x for x in lines if x.state != "cancelled"] for i, lines in bills.items()}
+    codes = await vat.product_tax_codes(db, [x.product_id for lines in wanted.values() for x in lines]) if rules.registered else {}
+    out = {}
+    for i, lines in wanted.items():
+        dishes = discounts.cents(sum((x.qty * x.price for x in lines), Decimal(0)))
+        off = min(discount.of(dishes), dishes) if (discount := less.get(i)) else Decimal(0)
+        taxes = vat.document_taxes([(x.qty * x.price, codes.get(x.product_id)) for x in lines], off, rules)
+        out[i] = Owed(sum((t.gross for t in taxes), Decimal(0)), Decimal(0) if rules.prices_include_vat else sum((t.tax for t in taxes), Decimal(0)), dishes, off)
+    return out
 
 
 async def picked(db: AsyncSession, lines: list[uuid.UUID]) -> dict[uuid.UUID, list[schemas.Picked]]:
@@ -84,7 +147,7 @@ async def open_orders(db: AsyncSession, user: User, branch_id: uuid.UUID) -> sch
     return schemas.OrdersOut(now=clock.now(), orders=await _out(db, rows))
 
 
-async def _order(db: AsyncSession, user: User, order_id: uuid.UUID) -> RestaurantOrder:
+async def open_order(db: AsyncSession, user: User, order_id: uuid.UUID) -> RestaurantOrder:
     """An order that is still open, held until the change is saved: two people on one order wait for each other."""
     order = await db.scalar(select(RestaurantOrder).where(RestaurantOrder.id == order_id).with_for_update())
     if order is None:
@@ -95,7 +158,7 @@ async def _order(db: AsyncSession, user: User, order_id: uuid.UUID) -> Restauran
     return order
 
 
-async def _one(db: AsyncSession, order: RestaurantOrder) -> schemas.OrderOut:
+async def one(db: AsyncSession, order: RestaurantOrder) -> schemas.OrderOut:
     return (await _out(db, [order]))[0]
 
 
@@ -110,7 +173,7 @@ async def _place(db: AsyncSession, user: User, data: schemas.SendIn) -> Restaura
         if table.branch_id != data.branch_id:
             raise ConflictError("الترابيزة دي في فرع تاني.")
     if await db.scalar(select(RestaurantOrder.id).where(RestaurantOrder.id == data.id)):
-        order = await _order(db, user, data.id)
+        order = await open_order(db, user, data.id)
         if order.branch_id != data.branch_id:
             raise ConflictError("الطلب ده في فرع تاني.")
         return order
@@ -162,6 +225,57 @@ async def _priced(db: AsyncSession, branch_id: uuid.UUID, lines: list[schemas.Li
     return priced
 
 
+async def price(db: AsyncSession, user: User, data: schemas.PriceIn) -> Owed:
+    """What these lines come to, before anything is sent."""
+    await branch(db, user, data.branch_id)
+    priced = await _priced(db, data.branch_id, data.lines, data.samples)
+    lines = [RestaurantOrderLine(product_id=priced[x.id][0].id, qty=x.qty.quantize(_GRAMS), price=priced[x.id][1], state="sent") for x in data.lines]
+    less = Discount(data.discount.kind, data.discount.value) if data.discount else None
+    due = (await owed(db, {data.id: lines}, {data.id: less}))[data.id]
+    if less:
+        await may_give(db, user, less, due.before)
+    return due
+
+
+async def may_give(db: AsyncSession, user: User, less: Discount, dishes: Decimal) -> Decimal:
+    """His role's maximum in percent, as at the till, or the refusal."""
+    if less.of(dishes) > dishes:
+        raise BusinessError("الخصم أكبر من إجمالي الفاتورة")
+    await discounts.check(db, [("", dishes, Decimal(0))], less.of(dishes), user)
+    return await discounts.limit_of(db, user)
+
+
+async def set_discount(db: AsyncSession, user: User, order: RestaurantOrder, data: schemas.DiscountIn | None) -> None:
+    """Give the bill a discount, change it, or take it off: whoever does is the one who answers for it. The caller commits."""
+    lines = await db.scalars(select(RestaurantOrderLine).where(RestaurantOrderLine.order_id == order.id))
+    dishes = (await owed(db, {order.id: list(lines)}, {}))[order.id].before
+    was = given(order)
+    if data is None:
+        if was is None:
+            return
+        if await discounts.limit_of(db, user) <= 0:
+            raise BusinessError("الخصم ده محتاج مدير يغيّره.")
+        order.discount_kind = order.discount_value = order.discount_limit = order.discount_by = order.discount_at = None
+    else:
+        less = Discount(data.kind, data.value)
+        order.discount_limit = await may_give(db, user, less, dishes)
+        order.discount_kind, order.discount_value = less
+        order.discount_by, order.discount_at = user.full_name, clock.now()
+    said = {"was": f"{was.of(dishes):.2f}" if was else None, "off": f"{given(order).of(dishes):.2f}" if data else None, "kind": data.kind if data else None,
+            "value": str(data.value) if data else None, "printed": order.bill_printed}
+    await audit_log(db, "restaurant_order", "discount" if data else "discount_off", user.id, user.full_name, order.id, said,
+                    f"خصم {said['off']} على حساب طلب {order.number}" if data else f"شال خصم {said['was']} من حساب طلب {order.number}", branch_id=order.branch_id)
+
+
+async def give(db: AsyncSession, user: User, order_id: uuid.UUID, data: schemas.DiscountIn | None) -> schemas.OrderOut:
+    order = await open_order(db, user, order_id)
+    if order.paid_at:
+        raise ConflictError("الطلب ده اتدفع. الخصم بعد الدفع بيبقى مرتجع من فاتورته.")
+    await set_discount(db, user, order, data)
+    await db.commit()
+    return await one(db, order)
+
+
 async def _makers(db: AsyncSession, branch_id: uuid.UUID, dishes: Iterable[Product]) -> dict[uuid.UUID, RestaurantStation]:
     """Who makes each dish in the branch: its own station, else its section's, else the main one."""
     stations = {s.id: s for s in await db.scalars(select(RestaurantStation).where(RestaurantStation.branch_id == branch_id, RestaurantStation.archived.is_(False))
@@ -182,7 +296,13 @@ async def _number(db: AsyncSession, branch_id: uuid.UUID, day) -> int:
 
 
 async def send(db: AsyncSession, user: User, data: schemas.SendIn) -> schemas.OrderOut:
-    """What is new goes on the order, and each station is told what it has to make, all of it or none."""
+    order = await write(db, user, data)
+    await db.commit()
+    return await one(db, order)
+
+
+async def write(db: AsyncSession, user: User, data: schemas.SendIn) -> RestaurantOrder:
+    """What is new goes on the order, and each station is told what it has to make, all of it or none. The caller commits."""
     await branch(db, user, data.branch_id)
     # The same order sent twice at once: the second waits, then finds the first's lines.
     await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"restaurant_order:{data.id}"})
@@ -191,7 +311,7 @@ async def send(db: AsyncSession, user: User, data: schemas.SendIn) -> schemas.Or
     if not new:  # the same press again, after an answer that never came
         order = await db.get(RestaurantOrder, next(iter(known.values())))
         await must_change(db, user, order.branch_id, missing=NO_ORDER, what="الطلب ده")
-        return await _one(db, order)
+        return order
     order = await _place(db, user, data)
     if order is not None and order.paid_at:
         raise ConflictError("الطلب ده اتدفع. ابدأ طلب جديد للي زاد.")
@@ -206,32 +326,35 @@ async def send(db: AsyncSession, user: User, data: schemas.SendIn) -> schemas.Or
     order.people = data.people or order.people
     order.bill_asked_at = None  # they want more
     await db.flush()
-    tickets: dict[uuid.UUID, RestaurantTicket] = {}
+    tickets: dict[uuid.UUID, tuple[RestaurantStation, RestaurantTicket, list[paper.Dish]]] = {}
     rows: list[RestaurantTicketLine] = []
     for place, x in enumerate(new):
         dish, price, options = priced[x.id]
         station = makers[dish.id]
         made = station.how == "none"  # whoever took the order makes it: nobody to tell, nothing to wait for
-        db.add(RestaurantOrderLine(id=x.id, order_id=order.id, product_id=dish.id, name=dish.name, name_en=dish.name_en, qty=x.qty.quantize(_GRAMS), price=price, note=x.note or None,
-                                   state="handed" if made else "sent", sent_at=moment, sent_by=user.id, position=place))
+        line = RestaurantOrderLine(id=x.id, order_id=order.id, product_id=dish.id, name=dish.name, name_en=dish.name_en, qty=x.qty.quantize(_GRAMS), price=price, note=x.note or None,
+                                   state="handed" if made else "sent", sent_at=moment, sent_by=user.id, position=place)
+        db.add(line)
         await db.flush()
         db.add_all(RestaurantOrderLineOption(line_id=x.id, option_id=o.id, name=o.name, name_en=o.name_en, price=o.price, position=i) for i, o in enumerate(options))
         if not made:
-            ticket = tickets.get(station.id)
-            if ticket is None:
-                ticket = tickets[station.id] = RestaurantTicket(id=uuid.uuid4(), order_id=order.id, station_id=station.id, added=added, sent_at=moment)
-                db.add(ticket)
+            if station.id not in tickets:
+                tickets[station.id] = (station, RestaurantTicket(id=uuid.uuid4(), order_id=order.id, station_id=station.id, added=added, sent_at=moment), [])
+                db.add(tickets[station.id][1])
+            _, ticket, dishes = tickets[station.id]
+            dishes.append((line, options))
             rows.append(RestaurantTicketLine(ticket_id=ticket.id, line_id=x.id))
     await db.flush()
     db.add_all(rows)
-    await _settle(db, order)
-    await db.commit()
-    return await _one(db, order)
+    for station, ticket, dishes in tickets.values():
+        await paper.sent(db, user, order, station, ticket, dishes)
+    await settle(db, order)
+    return order
 
 
 # ── After it is sent ────────────────────────────────────────────────────────────────────────────
 
-async def _settle(db: AsyncSession, order: RestaurantOrder) -> None:
+async def settle(db: AsyncSession, order: RestaurantOrder) -> None:
     """The order's own facts, from its lines: handed over, cancelled, closed."""
     await db.flush()
     states = set(await db.scalars(select(RestaurantOrderLine.state).where(RestaurantOrderLine.order_id == order.id))) - {"cancelled"}
@@ -251,35 +374,40 @@ async def _on_paper(db: AsyncSession, orders: list[uuid.UUID]) -> list[tuple[Res
     return [(t, line) for t, line in rows.all()]
 
 
+async def carried(db: AsyncSession, user: User, order: RestaurantOrder, ready: bool = True) -> None:
+    """What is on paper reached them and, with `ready`, what the kitchen finished."""
+    printed = await _on_paper(db, [order.id])
+    for x in await db.scalars(select(RestaurantOrderLine).where(RestaurantOrderLine.order_id == order.id, or_(
+            RestaurantOrderLine.id.in_([line for _, line in printed]), RestaurantOrderLine.state == "ready" if ready else false()))):
+        x.state = "handed"
+    for ticket, _ in printed:
+        ticket.done_at, ticket.done_by = clock.now(), user.id
+
+
 async def hand_over(db: AsyncSession, user: User, order_id: uuid.UUID) -> schemas.OrderOut:
     """«الأكل وصلهم»: what is ready reached them."""
-    order = await _order(db, user, order_id)
-    paper = await _on_paper(db, [order.id])
-    for x in await db.scalars(select(RestaurantOrderLine).where(
-            RestaurantOrderLine.order_id == order.id, or_(RestaurantOrderLine.state == "ready", RestaurantOrderLine.id.in_([line for _, line in paper])))):
-        x.state = "handed"
-    for ticket, _ in paper:
-        ticket.done_at, ticket.done_by = clock.now(), user.id
-    await _settle(db, order)
+    order = await open_order(db, user, order_id)
+    await carried(db, user, order)
+    await settle(db, order)
     await db.commit()
-    return await _one(db, order)
+    return await one(db, order)
 
 
 async def set_call_out(db: AsyncSession, user: User, order_id: uuid.UUID, call_out: str | None) -> schemas.OrderOut:
     """Putting right the name or the phone of an order that is taken away."""
-    order = await _order(db, user, order_id)
+    order = await open_order(db, user, order_id)
     if order.table_id:
         raise ConflictError("الطلب ده على ترابيزة.")
     order.call_out = call_out or None
     await db.commit()
-    return await _one(db, order)
+    return await one(db, order)
 
 
 async def ask_bill(db: AsyncSession, user: User, order_id: uuid.UUID, asked: bool) -> schemas.OrderOut:
-    order = await _order(db, user, order_id)
+    order = await open_order(db, user, order_id)
     order.bill_asked_at = (order.bill_asked_at or clock.now()) if asked else None
     await db.commit()
-    return await _one(db, order)
+    return await one(db, order)
 
 
 async def cancel(db: AsyncSession, user: User, order_id: uuid.UUID, line_id: uuid.UUID, data: schemas.CancelIn) -> schemas.OrderOut:
@@ -288,8 +416,8 @@ async def cancel(db: AsyncSession, user: User, order_id: uuid.UUID, line_id: uui
         RestaurantOrder.id == order_id, RestaurantOrderLine.id.in_({data.id, line_id}), RestaurantOrderLine.state == "cancelled"))
     if done is not None:  # the same press again
         await must_change(db, user, done.branch_id, missing=NO_ORDER, what="الطلب ده")
-        return await _one(db, done)
-    order = await _order(db, user, order_id)
+        return await one(db, done)
+    order = await open_order(db, user, order_id)
     if order.paid_at:
         raise ConflictError("الطلب ده اتدفع. رجّع الصنف من الفاتورة.")
     line = await db.scalar(select(RestaurantOrderLine).where(RestaurantOrderLine.id == line_id, RestaurantOrderLine.order_id == order.id).with_for_update())
@@ -309,10 +437,13 @@ async def cancel(db: AsyncSession, user: User, order_id: uuid.UUID, line_id: uui
         for ticket in (await db.scalars(select(RestaurantTicketLine.ticket_id).where(RestaurantTicketLine.line_id == line.id))).all():
             db.add(RestaurantTicketLine(ticket_id=ticket, line_id=part.id))
         line = part
+    making = line.state == "sent"
     line.state, line.cancelled_at, line.cancelled_by, line.cancel_reason = "cancelled", clock.now(), user.id, data.reason
+    if making:
+        await paper.cancelled(db, user, order, line, (await picked(db, [line.id])).get(line.id, []))
     await audit_log(db, "restaurant_order", "cancel_line", user.id, user.full_name, order.id,
-                    {"line": str(line.id), "name": line.name, "qty": str(many), "amount": str(amount(line)), "reason": data.reason},
-                    f"إلغاء {many.normalize():f} {line.name} من طلب {order.number}: {data.reason}", branch_id=order.branch_id)
-    await _settle(db, order)
+                    {"line": str(line.id), "name": line.name, "qty": str(many), "amount": str(amount(line)), "reason": data.reason, "bill_printed": order.bill_printed},
+                    f"إلغاء {many.normalize():f} {line.name} من طلب {order.number}{' بعد ما الحساب اتطبع' if order.bill_printed else ''}: {data.reason}", branch_id=order.branch_id)
+    await settle(db, order)
     await db.commit()
-    return await _one(db, order)
+    return await one(db, order)

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The attendance file: chosen from the dialog, read before anything is saved, sent with the reader's language, a sample to download.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { renderWithQuery } from "@app/testing/renderWithQuery";
 import { ApiError } from "@/lib/api";
 
@@ -48,6 +48,17 @@ it("reads the file first, and saves one with a row it can't read only once that 
   await waitFor(() => expect(download).toHaveBeenCalledWith("/hr/attendance/sample-file", undefined, "attendance-sample.xlsx"));
 });
 
+it("lists the days it left as they were recorded, apart from what is wrong with the file", async () => {
+  const day = "منى، الاثنين 29 ديسمبر 2025: المسجّل حضور 09:10 وانصراف 17:01، وفي الملف حضور 09:10 من غير انصراف.";
+  answers({ added: 0, updated: 0, skipped: 2, total: 2, errors: [], kept: [day] });
+  const dialog = open("استيراد ملف البصمة");
+  pick("ملف الحضور");
+  const list = await dialog.findByRole("list", { name: /^أيام المسجّل فيها غير اللي في الملف/ });
+  expect(within(list).getAllByRole("listitem").map((x) => x.textContent)).toEqual([day]);
+  expect(postForm).toHaveBeenCalledTimes(2); // nothing is lost by it, so it doesn't wait to be seen first
+  expect(dialog.getByText("أيام اتسابت: 2.")).toBeTruthy();
+});
+
 it("is all in English for an English reader, the refusal too", async () => {
   useI18nStore.setState({ locale: "en" });
   postForm.mockRejectedValue(new ApiError(400, "The file has no column for: date."));
@@ -69,4 +80,30 @@ it("says of a day only what isn't usual, and opens it to change", async () => {
   expect(table.getByText("إجازة · يدوي")).toBeTruthy();
   fireEvent.click(within(screen.getByRole("list")).getAllByRole("button")[0]);
   expect((within(screen.getByRole("dialog")).getByLabelText("الحضور") as HTMLInputElement).value).toBe("09:11");
+});
+
+it("sends a file once however many times «استورد الباقي» is pressed, and one that failed again as the same attempt", async () => {
+  answers({ added: 2, updated: 0, skipped: 2, total: 4, errors: ["السطر 3: الوقت «تسعة» مش مقروء."] });
+  const dialog = open("استيراد ملف البصمة");
+  pick("ملف الحضور");
+  const rest = await dialog.findByRole("button", { name: "استورد الباقي" });
+  postForm.mockImplementationOnce(async () => { throw new ApiError(0, "مفيش اتصال."); });
+  act(() => { rest.click(); rest.click(); }); // both before the page is drawn again
+  expect(await dialog.findByText("مفيش اتصال.")).toBeTruthy();
+  expect(postForm).toHaveBeenCalledTimes(2); // the reading, and one press
+  let answer = (_: object) => {};
+  postForm.mockImplementationOnce(() => new Promise((done) => { answer = done; }));
+  fireEvent.click(rest);
+  await waitFor(() => expect((rest as HTMLButtonElement).disabled).toBe(true));
+  fireEvent.click(rest);
+  answer({ added: 2, updated: 0, skipped: 2, total: 4, errors: [], saved: true });
+  expect(await dialog.findByText("أيام اتضافت: 2، واتسابت: 2.")).toBeTruthy();
+  expect(postForm).toHaveBeenCalledTimes(3);
+  const [first, again] = postForm.mock.calls.slice(1).map(([, form]) => (form as FormData).get("client_id"));
+  expect(first).toMatch(/^[0-9a-f-]{36}$/);
+  expect(again).toBe(first);
+  answers({ added: 1, updated: 0, skipped: 0, total: 1, errors: [] });
+  pick("ملف الحضور");
+  expect(await dialog.findByText("أيام اتضافت: 1.")).toBeTruthy();
+  expect((postForm.mock.calls.at(-1)![1] as FormData).get("client_id")).not.toBe(first); // a file chosen again is another
 });

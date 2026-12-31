@@ -35,6 +35,8 @@ class Entry:
     counted_at: datetime
     device_id: uuid.UUID | None = None
     elsewhere: Decimal | None = None  # of a typed number: what the person's other phones showed
+    counted_from: datetime | None = None  # the earliest it can have been, when that isn't known (clock.py)
+    received_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -42,7 +44,7 @@ class Tally:
     product_id: uuid.UUID
     counted: Decimal
     by_person: dict[uuid.UUID, Decimal]
-    first_at: datetime
+    first_at: datetime  # the earliest it can have been
     last_at: datetime
     by_device: dict[tuple[uuid.UUID, uuid.UUID | None], Decimal]  # as each phone has it; below nothing when it took some back
     # Where it was counted apart: a person and a phone, or a person alone when one of their phones showed what
@@ -72,11 +74,12 @@ def tally(entries: Iterable[Entry], rounds: dict[uuid.UUID, int] | None = None) 
         people[product_id][user_id] = theirs
     out = {}
     for product_id, by in people.items():
-        times = [e.counted_at for phones in by.values() for theirs in phones.values() for e in theirs]
+        kept_here = [e for phones in by.values() for theirs in phones.values() for e in theirs]
         phones = {(u, d): sum((e.qty - (e.elsewhere or ZERO) for e in theirs), ZERO) for u, their in by.items() for d, theirs in their.items()}
         # One less than was scanned can't take a person below nothing.
         totals = {u: max(ZERO, sum((q for (who, _), q in phones.items() if who == u), ZERO)) for u in by}
-        out[product_id] = Tally(product_id, sum(totals.values(), ZERO), totals, min(times), max(times), phones, _parts(by, phones, totals))
+        out[product_id] = Tally(product_id, sum(totals.values(), ZERO), totals, min(e.counted_from or e.counted_at for e in kept_here),
+                                max(e.counted_at for e in kept_here), phones, _parts(by, phones, totals))
     return out
 
 

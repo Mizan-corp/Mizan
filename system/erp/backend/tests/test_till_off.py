@@ -1,4 +1,4 @@
-"""A shop whose till is off (Settings › Modules): the server refuses a sale and a new shift, takes what a till saved before
+"""A shop whose till is off (Settings › How you work): the server refuses a sale and a new shift, takes what a till saved before
 that, and whoever turns it off reads first which shifts are open and which tills may hold unsent sales."""
 import os
 from datetime import UTC, datetime, timedelta
@@ -6,7 +6,9 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.db.base import AsyncSessionLocal
+from app.framework.composition import turn_off
 from app.platform.billing.services.plan_gating import LATE_DAYS
+from app.platform.tenancy.context import bind_tenant
 from app.platform.tenancy.models import Tenant
 from tests.test_plan_end import HOUR, _synced
 from tests.test_ready_sales_pos import _client, _env, _sql
@@ -24,9 +26,22 @@ async def _shop() -> dict:
     return env
 
 
+async def _press(c, env, name: str, on: bool, look: bool = False) -> dict:
+    """Press it on «شكل الشغل», and save it."""
+    async def sent(method: str, path: str, **more) -> dict:
+        r = await c.request(method, f"/modules/shape{path}", json={"presses": [{"name": name, "on": on}], **more}, headers=env["h"]["manager"])
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    page = await sent("POST", "/look")
+    return page if look else await sent("PUT", "", expects=[change["name"] for change in page["changes"]])
+
+
 async def _turn_off(c, env, ago: timedelta = timedelta()) -> None:
-    r = await c.post("/modules/pos/uninstall", json={"data": "keep"}, headers=env["h"]["manager"])
-    assert r.status_code == 200 and {"pos", "sales"} == set(r.json()["removed"]), r.text
+    async with AsyncSessionLocal() as s:  # not by the page, which waits for the open shifts
+        await bind_tenant(s, env["tid"])
+        assert set(await turn_off(s, await s.get(Tenant, env["tid"]), "pos", env["manager"])) == {"pos", "sales"}
+        await s.commit()
     await _sql(env, "UPDATE module_retention SET removed_at = :at WHERE tenant_id = :t", at=datetime.now(UTC) - ago, t=env["tid"])
 
 
@@ -44,12 +59,12 @@ async def test_a_sale_and_a_shift_are_refused_until_the_till_is_on_again():
         await _turn_off(c, env)
         for sale in (_offline_sale(env, now), _offline_sale(env, None)):
             r = await c.post("/sales", json=sale, headers=h)
-            assert r.status_code == 409 and "نقطة البيع" in r.json()["detail"] and "Modules" in r.json()["detail_en"], r.text
+            assert r.status_code == 409 and "الكاشير" in r.json()["detail"] and "How you work" in r.json()["detail_en"], r.text
         assert (await c.put(f"/sales/{draft.json()['id']}/confirm", headers=h)).status_code == 409
         # The shift that was open is still counted; another one isn't opened.
         assert (await c.post(f"/shifts/{env['shift']}/close", json={"closing_balance": "1000"}, headers=h)).status_code == 200
         assert (await c.post("/shifts/open", json=_open(env), headers=h)).status_code == 409
-        assert (await c.post("/modules/pos/toggle", json={"enabled": True}, headers=env["h"]["manager"])).status_code == 200
+        assert (await _press(c, env, "pos", True))["changes"] == []
         assert (await c.post("/shifts/open", json=_open(env), headers=h)).status_code == 200
         assert (await c.post("/sales", json=_offline_sale(env, now), headers=h)).status_code == 200
 
@@ -103,7 +118,7 @@ async def test_whoever_has_only_their_own_shift_closes_it_and_opens_no_other():
         assert (await c.post(f"/shifts/{env['shift2']}/close", json={"closing_balance": "0"}, headers=h)).status_code == 403
         assert (await c.post(f"/shifts/{env['shift']}/close", json={"closing_balance": "1000"}, headers=h)).status_code == 200
         r = await c.post("/shifts/open", json=_open(env), headers=h)
-        assert r.status_code == 409 and "نقطة البيع" in r.json()["detail"], r.text
+        assert r.status_code == 409 and "«الكاشير»" in r.json()["detail"], r.text
         assert (await c.post("/shifts/open", json=_open(env, for_saved_sales=True), headers=h)).status_code == 200
 
 
@@ -111,17 +126,17 @@ async def test_whoever_turns_it_off_reads_first_what_is_open():
     env = await _shop()
     async with _client() as c:
         async def unfinished(module="pos") -> list[dict]:
-            r = await c.get(f"/modules/{module}/uninstall-preview", headers=env["h"]["manager"])
-            assert r.status_code == 200, r.text
-            return r.json()["open_work"]
+            stopped = (await _press(c, env, module, False, look=True))["unfinished"]
+            assert not stopped or (stopped["of"] or {}).get("en") == (None if module == "pos" else "Till"), stopped  # it goes with the stock
+            return stopped["work"] if stopped else []
 
         await _sql(env, "UPDATE users SET full_name = 'كريم' WHERE id = :u", u=env["cashier"])
         assert len(await unfinished()) == 2  # both cashiers'
         await _sql(env, "UPDATE shifts SET status = 'closed', closed_at = now() WHERE id = :s", s=env["shift2"])
         one, = await unfinished()
-        assert one["module"] == "pos" and "وردية كريم لسه مفتوحة" in one["text"] and "كريم's shift is still open" in one["text_en"]
-        assert datetime.fromisoformat(one["at"]) and "{at}" in one["text"] and "{at}" in one["text_en"]
-        assert [w["module"] for w in await unfinished("inventory")] == ["pos"]  # it goes with the stock
+        assert one["names"][0] == "كريم" and (one["text"], one["text_en"]) == ("وردية مفتوحة من {at}", "Shift open since {at}")
+        assert datetime.fromisoformat(one["at"])
+        assert await unfinished("inventory") == [one]
         await _sql(env, "UPDATE shifts SET till_seen_at = now() - interval '1 hour' WHERE id = :s", s=env["shift"])
         assert ["ما اتبعتتش" in w["text"] for w in await unfinished()] == [False, True]
         await c.post(f"/shifts/{env['shift']}/close", json={"closing_balance": "1000"}, headers=env["h"]["cashier"])

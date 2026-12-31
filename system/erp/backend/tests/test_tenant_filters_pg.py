@@ -117,14 +117,16 @@ async def test_a_module_export_takes_only_its_workspaces_rows():
 
 
 async def test_removing_a_module_with_delete_now_leaves_the_other_workspaces_rows():
-    from app.framework.composition import uninstall
+    from app.framework.composition import delete_left, turn_off
 
     a, b = await _two_workspaces()
     await _patients(a, b)
     async with _without_rls("clinic_patients") as s:
         await bind_tenant(s, a)
         tenant = (await s.execute(select(Tenant).where(Tenant.id == a))).scalar_one()
-        await uninstall(s, tenant, CLINIC, "delete", None)
+        await turn_off(s, tenant, CLINIC, None)
+        await s.flush()
+        await delete_left(s, tenant, CLINIC, None)
         await s.flush()
         left = await _by_workspace(s, "SELECT tenant_id, count(*) FROM clinic_patients WHERE tenant_id = ANY(:ids) GROUP BY 1",
                                    [a, b])
