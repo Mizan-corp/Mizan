@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS import_jobs (
     ended_at timestamptz,
     CONSTRAINT uq_import_jobs_key UNIQUE (tenant_id, entity, key)
 );
+CREATE INDEX IF NOT EXISTS ix_import_jobs_tenant_id ON import_jobs (tenant_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_import_jobs_going ON import_jobs (tenant_id, entity) WHERE status IN ('waiting', 'running');
 
 ALTER TABLE import_jobs ENABLE ROW LEVEL SECURITY;
