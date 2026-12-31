@@ -79,6 +79,8 @@ class Messages:
     sample: dict[str, dict[str, str | None]]
     # Whether some of the records aren't finished yet, asked while the module is off: their customers are still told.
     unfinished: Callable[[AsyncSession], Awaitable[bool]] | None = None
+    # (db, user, ids) -> those of them this person may open. Left out: all of them, for who may send them.
+    open_to: Callable[[AsyncSession, object, list[uuid.UUID]], Awaitable[set[uuid.UUID]]] | None = None
 
     def get(self, message_id: str) -> Message | None:
         return next((m for m in self.messages if m.id == message_id), None)

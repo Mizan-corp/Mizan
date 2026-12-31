@@ -136,7 +136,7 @@ export function publicAddressKey(value: string | null | undefined): string {
     .replace(/-{2,}/g, "-").slice(0, 120).replace(/^-+|-+$/g, "");
 }
 
-export type StockStatus = "in_stock" | "low_stock" | "out_of_stock" | "out_here" | "uncounted" | "never_count" | "service";
+export type StockStatus = "in_stock" | "low_stock" | "out_of_stock" | "out_here" | "low_here" | "uncounted" | "never_count" | "service";
 
 /** A product's stock mark in a branch: what the server says of it (`row`, from /stock/low-stock), so every
  * screen shows the same. A service has no stock, and what the branch hasn't counted isn't known: neither
@@ -145,7 +145,7 @@ export function stockStatus(product: { kind?: string | null; never_count?: boole
   if (product.kind === "service") return "service";
   if (!counted) return product.never_count ? "never_count" : "uncounted";
   if (!row) return "in_stock";
-  if (row.state === "out_here") return "out_here";
+  if (row.state !== "low") return row.state;
   return Number(row.total_qty) <= 0 ? "out_of_stock" : "low_stock";
 }
 

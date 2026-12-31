@@ -1,5 +1,5 @@
 // The inventory page's low-stock tab: what is low by the one rule (all branches together against the
-// owner's reorder point), to buy; and apart, what is only out in this branch, to transfer.
+// owner's reorder point), to buy; and apart, what is out or nearly out in this branch only, to transfer.
 import { Link, useNavigate } from "react-router-dom";
 import { AlertTriangle, ArrowUpRight } from "lucide-react";
 import { ListRow, ListRows, ResponsiveList, RowAction } from "@/components/app/list";
@@ -98,14 +98,17 @@ export function LowStockList({ wid, uncounted, onUncounted }: { wid: string; unc
 
   const low = (q.data ?? []).filter((r) => r.state === "low");
   const out = (q.data ?? []).filter((r) => r.state === "out_here");
+  const near = (q.data ?? []).filter((r) => r.state === "low_here");
+  const clear = !(q.data ?? []).length;
+  const move = (r: LowStockRow) => tenantTo(sends ? `/inventory/transfers/new?to=${wid}&product=${r.product_id}` : "/inventory/adjustments");
   return (
     <div className="flex flex-col gap-6">
-      {!low.length && uncounted > 0 ? (
+      {clear && uncounted > 0 ? (
         <Empty text={t("مفيش حاجة ناقصة في اللي اتجرد")} hint={t("الأصناف اللي لسه ما اتجردتش محدش يعرف باقي منها كام")}
           action={<button type="button" onClick={onUncounted} className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}>{tf("لسه ما اتجردش: {n}", { n: uncounted })}</button>} />
-      ) : !low.length ? (
+      ) : clear ? (
         <Empty text={t("لا توجد أصناف تحت حد الطلب")} hint={t("كل صنف رصيده في كل الفروع أعلى من حد إعادة الطلب، أو متوفر لو ملوش حد")} />
-      ) : (
+      ) : low.length > 0 && (
         <section aria-label={t("نواقص المخزون")} className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">
             <span className="flex items-center gap-2 font-medium">
@@ -127,7 +130,16 @@ export function LowStockList({ wid, uncounted, onUncounted }: { wid: string; unc
               {t("مفيش منها في الفرع ده وموجودة في فروع تانية: حوّل منها بدل ما تشتري.")}
             </p>
           </div>
-          <Rows rows={out} action={t("تحويل للفرع")} to={(r) => tenantTo(sends ? `/inventory/transfers/new?to=${wid}&product=${r.product_id}` : "/inventory/adjustments")} />
+          <Rows rows={out} action={t("تحويل للفرع")} to={move} />
+        </section>
+      )}
+      {near.length > 0 && (
+        <section aria-label={t("قرّب يخلص في الفرع ده")} className="flex flex-col gap-3">
+          <div>
+            <h3 className="m-0 text-sm font-bold text-foreground">{t("قرّب يخلص في الفرع ده")} <span className="num text-muted-foreground">({near.length})</span></h3>
+            <p className="m-0 mt-1 text-xs text-muted-foreground">{t("وصلت لحد الطلب في الفرع ده، والفروع مع بعض فيها كفاية: حوّل منها بدل ما تشتري.")}</p>
+          </div>
+          <Rows rows={near} action={t("تحويل للفرع")} to={move} />
         </section>
       )}
     </div>

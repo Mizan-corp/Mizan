@@ -70,19 +70,20 @@ export default function ShiftsPage() {
   const saved = useSaleQueue().mine.length > 0;
   const canOpen = saved || !ended;
   const supervisor = !!user?.is_manager || can("supervise");
-  const { branchId, noBranch, branchError, reloadBranches } = useBranch();
+  const { branchId, noBranch, branchError, reloadBranches, warehouses } = useBranch();
   const [tx, setTx] = useState({ type: "expense", amount: "", note: "", method: "cash", wallet_id: "", category_id: "" });
   const [cancelling, setCancelling] = useState<Tx | null>(null);
   const [closing, setClosing] = useState(false);
   const [delivering, setDelivering] = useState(false);
   const [handing, setHanding] = useState(false);
-  const [viewing, setViewing] = useState<Shift | null>(null);
   // A colleague's open shift that a manager closes: from the table, or straight from stopping their access.
   const here = useLocation();
   const nav = useNavigate();
-  const asked = (here.state as { closeShift?: Shift } | null)?.closeShift;
+  const { closeShift: asked, viewShift } = (here.state ?? {}) as { closeShift?: Shift; viewShift?: Shift };
+  // A past shift: from the log, or straight from what says its drawer wasn't counted (UncountedDrawers).
+  const [viewing, setViewing] = useState<Shift | null>(viewShift ?? null);
   const [colleague, setColleague] = useState<Shift | null>(supervisor && asked ? asked : null);
-  useEffect(() => { if (asked) nav(here.pathname, { replace: true, state: null }); }, [asked, here.pathname, nav]); // once, not on a reload
+  useEffect(() => { if (asked || viewShift) nav(here.pathname, { replace: true, state: null }); }, [asked, viewShift, here.pathname, nav]); // once, not on a reload
   const theirs = useQuery({
     queryKey: ["shift-summary", colleague?.id],
     queryFn: () => api.get<ShiftSummary>(`/shifts/${colleague!.id}/summary`),
@@ -478,6 +479,7 @@ export default function ShiftsPage() {
       <HandoverModal shift={handing ? shift : null} expected={expected} awaySince={summary.data?.till_away_since} stopped={summary.data?.cashier_stopped} onClose={() => setHanding(false)} />
       <CloseShiftModal shift={colleague} summary={theirs.data} managerId={user?.id} onClose={() => setColleague(null)} />
       <ShiftSummaryModal shift={viewing} onClose={() => setViewing(null)}
+        branch={viewing && viewing.warehouse_id !== branchId ? warehouses?.find((w) => w.id === viewing.warehouse_id)?.name : undefined}
         onCloseShift={viewing?.status === "open" && viewing.cashier_id !== user?.id && supervisor
           ? () => { setColleague(viewing); setViewing(null); } : undefined} />
     </div>

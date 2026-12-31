@@ -10,13 +10,14 @@ import { ApiError } from "@/lib/api";
 import { useI18nStore } from "@/i18n";
 import type { Shortage } from "../components/Shortages";
 import { EmployeesTab } from "../components/EmployeesTab";
+import { describe } from "../log";
 import PayrollPage from "../PayrollPage";
 
 configure({ asyncUtilTimeout: 10_000 });
 vi.setConfig({ testTimeout: 30_000 });
 
 const line = (id: string, more: Partial<Shortage> = {}): Shortage => ({ shift_id: id, employee_id: "e1", name: "منى علي", on: "2026-11-07", at: null, branch: null, amount: "50.00", state: "undecided",
-  deducted: "0", back: "0", taken_in: null, was: null, added: false, uncovered: "0", others: "0", carried: "0", left_of: null, decided_by: null, decided_on: null, own: false, ...more });
+  deducted: "0", back: "0", taken_in: null, was: null, added: false, uncovered: "0", others: "0", carried: "0", left_of: null, decided_by: null, decided_on: null, own: false, named: false, held: null, ...more });
 const BY = { decided_by: "أحمد النور", decided_on: "2026-11-29T10:00:00Z" };
 let shortages: Shortage[] = [], status = "draft", nothing: string[] = [];
 const EMPLOYEE = { id: "e1", emp_code: null, name: "كريم سيد", position: "فني صيانة", monthly_salary: "4000", shift_schedule: null, shift_id: null, hire_date: null, left_on: null, is_active: true,
@@ -104,6 +105,35 @@ it("says why it asks again, what goes back, and that one's own is someone else's
   expect(said[4]).toContain("ده عجزك إنت، فحد تاني اللي يقرر فيه.");
   expect(plain(await box())).toContain("3 ورديات بـ 110.00 ج.م مستنيين قرارك"); // his own isn't his to decide
   expect(rows.map((r) => within(r).queryAllByRole("button").length)).toEqual([2, 2, 2, 0, 0]);
+});
+
+const HELD = { names: [{ name: "أحمد سمير", amount: "1000" }], within: true, new: false };
+it("says whose name some of it was in, whole, and leaves it to the owner when that is who asks", async () => {
+  shortages = [line("s1", { amount: "1200.00", held: HELD }), line("s2", { amount: "1000.00", held: HELD, named: true }),
+    line("s3", { amount: "1020.00", held: { ...HELD, new: true }, was: { amount: "20.00", deducted: "20.00" } }),
+    line("s4", { amount: "1000.00", held: { ...HELD, new: true }, added: true }), line("s5", { amount: "300.00", held: { ...HELD, within: false }, left_of: { month: "2026-10", amount: "300.00" } }),
+    line("s6", { amount: "1000.00", held: HELD, named: true, state: "kept", ...BY })];
+  show(); month();
+  const rows = within(await box()).getAllByRole("listitem"), said = rows.map(plain);
+  expect(plain(await box())).toContain("4 ورديات بـ 3,520.00 ج.م مستنيين قرارك");
+  expect(said[0]).toBe("منى عليعجز وردية السبت 7 نوفمبر: 1,200.00 ج.ممنه 1,000.00 اتكتبت مع أحمد سمير، والرد كان «ما استلمتهاش».اخصمهماتخصمهوش");
+  expect([...rows[0]!.querySelectorAll(".inline-block")].map(plain)).toEqual(["1,000.00", "أحمد سمير،", "«ما استلمتهاش»."]);
+  expect(said[1]).toMatch(/«ما استلمتهاش»\.جزء من فلوس الوردية دي كان مكتوب معاك، فصاحب المحل هو اللي يقرر في عجزها\.$/);
+  expect(said[2]).toContain("كان 20.00 ج.م واتقرر يتخصم، وبعدين اتغيّر. قرّر فيه تاني.منه 1,000.00 اتكتبت");
+  expect(said[3]).toContain("ده اللي زاد على عجزها بعد ما مرتباتها اتعتمدت.منه 1,000.00 اتكتبت");
+  expect(said[4]).toContain("مرتب أكتوبر ما كفّاش المبلغ ده.1,000.00 من فلوس الوردية اتكتبت مع أحمد سمير، والرد كان «ما استلمتهاش».");
+  for (const n of [1, 5]) expect(within(rows[n]!).queryAllByRole("button")).toEqual([]);
+});
+
+it("says it in English, and in the log beside the decision", async () => {
+  useI18nStore.setState({ locale: "en" });
+  shortages = [line("s1", { name: "Mona", amount: "1000.00", held: { ...HELD, names: [{ name: "Ahmed Samir", amount: "1000" }] }, named: true })];
+  show(); month("Month");
+  expect(plain((await within(await box("Shift shortages")).findAllByRole("listitem"))[0]!)).toContain(
+    "1,000.00 of it was written as with Ahmed Samir, who answered “I didn't receive it”.Part of this shift's cash was written as with you, so the owner decides about its shortage.");
+  const log = (L: (ar: string, en: string) => string, cur: string) => describe({ held: HELD, deducted: "0", shortage: "1200" }, L, cur).replace(/[\u2066-\u2069]/g, "");
+  expect(log((ar) => ar, "ج.م")).toBe("اتخصم: 0.00 ج.م · العجز: 1,200.00 ج.م · منه 1,000.00 اتكتبت مع أحمد سمير، والرد كان «ما استلمتهاش»");
+  expect(log((_, en) => en, "EGP")).toContain("1,000.00 of it was written as with أحمد سمير, who answered “I didn't receive it”");
 });
 
 it("says what the salary doesn't cover, and in the next month what it didn't", async () => {

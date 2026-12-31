@@ -16,7 +16,7 @@ import { useAuth } from "@/stores/auth";
 import { useModulesStore } from "@app/stores/modules";
 import { Guard } from "./App";
 
-const OFF = "الوحدة دي مقفولة";
+const OFF = "الجزء ده مقفول";
 
 beforeEach(() => {
   answer.get.mockReset().mockResolvedValue({ screens: [] });
@@ -47,10 +47,10 @@ describe("a module's screen", () => {
   it("links to the modules only for whoever may turn one on", async () => {
     act(() => useAuth.setState({ user: { id: "u1", permissions: ["settings"] } } as never));
     useModulesStore.setState({ isLoaded: true });
-    expect((await screen.findByRole("link", { name: "الوحدات" })).getAttribute("href")).toContain("/modules");
+    expect((await screen.findByRole("link", { name: "شكل الشغل" })).getAttribute("href")).toContain("/settings/work");
     act(() => useAuth.setState({ user: { id: "u2", permissions: ["pos"] } } as never));
-    expect(screen.queryByRole("link", { name: "الوحدات" })).toBeNull();
-    expect(screen.getByText("اطلب من صاحب المحل يشغّلها.")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "شكل الشغل" })).toBeNull();
+    expect(screen.getByText("اطلب من صاحب المحل يشغّله.")).toBeTruthy();
   });
 
   it("goes by the last known list when the server doesn't answer", async () => {

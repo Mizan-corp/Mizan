@@ -90,14 +90,14 @@ async def test_the_digest_counts_the_products_at_or_below_their_reorder_point():
     await _product(env, "تحت الحد", 10, {"a": 3})
     await _product(env, "من غير حد", 0, {"a": 0})
     await _product(env, "نفد", 5, {})                           # never stocked: nothing in any warehouse
-    await _product(env, "كفاية في الفرعين", 10, {"a": 6, "b": 6})  # low in each branch, enough in all
+    await _product(env, "كفاية في الفرعين", 10, {"a": 6, "b": 6})  # low on each branch's shelf, enough in all
     await _product(env, "خدمة", 10, {}, tracked=False)
     await _product(env, "موقوف", 10, {"a": 1}, active=False)
     [note] = await _digest(env)
-    assert "محتاج توريد: 4 أصناف عند حد الطلب أو أقل." in note.body
-    assert note.body_en.endswith("4 items reached their reorder point or ran out and need restocking.")
+    assert "محتاج توريد: 5 أصناف عند حد الطلب أو أقل." in note.body
+    assert note.body_en.endswith("5 items reached their reorder point or ran out and need restocking.")
 
-    # The same products the purchase suggestions screen lists.
+    # The purchase suggestions list what is low in all the branches together: a branch's shelf alone is filled from another.
     async with _client() as c:
         r = await c.get("/purchases/suggestions", headers=env["h"]["manager"])
     assert r.status_code == 200, r.text

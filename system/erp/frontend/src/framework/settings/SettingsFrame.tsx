@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, CircleHelp, Eye, Lock } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, CircleHelp, Eye, Lock } from "lucide-react";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "@/lib/api";
@@ -215,6 +215,8 @@ function Page({ page, answer, path, foot }: { page: SettingsPageInfo; answer: Se
     return handing.get(name)!;
   };
   const within = usePlace();
+  const { tenantTo } = useTenantNav();
+  const Up = en ? ArrowLeft : ArrowRight;
   const toWrite = new Set(answer.checks.flatMap((c) => (c.done ? [] : c.missing ?? [])));
   const view = (name: string, setting?: Setting) => {
     const View = viewNamed(name);
@@ -246,10 +248,20 @@ function Page({ page, answer, path, foot }: { page: SettingsPageInfo; answer: Se
     <div className="-mb-6 flex min-h-[calc(100svh-3.5rem-1.5rem)] flex-col">
       <div ref={body} className={cn(WIDE, "w-full flex-1 space-y-5 pb-10")}>
         {/* On a phone the bar on top says it (SettingsNav.tsx); within one of several, there is nothing else to show here. */}
-        <header className={cn("-mt-1 lg:mt-0", within && "max-lg:sr-only")}>
-          <h1 className="text-2xl font-semibold max-lg:sr-only">{tx(page, "title")}</h1>
-          <p className={cn("max-w-[62ch] text-sm leading-relaxed text-muted-foreground lg:mt-1", within && "max-lg:hidden")}>{tx(page, "intro")}</p>
-        </header>
+{within?.intro === undefined ? (
+          <header className={cn("-mt-1 lg:mt-0", within && "max-lg:sr-only")}>
+            <h1 className="text-2xl font-semibold max-lg:sr-only">{tx(page, "title")}</h1>
+            <p className={cn("max-w-[62ch] text-sm leading-relaxed text-muted-foreground lg:mt-1", within && "max-lg:hidden")}>{tx(page, "intro")}</p>
+          </header>
+        ) : (
+          <header className="-mt-1 lg:mt-0">
+            <Link to={tenantTo(within.back)} className="inline-flex min-h-8 items-center gap-1.5 text-[13px] text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring max-lg:hidden">
+              <Up className="size-3.5" aria-hidden />{tx(page, "title")}
+            </Link>
+            <h1 className="text-2xl font-semibold max-lg:sr-only">{within.title}</h1>
+            {within.intro && <p className="max-w-[62ch] text-sm leading-relaxed text-muted-foreground lg:mt-1">{within.intro}</p>}
+          </header>
+        )}
         {page.view && view(page.view)}
         {preview && !beside && (
           <Button variant="outline" className="h-11 w-full bg-card sm:w-auto sm:px-5" onClick={() => setLooking(true)}><Eye className="size-4.5" aria-hidden />{tx(page.preview!, "open")}</Button>

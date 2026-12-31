@@ -1,11 +1,12 @@
 // The shortages of the month's cashiers' shifts, on the payroll page: each is deducted, part of it or not at all, by whoever
 // prepares the payroll. What nobody decided is deducted from nobody, and comes up again with the next month (services/shortages.py).
-import { type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { D, date as fmtDate, readAmount } from "@/lib/format";
 import { AmountInput } from "@app/components/AmountInput";
 import { amountProblem } from "@app/lib/amount";
 import { moneyIn } from "@app/lib/currency";
 import { Button, ErrorBox, Modal, Spinner } from "@/components/ui";
+import { type Held, heldSays } from "../held";
 import { monthName, nextMonth, WEEKDAYS, WEEKDAYS_EN } from "../lib";
 import { type Say, useText } from "../strings";
 
@@ -32,6 +33,10 @@ export interface Shortage {
   decided_by: string | null; decided_on: string | null;
   /** The shift of whoever is asking: someone else decides. */
   own: boolean;
+  /** Some of the shift's cash was in the name of whoever is asking: the owner decides. */
+  named: boolean;
+  /** `new`: some of it became a shortage after what was decided last, so the line asks for it too. */
+  held: Held & { new: boolean } | null;
 }
 export interface Decision { shift_id: string; amount: string; shortage: string }
 
@@ -62,7 +67,7 @@ export function Shortages({ items, busy, cur, month, error, onDecide }: {
   const { L, en } = useText();
   const [changing, setChanging] = useState<string | null>(null);
   const [asking, setAsking] = useState<{ of: Shortage; amount: string } | null>(null);
-  const left = undecided(items.filter((s) => !s.own), cur), title = L("عجز الورديات", "Shift shortages");
+  const left = undecided(items.filter((s) => !s.own && !s.named), cur), title = L("عجز الورديات", "Shift shortages");
   const money = (v: string) => moneyIn(v, cur), named = (m: string) => monthName(Number(m.slice(5)), en);
   const decided = (s: Shortage) => L(`قرار ${s.decided_by ?? "حد مابقاش هنا"}، ${fmtDate(s.decided_on)}.`, `Decided by ${s.decided_by ? `\u2068${s.decided_by}\u2069` : "someone no longer here"}, ${fmtDate(s.decided_on)}.`);
   const typed = asking && readAmount(asking.amount, 2), most = Number(asking?.of.amount ?? 0);
@@ -90,19 +95,20 @@ export function Shortages({ items, busy, cur, month, error, onDecide }: {
       return `${rest.isZero() ? L("هيتخصم كله.", "All of it will be deducted.")
         : L(`هيتخصم منه ${money(s.deducted)}، والباقي ${moneyIn(rest, cur)} مش هيتخصم.`, `${money(s.deducted)} will be deducted, the other ${moneyIn(rest, cur)} won't.`)} ${decided(s)}`;
     }
-    const late = L("وصلت فاتورة كاش اتباعت قبل القفل", "a cash sale made before the closing arrived");
+    // What the owner made a shortage is said on its own line, with whose name it was in.
+    const late = s.held?.new ? "" : L("وصلت فاتورة كاش اتباعت قبل القفل", "a cash sale made before the closing arrived");
     if (s.was) {
       const part = D(s.was.deducted), before = part.isZero() ? L("واتقرر مايتخصمش", "and set not to be deducted")
         : part.eq(D(s.was.amount)) ? L("واتقرر يتخصم", "and set to be deducted") : L(`واتقرر يتخصم منه ${money(s.was.deducted)}`, `with ${money(s.was.deducted)} set to be deducted`);
-      const why = D(s.amount).gt(D(s.was.amount)) ? late : L("دفعة من الوردية طلعت ما اتاخدتش", "a payment of the shift turned out never taken");
+      const why = s.held?.new ? L("اتغيّر", "it changed") : D(s.amount).gt(D(s.was.amount)) ? late : L("دفعة من الوردية طلعت ما اتاخدتش", "a payment of the shift turned out never taken");
       return L(`كان ${money(s.was.amount)} ${before}، وبعدين ${why}. قرّر فيه تاني.`, `It was ${money(s.was.amount)} ${before}, then ${why}. Decide again.`);
     }
     if (s.left_of) {
       const of = named(s.left_of.month), part = money(s.left_of.amount);
       return D(s.left_of.amount).eq(D(s.amount)) ? L(`مرتب ${of} ما كفّاش المبلغ ده.`, `${of}'s salary didn't cover this amount.`)
-        : L(`مرتب ${of} ما كفّاش ${part} منه، والباقي زاد بعدها: ${late}.`, `${of}'s salary didn't cover ${part} of it. The rest was added later: ${late}.`);
+        : L(`مرتب ${of} ما كفّاش ${part} منه، والباقي زاد بعدها${late && `: ${late}`}.`, `${of}'s salary didn't cover ${part} of it. The rest was added later${late && `: ${late}`}.`);
     }
-    return s.added ? L(`ده اللي زاد على عجزها بعد ما مرتباتها اتعتمدت: ${late}.`, `This was added after that month's pay was approved: ${late}.`) : null;
+    return s.added ? L(`ده اللي زاد على عجزها بعد ما مرتباتها اتعتمدت${late && `: ${late}`}.`, `This was added after that month's pay was approved${late && `: ${late}`}.`) : null;
   }
 
   return (
@@ -114,15 +120,20 @@ export function Shortages({ items, busy, cur, month, error, onDecide }: {
       <ul className="mt-2 divide-y divide-line border-t border-line">
         {items.map((s) => {
           const about = `${nameOf(s, L)}${L("، ", ", ")}${s.name}`, open = s.state === "undecided" || changing === s.shift_id, then = says(s);
+          const waits = s.state !== "undecided" ? null : s.own ? L("ده عجزك إنت، فحد تاني اللي يقرر فيه.", "This shortage is yours, so someone else decides.")
+            : s.named && L("جزء من فلوس الوردية دي كان مكتوب معاك، فصاحب المحل هو اللي يقرر في عجزها.", "Part of this shift's cash was written as with you, so the owner decides about its shortage.");
           return (
             <li key={`${s.shift_id}${s.state === "back"}`} className="grid items-center gap-x-4 gap-y-1.5 py-2.5 last:pb-0 md:grid-cols-[minmax(0,1fr)_auto]">
               <span className="flex min-w-0 flex-wrap gap-x-4">
                 <strong className="font-semibold"><bdi>{s.name}</bdi></strong>
                 <span>{nameOf(s, L)}: <span className="whitespace-nowrap">{money(s.amount)}</span></span>
                 {then && <span className={`basis-full text-[13px] ${s.was ? "text-warning-ink" : "text-muted"}`}>{then}</span>}
-                {s.own && s.state === "undecided" && <span className="basis-full text-[13px] text-muted">{L("ده عجزك إنت، فحد تاني اللي يقرر فيه.", "This shortage is yours, so someone else decides.")}</span>}
+                {s.held && heldSays(s.held, L).map((pieces, n) => (
+                  <span key={n} className="basis-full text-[13px]">{pieces.map((piece, i) => <Fragment key={i}>{i % 2 ? <span className="inline-block max-w-full">{piece}</span> : piece}</Fragment>)}</span>
+                ))}
+                {waits && <span className="basis-full text-[13px] text-muted">{waits}</span>}
               </span>
-              {s.state !== "back" && !s.own && (
+              {s.state !== "back" && !s.own && !s.named && (
                 <span className="flex gap-2 max-md:grid max-md:grid-cols-2 max-md:[&_button]:h-11">
                   {open ? (
                     <>

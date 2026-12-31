@@ -50,6 +50,14 @@
     },
     {
       "page": "payroll",
+      "id": "turning",
+      "order": 15,
+      "permission": "payroll",
+      "view": "hr.turning",
+      "words": "تشغيل إيقاف الحضور من شهر turn attendance on off from month"
+    },
+    {
+      "page": "payroll",
       "id": "month",
       "order": 20,
       "permission": "payroll",

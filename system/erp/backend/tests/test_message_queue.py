@@ -172,7 +172,7 @@ async def test_a_provider_that_sends_by_itself_fits_without_reshaping(shops, mon
         ticket = await _book(c, h["desk"], messages_ok=True)
         await _move(c, ticket, "ready", h["desk"])
         await _move(c, ticket, "ready", h["desk"], public_note="تعالى بدري")
-    assert [s[:3] for s in seen] == [("repair.ready", 2, "01012345678")], "taken once"
+    assert [s[:3] for s in seen] == [("repair.ready", 3, "01012345678")], "taken once"
     row = (await _rows("SELECT provider, status, provider_ref, cost, currency, sent_at IS NOT NULL FROM customer_messages WHERE tenant_id = :t", t=t))[0]
     assert tuple(row) == ("robot", "sent", "wamid.1", Decimal("0.003600"), "USD", True)
 

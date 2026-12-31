@@ -1,7 +1,7 @@
 {
   "id": "finance",
-  "name": "المالية والخزائن",
-  "name_en": "Finance & Treasury",
+  "name": "الخزن والمصروفات",
+  "name_en": "Cash and expenses",
   "activity": "general",
   "kind": "business",
   "version": "3.1.0",

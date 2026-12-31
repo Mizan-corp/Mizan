@@ -104,13 +104,13 @@ describe("a repair ticket's branch", () => {
     fireEvent.click(screen.getByRole("button", { name: "انقله لفرع تاني" }));
     const select = await screen.findByLabelText<HTMLSelectElement>("الفرع");
     expect([...select.options].map((o) => o.value)).toEqual(["", "b1", "b3"]); // not the one it is in
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "حفظ" }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "انقل الجهاز" }).disabled).toBe(true);
     pick("الفرع", "b1");
     state.moveBranch.mockRejectedValueOnce(new RepairsError(422, "الفرع ده مش موجود أو موقوف. اختار فرع تاني."));
-    fireEvent.click(screen.getByRole("button", { name: "حفظ" }));
+    fireEvent.click(screen.getByRole("button", { name: "انقل الجهاز" }));
     expect((await screen.findByRole("alert")).textContent).toContain("موقوف");
     state.moveBranch.mockResolvedValue({ ok: true, item: ticket({ branch: BRANCHES[0] }) });
-    fireEvent.click(screen.getByRole("button", { name: "حفظ" }));
+    fireEvent.click(screen.getByRole("button", { name: "انقل الجهاز" }));
     expect(await screen.findByText("وسط البلد")).toBeTruthy();
     expect(state.moveBranch).toHaveBeenLastCalledWith("t1", "b1");
   });
@@ -139,5 +139,35 @@ describe("a repair ticket's branch", () => {
     state.manage = false;
     await openTicket();
     expect(screen.queryByRole("button", { name: "انقله لفرع تاني" })).toBeNull();
+  });
+
+  it("is told of a device another branch has, by its whole number: which branch, and nothing to open", async () => {
+    state.list.mockResolvedValue({ ...page, branches: [], items: [], elsewhere: { tracking_code: "MNT-7K3Q9X2M", device_label: "Lenovo", stage: "ready", branch: "المعادي" } });
+    await openList();
+    const note = screen.getByRole("status");
+    expect(note.textContent).toBe("الجهاز ده في فرع تاني: المعاديLenovo · MNT-7K3Q9X2M · جاهز");
+    expect(within(note).queryByRole("link")).toBeNull();
+    expect(screen.queryByText("مفيش تذاكر بالبحث ده")).toBeNull();
+  });
+
+  it("says before a device is sent that its ticket closes, and says so once it is, when each branch sees its own", async () => {
+    await openTicket({ branch: BRANCHES[0] });
+    cleanup();
+    state.get.mockResolvedValue({ ...page, item: ticket({ branch: BRANCHES[0] }), prices: [], sees: ["b1", "b3"] });
+    render(<MemoryRouter initialEntries={["/repairs/tickets/t1"]}><Routes><Route path="/repairs/tickets/:ticketId" element={<TicketPage />} /></Routes></MemoryRouter>);
+    await screen.findByText("Lenovo");
+    fireEvent.click(screen.getByRole("button", { name: "انقله لفرع تاني" }));
+    const closes = /بعد النقل التذكرة مش هتفتح عندك/;
+    pick("الفرع", "b3");
+    expect(screen.queryByText(closes)).toBeNull();
+    pick("الفرع", "b2");
+    expect(screen.getByText(closes)).toBeTruthy();
+    state.moveBranch.mockResolvedValue({ item: ticket({ branch: BRANCHES[1] }) });
+    const reads = state.get.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "انقل الجهاز" }));
+    expect(await screen.findByText("الجهاز اتنقل، وتذكرته بقت عند فرع تاني: المعادي")).toBeTruthy();
+    expect(screen.getByText("كود التتبع: MNT-7K3Q9X2M")).toBeTruthy(); // to tell the customer
+    expect(screen.queryByText("Lenovo")).toBeNull();
+    expect(state.get.mock.calls.length).toBe(reads);
   });
 });

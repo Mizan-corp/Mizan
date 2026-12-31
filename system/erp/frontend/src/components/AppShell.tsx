@@ -2,7 +2,6 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Building2,
   Clock,
   LogOut,
   Briefcase,
@@ -65,6 +64,7 @@ import { SettingsBar, SettingsNav } from "@app/framework/settings/SettingsNav";
 import { sound } from "@/lib/sound";
 import { Kbd } from "@/components/kit/kbd";
 import { useMenuPlace } from "@app/lib/menuPlace";
+import { BranchMenu } from "@app/components/BranchMenu";
 import { NotificationCenter } from "@app/components/NotificationCenter";
 import { useTenantNav } from "@app/lib/tenant";
 
@@ -141,9 +141,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { locale, t, tf } = useErpText();
   // The name the owner wrote, in this shell's language, ahead of the tenant record.
   const brand = businessName(tenant?.login_config, tenant?.name, locale === "ar");
-  const { activePreset, presets } = useModulesStore();
   const { tenantTo, isPathActive } = useTenantNav();
-  const currentPreset = presets.find((p) => p.id === activePreset);
   // In the trial's last week the banner says when it ends, instead of the card here.
   const access = useAccess();
   const tenantTrialEnds = access?.trial && access.ends_at ? dayMonth(access.ends_at) : "";
@@ -168,15 +166,11 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
         <div className="flex flex-col leading-tight min-w-0">
           <div className="flex items-center gap-1.5">
             <span className="font-bold truncate max-w-[125px]">{brand || t("مساحة العمل")}</span>
-            {sectorBadge ? (
+            {sectorBadge && (
               <span className="rounded-full bg-chip px-2 py-0.5 text-[12px] font-bold text-chip-foreground shrink-0">
                 {t(sectorBadge.split(" ")[0])}
               </span>
-            ) : currentPreset ? (
-              <span className="rounded-full bg-chip px-2 py-0.5 text-[12px] font-bold text-chip-foreground shrink-0">
-                {t(currentPreset.name.split(" ")[0])}
-              </span>
-            ) : null}
+            )}
           </div>
           <span className="truncate text-xs text-sidebar-foreground/60">{tenant?.slug ? (HOST_WORKSPACE ? window.location.host : `/${tenant.slug}`) : t("مساحة العمل")}</span>
         </div>
@@ -418,7 +412,7 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
     },
     onError: () => sound.error(),
   });
-  const { warehouses, branchId, branchName, setBranchId } = useBranch();
+  const { branchId } = useBranch();
   const { soundMuted, toggleSound } = useUiStore();
   const { locale, toggleLocale } = useI18nStore();
   const { t, tf, named, lang } = useErpText();
@@ -457,32 +451,7 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
           <Menu className="size-4" />
         </Button>
 
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="h-8 min-w-0 shrink gap-1.5 px-2.5 font-medium border-border bg-white hover:bg-muted/50 max-lg:h-11" />}>
-            <Building2 className="size-3.5 text-primary max-sm:hidden" data-icon="inline-start" />
-            <span className="truncate text-xs font-semibold sm:max-w-32">{branchName}</span>
-            <ChevronDown className="size-3 opacity-50" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-56">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>{t("الفروع والمخازن")}</DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={branchId ?? ""}
-                onValueChange={(v) => {
-                  sound.click();
-                  localStorage.setItem("mizan.branch", String(v));
-                  setBranchId(String(v));
-                }}
-              >
-                {warehouses.map((b: Warehouse) => (
-                  <DropdownMenuRadioItem key={b.id} value={b.id}>
-                    {b.name}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <BranchMenu />
 
         {/* Active Shift Indicator: for whoever opens one */}
         {can("shifts") && <Link to={tenantTo("/shifts")} className="hidden shrink-0 whitespace-nowrap sm:block">

@@ -20,6 +20,7 @@ from app.db.base import AsyncSessionLocal
 from app.platform.auth.models.user import User
 from app.platform.tenancy.clock import today
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
+from tests.midday import midday  # noqa: F401
 from tests.test_ready_sales_pos import _body, _client, _env, _setting, _sql, cleanup_db_connections, pytestmark  # noqa: F401
 
 NOW = "المخزون غير كافي"

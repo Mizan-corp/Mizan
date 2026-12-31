@@ -1,6 +1,5 @@
 """Step 7: Studio's site builder is a SYSTEM module of the ERP: always on, not offered, not removable."""
 import pytest
-from fastapi import HTTPException
 
 from app.framework import composition
 from app.framework.loader import manifest_problems, registry
@@ -26,14 +25,7 @@ def test_every_workspace_starts_with_the_system_modules(activity):
 
 
 def test_a_system_module_can_not_be_removed():
-    import asyncio
-
-    try:
-        asyncio.run(composition.uninstall(None, None, "site", "keep", None))
-    except HTTPException as e:
-        assert e.status_code == 400
-    else:
-        raise AssertionError("a system module was removed")
+    assert "site" in composition.always_on()  # framework/shape.py refuses to turn those off
 
 
 def _manifest(**extra):

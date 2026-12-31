@@ -158,11 +158,21 @@ collections (`/inventory/collections`), and a link to the branches' settings pag
 
 ## Settings (INV-10)
 - `prevent_negative_stock` (on by default): see Stock rules.
-- `enable_reorder_alerts` (on by default): when on, a sale that leaves a product at or below its
-  reorder level raises a `low_stock` notification, and the system scan
-  (`POST /notifications/generate-system-alerts`) reports the active tracked products whose stock in
-  all branches is at or below their reorder level (`services/stock.products_at_reorder_level`; it
-  used to report any product with a reorder point, whatever its stock). Off: neither.
+- `enable_reorder_alerts` (on by default): when on, a sale that leaves a product short raises a `low_stock`
+  notification, and the day's alert (`services/stock.tell_low_stock`, from
+  `POST /notifications/generate-system-alerts`) reports all that is short. Off: neither.
+
+## What is short (`services/stock.py`)
+One number, the product's reorder point, asked twice:
+- **All branches together** (`LOW_STOCK`): at or below it, or run out with no point set. It has to be bought: the purchase
+  suggestions and the company overview read this alone.
+- **One branch's shelf** (`SHORT_HERE`): the same, on what that branch counted. While all branches together have enough it is
+  «خلص في الفرع ده» (`out_here`) or «قرّب يخلص في الفرع ده» (`low_here`), and a transfer solves it.
+
+`GET /stock/low-stock?warehouse_id=` lists both for a branch. `GET /stock/low-stock/summary` counts them for a branch or for every branch
+the user reads, with the branches that are short; the home and the nightly digest say this. Each branch's people get an alert
+of their own shelves, and who reaches every branch gets one: what to buy, and which branches are short. In a shop
+of one branch the two questions are one, and nothing is said twice.
 - `valuation_method` was removed: it offered FIFO, which was never built. Stock is valued at the
   weighted average cost (ADR-014 D5) everywhere: valuation, the ledger, cost of sales.
 

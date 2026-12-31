@@ -77,7 +77,7 @@ export default function BillCard({ ticket, prices, bill, stages, next, api, onBi
     onBilled(done);
   };
   // Why there is no invoice to make yet; the price's own card has what to do about it.
-  const waits = invoice || ticket.cancelled || !bill.bills ? "" : !ticket.price ? "الفاتورة بتتعمل بعد ما تحدد السعر والعميل يوافق عليه."
+  const waits = invoice || isClosed(ticket, stages) || !bill.bills ? "" : !ticket.price ? "الفاتورة بتتعمل بعد ما تحدد السعر والعميل يوافق عليه."
     : ticket.price.state !== "approved" ? "الفاتورة بتتعمل بعد ما العميل يوافق على السعر."
     : waitsForEnd ? "فاتورة الكشف بتتعمل مع تسليم الجهاز، أو لما العميل يرفض الإصلاح." : "";
   return (

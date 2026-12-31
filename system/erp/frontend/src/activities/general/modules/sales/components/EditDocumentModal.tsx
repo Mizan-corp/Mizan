@@ -6,10 +6,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search, Trash2 } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { AmountInput } from "@app/components/AmountInput";
+import { PartyPicker } from "@app/components/PartyPicker";
 import { api } from "@/lib/api";
 import { moneyEGP, readAmount } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
-import { Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
+import { Button, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
 import { useDiscountLimit, usePosSettings } from "@activities/general/modules/pos/api";
 import { canOverridePrice, listedPrice } from "@activities/general/modules/pos/lib";
 import type { SaleDetail } from "../api";
@@ -17,7 +18,6 @@ import { editBody, editTotal, type EditLine, lineIssue } from "../lib";
 import { useErpText } from "@app/lib/erpStrings";
 import "../salesStrings";
 
-interface Customer { id: string; name: string }
 interface Product { id: string; name: string; retail_price: string; wholesale_price: string; unit?: string }
 
 export function EditDocumentModal({ docId, onClose }: { docId: string | null; onClose: () => void }) {
@@ -30,7 +30,7 @@ export function EditDocumentModal({ docId, onClose }: { docId: string | null; on
   const [lines, setLines] = useState<EditLine[]>([]);
   const [discount, setDiscount] = useState("0");
   const [notes, setNotes] = useState("");
-  const [customerId, setCustomerId] = useState("");
+  const [customer, setCustomer] = useState<{ id: string; name: string } | null>(null);
   const [find, setFind] = useState("");
 
   const doc = useQuery({
@@ -39,11 +39,6 @@ export function EditDocumentModal({ docId, onClose }: { docId: string | null; on
     enabled: !!docId,
     // A refetch would reset the form being edited.
     refetchOnWindowFocus: false,
-  });
-  const customers = useQuery({
-    queryKey: ["customers", "picker"],
-    queryFn: () => api.get<Customer[]>("/customers", { limit: 1000 }),
-    enabled: !!docId,
   });
   const products = useQuery({
     queryKey: ["products", "picker", find],
@@ -60,12 +55,12 @@ export function EditDocumentModal({ docId, onClose }: { docId: string | null; on
     })));
     setDiscount(String(Number(d.discount_amount ?? 0)));
     setNotes(d.notes ?? "");
-    setCustomerId(d.customer_id ?? "");
+    setCustomer(d.customer_id ? { id: d.customer_id, name: d.customer_name ?? t("العميل الحالي") } : null);
     setFind("");
   }, [d]);
 
   const save = useMutation({
-    mutationFn: () => api.put(`/sales/${docId}`, editBody({ lines, discount, notes, customer_id: customerId }, override)),
+    mutationFn: () => api.put(`/sales/${docId}`, editBody({ lines, discount, notes, customer_id: customer?.id ?? "" }, override)),
     onSuccess: () => {
       toast("success", t("حُفظت التعديلات"));
       for (const key of ["sales", "sale", "sales-summary"]) qc.invalidateQueries({ queryKey: [key] });
@@ -98,16 +93,10 @@ export function EditDocumentModal({ docId, onClose }: { docId: string | null; on
             if (!save.isPending && !issue) save.mutate();
           }}
         >
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid items-start gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="edit-customer" className="mb-1 block text-xs font-semibold text-muted-foreground">{t("العميل")}</label>
-              <Select id="edit-customer" value={customerId} onChange={(e) => setCustomerId(e.target.value)} disabled={customers.isLoading}>
-                <option value="">{t("عميل نقدي")}</option>
-                {d.customer_id && !customers.data?.some((c) => c.id === d.customer_id) && (
-                  <option value={d.customer_id} lang={lang(d.customer_name)}>{d.customer_name ?? t("العميل الحالي")}</option>
-                )}
-                {customers.data?.map((c) => <option key={c.id} value={c.id} lang={lang(c.name)}>{c.name}</option>)}
-              </Select>
+              <PartyPicker id="edit-customer" kind="customer" nobody={t("عميل نقدي")} picked={customer} onPick={setCustomer} />
             </div>
             <div>
               <label htmlFor="edit-find" className="mb-1 block text-xs font-semibold text-muted-foreground">{t("إضافة صنف")}</label>

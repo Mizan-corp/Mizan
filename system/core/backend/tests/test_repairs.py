@@ -126,11 +126,11 @@ class CodeTests(unittest.TestCase):
 
         self.assertIs(RepairTicket.__mapper__.eager_defaults, True)
 
-    def test_the_standard_stages_shown_are_the_old_ladder_and_cancelled(self):
+    def test_the_standard_stages_shown_are_the_old_ladder_a_device_given_back_unrepaired_and_cancelled(self):
         shown = [s for s in STANDARD if s["shown"]]
-        self.assertEqual([s["id"] for s in shown], [*LADDER, "cancelled"])
+        self.assertEqual([s["id"] for s in shown], [*LADDER, "returned_unrepaired", "cancelled"])
         # «ملغي» is declared null; a closed stage is always seen, as the step before it (#519, sf7).
-        self.assertEqual([s["public"] for s in shown], [1, 2, 3, 4, 5, 6, 6])
+        self.assertEqual([s["public"] for s in shown], [1, 2, 3, 4, 5, 6, 6, 6])
         self.assertEqual(service.step_of(STANDARD, "repairing"), 3)
 
 
@@ -148,7 +148,7 @@ class ListTests(Workspace):
         self.assertEqual(out["label_from"], [])
         # Where it may go: on, back one (with a note), or cancelled.
         self.assertEqual({m["id"]: m["how"] for m in item["moves"]},
-                         {"repairing": "forward", "ready": "forward", "delivered": "forward",
+                         {"repairing": "forward", "ready": "forward", "delivered": "forward", "returned_unrepaired": "forward",
                           "diagnosis": "back", "cancelled": "cancel"})
         compiled = str(db.execute.call_args[0][0].compile(compile_kwargs={"literal_binds": True}))
         self.assertIn(TID.hex, compiled.replace("-", ""))

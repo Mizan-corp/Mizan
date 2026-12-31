@@ -88,9 +88,9 @@
     },
     {
       "id": "core.modules",
-      "path": "/settings/modules",
-      "label_en": "Modules and activities marketplace",
-      "label": "سوق الوحدات والأنشطة",
+      "path": "/settings/work",
+      "label_en": "How you work",
+      "label": "شكل الشغل",
       "icon": "Blocks",
       "permission": "settings"
     },

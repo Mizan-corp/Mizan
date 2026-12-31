@@ -81,9 +81,9 @@ async def test_installing_sales_brings_what_it_needs():
         tenant.active_modules = ["core"]
         await s.commit()
     async with _client() as c:
-        r = await c.post("/modules/sales/toggle", json={"enabled": True}, headers=env["h"]["manager"])
+        r = await c.post("/modules/shape/look", json={"presses": [{"name": "sales", "on": True}]}, headers=env["h"]["manager"])
         assert r.status_code == 200, r.text
-        active = set(r.json()["active_modules"])
+        active = {change["name"] for change in r.json()["changes"] if change["on"]}
     assert {"sales", "pos", "finance", "contacts", "inventory"} <= active
 
 

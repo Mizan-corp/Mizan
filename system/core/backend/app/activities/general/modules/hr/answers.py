@@ -1,5 +1,6 @@
 """What this module answers when another one asks (app/framework/questions.py)."""
 import uuid
+from datetime import date
 from urllib.parse import urlencode
 
 from sqlalchemy import text
@@ -27,4 +28,13 @@ async def file_of(db: AsyncSession, *, user_id: uuid.UUID) -> dict:
             "permission": "payroll"}
 
 
-ANSWERS = {"person.file": file_of, "shift.shortage_changing": always(would)}
+async def is_salaried(db: AsyncSession, *, user_id: uuid.UUID, day: date) -> bool:
+    """Whether this user was an employee with a monthly salary on `day`; never how much. Of the salary only today's is
+    kept, so for a past day it is that he worked here then, and has one now."""
+    return bool(await db.scalar(text("""
+        SELECT EXISTS (SELECT 1 FROM hr_employees WHERE tenant_id = :t AND user_id = :u AND monthly_salary > 0
+                          AND (hire_date IS NULL OR hire_date <= :d) AND (is_active OR left_on >= :d))"""),
+        {"t": bound_tenant_id(), "u": user_id, "d": day}))
+
+
+ANSWERS = {"person.file": file_of, "person.salaried": is_salaried, "shift.shortage_changing": always(would)}

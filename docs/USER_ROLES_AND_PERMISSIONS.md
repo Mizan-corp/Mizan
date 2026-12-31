@@ -126,6 +126,10 @@ them, and in none until one is (#171).
   owner or somebody who has it gives it or takes it, and the last who has it keeps it. The `admin` role reads «مدير عام» with
   the tick and «مدير فرع» without it; any other role keeps its name, with «كل الفروع» beside it.
 - **A right that waits for the tick** stays in the person's role and works when the tick is given: its switch is pale until then.
+- **«مدير»** (`users.is_manager`) takes money out of a safe and approves for others. Somebody added as the manager's role starts with it,
+  unless whoever adds them turns it off. Any other role gets it on the person's page.
+- **A change works at once.** The server reads the person with every request, and an open app hears of the change with its next
+  answer (`X-Access`, `lib/myAccess.ts`).
 - **Money:** a branch manager runs their branch's safes, banks and wallets, and only puts money into the company's.
 - **A shop of one branch** never sees the question. When the second one opens, whoever managed the shop is ticked by itself.
 
