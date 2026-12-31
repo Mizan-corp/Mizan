@@ -125,6 +125,17 @@ describe("how the month is calculated", () => {
     expect(screen.queryByRole("button", { name: /تقديم/ })).toBeNull();
   });
 
+  it("says from which month attendance counts, once it is turned on, and that this one is paid in full", async () => {
+    period = { basis: "full", attendance_days: 3, attendance_from: "2026-12" };
+    rows = [entry("1", "محمد عبد الرحمن إبراهيم", "6000.00", { base_pay: "6000.00", ...whole(30, "الشهر كامل") })];
+    status = "draft";
+    show();
+    const said = (await screen.findByText((said) => said.replace(/[\u2066-\u2069]/g, "") === "الحضور هيبدأ يتحسب من 1 ديسمبر.")).parentElement!;
+    expect(said.textContent).toContain("الشهر ده بيتدفع كامل");
+    expect(within(said).queryByRole("link")).toBeNull();
+    expect(screen.queryByText("من غير حضور:")).toBeNull();
+  });
+
   it("says the salaries are whole and why, and what part of the month a joiner is paid", async () => {
     period = { basis: "full", attendance_days: 0 };
     rows = [entry("1", "محمد عبد الرحمن إبراهيم", "6000.00", { base_pay: "6000.00", ...whole(30, "الشهر كامل") }),
@@ -150,6 +161,17 @@ describe("how the month is calculated", () => {
     cleanup();
     show("/hr/payroll?month=2026-13");
     expect(month()).toBe(currentMonth());
+  });
+
+  it("heads the columns with overtime and lateness only where attendance counted", async () => {
+    const heads = async () => (await screen.findAllByRole("columnheader")).slice(3, 5).map((h) => h.textContent);
+    show();
+    expect(await heads()).toEqual(["مكافآت وإضافي", "خصومات وتأخير"]);
+    cleanup();
+    period = { basis: "full", attendance_days: 0 };
+    rows = [entry("1", "محمد عبد الرحمن إبراهيم", "6000.00", { base_pay: "6000.00", ...whole(30, "الشهر كامل") })];
+    show();
+    expect(await heads()).toEqual(["مكافآت", "خصومات"]);
   });
 
   it("doesn't calculate a whole salary before its month starts", async () => {
@@ -235,8 +257,10 @@ describe("employees with attendance and no shift", () => {
     const mona = { id: "e1", name: "موظف 1", is_active: true, monthly_salary: "6000", shift_schedule: null, shift_id: null };
     get.mockImplementation(async (path: string) => (path === "/hr/employees/accounts" ? { items: [], counts_from: "2026-11-01" } : path === "/hr/employees" ? { items: [mona], total: 1 }
       : path === "/hr/settings" ? { default_shift_start_hour: null, default_shift_end_hour: null } : []));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["role-screens", "none"], { features: { "hr.attendance": true } });
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={client}>
         <ToastProvider><MemoryRouter initialEntries={["/hr?tab=employees&employee=e1&q=موظف 1"]}><EmployeesTab /></MemoryRouter></ToastProvider>
       </QueryClientProvider>,
     );
@@ -419,7 +443,7 @@ describe("the month's payroll on a phone", () => {
     const list = await screen.findByRole("list", { name: "رواتب الشهر" });
     expect(screen.queryByRole("table")).toBeNull();
     const [first, second] = within(list).getAllByRole("listitem");
-    expect(first.textContent).toContain("محمد عبد الرحمن إبراهيم");
+    expect(within(first).getByText("محمد عبد الرحمن إبراهيم").className).toContain("line-clamp-3"); // a name is never cut
     expect(first.textContent).toContain("5,550.00");
     expect(first.textContent).not.toContain("6,000.00");
     expect(second.textContent).toContain("4,200.50");

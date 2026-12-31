@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.dependencies import get_print_user, require_open_period, require_perm
 from app.framework import idempotency
+from app.framework.features import must_have, require_feature
 from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
 from app.activities.general.modules.finance.services.periods import is_closed
@@ -35,8 +36,10 @@ from app.activities.general.modules.hr.schemas import (
     ShiftUpdate,
     ShortageDecided,
     ShortageDecision,
+    TurningOut,
 )
 from app.activities.general.modules.hr.services import advances as advances_service
+from app.activities.general.modules.hr.services import attendance_feature
 from app.activities.general.modules.hr.services import employees as employees_service
 from app.activities.general.modules.hr.services import attendance_file, full_salary, leavers
 from app.activities.general.modules.hr.services import attendance as hr_attendance_service
@@ -51,6 +54,7 @@ PAYROLL = "payroll"
 APPROVE = "payroll:approve"
 PAY = "payroll:pay"
 Month = Annotated[str, Query(pattern=MONTH_PATTERN, description="YYYY-MM")]
+RECORDS = Depends(require_feature(attendance_feature.ATTENDANCE))  # what was recorded is still read while it is off
 OptionalMonth = Annotated[str | None, Query(pattern=MONTH_PATTERN, description="YYYY-MM")]
 
 
@@ -102,7 +106,7 @@ async def list_shifts(db: AsyncSession = Depends(get_db), _=Depends(require_perm
     """), {"tid": bound_tenant_id()}))
 
 
-@router.post("/shifts")
+@router.post("/shifts", dependencies=[RECORDS])
 async def create_shift(data: ShiftCreate, db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
     sid = str(int(uuid.uuid4().int % 10**10))
     await db.execute(text("INSERT INTO hr_shifts (id, name, start_time, end_time, description) VALUES (:id,:name,:st,:et,:desc)"),
@@ -111,7 +115,7 @@ async def create_shift(data: ShiftCreate, db: AsyncSession = Depends(get_db), _=
     return {'id': sid, 'name': data.name}
 
 
-@router.put("/shifts/{shift_id}")
+@router.put("/shifts/{shift_id}", dependencies=[RECORDS])
 async def update_shift(shift_id: Annotated[str, Path(max_length=32)], data: ShiftUpdate, db: AsyncSession = Depends(get_db),
                        _=Depends(require_perm(PAYROLL))):
     """Change only the fields sent. The new hours count from the next calculation; an approved
@@ -129,7 +133,7 @@ async def update_shift(shift_id: Annotated[str, Path(max_length=32)], data: Shif
     return dict(row)
 
 
-@router.delete("/shifts/{shift_id}", status_code=204)
+@router.delete("/shifts/{shift_id}", status_code=204, dependencies=[RECORDS])
 async def delete_shift(shift_id: Annotated[str, Path(max_length=32)], db: AsyncSession = Depends(get_db),
                        _=Depends(require_perm(PAYROLL))):
     """An unused shift is deleted; one that employees or attendance days name is stopped instead."""
@@ -233,7 +237,7 @@ async def list_attendance(employee_id: uuid.UUID | None = None, month: OptionalM
     return await _paged(db, "a.*, e.name as emp_name", q, params, "a.work_date DESC, e.name, a.id", page, page_size)
 
 
-@router.post("/attendance")
+@router.post("/attendance", dependencies=[RECORDS])
 async def add_attendance(data: AttendanceCreate, db: AsyncSession = Depends(get_db),
                          current_user: User = Depends(require_perm(PAYROLL))):
     att_id = await employees_service.save_attendance(
@@ -244,14 +248,22 @@ async def add_attendance(data: AttendanceCreate, db: AsyncSession = Depends(get_
     return {"detail": "saved", "id": str(att_id)}
 
 
-@router.get("/attendance/sample-file", response_class=Response)
+@router.get("/attendance/turning", response_model=TurningOut)
+async def turning_attendance(db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
+    """What answering the other way to «المحل بيسجّل حضور؟» would do, for the page to say before it is saved."""
+    records = await payroll_service.records_attendance(db, await payroll_service.load_hr_settings(db))
+    then = await attendance_feature.turning(db, records)
+    return {"records": records, "then": then and {"ar": then[0], "en": then[1]}}
+
+
+@router.get("/attendance/sample-file", response_class=Response, dependencies=[RECORDS])
 async def attendance_sample_file(_: User = Depends(require_perm(PAYROLL))):
     """An example of the attendance file, with every column it reads explained (attendance_file.py)."""
     return Response(attendance_file.sample(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": "attachment; filename=attendance-sample.xlsx"})
 
 
-@router.post("/attendance/import-csv", response_model=AttendanceImported)
+@router.post("/attendance/import-csv", response_model=AttendanceImported, dependencies=[RECORDS])
 async def import_attendance_csv(
     file: UploadFile = File(...),
     lang: Annotated[str, Query(pattern="^(ar|en)$")] = "ar",
@@ -304,7 +316,8 @@ async def calculate_payroll(
 @router.get("/payroll/period")
 async def get_payroll_period(month: Month, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm(PAYROLL))):
     """The month's period (read only: a month nobody calculated yet is a draft without an id); `basis`: what
-    calculating it now would go by (payroll.pay_basis); `asks`: the settings to answer first (payroll.unanswered);
+    calculating it now would go by (payroll.pay_basis); `attendance_from`: the later month attendance counts from;
+    `asks`: the settings to answer first (payroll.unanswered);
     `attendance_days`: the days recorded in it; `changed` and `changed_rules`: the employees something changed for
     since it was calculated, and what, and the shop's rules (recalculation.py); `earlier_records`: the advances,
     deductions and bonuses from earlier months it would count, until it is approved (earlier_records.py); `leavers`:
@@ -316,8 +329,9 @@ async def get_payroll_period(month: Month, db: AsyncSession = Depends(get_db), c
                                {"tid": bound_tenant_id(), "s": start, "e": end})
     period = await payroll_service.get_period(db, month)
     stored = await payroll_service.load_hr_settings(db)
-    basis = await payroll_service.pay_basis(db, stored)
-    return {**period, "attendance_days": recorded, "basis": basis, **await recalculation.changed(db, period, month),
+    basis = await payroll_service.pay_basis(db, stored, month)
+    return {**period, "attendance_days": recorded, "basis": basis,
+            "attendance_from": stored.get(attendance_feature.COUNTS_FROM) if basis == "full" else None, **await recalculation.changed(db, period, month),
             "earlier_records": await earlier_records.listed(db, period, month),
             "leavers": await leavers.to_look_at(db, month, period, basis),
             "shortages": await shortages.listed(db, period, month, current_user), "paid_nothing": await shortages.paid_nothing(db, period),
@@ -499,4 +513,5 @@ async def employee_report(emp_id: uuid.UUID, month: Month, report_type: str = Qu
 
 @router.get("/attendance/report")
 async def attendance_report(month: Month, lang: Literal["ar", "en"] = "ar", db: AsyncSession = Depends(get_db), _=Depends(_report_auth)):
+    await must_have(db, attendance_feature.ATTENDANCE, None)
     return HTMLResponse(content=await payslips.attendance_report(db, month, lang))

@@ -19,10 +19,12 @@ options/<variation>/<option>/ in the variation's module, options/<module>.<varia
     on.option("clinic.visit", visit.doctor_id)
     dependencies=[Depends(require_feature("hr.attendance"))]            # 404 with "code": "feature_off"
     LISTENERS = {"visit.closed": of_feature("lab", on_visit_closed)}    # a feature of the listener's own module
+    await features.turn(db, "hr.attendance", False, user)               # the one way to turn one on or off
 """
 from __future__ import annotations
 
 import functools
+import importlib
 import json
 import re
 import uuid
@@ -39,8 +41,9 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.exceptions import Refusal
 from app.db.base import Base, get_db
-from app.framework.loader import declared_settings, manifest_index
+from app.framework.loader import code_in, declared_settings, manifest_index, module_dirs
 from app.platform.permissions.branches import called, readable
 from app.platform.tenancy.context import TenantScoped, bound_tenant_id, current_tenant_id
 
@@ -80,6 +83,7 @@ class Feature:
     per: str
     default: bool
     needs: tuple[str, ...]
+    open_work: bool = False
 
 
 @dataclass(frozen=True)
@@ -135,7 +139,8 @@ def declared() -> Declared:
     for module, manifest in index.items():
         for f in manifest.get("features", ()):
             name = f"{module}.{f['id']}"
-            features[name] = Feature(name, f["name"], f["name_en"], module, f.get("per", "company"), f["default"] == "on", tuple(f.get("needs", ())))
+            features[name] = Feature(name, f["name"], f["name_en"], module, f.get("per", "company"), f["default"] == "on", tuple(f.get("needs", ())),
+                                     bool(f.get("open_work")))
         for v in manifest.get("variations", ()):
             name = f"{module}.{v['id']}"
             variations[name] = Variation(name, module, v["for"], v["default"], v.get("otherwise"), options.get(name, {}))
@@ -160,6 +165,11 @@ class Choices:
             raise TypeError(f"{name} is on or off per branch: pass the record's branch")
         return feature.module in self.modules and self._met(feature.needs, branch) \
             and self._picked(name, branch, "on" if feature.default else "off") == "on"
+
+    def answered(self, name: str, place: uuid.UUID | None = None) -> bool | None:
+        """What the shop itself said: its own row, or this branch's. None: it never did, whatever the default is."""
+        said = self.rows.get((name, place or self.workspace))
+        return None if said is None else said == "on"
 
     def anywhere(self, name: str, branches: Iterable[uuid.UUID] | None = None) -> bool:
         """On for the company, or in one of `branches` (None: in any)."""
@@ -210,6 +220,55 @@ async def of_workspace(db: AsyncSession) -> Choices:
 def forget(db: AsyncSession) -> None:
     """What was read of the workspace's choices in this transaction: rows were just written."""
     db.info.pop(_HELD, None)
+
+
+async def left_by(db: AsyncSession, name: str, place: uuid.UUID | None = None) -> list[dict]:
+    """The work turning the feature off would leave unfinished, each {"text", "text_en"}: `open_work_of(db, feature, branch)`
+    in its module's open_work.py. Only for one that declares it can, and without that answer it can't be turned off."""
+    feature = declared().feature(name)
+    if not feature.open_work:
+        return []
+    dotted = code_in(module_dirs()[feature.module], "open_work")
+    if not dotted or not (of := getattr(importlib.import_module(dotted), "open_work_of", None)):
+        raise NotImplementedError(f"{name} can leave work unfinished, and its module's open_work.py has no open_work_of(db, feature, branch)")
+    return await of(db, name.partition(".")[2], place)
+
+
+async def turn(db: AsyncSession, name: str, on: bool, user, place: uuid.UUID | None = None, *, logged: bool = False) -> bool:
+    """Turn a feature on or off for the shop, or for `place`, one of its branches. True when its answer changed: saying
+    "on" for the first time does, even when that is the default. Refused while it would leave work unfinished. `logged`: the
+    caller writes it in the audit trail itself. Then `feature.turned` (name, on, was, place, user) is announced in the same
+    transaction: its module may put right what follows, or refuse. The caller commits."""
+    from app.framework.events import ModuleOff, notify
+    from app.platform.audit.service import log
+
+    feature, tenant = declared().feature(name), bound_tenant_id()
+    if feature.module not in (await of_workspace(db)).modules:
+        raise ModuleOff(feature.module, f"«{feature.label}» جزء منها", f"“{feature.label_en}” is part of it")
+    if place is not None:
+        if feature.per != "branch":
+            raise TypeError(f"{name} is the company's, not a branch's")
+        if not await db.scalar(text("SELECT 1 FROM warehouses WHERE tenant_id = :t AND id = :b"), {"t": tenant, "b": place}):
+            raise Refusal(404, "الفرع ده مابقاش موجود", "This branch is no longer there")
+    if not on and (left := await left_by(db, name, place)):
+        raise Refusal(409, f"خلّص ده الأول: {'، '.join(w['text'] for w in left)}", f"Finish this first: {', '.join(w['text_en'] for w in left)}")
+
+    # Of two who switch it at once the second waits here for the first, so `was` and `changed_at` are what happened.
+    row = {"t": tenant, "n": name, "p": place or tenant, "v": "on" if on else "off", "by": user.id}
+    was = None
+    if not await db.scalar(text("""
+            INSERT INTO workspace_choices (tenant_id, name, place_id, value, changed_by) VALUES (:t, :n, :p, :v, :by)
+            ON CONFLICT DO NOTHING RETURNING value"""), row):
+        was = await db.scalar(text("SELECT value FROM workspace_choices WHERE tenant_id = :t AND name = :n AND place_id = :p FOR UPDATE"), row) == "on"
+        if was == on:
+            return False
+        await db.execute(text("UPDATE workspace_choices SET value = :v, source = 'hand', changed_by = :by, changed_at = now() "
+                              "WHERE tenant_id = :t AND name = :n AND place_id = :p"), row)
+    forget(db)  # what follows sees the new answer
+    if not logged:
+        await log(db, "settings", "change", user.id, user.full_name, changes={name: {"from": was, "to": on}}, branch_id=place)
+    await notify("feature.turned", db, name=name, on=on, was=was, place=place, user=user)
+    return True
 
 
 async def open_to(db: AsyncSession, user=None) -> tuple[list[str], dict[str, bool | list[str]]]:
@@ -334,6 +393,8 @@ def problems() -> list[str]:
     for event, module, feature in parts():
         if f"{module}.{feature}" not in features:
             found.append(f"{module}: its listener of {event} is part of {feature!r}, which its manifest doesn't declare")
+        if event == "feature.turned":
+            found.append(f"{module}: its listener of {event} is part of {feature!r}, so it would never hear that it was turned off")
         if UNDOES.search(event):
             found.append(f"{module}: its listener of {event} undoes something, so it can't be part of a feature")
     return found

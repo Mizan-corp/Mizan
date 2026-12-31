@@ -188,7 +188,7 @@ async def _changed(db: AsyncSession, period: dict | None, month: str) -> tuple[l
         return [], [], {}
     records = await payroll.load_records(db, month)
     settings, shifts_map = await payroll.load_hr_settings(db), await payroll.load_shifts_map(db)
-    basis = await payroll.pay_basis(db, settings)
+    basis = await payroll.pay_basis(db, settings, month)
     attendance = await payroll.load_attendance_by_employee(db, month) if basis == "attendance" else {}
     approved = period["status"] in payroll.LOCKED_STATUSES
     out, rules = [], set()

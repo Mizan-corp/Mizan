@@ -13,10 +13,12 @@ import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
 import { Badge, Button, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { printDocument, receiptParams } from "@app/lib/documents";
 import { moneyIn, useCurrency } from "@app/lib/currency";
+import { useFeature } from "@app/lib/nav";
 import { pageCount } from "../../finance/lib";
 import { currentMonth, type HrSettings, lastDayOf, today, monthName } from "../lib";
 import { useText } from "../strings";
-import { EMPLOYEES_PAGE, type Employee, Pager, Rows, useEmployees, useShifts } from "./common";
+import { RecordedDays } from "./RecordedDays";
+import { EMPLOYEES_PAGE, type Employee, Pager, Rows, useEmployees, useShifts, uncut } from "./common";
 
 interface Form {
   id?: string;
@@ -101,6 +103,7 @@ export function EmployeesTab() {
   const [q, setQ] = useState(params.get("q") ?? "");
   const list = useEmployees(all, page, q);
   const shifts = useShifts();
+  const attendance = useFeature("hr.attendance");
   const accounts = useQuery({ queryKey: ["hr-employees", "accounts"], queryFn: () => api.get<Accounts>("/hr/employees/accounts"), enabled: !!form });
   const settings = useQuery({ queryKey: ["hr-settings"], queryFn: () => api.get<HrSettings>("/hr/settings") });
   const noShift = !settings.data ? "—" : settings.data.default_shift_start_hour == null ? L("مش محددة", "Not set") : L("الافتراضية", "Default");
@@ -132,10 +135,11 @@ export function EmployeesTab() {
       const body = {
         name: f.name.trim(), position: f.position.trim() || null,
         monthly_salary: readAmount(f.monthly_salary, 2)?.toFixed(2) ?? "0",
-        hire_date: f.hire_date || null, ...(f.left_on ? { left_on: f.left_on } : {}), shift_id: f.shift_id || null, user_id: f.user_id || null,
-        shift_schedule: f.shift_id ? null : f.shift_schedule.trim() || null,
-        ignore_lateness: f.ignore_lateness,
-        max_lateness_before_overtime_cancellation: readAmount(f.max_lateness, 0)?.toNumber() ?? null,
+        hire_date: f.hire_date || null, ...(f.left_on ? { left_on: f.left_on } : {}), user_id: f.user_id || null,
+        ...(attendance && { // else what was kept stays, for when it is on again
+          shift_id: f.shift_id || null, shift_schedule: f.shift_id ? null : f.shift_schedule.trim() || null, ignore_lateness: f.ignore_lateness,
+          max_lateness_before_overtime_cancellation: readAmount(f.max_lateness, 0)?.toNumber() ?? null,
+        }),
       };
       return f.id ? api.put(`/hr/employees/${f.id}`, body) : api.post("/hr/employees", { ...body, emp_code: f.emp_code.trim() || null });
     },
@@ -210,7 +214,7 @@ export function EmployeesTab() {
                 <th className="p-3 text-start">{L("الكود", "Code")}</th>
                 <th className="p-3 text-start">{L("الاسم", "Name")}</th>
                 <th className="p-3 text-start">{L("الوظيفة", "Job")}</th>
-                <th className="p-3 text-start">{L("الوردية", "Shift")}</th>
+                {attendance && <th className="p-3 text-start">{L("الوردية", "Shift")}</th>}
                 <th className="p-3 text-start">{L("تاريخ التعيين", "Start date")}</th>
                 <th className="num p-3 text-end">{L("الراتب الشهري", "Monthly salary")}</th>
                 <th className="p-3 text-start">{L("الحالة", "Status")}</th>
@@ -223,7 +227,7 @@ export function EmployeesTab() {
                   <td className="num p-3 text-muted" dir="ltr">{e.emp_code ?? "—"}</td>
                   <td className="p-3 font-bold">{e.name}</td>
                   <td className="p-3">{e.position || "—"}</td>
-                  <td className="p-3 text-xs">{e.shift_name ?? (e.shift_schedule ? <span className="num" dir="ltr">{e.shift_schedule}</span> : noShift)}</td>
+                  {attendance && <td className="p-3 text-xs">{e.shift_name ?? (e.shift_schedule ? <span className="num" dir="ltr">{e.shift_schedule}</span> : noShift)}</td>}
                   <td className="p-3 text-xs text-muted">{e.hire_date ? fmtDate(e.hire_date) : "—"}</td>
                   <td className="num p-3 text-end font-bold">{moneyIn(e.monthly_salary, cur)}</td>
                   <td className="p-3"><Badge tone={e.is_active ? "success" : "muted"}>{e.is_active ? L("نشط", "Active") : L("موقوف", "Stopped")}</Badge>
@@ -252,9 +256,9 @@ export function EmployeesTab() {
           }>
             <ListRows label={L("الموظفون", "Employees")}>
               {rows.map((e) => (
-                <ListRow key={e.id} title={e.name} openLabel={L(`بيانات ${e.name}`, `Details of ${e.name}`)} onOpen={() => setForm(formOf(e))}
+                <ListRow key={e.id} wholeName title={e.name} openLabel={L(`بيانات ${e.name}`, `Details of ${e.name}`)} onOpen={() => setForm(formOf(e))}
                          amount={<span className="num">{moneyIn(e.monthly_salary, cur)}</span>}
-                         details={[e.position, e.shift_name ?? (e.shift_schedule ? <span className="num" dir="ltr">{e.shift_schedule}</span> : e.emp_code && <span className="num" dir="ltr">{e.emp_code}</span>)]}
+                         details={uncut(e.position, (attendance && e.shift_name) || (attendance && e.shift_schedule ? <span className="num" dir="ltr">{e.shift_schedule}</span> : e.emp_code && <span className="num" dir="ltr">{e.emp_code}</span>))}
                          aside={!e.is_active && (e.left_on ? `${L("آخر يوم", "Last day")} ${fmtDate(e.left_on)}` : L("موقوف", "Stopped"))} />
               ))}
             </ListRows>
@@ -286,7 +290,7 @@ export function EmployeesTab() {
                 <Input id="emp-name" autoFocus={!at} maxLength={128} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </div>
               <div>
-                <label htmlFor="emp-code" className={LABEL}>{L("الكود (جهاز البصمة)", "Code (fingerprint device)")}</label>
+                <label htmlFor="emp-code" className={LABEL}>{attendance ? L("الكود (جهاز البصمة)", "Code (fingerprint device)") : L("الكود", "Code")}</label>
                 <Input id="emp-code" dir="ltr" maxLength={32} disabled={!!form.id} value={form.emp_code}
                        onChange={(e) => setForm({ ...form, emp_code: e.target.value })} />
               </div>
@@ -309,7 +313,7 @@ export function EmployeesTab() {
                          onChange={(left_on) => setForm({ ...form, left_on })} />
               )}
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            {attendance && <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="emp-shift" className={LABEL}>{L("الوردية", "Shift")}</label>
                 <Select id="emp-shift" value={form.shift_id} onChange={(e) => setForm({ ...form, shift_id: e.target.value })}>
@@ -325,8 +329,8 @@ export function EmployeesTab() {
                   <p className="mt-1 text-[11px] text-muted">{L("فارغ: الوردية الافتراضية إن حفظتها في إعدادات الرواتب، وإلا فكل يوم حضور يوم كامل من غير إضافي.", "Empty: the default shift, if you saved one in the payroll settings. Without one, each day attended is a full day with no overtime.")}</p>
                 </div>
               )}
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            </div>}
+            {attendance && <div className="grid gap-3 sm:grid-cols-2">
               <label className="flex items-center gap-2 text-xs font-medium">
                 <input type="checkbox" checked={form.ignore_lateness} onChange={(e) => setForm({ ...form, ignore_lateness: e.target.checked })} />
                 {L("لا يُخصم منه تأخير", "Don't deduct lateness")}
@@ -336,9 +340,9 @@ export function EmployeesTab() {
                 <AmountInput id="emp-maxlate" {...LATENESS} value={form.max_lateness} onChange={(max_lateness) => setForm({ ...form, max_lateness })} />
                 <p className="mt-1 text-[11px] text-muted">{L("فارغ: التأخير لا يلغي الإضافي.", "Empty: lateness doesn't cancel overtime.")}</p>
               </div>
-            </div>
+            </div>}
             <Account form={form} was={editing} accounts={accounts.data} error={accounts.error as Error | null} onChange={(user_id) => setForm({ ...form, user_id })} />
-            <p className="text-[11px] text-muted">{L("يُطبَّق الراتب والوردية الجديدان من الحساب التالي؛ الشهر المعتمد يبقى كما اعتُمد. كل تعديل يُسجَّل في سجل التدقيق.", "A new salary or shift applies from the next calculation. An approved month stays as it was approved. Every change is kept in the audit log.")}</p>
+            <p className="text-[11px] text-muted">{L(`${attendance ? "المرتب والوردية الجداد بيتطبقوا" : "المرتب الجديد بيتطبق"} من الحساب الجاي، والشهر المعتمد بيفضل زي ما اعتمدته. وكل تعديل بيتسجّل في سجل التدقيق.`, `A new salary${attendance ? " or shift" : ""} applies from the next calculation. An approved month stays as it was approved. Every change is kept in the audit log.`)}</p>
             {save.isError && <ErrorBox message={(save.error as Error).message} />}
             <StillNeeded items={[!form.name.trim() && L("الاسم", "the name"), !salaryOk(form) && L("الراتب", "the salary"), !latenessOk(form) && L("تأخير يلغي الإضافي (دقائق)", "Lateness that cancels overtime (minutes)")]} />
             <Button type="submit" className="w-full h-10 font-bold" disabled={save.isPending || !form.name.trim() || !salaryOk(form) || !latenessOk(form)}>
@@ -365,7 +369,8 @@ export function EmployeesTab() {
                 <FileText className="size-4" /> {L("إيصال المرتب", "Payslip")}
               </Button>
             </div>
-            <p className="text-[11px] text-muted">{L("الشهر المعتمد يُعرض كما اعتُمد؛ الشهر الذي لم يُحسب بعد يُعرض تقديراً بالبيانات الحالية.", "An approved month shows as it was approved. A month not calculated yet shows an estimate from today's records.")}</p>
+            <p className="text-[11px] text-muted">{L("الشهر المعتمد بيظهر زي ما اعتمدته، واللي لسه ما اتحسبش بيظهر تقديره من البيانات الحالية.", "An approved month shows as it was approved. A month not calculated yet shows an estimate from today's records.")}</p>
+            {!attendance && <RecordedDays employee={report.emp.id} month={report.month} />}
           </div>
         )}
       </Modal>
@@ -386,8 +391,8 @@ export function EmployeesTab() {
                     "Your salaries go by attendance, and someone stopped isn't in the month's calculation. If they are owed days this month, calculate it before you stop them.")}
               </p>
             </div>
-            <p className="text-sm leading-relaxed">{L("بعد كده مايتختارش في الحضور والسلف. سجله ومرتباته اللي فاتت بيفضلوا، وتقدر ترجّعه في أي وقت.",
-              "After that you can't choose them in attendance and advances. Their record and past salaries stay, and you can bring them back at any time.")}</p>
+            <p className="text-sm leading-relaxed">{L(`بعد كده مايتختارش في ${attendance ? "الحضور والسلف" : "السلف والخصومات"}. سجله ومرتباته اللي فاتت بيفضلوا، وتقدر ترجّعه في أي وقت.`,
+              `After that you can't choose them in ${attendance ? "attendance and advances" : "advances and deductions"}. Their record and past salaries stay, and you can bring them back at any time.`)}</p>
             {setActive.isError && <ErrorBox message={(setActive.error as Error).message} />}
             <div className="flex gap-2.5">
               <Button type="submit" variant="danger" className="h-10 flex-1 font-bold" disabled={!stopping.lastDay || setActive.isPending}>{setActive.isPending ? <Spinner /> : L("إيقاف", "Stop")}</Button>

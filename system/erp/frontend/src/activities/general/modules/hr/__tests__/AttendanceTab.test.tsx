@@ -48,6 +48,17 @@ it("reads the file first, and saves one with a row it can't read only once that 
   await waitFor(() => expect(download).toHaveBeenCalledWith("/hr/attendance/sample-file", undefined, "attendance-sample.xlsx"));
 });
 
+it("lists the days it left as they were recorded, apart from what is wrong with the file", async () => {
+  const day = "منى، الاثنين 29 ديسمبر 2025: المسجّل حضور 09:10 وانصراف 17:01، وفي الملف حضور 09:10 من غير انصراف.";
+  answers({ added: 0, updated: 0, skipped: 2, total: 2, errors: [], kept: [day] });
+  const dialog = open("استيراد ملف البصمة");
+  pick("ملف الحضور");
+  const list = await dialog.findByRole("list", { name: /^أيام المسجّل فيها غير اللي في الملف/ });
+  expect(within(list).getAllByRole("listitem").map((x) => x.textContent)).toEqual([day]);
+  expect(postForm).toHaveBeenCalledTimes(2); // nothing is lost by it, so it doesn't wait to be seen first
+  expect(dialog.getByText("أيام اتسابت: 2.")).toBeTruthy();
+});
+
 it("is all in English for an English reader, the refusal too", async () => {
   useI18nStore.setState({ locale: "en" });
   postForm.mockRejectedValue(new ApiError(400, "The file has no column for: date."));

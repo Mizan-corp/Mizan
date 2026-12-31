@@ -41,16 +41,27 @@ paid one never.
 
 ## With or without attendance
 
-A monthly salary doesn't need attendance. `records_attendance` says which kind of shop this is, and
-`services/payroll.pay_basis` reads it:
+A monthly salary doesn't need attendance. Whether the shop records any is the feature `hr.attendance` (ADR-024), one answer
+wherever it is given: with the shop's features, or to «المحل بيسجّل حضور الموظفين؟» on the payroll pages, which the settings and the
+routes call `records_attendance`. `services/payroll.pay_basis` reads it for a month:
 
-- `true`: calculated from attendance (below). A month with none stays zero, and the payroll page questions
+- on: calculated from attendance (below). A month with none stays zero, and the payroll page questions
   it; it never becomes a full salary by itself.
-- `false`: `services/full_salary.py` pays the whole salary, less advances and deductions, plus bonuses.
+- off, or on from a later month: `services/full_salary.py` pays the whole salary, less advances and deductions, plus bonuses.
   Whoever joined or left inside the month (`hire_date`, `left_on`) is paid for the calendar days between
   (20 of November's 30). A month that hasn't started isn't calculated.
-- empty (a shop that hasn't said): attendance, if it ever recorded any; otherwise `POST /hr/payroll/calculate`
+- a shop that hasn't said: attendance, if it ever recorded any; otherwise `POST /hr/payroll/calculate`
   and the previews are refused until it says, and the payroll page asks.
+
+Changing it in the middle of a month (`services/attendance_feature.py`): turned on, it counts from the first of the next month
+(`attendance_from` in `hr_settings`), and this one is paid whole, whatever is recorded meanwhile; turned off, every month that isn't
+approved is paid whole. An approved month never changes. The first answer of a shop that never gave one postpones nothing.
+`GET /hr/attendance/turning` says what the other answer would do, and the page shows it before it is saved.
+
+**Off** (`feature_off`, 404): recording a day, the file, the shifts' changes and the attendance report. The days and the shifts are still
+read: the employee's report dialog lists a month's days. `hr.advances` off refuses a new cash advance only; deductions, bonuses, a
+till's shortage and collecting what was given go on. For one release the old `records_attendance` row is still written, for the
+version before.
 
 An entry paid without attendance has no `working_days`, `absent_days`, `total_hours` or `hourly_rate`, and
 the days of its breakdown are `unrecorded` (`pre-hire` and `left` for those not paid). The routes give it
@@ -177,6 +188,9 @@ a double click is imported once and both get the first one's answer (`framework/
   employee's shift than to its start: a device writes "in" by itself when nobody presses a key.
 - `attlog.dat` has no titles and is known by its first line. It holds every punch the device kept, so what is already
   saved the same is left as it is.
+- A file adds to a recorded day and never takes from it (`joined`): a punch before the check-in or after the check-out, the punch
+  that was missing, a status where there was nothing. An older file after a newer one, or a second door's device, loses nothing.
+  Where it says otherwise the day stays, and the answer lists it in `kept`; a person changes it by hand, and then no file does.
 - `3/2/2025` is 3 February, unless some date in the file can only be read month first: then the whole file is.
 - A device's `00000012` is employee `12`. A name two active employees share is refused, not guessed.
 - A row with a date or time that can't be read is left out and said, never saved as a missed punch: a time in words («تسعة») is one.
@@ -248,7 +262,7 @@ printed. Without it the line says «تعديل من الإدارة» and the amo
 
 The shop changes them on the settings pages, `/settings/payroll` (`settings.json`, `settings.py`), which says them in its own
 words (`services/shop_rules.py`): what an hour late costs in all (the multiplier and the hour itself), and one line for the
-default shift. What the page shows for `records_attendance` is `pay_basis`, how the months are really paid. The routes stay for
+default shift. What the page shows for `records_attendance` is the shop's own answer, or yes for one that has attendance and never said. The routes stay for
 the payroll page's own question and for the employees' screen; both ways save through `services/payroll.save_rules`.
 
 `records_attendance`: above. Typed (`services/payroll_engine.SETTINGS`), each with its default, the value that used to be fixed
@@ -288,7 +302,8 @@ server's.
 ## Tests
 
 `system/erp/backend/tests/test_hr_ready.py`, `test_c_hr.py`, `test_payroll_only_the_shops_rules.py`, `test_payroll_recalculation.py`,
-`test_shift_minutes.py`, `test_salary_without_attendance.py`, `test_d_fixes.py`, `test_money_flows_finance.py`, `test_accounting_postings_2.py`;
+`test_shift_minutes.py`, `test_salary_without_attendance.py`, `test_hr_features.py`, `test_d_fixes.py`, `test_money_flows_finance.py`,
+`test_accounting_postings_2.py`;
 `e2e/api/test_hr.py`, `test_periods.py`, `test_security.py`, `test_sessions.py`.
 
 ## Screens
