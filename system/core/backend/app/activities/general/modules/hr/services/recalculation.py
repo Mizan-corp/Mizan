@@ -2,7 +2,9 @@
 advances, deductions and bonuses, a digest of the month's attendance or, without it, the last day worked, the shift, and the shop's payroll rules. Submitting and approving compare
 them with what is there now and refuse on any difference (`refuse_if_changed`), so an advance given after the
 calculation can't leave the safe and be missing from the net. An approved month is paid as approved, whatever
-changed since: the page only says what (`changed`), and the next month counts it."""
+changed since: the page only says what (`changed`), and the next month counts it. Whoever the calculation would put in
+the month and has no pay in it is a change too, by the calculation's own choice of people; no later month pays them for
+it, so that is said of a paid month as well."""
 import hashlib
 from datetime import timedelta
 from decimal import Decimal
@@ -12,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictError
 from app.activities.general.modules.hr.services.payroll_engine import effective_settings, employee_shift
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
 MONTHS = ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر")
@@ -161,8 +164,8 @@ def _rules_changed(before: dict | None, now: dict) -> set[str]:
 
 
 async def changed(db: AsyncSession, period: dict | None, month: str) -> dict:
-    """`changed`: of the month's entries, each employee something changed for after the calculation, and what;
-    `changed_rules`: the shop's rules changed since, until the month is approved."""
+    """`changed`: each employee something changed for after the calculation, and what, those with no pay in the month
+    among them; `changed_rules`: the shop's rules changed since, until the month is approved."""
     people, rules, _ = await _changed(db, period, month)
     return {"changed": people, "changed_rules": rules}
 
@@ -171,7 +174,7 @@ async def _changed(db: AsyncSession, period: dict | None, month: str) -> tuple[l
     """The people, the rules and the records compared (payroll.load_records)."""
     from app.activities.general.modules.hr.services import payroll
 
-    if not period or not period.get("id") or period["status"] == "paid":
+    if not period or not period.get("id"):
         return [], [], {}
     entries = (await db.execute(text("""
         SELECT pe.employee_id, pe.base_salary, pe.advances, pe.calculated_from, pe.daily_breakdown::text LIKE :twice AS taken_twice, e.name, e.monthly_salary, e.shift_schedule,
@@ -184,13 +187,16 @@ async def _changed(db: AsyncSession, period: dict | None, month: str) -> tuple[l
         FROM hr_payroll_entries pe JOIN hr_employees e ON e.id = pe.employee_id
         WHERE pe.tenant_id = :tid AND pe.period_id = :p ORDER BY e.name
     """), {"tid": bound_tenant_id(), "p": period["id"], "twice": f"%{TAKEN_TWICE}%"})).mappings().all()
-    if not entries:
-        return [], [], {}
+    paid, approved = {e["employee_id"] for e in entries}, period["status"] in payroll.LOCKED_STATUSES
+    if approved:  # by what it was paid by, whatever the shop does today; a pay that doesn't say was of the hours recorded
+        by = "full" if any(((e["calculated_from"] or {}).get("rules") or {}).get("records_attendance") is False for e in entries) else "attendance"
+        missing = await _not_in_it(db, month, by, paid, approved)
+    if period["status"] == "paid":
+        return missing, [], {}
     records = await payroll.load_records(db, month)
     settings, shifts_map = await payroll.load_hr_settings(db), await payroll.load_shifts_map(db)
     basis = await payroll.pay_basis(db, settings, month)
     attendance = await payroll.load_attendance_by_employee(db, month) if basis == "attendance" else {}
-    approved = period["status"] in payroll.LOCKED_STATUSES
     out, rules = [], set()
     for e in entries:
         now = calculated_from(e, records.get(e["employee_id"], []), attendance.get(e["employee_id"]), settings, shifts_map, basis, month)
@@ -198,22 +204,44 @@ async def _changed(db: AsyncSession, period: dict | None, month: str) -> tuple[l
             out.append({"employee_id": str(e["employee_id"]), "name": e["name"], "changes": changes})
         if not approved:
             rules |= _rules_changed(e["calculated_from"], now) | ({COUNTED_ONCE} if e["taken_twice"] else set()) | ({AWAY_COUNTED} if e["away_left_out"] and _same_days(e["calculated_from"], now) else set())
-    if basis == "full" and not approved:
-        out += await _not_in_it(db, period, month)
+    out += missing if approved else await _not_in_it(db, month, basis, paid, approved)
     return out, [k for k in (*RULES, COUNTED_ONCE, AWAY_COUNTED) if k in rules], records
 
 
-async def _not_in_it(db: AsyncSession, period: dict, month: str) -> list[dict]:
-    """Without attendance: who worked in the month and has no pay in it, as their last day was written after."""
-    from app.activities.general.modules.hr.services.payroll import month_range
+async def _not_in_it(db: AsyncSession, month: str, basis: str, paid: set, approved: bool) -> list[dict]:
+    """Whom calculating the month would take (payroll.load_month_employees), and has no pay in it (`paid`): added or
+    back at work since, or their start date or last day was written after. Of an approved month, less those nothing says
+    worked in it: added after it with no start date, or away all of it by what was recorded when they came back."""
+    from app.activities.general.modules.hr.services.payroll import load_month_employees, month_range
 
+    missing = {e["id"]: e for e in await load_month_employees(db, month, basis) if e["id"] not in paid}
+    if not missing:
+        return []
     start, end = month_range(month)
-    rows = await db.execute(text("""
-        SELECT e.id, e.name, e.left_on FROM hr_employees e
-        WHERE e.tenant_id = :tid AND e.left_on >= :start AND (e.hire_date IS NULL OR e.hire_date < :end)
-          AND NOT EXISTS (SELECT 1 FROM hr_payroll_entries pe WHERE pe.tenant_id = :tid AND pe.period_id = :p AND pe.employee_id = e.id)
-        ORDER BY e.name"""), {"tid": bound_tenant_id(), "p": period["id"], "start": start, "end": end})
-    return [{"employee_id": str(r.id), "name": r.name, "changes": [{"what": "left", "to": r.left_on.isoformat()}]} for r in rows]
+    known = {r["id"]: r for r in (await db.execute(text("""
+        SELECT e.id, (e.created_at AT TIME ZONE CAST(:zone AS text))::date < :end AS by_then,
+               COALESCE(bool_or(b.day >= :start), FALSE) AS back,
+               COALESCE(bool_or(b.day >= :end AND COALESCE(b.last_day < :start, TRUE)), FALSE) AS away
+        FROM hr_employees e LEFT JOIN LATERAL (
+            SELECT (a.created_at AT TIME ZONE CAST(:zone AS text))::date AS day,
+                   COALESCE(CAST(a.details->'left_on'->>'from' AS date),
+                            (SELECT max(s.created_at AT TIME ZONE CAST(:zone AS text))::date FROM hr_audit_log s
+                              WHERE s.tenant_id = :tid AND s.entity_type = 'employee' AND s.entity_id = a.entity_id
+                                AND s.action_type = 'stop' AND s.created_at < a.created_at)) AS last_day
+            FROM hr_audit_log a
+            WHERE a.tenant_id = :tid AND a.entity_type = 'employee' AND a.entity_id = e.id::text AND a.action_type = 'start') b ON TRUE
+        WHERE e.tenant_id = :tid AND e.id = ANY(:ids) GROUP BY e.id, e.created_at"""),
+        {"tid": bound_tenant_id(), "ids": list(missing), "start": start, "end": end, "zone": clock.TZ_NAME})).mappings()}
+    out = []
+    for who, e in missing.items():
+        if approved and (known[who]["away"] or not (e["hire_date"] or known[who]["by_then"])):
+            continue
+        if e["left_on"] and not approved:
+            change = {"what": "left", "to": e["left_on"].isoformat()}
+        else:
+            change = {"what": "missing", "hired": e["hire_date"].isoformat() if e["hire_date"] else None, "back": known[who]["back"]}
+        out.append({"employee_id": str(who), "name": e["name"], "changes": [change]})
+    return out
 
 
 OTHER = {"attendance": "الحضور", "lateness": "إعدادات التأخير بتاعته", "hired": "تاريخ التعيين"}
@@ -222,6 +250,8 @@ OTHER = {"attendance": "الحضور", "lateness": "إعدادات التأخي�
 def _say(c: dict) -> str:
     if c["what"] == "salary":
         return f"المرتب كان {Decimal(c['from']):,.2f} وبقى {Decimal(c['to']):,.2f}"
+    if c["what"] == "missing":
+        return "رجع الشغل بعد الحساب" if c["back"] else "اتضاف بعد الحساب" + ("" if c["hired"] else "، ومن غير تاريخ تعيين")
     if c["what"] == "shift":
         return f"الوردية كانت {c['from'] or 'مش محددة'} وبقت {c['to'] or 'مش محددة'}"
     if c["what"] in OTHER:

@@ -122,6 +122,12 @@ with who and what if anything changed (`services/recalculation.py`); `GET /hr/pa
 deductions, drawer difference, notes). An approved month's figures are frozen and paying never compares: a month of
 closed books can't be reopened, so its salaries would be stuck. The page says what changed since, for the next month.
 
+Whoever calculating the month would take (`payroll.load_month_employees`) and has no pay in it is one of its changes, `missing`:
+added after it was calculated, back at work since, or given a start date in it. Submitting and approving refuse and name them, and
+calculating again takes them in. No later month pays them for this one, so it is said of an approved month and of a paid one too, and
+nothing in either changes. There, someone added after the month's end with no start date isn't named, nor someone who had left before it
+and came back after it. Whoever is hired after the month is in none.
+
 A record counts once: in the first month approved that ends after its date, whatever month that is
 (`hr_advances.collected_in_period_id`, emptied when the month is reopened). So one can be given in a month already
 approved or paid, and it can't be cancelled once counted. A deduction or a bonus of a month nobody ran stays that
