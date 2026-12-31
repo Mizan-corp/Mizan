@@ -23,7 +23,6 @@ from app.activities.general.modules.accounting.posting.common import AHEAD
 from app.activities.general.modules.accounting.services import settings as acc_settings
 from app.activities.general.modules.accounting.services.chart import ensure_chart
 from app.activities.general.modules.accounting.services.posting import today
-from app.activities.general.modules.inventory.services.cost_rounding import left_over
 from app.core.exceptions import BusinessError, NotFoundError
 from app.framework import sheets
 
@@ -557,6 +556,14 @@ async def goods_out(db: AsyncSession, tenant_id) -> dict[uuid.UUID, Decimal]:
     return {r.warehouse_id: Decimal(r.v) for r in rows if r.v}
 
 
+async def rounding_left(db: AsyncSession, tenant_id) -> Decimal:
+    """What rounding left in the stock's account since last night, on its way to the cost of goods sold (inventory cost_rounding.py)."""
+    return Decimal(await db.scalar(text(
+        "SELECT COALESCE((SELECT SUM(cost_rounding) FROM stock_movements WHERE tenant_id = :t), 0) "
+        "+ COALESCE((SELECT SUM(cost_rounding) FROM product_cost_changes WHERE tenant_id = :t), 0) "
+        "- COALESCE((SELECT SUM(amount) FROM cost_roundings WHERE tenant_id = :t), 0)"), {"t": tenant_id}))
+
+
 async def reconciliation(db: AsyncSession, tenant_id: uuid.UUID) -> dict:
     """The ledger against the operational caches, per control account (ADR-014 D8). Only aggregates are
     read. It flags differences and changes nothing; the ledger is the truth. The cashier drawers are
@@ -580,7 +587,7 @@ async def reconciliation(db: AsyncSession, tenant_id: uuid.UUID) -> dict:
         _check("inventory", "المخزون مقابل قيمة المخزون بمتوسط التكلفة", "Inventory vs stock value at average cost",
                await _role_balance(db, tenant_id, "inventory", 1),
                await stock_value(db, tenant_id) + sum((await goods_out(db, tenant_id)).values(), Decimal("0"))
-               + sum((await left_over(db)).values(), Decimal("0")),  # what tonight takes to the cost of goods sold
+               + await rounding_left(db, tenant_id),
                tolerance=INVENTORY_TOLERANCE, below_zero=await _below_zero(db, tenant_id)),
     ]
     parties = [*await _party_differences(db, tenant_id, "customer", "customers", "receivables", 1),

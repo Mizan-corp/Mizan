@@ -366,7 +366,7 @@ typed in `system/erp/frontend/src/activities/general/modules/accounting/api.ts`.
   `suppliers.balance`, each safe/bank and each wallet vs its money account, inventory vs Σ on-hand
   quantity × average cost (`products.avg_cost`, else `cost_price`; below zero too, and `below_zero` says how many products are; difference under 1.00 is rounding from before
   `cost_roundings`), with what left for a repair or a website order that has no invoice yet (`reports.goods_out`) and what rounding left
-  since last night (inventory `cost_rounding.left_over`),
+  since last night (`reports.rounding_left`),
   customer deposits vs the money still held with no bill,
   and up to 50 customers/suppliers whose own balance differs. Cashier drawers are not compared: a
   drawer's cash is the open shift's, which the ledger only learns from the opening entry. Employee

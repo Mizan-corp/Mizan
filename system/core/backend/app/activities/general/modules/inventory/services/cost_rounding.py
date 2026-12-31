@@ -56,6 +56,11 @@ async def settle(db: AsyncSession) -> Decimal:
     return total
 
 
+async def on_books_opening(db: AsyncSession, **_) -> None:
+    """The opening entry takes the stock in at what it is worth: what is left goes first."""
+    await settle(db)
+
+
 async def settle_all(db: AsyncSession) -> dict[str, Any]:
     """Every workspace, before the nightly check of the books. One's failure doesn't stop the others."""
     tenants = (await db.execute(text("SELECT id FROM tenants WHERE status <> 'deleted' ORDER BY created_at"))).scalars().all()

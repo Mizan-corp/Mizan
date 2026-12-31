@@ -96,7 +96,7 @@ Documents copy it onto their lines when they are made; changing it never changes
 - **Rounding:** the average has four places and every document two, so 120 pieces at 59.0083 leave at 59.01 and the books take 0.21 more
   than they were worth. Each movement keeps its part (`cost_rounding`; a changed cost too, `product_cost_changes.cost_rounding`), and once a
   night the shop's sum goes to the cost of goods sold: `services/cost_rounding.py`, run before the nightly check of the books, accounting on
-  or off. It keeps a row for each branch in `cost_roundings` and tells `stock.cost_rounded`. What is moved is all that was left less all that
+  or off. It keeps a row for each branch in `cost_roundings` and tells `stock.cost_rounded`. It also runs when the books open (`accounting.opening`). What is moved is all that was left less all that
   was moved before, so it is safe to run twice, and a night that was missed or refused (a closed month) is made up by the next. Whatever
   records a movement with an amount that isn't quantity × cost to the piastre (a price with VAT) passes it as `value`.
 - **Goods that came for nothing** (a cost of 0 that was typed: a supplier's gift, stock written up by hand) lower the average, with nothing
