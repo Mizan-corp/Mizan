@@ -13,6 +13,7 @@ vi.mock("@/lib/api", async (real) => ({ ...(await real<typeof import("@/lib/api"
 vi.mock("@app/components/AppShell", () => ({ useBranch: () => ({ branchId: "b1", branchName: "فرع المعادي", warehouses: on.branches, noBranch: false }) }));
 vi.mock("@app/lib/nav", () => ({ useRoleScreens: () => ({ isPending: false }), useFeature: (name: string, b: string) => !!on.features[name]?.includes(b) }));
 import { useI18nStore } from "@/i18n";
+import { useAuth } from "@/stores/auth";
 import "@activities/general/modules/inventory/inventoryStrings";
 import SetupPage from "./SetupPage";
 
@@ -21,7 +22,7 @@ let menu: Menu;
 let stations: Station[];
 let halls: { id: string; name: string; tables: { id: string; name: string; seats: number }[] }[];
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); useAuth.setState({ tenant: null }); });
 beforeEach(() => {
   vi.clearAllMocks();
   on.features = {};
@@ -164,13 +165,26 @@ it("opens the only place by itself, and leaves two to be picked", async () => {
   expect(screen.queryByRole("form")).toBeNull();
 });
 
-it("gives the kitchen screen's address where orders reach a screen", async () => {
+it("gives the kitchen screen's address where orders reach a screen, with the shop's own part of it", async () => {
+  useAuth.setState({ tenant: { id: "t1", name: "x", slug: "nour", sector: "restaurant" } } as never);
   open("stations");
   fireEvent.click(await screen.findByRole("button", { name: /المطبخ/ }));
   const panel = screen.getByRole("form", { name: "المطبخ" });
-  expect(panel.textContent).toContain("/restaurant/kitchen");
+  expect(panel.textContent).toContain("/c/nour/restaurant/kitchen");
   fireEvent.click(within(panel).getByRole("radio", { name: /ورقة من الطابعة/ }));
   expect(panel.textContent).not.toContain("/restaurant/kitchen");
+});
+
+it("gives the printing page's address where orders come out on paper", async () => {
+  stations = [{ ...stations[0], how: "screen" }];
+  open("stations");
+  fireEvent.click(await screen.findByRole("button", { name: /المطبخ/ }));
+  const panel = () => screen.getByRole("form", { name: "المطبخ" });
+  fireEvent.click(within(panel()).getByRole("radio", { name: /ورقة من الطابعة/ }));
+  expect(panel().textContent).not.toContain("/print"); // not before it is saved
+  srv.put.mockResolvedValue({ stations: [{ ...stations[0], how: "paper" }] });
+  fireEvent.click(within(panel()).getByRole("button", { name: "احفظ" }));
+  await waitFor(() => expect(panel().textContent).toContain("/print"));
 });
 
 it("says dish in English, though the shop's screens loaded their word for it first", async () => {

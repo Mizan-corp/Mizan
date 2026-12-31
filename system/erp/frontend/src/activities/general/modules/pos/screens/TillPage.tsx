@@ -23,6 +23,7 @@ import { Rail } from "../components/till/Rail";
 import { ScanBox } from "../components/till/ScanBox";
 import { Tablet } from "../components/till/Tablet";
 import { TillDialogs, useItems } from "../components/till/TillDialogs";
+import { SellingIn } from "@app/components/SellingIn";
 import { NoBranch } from "../components/NoBranch";
 import { MissedCodes } from "../components/MissedCodes";
 import { ConnectionNotice, SavedSalesChips } from "../components/SavedSales";
@@ -55,6 +56,7 @@ function Counter({ till }: { till: Till }) {
       <aside className="flex min-h-0 flex-col overflow-y-auto border-s border-line bg-card px-4 py-4 xl:px-5"><PaySide till={till} /></aside>
       </>)}
       <TillDialogs till={till} />
+      <SellingIn />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 {
   "id": "operations",
-  "name": "العمليات المخزنية",
-  "name_en": "Stock Operations",
+  "name": "طلبات المخزون والسجل",
+  "name_en": "Stock requests and log",
   "activity": "general",
   "kind": "business",
   "version": "1.0.0",

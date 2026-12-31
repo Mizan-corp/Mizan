@@ -22,7 +22,6 @@ export const REFUSALS: Record<string, string> = {
   "انتهت الفترة التجريبية لمساحة العمل — مساحة العمل في وضع القراءة فقط. اشترك من لوحة المالك لتفعيل الإضافة والتعديل.": "The trial has ended, so this workspace is read-only. Subscribe from the owner panel to add and edit again.",
   "انتهت فترة الاشتراك المدفوعة — مساحة العمل في وضع القراءة فقط وبياناتك محفوظة. جدّد الاشتراك من لوحة المالك.": "The paid period has ended, so this workspace is read-only. Your data is safe. Renew from the owner panel.",
   "وصلت إلى الحد الأقصى لعدد الفروع المسموح به في باقتك ({}/{}). يرجى ترقية باقتك لإضافة فرع جديد.": "You've reached your plan's limit of branches ({}/{}). Upgrade to add another.",
-  "وحدة «{}» غير مفعلة في اشتراك المنشأة الحالي. يمكنك تفعيلها من متجر الإضافات.": "“{}” isn't turned on in this workspace. You can turn it on from the modules page.",
   "مساحة التخزين ممتلئة: لا يمكن رفع ملفات جديدة. حرّر مساحة أو رقِّ الباقة من لوحة المالك؛ البيع والعمل اليومي مستمران.": "Storage is full, so new files can't be uploaded. Free some space, or upgrade from the owner panel. Selling and daily work go on.",
 
   // A pharmacy's batches
@@ -58,6 +57,9 @@ export const REFUSALS: Record<string, string> = {
   "دورك لا يسمح بالخصم. صاحب المحل يحدد لكل دور أقصى خصم من «الموظفين والصلاحيات»، في «الأدوار»": "Your role can't give discounts. The shop's owner sets each role's highest discount in Staff and permissions, under Roles.",
   "خصم «{}» أكبر من أقصى خصم لدورك ({}%): {} على هذا الصنف": "The discount on “{}” is more than your role's highest ({}%): {} on this product.",
   "الخصم على الفاتورة أكبر من أقصى خصم لدورك ({}%): {} على هذه الفاتورة": "The invoice discount is more than your role's highest ({}%): {} on this invoice.",
+  "أصناف اتلغت بعد الخصم، وبقى أكبر من المسموح: {}. لازم يتغيّر قبل الدفع.": "Dishes were cancelled after the discount, and it is now over the limit: {}. It has to change before paying.",
+  "الخصم ده محتاج مدير يغيّره.": "A manager has to change this discount.",
+  "الطلب ده اتدفع. الخصم بعد الدفع بيبقى مرتجع من فاتورته.": "This order is paid. After that, money goes back as a return on its invoice.",
   "يجب اختيار المحفظة": "Choose the wallet.",
   "المحفظة غير موجودة": "This wallet isn't here any more.",
   "هذه المحفظة موقوفة": "This wallet is stopped.",

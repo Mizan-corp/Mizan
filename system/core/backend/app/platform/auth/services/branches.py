@@ -56,14 +56,14 @@ async def opened_a_second(db: AsyncSession, by) -> None:
 async def branches_of_users(db: AsyncSession) -> dict[uuid.UUID, dict]:
     """For the users list, by user id: `branches` (active ones), `all_branches` (the owner, and whose «كل الفروع» has something to
     widen: platform/permissions/branches.py), and `needs_branch`: one of their roles works in a branch and none is set."""
-    from app.platform.permissions.branches import MANAGING
+    from app.platform.permissions.branches import MANAGING, in_order
 
     rows = (await db.execute(text(f"""
         SELECT u.id, m.every AS all_branches,
                (u.is_active AND NOT m.every AND {_WITHOUT_BRANCH}
                 AND EXISTS (SELECT 1 FROM user_role_assignments a JOIN sys_roles r ON r.id = a.role_id
                              WHERE a.user_id = u.id AND a.is_active AND jsonb_exists_any(r.grants, :work))) AS needs_branch,
-               COALESCE((SELECT json_agg(json_build_object('id', w.id, 'name', w.name) ORDER BY w.code, w.name)
+               COALESCE((SELECT json_agg(json_build_object('id', w.id, 'name', w.name) ORDER BY {in_order()})
                            FROM user_warehouses uw JOIN warehouses w ON w.id = uw.warehouse_id
                           WHERE uw.user_id = u.id AND w.tenant_id = u.tenant_id AND w.is_active), '[]'::json) AS branches
           FROM users u CROSS JOIN LATERAL (SELECT u.owner_account_id IS NOT NULL OR (u.all_branches AND (u.is_manager OR EXISTS (

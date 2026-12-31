@@ -47,8 +47,13 @@ export type Ticket = {
   updated_at: string | null;
 };
 
+/** A device another branch has, in a shop that keeps each branch to its own tickets. */
+export type Elsewhere = { tracking_code: string; device_label: string; stage: string; branch: string };
+
 export type TicketList = {
   items: Ticket[];
+  /** The ticket whose whole number was searched for, when it isn't theirs to open. */
+  elsewhere?: Elsewhere | null;
   /** The shop's branches, when it has more than one. */
   branches?: Branch[];
   /** The workspace's repair ticket stages, renamed and hidden ones included. */
@@ -69,7 +74,7 @@ export type TicketList = {
 export type EarlierRepair = Pick<Ticket, "id" | "tracking_code" | "device_label" | "warranty"> & { handed_over_on: string };
 
 /** One ticket, with what its page needs to show it. */
-export type TicketDetail = Omit<TicketList, "items"> & {
+export type TicketDetail = Omit<TicketList, "items" | "elsewhere"> & {
   item: Ticket;
   /** Every price given, the last first. */
   prices?: TicketPrice[];
@@ -81,6 +86,8 @@ export type TicketDetail = Omit<TicketList, "items"> & {
   handed_over_on?: string | null;
   /** The tickets its device came back on, the last first. */
   came_back?: { id: string; tracking_code: string; covered: boolean; on: string }[];
+  /** The branches whose tickets this person sees, when the shop keeps each to its own. */
+  sees?: string[] | null;
 };
 
 /** Where an open ticket is: each is in one of them (GET /repairs/tickets/open counts them). */

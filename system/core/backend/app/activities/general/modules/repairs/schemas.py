@@ -278,9 +278,18 @@ class TicketPageOut(BaseModel):
     branches: list[BranchOut]  # to choose from; none in a shop that works in one
 
 
+class ElsewhereOut(BaseModel):
+    """A device another branch has, in a shop that keeps each branch to its own tickets."""
+    tracking_code: str
+    device_label: str
+    stage: str
+    branch: str
+
+
 class TicketListOut(TicketPageOut):
     items: list[TicketOut]
     any_returned: bool  # one came back under its warranty, so the list may be asked for those
+    elsewhere: ElsewhereOut | None  # the ticket whose whole number was searched for, when it isn't theirs to open
 
 
 class OpenTicketsOut(BaseModel):
@@ -297,6 +306,8 @@ class TicketDetailOut(TicketPageOut):
     has_bill: bool  # its parts and invoice are there to read (parts.shown)
     handed_over_on: date | None  # what its warranty runs from; null until it is handed over repaired
     came_back: list[CameBackOut]
+    # The branches whose tickets this person sees, when the shop keeps each to its own: sent to another, it closes to them.
+    sees: list[uuid.UUID] | None
 
 
 class TicketWriteOut(BaseModel):

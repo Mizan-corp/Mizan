@@ -22,18 +22,55 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.accounting.posting import site_orders
-from app.activities.general.modules.accounting.posting.common import AHEAD, payment_account, role, shift_warehouse, tenant_of, undo
+from app.activities.general.modules.accounting.posting.common import AHEAD, once, opening_entry, payment_account, role, shift_warehouse, tenant_of, undo
 from app.activities.general.modules.accounting.posting.inventory import first_cost_shares
-from app.activities.general.modules.accounting.services.posting import cr, dr, find, post, today
+from app.activities.general.modules.accounting.services.posting import cr, dr, find, held, post, today
 from app.platform.tenancy.clock import local_date
 from app.platform.tenancy.context import bound_tenant_id
 
 
+async def _paid(db: AsyncSession, ids: list) -> dict:
+    """The payment lines of each of these documents, one for each place the money is in."""
+    out = {i: [] for i in ids}
+    for p in (await db.execute(text(
+            "SELECT sale_id, method, wallet_id, safe_id, SUM(amount) AS amount FROM sale_payments "
+            "WHERE tenant_id = :tid AND sale_id = ANY(:ids) "
+            "GROUP BY sale_id, method, wallet_id, safe_id ORDER BY method"), {"tid": bound_tenant_id(), "ids": ids})).all():
+        out[p.sale_id].append(p)
+    return out
+
+
+# When the books take a document `s`: a draft is confirmed after it was made, and its payments are recorded then; one made without a
+# connection when it arrives.
+RECORDED = """COALESCE(s.received_at, (SELECT MIN(p.created_at) FROM sale_payments p WHERE p.tenant_id = :t AND p.sale_id = s.id), s.created_at)"""
+# What its goods took as their product's first cost after that (inventory first_costs): the entry of that cost has it, not the document's own.
+# Its own movements, then those of the website order it came from: each by its own index, which the two in one condition wouldn't use.
+COST_FOUND_SINCE = "(" + " + ".join(f"""(SELECT COALESCE(SUM(m.qty * m.unit_cost), 0) FROM stock_movements m
+    WHERE m.tenant_id = :t AND {its} AND m.cost_found_at > {RECORDED}
+      AND m.movement_type::text = CASE WHEN s.return_of IS NULL THEN 'sale' ELSE 'return_in' END)"""
+    for its in ("m.sale_id = s.id", "m.ref_id = s.order_id AND m.ref_type = 'site_order' AND m.sale_id IS DISTINCT FROM s.id")) + ")"
+
+
+async def _costs(db: AsyncSession, ids: list) -> dict:
+    """What the goods of each cost. In an entry made later (posting/later.py), what they cost when it was recorded."""
+    found = dict((await db.execute(text(
+        "SELECT sale_id, SUM(qty * COALESCE(unit_cost, 0)) FROM sale_items WHERE tenant_id = :tid AND sale_id = ANY(:ids) GROUP BY sale_id"),
+        {"tid": bound_tenant_id(), "ids": ids})).tuples().all())
+    since = dict((await db.execute(text(f"SELECT s.id, {COST_FOUND_SINCE} FROM sales s WHERE s.tenant_id = :t AND s.id = ANY(:ids) AND {RECORDED} > :opened"),  # noqa: S608
+                                   {"t": bound_tenant_id(), "ids": ids, "opened": opened.created_at})).tuples().all()
+                 ) if held() and (opened := await opening_entry(db, bound_tenant_id())) else {}
+    return {i: (Decimal(str(found.get(i) or 0)) - Decimal(str(since.get(i) or 0))).quantize(Decimal("0.01")) for i in ids}
+
+
+async def read_ahead(db: AsyncSession, ids: list) -> None:
+    """The payments and costs of many documents at once, for the entries being held (services/posting.holding)."""
+    held().known.update({("paid", i): p for i, p in (await _paid(db, ids)).items()} | {("cost", i): c for i, c in (await _costs(db, ids)).items()})
+
+
 async def _payments(db: AsyncSession, sale_id) -> list:
-    return (await db.execute(text(
-        "SELECT method, wallet_id, safe_id, SUM(amount) AS amount FROM sale_payments "
-        "WHERE tenant_id = :tid AND sale_id = :id "
-        "GROUP BY method, wallet_id, safe_id ORDER BY method"), {"tid": bound_tenant_id(), "id": sale_id})).all()
+    async def look() -> list:
+        return (await _paid(db, [sale_id]))[sale_id]
+    return await once(("paid", sale_id), look)
 
 
 async def _payments_before(db: AsyncSession, sale) -> list:
@@ -51,9 +88,9 @@ async def _payments_before(db: AsyncSession, sale) -> list:
 
 
 async def _cost(db: AsyncSession, sale_id) -> Decimal:
-    return Decimal(str(await db.scalar(text(
-        "SELECT COALESCE(SUM(qty * COALESCE(unit_cost, 0)), 0) FROM sale_items WHERE tenant_id = :tid AND sale_id = :id"),
-        {"tid": bound_tenant_id(), "id": sale_id}) or 0)).quantize(Decimal("0.01"))
+    async def look() -> Decimal:
+        return (await _costs(db, [sale_id]))[sale_id]
+    return await once(("cost", sale_id), look)
 
 
 async def _money_lines(db, tid, doc, payments, *, debit: bool, bank=None) -> tuple[list, Decimal]:
@@ -146,9 +183,10 @@ async def _cost_found_since(db: AsyncSession, tid, sale, user_id) -> None:
         f"AND (sale_id = :s{of_order})"), {"t": tid, "s": sale.id, **({"o": sale.order_id, "ahead": list(AHEAD)} if sale.order_id else {})})).scalars().all()
     if not left:
         return
-    own, back = await find(db, tid, "sale", sale.id, "confirm"), {}
+    own, opened, back = await find(db, tid, "sale", sale.id, "confirm"), await opening_entry(db, tid), {}
+    recorded = await db.scalar(text(f"SELECT {RECORDED} FROM sales s WHERE s.tenant_id = :t AND s.id = :s"), {"t": tid, "s": sale.id})
     for mv in await first_cost_shares(db, tid, left):
-        if own.created_at < mv.cost_found_at if own else mv.opened:
+        if recorded < mv.cost_found_at if own or (opened and recorded > opened.created_at) else mv.opened:
             back[mv.warehouse_id] = back.get(mv.warehouse_id, Decimal("0")) + (mv.value if mv.kind == "sale" else -mv.value)
     inventory, cogs = await role(db, tid, "inventory"), await role(db, tid, "cogs")
     lines = [line for branch, value in back.items() for line in (dr(inventory, value, warehouse_id=branch), cr(cogs, value, warehouse_id=branch))]

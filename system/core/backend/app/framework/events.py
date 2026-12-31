@@ -34,12 +34,11 @@ class ModuleOff(ConflictError):
     """What was asked needs a module that is off. `en` is for a screen in English (`detail_en`, app/factory.py)."""
 
     def __init__(self, module_id: str, why: str, why_en: str):
-        from app.framework.loader import manifest_index
+        from app.framework.shape import part_of
 
-        found = manifest_index().get(module_id, {})
-        name = found.get("name") or module_id
-        super().__init__(f"وحدة «{name}» واقفة، و{why}. شغّلها من «الوحدات» في الإعدادات، أو اطلب من صاحب المحل، وجرّب تاني.")
-        self.en = (f"The “{found.get('name_en') or name}” module is off, and {why_en}. Turn it on under Settings › Modules, "
+        name, name_en = part_of(module_id)
+        super().__init__(f"وحدة «{name}» مقفولة، و{why}. شغّلها من «شكل الشغل» في الإعدادات، أو اطلب من صاحب المحل، وجرّب تاني.")
+        self.en = (f"The “{name_en}” module is off, and {why_en}. Turn it on under Settings › How you work, "
                    "or ask the shop's owner, then try again.")
 
 

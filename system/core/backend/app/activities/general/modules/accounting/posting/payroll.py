@@ -148,7 +148,8 @@ async def _begun_with(db: AsyncSession, tid, account_id) -> dict:
     """), {"tid": tid, "a": account_id})).tuples().all())
 
 
-async def on_payroll_reopened(db: AsyncSession, *, period_id, month, expense_id, user_id=None, **_) -> None:
+async def on_payroll_reopened(db: AsyncSession, *, period_id, month, expense_id, user_id=None, before_opening=False, **_) -> None:
+    """`before_opening`: known to have been approved then, though it may have been approved again since (posting/later.py)."""
     tid, memo = tenant_of(), f"إعادة فتح رواتب شهر {month}"
     if await find(db, tid, "payroll", expense_id, "approve") is not None:
         await reverse_source(db, tid, "payroll", expense_id, "approve", user_id=_uid(user_id), memo=memo)
@@ -156,7 +157,7 @@ async def on_payroll_reopened(db: AsyncSession, *, period_id, month, expense_id,
     # Approved before the books opened: the opening entry carried its unpaid salaries, and left out the advances it had taken
     # back. The next approval posts both, so they go to what they were before this one.
     opened = await opening_entry(db, tid)
-    if opened is None or not await db.scalar(text("SELECT approved_at IS NULL OR approved_at < :at FROM hr_payroll_periods WHERE tenant_id = :tid AND id = :p"),
+    if opened is None or not before_opening and not await db.scalar(text("SELECT approved_at IS NULL OR approved_at < :at FROM hr_payroll_periods WHERE tenant_id = :tid AND id = :p"),
                                              {"tid": tid, "p": period_id, "at": opened.created_at}):
         return
     payable = await role(db, tid, "salaries_payable")

@@ -1,15 +1,17 @@
 """Repairs: the branch a ticket's device is in: the one that took it in, or the one it was sent to since. A shop with one
-branch is never asked about it nor shown it."""
+branch is never asked about it nor shown it. Everyone sees every branch's tickets, unless the shop keeps each branch to its
+own (`own_branch_only`, settings.json)."""
 from __future__ import annotations
 
 import json
 import uuid
 
 from fastapi import HTTPException
-from sqlalchemy import text
+from sqlalchemy import ColumnElement, or_, text, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.permissions.branches import must_work_in
+from app.framework.loader import registry
+from app.platform.permissions.branches import must_work_in, readable, several
 from app.platform.tenancy.context import bound_tenant_id
 
 NOT_A_BRANCH = "الفرع ده مش موجود أو موقوف. اختار فرع تاني."
@@ -29,6 +31,22 @@ def active(branches: list) -> list[dict]:
 def names(branches: list) -> dict[uuid.UUID, str]:
     """What each ticket's branch is called; empty in a shop that works in one."""
     return {b.id: b.name for b in branches} if active(branches) else {}
+
+
+async def each_its_own(db: AsyncSession) -> bool:
+    """The shop keeps each branch to its own tickets. Only while it has several open: one that closed its second branch has no
+    switch left to turn this off by."""
+    return bool((await registry.get_settings(db, "repairs"))["values"].get("own_branch_only")) and await several(db)
+
+
+async def seen_by(db: AsyncSession, user) -> tuple[uuid.UUID, ...] | None:
+    """The branches whose tickets this person sees; None: every one's."""
+    return (await readable(db, user)).warehouses if await each_its_own(db) else None
+
+
+def among(column, seen: tuple[uuid.UUID, ...] | None) -> ColumnElement[bool]:
+    """Those of the branches `seen`. A ticket no branch is known for is everybody's."""
+    return true() if seen is None else or_(column.is_(None), column.in_(seen))
 
 
 async def for_new(db: AsyncSession, asked: uuid.UUID | None, user) -> uuid.UUID | None:

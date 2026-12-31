@@ -282,11 +282,15 @@ def create_app(
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-Access"],
     )
 
     @app.middleware("http")
     async def add_security_headers(request: Request, call_next):
+        request.state.access = None
         response = await call_next(request)
+        if request.state.access:  # what a signed-in person may do now (permissions/access.py `seal`)
+            response.headers["X-Access"] = request.state.access
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "SAMEORIGIN"
         if settings.is_production:

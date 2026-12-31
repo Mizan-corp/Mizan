@@ -5,13 +5,14 @@ import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { Button } from "@/components/kit/button";
+import { Switch } from "@/components/kit/switch";
 import { Editor } from "@app/framework/settings/Editor";
-import { FIELD } from "@app/framework/settings/SettingRow";
+import { EDGE, FIELD, SWITCH } from "@app/framework/settings/SettingRow";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { Chips } from "./Chips";
 import { EveryBranch } from "./EveryBranch";
-import { SHORTEST_NAME, SHORTEST_PASSWORD, STAFF } from "./parts";
+import { HELP, managerSays, SHORTEST_NAME, SHORTEST_PASSWORD, STAFF } from "./parts";
 import type { Shop } from "./Staff";
 import { manages, told, worksInBranch } from "./work";
 
@@ -40,12 +41,15 @@ function Form({ shop, onDone }: { shop: Shop; onDone: () => void }) {
   const places = shop.branches.filter((b) => b.mine !== false);
   const [branches, setBranches] = useState<string[]>(!reaches && places.length === 1 ? [places[0].id] : []);
   const [every, setEvery] = useState(false);
+  const [manager, setManager] = useState(true);
   const [tried, setTried] = useState(false);
   const role = roles.find((r) => r.code === form.role);
   // With one branch the server gives it by itself; with several someone chooses, and everyone starts on their own.
   const chooses = shop.branches.length > 1, managing = !!role && manages({ permissions: role.grants, is_manager: false }, shop.permissions);
   const all = chooses && every && managing && reaches, needs = chooses && !all && !!role && (!reaches || worksInBranch(role.grants));
   const as = role && told(role, !chooses || all);
+  // The role that promises everything comes with the «مدير» switch on: without it, it takes nothing out of its own safe.
+  const boss = role?.code === "admin";
   const signIn = form.username.trim();
   const taken = shop.people.some((p) => p.username.toLowerCase() === signIn.toLowerCase());
   const wrong = {
@@ -81,7 +85,7 @@ function Form({ shop, onDone }: { shop: Shop; onDone: () => void }) {
       setTried(true);
       const first = (Object.keys(wrong) as (keyof typeof wrong)[]).find((k) => wrong[k]);
       if (first) document.getElementById(`${id}-${first}`)?.focus();
-      else if (!add.isPending) add.mutate({ full_name: form.full_name.trim(), username: signIn, password: form.password, role: form.role, ...(chooses && (all ? { all_branches: true } : { warehouse_ids: branches })) });
+      else if (!add.isPending) add.mutate({ full_name: form.full_name.trim(), username: signIn, password: form.password, role: form.role, ...(boss && { is_manager: manager }), ...(chooses && (all ? { all_branches: true } : { warehouse_ids: branches })) });
     }}>
       <div className="grid gap-4 sm:grid-cols-2">
         {field("full_name", t("الاسم"), { autoFocus: true, dir: "auto" })}
@@ -106,6 +110,12 @@ function Form({ shop, onDone }: { shop: Shop; onDone: () => void }) {
             {!all && <Chips options={places} value={branches} onChange={setBranches} />}
           </div>
           {why("branches")}
+        </div>
+      )}
+      {boss && (
+        <div className={cn("flex items-center justify-between gap-5 rounded-lg border px-3.5 py-2.5 text-sm", EDGE)}>
+          <div className="min-w-0"><p id={`${id}-manager`} className="font-medium">{t("مدير")}</p><p id={`${id}-manager-says`} className={HELP}>{t(managerSays(role!.grants))}</p></div>
+          <Switch aria-labelledby={`${id}-manager`} aria-describedby={`${id}-manager-says`} checked={manager} className={SWITCH} onCheckedChange={setManager} />
         </div>
       )}
       {add.isError && !refused && <p role="alert" className="text-[13px] text-destructive-ink">{(add.error as Error).message || t("ماتضافش. جرّب تاني.")}</p>}

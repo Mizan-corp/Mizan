@@ -22,6 +22,7 @@ report (D6, step 6).
 | `services/reports.py` | The reports of D8 and the reconciliation, from the ledger tables only |
 | `services/opening.py` | The opening entry (D10): plan, preview, post |
 | `services/drawers.py` | The cash in the drawers when the books open, and what was taken out at a closing and written in no safe |
+| `services/gap.py`, `posting/later.py`, `services/catch_up.py` | Missing days (below): the records with no entry, the rule that posts each, and a day's totals, posting, and the shop's word that it entered it |
 | `services/closing.py` | The year-end closing entry (D7) and its reversal |
 | `services/settings.py` | `acc_settings` (migration `v92_accounting_settings`): `fiscal_year_start`, `start_date` |
 | `services/journal.py` | Manual journal entries (D9): drafts, the posting rules, keeping the operational balances along; reversing manual and opening entries (D1) |
@@ -230,6 +231,10 @@ their reversal). The year-end closing never touches the VAT accounts, and the re
 | `PUT /accounting/settings` | `accounting:settings` | `fiscal_year_start` (1-12); refused while a year-end closing is in force |
 | `GET /accounting/opening/preview?date` | `accounting:view` | The opening entry's lines and totals, nothing posted |
 | `POST /accounting/opening` `{date}` | `accounting:settings` | Post the opening entry |
+| `GET /accounting/missing-days` | `accounting:view` | The days with something missing from the books: how many records of each kind, `waits_for` (the closed day that holds it), `said_by`, `said_at`; and `entries_by_hand`, those written since |
+| `GET /accounting/missing-days/totals?day&day…` | `accounting:view` | For up to 31 of them, what posting each would move every account by, with its `token`; or the `problem` that stops it (`kind`, `why`, and `account` when that is a stopped one). Nothing is saved |
+| `POST /accounting/missing-days/{day}` `{token}` | `accounting:settings` | Post the day, whole or not at all. 409 when its amounts aren't those the token was given for |
+| `PUT /accounting/missing-days`, `PUT /accounting/missing-days/back` `{days}` | `accounting:settings` | The shop entered these days itself; put them back on the list |
 | `POST /accounting/year-end?year=YYYY` | `accounting:close` | Post the year-end closing entry |
 | `POST /accounting/year-end/reverse?year=YYYY` | `accounting:close` | Reverse a year's closing entry (the only way to reopen its months) |
 | `GET /accounting/periods` | `accounting:view`, `:close` or `:settings` | Every month from the books' first one to the current month (newest first) with its status, who closed or reopened it and why, and `can_close` (with `closes_with`, the open months that close with it) / `can_reopen` (the latest closed one; D7); each fiscal year with its closing entry in force and its open months. Closing and reopening stay on `/periods` (finance) |
@@ -313,6 +318,7 @@ module too (App.tsx), so a workspace without accounting sees nothing of it.
 | `screens/AccountsPage.tsx` | `/accounting/accounts` | view (settings to edit) | The chart as a tree with today's balances; add a sub-account, rename, stop; the financial categories' accounts |
 | `screens/ReportsPage.tsx` | `/accounting/reports?tab=` | view | Trial balance, income statement, balance sheet, general ledger (paged, running balance), party statement, reconciliation, VAT (`tab=vat`: per month or range); date range and branch; CSV and print |
 | `screens/PeriodsPage.tsx` | `/accounting/periods` | close or settings | Months (closing one closes those before it, and says which; reopen with a reason), fiscal years (close, reverse the closing), the fiscal year's first month, the opening entry |
+| `screens/MissingDaysPage.tsx` | `/accounting/missing-days` (no menu entry: from the line under the tabs) | view (settings to post) | The days missing from the books, by month, what each month would move every account by, and one button that posts them |
 | `screens/OpeningPage.tsx` | `/accounting/opening` | settings | The opening wizard: start date, preview (lines, products skipped for having no cost), post. Every accounting screen shows a reminder while no opening entry is in force |
 
 Export is in the browser (`lib.ts`): CSV with a byte-order mark so Excel reads the Arabic, and a
@@ -393,6 +399,22 @@ is built from the then-current balances (each round has its own source id, so th
 idempotent). A shop that opened its books before staff's balances were carried corrects it with a manual entry, for
 what stood that day: Dr employee advances (the employee) / Cr opening balance equity for what they owed, and Dr opening
 balance equity / Cr salaries payable (the employee) for an approved salary not paid yet.
+
+## Missing days
+
+While Accounting is off, what the shop records gets no entry. Nothing keeps a history of on and off: a record made after the
+opening entry was posted, and that has no entry of its own, is missing (`services/gap.py`). So is what undid a record, when the undoing has
+none. Every kind the ledger posts has its query there and its rule in `posting/later.py`, which hands the record to the listener that would
+have posted it, with its own day. **A new posting rule needs both,** or what it misses while Accounting is off is never found.
+
+- **A day is posted whole or not at all,** and only as it was shown: the totals come from the same code, not saved, and the token holds them.
+- **A closed month keeps its days,** and a day that goes on from one of its records waits with it.
+- **A record that can't be posted** (its account is stopped) leaves its day out, and the others go in.
+- **Entered by hand:** a shop that wrote those days itself says so (`acc_days_by_hand`), and they are left out until it takes it back. What
+  is recorded on them later shows up by itself.
+- **The search reads every record since the opening entry,** so only the accounting pages ask for it, never the home or a sale.
+- **What can't be given back:** a branch's stock reset meanwhile deletes its movements, and a salary month approved and reopened leaves no
+  figures. «المطابقة» shows what remains.
 
 ## Year-end closing (D7)
 

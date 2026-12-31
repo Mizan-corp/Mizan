@@ -22,12 +22,18 @@ documents = APIRouter(route_class=PrintRoute)
 
 
 @router.post("/orders/price", response_model=schemas.DueOut, responses={409: {"model": schemas.Refused}})
-async def price(data: schemas.SendIn, db: AsyncSession = Depends(get_db), user: User = Depends(serve)):
+async def price(data: schemas.PriceIn, db: AsyncSession = Depends(get_db), user: User = Depends(serve)):
     """What an order comes to before it is sent. 409 with `lines` when some can't be."""
     try:
         return await bill.price(db, user, data)
     except orders.NotSent as e:
         return not_sent(e)
+
+
+@router.put("/orders/{order_id}/discount", response_model=schemas.OrderOut)
+async def give(order_id: uuid.UUID, data: schemas.GiveIn, db: AsyncSession = Depends(get_db), user: User = Depends(serve)):
+    """A discount on the whole bill, up to the most his role may give (sales/services/discounts.py). Whoever changes it gave it."""
+    return await orders.give(db, user, order_id, data.discount)
 
 
 @router.post("/orders/{order_id}/pay", response_model=schemas.PaidOut, responses={409: {"model": schemas.NotPaid}})

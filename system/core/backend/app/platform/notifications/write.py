@@ -43,10 +43,12 @@ def add_notification(db: AsyncSession, *, tenant_id: uuid.UUID, title: Words, bo
     return notification
 
 
-async def people(db: AsyncSession, tenant_id: uuid.UUID, *permissions: str, branch: uuid.UUID | None = None) -> list[uuid.UUID]:
+async def people(db: AsyncSession, tenant_id: uuid.UUID, *permissions: str, branch: uuid.UUID | None = None,
+                 everywhere: bool | None = None) -> list[uuid.UUID]:
     """The workspace's active users who may see something: one of their roles has any of
     `permissions`, or they own the workspace. Of a `branch`'s, those who work there; of what is the whole company's
-    (permissions/branches.py), those who reach every branch."""
+    (permissions/branches.py), those who reach every branch. `everywhere`: only who reaches every branch, or only
+    who doesn't, for an alert that says each of the two something else; in a shop of one place it is the same people."""
     from app.platform.permissions.branches import COMPANY
 
     return list((await db.execute(text("""
@@ -55,12 +57,14 @@ async def people(db: AsyncSession, tenant_id: uuid.UUID, *permissions: str, bran
         WHERE u.tenant_id = :t AND u.is_active
           AND (CAST(:branch AS uuid) IS NULL OR shop.one_place OR u.all_branches OR u.owner_account_id IS NOT NULL
                OR EXISTS (SELECT 1 FROM user_warehouses uw WHERE uw.user_id = u.id AND uw.warehouse_id = :branch))
+          AND (CAST(:everywhere AS boolean) IS NULL OR shop.one_place OR (u.all_branches OR u.owner_account_id IS NOT NULL) = :everywhere)
           AND (u.owner_account_id IS NOT NULL OR EXISTS (
             SELECT 1 FROM user_role_assignments a JOIN sys_roles r ON r.id = a.role_id
             WHERE a.tenant_id = :t AND a.user_id = u.id AND a.is_active
               AND (a.valid_from IS NULL OR a.valid_from <= now()) AND (a.valid_until IS NULL OR a.valid_until > now())
               AND (r.grants ?| CAST(:p AS text[]) OR ((shop.one_place OR u.all_branches) AND r.grants ?| CAST(:company AS text[])))))
-    """), {"t": tenant_id, "p": sorted({*permissions} - COMPANY), "company": sorted({*permissions} & COMPANY), "branch": branch})).scalars().all())
+    """), {"t": tenant_id, "p": sorted({*permissions} - COMPANY), "company": sorted({*permissions} & COMPANY), "branch": branch,
+          "everywhere": everywhere})).scalars().all())
 
 
 async def names_told(db: AsyncSession, tenant_id: uuid.UUID, audiences: set[str]) -> dict[str, dict[str, str]]:
@@ -81,36 +85,39 @@ async def names_told(db: AsyncSession, tenant_id: uuid.UUID, audiences: set[str]
 
 
 async def notify_people(db: AsyncSession, *permissions: str, tenant_id: uuid.UUID, title: Words, body: Words,
-                        branch: uuid.UUID | None = None, **more) -> list[uuid.UUID]:
+                        branch: uuid.UUID | None = None, everywhere: bool | None = None, **more) -> list[uuid.UUID]:
     """`add_notification` to each of `people`; returns them. The caller commits."""
-    ids = await people(db, tenant_id, *permissions, branch=branch)
+    ids = await people(db, tenant_id, *permissions, branch=branch, everywhere=everywhere)
     for user_id in ids:
         add_notification(db, tenant_id=tenant_id, user_id=user_id, title=title, body=body, **more)
     return ids
 
 
-async def claim_alert(db: AsyncSession, tenant_id: uuid.UUID, type: str, within: timedelta) -> bool:
+async def claim_alert(db: AsyncSession, tenant_id: uuid.UUID, type: str, within: timedelta, branch: uuid.UUID | None = None) -> bool:
     """Whether the caller should write the workspace's alert of this type now: it got none `within`
     this long. Two requests at the same moment can't both be told yes (#556): the second waits for the
     first one's transaction, then sees its alert. A yes holds the lock until the caller commits, so
-    write the alert and commit soon. When there is an alert already, the usual case, nothing is locked."""
+    write the alert and commit soon. When there is an alert already, the usual case, nothing is locked. `branch`: that branch's
+    alert (`data["branch"]`), which is apart from the others' and the company's."""
     async def sent() -> bool:
         return await db.scalar(text(
-            "SELECT 1 FROM notifications WHERE tenant_id = :t AND type = :k AND created_at >= now() - CAST(:w AS interval) LIMIT 1"),
-            {"t": tenant_id, "k": type, "w": within}) is not None
+            "SELECT 1 FROM notifications WHERE tenant_id = :t AND type = :k AND created_at >= now() - CAST(:w AS interval)"
+            " AND data_json->>'branch' IS NOT DISTINCT FROM CAST(:b AS text) LIMIT 1"),
+            {"t": tenant_id, "k": type, "w": within, "b": str(branch) if branch else None}) is not None
 
     if await sent():
         return False
-    await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"alert:{tenant_id}:{type}"})
+    await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"alert:{tenant_id}:{type}" + (f":{branch}" if branch else "")})
     return not await sent()
 
 
-async def told_items(db: AsyncSession, tenant_id: uuid.UUID, type: str) -> set[str]:
-    """The ids the workspace's alerts of this type were about (`data["items"]`) in the last ALERT_AGAIN_AFTER."""
+async def told_items(db: AsyncSession, tenant_id: uuid.UUID, type: str, branch: uuid.UUID | None = None) -> set[str]:
+    """The ids the workspace's alerts (or this branch's) of this type were about (`data["items"]`) in the last ALERT_AGAIN_AFTER."""
     return set((await db.execute(text("""
         SELECT DISTINCT jsonb_array_elements_text(data_json->'items') FROM notifications
         WHERE tenant_id = :t AND type = :k AND created_at >= now() - CAST(:w AS interval) AND jsonb_typeof(data_json->'items') = 'array'
-    """), {"t": tenant_id, "k": type, "w": ALERT_AGAIN_AFTER})).scalars())
+          AND data_json->>'branch' IS NOT DISTINCT FROM CAST(:b AS text)
+    """), {"t": tenant_id, "k": type, "w": ALERT_AGAIN_AFTER, "b": str(branch) if branch else None})).scalars())
 
 
 def count(n: int, one: str, many: str | None = None) -> str:
