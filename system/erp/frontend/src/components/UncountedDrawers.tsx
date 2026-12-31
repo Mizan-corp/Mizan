@@ -58,7 +58,7 @@ export function UncountedDrawers({ total, asked = { ready: true }, className = "
       <AlertTriangle className="size-4 shrink-0" aria-hidden />
       <span>
         {tf((total ? LEFT_OUT : SAID)[countForm(data.count)], { amount: moneyIn(data.total, cur), n: data.count })}
-        {counts && <>{" "}<Link to={tenantTo("/shifts")} state={{ viewShift: data.oldest }} className="font-bold whitespace-nowrap underline max-sm:-my-3 max-sm:inline-block max-sm:py-3">
+        {counts && <>{" "}<Link to={tenantTo("/shifts")} state={{ viewShift: data.oldest }} className="font-bold whitespace-nowrap underline max-sm:-my-3.5 max-sm:inline-block max-sm:py-3.5">
           {t(data.count === 1 ? "عِدّ الدرج" : "عِدّ أقدمهم")}</Link></>}
       </span>
     </p>
