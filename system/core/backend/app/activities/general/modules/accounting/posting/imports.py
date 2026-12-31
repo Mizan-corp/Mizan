@@ -1,7 +1,8 @@
 """The ledger's side of an Excel import and of undoing it (ADR-019, «تراجع عن الاستيراد»).
 
 - `import.saving`, around either: their entries are made as they go and written together at the end. An import takes
-  a minute or two, and every sale of the shop would wait for the entries' numbers until it is over.
+  a minute or two, and every sale of the shop would wait for the entries' numbers until it is over. The accounts of a
+  shop that has none yet are copied before it, and saved: the first row that posts would hold them the same way.
 - `import.undo_check`: refused while the ledger's opening entry in force was posted after the
   import: it took the imported stock and balances in (opening.py), and removing them would leave
   the books holding what the screens no longer have. Reverse the opening entry first.
@@ -15,9 +16,12 @@ from contextlib import asynccontextmanager
 
 from app.activities.general.modules.accounting.posting import inventory
 from app.activities.general.modules.accounting.posting.common import role, tenant_of
+from app.activities.general.modules.accounting.services.chart import ensure_chart
 from app.activities.general.modules.accounting.services.posting import (Held, active_source, cr, dr, holding, post, reverse_source,
                                                                               today, write)
 from app.core.exceptions import ConflictError
+from app.db.base import AsyncSessionLocal
+from app.platform.tenancy.context import bind_tenant
 
 OPENING_AFTER = ("القيد الافتتاحي للحسابات اتعمل بعد الاستيراد ده وفيه أرصدته — "
                  "اعكس القيد الافتتاحي الأول من شاشة الحسابات، وبعدين اتراجع عن الاستيراد")
@@ -25,9 +29,14 @@ OPENING_AFTER = ("القيد الافتتاحي للحسابات اتعمل بع
 
 @asynccontextmanager
 async def on_import_saving(db, **_):
+    tid = tenant_of()
+    async with AsyncSessionLocal() as own:
+        await bind_tenant(own, tid)
+        await ensure_chart(own, tid, complete=True)
+        await own.commit()
     with holding(Held()) as held:
         yield held
-        await write(db, tenant_of(), held)
+        await write(db, tid, held)
 
 
 async def on_import_undo_check(db, *, since, **_) -> None:

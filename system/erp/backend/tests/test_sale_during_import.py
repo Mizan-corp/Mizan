@@ -6,6 +6,7 @@ database refused it. Now the entries of an import and of its undo are made as th
 (posting.holding, `import.saving`).
 
 - A sale made after the last row, before anything is saved, goes through and is in the books.
+- So does one on a new shop's first day, when it has no accounts yet: the first entry copies them, and would hold them too.
 - What the shop has already is saved last: it can be sold while the new products are written, wherever the file has it.
 - A row refused by itself («استورد السطور السليمة بس») leaves nothing in the books.
 """
@@ -84,6 +85,18 @@ async def test_a_sale_goes_through_while_a_file_is_imported_and_while_it_is_undo
     # What the two sales took from the shelf is all that is left of the day.
     cost = await _one(env, "SELECT COALESCE(SUM(i.qty * i.unit_cost), 0) FROM sale_items i")
     assert await account(env, k.role) == was - (D(cost) if k.role == "inventory" else 0)
+
+
+async def test_a_sale_goes_through_on_the_day_the_books_are_turned_on(monkeypatch):
+    env, k = await _ws(accounting=True), KINDS["customers"]
+    assert await _one(env, "SELECT count(*) FROM acc_accounts") == 0
+    sold = _sells_at(monkeypatch, env, engine, "_remember")
+    async with _client() as c:
+        out = (await _run(c, env, "customers")).json()
+    assert out["committed"] and len(sold) == 1, out
+    assert await _there(env, "customers") == (2, k.worth, 1)
+    numbers, off = await _books(env)
+    assert len(numbers) == len(set(numbers)) > 2 and off == 0 and await account(env, k.role) == k.worth
 
 
 async def test_a_product_the_shop_has_is_sold_while_the_new_ones_are_written(monkeypatch):

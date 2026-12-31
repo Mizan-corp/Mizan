@@ -192,6 +192,8 @@ refused after 15 seconds. The undo did the same. Now:
   the books already use). Nothing changes in what they say.
 - **`import.saving`** goes around the rows of an import and around an undo (`events.around`): the ledger listens to it, and
   the import engine still knows nothing of the ledger.
+- **The accounts of a shop that has just turned Accounting on** are copied before the first row, in a transaction of their own.
+  The first entry copies them otherwise, and holds them to the end of the file the same way. They stay if the import is refused.
 - **A row refused by itself** («استورد السطور السليمة بس») takes its entry with it (`Held.apart`).
 - **What a sale still waits for:** the entries being written, at the end; and, for a product the shop has and never counted
   that gets its opening stock from the file, from that product's row to the end. New records are saved first and existing
