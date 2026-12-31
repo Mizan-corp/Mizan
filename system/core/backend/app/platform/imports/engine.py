@@ -313,6 +313,7 @@ async def _save(db: AsyncSession, user, importer: Importer, ev: Evaluation, mode
     """Write the rows and what is said about them, all but the commit. `keepers`: what the listeners of `import.saving` gave;
     each forgets, with its `apart()`, what it kept of a row that is refused by itself."""
     todo = [r for r in ev.rows if not r.errors and r.action != "skip"]
+    todo.sort(key=lambda r: r.action == "update")  # last, what the shop may be selling: it is held from its row to the end
     await importer.before_apply(db, ev.ctx, todo)
     for row in todo:
         try:

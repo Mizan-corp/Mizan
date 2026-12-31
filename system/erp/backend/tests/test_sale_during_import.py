@@ -6,6 +6,7 @@ database refused it. Now the entries of an import and of its undo are made as th
 (posting.holding, `import.saving`).
 
 - A sale made after the last row, before anything is saved, goes through and is in the books.
+- What the shop has already is saved last: it can be sold while the new products are written, wherever the file has it.
 - A row refused by itself («استورد السطور السليمة بس») leaves nothing in the books.
 """
 import asyncio
@@ -83,6 +84,22 @@ async def test_a_sale_goes_through_while_a_file_is_imported_and_while_it_is_undo
     # What the two sales took from the shelf is all that is left of the day.
     cost = await _one(env, "SELECT COALESCE(SUM(i.qty * i.unit_cost), 0) FROM sale_items i")
     assert await account(env, k.role) == was - (D(cost) if k.role == "inventory" else 0)
+
+
+async def test_a_product_the_shop_has_is_sold_while_the_new_ones_are_written(monkeypatch):
+    """One it never counted, whose first stock is in the file, before the others."""
+    env = await _open_shop()
+    pid, name = env["product_id"], await _one(env, "SELECT name FROM products WHERE id = :p", p=env["product_id"])
+    for table in ("stock_movements", "stock_balances", "warehouse_product_status"):
+        await _sql(env, f"DELETE FROM {table} WHERE tenant_id = :t AND product_id = :p", t=env["tenant_id"], p=pid)
+    await _sql(env, "UPDATE products SET stock_status = 'untracked' WHERE tenant_id = :t AND id = :p", t=env["tenant_id"], p=pid)
+    sold = _sells_at(monkeypatch, env, ProductImporter, "apply", lambda importer, db, ctx, row: row.values["name"] == "شاي")
+    sheet = xlsx(["الاسم", "الباركود", "التكلفة", "الرصيد الافتتاحي"], [[name, None, "60", "50"], ["شاي", "N1", "30", "10"]])
+    async with _client() as c:
+        out = await run(c, "/products/import", sheet, env["h"]["admin"])
+    assert (out["counts"]["created"], out["counts"]["updated"], len(sold)) == (1, 1, 1)
+    assert (await _books(env))[1] == 0
+    assert await _one(env, "SELECT qty FROM stock_balances WHERE product_id = :p", p=pid) == 50  # as the file has it
 
 
 async def test_a_row_refused_by_itself_leaves_nothing_in_the_books(monkeypatch):
