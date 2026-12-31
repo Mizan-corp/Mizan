@@ -29,8 +29,8 @@ BOX = "حسابات وخزن تانية (مش في الدرج)"
 
 
 def _grand_total(page: str) -> str:
-    """The figure under «الإجمالي الكلي» on the printed shift."""
-    return re.search(r"الإجمالي الكلي</span>\s*<span[^>]*>([^<]*)</span>", page)[1]
+    """The figure under «إجمالي الدرج والمحافظ» on the printed shift."""
+    return re.search(r"إجمالي الدرج والمحافظ</span>\s*<span[^>]*>([^<]*)</span>", page)[1]
 
 
 async def _shop(accounting=True) -> dict:

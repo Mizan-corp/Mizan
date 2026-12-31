@@ -9,6 +9,7 @@ import pytest
 
 from app.activities.general.modules.sales.services import held
 from app.activities.general.modules.sales.services.record import Payment, Source
+from app.platform.permissions.roles import standard_permissions
 from app.platform.tenancy import clock
 from tests.test_branch_of_an_account import call, shop
 from tests.test_money_before_bill import TICKET, _back, _do, _key, _take
@@ -105,6 +106,12 @@ async def test_a_cashier_is_offered_his_branchs_accounts_without_their_balances_
     await call(env, "PUT", f"/users/{(await call(env, 'GET', '/auth/me', 'seller'))['id']}/warehouses", json={"warehouse_ids": [str(env["warehouse_id"])]})
     rows = await call(env, "GET", "/safes", "seller", params={"branch": str(env["warehouse_id"])})
     assert [(r["name"], "balance" in r) for r in rows if r["safe_type"] == "bank"] == [("هنا", False), ("الشركة", False)]
+    # Whatever the standard role of who sells or repairs: names, and no figure in the answer at all.
+    for role in ("cashier", "repairs_desk", "repairs_technician"):
+        env["h"][role] = await _user(env["tenant_id"], role, sorted(standard_permissions(role)))
+        for path in ("/safes", "/wallets"):
+            assert all("balance" not in r for r in await call(env, "GET", path, role)), (role, path)
+    assert all("balance" in r for r in await call(env, "GET", "/safes"))
     assert (await _till(env, status=403, payment_method="bank", safe_id=there))["code"] == "account_elsewhere"
     for safe, code in ((str(env["safe_id"]), "account_kind"), (str(uuid.uuid4()), "account_unknown")):
         assert (await _till(env, status=404 if code == "account_unknown" else 400, payment_method="bank", safe_id=safe))["code"] == code

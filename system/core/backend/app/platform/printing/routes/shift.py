@@ -333,7 +333,7 @@ async def print_shift_summary(shift_id: uuid.UUID,
     <div style="display:flex;flex-direction:column;gap:6px">
       {outside("المحافظ الإلكترونية", wallet_totals)}{outside("حسابات وخزن تانية (مش في الدرج)", elsewhere)}
       <div style="border:2px solid #111;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;margin-top:auto">
-        <span style="font-size:11px;font-weight:700">الإجمالي الكلي</span>
+        <span style="font-size:11px;font-weight:700">إجمالي الدرج والمحافظ</span>
         <span style="font-size:20px;font-weight:900">{ar_egp(total_all)}</span>
       </div>{left_out}
     </div>
