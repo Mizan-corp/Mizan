@@ -14,6 +14,7 @@ class UserCreate(BaseModel):
     # The branches they work in; left out, a shop with one branch gives that one.
     warehouse_ids: list[uuid.UUID] | None = Field(None, max_length=500)
     all_branches: bool = False
+    is_manager: bool = False  # the «مدير» switch: takes money out of a safe, approves for others
 
     @field_validator("username", "full_name")
     @classmethod

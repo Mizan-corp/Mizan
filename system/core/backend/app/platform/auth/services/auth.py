@@ -147,8 +147,9 @@ async def create_user(db: AsyncSession, data, by: User) -> User:
         raise
     await db.refresh(user)
     # Access comes from roles (ADR-006 phase 3): the standard role for their role name.
-    await rights.give_access(db, by, user, data.role)
-    await audit_log(db, "user", "create", by.id, by.full_name, user.id, {"username": user.username, "role": user.role},
+    await rights.give_access(db, by, user, data.role, manager=data.is_manager)
+    await audit_log(db, "user", "create", by.id, by.full_name, user.id,
+                    {"username": user.username, "role": user.role, **({"is_manager": True} if user.is_manager else {})},
                     f"إضافة {user.full_name}")
     if data.all_branches:
         await rights.set_every_branch(db, by, user, True)
