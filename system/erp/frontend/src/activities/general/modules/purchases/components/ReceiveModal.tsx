@@ -18,7 +18,7 @@ import { useVat } from "@app/lib/vat";
 import { useWriteOnce } from "@app/lib/writeOnce";
 import { readAmount } from "@activities/general/modules/inventory/lib";
 import type { PurchaseDetail } from "../api";
-import { type ReceiveRow, receiveIssues, receivePayload, receiveRows, receiveTotal } from "../lib";
+import { asksPrice, type ReceiveRow, receiveIssues, receivePayload, receiveRows, receiveTotal } from "../lib";
 import { ORDER_WORDS } from "../orderStrings";
 import { SupplierField, useSupplierChoice } from "./SupplierField";
 import "../receiveStrings";
@@ -68,7 +68,8 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
            aria-invalid={readsTwoWays(r.qty, r.unit) || undefined} />);
   const readings = (r: ReceiveRow, i: number, look: string) => readsTwoWays(r.qty, r.unit) && <TwoReadings typed={r.qty} unit={r.unit} className={look} onPick={(q) => set(i, { qty: q })} />;
   const cost = (r: ReceiveRow, i: number, width: string) => (
-    <Input className={`num ${width}`} inputMode="decimal" aria-label={tf("تكلفة {name}", { name: r.product_name })} value={r.unit_cost} onChange={(e) => set(i, { unit_cost: e.target.value })} />);
+    <Input className={`num ${width}`} inputMode="decimal" aria-label={tf("تكلفة {name}", { name: r.product_name })} value={r.unit_cost} onChange={(e) => set(i, { unit_cost: e.target.value })}
+           aria-invalid={asksPrice(r) || undefined} />);
   const free = (r: ReceiveRow) => readAmount(r.unit_cost, 2)?.isZero() && <span className="text-xs text-muted">{t("ببلاش (هدية من المورد)")}</span>;
   const batch = (r: ReceiveRow, i: number, width: string) => (
     <Input className={`code ${width}`} dir="ltr" maxLength={64} aria-label={tf("تشغيلة {name}", { name: r.product_name })} value={r.batch_number} onChange={(e) => set(i, { batch_number: e.target.value })} />);

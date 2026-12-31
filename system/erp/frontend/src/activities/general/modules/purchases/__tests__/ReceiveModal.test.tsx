@@ -72,10 +72,12 @@ describe("receiving goods on a phone", () => {
     show([SAFE], { unit_cost: "0.00" });
     const price = (await screen.findByLabelText("تكلفة كابل نحاس")) as HTMLInputElement;
     expect(price.value).toBe("");
+    expect(price.getAttribute("aria-invalid")).toBe("true");
     expect(document.getElementById(confirm().getAttribute("aria-describedby")!)!.textContent).toBe("اكتب سعر «كابل نحاس»، أو 0 لو ببلاش (هدية من المورد)");
     expect(confirm().disabled).toBe(true);
     fireEvent.change(price, { target: { value: "0" } });
     expect(screen.getByText("ببلاش (هدية من المورد)")).toBeTruthy();
+    expect(price.getAttribute("aria-invalid")).toBeNull();
     fireEvent.click(confirm());
     await waitFor(() => expect(state.post).toHaveBeenCalledWith("/purchases/o1/receive", expect.objectContaining({ items: [expect.objectContaining({ unit_cost: "0" })] })));
   });

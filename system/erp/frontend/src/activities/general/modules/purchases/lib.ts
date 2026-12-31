@@ -38,6 +38,8 @@ export interface ReceiveRow {
   expiry_date: string;
 }
 
+type Say = (ar: string, vars: Record<string, string>) => string;
+
 /** An order's cost as its box starts. A 0 there may be a price nobody knew yet: an empty box, so whoever receives says which. */
 export const costBox = (cost: string | number | null | undefined) => (D(cost ?? 0).isZero() ? "" : String(D(cost!)));
 
@@ -51,10 +53,20 @@ export function receiveRows(lines: PurchaseLine[]): ReceiveRow[] {
     }));
 }
 
+/** Something of it arrives, and its price is still an empty box. */
+export const asksPrice = (r: ReceiveRow) => !r.unit_cost.trim() && (readQuantity(r.qty, r.unit)?.gt(0) ?? false);
+
+function noPrice(rows: ReceiveRow[], tf: Say): string {
+  const n = rows.length;
+  if (n === 1) return tf("اكتب سعر «{name}»، أو 0 لو ببلاش (هدية من المورد)", { name: rows[0].product_name });
+  const products = n === 2 ? tf("صنفين", {}) : tf(n % 100 >= 3 && n % 100 <= 10 ? "{n} أصناف" : "{n} صنف", { n: String(n) });
+  return tf("{products} من غير سعر. اكتب السعر، أو 0 لو ببلاش (هدية من المورد)", { products });
+}
+
 /** Problems that stop the receipt (Arabic), one per line at most, plus "nothing arrives". */
 export function receiveIssues(rows: ReceiveRow[], tf: (ar: string, vars: Record<string, string>) => string = (ar, vars) => erpFormat("ar", ar, vars)): string[] {
   const out: string[] = [];
-  let any = false;
+  let any = false, asked = false;
   for (const r of rows) {
     const q = r.qty.trim() === "" ? D(0) : readQuantity(r.qty, r.unit);
     if (readsTwoWays(r.qty, r.unit)) { out.push(tf("اختار كمية «{name}»", { name: r.product_name })); continue; }
@@ -62,8 +74,10 @@ export function receiveIssues(rows: ReceiveRow[], tf: (ar: string, vars: Record<
     if (q.gt(D(r.remaining))) { out.push(tf("كمية «{name}» أكبر من المتبقي ({left})", { name: r.product_name, left: D(r.remaining).toString() })); continue; }
     if (q.gt(0)) {
       any = true;
-      if (!r.unit_cost.trim()) out.push(tf("اكتب سعر «{name}»، أو 0 لو ببلاش (هدية من المورد)", { name: r.product_name }));
-      else if (readAmount(r.unit_cost, 2) === null) out.push(tf("تكلفة «{name}» غير صحيحة", { name: r.product_name }));
+      if (asksPrice(r)) {
+        if (!asked) out.push(noPrice(rows.filter(asksPrice), tf));
+        asked = true;
+      } else if (readAmount(r.unit_cost, 2) === null) out.push(tf("تكلفة «{name}» غير صحيحة", { name: r.product_name }));
     }
   }
   if (!any && !out.length) out.push(tf("أدخل كمية صنف واحد على الأقل", {}));
@@ -101,7 +115,6 @@ export function orderTotal(lines: OrderLine[]): Decimal {
   return lines.reduce((s, l) => s.plus((readQuantity(l.qty, l.unit) ?? D(0)).times(readAmount(l.unit_cost, 2) ?? D(0))), D(0));
 }
 
-type Say = (ar: string, vars: Record<string, string>) => string;
 const inArabic: Say = (ar, vars) => erpFormat("ar", ar, vars);
 
 export function orderIssues(lines: OrderLine[], tf: Say = inArabic): string[] {
