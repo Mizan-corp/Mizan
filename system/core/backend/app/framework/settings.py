@@ -51,6 +51,7 @@ from app.framework.loader import (
     registry,
 )
 from app.framework.screens import allowed, installed
+from app.platform.permissions.branches import lacking
 
 ORDER = 100  # where something that states no order goes: after what does
 NOT_SENT = ("read_by", "permission", "feature", "only", "optional", "now", "now_en")  # the declaration's own, of no use to the app
@@ -143,13 +144,15 @@ def _here(entry: dict) -> bool:
 
 
 def _sent(entry: dict, **more) -> dict:
-    return {**{k: v for k, v in entry.items() if k not in NOT_SENT and k != "settings"},
+    # A need of the shop itself, one word, is answered in layout(); the one sent names a setting ("<owner>.<key>").
+    return {**{k: v for k, v in entry.items() if k not in NOT_SENT and k != "settings" and not (k == "needs" and "." not in v)},
             "order": entry.get("order", ORDER), **more}
 
 
-def layout(active: list[str], granted: frozenset) -> dict:
+def layout(active: list[str], granted: frozenset, without: frozenset = frozenset()) -> dict:
     """The groups, pages and sections for someone holding `granted` in a workspace with `active` modules and
-    features (a section may say it is part of one). A page with nothing on it for them isn't there."""
+    features (a section may say it is part of one). A page with nothing on it for them isn't there. `without`: what
+    this workspace doesn't have of what a section can need (screens.py)."""
     present = [o for o in owners() if (o.always or installed(o.id, active)) and _has_a_use(o, active)]
     pages = {p["id"]: p for o in present for p in o.declared.get("pages", []) if _here(p)}
     # A panel may hold nothing of its own but links to settings of other pages.
@@ -161,7 +164,7 @@ def layout(active: list[str], granted: frozenset) -> dict:
         for section in owner.declared.get("sections", []):
             if section["page"] not in pages or not _here(section) or not allowed(section["permission"], granted):
                 continue
-            if section.get("feature") and f"{owner.id}.{section['feature']}" not in active:
+            if section.get("feature") and f"{owner.id}.{section['feature']}" not in active or section.get("needs") in without:
                 continue
             # Several owners may share one panel; the one that gives its "order" gives its title too, whether or not it has a row in it.
             at = (section["page"], section["id"])
@@ -214,7 +217,7 @@ async def pages(db: AsyncSession, user) -> dict:
     from app.framework.features import open_to
 
     modules, features = await open_to(db, user)
-    out = layout([*modules, *features], user.effective_permissions)
+    out = layout([*modules, *features], user.effective_permissions, await lacking(db))
     shown = {s["name"]: s for panel in out["sections"] for s in panel["settings"]}
     each = {s["name"] for panel in out["sections"] if panel.get("each") for s in panel["settings"]}
     named = _by_owner(shown)

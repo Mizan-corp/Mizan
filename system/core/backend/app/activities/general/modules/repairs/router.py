@@ -89,7 +89,7 @@ async def earlier_repairs(phone: Annotated[str | None, Query(max_length=32)] = N
 async def get_ticket(ticket_id: uuid.UUID, db: AsyncSession = Depends(get_db),
                      user: User = Depends(require_perm(VIEW, MANAGE))):
     detail = await service.ticket_detail(db, ticket_id, user)
-    return {**detail, "message_waiting": bool(await queue.waiting(db, [messages.MESSAGES], ticket_id))}
+    return {**detail, "message_waiting": bool(await queue.waiting(db, [messages.MESSAGES], user, ticket_id))}
 
 
 @tickets.post("/{ticket_id}/stage", response_model=TicketWriteOut)

@@ -96,8 +96,12 @@ export function StockBehind({ line, ...opened }: Opened & { line: StockLine }) {
 
 const WHY: Record<ShiftBehind["kind"], string> = {
   closed: "عجز الدرج وقت العد", late_sale: "الفاتورة {ref} وصلت بعد إغلاق الوردية", never_taken: "دفعة من {ref} طلعت ما اتاخدتش", owed: "رجع لـ {ref} من خصم العجز",
+  held: "فلوس كانت مكتوبة مع {ref}، واتحسبت عجز",
   salary: "عجز اتخصم من المرتبات",
 };
+
+const why = (x: ShiftBehind) => x.kind === "salary" && D(x.value).gt(0) ? "رجع في المرتبات من خصم العجز"
+  : x.kind === "held" && !x.ref ? "فلوس كانت مكتوبة مع حد من الفريق، واتحسبت عجز" : WHY[x.kind];
 
 export function ShiftsBehind(opened: Opened) {
   const { t, tf, locale } = useErpText();
@@ -113,7 +117,7 @@ export function ShiftsBehind(opened: Opened) {
       differs="الدفاتر فيها {books} والورديات دي {here}. الفرق قيد اتكتب بالإيد، أو مرتبات شهر اتفتحت بعد اعتمادها." row={(x) => <>
         <div className="min-w-0">
           <p className="break-words font-semibold">{what(x)}</p>
-          <p className="mt-1 text-xs text-muted">{tf(x.kind === "salary" && D(x.value).gt(0) ? "رجع في المرتبات من خصم العجز" : WHY[x.kind], { ref: `\u2068${x.ref ?? ""}\u2069` })}<Facts of={[x.branch, when(x)]} /></p>
+          <p className="mt-1 text-xs text-muted">{tf(why(x), { ref: `\u2068${x.ref ?? ""}\u2069` })}<Facts of={[x.branch, when(x)]} /></p>
           {x.kind !== "closed" && x.closed_at && <p className="mt-1 text-xs text-muted">{tf("الوردية اتقفلت {when}", { when: dateTime(x.closed_at) })}</p>}
         </div>
         <p className="num shrink-0 font-semibold">{moneyIn(behindAmount("shift_shortage", x.value), cur)}</p>

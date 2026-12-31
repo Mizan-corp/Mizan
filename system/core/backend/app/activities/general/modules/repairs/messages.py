@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import uuid
 from datetime import timedelta
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.repairs import branch as B
+from app.activities.general.modules.repairs import parts
 from app.activities.general.modules.repairs import prices as P
 from app.activities.general.modules.repairs.models import RepairTicket
 from app.activities.general.modules.repairs.service import RECORD, closed, stages_of
@@ -44,9 +46,9 @@ WORDS = (
     Message("repair.update", "وصل لفين", "Where it is now",
             f"{_AR} {_HIS} دلوقتي: {{stage}}[ {{note}}]{_FOLLOW}", f"{_EN} {_ITS} is now: {{stage}}[ {{note}}]{_FOLLOW_EN}"),
     Message("repair.ready", "الجهاز جاهز", "Device is ready",
-            f"{_AR} {_HIS} جاهز، تقدر تيجي تستلمه[ من {{branch}}].[ العنوان: {{address}}.][ تليفون الفرع: {{branch_phone}}.]",
-            f"{_EN} {_ITS} is ready. You can come and pick it up[ from {{branch}}].[ Address: {{address}}.][ The branch’s phone: {{branch_phone}}.]",
-            on=True, lasts=timedelta(days=7), version=2),
+            f"{_AR} {_HIS} جاهز، تقدر تيجي تستلمه[ من {{branch}}].[ العنوان: {{address}}.][ تليفون الفرع: {{branch_phone}}.][ {{account}}]",
+            f"{_EN} {_ITS} is ready. You can come and pick it up[ from {{branch}}].[ Address: {{address}}.][ The branch’s phone: {{branch_phone}}.][ {{account}}]",
+            on=True, lasts=timedelta(days=7), version=3),
     Message("repair.delivered", "شكراً بعد التسليم", "Thanks, after handover",
             f"{_AR} {_HIS} اتسلّم. شكراً إنك اخترتنا، ولو احتجت أي حاجة كلمنا هنا.",
             f"{_EN} {_ITS} has been handed over. Thank you for choosing us. If you need anything, message us here."),
@@ -85,8 +87,22 @@ def suggested(stages: list[dict], stage: str) -> tuple[str, dict | None]:
     return f"repair.{shown['id'] if shown['id'] in ('ready', 'delivered') else 'update'}", shown
 
 
+def _account(price, paid: Decimal | None, lang: str) -> str | None:
+    """What is left of the price the customer agreed to, for one who paid some of it before the invoice."""
+    if not paid or price is None or P.state(price) != "approved":
+        return None
+    def said(amount: Decimal) -> str:
+        return money.format(amount, lang, price.currency)
+    left = price.amount - paid
+    if left > 0:
+        return f"You’ve paid {said(paid)}. {said(left)} is left to pay." if lang == "en" else f"دفعت {said(paid)}، والباقي عليك {said(left)}."
+    if left < 0:
+        return f"We owe you {said(-left)}." if lang == "en" else f"ليك عندنا {said(-left)}."
+    return "You’ve paid in full, so there is nothing left to pay." if lang == "en" else "دفعت المبلغ كله، ومفيش حاجة باقية عليك."
+
+
 def values(ticket: RepairTicket, shop: str, stage: dict | None, price, link: str | None, lang: str,
-           collect: dict[str, str]) -> dict[str, str | None]:
+           collect: dict[str, str], paid: Decimal | None = None) -> dict[str, str | None]:
     named = (lang == "en" and (stage or {}).get("name_en")) or (stage or {}).get("name") or "-"
     note, covers = (ticket.public_note or "").strip(), (price.note or "").strip() if price else ""
     return {
@@ -96,7 +112,8 @@ def values(ticket: RepairTicket, shop: str, stage: dict | None, price, link: str
         "amount": _sentence(money.format(price.amount, lang, price.currency)) if price else None,
         "covers": covers and _sentence(covers), "inspection": _with_inspection(price, lang),
         # The branch to come to, in a shop of several (branch.py). A full stop follows each in the words.
-        "branch": collect.get("name"), "address": collect.get("address", "").rstrip(". "), "branch_phone": collect.get("phone")}
+        "branch": collect.get("name"), "address": collect.get("address", "").rstrip(". "), "branch_phone": collect.get("phone"),
+        "account": _account(price, paid, lang)}
 
 
 async def ready_of(db: AsyncSession, tickets: list[RepairTicket]) -> dict[uuid.UUID, Ready]:
@@ -109,6 +126,8 @@ async def ready_of(db: AsyncSession, tickets: list[RepairTicket]) -> dict[uuid.U
     # A device sent to another branch after it was ready: the message is offered again, once for each time it was moved.
     moved = await B.moved_since_ready(db, RECORD, [t.id for t in tickets if suggested(stages, t.stage)[0] == "repair.ready"] if collect else [])
 
+    paid = await parts.paid_so_far(db, [t.id for t in tickets if suggested(stages, t.stage)[0] == "repair.ready"])
+
     def one(ticket: RepairTicket) -> Ready:
         fits, stage = suggested(stages, ticket.stage)
         price = prices.get(ticket.id)
@@ -120,7 +139,7 @@ async def ready_of(db: AsyncSession, tickets: list[RepairTicket]) -> dict[uuid.U
         return Ready(
             customer=ticket.customer_name, phone=ticket.customer_phone, lang=lang_of(ticket), ref=ticket.tracking_code,
             link=f"/repairs/tickets/{ticket.id}", says=tuple(dict.fromkeys(says)), about=str(price.id) if asked else moved.get(ticket.id, ""),
-            values={lang: values(ticket, shop[lang], stage, price, links[lang], lang, collect.get(ticket.warehouse_id, {})) for lang in LANGS})
+            values={lang: values(ticket, shop[lang], stage, price, links[lang], lang, collect.get(ticket.warehouse_id, {}), paid.get(ticket.id)) for lang in LANGS})
 
     return {t.id: one(t) for t in tickets}
 
@@ -130,7 +149,14 @@ async def _ready(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, Read
         RepairTicket.tenant_id == bound_tenant_id(), RepairTicket.id.in_(ids)))).scalars()))
 
 
+async def _open_to(db: AsyncSession, user, ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    seen = await B.seen_by(db, user)
+    return set(ids) if seen is None else set((await db.execute(select(RepairTicket.id).where(
+        RepairTicket.tenant_id == bound_tenant_id(), RepairTicket.id.in_(ids), B.among(RepairTicket.warehouse_id, seen)))).scalars())
+
+
 MESSAGES = Messages(
     record=RECORD, permission="repairs:view", messages=WORDS, ready=_ready, title="رسايل الصيانة", title_en="Repair messages",
     sample={"ar": {"customer": "أحمد فتحي", "device": "Samsung A54", "code": "R-1042", "amount": "850 ج.م.", "covers": "شامل قطع الغيار."},
-            "en": {"customer": "Ahmed Fathy", "device": "Samsung A54", "code": "R-1042", "amount": "850 EGP.", "covers": "Parts included."}})
+            "en": {"customer": "Ahmed Fathy", "device": "Samsung A54", "code": "R-1042", "amount": "850 EGP.", "covers": "Parts included."}},
+    open_to=_open_to)

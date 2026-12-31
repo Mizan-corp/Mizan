@@ -46,7 +46,8 @@ export function entriesOf({ groups, ...answer }: SettingsAnswer): Entry[] {
   const pageOf = new Map(pages.map((p) => [p.id, p]));
   const within = (p: SettingsPageInfo): [string[], number] => [wordsOf(p.title, p.title_en), 1.2];
   const out: Entry[] = pages.map((p) => (
-    { id: p.id, page: p, title: p.title, title_en: p.title_en, fields: [[wordsOf(p.title, p.title_en), 3], [wordsOf(p.words), 2], [wordsOf(p.intro, p.intro_en), 0.8]] }
+    // A page's words count as its name does: «فرع» is the branches' page before a setting that only mentions a branch.
+    { id: p.id, page: p, title: p.title, title_en: p.title_en, fields: [[wordsOf(p.title, p.title_en), 3], [wordsOf(p.words), 3], [wordsOf(p.intro, p.intro_en), 0.8]] }
   ));
   for (const s of sections) {
     const page = pageOf.get(s.page);

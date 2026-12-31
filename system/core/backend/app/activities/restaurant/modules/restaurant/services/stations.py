@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.inventory.models.product import Category
 from app.activities.restaurant.modules.restaurant import schemas
 from app.activities.restaurant.modules.restaurant.models import RestaurantStation, RestaurantStationItem
+from app.activities.restaurant.modules.restaurant.services import paper
 from app.activities.restaurant.modules.restaurant.services.branch import branch, record
 from app.activities.restaurant.modules.restaurant.services.in_use import station_is_busy
 from app.core.exceptions import ConflictError, NotFoundError
@@ -89,9 +90,11 @@ async def add_station(db: AsyncSession, user: User, data: schemas.StationNew) ->
 
 
 async def _may_become(db: AsyncSession, station: RestaurantStation, how: str | None) -> None:
-    """Orders waiting on its screen have to be finished there."""
+    """Orders waiting on its screen have to be finished there. Papers that wait have no printer any more."""
     if how != station.how and how in ("paper", "none") and await station_is_busy(db, station.id):
         raise ConflictError(f"«{station.name}» عنده طلبات لسه ما خلصتش. خلّصها الأول وبعدين غيّر الطريقة.")
+    if station.how in paper.ON_PAPER and how not in paper.ON_PAPER:
+        await paper.no_longer(db, station)
 
 
 async def save_station(db: AsyncSession, user: User, station_id: uuid.UUID, data: schemas.StationIn) -> schemas.StationsOut:

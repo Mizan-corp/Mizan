@@ -104,6 +104,8 @@ addErpStrings({
   "من تاريخ": "From",
   "إلى تاريخ": "To",
   "المصدر": "Sold from",
+  "الفرع": "Branch",
+  "كل فروعي": "All my branches",
   "الكل": "All",
   "المحل": "The shop",
   "الموقع": "Website",

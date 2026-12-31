@@ -87,12 +87,12 @@ async def test_permissions_say_which_belong_to_installed_modules_and_are_named_i
 def test_what_the_staff_page_says_about_roles_and_permissions_is_whole():
     from app.framework.loader import manifest_index
     from app.platform.permissions.access import AREAS, declared_permissions
-    from app.platform.permissions.roles import ROLE_ABOUT, ROLE_LABELS
+    from app.platform.permissions.roles import ROLE_ABOUT, ROLE_LABELS, brought
 
     arabic = re.compile(r"[\u0600-\u06ff]")
     wrong = [p["id"] for p in declared_permissions() if not arabic.search(p["name"]) or arabic.search(p["name_en"])]
     wrong += [f"{p['id']}: no area {p['area']}" for p in declared_permissions() if p.get("area", "selling") not in AREAS]
-    wrong += [f"{mid} brings no role {r}" for mid, m in manifest_index().items() for r in m.get("brings_roles", []) if r not in ROLE_LABELS]
+    wrong += [f"{mid} brings no role {r}" for mid, m in manifest_index().items() for r in brought(m) if r not in ROLE_LABELS]
     wrong += [code for code in ROLE_LABELS if not arabic.search(ROLE_ABOUT.get(code, ("", ""))[0]) or not re.fullmatch(r"[^\u0600-\u06ff]+", ROLE_ABOUT[code][1])]
     assert wrong == []
 

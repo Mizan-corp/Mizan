@@ -15,7 +15,7 @@ from app.db.base import AsyncSessionLocal
 from app.framework.settings import counted
 from app.platform.permissions.branches import EVERY_BRANCH_SQL
 from app.platform.notifications.write import add_notification, count, isolated, notify_people, people
-from app.activities.general.modules.inventory.services.stock import count_low_stock
+from app.activities.general.modules.inventory.services.stock import short_of
 from app.activities.general.modules.sales.models.sale import Sale
 from app.activities.general.modules.pos.models import Shift, ShiftStatus
 from app.platform.tenancy.context import current_tenant_id
@@ -158,9 +158,17 @@ def _sales_in_words(sales: dict, theirs: bool) -> tuple[str, str]:
     return ar, en
 
 
+def _short_in_words(low: int) -> tuple[str, str]:
+    if not low:
+        return "مفيش أصناف محتاجة توريد.", "No items need restocking."
+    return (f"محتاج توريد: {counted(low, 'صنف واحد', 'صنفين', 'أصناف', 'صنف')} عند حد الطلب أو أقل.",
+            f"{count(low, 'item')} reached {'its' if low == 1 else 'their'} reorder point or ran out "
+            f"and {'needs' if low == 1 else 'need'} restocking.")
+
+
 async def generate_daily_metrics_digest(db: AsyncSession, due: datetime.datetime | None = None) -> dict[str, Any]:
     """Tells every active workspace's people who may see its reports (`reports`) their day: net sales by
-    the reports' rule, of the branches each of them reads, and how many products are low (inventory/services/stock.LOW_STOCK), the sample data
+    the reports' rule, and how many products are short (inventory/services/stock.py), both of the branches each of them reads, the sample data
     left out. The nightly timer fires at midnight in Cairo (01:00 in summer), when the shop's new day has no
     sales yet, so the day is the one six hours ago: the day that just ended. `due`: when it should have run, for
     one that runs late because the shop's server was off."""
@@ -172,22 +180,15 @@ async def generate_daily_metrics_digest(db: AsyncSession, due: datetime.datetime
     date = f"{day:%d/%m/%Y}"
     tenant_ids = (await db.execute(select(Tenant.id).where(Tenant.status.in_(["active", "trial"])))).scalars().all()
     for tenant_id in tenant_ids:
-        low = await count_low_stock(db, tenant_id, samples=False)
-        if low:
-            low_ar = f"محتاج توريد: {counted(low, 'صنف واحد', 'صنفين', 'أصناف', 'صنف')} عند حد الطلب أو أقل."
-            low_en = (f"{count(low, 'item')} reached {'its' if low == 1 else 'their'} reorder point or ran out "
-                      f"and {'needs' if low == 1 else 'need'} restocking.")
-        else:
-            low_ar, low_en = "مفيش أصناف محتاجة توريد.", "No items need restocking."
-
         # Near the plan's monthly invoices, those of them who run the workspace read it here too.
         plan = await invoice_limit_state(db, tenant_id, day)
         run_it = set(await people(db, tenant_id, RUNS)) if plan else set()
-        told: dict[tuple[uuid.UUID, ...] | None, tuple[str, str]] = {}
+        told: dict[tuple[uuid.UUID, ...] | None, tuple[tuple[str, str], tuple[str, str]]] = {}
         for user_id, theirs in (await _their_branches(db, tenant_id, await people(db, tenant_id, "reports"))).items():
             if theirs not in told:
-                told[theirs] = _sales_in_words(await workspace_day_sales(db, tenant_id, day, theirs), theirs is not None)
-            sales_ar, sales_en = told[theirs]
+                told[theirs] = (_sales_in_words(await workspace_day_sales(db, tenant_id, day, theirs), theirs is not None),
+                                _short_in_words((await short_of(db, theirs, tenant_id=tenant_id, samples=False)).products))
+            (sales_ar, sales_en), (low_ar, low_en) = told[theirs]
             plan_ar = plan_en = ""
             if user_id in run_it:
                 used, limit = f"{plan['used']:,}", f"{plan['max']:,}"

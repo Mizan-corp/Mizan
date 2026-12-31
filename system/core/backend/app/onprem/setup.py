@@ -24,7 +24,7 @@ from sqlalchemy import func, select, text
 
 from app.platform.licensing import keys as licensing
 from app.catalog import canonical_activity, canonical_modules
-from app.framework.activation import SECTOR_TO_PRESET, set_active_modules
+from app.framework.activation import set_active_modules
 from app.platform.auth.security import hash_password
 from app.platform.tenancy.context import bind_tenant, install_tenancy_events
 from app.db.base import AsyncSessionLocal, Base, engine
@@ -141,7 +141,7 @@ async def create_workspace(payload: dict, *, admin_username: str, admin_password
         from app.activities.general.modules.finance.services.safes import ensure_default_safe
 
         await ensure_default_safe(db, tenant.id)  # expenses and receipts need a safe from the first day
-        await set_active_modules(db, tenant.active_modules, preset_id=SECTOR_TO_PRESET.get(tenant.sector))
+        await set_active_modules(db, tenant.active_modules)
         existing = {s.key: s for s in (await db.scalars(select(StoreSetting).where(StoreSetting.tenant_id == tenant.id))).all()}
         for key, value in (("store_name", tenant.name), ("currency", "EGP")):
             if key not in existing:

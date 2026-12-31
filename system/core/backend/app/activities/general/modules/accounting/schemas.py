@@ -1,6 +1,6 @@
 """Accounting: request and response schemas."""
 import uuid
-from datetime import date as Date
+from datetime import date as Date, datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -29,6 +29,14 @@ class OpeningCreate(BaseModel):
     date: Date | None = None  # the start date; today when omitted
 
 
+class PostDay(BaseModel):
+    token: str | None = Field(None, max_length=64)  # of the totals that were shown
+
+
+class DaysIn(BaseModel):
+    days: list[Date] = Field(..., min_length=1, max_length=400)
+
+
 class SettingsUpdate(BaseModel):
     fiscal_year_start: int = Field(..., ge=1, le=12)
 
@@ -53,3 +61,49 @@ class DraftIn(BaseModel):
 class ReverseIn(BaseModel):
     date: Date | None = None  # today for a manual entry, the entry's own date for the opening entry
     memo: str | None = Field(None, max_length=300)
+
+
+class MissingDay(BaseModel):
+    day: Date
+    records: dict[str, int]  # how many of each kind
+    waits_for: Date | None
+    said_by: str | None
+    said_at: datetime | None
+
+
+class MissingDays(BaseModel):
+    days: list[MissingDay]
+    entries_by_hand: int
+
+
+class StoppedAccount(BaseModel):
+    name: str
+    name_en: str | None
+
+
+class DayProblem(BaseModel):
+    """What stops a day: the kind of the record, why, and the stopped account when that is it."""
+    kind: str | None
+    why: str
+    account: StoppedAccount | None
+
+
+class AccountMove(BaseModel):
+    code: str
+    name: str
+    name_en: str | None
+    debit: Decimal
+    credit: Decimal
+
+
+class DayTotals(BaseModel):
+    day: Date
+    problem: DayProblem | None
+    accounts: list[AccountMove]
+    token: str | None
+
+
+class DayPosted(BaseModel):
+    day: Date
+    already: bool
+    records: int

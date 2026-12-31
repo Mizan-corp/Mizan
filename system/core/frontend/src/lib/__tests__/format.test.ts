@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { D, date, dateTime, dayMonth, formatTime, longDate, money, moneyEGP, qty, signedMoney } from "@/lib/format";
+import { D, date, dateTime, dayMonth, formatTime, longDate, money, moneyEGP, nearDateTime, qty, signedMoney } from "@/lib/format";
 
 /** A date without the marks that keep it whole. */
 const bare = (text: string) => text.replace(/[\u2066-\u2069]/g, "");
@@ -56,6 +56,15 @@ describe("dates and money in the page's language", () => {
     expect(bare(formatTime(AT))).toBe("12:41 م");
     expect(bare(dayMonth(AT))).toBe("24 ديسمبر");
     expect(bare(longDate(AT))).toBe("الخميس، 24 ديسمبر 2026");
+  });
+
+  it("says the year of a near moment only when it isn't this one", () => {
+    const near = (lang: string, now: string) => { page(lang); return bare(nearDateTime(AT, new Date(now))); };
+    expect(near("ar", "2026-12-30T00:00:00Z")).toBe("24 ديسمبر، 12:41 م");
+    expect(near("ar", "2026-12-31T22:30:00Z"), "2027 already in Cairo").toBe("24 ديسمبر 2026، 12:41 م");
+    expect(near("en", "2026-12-30T00:00:00Z")).toBe("24 Dec, 12:41 PM");
+    expect(near("en", "2027-01-02T00:00:00Z")).toBe("24 Dec 2026, 12:41 PM");
+    expect(nearDateTime(null)).toBe("—");
   });
 
   // A number cell is left to right (`.num`). «‏28‏/12‏/2026، 3:00 ص» fell apart in one: the day landed at

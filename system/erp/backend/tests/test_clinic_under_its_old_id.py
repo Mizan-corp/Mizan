@@ -51,6 +51,16 @@ async def _clinic(*modules: str) -> tuple[uuid.UUID, dict]:
     return await _workspace("healthcare", ["core", "sales", "finance", "pharmacy", *modules])
 
 
+async def _save(c: AsyncClient, headers: dict, on: bool) -> list[str]:
+    """The clinic turned on or off on «شكل الشغل», as its page does it: seen first, then saved. What is on after it."""
+    press = {"presses": [{"name": "clinic", "on": on}]}
+    seen = await c.post("/modules/shape/look", headers=headers, json=press)
+    assert seen.status_code == 200, seen.text
+    r = await c.put("/modules/shape", headers=headers, json={**press, "expects": [x["name"] for x in seen.json()["changes"]]})
+    assert r.status_code == 200, r.text
+    return (await c.get("/modules", headers=headers)).json()["active_modules"]
+
+
 async def _patient(tid) -> None:
     await _run("INSERT INTO clinic_patients (id, tenant_id, patient_mrn, full_name, national_id, phone, gender, date_of_birth, blood_group, "
                "allergies, chronic_conditions, insurance_provider, insurance_policy_no, copay_percent) "
@@ -123,13 +133,11 @@ async def test_a_clinic_listed_under_the_old_id_can_be_removed_and_brought_back(
     tid, headers = await _clinic(OLD)
     await _patient(tid)
     async with _client() as c:
-        r = await c.post("/modules/clinic/uninstall", headers=headers, json={"confirm": "delete", "data": "keep"})
-        assert r.status_code == 200, r.text
-        assert not {"clinic", OLD} & set(r.json()["active_modules"])
+        assert not {"clinic", OLD} & set(await _save(c, headers, False))
         assert not {"clinic", OLD} & set((await _one("SELECT active_modules FROM tenants WHERE id = :t", t=tid))["active_modules"])
         assert (await c.get("/clinic/patients", headers=headers)).status_code in (403, 404)
-        back = await c.post("/modules/clinic/toggle", headers=headers, json={"enabled": True})
-        assert back.status_code == 200 and "clinic" in back.json()["restored"], back.text
+        assert "clinic" in await _save(c, headers, True)
+        assert (await c.get("/clinic/patients", headers=headers)).status_code == 200
     assert await _patients(tid) == 1
 
 
@@ -144,9 +152,10 @@ async def test_data_kept_under_the_old_id_comes_back_however_long_it_was():
     async with AsyncSessionLocal() as s:
         assert await stopped(s) == {"clinic": {"clinic"}}
     async with _client() as c:
-        assert [r["module_id"] for r in (await c.get("/modules/retention", headers=headers)).json()] == ["clinic"]
-        r = await c.post("/modules/clinic/toggle", headers=headers, json={"enabled": True})
-        assert "clinic" in r.json()["restored"], r.text
+        left = (await c.get("/modules/left", headers=headers)).json()
+        assert [(x["module"], x["deleted"]) for x in left] == [("clinic", False)]
+        assert "clinic" in await _save(c, headers, True)
+        assert (await c.get("/modules/left", headers=headers)).json() == []
     assert await _patients(back) == 1
 
 

@@ -1,7 +1,7 @@
 {
   "id": "clinic",
-  "name": "العيادات والمراكز الطبية والمستشفيات",
-  "name_en": "Healthcare & Clinic/Hospital ERP",
+  "name": "العيادة",
+  "name_en": "Clinic",
   "activity": "healthcare",
   "kind": "business",
   "version": "1.0.0",

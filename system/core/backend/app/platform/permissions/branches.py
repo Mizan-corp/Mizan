@@ -119,6 +119,11 @@ async def runs_company(db: AsyncSession, user) -> bool:
     return every_branch(user) or await one_place(db)
 
 
+async def lacking(db: AsyncSession) -> frozenset[str]:
+    """What this workspace doesn't have yet of what a screen or a section of the settings may need ("needs")."""
+    return frozenset() if await several(db) else frozenset({"branches"})
+
+
 async def must_read(db: AsyncSession, user, *branches, missing: str, what: str = "") -> None:
     """A record of these branches, for a user who reads one of them. `missing` is what the address says
     of a record that doesn't exist (`what` is must_change's: a helper may be given either)."""
@@ -155,6 +160,12 @@ async def must_work_in(db: AsyncSession, user, *branches, what: str = "") -> Non
         place = " و".join(called(n) for n in names) or "الفرع ده"
         said = f"{what} على {place}، وانت مش مضاف {'عليهم' if len(names) > 1 else 'عليه'}" if what else f"انت مش مضاف على {place}"
         raise ForbiddenError(f"{said}. اطلب من المدير يضيفك.")
+
+
+def in_order(table: str = "w") -> str:
+    """How every list of branches is sorted: WH2 before WH10, by the number in the code (its letters first)."""
+    return (f"regexp_replace({table}.code, '[0-9].*$', ''), CAST(substring({table}.code FROM '[0-9]+') AS numeric) NULLS FIRST, "
+            f"{table}.code, {table}.name")
 
 
 def called(name: str) -> str:

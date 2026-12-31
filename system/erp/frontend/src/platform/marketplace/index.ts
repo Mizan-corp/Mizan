@@ -10,9 +10,13 @@ const definition: ModuleDefinition = {
   status: "active",
   screens: {},
   widgets: {},
-  routes: [{ path: "modules", perm: "", component: movedTo("/settings/modules", { "#themes": "/settings/look" }) }],
+  routes: [
+    { path: "modules", perm: "", component: movedTo("/settings/work", { "#themes": "/settings/look" }) },
+    { path: "settings/modules", perm: "", component: movedTo("/settings/work") },
+  ],
   settings: {
-    "marketplace.modules": lazy(() => import("./settings/Modules")),
+    "marketplace.left": lazy(() => import("./settings/Left")),
+    "marketplace.shape": lazy(() => import("./settings/Shape")),
     "marketplace.store": lazy(() => import("./settings/Store")),
   },
 };

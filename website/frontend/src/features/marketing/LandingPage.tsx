@@ -384,8 +384,8 @@ export default function LandingPage() {
               </h2>
               <p className="text-sm sm:text-base text-[#77716E] leading-relaxed">
                 {isAr
-                  ? "كل الأقسام المتاحة لنشاطك في كل الباقات. تضيف ما تحتاجه من شاشة «الوحدات»."
-                  : "Every section open to your kind of shop is on every plan. Add the ones you need from the “Modules” screen."}
+                  ? "كل الأقسام المتاحة لنشاطك في كل الباقات. تضيف ما تحتاجه من صفحة «شكل الشغل»."
+                  : "Every section open to your kind of shop is on every plan. Add the ones you need from the “How you work” page."}
               </p>
             </div>
 

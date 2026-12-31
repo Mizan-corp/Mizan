@@ -155,6 +155,8 @@ addErpStrings({
   "بيجهز إيه من المنيو؟": "What does it make from the menu?",
   "افتح الصفحة دي على الجهاز اللي هناك": "Open this page on the screen that is there",
   "وسجّل دخول بحد شغال في المطبخ.": "Sign in as someone who works in the kitchen.",
+  "افتح الصفحة دي على الجهاز الموصول بالطابعة": "Open this page on the device connected to the printer",
+  "جرّب منها ورقة، وسيبها مفتوحة. الورق بيطلع منها.": "Print a test paper from it, and leave it open. The papers come out from there.",
   "انسخ اللينك": "Copy the link",
   "اللينك اتنسخ": "Link copied",
   "ما اتنسخش. انسخه بإيدك.": "It couldn't be copied. Copy it by hand.",

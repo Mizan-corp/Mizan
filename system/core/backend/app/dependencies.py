@@ -92,9 +92,10 @@ async def get_current_user(
     await ensure_workspace_open(db, user)
     if request.method in ("POST", "PUT", "PATCH", "DELETE"):
         await ensure_workspace_writable(db, user, request)
-    from app.platform.permissions.access import load_acting
+    from app.platform.permissions.access import load_acting, seal
 
     await load_acting(db, user)  # the role the user acts as, and its permissions
+    request.state.access = seal(user)
     return user
 
 

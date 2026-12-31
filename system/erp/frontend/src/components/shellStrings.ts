@@ -10,10 +10,10 @@ addErpStrings({
   "سجّل دخولك هناك مرة واحدة.": "Sign in there once.",
   "افتح العنوان الجديد": "Open the new address",
   // A page whose module is off (ModuleOff)
-  "الوحدة دي مقفولة": "This module is off",
-  "تقدر تشغّلها من «الوحدات».": "You can turn it on under Modules.",
-  "اطلب من صاحب المحل يشغّلها.": "Ask the shop’s owner to turn it on.",
-  "الوحدات": "Modules",
+  "الجزء ده مقفول": "This part is off",
+  "تقدر تشغّله من «شكل الشغل».": "You can turn it on under “How you work”.",
+  "اطلب من صاحب المحل يشغّله.": "Ask the shop’s owner to turn it on.",
+  "شكل الشغل": "How you work",
   // Sidebar
   "مساحة العمل": "Workspace",
   "القائمة الرئيسية": "Main menu",
@@ -31,6 +31,17 @@ addErpStrings({
   // Top bar
   "فتح القائمة": "Open the menu",
   "الفروع والمخازن": "Branches and stores",
+  "كل فروعي": "All my branches",
+  "دوّر على فرع": "Find a branch",
+  "مفيش فرع بالاسم ده": "No branch has that name",
+  "فرع واحد": "1 branch",
+  "فرعين": "2 branches",
+  "{n} فروع": "{n} branches",
+  "{n} فرع": "{n} branches",
+  "هتبيع في {branch}": "You’ll be selling in {branch}",
+  "الكاشير بيشتغل في فرع واحد: الفواتير والوردية والمخزون بيتسجلوا عليه. لو عايز فرع تاني، اختاره هنا، أو من اسم الفرع فوق في أي وقت.":
+    "The till works in one branch: its invoices, shift and stock are all recorded there. For another branch, choose it here, or any time from the branch’s name at the top.",
+  "ابدأ البيع": "Start selling",
   "وردية نشطة": "Shift open",
   "بدون وردية": "No shift",
   "بحث شامل (Ctrl+K)": "Search everything (Ctrl+K)",

@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Numeric, String, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Numeric, String, Text, func, text
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -37,6 +37,7 @@ class StockMovement(TenantScoped, Base):
     __tablename__ = "stock_movements"
     __table_args__ = (
         Index("idx_stock_movements_product_warehouse", "product_id", "warehouse_id"),
+        Index("idx_stock_movements_cost_found", "sale_id", postgresql_where=text("cost_found_at IS NOT NULL")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

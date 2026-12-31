@@ -62,6 +62,10 @@ async def test_each_step_is_ticked_by_the_shop_itself(made):  # noqa: F811
         await _exec(tid, "UPDATE tenants SET created_at = now() - interval '15 days' WHERE id = :t")
         assert not (await steps())["show"]
         await _exec(tid, "UPDATE tenants SET created_at = now() WHERE id = :t")
+        # New here, and selling for a month: it brought its sales from another program.
+        await _exec(tid, "UPDATE sales SET created_at = now() - interval '31 days' WHERE tenant_id = :t")
+        assert not (await steps())["show"]
+        await _exec(tid, "UPDATE sales SET created_at = now() WHERE tenant_id = :t")
         assert (await steps())["show"]
         await _exec(tid, "INSERT INTO site_activation (id, tenant_id, host, slug, page_path, enabled) VALUES (gen_random_uuid(), :t, :h, :h, 'home', true)",
                     h=f"x{uuid.uuid4().hex[:10]}.example")

@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pagination import Page
+from app.core.search import named_or_numbered
 from app.activities.general.modules.purchases.owed import PERSON
 from app.dependencies import get_db, require_perm
 from app.framework import idempotency
@@ -73,7 +74,7 @@ def _people(user, asked: bool) -> bool:
 
 def supplier_filters(type: str | None, include_inactive: bool, search: str | None,
              inactive_with_balance: bool = False, people: bool = False) -> tuple[str, dict]:
-    """The list's filter. `inactive_with_balance`: only stopped suppliers whose account is not
+    """The list's filter. `search`: as customers are found. `inactive_with_balance`: only stopped suppliers whose account is not
     settled (what the list's «أرصدة على حسابات موقوفة» line opens). `people`: with those a module owes."""
     if inactive_with_balance:
         where = "NOT is_active AND balance <> 0"
@@ -85,9 +86,8 @@ def supplier_filters(type: str | None, include_inactive: bool, search: str | Non
     if type:
         where += " AND type=:type"
         params["type"] = type
-    if search and search.strip():
-        where += " AND (name ILIKE :q OR phone ILIKE :q)"
-        params["q"] = f"%{search.strip()}%"
+    if found := named_or_numbered(search, "suppliers", params):
+        where += f" AND {found}"
     return where, params
 
 
@@ -97,8 +97,8 @@ async def list_suppliers(type: SupplierType | None = None, include_inactive: boo
                          search: str | None = Query(None, max_length=128),
                          page: int = Query(1, ge=1), page_size: int = Query(200, ge=1, le=1000),
                          db: AsyncSession = Depends(get_db), user=Depends(require_perm("purchases", "finance", "accounting:view"))):
-    """Suppliers with their balances: for purchasing, finance and the ledger's party picker (which
-    loads up to 1,000). `search`: part of the name or the phone. `people`: also those a module owes (finance)."""
+    """Suppliers with their balances, for purchasing and finance. A form asks for the few that match what is typed.
+    `people`: also those a module owes (finance)."""
     from app.framework.fields import masker
 
     where, params = supplier_filters(type, include_inactive, search, inactive_with_balance, _people(user, people))

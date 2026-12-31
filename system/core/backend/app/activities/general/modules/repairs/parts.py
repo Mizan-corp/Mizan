@@ -18,6 +18,7 @@ from app.activities.general.modules.sales.services.discounts import cents
 from app.framework import features
 
 RECORD = "repair_ticket"
+MODULE = "repairs"  # what its sales and the money held for them are kept under
 FEATURE = "repairs.parts_invoice"
 STILL_ON = "فيه قطع على التذكرة لسه من غير فاتورة. اعمل الفاتورة، أو شيل القطع اللي ما اتركبتش عشان ترجع المخزون."
 NOT_BILLED = "العميل وافق على السعر ولسه مفيش فاتورة للجهاز ده. من غيرها فلوسه مش هتبان في الدرج ولا في المبيعات."
@@ -36,6 +37,13 @@ async def is_on(db: AsyncSession) -> bool:
 async def held_of(db: AsyncSession, ticket: RepairTicket) -> held.Held:
     """What was paid for the ticket before an invoice (deposits.py), and what is left of it."""
     return (await held.held_for(db, source(ticket).module, [ticket.id]))[ticket.id]
+
+
+async def paid_so_far(db: AsyncSession, tickets: list[uuid.UUID]) -> dict[uuid.UUID, Decimal]:
+    """What the customer of each of these has paid, while there is no invoice to say it."""
+    paid = {i: h.total for i, h in (await held.held_for(db, MODULE, tickets)).items() if h.total}
+    billed = await sales.billed(db, MODULE, paid) if paid else set()
+    return {i: total for i, total in paid.items() if i not in billed}
 
 
 async def may_bill(db: AsyncSession, on: list[RepairPart], paid: Decimal) -> bool:
@@ -69,7 +77,7 @@ def total_of(parts: list[RepairPart]) -> Decimal:
 
 
 def source(ticket: RepairTicket) -> sales.Source:
-    return sales.Source("repairs", ticket.id)
+    return sales.Source(MODULE, ticket.id)
 
 
 async def invoice_of(db: AsyncSession, ticket: RepairTicket):

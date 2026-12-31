@@ -15,6 +15,7 @@ from decimal import Decimal
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.pos.answers import short_shifts
 from app.activities.general.modules.pos.models import Shift
 from app.framework.questions import ask
 from app.platform.tenancy.clock import local_date
@@ -78,5 +79,7 @@ async def effect(db: AsyncSession, shift: Shift, amount: Decimal, user) -> Effec
         found.refusal, found.status = HIS_OWN, 403
     if found.refusal:
         return found
-    found.pay = await ask(db, "shift.shortage_changing", shift_id=shift.id, short=found.shortage - found.corrected)
+    # What of it salaries go by, which has too the cash that was in somebody's name (answers.py); the counting never had that.
+    now = (await short_shifts(db, shift_ids=[shift.id]))[0]["short"]
+    found.pay = await ask(db, "shift.shortage_changing", shift_id=shift.id, short=max(now - amount, ZERO))
     return found

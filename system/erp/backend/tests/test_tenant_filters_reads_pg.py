@@ -41,7 +41,7 @@ _seeded: list[SimpleNamespace] = []
 TABLES = """archived_documents audit_log batches_lot_movements batches_lots categories collection_items customer_adjustments
 customer_payments customers doc_counters drawer_transactions expense_vendors expenses ext_records financial_categories
 hr_advances hr_attendance hr_audit_log hr_employees hr_payroll_entries hr_payroll_periods hr_settings hr_shifts
-module_retention payment_wallets pharmacy_controlled_logs pharmacy_controlled_returns pharmacy_prescriptions product_collections products
+module_retention payment_wallets pharmacy_batches pharmacy_controlled_logs pharmacy_controlled_returns pharmacy_drugs pharmacy_prescriptions product_collections products
 purchase_order_items purchase_orders safe_transactions safes sale_items sale_payments sales shifts stock_balances
 stock_movements store_settings subcategories supplier_transactions suppliers users warehouses""".split()
 
@@ -148,7 +148,7 @@ async def _workspace(n: int) -> SimpleNamespace:
             "INSERT INTO pharmacy_controlled_logs (id, tenant_id, batch_number, patient_name, patient_national_id, prescriber_doctor,"
             " quantity, transaction_type, product_id, logged_at) VALUES (gen_random_uuid(), :tid, 'B-1', 'مريض', '1', 'طبيب', :b,"
             " 'dispense', :product, now())",
-            "INSERT INTO module_retention (id, module_id, mode) VALUES (gen_random_uuid(), 'salon', 'kept')",
+            "INSERT INTO module_retention (id, module_id, mode) VALUES (gen_random_uuid(), 'pharmacy', 'kept')",
         ):
             await s.execute(text(sql), {k: v for k, v in p.items() if f":{k}" in sql})
         await s.commit()
@@ -462,9 +462,11 @@ async def r_managers(s, w):
 
 @read
 async def r_removed_modules(s, w):
-    from app.platform.marketplace.router import retention
+    from app.platform.marketplace.left import what_is_left
 
-    return await retention(db=s, _=w.person)
+    # What the pharmacy left once it is off, with how many of each kind.
+    await s.execute(text("UPDATE tenants SET active_modules = active_modules - 'pharmacy' - 'batches' WHERE id = :t"), {"t": w.tid})
+    return await what_is_left(db=s, _=w.person)
 
 
 @read

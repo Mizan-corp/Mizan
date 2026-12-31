@@ -10,6 +10,7 @@ import pytest
 
 from app.activities.pharmacy.modules.batches import service as batches
 from app.platform.tenancy import clock
+from tests.midday import midday  # noqa: F401
 from tests.test_offline_last_day import _offer
 from tests.test_order_is_a_sale import _sql
 from tests.test_prescription_every_road import CONTROLLED, PRESCRIPTION, _client, _pharmacy, cleanup_db_connections, pytestmark  # noqa: F401

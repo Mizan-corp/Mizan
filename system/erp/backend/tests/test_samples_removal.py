@@ -524,11 +524,14 @@ async def test_every_seeder_marks_its_rows_and_they_all_go(made, sector):  # noq
     tid, h = await _new(made, plan="pro", scale="medium", demo_data=True, sector=sector)
     empty, _ = await _new(made, plan="pro", scale="medium", sector=sector)
     tables = [t for t in await _tenant_tables() if t not in ("audit_log", "sample_records")]
+    parts = {part: (t.name, by) for t in samples.tables().values() if not t.flagged for part, by in t.parts}  # marked with their record
     for t in tables:
         rows = (await _rows(tid, f'SELECT count(*) FROM "{t}" x WHERE tenant_id = :t' + (
             " AND NOT is_demo" if t in FLAGGED else
             f" AND NOT EXISTS (SELECT 1 FROM sample_records r WHERE r.tenant_id = :t AND r.table_name = '{t}' AND r.record_id = x.id::text)"
             if t in samples.tables() else
+            f" AND NOT EXISTS (SELECT 1 FROM sample_records r WHERE r.tenant_id = :t AND r.table_name = '{parts[t][0]}' AND r.record_id = x.{parts[t][1]}::text)"
+            if t in parts else
             " AND NOT EXISTS (SELECT 1 FROM products p WHERE p.id = x.product_id AND p.is_demo)" if t == "warehouse_product_status" else "")))[0][0]
         fresh = (await _rows(empty, f'SELECT count(*) FROM "{t}" WHERE tenant_id = :t'))[0][0]
         # The sample safe stands in for the one an empty shop is given.
@@ -544,15 +547,45 @@ async def test_every_seeder_marks_its_rows_and_they_all_go(made, sector):  # noq
 
 
 @pg
+async def test_a_repair_shop_keeps_the_tickets_it_worked_on(made):  # noqa: F811
+    """Moving, pricing, answering or billing a sample ticket makes it the shop's, with the invoice it made."""
+    tid, h = await _new(made, demo_data=True, sector="electronics")
+    of = {stage: str(i) for i, stage in await _exec(tid, "SELECT id, stage FROM repair_tickets WHERE tenant_id = :t")}
+    async with _client() as c:
+        bar = await _ok(c.get("/platform/samples", headers=h))
+        assert bar["counts"]["repair_tickets"] == 6 and set(bar["records"]["repair_tickets"]) == set(of.values())
+        await _ok(c.post(f"/repairs/tickets/{of['received']}/stage", headers=h, json={"stage": "diagnosis"}))
+        await _ok(c.post(f"/repairs/tickets/{of['diagnosis']}/price", headers=h, json={"amount": "400"}))
+        branch, = (await _exec(tid, "SELECT id FROM warehouses WHERE tenant_id = :t AND NOT is_demo"))[0]
+        await _ok(c.post("/shifts/open", headers=h, json={"warehouse_id": str(branch), "initial_amount": "0"}))
+        price = (await _ok(c.get(f"/repairs/tickets/{of['ready']}", headers=h)))["item"]["price"]["id"]
+        sold = await _ok(c.post(f"/repairs/tickets/{of['ready']}/invoice", headers=h, json={
+            "request_id": str(uuid.uuid4()), "price_id": price, "warehouse_id": str(branch), "payments": [{"method": "cash"}]}))
+        plan, done = await _remove(c, h)
+    assert done["kept"]["repair_tickets"] == 3 and done["removed"]["repair_tickets"] == 3
+    assert {str(i) for i, in await _exec(tid, "SELECT id FROM repair_tickets WHERE tenant_id = :t")} == {of["received"], of["diagnosis"], of["ready"]}
+    assert [str(i) for i, in await _exec(tid, "SELECT id FROM sales WHERE tenant_id = :t")] == [sold["bill"]["invoice"]["id"]]
+
+
+@pg
 async def test_nobody_is_written_to_from_a_sample(made):  # noqa: F811
-    """A sample's number may be somebody's: the message of a sample invoice, or of a real one made out to a sample
-    customer, can be read, and there is no chat to open."""
-    tid, h = await _new(made, demo_data=True)
+    """A sample's number may be somebody's: its message can be read, there is no chat to open, and moving it queues
+    nothing. The same for a sample invoice, and for a real one made out to a sample customer."""
+    tid, h = await _new(made, demo_data=True, sector="electronics")
+    of = {stage: str(i) for i, stage in await _exec(tid, "SELECT id, stage FROM repair_tickets WHERE tenant_id = :t")}
     async with _client() as c:
         async def says(path):
             m = await _ok(c.get(path, headers=h))
             assert m["items"] and all(i["text"] and i["text_en"] for i in m["items"]), path
             return m["whatsapp"], m["sample"]
+
+        assert await says(f"/repairs/tickets/{of['ready']}/messages") == (None, True)
+        await _ok(c.post(f"/repairs/tickets/{of['repairing']}/stage", headers=h, json={"stage": "ready"}))
+        assert (await _ok(c.get("/customer-messages/waiting", headers=h)))["items"] == []
+        assert not (await _ok(c.get(f"/repairs/tickets/{of['repairing']}", headers=h)))["message_waiting"]
+        real = (await _ok(c.post("/repairs/tickets", headers=h, json={
+            "customer_name": "منى", "customer_phone": "01000000001", "device_label": "لابتوب", "fault": "مش بيفتح"})))["item"]
+        assert await says(f"/repairs/tickets/{real['id']}/messages") == ("201000000001", False)
 
         sample_sale, = (await _exec(tid, "SELECT id FROM sales WHERE tenant_id = :t AND is_demo LIMIT 1"))[0]
         assert await says(f"/invoices/{sample_sale}/messages") == (None, True)

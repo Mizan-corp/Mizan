@@ -56,6 +56,8 @@ NOTES = (
      "Upload the fingerprint device's own file as it is, even with a row for each punch: its time column holds the date and the time."),
     ("كود الموظف أو اسمه، واحد منهم يكفي. اليوم المكتوب بإيدك هنا بيفضل زي ما هو.",
      "The employee's code or their name: one is enough. A day entered by hand here stays as it is."),
+    ("الملف بيزوّد على المسجّل ومابيمسحش منه. لو يوم مسجّل غلط، عدّله من صفحة الحضور.",
+     "A file adds to what is recorded and never removes any of it. If a day is recorded wrong, change it on the attendance page."),
 )
 _STATUS = {"present": ("present", "regular", "حاضر", "حضور"), "absent": ("absent", "absence", "غائب", "غياب"), "leave": ("leave", "vacation", "اجازه"),
            "mission": ("mission", "errand", "ماموريه"), "excuse": ("excuse", "excused", "عذر", "اذن")}
@@ -68,6 +70,7 @@ OUT = {"c out", "check out", "clock out", "out", "exit", "خروج", "انصرا
 # that leave are check-out, break-out and overtime-out. 0 is check-in, and also what a device writes when nobody chose one.
 ATTLOG = re.compile(r"\s*(\d+)\s+(\d{4}-\d{1,2}-\d{1,2}\s+\d{1,2}:\d{2}(?::\d{2})?)((?:\s+\S+)*)\s*")
 ATTLOG_OUT = {"1", "2", "5"}
+BESIDE = ("mission", "excuse")  # what a day with punches may be too; a leave or an absence says it has none
 
 _CLOCK = re.compile(r"(\d{1,2}):(\d{2})(?::(\d{2}))?(?:[.,]\d+)?\s*(AM|PM)?", re.IGNORECASE)
 _HALF = ((re.compile("صباح\\S*|(?<![ء-ي])ص(?![ء-ي])"), "AM"), (re.compile("مساء\\S*|(?<![ء-ي])م(?![ء-ي])"), "PM"))
@@ -94,6 +97,31 @@ class Day:
         if last - first >= SAME_PRESS:
             return first, last
         return (None, last) if self.only_out or (self.punched and shift and _leaving(first, *shift)) else (first, None)
+
+
+def joined(was: tuple, given: tuple) -> tuple[datetime | None, datetime | None, str, bool]:
+    """A recorded day (check-in, check-out, status) with what a file says of it added, and whether the file still says
+    otherwise. Nothing recorded is taken away: the file may be older than the last one, or another door's device."""
+    (came, went, state), (first, last, status) = was, given
+    state = "present" if state in (None, "regular") else state
+    if came and went and went < came:
+        went += timedelta(days=1)  # a night's check-out used to be written on the same date
+    if not (first or last) and status == "present":
+        return came, went, state, False  # an empty row says nothing
+    if not (came or went) and state in ("present", "absent"):
+        return first, last, status, False  # nothing was recorded to lose
+    at = sorted(t for t in (came, went, first, last) if t)
+    start = end = None
+    if at and (at[-1] - at[0] >= SAME_PRESS or (came and went)):
+        start, end = at[0], at[-1]
+    elif at and (went or last == came):  # one punch, and one of the two knows that it was the check-out
+        end = at[-1]
+    elif at:
+        start = at[0]
+    kept = status if state == "present" and status in BESIDE else state
+    otherwise = (kept != status and not (status == "present" and kept in BESIDE)) or first not in (None, start) or last not in (None, end)
+    less = (start, end, kept) == (came, went, state) and (first or last) and (first, last) != (start, end)
+    return start, end, kept, bool(otherwise or less)
 
 
 def _leaving(at: datetime, start: int, end: int) -> bool:

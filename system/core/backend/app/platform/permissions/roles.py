@@ -55,6 +55,24 @@ ROLE_ABOUT = {
 }
 
 
+def brought(manifest: dict) -> list[str]:
+    """The codes of the roles a module brings (`brings_roles`)."""
+    return [r["code"] if isinstance(r, dict) else r for r in manifest.get("brings_roles", [])]
+
+
+def _add_module_roles() -> None:
+    """The roles modules make themselves: a whole role in `brings_roles`, where a code is one of those above."""
+    from app.framework.loader import manifest_index
+
+    for manifest in manifest_index().values():
+        for role in manifest.get("brings_roles", []):
+            if isinstance(role, dict):
+                code = role["code"]
+                ROLE_LABELS[code], ROLE_LABELS_EN[code] = role["name"], role["name_en"]
+                ROLE_ABOUT[code] = (role["about"], role["about_en"])
+                ROLE_DEFAULT_PERMISSIONS[code] = role["permissions"]
+
+
 def role_name_en(role) -> str | None:
     """A role's English name, or None when it has none (screens then show its Arabic name). A
     standard role's is the platform's. A workspace role's is the one stored with it, unless that is
@@ -155,3 +173,6 @@ def standard_permissions(role: str) -> list[str]:
         return all_permissions()
     from_modules = {p["id"] for p in declared_permissions() if role in p.get("roles", ())}
     return sorted(set(ROLE_DEFAULT_PERMISSIONS.get(role, [])) | set(ROLE_IMPLIED_PERMISSIONS.get(role, [])) | from_modules)
+
+
+_add_module_roles()

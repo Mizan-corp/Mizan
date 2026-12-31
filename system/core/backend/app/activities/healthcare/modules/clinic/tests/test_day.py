@@ -2,7 +2,10 @@
 import uuid
 from datetime import timedelta
 
+from app.db.base import AsyncSessionLocal
+from app.framework import shape
 from app.platform.tenancy import clock
+from app.platform.tenancy.context import bind_tenant
 from tests.test_clinic_patient_access import _client, _env, _patient, _sql, cleanup_db_connections, pytestmark  # noqa: F401
 
 
@@ -172,3 +175,22 @@ async def test_a_branch_without_a_waiting_list_sends_a_booking_straight_in():
         assert (await _walk_in(c, env, name="سلمى")).status_code == 200
         day = await _day(c, h)
         assert [(day[n]["status"], day[n]["waits"]) for n in ("ليلى كريم", "سلمى")] == [("completed", False), ("waiting", False)]
+
+
+async def test_who_waits_and_who_is_inside_stop_closing_the_clinic_and_nobody_is_named():
+    async with _client() as c:
+        env = await _env()
+        waits = [(await _walk_in(c, env, name)).json()["id"] for name in ("ليلى كريم", "سلمى", "هدى")]
+
+        async def stops(name: str) -> list[tuple[str, str]]:
+            async with AsyncSessionLocal() as s:
+                await bind_tenant(s, uuid.UUID(env["tenant_id"]))
+                left = (await shape.play(s, [shape.Press(name, False)])).unfinished
+                return [(w["text"], w["text_en"]) for w in left.work] if left else []
+
+        assert await stops("clinic.waiting_list") == [("3 مرضى مستنيين", "3 patients are waiting")]
+        await _status(c, env, waits[0], "in_consultation")
+        assert await stops("clinic") == [("مريض واحد عند الدكتور", "One patient is with the doctor"), ("مريضين مستنيين", "2 patients are waiting")]
+        await _status(c, env, waits[0], "completed")
+        await _sql("UPDATE clinic_appointments SET appointment_date = '2026-01-05' WHERE tenant_id = :t", t=env["tenant_id"])
+        assert await stops("clinic") == []  # nobody is still waiting since then

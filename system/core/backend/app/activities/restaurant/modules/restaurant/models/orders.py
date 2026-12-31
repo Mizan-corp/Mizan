@@ -43,6 +43,12 @@ class RestaurantOrder(TenantScoped, Base):
     opened_at: Mapped[datetime] = _when(nullable=False, server_default=func.now())
     bill_asked_at: Mapped[datetime | None] = _when(nullable=True)
     bill_printed: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    discount_kind: Mapped[str | None] = mapped_column(String(8), nullable=True)  # percent, or amount
+    discount_value: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    discount_limit: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)  # the most he could give then, in percent
+    discount_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    discount_at: Mapped[datetime | None] = _when(nullable=True)
+    bill_discount: Mapped[str | None] = mapped_column(String(24), nullable=True)  # on the bill printed last, as `orders.on_paper` says it
     handed_over_at: Mapped[datetime | None] = _when(nullable=True)
     paid_at: Mapped[datetime | None] = _when(nullable=True)
     cancelled_at: Mapped[datetime | None] = _when(nullable=True)

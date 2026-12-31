@@ -25,4 +25,4 @@ def _asked() -> dict[str, str]:
 def test_every_question_is_answered_by_one_module():
     assert questions.problems() == []
     assert {q: at for q, at in _asked().items() if q not in questions._answers()} == {}
-    assert "shifts.short" in questions._answers()
+    assert {"shifts.short", "person.salaried"} <= set(questions._answers())

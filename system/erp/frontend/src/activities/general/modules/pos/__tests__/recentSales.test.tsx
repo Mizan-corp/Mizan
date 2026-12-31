@@ -9,7 +9,8 @@ import { arabicShown } from "@app/testing/arabicShown";
 
 const state = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), api: { get: state.get } }));
-vi.mock("@app/components/AppShell", () => ({ useBranch: () => ({ warehouses: [], branchId: "w1", branchName: "x" }) }));
+const on = vi.hoisted(() => ({ branches: [] as { id: string; name: string }[] }));
+vi.mock("@app/components/AppShell", () => ({ useBranch: () => ({ warehouses: on.branches, branchId: "w1", branchName: "x" }) }));
 
 import { useI18nStore } from "@/i18n";
 import { statusLabel } from "../../sales/lib";
@@ -27,7 +28,7 @@ function mount(locale: "ar" | "en") {
   return render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><RecentSales /></QueryClientProvider></MemoryRouter>);
 }
 const row = async (n: string) => (await screen.findByText(n)).closest("tr")!.textContent!.replace(/[\u2066-\u2069]/g, "");
-afterEach(() => { cleanup(); vi.clearAllMocks(); useI18nStore.getState().setLocale("ar"); });
+afterEach(() => { cleanup(); on.branches = []; localStorage.clear(); vi.clearAllMocks(); useI18nStore.getState().setLocale("ar"); });
 
 describe("the home's recent sales", () => {
   it("say each status in the sales screen's Arabic words, and the time whole", async () => {
@@ -66,4 +67,19 @@ describe("the home's recent sales", () => {
     expect(await row("INV-1")).toContain("28 Dec 2026, 3:00 AM");
     expect(arabicShown()).toEqual([]);
   });
+});
+
+it("says each invoice's branch while it shows several, and asks for one branch's alone when one is chosen", async () => {
+  on.branches = [{ id: "w1", name: "الدقي" }, { id: "w2", name: "المعادي" }];
+  state.get.mockResolvedValue({ items: [sale("INV-1", "confirmed", { warehouse_id: "w2" })] });
+  const show = () => render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><RecentSales /></QueryClientProvider></MemoryRouter>);
+  show();
+  expect(await row("INV-1")).toContain("المعادي");
+  expect(state.get).toHaveBeenLastCalledWith("/sales", { page: 1, page_size: 7, warehouse_id: undefined });
+  cleanup();
+  localStorage.setItem("mizan.branches", "one");
+  localStorage.setItem("mizan.branch", "w2");
+  show();
+  expect(await row("INV-1")).not.toContain("المعادي");
+  expect(state.get).toHaveBeenLastCalledWith("/sales", { page: 1, page_size: 7, warehouse_id: "w1" });
 });

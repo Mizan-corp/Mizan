@@ -17,11 +17,13 @@ const definition: ModuleDefinition = {
     "accounting.periods": lazy(() => import("./screens/PeriodsPage")),
   },
   widgets: {},
+  turnedOn: lazy(() => import("./components/Switching").then((m) => ({ default: m.TurnedOn }))),
   routes: [
     { path: "accounting/journal", perm: "accounting:view|accounting:journal", module: "accounting", component: lazy(() => import("./screens/JournalPage")) },
     { path: "accounting/accounts", perm: "accounting:view", module: "accounting", component: lazy(() => import("./screens/AccountsPage")) },
     { path: "accounting/reports", perm: "accounting:view", module: "accounting", component: lazy(() => import("./screens/ReportsPage")) },
     { path: "accounting/periods", perm: "accounting:close|accounting:settings", module: "accounting", component: lazy(() => import("./screens/PeriodsPage")) },
+    { path: "accounting/missing-days", perm: "accounting:view", module: "accounting", component: lazy(() => import("./screens/MissingDaysPage")) },
     { path: "accounting/opening", perm: "accounting:settings", module: "accounting", component: lazy(() => import("./screens/OpeningPage")) },
   ],
 };

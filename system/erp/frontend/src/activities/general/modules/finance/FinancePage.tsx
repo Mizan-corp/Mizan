@@ -20,6 +20,7 @@ import { sound } from "@/lib/sound";
 import { useScrollRow } from "@/lib/useScrollRow";
 import { Badge, ErrorBox, Input } from "@/components/ui";
 import { UncostedNotice, type Uncosted } from "@app/components/UncostedNotice";
+import { UncountedDrawers } from "@app/components/UncountedDrawers";
 import { countForm, type CountForms } from "@app/lib/countForm";
 import { moneyIn, useCurrency } from "@app/lib/currency";
 import { useErpText } from "@app/lib/erpStrings";
@@ -169,6 +170,7 @@ export default function FinancePage() {
             {figure(totalWallets, "text-ink")}
           </div>
         </div>
+        <UncountedDrawers total className="mt-4" />
 
         {/* Archetype Tab Bar */}
         <nav ref={tabRow} aria-label={t("الإدارة المالية")} className="flex flex-wrap gap-2 max-md:-mx-4 max-md:mt-3 max-md:flex-nowrap max-md:gap-5 max-md:overflow-x-auto max-md:border-b max-md:border-border max-md:px-4 max-md:[scrollbar-width:none] md:mt-5 md:border-t md:border-line/60 md:pt-5">
