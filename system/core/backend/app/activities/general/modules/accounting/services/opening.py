@@ -43,6 +43,7 @@ from app.activities.general.modules.accounting.services import drawers, posting,
 from app.activities.general.modules.accounting.services import settings as acc_settings
 from app.activities.general.modules.accounting.services.posting import dr, cr
 from app.core.exceptions import BusinessError
+from app.framework.events import notify
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
@@ -253,6 +254,7 @@ async def create(db: AsyncSession, tenant_id: uuid.UUID, on: date, user_id: uuid
     why, _ = await blockers(db, tenant_id, on)
     if why:
         raise BusinessError(why[0])
+    await notify("accounting.opening", db)  # the stock settles what rounding left, and goes in at what it is worth
     out = await plan(db, tenant_id, on)
     post_lines = []
     for i in out["lines"]:

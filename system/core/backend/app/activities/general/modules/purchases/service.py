@@ -456,7 +456,7 @@ async def receive_purchase(
     costs = text("SELECT id, name, ROUND(avg_cost, 4) AS avg_cost, cost_price FROM products WHERE id = ANY(:ids) ORDER BY name")
     received = {"ids": [item.product_id for item, *_ in plan]}
     costs_before = {r["id"]: r for r in (await db.execute(costs, received)).mappings()}
-    line_taxes, held = [], Decimal("0")
+    line_taxes, held, exact = [], Decimal("0"), Decimal("0")
     for item, qty, cost, override in plan:
         if cost is None:
             tax = vat.LineTax(None, Decimal("0"), Decimal("0"), Decimal("0"))
@@ -465,6 +465,8 @@ async def receive_purchase(
         else:
             tax = vat.line_tax(qty * cost, codes.get(item.product_id), vat_cfg.registered, inclusive)
             cost_net = (tax.net / qty).quantize(Decimal("0.0001")) if vat_cfg.registered else cost
+            before, exact = exact, exact + qty * cost  # without VAT, the lines' amounts add up to the receipt's total
+            worth = tax.net if vat_cfg.registered else exact.quantize(Decimal("0.01")) - before.quantize(Decimal("0.01"))
         line_taxes.append(tax)
         batch = override.batch_number if override is not None else None
         expiry = override.expiry_date if override is not None else None
@@ -482,7 +484,7 @@ async def receive_purchase(
             expiry_date=expiry,
             note=f"استلام {receipt.receipt_number} — {po.po_number}",
         )
-        await record_movement(db, mv, current_user.id, ref_id=po.id, ref_type="purchase", purchase_id=po.id)
+        await record_movement(db, mv, current_user.id, ref_id=po.id, ref_type="purchase", purchase_id=po.id, value=worth)
         # The line keeps what arrived in all its receipts: quantity, value without VAT and VAT. Its
         # unit cost stays the order's (each receipt keeps its own cost).
         item.qty_received = Decimal(str(item.qty_received or 0)) + qty
@@ -1069,13 +1071,14 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
     for ln, pieces in not_priced:
         db.add(PurchaseReturnItem(return_id=ret.id, product_id=ln.product_id, qty=pieces, unit_cost=None, net_amount=0))
         await apply_movement(db, product_id=ln.product_id, warehouse_id=po.warehouse_id, movement_type=MovementType.return_out, qty=pieces, unit_cost=ln.held_cost,
+                             value=(pieces * ln.held_cost).quantize(Decimal("0.01")),
                              created_by=current_user.id, ref_id=ret.id, ref_type="purchase_return", purchase_id=po.id,
                              note=f"مرتجع مشتريات {ret.return_number} — {po.po_number}")
     for product_id, qty, cost, value, tax, code, rate in lines:
         db.add(PurchaseReturnItem(return_id=ret.id, product_id=product_id, qty=qty, unit_cost=cost.quantize(Decimal("0.01")),
                                   tax_code=code, tax_rate=rate, tax_amount=tax, net_amount=value))
         await apply_movement(db, product_id=product_id, warehouse_id=po.warehouse_id,
-                             movement_type=MovementType.return_out, qty=qty, unit_cost=cost,
+                             movement_type=MovementType.return_out, qty=qty, unit_cost=cost, value=value,
                              created_by=current_user.id, ref_id=ret.id, ref_type="purchase_return",
                              purchase_id=po.id, note=f"مرتجع مشتريات {ret.return_number} — {po.po_number}")
     if refund > 0:

@@ -227,7 +227,7 @@ export const SOURCE_LABEL: Record<string, string> = {
   sale: "فاتورة بيع", sale_return: "مرتجع مبيعات", customer_payment: "تحصيل من عميل", customer_adjustment: "تسوية رصيد عميل",
   held_payment: "مبلغ مدفوع قبل الفاتورة", held_back: "ردّ مبلغ مدفوع قبل الفاتورة",
   drawer_tx: "حركة درج", shift: "فرق إغلاق وردية", expense: "مصروف", safe_movement: "حركة خزنة", wallet_movement: "حركة محفظة",
-  purchase: "استلام مشتريات", purchase_return: "مرتجع مشتريات", supplier_tx: "حركة مورد", stock_movement: "تسوية مخزون", sold_cost: "فرق تكلفة بضاعة", cost_change: "تغيير تكلفة صنف",
+  purchase: "استلام مشتريات", purchase_return: "مرتجع مشتريات", supplier_tx: "حركة مورد", stock_movement: "تسوية مخزون", sold_cost: "فرق تكلفة بضاعة", cost_rounding: "فروق تقريب التكلفة", cost_change: "تغيير تكلفة صنف",
   payroll: "رواتب", hr_advance: "سلفة موظف", clinic_invoice: "فاتورة عيادة", clinic_payment: "دفعة عيادة",
   opening: "قيد افتتاحي", year_end: "إقفال سنة مالية", manual: "قيد يومية يدوي",
   samples: "مسح البيانات التجريبية",
@@ -243,7 +243,7 @@ export const SOURCE_SCREEN: Record<string, string> = {
   sale: "/sales", sale_return: "/sales", customer_payment: "/customers", customer_adjustment: "/customers",
   held_payment: "/sales", held_back: "/sales",
   drawer_tx: "/shifts", shift: "/shifts", expense: "/finance", safe_movement: "/finance", wallet_movement: "/finance",
-  purchase: "/purchases", purchase_return: "/purchases", supplier_tx: "/suppliers", stock_movement: "/inventory", sold_cost: "/inventory", cost_change: "/inventory",
+  purchase: "/purchases", purchase_return: "/purchases", supplier_tx: "/suppliers", stock_movement: "/inventory", sold_cost: "/inventory", cost_rounding: "/inventory", cost_change: "/inventory",
   payroll: "/hr/payroll", hr_advance: "/hr", clinic_invoice: "/clinic", clinic_payment: "/clinic",
   opening: "/accounting/periods", year_end: "/accounting/periods", manual: "/accounting/journal",
 };

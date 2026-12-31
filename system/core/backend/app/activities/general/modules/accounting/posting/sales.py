@@ -45,7 +45,7 @@ async def _paid(db: AsyncSession, ids: list) -> dict:
 RECORDED = """COALESCE(s.received_at, (SELECT MIN(p.created_at) FROM sale_payments p WHERE p.tenant_id = :t AND p.sale_id = s.id), s.created_at)"""
 # What its goods took as their product's first cost after that (inventory first_costs): the entry of that cost has it, not the document's own.
 # Its own movements, then those of the website order it came from: each by its own index, which the two in one condition wouldn't use.
-COST_FOUND_SINCE = "(" + " + ".join(f"""(SELECT COALESCE(SUM(m.qty * m.unit_cost), 0) FROM stock_movements m
+COST_FOUND_SINCE = "(" + " + ".join(f"""(SELECT COALESCE(SUM(ROUND(m.qty * m.unit_cost, 2)), 0) FROM stock_movements m
     WHERE m.tenant_id = :t AND {its} AND m.cost_found_at > {RECORDED}
       AND m.movement_type::text = CASE WHEN s.return_of IS NULL THEN 'sale' ELSE 'return_in' END)"""
     for its in ("m.sale_id = s.id", "m.ref_id = s.order_id AND m.ref_type = 'site_order' AND m.sale_id IS DISTINCT FROM s.id")) + ")"
@@ -54,7 +54,7 @@ COST_FOUND_SINCE = "(" + " + ".join(f"""(SELECT COALESCE(SUM(m.qty * m.unit_cost
 async def _costs(db: AsyncSession, ids: list) -> dict:
     """What the goods of each cost. In an entry made later (posting/later.py), what they cost when it was recorded."""
     found = dict((await db.execute(text(
-        "SELECT sale_id, SUM(qty * COALESCE(unit_cost, 0)) FROM sale_items WHERE tenant_id = :tid AND sale_id = ANY(:ids) GROUP BY sale_id"),
+        "SELECT sale_id, SUM(ROUND(qty * COALESCE(unit_cost, 0), 2)) FROM sale_items WHERE tenant_id = :tid AND sale_id = ANY(:ids) GROUP BY sale_id"),
         {"tid": bound_tenant_id(), "ids": ids})).tuples().all())
     since = dict((await db.execute(text(f"SELECT s.id, {COST_FOUND_SINCE} FROM sales s WHERE s.tenant_id = :t AND s.id = ANY(:ids) AND {RECORDED} > :opened"),  # noqa: S608
                                    {"t": bound_tenant_id(), "ids": ids, "opened": opened.created_at})).tuples().all()

@@ -89,6 +89,7 @@ ledger dates its entries in; there is no workspace time zone setting yet). `to` 
   day it was found in the ledger. `/reports/profit/stock` lists the movements behind a line.
 - **Goods sold before they came in** (below zero) were sold at the average of then. What they cost more or less once
   their price is known (`stock_movements.sold_cost_change`) is in the cost of goods sold on the day they came in, either way.
+- **Rounding of the cost** (`cost_roundings.amount`, moved every night) is in the cost of goods sold of the day it was moved.
 - **The two lists behind the lines** give `value` as what it adds to the line, as `expenses_detail` gives its amounts.
   The screen shows a cost below zero in both, so a list ends with its line's own number.
 - **Cash flow** (REP-8), as `lines` keyed like the ledger's sources (`sale`, `sale_return`,

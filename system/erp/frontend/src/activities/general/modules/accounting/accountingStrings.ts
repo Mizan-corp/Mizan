@@ -106,6 +106,7 @@ addErpStrings({
   "حركة مورد": "Supplier movement",
   "تسوية مخزون": "Stock adjustment",
   "فرق تكلفة بضاعة": "Difference in the cost of goods",
+  "فروق تقريب التكلفة": "Rounding of the cost of goods",
   "تغيير تكلفة صنف": "Change in a product's cost",
   "رواتب": "Salaries",
   "سلفة موظف": "Employee advance",

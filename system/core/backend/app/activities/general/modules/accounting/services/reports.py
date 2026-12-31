@@ -548,12 +548,20 @@ async def goods_out(db: AsyncSession, tenant_id) -> dict[uuid.UUID, Decimal]:
     the shelf, and still the shop's until they are sold. A completed website order was sold, with an invoice or, before
     orders had one, without."""
     rows = await db.execute(text(
-        "SELECT m.warehouse_id, SUM(CASE WHEN m.movement_type::text = 'sale' THEN m.qty ELSE -m.qty END * COALESCE(m.unit_cost, 0)) AS v "
+        "SELECT m.warehouse_id, SUM(CASE WHEN m.movement_type::text = 'sale' THEN 1 ELSE -1 END * ROUND(m.qty * COALESCE(m.unit_cost, 0), 2)) AS v "
         "FROM stock_movements m LEFT JOIN storefront_orders o ON o.tenant_id = :t AND o.id = m.ref_id "
         "WHERE m.tenant_id = :t AND m.movement_type::text IN ('sale', 'return_in') AND m.sale_id IS NULL "
         "AND m.ref_type = ANY(:records) AND COALESCE(o.status, '') <> 'completed' GROUP BY m.warehouse_id"),
         {"t": tenant_id, "records": list(AHEAD)})
     return {r.warehouse_id: Decimal(r.v) for r in rows if r.v}
+
+
+async def rounding_left(db: AsyncSession, tenant_id) -> Decimal:
+    """What rounding left in the stock's account since last night, on its way to the cost of goods sold (inventory cost_rounding.py)."""
+    return Decimal(await db.scalar(text(
+        "SELECT COALESCE((SELECT SUM(cost_rounding) FROM stock_movements WHERE tenant_id = :t), 0) "
+        "+ COALESCE((SELECT SUM(cost_rounding) FROM product_cost_changes WHERE tenant_id = :t), 0) "
+        "- COALESCE((SELECT SUM(amount) FROM cost_roundings WHERE tenant_id = :t), 0)"), {"t": tenant_id}))
 
 
 async def reconciliation(db: AsyncSession, tenant_id: uuid.UUID) -> dict:
@@ -578,7 +586,8 @@ async def reconciliation(db: AsyncSession, tenant_id: uuid.UUID) -> dict:
         *await _money_checks(db, tenant_id, "wallet", "payment_wallets", "محفظة", "Wallet"),
         _check("inventory", "المخزون مقابل قيمة المخزون بمتوسط التكلفة", "Inventory vs stock value at average cost",
                await _role_balance(db, tenant_id, "inventory", 1),
-               await stock_value(db, tenant_id) + sum((await goods_out(db, tenant_id)).values(), Decimal("0")),
+               await stock_value(db, tenant_id) + sum((await goods_out(db, tenant_id)).values(), Decimal("0"))
+               + await rounding_left(db, tenant_id),
                tolerance=INVENTORY_TOLERANCE, below_zero=await _below_zero(db, tenant_id)),
     ]
     parties = [*await _party_differences(db, tenant_id, "customer", "customers", "receivables", 1),

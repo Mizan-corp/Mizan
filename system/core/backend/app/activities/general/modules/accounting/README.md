@@ -124,6 +124,7 @@ document's transaction. The modules emit generic events and never import account
 | …`adjustment_in` | | inventory | other income |
 | …`opening_stock`, only once the ledger's opening entry is in force (before it, the opening entry takes the stock in) | | inventory | opening balance equity |
 | `stock.sold_cost_changed` (goods came in after they were sold, the stock being below zero, or went back to the supplier since) | `sold_cost` / `confirm` (id: the movement's) | cost of goods sold, what they cost more than they were sold at (the other way when less) | inventory |
+| `stock.cost_rounded` (what rounding left in the stock, once a night when it isn't 0.00), only once the opening entry is in force | `cost_rounding` / `confirm` (id: the night's, `cost_roundings.night_id`) | cost of goods sold, a line for each branch (the other way when the stock was short of it) | inventory |
 | `product.cost_found` (a product valued at 0 gets its first cost) | `stock_movement` / `cost`, dated that day | inventory (on hand, and out for a website order or a repair not invoiced yet), cost of goods sold (what was sold without a cost), inventory shortage and goods lost in transfer (written off) | opening balance equity; other income (written up). Before the opening entry: inventory instead of equity |
 | `product.cost_changed` (a new typed cost on stock valued at it: the product has no average yet), only once the opening entry is in force | `cost_change` / `confirm` (id: the save's, `product_cost_changes.change_id`), dated that day | inventory, the change on what each branch holds, below zero too (the other way when the cost goes down) | opening balance equity (`COST_CHANGED_AGAINST`) |
 | `import.undoing` (an Excel import undone) | the same source / `reverse`, naming the file | what its opening stock and balances posted, reversed | |
@@ -363,8 +364,9 @@ typed in `system/erp/frontend/src/activities/general/modules/accounting/api.ts`.
   whole ledger's, `difference` = operational − ledger and `matches` says whether they agree.
 - **Reconciliation** (a check; it changes nothing): receivables vs Σ `customers.balance`, payables vs Σ
   `suppliers.balance`, each safe/bank and each wallet vs its money account, inventory vs Σ on-hand
-  quantity × average cost (`products.avg_cost`, else `cost_price`; below zero too, and `below_zero` says how many products are; difference under 1.00 is rounding), with what
-  left for a repair or a website order that has no invoice yet (`reports.goods_out`),
+  quantity × average cost (`products.avg_cost`, else `cost_price`; below zero too, and `below_zero` says how many products are; difference under 1.00 is rounding from before
+  `cost_roundings`), with what left for a repair or a website order that has no invoice yet (`reports.goods_out`) and what rounding left
+  since last night (`reports.rounding_left`),
   customer deposits vs the money still held with no bill,
   and up to 50 customers/suppliers whose own balance differs. Cashier drawers are not compared: a
   drawer's cash is the open shift's, which the ledger only learns from the opening entry. Employee

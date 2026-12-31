@@ -6,7 +6,8 @@ For every workspace where accounting is on and the ledger has entries, `reports.
 compares the ledger with the operational balances (customers, suppliers, safes, wallets, stock).
 When something differs, the users who may read the accounting reports (`accounting:view`: the
 owner's admin role, accountants, managers) get one notification, at most once a day, linking to the
-reconciliation report. It only reads and notifies: the ledger is the truth and nothing is changed.
+reconciliation report. It only reads and notifies: the ledger is the truth and nothing is changed. The same job first moves
+what rounding left in the stock (inventory/services/cost_rounding.py), so that isn't among the differences.
 """
 import json
 import logging
