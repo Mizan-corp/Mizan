@@ -66,7 +66,7 @@ interface Product {
 }
 
 /** The state of a product's stock in a word, for a phone's rows. */
-const STATUS_WORD: Record<StockStatus, string> = { in_stock: "متوفر", low_stock: "وصل لحد الطلب", out_of_stock: "نفد الرصيد", out_here: "خلص في الفرع ده", ...NO_QUANTITY };
+const STATUS_WORD: Record<StockStatus, string> = { in_stock: "متوفر", low_stock: "وصل لحد الطلب", out_of_stock: "نفد الرصيد", out_here: "خلص في الفرع ده", low_here: "قرّب يخلص في الفرع ده", ...NO_QUANTITY };
 
 /** One of the page's own tabs; on a phone they are one row that scrolls. */
 const tabClass = (on: boolean) => cn("flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition max-md:h-11 max-md:shrink-0 max-md:text-sm max-md:font-medium",
@@ -107,7 +107,7 @@ export default function InventoryPage() {
   const retailVal = valuationQuery.data?.total_retail_value ?? 0;
   const expectedProfit = retailVal - costVal;
   const profitMarginPercent = costVal > 0 ? ((expectedProfit / costVal) * 100).toFixed(1) : "0";
-  const lowCount = lowStockQuery.data?.filter((r) => r.state === "low").length ?? 0;
+  const lowCount = lowStockQuery.data?.length ?? 0;
   // Left out of the values above: the branch hasn't counted them, so nobody knows how many there are.
   const uncounted = valuationQuery.data?.uncounted ?? 0;
   const toUncounted = () => { sound.click(); setTab("uncounted"); setJump((n) => n + 1); };
@@ -416,6 +416,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
           <option value="low_stock">{t("وصل لحد الطلب")}</option>
           <option value="out_of_stock">{t("نفد الرصيد")}</option>
           <option value="out_here">{t("خلص في الفرع ده")}</option>
+          <option value="low_here">{t("قرّب يخلص في الفرع ده")}</option>
           <option value="uncounted">{t(NO_QUANTITY.uncounted)}</option>
         </Select>
         <Button variant="ghost" size="icon" className="max-md:hidden" title={t("تحديث البيانات")} aria-label={t("تحديث البيانات")}
@@ -517,7 +518,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
                     key={r.id}
                     className={cn(
                       "border-b border-border/40 text-xs transition-colors hover:bg-muted/30 last:border-0",
-                      r.status === "low_stock" && "bg-amber-500/10 dark:bg-amber-500/15 border-amber-500/30",
+                      (r.status === "low_stock" || r.status === "low_here") && "bg-amber-500/10 dark:bg-amber-500/15 border-amber-500/30",
                       r.status === "out_of_stock" && "bg-destructive/5",
                       r.status === "out_here" && "bg-muted/40"
                     )}
@@ -560,7 +561,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
                         className={`num text-sm font-black ${
                           r.status === "out_of_stock" || r.status === "out_here"
                             ? "text-destructive-ink"
-                            : r.status === "low_stock"
+                            : r.status === "low_stock" || r.status === "low_here"
                             ? "text-amber-600 dark:text-amber-400"
                             : "text-foreground"
                         }`}
@@ -608,6 +609,8 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
                         </Badge>
                       ) : r.status === "out_here" ? (
                         <Badge variant="outline" className="h-5 px-2 text-[10px] font-bold">{t("خلص في الفرع ده")}</Badge>
+                      ) : r.status === "low_here" ? (
+                        <Badge variant="warning" className="h-5 px-2 text-[10px] font-bold">{t("قرّب يخلص في الفرع ده")}</Badge>
                       ) : r.status === "uncounted" || r.status === "never_count" || r.status === "service" ? (
                         <span className="text-[10px] text-muted-foreground">{t(NO_QUANTITY[r.status])}</span>
                       ) : r.status === "in_stock" ? (
@@ -625,7 +628,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
             <ListRows label={t("المخزون")}>
               {rows.map((r) => {
                 const name = named(r.name, r.name_en), picked = selectedIds.includes(r.id);
-                const tone = r.status === "out_of_stock" ? "text-destructive-ink" : r.status === "low_stock" ? "text-warning-ink" : "";
+                const tone = r.status === "out_of_stock" ? "text-destructive-ink" : r.status === "low_stock" || r.status === "low_here" ? "text-warning-ink" : "";
                 return (
                   <ListRow key={r.id} title={<span lang={lang(name)}>{name}</span>} wholeName openLabel={r.code ? `${name} · ${r.code}` : name}
                            onOpen={() => (picking ? toggle(r.id) : setOpenId(r.id))} pressed={picking ? picked : undefined}

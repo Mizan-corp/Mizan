@@ -2,6 +2,7 @@
 // Money comes as decimal strings ("1234.50", REP-15).
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import type { AskedOf } from "@app/components/branchView";
 import type { Uncosted } from "@app/components/UncostedNotice";
 
 export type MoneyStr = string;
@@ -76,19 +77,21 @@ export interface Overview {
   cash_drawers: { name: string; cashier: string | null; initial_amount: MoneyStr; net_movement: MoneyStr; expected: MoneyStr }[];
 }
 
-export function useDailySales() {
-  return useQuery({ queryKey: ["report", "daily"], queryFn: () => api.get<DailySales>("/reports/sales/daily") });
+/** The home's figures, of one branch or (`branch` left out) of every branch the user reads. */
+export function useDailySales({ branch, ready }: AskedOf) {
+  return useQuery({ queryKey: ["report", "daily", branch ?? "all"], queryFn: () => api.get<DailySales>("/reports/sales/daily", { warehouse_id: branch }), enabled: ready });
 }
 
-export function useMonthlySales() {
+export function useMonthlySales({ branch, ready }: AskedOf) {
   const now = new Date();
   return useQuery({
-    queryKey: ["report", "monthly", now.getFullYear(), now.getMonth() + 1],
-    queryFn: () => api.get<MonthlySales>("/reports/sales/monthly", { year: now.getFullYear(), month: now.getMonth() + 1 }),
+    queryKey: ["report", "monthly", now.getFullYear(), now.getMonth() + 1, branch ?? "all"],
+    queryFn: () => api.get<MonthlySales>("/reports/sales/monthly", { year: now.getFullYear(), month: now.getMonth() + 1, warehouse_id: branch }),
+    enabled: ready,
   });
 }
 
 /** Net sales per day, oldest first, today last. */
-export function useSalesTrend(days = 14) {
-  return useQuery({ queryKey: ["report", "trend", days], queryFn: () => api.get<TrendDay[]>("/reports/sales/trend", { days }) });
+export function useSalesTrend({ branch, ready }: AskedOf, days = 14) {
+  return useQuery({ queryKey: ["report", "trend", days, branch ?? "all"], queryFn: () => api.get<TrendDay[]>("/reports/sales/trend", { days, warehouse_id: branch }), enabled: ready });
 }

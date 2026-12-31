@@ -30,7 +30,7 @@ ARRIVALS = APP + "platform/site/arrivals.py"
 # Where Mizan writes notifications, and how many calls each place makes.
 WRITERS = {
     APP + "activities/general/modules/accounting/services/nightly.py": 1,   # the books and balances differ
-    APP + "activities/general/modules/inventory/services/stock.py": 1,      # low stock after a sale
+    APP + "activities/general/modules/inventory/services/stock.py": 3,      # low stock after a sale
     APP + "activities/general/modules/inventory/stocktake/late.py": 1,      # counts came after the approval
     APP + "activities/general/modules/inventory/transfers/messages.py": 2,  # goods on their way, a difference to decide
     APP + "activities/general/modules/operations/messages.py": 1,           # a request for goods, and its answer
@@ -47,7 +47,7 @@ WRITERS = {
     APP + "platform/automation_worker/runner.py": 3,                        # trial and paid period ended, digest
     APP + "platform/billing/services/invoice_notice.py": 1,                 # the month nears the plan's invoices
     APP + "platform/billing/services/end_notice.py": 1,                     # the trial or the paid period is about to end
-    APP + "platform/notifications/router.py": 3,                            # sent by hand, the system scan's 2
+    APP + "platform/notifications/router.py": 2,                            # sent by hand, the system scan's 2
     ARRIVALS: 1,                                   # an order, message or request from the site
     "admin/backend/admin_api/routers/activity_changes.py": 1,              # the business activity changed
 }
@@ -104,10 +104,10 @@ def test_a_notification_is_only_made_by_the_helper():
     assert made == []
 
 
-def test_the_scan_finds_the_29_places_that_notify():
+def test_the_scan_finds_the_30_places_that_notify():
     found = Counter(where.rsplit(":", 1)[0] for where, *_ in _calls())
     assert dict(found) == WRITERS
-    assert sum(WRITERS.values()) == 29
+    assert sum(WRITERS.values()) == 30
 
 
 def test_each_notification_gives_its_arabic_and_its_english():

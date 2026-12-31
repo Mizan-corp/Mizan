@@ -17,7 +17,7 @@ import { Button } from "@/components/kit/button";
 import { Skeleton } from "@/components/kit/skeleton";
 import { longDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useBranch } from "@app/components/AppShell";
+import { useBranchView } from "@app/components/branchView";
 import { FirstSteps } from "@app/platform/core/components/FirstSteps";
 import { HomeInvoiceLimitNotice } from "@app/components/HomeInvoiceLimitNotice";
 import { homeStart, isPhoneRow, waitingLine, widgetComponent } from "@app/framework/registry";
@@ -74,7 +74,7 @@ function inCards(widgets: DashboardWidget[]): DashboardWidget[][] {
 
 export default function DashboardPage() {
   const { t, tf, en, locale, lang } = useErpText();
-  const { branchName } = useBranch();
+  const { name: branch } = useBranchView();
   const { tenantTo } = useTenantNav();
   const screens = useRoleScreens();
   const widgets = screens.data?.dashboard ?? [];
@@ -92,7 +92,7 @@ export default function DashboardPage() {
         <div className="flex items-center gap-2">
           <span className="flex size-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden />
           <h1 className="text-sm font-extrabold tracking-tight text-foreground">
-            {t("دفتر اليوم")} · <span lang={lang(branchName)}>{branchName}</span>
+            {t("دفتر اليوم")} · <span lang={lang(branch)}>{branch}</span>
           </h1>
           <span className="text-xs text-muted-foreground">({longDate(new Date())})</span>
         </div>
@@ -110,7 +110,7 @@ export default function DashboardPage() {
               <Button nativeButton={false} render={<Link to={tenantTo("/pos")} />} size="sm" className="font-bold text-xs shadow-xs gap-1.5">
                 <ShoppingCart data-icon="inline-start" className="size-3.5" />
                 <span>{t("نقطة البيع")}</span>
-                <kbd className="ms-1 rounded bg-primary-foreground/20 px-1.5 py-0.5 text-[10px] font-mono">F2</kbd>
+                <kbd className="ms-1 max-sm:hidden rounded bg-primary-foreground/20 px-1.5 py-0.5 text-[10px] font-mono">F2</kbd>
               </Button>
             )}
           </div>
