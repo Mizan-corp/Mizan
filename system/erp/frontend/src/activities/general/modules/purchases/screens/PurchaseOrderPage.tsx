@@ -239,7 +239,8 @@ export default function PurchaseOrderPage() {
                     {r.items.map((it) => (
                       <tr key={it.id} className="border-b border-line/40 last:border-0">
                         <td className="px-4 py-2"><ProductName name={named(it.product_name, it.product_name_en)} lang={lang(named(it.product_name, it.product_name_en))} /></td>
-                        <td className="num px-4 py-2 text-end">{fq(it.qty)} × {price(it.unit_cost)}</td>
+                        <td className="num px-4 py-2 text-end">{fq(it.qty)} × {price(it.unit_cost)}
+                          {D(it.unit_cost ?? 0).gt(0) && it.net_amount !== null && D(it.net_amount).isZero() && <span className="block text-xs text-muted">{t("سعرها اتكتب بعد الاستلام")}</span>}</td>
                         <td className="px-4 py-2 text-muted">{it.batch_number ? <>{t("تشغيلة")} <span className="code" dir="ltr">{it.batch_number}</span></> : ""}{it.expiry_date ? ` · ${tf("صلاحية {day}", { day: fmtDate(it.expiry_date) })}` : ""}</td>
                       </tr>
                     ))}

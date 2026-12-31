@@ -13,9 +13,10 @@ export const ORDER_WORDS: Record<string, string> = {
 
 addErpStrings({
   "بضاعة سعرها لسه مش معروف:": "Goods with no price yet:",
-  "محسوبة بـ {worth} لحد ما السعر يتكتب.": "counted as {worth} until it is typed.",
+  "محسوبة بـ {worth} لحد ما السعر يتكتب.": "counted as {worth} until the price is typed.",
   "المورد لسه مش متسجل له حاجة عليها.": "Nothing is on the supplier’s account for them yet.",
   "اكتب السعر": "Type the price",
+  "سعرها اتكتب بعد الاستلام": "Priced after they arrived",
   "ببلاش": "Free",
   "السعر لسه مش معروف": "Price not known yet",
   "ببلاش (هدية من المورد)": "Free (a gift from the supplier)",

@@ -24,7 +24,7 @@ const order = (status: string) => ({
   created_at: AT, received_at: null, ordered_total: "200", prices_include_vat: null, invoice_image_url: "/uploads/i.jpg",
   items: [{ ...MOUSE, id: "i1", sku: null, qty_ordered: "4", qty_received: "2", qty_remaining: "2", current_cost: "50", notes: null }],
   receipts: status === "draft" ? [] : [{ id: "r1", receipt_number: "GR-1", seq: 1, total: "100", tax_amount: "14", amount_paid: "20", safe_name: "Drawer", wallet_name: null, notes: null, created_by_name: "Mona", created_at: AT,
-    items: [{ ...MOUSE, id: "l1", qty: "2", batch_number: "B7", expiry_date: "2027-05-01", tax_amount: "0", net_amount: null }] }],
+    items: [{ ...MOUSE, id: "l1", qty: "2", batch_number: "B7", expiry_date: "2027-05-01", tax_amount: "0", net_amount: null }, { ...MOUSE, id: "l2", qty: "3", batch_number: null, expiry_date: null, tax_amount: "0", net_amount: "0.00" }] }],
   waiting: status !== "partial" ? [] : [{ id: "w1", product_name: "ماوس", product_name_en: "Mouse", unit: "عدد", receipt_number: "GR-2", qty: "3", held_cost: "40" }],
   payments: status === "draft" ? [] : [{ id: "m1", type: "debit", amount: "100", reference_doc: "x", notes: "فاتورة مشتريات — استلام GR-1", method: null, created_at: AT, safe_name: null, wallet_name: null },
     { id: "m2", type: "credit", amount: "20", reference_doc: "x", notes: "دفعة عند الاستلام GR-1", method: "cash", created_at: AT, safe_name: "Drawer", wallet_name: null },
@@ -61,6 +61,7 @@ it.each(["draft", "partial", "received", "cancelled"])("the page of a %s order h
   expect(screen.getAllByText("Ordered").length).toBeGreaterThan(0);
   expect(screen.queryByText("To pay")).toBeNull();
   if (as === "partial") expect(document.body.textContent).toContain("Purchase invoice, delivery GR-1");
+  if (as === "partial") expect(screen.getAllByText("Priced after they arrived")).toHaveLength(1);
 });
 
 it.each([["draft", /^Edit$/], ["partial", /^Receive the rest$/], ["partial", /^Return to supplier$/], ["partial", /^Type the price$/], ["draft", /^Cancel$/], ["draft", /^Delete$/], ["partial", /^Close without the rest$/]])("on a %s order, what %s opens has none either", async (as, name) => {
