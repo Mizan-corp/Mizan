@@ -56,13 +56,13 @@ it("has no way to the count for who only reads the money, and is not asked for a
   cleanup(); get.mockClear(); may.rights = ["pos", "shifts"]; // a cashier
   show();
   await new Promise((r) => setTimeout(r, 30));
-  expect(get).not.toHaveBeenCalled();
+  expect(get).not.toHaveBeenCalledWith("/shifts/uncounted", expect.anything());
 });
 
 it("is silent when every drawer was counted", async () => {
   get.mockResolvedValue({ count: 0, total: "0", oldest: null });
   show({ total: true });
-  await waitFor(() => expect(get).toHaveBeenCalled());
+  await waitFor(() => expect(get).toHaveBeenCalledWith("/shifts/uncounted", expect.anything()));
   await new Promise((r) => setTimeout(r, 30));
   expect(screen.queryByRole("status")).toBeNull();
 });

@@ -119,9 +119,12 @@ async def test_its_cash_is_said_until_the_count_and_stays_cash_in_the_books():
     from app.activities.general.modules.reporting.routes.admin_overview import company_overview
     from app.activities.general.modules.sales.services.sales import create_sale
     from app.platform.automation_worker.runner import auto_close_stale_shifts
+    from app.platform.permissions.access import load_acting
     from app.platform.permissions.branches import Branches
+    from tests.test_accounting_postings_2 import _approver
 
     env = await books._env()
+    await _approver(env)
 
     async def now() -> tuple:
         """What is said to be waiting, what the overview has in the drawers, and what the books have there."""
@@ -142,7 +145,7 @@ async def test_its_cash_is_said_until_the_count_and_stays_cash_in_the_books():
     assert await now() == (1, 1200, 0, 200)
     async with AsyncSessionLocal() as s:
         manager = await books._user(s, env)
-        manager.is_manager = True
+        await load_acting(s, manager)
         await enter_count(s, env["shift_id"], D("1180"), manager)
     assert await now() == (0, 0, 0, 180)
 
