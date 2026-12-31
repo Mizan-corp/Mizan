@@ -1,5 +1,5 @@
-"""What happens elsewhere that a salary follows (app/framework/events.py). The first two correct what HR already recorded, so they
-run while it is off too."""
+"""What happens elsewhere that a salary follows (app/framework/events.py). The first three correct what HR already recorded, so
+they run while it is off too."""
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.hr.services import shortages
@@ -18,4 +18,11 @@ async def on_payment_reversed(db: AsyncSession, *, payment, reversal, user_id, s
         await shortages.follow(db, payment.shift_id, user_id, correction_id=reversal.id)
 
 
-LISTENERS = {"shift.recounted": on_shift_recounted, "customer_payment.reversed": on_payment_reversed, "feature.turned": on_feature_turned}
+@always
+async def on_held_settled(db: AsyncSession, *, shift, to, user_id=None, **_) -> None:
+    if to == "shortage":  # cash the closing put in somebody's name: the shift is short of it too now
+        await shortages.follow(db, shift.id, user_id)
+
+
+LISTENERS = {"shift.recounted": on_shift_recounted, "customer_payment.reversed": on_payment_reversed, "safe.held_settled": on_held_settled,
+             "feature.turned": on_feature_turned}

@@ -1,6 +1,7 @@
 // The HR log in words, in both languages (services/audit.py lists what is logged). What a person typed stays as typed.
 import { date, qty } from "@/lib/format";
 import { moneyIn } from "@app/lib/currency";
+import { type Held, heldSays } from "./held";
 import { ATTENDANCE_STATUS, clockOf, isRule, PERIOD_STATUS, RECORD_TYPE, ruleName } from "./lib";
 import type { Say } from "./strings";
 
@@ -54,7 +55,8 @@ function said(key: string, value: unknown, L: Say, cur: string): string {
 
 /** "الراتب: 2,600.00 ج.م ← 3,000.00 ج.م" from the details the server logged. `cur`: the shop's currency, as it is shown. */
 export function describe(details: Record<string, unknown> | null, L: Say, cur: string): string {
-  return Object.entries(details ?? {}).flatMap(([key, value]) => {
+  const { held, ...rest } = details ?? {};
+  const words = Object.entries(rest).flatMap(([key, value]) => {
     const moved = value && typeof value === "object" && "from" in value && "to" in value ? value : null;
     if (key === "shift_id") return moved ? [L("الوردية اتغيّرت", "Shift changed")] : []; // kept by its number
     if (key === "user_id") return moved ? [L("حساب الدخول اتغيّر", "Sign-in account changed")] : [];
@@ -64,7 +66,10 @@ export function describe(details: Record<string, unknown> | null, L: Say, cur: s
     if (!name || (!moved && (value === null || value === ""))) return []; // left empty when it was added
     if (moved) return [`${L(...name)}: ${said(key, moved.from, L, cur)} ${L("←", "→")} ${said(key, moved.to, L, cur)}`];
     return [`${L(...name)}: ${said(key, value, L, cur)}`];
-  }).join(" · ");
+  });
+  // «منه» is said after the shortage it is part of.
+  if (held) words.push(...heldSays(held as Held, L).map((pieces) => pieces.join("").replace(/\.$/, "")));
+  return words.join(" · ");
 }
 
 export function reasonOf(reason: string | null, L: Say): string {

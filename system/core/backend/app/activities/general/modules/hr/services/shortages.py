@@ -14,6 +14,9 @@ each one, and deducts it, part of it, or nothing.
   (payroll._covered), the approval makes the answer about that much (`approved`), and the rest is asked about in the next
   month. Lateness and the other deductions come first, so what is called deducted was surely taken, and advances after.
 - Nobody decides on his own, but the owner. A surplus is on the shift only, and touches no pay.
+- Cash the closing put in somebody's name, who says he never received it, can be made a shortage of the shift by the owner
+  (finance's safes.settle_held). Whoever was named decides nothing about that shift, and neither the slip nor the advances
+  tab names him.
 """
 import json
 import uuid
@@ -36,6 +39,8 @@ CLOSED = (409, "الشهر ده معتمد أو اتصرف. القرار بيت�
 CHANGED = (409, "العجز ده اتغيّر. حدّث الصفحة وشوفه تاني.", "This shortage has changed. Refresh the page and look at it again.")
 HIS_OWN = (403, "ده عجز ورديتك إنت. خلّي صاحب المحل أو حد تاني معاه صلاحية المرتبات يقرر فيه.",
                   "This is your own shift's shortage. Ask the owner, or someone else who prepares the payroll, to decide.")
+NAMED = (403, "جزء من فلوس الوردية دي كان مكتوب معاك، فصاحب المحل هو اللي يقرر في عجزها.",
+              "Part of this shift's cash was written as with you, so the owner decides about its shortage.")
 TOO_MUCH = (422, "المبلغ أكبر من العجز.", "This is more than the shortage.", "amount")
 
 
@@ -77,6 +82,22 @@ def _own(cashier_id, user) -> bool:
     return cashier_id == user.id and user.owner_account_id is None
 
 
+def _named(s: dict, user) -> bool:
+    return user.owner_account_id is None and any(h["holder_id"] == user.id for h in s["held"])
+
+
+def _held(s: dict, amount: Decimal, since) -> dict | None:
+    """The shift's cash that was in somebody's name and became its shortage, for whoever decides: `names`, each with how
+    much. `new`: some of it came after what was decided last (`since`); `within`: all of it did, and is in this `amount`."""
+    if not s["held"]:
+        return None
+    names: dict = {}
+    for h in s["held"]:
+        names[h["who"]] = names.get(h["who"], ZERO) + h["amount"]
+    new = [h["amount"] for h in s["held"] if since is None or h["at"] > since]
+    return {"names": [{"name": n, "amount": a} for n, a in names.items()], "new": bool(new), "within": len(new) == len(s["held"]) and sum(new) <= amount}
+
+
 async def _of_the_month(db: AsyncSession, period: dict, month: str, user) -> list[dict]:
     """The lines of the month's cashiers: every shortage to decide on, and what was decided in this month."""
     people = {r["user_id"]: r for r in (await db.execute(text("""
@@ -106,6 +127,7 @@ async def _of_the_month(db: AsyncSession, period: dict, month: str, user) -> lis
         employee_id = mine["employee_id"] if mine else person["id"]
         last = next((r for r in reversed(said) if not _is_open(r)), None)
         short = beyond.get(mine["id"]) if settled else None
+        since = mine["decided_at"] if mine and not settled else last["decided_at"] if last else None
         out.append({**_line(s), "employee_id": employee_id, "name": names.get(employee_id) or await db.scalar(
                         text("SELECT name FROM hr_employees WHERE tenant_id = :t AND id = :e"), {"t": bound_tenant_id(), "e": employee_id}),
                     "amount": amount, "state": ("deducted" if mine["deducted"] else "kept") if settled else "undecided",
@@ -115,7 +137,8 @@ async def _of_the_month(db: AsyncSession, period: dict, month: str, user) -> lis
                     "uncovered": short["cut"] if short else ZERO, "others": short["others"] if short else ZERO, "carried": short["carried"] if short else ZERO,
                     "left_of": {"month": last["month"], "amount": min(last["uncovered"], amount)} if not settled and last and last["uncovered"] else None,
                     "decided_by": mine["decided_by_name"] if settled else None,
-                    "decided_on": mine["decided_at"] if settled else None, "own": _own(s["cashier_id"], user), "taken_in": None, "_shift": s})
+                    "decided_on": mine["decided_at"] if settled else None, "own": _own(s["cashier_id"], user), "named": _named(s, user),
+                    "held": _held(s, amount, since), "taken_in": None, "_shift": s})
     return out
 
 
@@ -137,7 +160,7 @@ async def _going_back(db: AsyncSession, period: dict, month: str) -> list[dict]:
          ORDER BY e.name, sh.shift_on, sh.id"""), {"t": bound_tenant_id(), "p": period["id"], "end": payroll.month_range(month)[1]})).mappings().all()
     return [{"shift_id": r["shift_id"], "on": r["shift_on"], "at": r["shift_at"], "branch": r["branch"], "employee_id": r["employee_id"], "name": r["name"],
              "amount": r["short"], "state": "back", "deducted": r["deducted"], "back": r["amount"], "was": None, "added": False,
-             "uncovered": ZERO, "others": ZERO, "carried": ZERO, "left_of": None, "decided_by": None, "decided_on": None, "own": False,
+             "uncovered": ZERO, "others": ZERO, "carried": ZERO, "left_of": None, "decided_by": None, "decided_on": None, "own": False, "named": False, "held": None,
              "taken_in": r["taken_in"]} for r in rows]
 
 
@@ -147,7 +170,7 @@ async def listed(db: AsyncSession, period: dict | None, month: str, user) -> lis
     `was`: what had been decided before it changed; `added`: an approved month already asked about the rest of it;
     `uncovered`: what the month's pay doesn't cover of what is `deducted`, with what is taken before it (`others`) and the
     advances after it that wait (`carried`); `left_of`: how much of an undecided one an approved month's pay didn't cover, and
-    which; `own`: whoever asks can't decide it."""
+    which; `own`: whoever asks can't decide it, nor when `named`, as some of it was in his name; `held` (_held)."""
     if not period or not period.get("id") or period["status"] not in payroll.EDITABLE_STATUSES:
         return []
     lines = [*await _of_the_month(db, period, month, user), *await _going_back(db, period, month)]
@@ -186,6 +209,8 @@ async def decide(db: AsyncSession, month: str, shift_id: uuid.UUID, amount: Deci
         raise Refusal(*CHANGED)
     if line["own"]:
         raise Refusal(*HIS_OWN)
+    if line["named"]:
+        raise Refusal(*NAMED)
     if amount > line["amount"]:
         raise Refusal(*TOO_MUCH)
     s, start = line["_shift"], payroll.month_range(month)[0]
@@ -205,8 +230,9 @@ async def decide(db: AsyncSession, month: str, shift_id: uuid.UUID, amount: Deci
             deducted = EXCLUDED.deducted, uncovered = 0, asks_again = false, decided_by = EXCLUDED.decided_by, decided_at = now()"""),
         {"t": bound_tenant_id(), "s": shift_id, "e": line["employee_id"], "p": period["id"], "a": advance_id, "shortage": line["amount"],
          "amount": amount, "on": s["on"], "at": s["at"], "branch": s["branch"], "by": user.id})
+    held = {"held": {"names": [{"name": h["name"], "amount": str(h["amount"])} for h in line["held"]["names"]], "within": line["held"]["within"]}} if line["held"] else {}
     await audit(db, "deduct" if amount else "keep", "shortage", line["employee_id"], user.id, "",
-                {"date": s["on"].isoformat(), "branch": s["branch"], "shortage": str(line["amount"]), "deducted": str(amount), "month": month})
+                {"date": s["on"].isoformat(), "branch": s["branch"], "shortage": str(line["amount"]), "deducted": str(amount), "month": month, **held})
     await payroll.calculate_payroll_month(db, month, str(user.id), line["employee_id"])
 
 

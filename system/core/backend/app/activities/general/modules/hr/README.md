@@ -140,6 +140,9 @@ their own shift's, but the owner.
 
 - **Whose:** the employee whose sign-in account closed it (`hr_employees.user_id`, one line on their form; `GET /hr/employees/accounts`), from the first day
   of the month being prepared when the account was linked (`drawer_from`). Linking someone never brings older ones.
+- **Cash that was "with a person":** a closing can say somebody took the cash, who then says he never received it, and the owner can make it a shortage
+  of the shift (finance's `safes.settle_held`, `safe.held_settled`). The line says whose name it was in and how much (`held`), and so does the log beside
+  the decision; the slip and the advances tab don't. Whoever was named (`named`) decides nothing about that shift, but the owner.
 - **Where it is kept:** the shortage is the shift's, asked of pos each time ("shifts.short"). `hr_shift_shortages` keeps the answers, by shift, and a
   deduction is a record of `hr_advances` that names its shift, cancelled only from the payroll page. One nobody decided has no row: it follows the
   shift, and waits for the next month when a month is approved without it. The page says so before the approval.
