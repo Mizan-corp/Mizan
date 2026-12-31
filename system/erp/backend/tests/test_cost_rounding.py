@@ -10,7 +10,7 @@ from app.activities.general.modules.inventory.services.stock import recompute_av
 from app.db.base import AsyncSessionLocal
 from app.platform.automation_worker.runner import JOB_REGISTRY
 from app.platform.tenancy import clock
-from app.platform.tenancy.context import bind_tenant
+from app.platform.tenancy.context import bind_tenant, current_tenant_id
 from tests.shortage_steps import call
 from tests.test_accounting_ledger import _balances
 from tests.test_books_gap import _catch_up, _missing, _on
@@ -174,6 +174,7 @@ async def test_a_closed_month_waits_for_a_night_that_can_take_it():
     async with AsyncSessionLocal() as s:
         out = await JOB_REGISTRY["accounting_reconciliation"]["handler"](s)
     assert out["failed"] == 0
+    current_tenant_id.set(env["tenant_id"])  # the job leaves none bound
     await _holds(env, True)
     assert len(await _sql(env, "SELECT 1 FROM cost_roundings WHERE tenant_id = :t", t=env["tenant_id"])) == 1
 

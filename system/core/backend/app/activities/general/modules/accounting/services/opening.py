@@ -42,6 +42,7 @@ from app.activities.general.modules.accounting.services import chart as chart_se
 from app.activities.general.modules.accounting.services import drawers, posting, reports
 from app.activities.general.modules.accounting.services import settings as acc_settings
 from app.activities.general.modules.accounting.services.posting import dr, cr
+from app.activities.general.modules.inventory.services import cost_rounding
 from app.core.exceptions import BusinessError
 
 ZERO = Decimal("0")
