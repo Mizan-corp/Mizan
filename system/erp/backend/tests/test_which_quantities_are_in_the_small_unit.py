@@ -20,7 +20,7 @@ WRITTEN = {
     "pharmacy_controlled_logs": {"quantity"},  # its `unit`
     "pharmacy_controlled_returns": {"quantity"},  # the unit of the line it came back of
     "products": {"reorder_point", "reorder_qty", "reorder_level"}, "collection_items": {"qty"}, "supplier_prices": {"min_qty"},
-    "purchase_order_items": {"qty_ordered", "qty_received"}, "purchase_receipt_items": {"qty"}, "purchase_return_items": {"qty"},
+    "purchase_order_items": {"qty_ordered", "qty_received"}, "purchase_receipt_items": {"qty", "sent_back"}, "purchase_return_items": {"qty"},
     "repair_parts": {"qty"}, "restaurant_order_lines": {"qty"}, "storefront_order_items": {"quantity"}, "clinic_prescriptions": {"quantity"},
 }
 # Money, places in a list, and what a workspace adds: not quantities.
@@ -35,7 +35,8 @@ OTHER = {
     "repair_parts": {"list_price", "price"}, "restaurant_dish_options": {"position"}, "restaurant_dishes": {"position"},
     "restaurant_order_lines": {"price", "position"},
     "sale_items": {"unit_price", "unit_cost", "discount", "tax_rate", "tax_amount", "net_amount", "list_price"},
-    "stock_movements": {"unit_cost", "unit_price", "sold_cost_change"}, "product_cost_changes": {"cost_before", "cost_after", "value_change"}, "stock_transfer_lines": {"lot", "position"}, "stocktake_late_decisions": {"entries"},
+    "stock_movements": {"unit_cost", "unit_price", "sold_cost_change", "cost_rounding"},
+    "product_cost_changes": {"cost_before", "cost_after", "value_change", "cost_rounding"}, "stock_transfer_lines": {"lot", "position"}, "stocktake_late_decisions": {"entries"},
     "stocktake_entries": {"round"}, "stocktake_lines": {"unit_cost", "round"}, "storefront_order_items": {"unit_price", "unit_cost", "total_price"}, "supplier_prices": {"price"},
     # Stock of another kind, which no product of the shop's is behind.
     "hlt_medical_items": {"stock_qty", "min_alert_qty"}, "hlt_pharmacy_formulary": {"stock_qty"}, "hlt_prescription_dispense": {"quantity"},
