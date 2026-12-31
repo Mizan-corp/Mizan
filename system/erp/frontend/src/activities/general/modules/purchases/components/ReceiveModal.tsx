@@ -68,7 +68,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
            aria-invalid={readsTwoWays(r.qty, r.unit) || undefined} />);
   const readings = (r: ReceiveRow, i: number, look: string) => readsTwoWays(r.qty, r.unit) && <TwoReadings typed={r.qty} unit={r.unit} className={look} onPick={(q) => set(i, { qty: q })} />;
   const cost = (r: ReceiveRow, i: number, width: string) => (
-    <Input className={`num ${width}`} inputMode="decimal" aria-label={tf("تكلفة {name}", { name: r.product_name })} value={r.unit_cost} onChange={(e) => set(i, { unit_cost: e.target.value })}
+    <Input className={`num aria-invalid:border-warning aria-invalid:bg-warning/10 ${width}`} inputMode="decimal" aria-label={tf("تكلفة {name}", { name: r.product_name })} value={r.unit_cost} onChange={(e) => set(i, { unit_cost: e.target.value })}
            aria-invalid={asksPrice(r) || undefined} />);
   const free = (r: ReceiveRow) => readAmount(r.unit_cost, 2)?.isZero() && <span className="text-xs text-muted">{t("ببلاش (هدية من المورد)")}</span>;
   const batch = (r: ReceiveRow, i: number, width: string) => (
