@@ -114,10 +114,10 @@ document's transaction. The modules emit generic events and never import account
 
 | Event (who emits it) | Entry (source / event) | Debit | Credit |
 |---|---|---|---|
-| `purchase.received` (`receive_purchase`, once per goods receipt) | `purchase` (the order) / `receive` for its first receipt, `receive-2`, `receive-3`… for the next (PUR-4) | inventory (the lines without VAT); VAT input (the order's `tax_amount`, step 6); and, for the amount paid at receipt, payables (party: supplier) | payables (party: supplier) for the whole invoice; and, for the amount paid, the safe or wallet it left from |
+| `purchase.received` (`receive_purchase`, once per goods receipt) | `purchase` (the order) / `receive` for its first receipt, `receive-2`, `receive-3`… for the next (PUR-4), which may be the price of goods that came without one | inventory (the lines without VAT); VAT input (the order's `tax_amount`, step 6); and, for the amount paid at receipt, payables (party: supplier) | payables (party: supplier) for the whole invoice; and, for the amount paid, the safe or wallet it left from. Goods whose price isn't known yet: inventory against `goods_unpriced` (26) at what they came in at; their price takes that off again, and the difference is inventory for what is left and cost of goods sold for what was sold |
 | `supplier.payment` (`POST /suppliers/{id}/transactions`, `credit`) | `supplier_tx` / `payment` | payables (party: supplier) | the safe or wallet |
 | `supplier.charge` (the same route, `debit`) | `supplier_tx` / `charge` | other expenses | payables (party: supplier) |
-| `purchase.returned` (`POST /purchases/{id}/returns`) | `purchase_return` / `confirm` | payables (party: supplier) for what lowers the balance; the safe or wallet for a refund | inventory (at the cost the goods came in at, without VAT); VAT input (the return's `tax_amount`) |
+| `purchase.returned` (`POST /purchases/{id}/returns`) | `purchase_return` / `confirm` | payables (party: supplier) for what lowers the balance; the safe or wallet for a refund | inventory (at the cost the goods came in at, without VAT); VAT input (the return's `tax_amount`). Goods with no price yet: `goods_unpriced` against inventory |
 | `stock.adjusted` (`apply_movement` of type `adjustment_out` or `damage`; a count of many products is one entry) | `stock_movement` / `adjust` | inventory shortage and damage (`inventory_loss`) | inventory, at the movement's unit cost (the average cost when none was given) |
 | …of goods lost on a transfer (`ref_type` `transfer_lost`) | | goods lost in transfer (`transfer_loss`; before the account was there, `inventory_loss`) | inventory |
 | …of a branch's first count that found less than was recorded (`first_count`), only once the opening entry is in force | | opening balance equity | inventory |
@@ -389,6 +389,7 @@ missing part):
 | safes, banks, wallets | its money account (created if needed) | | |
 | drawers | each branch's drawer: the open shifts' initial amount + cash sales and deposits − returns, expenses, withdrawals, revenue delivery (wallet rows excluded, cancelled rows excluded), and what a closed shift left there if no later one opened on it (`services/drawers.py`) | | branch |
 | customer_deposits | | customer deposits: the money held with no bill yet | |
+| goods_unpriced | | goods received whose price isn't known yet, at what they came in at | |
 | inventory | inventory: Σ on-hand quantity × average cost per branch, less what it sold below zero, with what left for a repair or a website order not invoiced yet (a product with no cost is skipped and listed in `skipped_no_cost`) | | branch |
 | equity | opening balance equity (role `opening_equity`) when credits exceed debits | the same when debits exceed credits | |
 

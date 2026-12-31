@@ -67,17 +67,21 @@ describe("receiving goods on a phone", () => {
     expect(confirm().disabled).toBe(false);
   });
 
-  it.each([342, 900])("asks for a price that was never written, and takes a 0 as goods that came for nothing, %i px wide", async (width) => {
+  it.each([342, 900])("takes a price nobody knows yet for later, and a 0 as goods that came for nothing, %i px wide", async (width) => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
-    show([SAFE], { unit_cost: "0.00" });
+    show([SAFE], { unit_cost: null });
     const price = (await screen.findByLabelText("تكلفة كابل نحاس")) as HTMLInputElement;
     expect(price.value).toBe("");
-    expect(price.getAttribute("aria-invalid")).toBe("true");
-    expect(document.getElementById(confirm().getAttribute("aria-describedby")!)!.textContent).toBe("اكتب سعر «كابل نحاس»، أو 0 لو ببلاش (هدية من المورد)");
-    expect(confirm().disabled).toBe(true);
-    fireEvent.change(price, { target: { value: "0" } });
-    expect(screen.getByText("ببلاش (هدية من المورد)")).toBeTruthy();
     expect(price.getAttribute("aria-invalid")).toBeNull();
+    expect(screen.getByText("السعر لسه مش معروف")).toBeTruthy();
+    expect(screen.getByText(/^اللي سعره لسه مش معروف هيدخل المخزن/)).toBeTruthy();
+    fireEvent.click(confirm());
+    await waitFor(() => expect(state.post.mock.calls[0][1].items).toEqual([{ item_id: "l1", qty_received: "10", price_later: true, batch_number: null, expiry_date: null }]));
+    cleanup();
+    show([SAFE], { unit_cost: null });
+    fireEvent.change(await screen.findByLabelText("تكلفة كابل نحاس"), { target: { value: "0" } });
+    expect(screen.getByText("ببلاش (هدية من المورد)")).toBeTruthy();
+    expect(screen.queryByText(/لسه مش معروف/)).toBeNull();
     fireEvent.click(confirm());
     await waitFor(() => expect(state.post).toHaveBeenCalledWith("/purchases/o1/receive", expect.objectContaining({ items: [expect.objectContaining({ unit_cost: "0" })] })));
   });

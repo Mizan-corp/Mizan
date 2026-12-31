@@ -123,6 +123,17 @@ A bank account, used for bank transfers and cheques, is a safe with `safe_type =
 
 `clinic_invoices.sale_id`: a clinic invoice is one `sales` row (the patient's share), made at its first payment. Every payment is a `sale_payments` line on it, and cash goes into the cashier's open drawer. A payment can't be zero or more than what is left. Before, each payment made a new sale with the same invoice number; the migration links each invoice to the first of those.
 
+### Goods whose price isn't known yet (`purchases/migrations/20261231_01_price_not_known_yet.sql`)
+
+| Column | Meaning |
+|---|---|
+| `purchase_order_items.unit_cost`, `purchase_receipt_items.unit_cost`, `purchase_return_items.unit_cost` | NULL: not known yet (on a return: it went back before it was); 0: free |
+| `purchase_receipt_items.sent_back` | The pieces of the line that went back to the supplier while it had no price |
+| `purchase_receipts.prices_only` | Nothing arrived with it: it is the price of goods that had, typed later |
+| `purchase_receipts.held` | What its goods with no price came in at; negative on the receipt that brings the price, which takes it off again |
+| `purchase_receipts.first_cost`, `purchase_receipts.sold_cost_change` | On the price's receipt: what its goods were already worth through their product's first cost, found since they came; what more those sold cost (less, when negative) |
+| `purchase_returns.held`, `purchase_returns.first_cost` | What returned goods with no price are taken off at, from either of those |
+
 ### Purchase returns (ADR-014 D3, step 3; migration `v91_purchase_returns`)
 
 Tenant tables with RLS. A return sends received goods of a purchase order back to the supplier.

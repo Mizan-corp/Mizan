@@ -25,9 +25,10 @@ const order = (status: string) => ({
   items: [{ ...MOUSE, id: "i1", sku: null, qty_ordered: "4", qty_received: "2", qty_remaining: "2", current_cost: "50", notes: null }],
   receipts: status === "draft" ? [] : [{ id: "r1", receipt_number: "GR-1", seq: 1, total: "100", tax_amount: "14", amount_paid: "20", safe_name: "Drawer", wallet_name: null, notes: null, created_by_name: "Mona", created_at: AT,
     items: [{ ...MOUSE, id: "l1", qty: "2", batch_number: "B7", expiry_date: "2027-05-01", tax_amount: "0", net_amount: null }] }],
+  waiting: status !== "partial" ? [] : [{ id: "w1", product_name: "ماوس", product_name_en: "Mouse", unit: "عدد", receipt_number: "GR-2", qty: "3", held_cost: "40" }],
   payments: status === "draft" ? [] : [{ id: "m1", type: "debit", amount: "100", reference_doc: "x", notes: "فاتورة مشتريات — استلام GR-1", method: null, created_at: AT, safe_name: null, wallet_name: null },
     { id: "m2", type: "credit", amount: "20", reference_doc: "x", notes: "دفعة عند الاستلام GR-1", method: "cash", created_at: AT, safe_name: "Drawer", wallet_name: null },
-    ...["مرتجع مشتريات", "الباقي من بضاعة اتستلمت قبل اختيار المورد"].map((notes, n) => ({ id: `n${n}`, type: "credit", amount: "5", reference_doc: "x", notes, method: null, created_at: AT, safe_name: null, wallet_name: null }))],
+    ...["مرتجع مشتريات", "الباقي من بضاعة اتستلمت قبل اختيار المورد", "سعر بضاعة اتستلمت قبل ما يتعرف GR-3"].map((notes, n) => ({ id: `n${n}`, type: "credit", amount: "5", reference_doc: "x", notes, method: null, created_at: AT, safe_name: null, wallet_name: null }))],
   returns: status === "draft" ? [] : [{ id: "t1", return_number: "RT-1", total: "50", tax_amount: "0", refund_amount: "10", notes: null, created_at: AT, created_by_name: "Mona" }],
 });
 let status = "partial";
@@ -62,7 +63,7 @@ it.each(["draft", "partial", "received", "cancelled"])("the page of a %s order h
   if (as === "partial") expect(document.body.textContent).toContain("Purchase invoice, delivery GR-1");
 });
 
-it.each([["draft", /^Edit$/], ["partial", /^Receive the rest$/], ["partial", /^Return to supplier$/], ["draft", /^Cancel$/], ["draft", /^Delete$/], ["partial", /^Close without the rest$/]])("on a %s order, what %s opens has none either", async (as, name) => {
+it.each([["draft", /^Edit$/], ["partial", /^Receive the rest$/], ["partial", /^Return to supplier$/], ["partial", /^Type the price$/], ["draft", /^Cancel$/], ["draft", /^Delete$/], ["partial", /^Close without the rest$/]])("on a %s order, what %s opens has none either", async (as, name) => {
   await open(as);
   fireEvent.click(screen.getByRole("button", { name }));
   const box = await dialog();

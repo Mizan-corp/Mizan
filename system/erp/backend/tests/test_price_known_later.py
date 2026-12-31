@@ -71,11 +71,11 @@ async def test_a_price_typed_after_some_were_sold(accounting):
         assert (await _balances())["goods_unpriced"] == -600
     await _sell(env, 35)
     await _is(env, accounting, 5, 300, 2100, waits=600)
-    assert (await _price(env, order, 66))["total"] == "660.00"
+    assert (await _price(env, order, 66))["total"] == 660
     await _is(env, accounting, 5, 330, 2130, owed=660)
     if accounting:
         assert (await _balances()).get("goods_unpriced", 0) == 0
-    assert (await call(env, "GET", f"/purchases/{order}"))["total"] == "660.00"
+    assert D(str((await call(env, "GET", f"/purchases/{order}"))["total"])) == 660
     [[listed]] = await _sql(env, "SELECT cost_price FROM products WHERE id = :p", p=env["product_id"])
     assert listed == 66
     await _price_again(env, order)
@@ -101,7 +101,7 @@ async def test_some_went_back_and_some_to_another_branch_before_the_price(accoun
     await _back(env, order, 2)
     await _is(env, accounting, 34, 2016, 0, owed=216)
     [line] = (await call(env, "GET", f"/purchases/{order}/returns"))["returnable"]
-    assert (line["unit_cost"], D(line["returnable"]), D(line["waiting"])) == ("54.00", 4, 0)
+    assert [D(str(line[k])) for k in ("unit_cost", "returnable", "waiting")] == [54, 4, 0]
 
 
 @both
@@ -188,16 +188,19 @@ async def test_a_price_the_order_had_can_be_left_for_later():
     order = await _arrives(env, 10, "58", items=[{"product_id": str(env["product_id"]), "price_later": True}])
     await _is(env, True, 11, 660, 0, waits=600)
     await _price(env, order, 66)
-    assert (await call(env, "GET", f"/purchases/{order}"))["items"][0]["unit_cost"] == "58.00", "the order keeps what it said"
+    assert (await call(env, "GET", f"/purchases/{order}"))["items"][0]["unit_cost"] == 58, "the order keeps what it said"
 
 
 async def test_the_month_it_came_in_is_closed():
     """Closing that month says how many receipts wait, and the price is entered on the day it is typed."""
-    env = await _with(True)
+    first, last = _last_month()
+    env = await _with(False)
+    await _books_on(env)
+    await _opened(env, first)
     order = await _arrives(env, 10)
-    _, last = _last_month()
+    await _sql(env, "UPDATE stock_movements SET created_at = created_at - interval '3 months' WHERE tenant_id = :t AND purchase_id IS NULL", t=env["tenant_id"])
     for table, column in (("purchase_receipts", "po_id"), ("stock_movements", "purchase_id")):
-        await _sql(env, f"UPDATE {table} SET created_at = CAST(:d AS timestamp) AT TIME ZONE 'UTC' WHERE tenant_id = :t AND {column} = :o",
+        await _sql(env, f"UPDATE {table} SET created_at = CAST(CAST(:d AS text) AS timestamp) AT TIME ZONE 'UTC' WHERE tenant_id = :t AND {column} = :o",
                    d=f"{last} 12:00", t=env["tenant_id"], o=order)
     month = next(m for m in (await call(env, "GET", "/accounting/periods", "accountant"))["months"] if m["month"] == last.strftime("%Y-%m"))
     assert (month["can_close"], month["unpriced"]) == (True, 1)
@@ -221,7 +224,7 @@ async def test_the_tax_is_of_the_day_the_price_is_typed(monkeypatch):
     await _is(env, True, 11, 660, 0, owed=684)
     assert (await _balances())["vat_input"] == 84
     [line] = (await call(env, "GET", f"/purchases/{order}/returns"))["returnable"]
-    assert (line["unit_cost"], line["unit_tax"]) == ("60.00", "8.40")
+    assert (line["unit_cost"], line["unit_tax"]) == (60, 8.4)
 
 
 async def test_the_books_opened_while_some_goods_wait_for_a_price():

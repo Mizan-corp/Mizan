@@ -91,8 +91,18 @@ docstrings are the contract. In short:
   owed to nobody. Orders received before that rule may have such a rest (`owed_to_nobody` on the order):
   `POST /purchases/{id}/supplier` puts a supplier on the order, once, and the rest goes on their account,
   dated that day (`purchase.supplier_chosen`).
-- **Free goods and a missing price:** a receipt's `unit_cost` of 0 is a gift from the supplier (inventory/README.md). An order's own 0 may
-  be a price nobody knew yet, so a receipt that leaves the cost of such a line out is refused (400).
+- **Free goods:** a `unit_cost` of 0, on an order or a receipt, is a gift from the supplier (inventory/README.md).
+- **A price nobody knows yet** (`pricing.py`): an order's `unit_cost` may be left out, and a receipt's line may say `price_later` whatever the
+  order says. From a supplier the goods come in at what the product costs that day, he is owed nothing for them yet, and the receipt keeps
+  their worth (`held`). Without a supplier it is refused (400): nobody could be owed the price later. More than the known total may be paid
+  with such a receipt; it stays the supplier's credit.
+  - `POST /purchases/{id}/prices` types the price of the lines it lists (`item_id`: a receipt's line; the order's `waiting`), the others go on
+    waiting. It is a receipt too, with no goods in it (`prices_only`), dated the day it is typed: the supplier is owed its total, with that
+    day's VAT, `held` goes back, and the difference changes the average of the pieces still here and is the cost of those sold since
+    (`sold_cost_change`). What came first is sold first.
+  - Goods returned before their price is known are the first to go back, at what they came in at, with nothing off the supplier's account.
+  - `GET /purchases/waiting-for-price` lists the receipts that wait and what their goods are counted at (on `/purchases` too); closing a month
+    says how many there are up to its end (`unpriced`) and goes on.
 - **Closing:** `POST /purchases/{id}/close` makes a partly received order received with what arrived
   (the rest won't come); nothing is posted.
 - **Returns** are allowed from a partly or fully received order, up to what its receipts brought in

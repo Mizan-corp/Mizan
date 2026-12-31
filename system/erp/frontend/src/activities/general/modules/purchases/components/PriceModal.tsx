@@ -47,7 +47,7 @@ export function PriceModal({ order, onClose }: { order: PurchaseDetail | null; o
                 <div className="min-w-0">
                   <p className="font-semibold"><bdi lang={lang(name)}>{name}</bdi></p>
                   <p className="text-[13px] text-muted"><span lang={lang(l.unit)}><QtyUnit qty={fq(l.qty)} unit={l.unit} /></span> · <span className="num" dir="ltr">{l.receipt_number}</span></p>
-                  <p className="text-[13px] text-muted">{tf("محسوبة بـ {cost} للوحدة", { cost: moneyEGP(l.held_cost) })}</p>
+                  {D(l.held_cost).gt(0) && <p className="text-[13px] text-muted">{tf("محسوبة بـ {cost} للوحدة", { cost: moneyEGP(l.held_cost) })}</p>}
                 </div>
                 <div className="flex w-32 shrink-0 flex-col gap-1">
                   <Input className="num h-11 w-full sm:h-9" inputMode="decimal" aria-label={tf("سعر {name}", { name })} value={typed[l.id] ?? ""}

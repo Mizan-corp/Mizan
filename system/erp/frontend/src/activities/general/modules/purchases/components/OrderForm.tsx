@@ -124,7 +124,7 @@ export function OrderForm({ open, order, initialLines, onClose, onSaved }: {
                              onChange={(e) => setLines((ls) => ls.map((x, j) => (j === idx ? { ...x, unit_cost: e.target.value } : x)))} />
                       {priceSays(l.unit_cost) && <div className="mt-1 w-28 text-xs text-muted">{t(priceSays(l.unit_cost)!)}</div>}
                     </td>
-                    <td className="num p-2 text-end font-bold">{money(orderTotal([l]))}</td>
+                    <td className="num p-2 text-end font-bold">{l.unit_cost.trim() ? money(orderTotal([l])) : "—"}</td>
                     <td className="p-2">
                       <button type="button" className="rounded p-1 text-destructive hover:bg-elevated" aria-label={tf("حذف {name}", { name })}
                               onClick={() => setLines((ls) => ls.filter((_, j) => j !== idx))}>
