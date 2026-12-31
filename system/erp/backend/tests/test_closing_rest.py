@@ -116,6 +116,7 @@ async def test_with_a_manager_the_answer_wins_and_the_page_the_paper_and_the_row
         receiver = re.search(r"إلى \(المستلم\) (\S+)", paper).group(1)
         assert receiver == {"safe": names[env["manager"]], "drawer": "_________________"}.get(to, name), to
         row, = [x for x in (await _get(env, "/audit/activity", when="today"))["items"] if x["what"].startswith("قفل الوردية بحضور")]
+        assert "الباقي" not in [d["name"] for d in row["details"]]  # «اتسلّم من الدرج» says it already
         assert [d["now"]["text"] for d in row["details"] if d["name"] == "الباقي راح فين"] == ([] if to == "drawer" else [name]), (to, row["details"])
         assert await _safe(env) == before, to  # the safe nobody named
 

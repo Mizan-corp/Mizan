@@ -280,7 +280,8 @@ async def close_shift_with_manager(db: AsyncSession, shift_id: uuid.UUID, data, 
 
     await audit_log(db, "shift", "close_with_manager", current_user_id, actor.full_name, shift.id,
                     {"closing_balance": str(closing), "expected_balance": str(expected), "difference": str(difference),
-                     "next_day_drawer": str(keep), "deposit_amount": str(deposit_amount), "approved_by": mgr.full_name, **where},
+                     "next_day_drawer": str(keep), "deposit_amount": str(deposit_amount), "approved_by": mgr.full_name,
+                     **{k: v for k, v in where.items() if k != "rest"}},  # the amount is `deposit_amount` already
                     f"إغلاق وردية باعتماد {mgr.full_name}", branch_id=shift.warehouse_id)
     await notify("shift.closed", db, shift=shift, user_id=current_user_id)
     await db.commit()
