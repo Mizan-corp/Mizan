@@ -5,9 +5,10 @@ import { useErpText } from "@app/lib/erpStrings";
 import { TenantLink } from "@app/lib/tenant";
 import { businessName } from "@/lib/businessName";
 import { useAuth } from "@/stores/auth";
+import { TILL_WORDS } from "../../tillStrings";
 
 const PLACES: [to: string, perm: string, name: string, Icon: typeof Wallet][] = [
-  ["/sales", "sales", "الفواتير", ReceiptText], ["/shifts", "shifts", "الدرج", Wallet], ["/customers", "customers", "العملاء", Users],
+  ["/sales", "sales", "الفواتير", ReceiptText], ["/shifts", "shifts|shifts:own", "الدرج", Wallet], ["/customers", "customers", "العملاء", Users],
 ];
 
 /** The same places, as a list. */
@@ -27,7 +28,7 @@ const item = "flex flex-col items-center gap-1 rounded-xl pt-2.5 pb-2 text-[13px
 
 /** The till's own way around, in place of the app's menu: what a cashier goes to and comes back from. The open cart waits. */
 export function Rail({ onKeys }: { onKeys: () => void }) {
-  const { t, locale } = useErpText();
+  const { t, locale } = useErpText(TILL_WORDS);
   const { tenant, can } = useAuth();
   const brand = businessName(tenant?.login_config, tenant?.name, locale === "ar");
   return (

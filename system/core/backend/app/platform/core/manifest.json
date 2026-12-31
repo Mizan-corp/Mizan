@@ -58,8 +58,8 @@
     },
     {
       "id": "supervise",
-      "name": "يشرف على كل الفروع والورديات",
-      "name_en": "Supervise every branch and shift",
+      "name": "يشرف على الفروع والورديات",
+      "name_en": "Supervise branches and shifts",
       "area": "management"
     },
     {
@@ -88,7 +88,7 @@
     },
     {
       "id": "core.modules",
-      "path": "/modules",
+      "path": "/settings/modules",
       "label_en": "Modules and activities marketplace",
       "label": "سوق الوحدات والأنشطة",
       "icon": "Blocks",

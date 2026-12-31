@@ -13,7 +13,7 @@ from app.platform.billing.services import plan_gating
 
 logger = logging.getLogger(__name__)
 
-PLANS_PAGE = "/pricing"
+PLANS_PAGE = "/settings/plan"
 RUNS = "settings"  # who runs the workspace: the permission that opens its subscription
 
 

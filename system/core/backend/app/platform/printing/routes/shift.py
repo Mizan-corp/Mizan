@@ -145,28 +145,19 @@ async def print_shift_summary(shift_id: uuid.UUID,
     """), {"tid": bound_tenant_id(), "sid": shift_id})
     returns = [dict(r._mapping) for r in ret_rows.fetchall()]
 
-    wallet_totals: dict = {}
-    for p in summary["payment_breakdown"]:
-        if p["method"] != "cash" and p["wallet_name"]:
-            wn = p["wallet_name"]
-            wallet_totals[wn] = wallet_totals.get(wn, 0) + float(p["total"])
-    for t in txns:
-        if t["payment_method"] == "wallet" and t["wallet_name"]:
-            wn = t["wallet_name"]
-            wallet_totals[wn] = wallet_totals.get(wn, 0) + (float(t["amount"]) if t["type"] == "deposit" else -float(t["amount"]))
+    wallet_totals = {p["wallet_name"]: float(p["amount"]) for p in summary["elsewhere"] if p["wallet_name"]}
 
-    # Money taken before there is a bill: its cash is in the drawer's figure, its wallets are added here.
+    # Money taken before there is a bill: its cash is in the drawer's figure.
     held_cash = {"taken": 0.0, "back": 0.0}
     for w in summary["held_breakdown"]:
-        if w["wallet_name"]:
-            wallet_totals[w["wallet_name"]] = wallet_totals.get(w["wallet_name"], 0) + float(w["taken"] - w["back"])
-        elif w["method"] == "cash" and not w["safe_name"]:
+        if w["method"] == "cash" and not w["safe_name"]:
             held_cash = {"taken": float(w["taken"]), "back": float(w["back"])}
 
     cash_in = float(summary.get("cash_in_drawer", 0))
     total_all = cash_in + sum(wallet_totals.values())
     # Out of the drawer and of the total under it, which stays the drawer and the wallets: a line says so.
-    elsewhere, apart = {_way(p | {"wallet_name": None}): p["amount"] for p in summary["elsewhere"]}, summary["elsewhere_total"]
+    elsewhere = {_way(p): p["amount"] for p in summary["elsewhere"] if not p["wallet_name"]}
+    apart = sum(elsewhere.values())
     left_out = "" if not elsewhere else f"""
       <div style="font-size:9px;color:#444">{f"الدرج والمحافظ بس، من غير {ar_egp(apart)} دخلت حسابات وخزن تانية" if apart > 0 else "الدرج والمحافظ بس، من غير الحسابات والخزن التانية"}</div>"""
     TX_AR = {"deposit": "دواخل", "expense": "خوارج", "withdrawal": "سحب"}
@@ -175,7 +166,7 @@ async def print_shift_summary(shift_id: uuid.UUID,
         """Money of the shift that isn't in its drawer, by where it is."""
         rows = "".join(f"""
         <tr><td style="padding:3px 10px;font-size:10px;border-bottom:1px solid #eee">{h(name)}</td>
-        <td style="padding:3px 10px;text-align:left;font-weight:700;font-size:10px;border-bottom:1px solid #eee;white-space:nowrap">{ar_egp(v)}</td></tr>
+        <td style="padding:3px 10px;text-align:left;font-weight:700;font-size:10px;border-bottom:1px solid #eee;white-space:nowrap">{money(v)}</td></tr>
     """ for name, v in totals.items())
         return f"""<table style="border-collapse:collapse;border:1px solid #ccc;font-size:10px;width:100%"><thead><tr><th colspan="2" style="padding:4px 8px;text-align:right;border-bottom:1.5px solid #111;background:#f5f5f5;color:#111;font-size:9px">{title}</th></tr></thead><tbody>{rows}</tbody></table>""" if totals else ""
 

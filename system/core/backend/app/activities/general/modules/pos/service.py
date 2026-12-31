@@ -3,20 +3,23 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy import text as sqlt
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BusinessError, ForbiddenError, NotFoundError
 from app.core.ratelimit import RateLimiter
+from app.framework import idempotency
 from app.framework.events import notify
 from app.platform.audit.service import log as audit_log
+from app.activities.general.modules.pos.by_hand import undone_elsewhere
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
+from app.activities.general.modules.pos.schemas import DrawerTxOut
 from app.activities.general.modules.pos.offline import away_since, within
-from app.activities.general.modules.pos.rest import RestTo, takers
+from app.activities.general.modules.pos.rest import RestTo
+from app.activities.general.modules.pos.rest import places as rest_places
 from app.activities.general.modules.pos.rest import put as put_rest
-from app.activities.general.modules.pos.rest import safes as rest_safes
 from app.activities.general.modules.pos.rest import went as rest_went
 from app.platform.tenancy.clock import local_date, stamp
 from app.platform.tenancy.context import bound_tenant_id
@@ -194,12 +197,13 @@ async def _actor(db: AsyncSession, actor) -> "User":
     return user
 
 
-async def verify_approver(db: AsyncSession, manager_id: uuid.UUID, password: str, actor) -> "User":
-    """The manager approving `actor`'s request with their password: an active user of this
-    workspace who can approve (can_approve). Rate limited and locked after repeated failures."""
+async def verify_approver(db: AsyncSession, manager_id: uuid.UUID, password: str, actor, shift_id: uuid.UUID) -> "User":
+    """The manager approving `actor`'s request about this shift with their password: an active user of this
+    workspace who can approve (can_approve) and works in the shift's branch. Rate limited and locked after repeated failures."""
     from app.platform.auth.models.user import User
     from app.platform.auth.security import verify_password
     from app.platform.permissions.access import load_acting
+    from app.platform.permissions.branches import works_in
 
     tid = actor.tenant_id
     await APPROVAL_ATTEMPTS.hit(f"pos-approve:user:{actor.id}")
@@ -215,6 +219,9 @@ async def verify_approver(db: AsyncSession, manager_id: uuid.UUID, password: str
             await load_acting(db, mgr)
     if mgr is None or not mgr.is_active or mgr.tenant_id != tid or not can_approve(mgr):
         raise BusinessError(NOT_AN_APPROVER)
+    shift = (await db.execute(select(Shift.warehouse_id).where(Shift.id == shift_id))).first()
+    if shift and not await works_in(db, mgr, shift.warehouse_id):
+        raise BusinessError(f"«{mgr.full_name}» مش مضاف على فرع الوردية دي. اختار مدير من الفرع.")
     if not verify_password(password or "", mgr.password_hash):
         for key in keys:
             await APPROVAL_FAILURES.add(key)
@@ -242,7 +249,7 @@ async def close_shift_with_manager(db: AsyncSession, shift_id: uuid.UUID, data, 
     actor = await _actor(db, actor)
     current_user_id = actor.id
     keep = data.closing_balance if data.rest and data.rest.to == "drawer" else _next_day_drawer(data.closing_balance, data.next_day_drawer)
-    mgr = await verify_approver(db, data.manager_id, data.manager_password, actor)
+    mgr = await verify_approver(db, data.manager_id, data.manager_password, actor, shift_id)
 
     result = await db.execute(locked(shift_id))
     shift = result.scalar_one_or_none()
@@ -286,6 +293,12 @@ async def close_shift_with_manager(db: AsyncSession, shift_id: uuid.UUID, data, 
     }
 
 
+def _out_of_drawer(p: dict) -> bool:
+    """Came in, and isn't in the drawer: a wallet, the bank, a card, a cheque, cash into a safe somebody named. What is on
+    account or to collect (`cod`) hasn't come in, and what was paid before the bill (`held`) came in then."""
+    return bool(p["safe_name"]) if p["method"] == "cash" else p["method"] not in ("credit", "held", "cod")
+
+
 async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
     """Compute full financial summary for a shift.
 
@@ -299,11 +312,11 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
     live = (DrawerTransaction.shift_id == shift_id, DrawerTransaction.cancelled_at.is_(None))
     tx_count = await db.execute(select(func.count()).where(*live))
 
-    # Aggregate the shift's drawer transactions by type (for display totals); cancelled rows don't count. What was
-    # taken before a bill has lines of its own below.
+    # The drawer's cash by type, for the boxes: with the opening cash and the box of what was taken before a bill they add up
+    # to `expected` below. A wallet's row isn't in the drawer; cancelled ones don't count.
     rows = await db.execute(
         select(DrawerTransaction.type, func.sum(DrawerTransaction.amount).label("total"))
-        .where(*live, DrawerTransaction.held_payment_id.is_(None))
+        .where(*live, DrawerTransaction.held_payment_id.is_(None), func.coalesce(DrawerTransaction.payment_method, "cash") != "wallet")
         .group_by(DrawerTransaction.type)
     )
     totals: dict[str, Decimal] = {}
@@ -317,6 +330,10 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
     deposits         = totals.get("deposit", Decimal("0"))
     withdrawals      = totals.get("withdrawal", Decimal("0"))
     revenue_delivery = totals.get("revenue_delivery", Decimal("0"))
+    # Taken before a bill, less what was given back: None when the shift's drawer had neither.
+    held_cash = await db.scalar(
+        select(func.sum(case((DrawerTransaction.type == DrawerTxType.withdrawal, -DrawerTransaction.amount), else_=DrawerTransaction.amount)))
+        .where(*live, DrawerTransaction.held_payment_id.is_not(None)))
 
     # How the shift's sales were paid, from their payment lines (POS-6): a split payment counts
     # each part under its own method (it used to count the whole sale under the first one). Sales
@@ -351,10 +368,7 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
           FROM sales s WHERE s.tenant_id = :tid AND s.shift_id = :sid AND s.status = 'confirmed'
     """), {"tid": shift.tenant_id, "sid": shift_id})).one()
 
-    # What came in outside the drawer, not on credit (wallets, bank, cards, cheques, cash into a safe somebody named). What was
-    # paid before the bill came in then.
-    wallet_sales = sum((Decimal(str(p["total"])) for p in payment_breakdown
-                        if p["method"] not in ("cash", "credit", "held") or p["method"] == "cash" and p["safe_name"]), Decimal("0"))
+    wallet_sales = sum((Decimal(str(p["total"])) for p in payment_breakdown if _out_of_drawer(p)), Decimal("0"))
 
     # Wallet deposits/expenses from drawer transactions
     wallet_tx_rows = await db.execute(sqlt("""
@@ -392,12 +406,25 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
                 "taken": Decimal("0"), "back": Decimal("0")})
             way[line["kind"]] += line["amount"]
 
-    # Into a safe or a bank account somebody named: not in this drawer, nor in what its cashier hands over. The paper and the
-    # screen both read it here.
+    # What the shift's returns gave back, by where it left. One made after the closing by somebody with no shift is written on
+    # this one, and its figures stay as they were closed.
+    given_back = [dict(r._mapping) for r in (await db.execute(sqlt("""
+        SELECT sp.method, w.name AS wallet_name, sf.name AS safe_name, -SUM(sp.amount) AS total
+          FROM sales r JOIN sale_payments sp ON sp.sale_id = r.id
+          LEFT JOIN payment_wallets w ON w.id = sp.wallet_id LEFT JOIN safes sf ON sf.id = sp.safe_id
+         WHERE r.tenant_id = :tid AND r.shift_id = :sid AND r.status = 'returned' AND r.return_of IS NOT NULL
+           AND r.created_at <= COALESCE(CAST(:closed AS timestamptz), 'infinity')
+         GROUP BY 1, 2, 3 ORDER BY 1, 2, 3
+    """), {"tid": shift.tenant_id, "sid": shift_id, "closed": shift.closed_at})).fetchall()]
+
+    # Not in this drawer, nor in what its cashier hands over, less what went back out: by its wallet, or by how it was paid and the
+    # safe or bank account somebody named, if any. A wallet's movements written by hand count. The paper and the screen both read it here.
     elsewhere: dict[tuple, Decimal] = {}
-    for p in [*payment_breakdown, *({**w, "total": w["taken"] - w["back"]} for w in held_by.values())]:
-        if p["safe_name"]:
-            place = (p["method"], p["safe_name"])
+    for p in [*payment_breakdown, *given_back,
+              *({**w, "safe_name": None, "method": "wallet", "total": w["total"] if w["tx_type"] == "deposit" else -w["total"]} for w in wallet_tx_breakdown),
+              *({**w, "total": w["taken"] - w["back"]} for w in held_by.values())]:
+        if _out_of_drawer(p):
+            place = ("wallet", p["wallet_name"], None) if p["wallet_name"] else (p["method"], None, p["safe_name"])
             elsewhere[place] = elsewhere.get(place, Decimal("0")) + Decimal(str(p["total"]))
 
     # ── Cash-only expected balance ─────────────────────────────────────────
@@ -462,6 +489,7 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
         "deposits_total": deposits,
         "withdrawals_total": withdrawals,
         "revenue_delivery_total": revenue_delivery,
+        "held_cash": held_cash,
         "discounts_total": Decimal(str(discounts)),
         "rounding_total": Decimal(str(rounding)),
         "expected_balance": expected,
@@ -478,17 +506,18 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
         "held_back_total": sum((w["back"] for w in held_by.values()), Decimal("0")),
         "held_breakdown": list(held_by.values()),
         "held_lines": held_lines,
-        "elsewhere": [{"method": method, "safe_name": name, "amount": amount} for (method, name), amount in elsewhere.items()],
+        "elsewhere": [{"method": method, "wallet_name": wallet, "safe_name": safe, "amount": amount}
+                      for (method, wallet, safe), amount in elsewhere.items()],
         "elsewhere_total": sum(elsewhere.values(), Decimal("0")),
     }
 
 
 async def _receiver(db: AsyncSession, to_user_id: uuid.UUID, shift: Shift):
     """Who takes over a drawer (POS-5): an active user of this workspace, not the shift's own
-    cashier, whose role holds `shifts`, and who works in the shift's branch (assigned to it, or a
-    manager / `supervise` holder)."""
-    from app.platform.auth.models.user import User, user_warehouses
+    cashier, whose role holds `shifts`, and who works in the shift's branch."""
+    from app.platform.auth.models.user import User
     from app.platform.permissions.access import can, load_acting
+    from app.platform.permissions.branches import works_in
 
     if to_user_id == shift.cashier_id:
         raise BusinessError("لا يمكن تسليم العهدة إلى صاحب الوردية نفسه")
@@ -498,11 +527,8 @@ async def _receiver(db: AsyncSession, to_user_id: uuid.UUID, shift: Shift):
     await load_acting(db, user)
     if not can(user, "shifts"):
         raise BusinessError(f"{user.full_name} لا يملك صلاحية الورديات والدرج")
-    if not (user.is_manager or can(user, "supervise")):
-        assigned = (await db.execute(select(user_warehouses.c.warehouse_id).where(
-            user_warehouses.c.user_id == user.id, user_warehouses.c.warehouse_id == shift.warehouse_id))).first()
-        if assigned is None:
-            raise BusinessError(f"{user.full_name} غير مسند إلى فرع هذه الوردية")
+    if not await works_in(db, user, shift.warehouse_id):
+        raise BusinessError(f"{user.full_name} غير مسند إلى فرع هذه الوردية")
     return user
 
 
@@ -593,11 +619,12 @@ async def transfer_drawer(db: AsyncSession, shift_id: uuid.UUID, to_user_id: uui
 
 
 async def shift_people(db: AsyncSession, shift: Shift) -> dict:
-    """Who the shifts screen offers for a shift: the managers who can approve at the counter
-    (closing with a manager, revenue delivery: can_approve) and the colleagues the drawer can be
+    """Who the shifts screen offers for a shift, of those who work in its branch: the managers who can approve at
+    the counter (closing with a manager, revenue delivery: can_approve) and the colleagues the drawer can be
     handed to (the rules of _receiver, and no open shift of their own in the branch)."""
     from app.platform.auth.models.user import User, user_warehouses
     from app.platform.permissions.access import can, load_acting
+    from app.platform.permissions.branches import every_branch
 
     users = (await db.execute(select(User).where(User.tenant_id == shift.tenant_id, User.is_active.is_(True))
                               .order_by(User.full_name).limit(500))).scalars().all()
@@ -608,25 +635,30 @@ async def shift_people(db: AsyncSession, shift: Shift) -> dict:
     approvers, receivers = [], []
     for user in users:
         await load_acting(db, user)
+        if user.id not in assigned and not every_branch(user):
+            continue
         person = {"id": str(user.id), "full_name": user.full_name}
         if can_approve(user):
             approvers.append(person)
-        if user.id != shift.cashier_id and user.id not in busy and can(user, "shifts") \
-                and (user.is_manager or can(user, "supervise") or user.id in assigned):
+        if user.id != shift.cashier_id and user.id not in busy and can(user, "shifts"):
             receivers.append(person)
-    return {"approvers": approvers, "receivers": receivers, "safes": await rest_safes(db),
-            "takers": [{"id": str(u.id), "full_name": u.full_name} for u in await takers(db, shift)]}
+    return {"approvers": approvers, "receivers": receivers, **await rest_places(db, shift.warehouse_id)}
 
 
 MANUAL_TYPES = (DrawerTxType.deposit, DrawerTxType.expense, DrawerTxType.withdrawal)
 
 
-async def add_transaction(db: AsyncSession, shift_id: uuid.UUID, tx_type: DrawerTxType, amount: Decimal, created_by: uuid.UUID, note: str | None = None, category_id: uuid.UUID | None = None, payment_method: str = "cash", wallet_id: uuid.UUID | None = None, customer_id: uuid.UUID | None = None, income: bool = False) -> DrawerTransaction:
+async def add_transaction(db: AsyncSession, shift_id: uuid.UUID, tx_type: DrawerTxType, amount: Decimal, created_by: uuid.UUID, note: str | None = None, category_id: uuid.UUID | None = None, payment_method: str = "cash", wallet_id: uuid.UUID | None = None, customer_id: uuid.UUID | None = None, income: bool = False, key: str | None = None) -> DrawerTransaction | dict:
     """Add a drawer row by hand to the user's open shift: money in, an expense or money out
     (POS-1). Sale and return rows come only from their documents (a hand-made one lowered the
     expected cash and posted nothing), revenue delivery only from revenue_delivery(). The wallet,
     category and customer named are checked in this workspace. Money in is the shop's own, unless
-    `income` or an income category says it was earned outside the sales."""
+    `income` or an income category says it was earned outside the sales. `key` is the attempt's
+    (app/framework/idempotency.py): sent again, it gets the first answer."""
+    sent = {"shift_id": shift_id, "type": getattr(tx_type, "value", tx_type), "amount": amount, "note": note, "category_id": category_id,
+            "payment_method": payment_method, "wallet_id": wallet_id, "customer_id": customer_id, "income": income}
+    if (first := await idempotency.claim(db, "shift.transaction", key, sent, created_by)) is not None:
+        return first
     tx_type = DrawerTxType(str(getattr(tx_type, "value", tx_type)))
     if tx_type not in MANUAL_TYPES:
         raise BusinessError("لا يُسجَّل يدوياً في الدرج إلا إيداع أو مصروف أو سحب")
@@ -715,22 +747,30 @@ async def add_transaction(db: AsyncSession, shift_id: uuid.UUID, tx_type: Drawer
     await audit_log(db, "shift", f"drawer_{tx_type.value}", created_by, None, shift_id,
                     {"tx_id": str(dt.id), "amount": str(amount), "payment_method": payment_method,
                      **({"customer_payment": True} if customer_id else {})}, note, branch_id=shift.warehouse_id)
+    if key:
+        await db.flush()
+        await db.refresh(dt)
+        await idempotency.remember(db, "shift.transaction", key, DrawerTxOut.model_validate(dt))
     await db.commit()
     await db.refresh(dt)
     return dt
 
 
-async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_user: "User") -> dict:
+async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_user: "User", key: str | None = None) -> dict:
     """Mid-shift revenue delivery from the drawer to a safe — authorised by a manager's password.
     The money goes in through the finance safes service (row lock, numbered DEP document), never
     more than the cash the drawer should hold, from the user's own shift (or, for a supervisor, a
     shift of a branch they reach) into an active safe (POS-2)."""
-    from app.activities.general.modules.finance.services import safes
+    from app.activities.general.modules.finance.services import accounts, safes
     from app.platform.permissions.access import can
     from app.platform.permissions.branches import must_change
 
     current_user = await _actor(db, current_user)
-    mgr = await verify_approver(db, data.manager_id, data.manager_password, current_user)
+    mgr = await verify_approver(db, data.manager_id, data.manager_password, current_user, shift_id)
+    # Not the password: what is kept of the request is a hash of the rest.
+    sent = {"shift_id": shift_id, **data.model_dump(exclude={"client_id", "manager_password"})} if key else {}
+    if (first := await idempotency.claim(db, "shift.revenue_delivery", key, sent, current_user.id)) is not None:
+        return first
 
     result = await db.execute(locked(shift_id))
     shift = result.scalar_one_or_none()
@@ -743,6 +783,7 @@ async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_
     if shift.cashier_id and shift.cashier_id != current_user.id and not privileged:
         raise ForbiddenError("الدرج مسجل باسم موظف آخر")
 
+    await accounts.must_reach(db, current_user, data.safe_id)
     safe = (await db.execute(sqlt("SELECT name, is_active FROM safes WHERE id = :id FOR UPDATE"),
                              {"id": data.safe_id})).first()
     if safe is None:
@@ -773,13 +814,15 @@ async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_
                     {"amount": str(amount), "safe_id": str(data.safe_id), "doc_number": out["doc_number"],
                      "safe": safe.name, "received_by": str(mgr.id), "approved_by": mgr.full_name},
                     f"تسليم إيرادات {out['doc_number']}", branch_id=shift.warehouse_id)
-    await db.commit()
-    return {
+    answer = {
         "doc_number": out["doc_number"],
         "amount": float(amount),
         "safe": safe.name,
         "received_by": mgr.full_name,
     }
+    await idempotency.remember(db, "shift.revenue_delivery", key, answer)
+    await db.commit()
+    return answer
 
 
 def _opposite(tx: dict, amount: Decimal) -> str:
@@ -833,9 +876,9 @@ async def give_from_drawer(db: AsyncSession, shift: Shift, amount: Decimal, note
 
 async def open_drawers(db: AsyncSession, user) -> list[dict]:
     """The open drawers of the branches the user works in, with the cash each should hold."""
-    from app.platform.permissions.branches import changes_every_branch
+    from app.platform.permissions.branches import every_branch
 
-    params = {"tid": bound_tenant_id(), "every": changes_every_branch(user), "u": user.id}
+    params = {"tid": bound_tenant_id(), "every": every_branch(user), "u": user.id}
     rows = (await db.execute(sqlt("""
         SELECT s.id, w.name AS branch, u.full_name AS cashier FROM shifts s
         LEFT JOIN warehouses w ON w.id = s.warehouse_id LEFT JOIN users u ON u.id = s.cashier_id
@@ -849,8 +892,8 @@ async def delete_drawer_transaction(db: AsyncSession, tx_id: uuid.UUID, current_
     """Cancel a drawer row entered by hand (who may: cancel_movement). The row is kept and marked cancelled (ADR-014 D4), so the
     shift's totals skip it; a wallet movement it made is reversed, and a customer receipt it
     recorded is reversed by a negative receipt and the debt comes back, on the customer and on the
-    invoice it paid (contacts.service.reverse_drawer_receipt). Rows of a sale or a return
-    are changed through the sale (cancel or return), not here. Audited."""
+    invoice it paid (contacts.service.reverse_drawer_receipt). Every other row is undone where
+    it was made (by_hand.py), not here. Audited."""
     result = await db.execute(sqlt("""
         SELECT dt.*, sh.status as shift_status, sh.warehouse_id
         FROM drawer_transactions dt
@@ -866,13 +909,8 @@ async def delete_drawer_transaction(db: AsyncSession, tx_id: uuid.UUID, current_
         raise BusinessError("لا يمكن حذف معاملة من وردية مغلقة")
     if tx["cancelled_at"] is not None:
         raise BusinessError("هذه العملية ملغاة بالفعل")
-    if tx["ref_id"] is not None:
-        raise BusinessError("هذه العملية تخص فاتورة — ألغِ الفاتورة أو سجّل مرتجعاً بدلاً من حذفها")
-    if tx["held_payment_id"] is not None:
-        raise BusinessError("دي فلوس مدفوعة قبل الفاتورة. صحّحها أو ردّها من الشغل اللي اتدفعت عليه، مش من هنا")
-
-    if tx["type"] == "withdrawal" and tx.get("customer_payment_id"):
-        raise BusinessError("الفلوس دي رجعت لعميل من كشف حسابه، ودينه رجع عليه. لو رجّعها للدرج، سجّلها دفعة جديدة منه")
+    if elsewhere := undone_elsewhere(tx):
+        raise BusinessError(elsewhere)
 
     amt = Decimal(str(tx["amount"]))
     from app.activities.general.modules.finance.services.periods import is_closed

@@ -102,7 +102,7 @@ def test_a_number_comes_before_its_unit(page: Page, shop, cheese, lang):  # noqa
     expect(ordered).to_have_count(1)
     assert page.evaluate("document.documentElement.dir") == ("ltr" if lang == "en" else "rtl")
     seen = {"ordered": ordered.evaluate(NUMBER_ON_THE_LEFT)}
-    page.get_by_role("button", name="استلام", exact=True).click()
+    page.get_by_role("button", name="Receive" if lang == "en" else "استلام", exact=True).click()
     window.get_by_label(f"{'Quantity received of' if lang == 'en' else 'الكمية المستلمة من'} {NAME}").fill("1,500")
     seen["left to receive"] = window.get_by_role("cell", name=f"2000 {unit}").evaluate(NUMBER_ON_THE_LEFT)
     for choice in (f"1.5 {unit}", f"1500 {unit}"):

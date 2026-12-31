@@ -18,7 +18,7 @@ export function PeriodsWorkspace() {
   const { t, tf } = useErpText();
   const qc = useQueryClient();
   const { toast } = useToast();
-  const canClose = useAuth((s) => s.can("accounting:close|finance"));
+  const canClose = useAuth((s) => s.can("accounting:close|finance") && s.user?.all_branches !== false);
   const list = useQuery({ queryKey: ["periods"], queryFn: () => api.get<PeriodMonth[]>("/periods") });
   const [closing, setClosing] = useState<string | null>(null);
   const [reopening, setReopening] = useState<string | null>(null);

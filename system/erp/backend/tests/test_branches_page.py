@@ -41,7 +41,7 @@ async def test_each_branch_says_who_works_there_and_what_it_holds():
         await _exec(env, "UPDATE users SET is_active = false WHERE id = :u", u=gone)
         left = [name for b in (await _branches(c, env))["branches"] for name in b["people"]]
     first, second = sorted(got["branches"], key=lambda b: b["name"])
-    everywhere = {row[0] for row in await _all(env, "SELECT id FROM users WHERE tenant_id = :t AND is_manager")}
+    everywhere = {row[0] for row in await _all(env, "SELECT id FROM users WHERE tenant_id = :t AND all_branches")}
     assert set(first["people"]) == {names[i] for i in here | everywhere} and set(second["people"]) >= {names[i] for i in everywhere}
     held = dict(await _all(env, "SELECT warehouse_id, count(*) FROM stock_balances WHERE tenant_id = :t AND qty <> 0 GROUP BY 1"))
     assert {b["id"]: b["stock"] for b in got["branches"]} == {b["id"]: held.get(uuid.UUID(b["id"]), 0) for b in got["branches"]}

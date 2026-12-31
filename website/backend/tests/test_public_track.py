@@ -257,7 +257,7 @@ class TrackLookupTests(unittest.IsolatedAsyncioTestCase):
 
 def run_stages(activity=None, **changes):
     """A workspace's repair ticket stages (app/framework/stages.py) without a database."""
-    return [{**st, "hidden": False, "declared": {"name": st["name"], "name_en": st["name_en"], "public": st["public"]},
+    return [{**st, "hidden": not st["shown"], "declared": {"name": st["name"], "name_en": st["name_en"], "public": st["public"]},
              "changed": False, **changes.get(st["id"], {})} for st in S.declared("repair_ticket", activity)]
 
 
@@ -287,11 +287,16 @@ class ConsumeTests(unittest.IsolatedAsyncioTestCase):
 
     def req_row(self, **over):
         base = dict(tracking_code="MNT-7K3Q9X2M", stage="waiting_parts", cancelled_at=None, device_label="HP EliteBook",
-                    public_note="بانتظار القطعة",
+                    public_note="بانتظار القطعة", warranty_days=None, warranty_until=None,
                     updated_at=datetime.datetime(2026, 12, 2, 15, 0, tzinfo=datetime.timezone.utc),
                     created_at=datetime.datetime(2026, 12, 1, tzinfo=datetime.timezone.utc))
         base.update(over)
         return types.SimpleNamespace(**base)
+
+    async def test_the_last_update_is_the_day_it_was_in_the_shop(self):
+        late = datetime.datetime(2026, 12, 2, 22, 30, tzinfo=datetime.timezone.utc)  # half past midnight in Cairo
+        db = db_scripted([types.SimpleNamespace(record="repair_ticket", record_id=uuid.uuid4()), self.req_row(updated_at=late)])
+        self.assertEqual((await pt.consume_lookup(db, self.TOKEN))["updated_on"], "2026-12-03")
 
     async def test_consume_returns_exactly_the_public_view(self):
         db = db_scripted([types.SimpleNamespace(record="repair_ticket", record_id=uuid.uuid4()), self.req_row()])
@@ -299,7 +304,7 @@ class ConsumeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(view, {"device_label": "HP EliteBook", "tracking_code": "MNT-7K3Q9X2M", "step_key": "waiting_parts",
                                 "step_name": "بانتظار قطع غيار", "step_name_en": "Waiting for parts",
                                 "step_position": 3, "step_total": 6,
-                                "public_note": "بانتظار القطعة", "price": None, "branch": None, "updated_on": "2026-12-02"})
+                                "public_note": "بانتظار القطعة", "price": None, "branch": None, "warranty": None, "updated_on": "2026-12-02"})
         sql = db.calls[0][0]
         self.assertIn("used_at IS NULL", sql)
         self.assertIn("expires_at > now()", sql)

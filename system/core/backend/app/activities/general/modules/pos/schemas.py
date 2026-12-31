@@ -61,6 +61,7 @@ class RevenueDeliveryRequest(BaseModel):
     manager_id: uuid.UUID
     manager_password: str = Field(..., min_length=1, max_length=256)
     notes: str | None = Field(default=None, max_length=1000)
+    client_id: uuid.UUID | None = None  # or the Idempotency-Key header
 
 
 class DrawerTxCreate(BaseModel):
@@ -76,6 +77,7 @@ class DrawerTxCreate(BaseModel):
     income: bool = False
     payment_method: Literal["cash", "wallet"] = "cash"
     wallet_id: uuid.UUID | None = None
+    client_id: uuid.UUID | None = None  # or the Idempotency-Key header
 
 
 class ShiftCount(BaseModel):
@@ -124,7 +126,8 @@ class HeldLine(BaseModel):
 
 class Elsewhere(BaseModel):
     method: str
-    safe_name: str
+    wallet_name: str | None
+    safe_name: str | None  # None for a wallet, and when no account was named
     amount: Decimal
 
 
@@ -133,6 +136,13 @@ class ShortageCorrected(BaseModel):
     amount: Decimal
     on: date
     customer: str | None
+
+
+class StillOwed(BaseModel):
+    """Work of another module in the shift's branch that isn't paid (a restaurant's order)."""
+    name: str
+    name_en: str
+    total: Decimal
 
 
 class ShiftSummary(BaseModel):
@@ -144,6 +154,7 @@ class ShiftSummary(BaseModel):
     deposits_total: Decimal = Decimal("0")
     withdrawals_total: Decimal = Decimal("0")
     revenue_delivery_total: Decimal = Decimal("0")
+    held_cash: Decimal | None = None  # taken before there is a bill, less what was given back; None: neither
     # Taken off the shift's sales: already out of the sales and of the cash expected.
     discounts_total: Decimal = Decimal("0")
     rounding_total: Decimal = Decimal("0")  # part of discounts_total
@@ -173,9 +184,10 @@ class ShiftSummary(BaseModel):
     held_back_total: Decimal = Decimal("0")
     held_breakdown: list[HeldByMethod] = []
     held_lines: list[HeldLine] = []
-    # What went into a safe or a bank account somebody named, before a bill or with one: not in the drawer.
+    # What came in and isn't in the drawer, before a bill or with one: wallets, safes and bank accounts.
     elsewhere: list[Elsewhere] = []
     elsewhere_total: Decimal = Decimal("0")
+    still_owed: list[StillOwed] = []
 
 
 class LeftInDrawer(BaseModel):

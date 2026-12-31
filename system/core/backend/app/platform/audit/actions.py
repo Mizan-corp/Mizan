@@ -28,7 +28,7 @@ from functools import lru_cache
 from types import ModuleType
 
 # The platform's own packages that record actions and have no manifest to be found by.
-PLATFORM = ("auth", "imports", "permissions", "settings")
+PLATFORM = ("auth", "exports", "imports", "permissions", "settings")
 
 
 @dataclass(frozen=True)

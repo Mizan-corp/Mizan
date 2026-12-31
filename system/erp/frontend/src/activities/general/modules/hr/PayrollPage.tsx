@@ -20,6 +20,7 @@ import { useAuth } from "@/stores/auth";
 import { useModulesStore } from "@app/stores/modules";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { moneyIn, useCurrency } from "@app/lib/currency";
+import { useTenantNav } from "@app/lib/tenant";
 import { ATTENDANCE_STATUS, clockOf, currentMonth, type HrSettings, PERIOD_STATUS, ruleName } from "./lib";
 import { Rows } from "./components/common";
 import { type Decision, type Shortage, Shortages, PaidNothing, StillUndecided } from "./components/Shortages";
@@ -660,14 +661,19 @@ function AskFirst({ asks, noAttendance, onAnswer }: { asks: Answer[]; noAttendan
         </div>
       )}
       {counted && (askDays || askLeave) && <div><Button type="submit" disabled={!ready}>{L("حفظ", "Save")}</Button></div>}
-      <p className="text-sm text-muted">{L("تقدر تغيّر إجابتك بعدين من إعدادات الرواتب.", "You can change your answer later in Payroll settings.")}</p>
+      <p className="text-sm text-muted">{L("تقدر تغيّر إجابتك بعدين من «حساب المرتبات» في الإعدادات.", "You can change your answer later in Payroll rules, in Settings.")}</p>
     </form>
   );
 }
 
-const SETTINGS = "/hr?tab=settings";
 const SHOWN = 5;
 const LINK = "font-semibold text-ink underline underline-offset-4 max-md:block max-md:w-fit max-md:py-3";
+
+/** To the payroll rules, at the one that is meant. */
+function ToRule({ rule, children }: { rule: string; children: ReactNode }) {
+  const { tenantTo } = useTenantNav();
+  return <Link to={tenantTo(`/settings/payroll?at=hr.${rule}`)} className={LINK}>{children}</Link>;
+}
 
 /** Before the month is approved: what isn't counted, and for whom, as no shift gives the hour it would start from or its price. */
 function WithoutShift({ entries, draft }: { entries: Entry[]; draft: boolean }) {
@@ -704,7 +710,7 @@ function WithoutShift({ entries, draft }: { entries: Entry[]; draft: boolean }) 
       <p className="mt-1 text-muted">
         {draft ? L("حدد الوردية من اسم الموظف وبعدها أعد الحساب، أو عدّل المبلغ بإيدك من تعديل الراتب.", "Choose a name to set the shift, then calculate again. Or change the amount by hand in Change pay.")
           : L("عشان يتحسب، حدد الوردية وأعد فتح الشهر واحسبه تاني. أو عدّل المبلغ بإيدك من تعديل الراتب.", "To count it, set the shift, open the month again and calculate it. Or change the amount by hand in Change pay.")}{" "}
-        {more > 0 && <Link to={SETTINGS} className={LINK}>{L("وردية واحدة لكل اللي مالهمش", "One shift for everyone without")}</Link>}
+        {more > 0 && <ToRule rule="default_shift">{L("وردية واحدة لكل اللي مالهمش", "One shift for everyone without")}</ToRule>}
       </p>
     </div>
   );
@@ -746,7 +752,7 @@ function PayBasis({ whole, stale, adjustable, attendanceDays }: { whole: boolean
         <strong className="font-semibold text-ink">{L("من غير حضور:", "Without attendance:")}</strong>{" "}
         {L("المحل مابيسجّلش حضور، فكل موظف بياخد مرتبه كامل، واللي بدأ أو ساب في نص الشهر بياخد بأيامه.",
           "you don't record attendance, so everyone gets the full salary. Whoever joined or left during the month is paid by days.")}{" "}
-        {adjustable && <Link to={SETTINGS} className={LINK}>{L("تغيير", "Change")}</Link>}
+        {adjustable && <ToRule rule="records_attendance">{L("تغيير", "Change")}</ToRule>}
       </p>
     );
   }
@@ -757,7 +763,7 @@ function PayBasis({ whole, stale, adjustable, attendanceDays }: { whole: boolean
         "No attendance is recorded in this month, so there are no days to pay. Is it still to be recorded, or don't you record attendance?")}</p>
       <p className="mt-1 flex flex-wrap gap-x-5">
         <Link to="/hr?tab=attendance" className={LINK}>{L("تسجيل الحضور", "Record attendance")}</Link>
-        <Link to={SETTINGS} className={LINK}>{L("المحل مابيسجّلش حضور", "We don't record it")}</Link>
+        <ToRule rule="records_attendance">{L("المحل مابيسجّلش حضور", "We don't record it")}</ToRule>
       </p>
     </div>
   );

@@ -36,7 +36,7 @@ TID = uuid.uuid4()
 
 def run(record="repair_ticket", activity=None, **changes) -> list[dict]:
     """A record's declared stages as a workspace runs them; `changes` per stage id."""
-    return [{**st, "hidden": False, "declared": {"name": st["name"], "name_en": st["name_en"], "public": st["public"]},
+    return [{**st, "hidden": not st["shown"], "declared": {"name": st["name"], "name_en": st["name_en"], "public": st["public"]},
              "changed": False, **changes.get(st["id"], {})} for st in S.declared(record, activity)]
 
 
@@ -51,6 +51,7 @@ def make_request(**over):
         customer_name="عميل", customer_phone="01001234567", device_label="HP EliteBook",
         fault="لا يعمل", step=0, stage="received", public_note=None, internal_note="داخلي",
         cancelled_at=None, created_at=None, updated_at=None, unbilled_at=None, warehouse_id=None, extra={},
+        warranty_days=None, warranty_until=None, returned_from=None, returned_covered=None,
     )
     for k, v in over.items():
         setattr(r, k, v)
@@ -66,6 +67,7 @@ def db_returning(value, mode="all"):
     else:
         result.scalar_one_or_none.return_value = value
     db.execute.return_value = result
+    db.scalars.return_value = MagicMock(all=MagicMock(return_value=[]))  # no ticket at a hidden stage
     return db
 
 
@@ -91,6 +93,9 @@ class Workspace(unittest.IsolatedAsyncioTestCase):
         self.patches = [patch.object(service, "stages_of", AsyncMock(return_value=self.stages)),
                         patch.object(service, "fields_of", AsyncMock(return_value=self.fields)),
                         patch.object(service.B, "of_shop", AsyncMock(return_value=[])),
+                        patch.object(service.W, "usual", AsyncMock(return_value=None)),
+                        patch.object(service.R, "codes", AsyncMock(return_value={})),
+                        patch.object(service.R, "any_covered", AsyncMock(return_value=False)),
                         patch.object(service.F, "masker", AsyncMock(return_value=mask)),
                         patch.object(service, "label_from", AsyncMock(return_value=self.label_from)),
                         patch("app.framework.events.notify", AsyncMock()),
@@ -121,10 +126,11 @@ class CodeTests(unittest.TestCase):
 
         self.assertIs(RepairTicket.__mapper__.eager_defaults, True)
 
-    def test_the_standard_stages_are_the_old_ladder_and_cancelled(self):
-        self.assertEqual([s["id"] for s in STANDARD], [*LADDER, "cancelled"])
+    def test_the_standard_stages_shown_are_the_old_ladder_and_cancelled(self):
+        shown = [s for s in STANDARD if s["shown"]]
+        self.assertEqual([s["id"] for s in shown], [*LADDER, "cancelled"])
         # «ملغي» is declared null; a closed stage is always seen, as the step before it (#519, sf7).
-        self.assertEqual([s["public"] for s in STANDARD], [1, 2, 3, 4, 5, 6, 6])
+        self.assertEqual([s["public"] for s in shown], [1, 2, 3, 4, 5, 6, 6])
         self.assertEqual(service.step_of(STANDARD, "repairing"), 3)
 
 
@@ -316,13 +322,14 @@ class StageTests(Workspace):
         StageMoveIn(stage="ready", public_note="x" * 2000, internal_note="x" * 2000)
 
 
+@patch.object(service.parts, "check_closing", AsyncMock())  # erp/backend/tests/test_repairs_deposit.py has its rules
 class ElectronicsStageTests(Workspace):
     """The electronics activity's own stages: the quote waits on the customer, and `step` keeps
     the place of each stage's public step."""
     stages = run(activity="electronics")
 
     async def test_the_activity_stages_drive_the_moves(self):
-        request = make_request(stage="diagnosing", step=1)
+        request = make_request(stage="diagnosis", step=1)
         db = db_returning(request, mode="one")
         await api.move_ticket(request.id, StageMoveIn(stage="quote_sent"), db=db, user=USER)
         self.assertEqual((request.stage, request.step), ("quote_sent", 2))

@@ -75,8 +75,8 @@ async def _workspace(n: int) -> SimpleNamespace:
         await bind_tenant(s, tid)
         for sql in (
             "INSERT INTO warehouses (id, code, name, is_active) VALUES (:wh, 'WH-1', 'الفرع', true)",
-            "INSERT INTO users (id, tenant_id, username, full_name, role, password_hash, is_active, is_manager)"
-            " VALUES (:user, :tid, :uname, 'المدير', 'manager', 'x', true, true)",
+            "INSERT INTO users (id, tenant_id, username, full_name, role, password_hash, is_active, is_manager, all_branches)"
+            " VALUES (:user, :tid, :uname, 'المدير', 'manager', 'x', true, true, true)",
             "INSERT INTO categories (id, name) VALUES (:cat, 'أدوية')",
             "INSERT INTO subcategories (id, category_id, name) VALUES (:sub, :cat, 'عام')",
             "INSERT INTO products (id, name, code, unit, retail_price, wholesale_price, cost_price, avg_cost, is_active,"
@@ -155,7 +155,7 @@ async def _workspace(n: int) -> SimpleNamespace:
     current_tenant_id.set(None)
     w.month = p["month"]
     w.person = SimpleNamespace(id=w.user, tenant_id=tid, username=p["uname"], full_name="المدير", role="manager",
-                               is_manager=True, is_superadmin=False, effective_permissions=GRANTS)
+                               is_manager=True, all_branches=True, is_superadmin=False, effective_permissions=GRANTS)
     return w
 
 
@@ -370,7 +370,7 @@ async def r_suppliers(s, w):
     from app.activities.general.modules.purchases.routes import suppliers
 
     return [await suppliers.list_suppliers(search=None, page=1, page_size=200, db=s, user=w.person),
-            await suppliers.suppliers_summary(search=None, db=s, _=w.person)]
+            await suppliers.suppliers_summary(search=None, db=s, user=w.person)]
 
 
 @read
@@ -512,14 +512,16 @@ async def test_a_drawers_cash_goes_to_the_workspaces_only_safe():
     """Closing a shift deposits into the safe when the workspace has exactly one; another workspace's
     safe must not make it two (the cash would then go nowhere)."""
     from app.activities.general.modules.finance.services import safes
-    from app.activities.general.modules.pos import service
+    from app.activities.general.modules.pos import rest
     from app.activities.general.modules.pos.models import Shift
+    from app.platform.auth.models.user import User
 
     a, _ = await _two()
     for rls in (True, False):
         async with _bound(a, rls) as s:
+            user = await s.get(User, a.user)
             with patch.object(safes, "deposit", new=AsyncMock()) as deposit:
-                await service._deposit_to_safe(s, await s.get(Shift, a.shift), Decimal("5"), a.user, a.user)
+                await rest.put(s, await s.get(Shift, a.shift), Decimal("5"), None, user, user)
         assert deposit.await_count == 1 and a.safe in (*deposit.await_args.args, *deposit.await_args.kwargs.values()), rls
 
 

@@ -55,7 +55,7 @@ export function SampleDataBar() {
   );
 }
 
-function RemoveSamples({ onClose }: { onClose: () => void }) {
+export function RemoveSamples({ onClose }: { onClose: () => void }) {
   const { t, tf, locale, en } = useErpText();
   const { toast } = useToast();
   const qc = useQueryClient();

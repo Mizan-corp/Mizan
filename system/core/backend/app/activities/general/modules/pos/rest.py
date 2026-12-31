@@ -21,8 +21,9 @@ from app.platform.notifications.write import add_notification, isolated
 from app.platform.tenancy.context import bound_tenant_id
 
 NOTICE = "shift_rest"
-# Cash safes: not a bank, nor what somebody holds.
-SAFES = "SELECT id, name FROM safes WHERE tenant_id = :t AND is_active AND COALESCE(safe_type, 'cash') NOT IN ('bank', 'person')"
+# The branch's cash safes and the company's: not a bank, nor what somebody holds.
+SAFES = ("SELECT id, name FROM safes WHERE tenant_id = :t AND is_active AND COALESCE(safe_type, 'cash') NOT IN ('bank', 'person')"
+         " AND (warehouse_id IS NULL OR warehouse_id = :b)")
 
 
 class RestTo(BaseModel):
@@ -36,50 +37,51 @@ class RestTo(BaseModel):
         return self
 
 
-async def safes(db: AsyncSession) -> list[dict]:
-    return [{"id": str(r.id), "name": r.name} for r in (await db.execute(text(f"{SAFES} ORDER BY created_at, id"), {"t": bound_tenant_id()})).all()]  # noqa: S608
+async def places(db: AsyncSession, branch: uuid.UUID) -> dict:
+    """The safes a closing in the branch may name, and the one it goes into with a manager when nobody says."""
+    from app.activities.general.modules.finance.services.accounts import cash_safe
+
+    rows = (await db.execute(text(f"{SAFES} ORDER BY warehouse_id IS NULL, created_at, id"), {"t": bound_tenant_id(), "b": branch})).all()  # noqa: S608
+    return {"safes": [{"id": str(r.id), "name": r.name} for r in rows], "safe": await cash_safe(db, branch)}
 
 
-async def takers(db: AsyncSession, shift) -> list:
-    """The owner and whoever approves closings in the shift's branch."""
+async def _taker(db: AsyncSession, shift, user_id: uuid.UUID):
+    """The person named, when they are the owner or approve closings in the shift's branch."""
     from app.activities.general.modules.pos.service import can_approve
-    from app.platform.auth.models.user import User, user_warehouses
+    from app.platform.auth.models.user import User
     from app.platform.permissions.access import load_acting
+    from app.platform.permissions.branches import works_in
 
-    of: dict = {}
-    for user_id, branch in (await db.execute(select(user_warehouses.c.user_id, user_warehouses.c.warehouse_id))).all():
-        of.setdefault(user_id, set()).add(branch)
-    out = []
-    for user in (await db.execute(select(User).where(User.tenant_id == shift.tenant_id, User.is_active.is_(True)).order_by(User.full_name).limit(500))).scalars().all():
-        await load_acting(db, user)
-        # A supervisor put on other branches only isn't this one's, though he reaches it.
-        if can_approve(user) and (user.is_manager or shift.warehouse_id in of.get(user.id, {shift.warehouse_id})):
-            out.append(user)
-    return out
+    user = await db.scalar(select(User).where(User.tenant_id == shift.tenant_id, User.id == user_id, User.is_active.is_(True)))
+    if user is None:
+        return None
+    await load_acting(db, user)
+    return user if can_approve(user) and await works_in(db, user, shift.warehouse_id) else None
 
 
 async def put(db: AsyncSession, shift, amount: Decimal, rest: RestTo | None, user, manager=None) -> dict:
     """Once the shift is closed: `amount`, what isn't left in the drawer, goes where it was said. What the audit trail says of it."""
     from app.activities.general.modules.finance.services import safes as finance
+    from app.activities.general.modules.finance.services.accounts import cash_safe
 
     if amount <= 0:
         return {}
-    if rest is None and manager is not None:  # not said: the shop's one safe, or else with the manager, as `went` says it
-        found = await safes(db)
-        if len(found) != 1:
+    if rest is None and manager is not None:  # not said: the one safe it can be, or else with the manager, as `went` says it
+        safe_id = await cash_safe(db, shift.warehouse_id)
+        if safe_id is None:
             return {"rest": str(amount), "rest_to": manager.full_name}
-        rest = RestTo(to="safe", id=found[0]["id"])
+        rest = RestTo(to="safe", id=safe_id)
     if rest is None:
         return {"rest_unsaid": str(amount)}
     if rest.to == "person":
-        holder = next((p for p in await takers(db, shift) if p.id == rest.id), None)
+        holder = await _taker(db, shift, rest.id)
         if holder is None:
             raise BusinessError("اختار المالك أو مدير من الفرع ده، أو اقفل من غير ما تختار")
         await finance.hold(db, shift, amount, holder.id, user, "باقي الدرج عند قفل الوردية")
         if holder.id not in (user.id, manager and manager.id):
             await _tell_holder(db, shift, holder, user, amount)
         return {"rest": str(amount), "rest_to": holder.full_name}
-    safe = (await db.execute(text(f"{SAFES} AND id = :id"), {"t": bound_tenant_id(), "id": rest.id})).one_or_none()  # noqa: S608
+    safe = (await db.execute(text(f"{SAFES} AND id = :id"), {"t": bound_tenant_id(), "b": shift.warehouse_id, "id": rest.id})).one_or_none()  # noqa: S608
     if safe is None:
         raise BusinessError("الخزنة دي مش متاحة دلوقتي. اختار غيرها، أو اقفل من غير ما تختار")
     note = "إيداع نقدية وردية عند الإغلاق بحضور المدير" if manager else "باقي الدرج عند قفل الوردية"

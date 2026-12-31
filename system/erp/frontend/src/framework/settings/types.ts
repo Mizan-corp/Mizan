@@ -10,8 +10,9 @@ export interface Setting {
   /** "<owner>.<key>" */
   name: string;
   key: string;
-  /** `fact` is shown and can't be changed; `link` opens the screen at `to`; `many` is several of its options ("fri,sat"). */
-  type: "boolean" | "choice" | "many" | "text" | "long_text" | "image" | "number" | "fact" | "link";
+  /** `fact` is shown and can't be changed; `link` opens the screen at `to`; `many` is several of its options
+   * ("fri,sat"); `hours` is from when to when ("10:00-18:00"). */
+  type: "boolean" | "choice" | "many" | "text" | "long_text" | "image" | "number" | "hours" | "fact" | "notice" | "link";
   order: number;
   label: string;
   label_en: string;
@@ -41,6 +42,10 @@ export interface Setting {
   /** What an empty one costs the shop, said under its name until it's written. */
   missing?: string;
   missing_en?: string;
+  /** The view its owner draws it with, under its name: "<owner>.<what>". */
+  view?: string;
+  /** Whoever a notice goes to, or what a switch is about, by name. */
+  told?: { ar: string; en: string };
 }
 
 /** The column of switches beside a section's fields: its heading, its name on a phone, and each state. */
@@ -60,17 +65,21 @@ export interface SettingsSection {
   /** Folded until it's opened. */
   advanced?: boolean;
   view?: string;
-  /** What its settings make, in the page's preview: its name, and what isn't real in it. */
-  preview?: { title: string; title_en: string; note: string; note_en: string };
+  /** What its settings make, in the page's preview: its name, and what isn't real in it. A `view` draws it here;
+   * without one the server does, as a page on paper. */
+  preview?: { title: string; title_en: string; note: string; note_en: string; view?: string };
   beside?: SettingsColumn;
   /** Its settings are asked about each of these things its page lists: a value for each, "<owner>.<key>@<which>". */
   each?: string;
+  /** As a setting's, for all of it: the section isn't there until then. */
+  needs?: string;
   settings: Setting[];
 }
 
 export interface SettingsPageInfo {
   id: string;
-  group: string;
+  /** None for what is a person's own: it stands at the foot of the list. */
+  group?: string;
   order: number;
   icon: string;
   title: string;
@@ -127,8 +136,10 @@ export interface Work {
   discard: () => void;
 }
 
-/** What a page or section an owner draws itself is given. */
+/** What a page, section, setting or preview an owner draws itself is given. */
 export interface SettingsViewProps {
+  /** The setting it draws, as declared, when it is one: its name and help stand over it already. */
+  setting?: Setting;
   /** The values as they stand on the page, saved or not, by full name. */
   values: Record<string, SettingValue>;
   /** Change one; the page's own bar saves it. */

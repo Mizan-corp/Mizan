@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.finance.services import safes
+from app.activities.general.modules.finance.services import accounts, safes
 from app.activities.general.modules.finance.services.wallets import record_wallet_tx
 
 SOURCE_REQUIRED = "حدد الخزنة أو المحفظة التي خرج منها المبلغ أو دخل إليها"
@@ -21,6 +21,12 @@ def check_source(safe_id: uuid.UUID | None, wallet_id: uuid.UUID | None, message
         raise HTTPException(400, ONE_SOURCE)
     if not safe_id and not wallet_id:
         raise HTTPException(400, message)
+
+
+async def chosen(db: AsyncSession, user, safe_id: uuid.UUID | None, wallet_id: uuid.UUID | None, message: str = SOURCE_REQUIRED) -> None:
+    """The place somebody chose to take money from: one of the two, and theirs (accounts.must_run)."""
+    check_source(safe_id, wallet_id, message)
+    await accounts.must_run(db, user, safe_id, wallet_id)
 
 
 def method_of(safe_id: uuid.UUID | None, wallet_id: uuid.UUID | None, method: str | None = None) -> str:

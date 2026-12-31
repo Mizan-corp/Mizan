@@ -47,14 +47,15 @@ export function useDiscountLimit(): string {
   return q.data?.percent ?? "0";
 }
 
-/** The till's settings (Settings › Till), with their defaults until loaded or when they can't be read. */
-export function usePosSettings(): PosSettings & { loaded: boolean } {
+/** The till's settings (Settings › Till), with their defaults until loaded or when they can't be read.
+ * `buyerDetailsFrom`: the total from which the tax authority asks who bought it; null when it asks nothing of this shop. */
+export function usePosSettings(): PosSettings & { loaded: boolean; buyerDetailsFrom: string | null } {
   const q = useQuery({
     queryKey: ["module-settings", "pos"],
-    queryFn: () => remembered<{ values: Record<string, unknown> }>("/pos/settings"),
+    queryFn: () => remembered<{ values: Record<string, unknown>; buyer_details_from?: string | null }>("/pos/settings"),
     staleTime: 60_000,
     retry: false,
     ...REMEMBERED,
   });
-  return { ...posSettings(q.data?.values), loaded: q.isSuccess };
+  return { ...posSettings(q.data?.values), loaded: q.isSuccess, buyerDetailsFrom: q.data?.buyer_details_from ?? null };
 }

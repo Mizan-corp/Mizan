@@ -137,3 +137,73 @@ async def test_an_order_without_medicines_completes_as_before():
     await _move(env, oid, "confirmed")
     await _move(env, oid, "completed")
     assert await _left(env) == {**NOTHING, "invoices": 1}
+
+
+# ── A prescription's number: the doctor's own, from his pad ─────────────────────────────────────────
+SAMIR = {"doctor_name": "د. سمير", "patient_name": "منى أحمد", "rx_number": "1"}
+HODA = {"doctor_name": "د. هدى", "patient_name": "علي حسن", "rx_number": "1"}
+
+
+async def _ask(env, path, method="GET", **sent):
+    async with _client() as c:
+        r = await c.request(method, path, headers=env["h"], **sent)
+    assert r.status_code < 300, r.text
+    return r.json() if r.content else None
+
+
+async def _used(env, doctor="د. سمير", number="1"):
+    return await _ask(env, "/pharmacy/prescriptions/used", params={"number": number, "doctor": doctor})
+
+
+async def _list(env) -> dict:
+    """Each invoice's prescription: its number, its status, and the invoice whose number it repeats."""
+    return {r["invoice_number"]: (r["rx_number"], r["status"], (r["repeats"] or {}).get("invoice_number")) for r in await _ask(env, "/pharmacy/prescriptions")}
+
+
+async def test_two_doctors_have_a_prescription_number_1():
+    env, other = await _pharmacy(requires_prescription=True), await _pharmacy(requires_prescription=True)
+    first = (await _till(env, SAMIR))[1]
+    assert await _used(env, "د. هدى") is None
+    status, second = await _till(env, HODA)
+    assert status == 200, second
+    assert await _list(env) == {first["invoice_number"]: ("1", "dispensed", None), second["invoice_number"]: ("1", "dispensed", None)}
+    assert await _used(other) is None  # and another pharmacy's are its own
+
+
+@pytest.mark.parametrize("road", [_till, _offline, _module])
+async def test_a_doctors_number_twice_is_told_before_the_sale_and_never_refused(road):
+    env = await _pharmacy(requires_prescription=True)
+    first = (await _till(env, SAMIR))[1]
+    for doctor, number in (("د. سمير", "1"), (" د.  سَمير ", "١"), ("د. سمير", " 1 ")):
+        told = await _used(env, doctor, number)
+        assert told["invoice_number"] == first["invoice_number"] and told["at"][:10] == first["created_at"][:10], (doctor, number, told)
+    for n in (2, 3):  # sent twice from a device as well
+        status, body = await road(env, {**SAMIR, "rx_number": "١ "})
+        assert status == 200, body
+        assert (await _left(env))["prescriptions"] == n
+    listed = await _list(env)
+    assert [(number, status) for number, status, _ in listed.values()] == [("1", "dispensed")] * 3
+    newest, second, oldest = listed
+    assert oldest == first["invoice_number"] and [listed[i][2] for i in listed] == [second, oldest, None]
+    assert (await _used(env))["invoice_number"] == newest
+
+
+async def test_a_cancelled_invoices_number_is_used_again_and_nothing_is_said():
+    env = await _pharmacy(requires_prescription=True)
+    first = (await _till(env, SAMIR))[1]
+    await _ask(env, f"/sales/{first['id']}/cancel", "PUT")
+    assert await _used(env) is None
+    status, second = await _till(env, SAMIR)
+    assert status == 200, second
+    assert await _list(env) == {first["invoice_number"]: ("1", "cancelled", None), second["invoice_number"]: ("1", "dispensed", None)}
+    await _ask(env, f"/sales/{second['id']}/return", "POST")  # the medicine was dispensed: it still counts
+    assert (await _used(env))["invoice_number"] == second["invoice_number"]
+
+
+async def test_a_number_with_no_doctor_is_nobodys_repeat():
+    env = await _pharmacy(strength="500")
+    for _ in range(2):
+        assert (await _till(env, {"rx_number": "7"}))[0] == 200
+    assert {repeats for _, _, repeats in (await _list(env)).values()} == {None}
+    numbered = (await _till(env, {**SAMIR, "rx_number": " "}))[1]
+    assert not numbered["extra"]["rx_number"].strip() or numbered["extra"]["rx_number"].startswith("RX-")

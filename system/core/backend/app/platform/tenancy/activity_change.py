@@ -262,6 +262,7 @@ async def apply(db: AsyncSession, change: ActivityChange, tenant, admin_user_id)
 
     tenant.sector = to
     tenant.business_type = to
+    tenant.size = None  # it was one of the old activity's
     if new_theme:
         tenant.palette = {**(tenant.palette or {}), "name": new_theme, "hue": PALETTE_HUES.get(new_theme, PALETTE_HUES["mizan"])}
     modules = [m["id"] for m in p["staying"]] + [m["id"] for m in p["joining"]]

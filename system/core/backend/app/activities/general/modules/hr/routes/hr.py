@@ -5,13 +5,14 @@ import uuid
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Path, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Path, Query, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import get_print_user, require_open_period, require_perm
+from app.framework import idempotency
 from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
 from app.activities.general.modules.finance.services.periods import is_closed
@@ -42,7 +43,6 @@ from app.activities.general.modules.hr.services import attendance as hr_attendan
 from app.activities.general.modules.hr.services import payroll as payroll_service
 from app.activities.general.modules.hr.services import payroll_engine
 from app.activities.general.modules.hr.services import earlier_records, payslips, recalculation, shortages
-from app.activities.general.modules.hr.services.audit import audit, changes
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/hr", tags=["hr"])
@@ -155,19 +155,7 @@ async def get_hr_settings(db: AsyncSession = Depends(get_db), _=Depends(require_
 @router.put("/settings")
 async def update_hr_settings(data: HRSettingsUpdate, db: AsyncSession = Depends(get_db),
                              current_user: User = Depends(require_perm(PAYROLL))):
-    before = await payroll_service.hr_settings(db)
-    sent = data.settings.model_dump(exclude_unset=True)
-    dropped = [k for k, v in sent.items() if v is None and k in payroll_engine.MAY_BE_EMPTY]
-    if dropped:  # a deduction rule emptied: the shop has none again
-        await db.execute(text("DELETE FROM hr_settings WHERE tenant_id = :t AND key = ANY(:keys)"), {"t": bound_tenant_id(), "keys": dropped})
-    for k, v in ((k, v) for k, v in sent.items() if v is not None):
-        # Flags are stored as the engine reads them ("True"/"False").
-        await db.execute(text("INSERT INTO hr_settings (key, value) VALUES (:k,:v) ON CONFLICT (tenant_id, key) DO UPDATE SET value=EXCLUDED.value"),
-                         {'k': k, 'v': str(v)})
-    after = await payroll_service.hr_settings(db)
-    changed = changes(before, after)
-    if changed:  # they change everyone's pay
-        await audit(db, "update", "payroll_settings", None, current_user.id, "تعديل إعدادات الرواتب", changed)
+    after = await payroll_service.save_rules(db, data.settings.model_dump(exclude_unset=True), current_user)
     await db.commit()
     return after
 
@@ -268,11 +256,12 @@ async def import_attendance_csv(
     file: UploadFile = File(...),
     lang: Annotated[str, Query(pattern="^(ar|en)$")] = "ar",
     check: Annotated[bool, Query(description="Say what the file would do, and save nothing")] = False,
+    client_id: Annotated[uuid.UUID | None, Form(description="The attempt: sent again, it gets the first one's answer")] = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_perm(PAYROLL)),
 ):
     content = await file.read(hr_attendance_service.MAX_BYTES + 1)
-    return await hr_attendance_service.import_attendance_csv_stream(db, content, current_user, file.filename or "", lang, check=check)
+    return await hr_attendance_service.import_attendance_csv_stream(db, content, current_user, file.filename or "", lang, check=check, attempt=client_id)
 
 
 # ── Payroll ────────────────────────────────────────────────────────────────
@@ -387,7 +376,10 @@ async def pay_payroll_period(
     current_user: User = Depends(require_perm(PAY)),
 ):
     """Pay the approved month from a safe (or bank account) or wallet."""
+    from app.activities.general.modules.finance.services import accounts
+
     data = data or PayrollPay()
+    await accounts.must_run(db, current_user, data.safe_id, data.wallet_id)
     total = await payroll_service.pay_payroll_period(db, month, str(current_user.id),
                                                      safe_id=data.safe_id, wallet_id=data.wallet_id)
     return {"detail": "paid", "total": total}
@@ -459,12 +451,17 @@ async def list_advances(employee_id: uuid.UUID | None = None, month: OptionalMon
 
 
 @router.post("/advances")
-async def add_advance(data: AdvanceCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm(PAYROLL))):
+async def add_advance(data: AdvanceCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm(PAYROLL)),
+                      idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
     """An advance (سلفة) is cash paid to the employee now, from a safe or wallet, and deducted from
     the month's salary. A deduction (خصم) or bonus (مكافأة) only changes the salary: no cash moves."""
-    advance_id = await advances_service.add_record(db, data, current_user)
+    key = idempotency.key_of(idempotency_key, data.client_id)
+    if (first := await idempotency.claim(db, "hr.advance", key, data.model_dump(exclude={"client_id"}), current_user.id)) is not None:
+        return first
+    result = {"detail": "saved", "id": str(await advances_service.add_record(db, data, current_user))}
+    await idempotency.remember(db, "hr.advance", key, result)
     await db.commit()
-    return {"detail": "saved", "id": str(advance_id)}
+    return result
 
 
 @router.post("/advances/{advance_id}/cancel")

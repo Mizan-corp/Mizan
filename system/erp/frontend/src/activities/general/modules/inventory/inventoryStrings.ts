@@ -9,6 +9,9 @@ addErpStrings({
   "الأصناف": "Products",
   "الجرد": "Stocktake",
   "جرد رقم {n}": "Count no. {n}",
+  "تحويل {n}": "Transfer {n}", "تحويل {n}: اتلغى": "Transfer {n}: cancelled", "تحويل {n}: رجعت": "Transfer {n}: came back",
+  "تحويل {n}: ضاعت أو اتكسرت": "Transfer {n}: lost or broken", "تحويل {n}: كانت محسوبة في الجرد": "Transfer {n}: already in the count",
+  "المسؤول: {who}": "Responsible: {who}", "للطلب {n}": "for request {n}",
   "جرد رقم {n} (وصل متأخر)": "Count no. {n} (late)",
   "خرج من غير ما يكون محسوب في الجرد": "Left the stock before it was counted",
   "مفيش حاجة ناقصة في اللي اتجرد": "Nothing to restock among what is counted",
@@ -130,7 +133,6 @@ addErpStrings({
   "الكود": "Code",
   "تجزئة": "Retail",
   "جملة": "Wholesale",
-  "الرصيد": "Stock",
 
   // Products: the add and edit dialog
   "تعديل صنف": "Edit product",
@@ -248,7 +250,6 @@ addErpStrings({
     "For new purchase orders. Profit uses the average cost, {average}, which changes only as goods come in.",
   "صنف موقوف": "Inactive",
   "تعديل": "Edit",
-  "إيقاف": "Deactivate",
   "إعادة التفعيل": "Reactivate",
   "إيقاف «{name}»": "Deactivate “{name}”",
   "يختفي الصنف من البيع والشراء والبحث، ويبقى سجله وأرصدته ومستنداته كما هي. يمكن إعادة تفعيله لاحقاً.":
@@ -394,7 +395,6 @@ addErpStrings({
   "روح للأصناف": "Go to products",
   "تحديد كافة أصناف الصفحة": "Select every product on this page",
   "الصنف / الكود": "Product / code",
-  "الرصيد المتاح": "In stock",
   "سعر البيع": "Selling price",
   "إجمالي التقييم (تكلفة)": "Value at cost",
   "حالة المخزون": "Status",

@@ -13,7 +13,7 @@ import { hasPrice, listedPrice, splitScan } from "../../lib";
 import { Amount } from "../Amount";
 import { isNumberBox } from "../Keypad";
 import { MoreProducts } from "../NoProducts";
-import "../../tillStrings";
+import { TILL_WORDS } from "../../tillStrings";
 
 const SHOWN = 8;
 
@@ -97,7 +97,7 @@ export function ScanBox({ till }: { till: Till }) {
 }
 
 function Found({ p, till, on, onPick }: { p: Product; till: Till; on: boolean; onPick: () => void }) {
-  const words = useErpText(), { t, tf } = words;
+  const words = useErpText(TILL_WORDS), { t, tf } = words;
   const has = till.cart.find((x) => x.product.id === p.id)?.qty;
   const gone = p.current_qty != null && Number(p.current_qty) <= 0;
   return (

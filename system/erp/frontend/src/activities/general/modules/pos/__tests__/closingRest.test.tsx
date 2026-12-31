@@ -12,7 +12,7 @@ import { renderWithQuery } from "@app/testing/renderWithQuery";
 import { CloseShiftModal, type Shift, type ShiftSummary } from "../components/ShiftDialogs";
 import { RestLine } from "../components/RestOfDrawer";
 
-const PEOPLE = { approvers: [{ id: "m", full_name: "أحمد" }], receivers: [], safes: [{ id: "s1", name: "الخزنة" }], takers: [{ id: "m", full_name: "أحمد" }] };
+const PEOPLE = { approvers: [{ id: "m", full_name: "أحمد" }], receivers: [], safes: [{ id: "s1", name: "الخزنة" }], safe: "s1" };
 const SHIFT = { id: "sh", warehouse_id: "w", cashier_id: "u", status: "open", initial_amount: "0" } as Shift;
 const SUMMARY = { expected_balance: "90", payment_breakdown: [], wallet_tx_breakdown: [] } as unknown as ShiftSummary;
 const sent = () => api.post.mock.calls.at(-1)?.[1];
@@ -60,7 +60,7 @@ it("with a manager and one safe that safe is chosen, and another answer can take
 
 it("with a manager, no answer means it is with him, and the window says so", async () => {
   cleanup();
-  api.get.mockResolvedValue({ ...PEOPLE, safes: [...PEOPLE.safes, { id: "s2", name: "خزنة المكتب" }] });
+  api.get.mockResolvedValue({ ...PEOPLE, safes: [...PEOPLE.safes, { id: "s2", name: "خزنة المكتب" }], safe: null });
   renderWithQuery(<CloseShiftModal shift={SHIFT} summary={SUMMARY} onClose={vi.fn()} />);
   type(/النقدية المعدودة/, "90");
   type(/يُترك في الدرج/, "0");

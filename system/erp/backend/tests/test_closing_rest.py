@@ -63,7 +63,7 @@ async def test_the_window_offers_names_and_no_balance():
     env = await _env()
     p = await _get(env, f"/shifts/{env['shift']}/people", "cashier")
     assert [set(s) for s in p["safes"]] == [{"id", "name"}] and p["safes"][0]["id"] == str(env["safe"])
-    assert [x["id"] for x in p["takers"]] == [str(env["manager"])]  # not a colleague of the counter
+    assert p["safe"] == str(env["safe"]) and [x["id"] for x in p["approvers"]] == [str(env["manager"])]  # not a colleague of the counter
 
 
 async def test_a_cashier_alone_puts_the_rest_in_a_safe():
@@ -147,6 +147,21 @@ async def test_only_a_cash_safe_or_a_manager_can_be_named():
     await _close(env, {"to": "safe"}, 422)
     assert (await _sql(env, "SELECT status::text AS s FROM shifts WHERE id = :i", i=env["shift"]))[0].s == "open"
     await _close(env)
+
+
+async def test_a_branch_has_its_own_safe_and_the_companys_and_no_other_branchs():
+    env = await _env()
+    ids = {}
+    for name, branch in (("خزنة الفرع", env["wh"]), ("خزنة الفرع التاني", env["wh2"])):
+        ids[name] = uuid.uuid4()
+        await _sql(env, "INSERT INTO safes (id, tenant_id, name, safe_type, balance, is_active, warehouse_id) VALUES (:i, :t, :n, 'permanent', 0, true, :w)",
+                   i=ids[name], t=env["tid"], n=name, w=branch)
+    p = await _get(env, f"/shifts/{env['shift']}/people", "cashier")
+    assert [s["id"] for s in p["safes"]] == [str(ids["خزنة الفرع"]), str(env["safe"])] and p["safe"] == str(ids["خزنة الفرع"])
+    assert "من غير ما تختار" in (await _close(env, {"to": "safe", "id": str(ids["خزنة الفرع التاني"])}, 400))["detail"]
+    # With a manager and nothing said, the branch's own.
+    await _close(env, manager=True)
+    assert (await _rest(env))[2:] == ("safe", "خزنة الفرع")
 
 
 async def test_a_revenue_delivery_of_the_same_shift_isnt_the_rest():

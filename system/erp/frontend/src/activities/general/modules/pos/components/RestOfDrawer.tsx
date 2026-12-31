@@ -4,7 +4,8 @@ import { useErpText } from "@app/lib/erpStrings";
 import "../shiftStrings";
 
 export interface Rest { left: string | null; amount: string; to: "safe" | "person" | null; name: string | null }
-export interface Places { safes: { id: string; name: string }[]; takers: { id: string; full_name: string }[] }
+/** `safe`: where it goes with a manager when nobody says. */
+export interface Places { safes: { id: string; name: string }[]; safe: string | null; approvers: { id: string; full_name: string }[] }
 
 /** What the closing sends: "drawer", "safe:<id>", "person:<id>", or "" when nobody said. */
 export function restTo(said: string): { to: string; id?: string } | null {
@@ -20,7 +21,7 @@ export function RestQuestion({ counted, left, amount, places, manager, value, on
   const choices = [
     ["drawer", t("لسه في الدرج")],
     ...(places?.safes ?? []).map((s) => [`safe:${s.id}`, tf("في {name}", { name: `\u2068${s.name}\u2069` })]),
-    ...(places?.takers ?? []).map((p) => [`person:${p.id}`, tf("مع {name}", { name: `\u2068${p.full_name}\u2069` })]),
+    ...(places?.approvers ?? []).map((p) => [`person:${p.id}`, tf("مع {name}", { name: `\u2068${p.full_name}\u2069` })]),
   ] as [string, string][];
   return (
     <fieldset className="rounded-xl border border-line bg-secondary/30 p-3">

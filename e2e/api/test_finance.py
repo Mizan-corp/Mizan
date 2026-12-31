@@ -44,7 +44,5 @@ def test_financial_ledger(owner_api):
         assert r.status_code in (200, 400), r.text[:200]
 
 
-def test_audit_log(owner_api):
-    r = owner_api.get("/audit-log")
-    body = owner_api.ok(r)
-    assert isinstance(body, list) or "items" in body
+def test_audit_trail(owner_api):
+    assert "items" in owner_api.ok(owner_api.get("/audit/activity"))

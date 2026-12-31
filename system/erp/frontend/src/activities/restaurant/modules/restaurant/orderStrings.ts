@@ -2,6 +2,9 @@
 import { addErpStrings } from "@app/lib/erpStrings";
 import "./restaurantStrings";
 
+/** An order's own word for what other screens say differently: pass it to useErpText. */
+export const ORDER_WORDS = { "العدد": "How many" };
+
 addErpStrings({
   "، ": ", ",
   // Time and counts
@@ -48,7 +51,6 @@ addErpStrings({
   "ضيف {name} تاني": "Add another {name}",
   "قلّل {name}": "One less {name}",
   "زوّد {name}": "One more {name}",
-  "العدد": "How many",
   "ملاحظة للمطبخ": "Note for the kitchen",
   "مثلًا: من غير شطة": "e.g. no chili",
   "اختار {what}": "Choose: {what}",
@@ -89,6 +91,18 @@ addErpStrings({
   "{name}: اتسلّم": "{name}: handed over",
   "{name}: عايزين الحساب": "{name}: they want the bill",
   "طلبوا الحساب.": "They asked for the bill.",
+  "ادفع": "Pay",
+  "اطبع الحساب": "Print the bill",
+  "ابعته ويدفع بعدين": "Send it, pay later",
+  "ارجع للطلب": "Back to the order",
+  "مدفوع": "Paid",
+  "عليه": "Owes",
+  "اتدفع": "Paid",
+  "اتدفع، ولسه بيتجهز في المطبخ.": "Paid, and still being made in the kitchen.",
+  "الطلب ده اتدفع قبل كده": "This order was already paid",
+  "على حساب العميل": "On the customer's account",
+  "ضريبة القيمة المضافة": "VAT",
+  "لسه ليهم أكل ما وصلش. الترابيزة تفضى لما تقول إنه وصلهم.": "They still have food coming. The table is free once you say it reached them.",
   "اتسلّم، ولسه ما اتدفعش.": "Handed over, not paid yet.",
   "بيتجهز في المطبخ.": "The kitchen is making it.",
   "الإلغاء بعد ما الأكل يوصل المطبخ من المدير أو الكاشير": "Once the kitchen has it, the manager or the cashier cancels it",

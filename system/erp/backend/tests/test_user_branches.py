@@ -119,8 +119,9 @@ async def test_several_branches_and_none_chosen_is_flagged_and_says_whom_to_ask(
         assert [x["mine"] for x in (await c.get("/stock/warehouses", headers=h)).json()] == [False, False]
         owner = (await _sql(env, "SELECT full_name FROM users WHERE id = :u", u=env["cashier_id"]))[0][0]
         assert (await c.get("/users/branch-setters", headers=h)).json() == [owner]
-        # A supervisor reaches every branch and is never marked; a doctor needs none.
-        boss, doctor = await _create(c, env, role="manager"), await _create(c, env, role="doctor")
+        # A supervisor starts in branches like anybody. With «كل الفروع» they reach every one and are never marked; a doctor needs none.
+        assert (await _row(c, env, (await _create(c, env, role="manager"))["id"]))["needs_branch"] is True
+        boss, doctor = await _create(c, env, role="manager", all_branches=True), await _create(c, env, role="doctor")
         row = await _row(c, env, boss["id"])
         assert row["all_branches"] is True and row["needs_branch"] is False
         assert all(x["mine"] for x in (await c.get("/stock/warehouses", headers=_auth(boss["id"], env["tenant_id"]))).json())
