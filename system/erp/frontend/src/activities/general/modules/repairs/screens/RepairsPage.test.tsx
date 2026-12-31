@@ -302,7 +302,7 @@ describe("RepairsPage", () => {
       { key: "serial", label: "السيريال أو IMEI", label_en: "Serial or IMEI", type: "text", searchable: true },
       { key: "accessories", label: "المستلم مع الجهاز", type: "multi_choice",
         options: [{ value: "charger", label: "شاحن" }, { value: "bag", label: "شنطة" }] },
-      { key: "device_password", label: "باسورد الجهاز", type: "text", sensitive: true },
+      { key: "device_password", label: "باسورد الجهاز", type: "text", sensitive: true, kept_until: "closed" },
     ];
     const booked = { ...row, stage: "quote_sent", step_key: "quote_sent", moves: [],
                      extra: { serial: "PF3ABC12", accessories: ["charger"], device_password: "••••" } };
@@ -320,7 +320,11 @@ describe("RepairsPage", () => {
     fireEvent.change(screen.getByLabelText("الجهاز"), { target: { value: "Lenovo IdeaPad 3" } });
     fireEvent.change(screen.getByLabelText("السيريال أو IMEI"), { target: { value: "PF3ABC12" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "شاحن" }));
-    fireEvent.change(screen.getByLabelText("باسورد الجهاز"), { target: { value: "2468" } });
+    const password = screen.getByLabelText<HTMLInputElement>("باسورد الجهاز");
+    fireEvent.change(password, { target: { value: "2468" } });
+    // The browser keeps none of it for the next customer, and the form says what becomes of it.
+    expect(password.autocomplete).toBe("off");
+    expect(document.getElementById(password.getAttribute("aria-describedby")!)?.textContent).toContain("بيتمسح لما الجهاز يتسلّم");
     fireEvent.click(screen.getByRole("button", { name: "إنشاء التذكرة" }));
     await waitFor(() =>
       expect(state.create).toHaveBeenCalledWith({

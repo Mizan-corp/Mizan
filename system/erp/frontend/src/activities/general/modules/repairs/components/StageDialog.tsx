@@ -7,6 +7,8 @@ import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
 import { RepairsError, type RepairsClient, type Ticket } from "../api";
 import { currentKey, endsRepair, ladderOf, ticketStageName, TOUCH } from "../ticketView";
+import type { FieldDef } from "@app/lib/workspace";
+import { WipedNow } from "./Private";
 import TicketHistory from "./TicketHistory";
 import { showDays, useWarranty, WarrantyField } from "./Warranty";
 
@@ -16,8 +18,8 @@ const inView = (line: HTMLElement | null) => line?.scrollIntoView?.({ block: "ne
 /** Move a ticket to another stage and/or change its two notes, with its history below. Open while
  * `ticket` is set. It isn't handed over with money held for it and no invoice. Handing it over with no invoice of the price its customer agreed to is asked about first, and
  * takes a reason; `onInvoice` is there for who may make one. */
-export default function StageDialog({ ticket, stages, api, onSaved, onClose, onInvoice }: {
-  ticket: Ticket | null; stages: Stage[]; api: RepairsClient; onSaved: (ticket: Ticket) => void; onClose: () => void; onInvoice?: (ticket: Ticket) => void;
+export default function StageDialog({ ticket, stages, fields = [], api, onSaved, onClose, onInvoice }: {
+  ticket: Ticket | null; stages: Stage[]; fields?: FieldDef[]; api: RepairsClient; onSaved: (ticket: Ticket) => void; onClose: () => void; onInvoice?: (ticket: Ticket) => void;
 }) {
   const lang = useUILang();
   const dir = lang === "en" ? "ltr" : "rtl";
@@ -153,6 +155,7 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
               ))}
             </fieldset>
             {warranty.asked && <WarrantyField typed={warranty.typed} onType={warranty.setTyped} />}
+            {ticket && stepValue !== currentKey(ticket) && stages.find((s) => s.id === stepValue)?.kind === "done" && <WipedNow ticket={ticket} fields={fields} />}
             {goesBack && (
               <p className="text-sm text-warning-ink">
                 {t("الرجوع مرحلة لازم معاه ملاحظة جديدة: اكتب السبب في ملاحظة للعميل أو ملاحظة داخلية.")}

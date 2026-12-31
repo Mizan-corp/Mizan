@@ -19,7 +19,8 @@ const stage = (id: string, name: string, kind: string) => ({ id, name, name_en: 
 const field = (key: string, label: string, over = {}) => ({ key, label, label_en: null, type: "text", required: false, hidden: false, searchable: false, sensitive: false, ...over });
 const page = {
   stages: [stage("received", "تم الاستلام", "open"), stage("delivered", "تم التسليم", "done")], label_from: ["brand"], device_fields: ["brand", "serial"], branches: [],
-  fields: [field("brand", "الماركة"), field("serial", "السيريال", { searchable: true }), field("device_condition", "حالة الجهاز")],
+  fields: [field("brand", "الماركة"), field("serial", "السيريال", { searchable: true }), field("device_condition", "حالة الجهاز"),
+    field("device_password", "باسورد الجهاز", { sensitive: true, opens_with: ["repairs:manage"], kept_until: "closed" })],
   phone: { cc: "20", trunk: "0", length: 10, starts: ["10", "11", "12", "15"], wrong: { ar: "غلط", en: "wrong" } },
 };
 const COVER = { days: 30, until: "2027-03-31", over: false };
@@ -56,7 +57,7 @@ it("opens a new ticket from the old one's page, with the device filled in and wh
   expect(screen.getByText("MNT-7K2M9QXA")).toBeTruthy();
   expect([box("اسم العميل").value, box("رقم التليفون").value, box("الجهاز").value, box("الماركة").value, box("السيريال").value])
     .toEqual(["منى السيد", "01012345678", "Lenovo L14", "Lenovo", "PF2X9K1"]);
-  expect([box("العطل").value, box("حالة الجهاز").value]).toEqual(["", ""]);
+  expect([box("العطل").value, box("حالة الجهاز").value, box("باسورد الجهاز").value]).toEqual(["", "", ""]);
   type("العطل", "بيفصل تاني");
   fireEvent.click(screen.getByRole("button", { name: "إنشاء التذكرة" }));
   await waitFor(() => expect(state.create).toHaveBeenCalledWith(expect.objectContaining({ returned_from: "t1", fault: "بيفصل تاني", extra: { brand: "Lenovo", serial: "PF2X9K1" } })));

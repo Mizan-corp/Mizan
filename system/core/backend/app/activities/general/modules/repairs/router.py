@@ -2,7 +2,7 @@
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,6 +26,8 @@ from app.activities.general.modules.repairs.schemas import (
     PartPriceIn,
     PriceAnswerIn,
     PriceIn,
+    PrivateIn,
+    PrivateOut,
     ReceiptSettings,
     StageMoveIn,
     TicketBilledOut,
@@ -90,6 +92,20 @@ async def get_ticket(ticket_id: uuid.UUID, db: AsyncSession = Depends(get_db),
                      user: User = Depends(require_perm(VIEW, MANAGE))):
     detail = await service.ticket_detail(db, ticket_id, user)
     return {**detail, "message_waiting": bool(await queue.waiting(db, [messages.MESSAGES], user, ticket_id))}
+
+
+@tickets.post("/{ticket_id}/private/{key}", response_model=PrivateOut)
+async def open_private(ticket_id: uuid.UUID, key: Annotated[str, Path(max_length=48)], db: AsyncSession = Depends(get_db),
+                       user: User = Depends(require_perm(VIEW, MANAGE))):
+    """One private value (the device's password). Not a GET: it is written down that they opened it."""
+    return await service.open_private(db, ticket_id, key, user)
+
+
+@tickets.put("/{ticket_id}/private/{key}", response_model=TicketWriteOut)
+async def write_private(ticket_id: uuid.UUID, key: Annotated[str, Path(max_length=48)], data: PrivateIn, db: AsyncSession = Depends(get_db),
+                        user: User = Depends(require_perm(MANAGE))):
+    """Type or change one while the ticket is open."""
+    return await service.write_private(db, ticket_id, key, data.value, user)
 
 
 @tickets.post("/{ticket_id}/stage", response_model=TicketWriteOut)

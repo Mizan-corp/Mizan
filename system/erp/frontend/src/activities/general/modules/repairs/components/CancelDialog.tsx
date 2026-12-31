@@ -11,15 +11,17 @@ import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
 import { type BilledResult, RepairsError, type RepairsClient, type Ticket, type TicketBill } from "../api";
 import { handOver, heldOf, said, settle, TOUCH } from "../ticketView";
+import type { FieldDef } from "@app/lib/workspace";
 import { NO_SHIFT, NoShift, shiftOr } from "./Pay";
+import { WipedNow } from "./Private";
 
 type Choice = "invoice" | "back" | "later";
 
 /** Cancel a ticket, with an optional reason for the team. It stays in the list. Open while `ticket` is set. Money held for
  * it is asked about first: an inspection that was done is billed instead, or the money goes back now, or the customer
  * hasn't collected it yet. `onInspection` gets the invoice made here, or goes to the invoice's window when it has more to ask. */
-export default function CancelDialog({ ticket, stages, api, onSaved, onClose, onInspection }: {
-  ticket: Ticket | null; stages: Stage[]; api: RepairsClient; onSaved: (ticket: Ticket) => void; onClose: () => void; onInspection?: (ticket: Ticket, done?: BilledResult) => void;
+export default function CancelDialog({ ticket, stages, fields = [], api, onSaved, onClose, onInspection }: {
+  ticket: Ticket | null; stages: Stage[]; fields?: FieldDef[]; api: RepairsClient; onSaved: (ticket: Ticket) => void; onClose: () => void; onInspection?: (ticket: Ticket, done?: BilledResult) => void;
 }) {
   const lang = useUILang();
   const can = useAuth((s) => s.can);
@@ -103,6 +105,7 @@ export default function CancelDialog({ ticket, stages, api, onSaved, onClose, on
           </DialogDescription>
         </DialogHeader>
         {choice !== "invoice" && <p className="text-sm">{t("التذكرة هتفضل في القايمة كـ«ملغي»، ومش هتتشال. مفيش حذف.")}</p>}
+        {ticket && <WipedNow ticket={ticket} fields={fields} />}
         {asks && (
           <fieldset ref={asking} tabIndex={-1} className="flex flex-col gap-2 outline-none">
             <legend className="mb-1 text-sm font-medium">{tf("العميل دافع {amount} قبل الفاتورة. نعمل فيها إيه؟", { amount: money(held) })}</legend>

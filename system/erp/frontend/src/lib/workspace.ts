@@ -19,6 +19,10 @@ export interface FieldDef {
   searchable?: boolean;
   /** Shown as MASK to a role without the `privacy` permission; sending MASK back keeps it. */
   sensitive?: boolean;
+  /** The permissions that open a sensitive value beside `privacy`, where its record gives it on its own. */
+  opens_with?: string[];
+  /** "closed": its record wipes it when it closes. */
+  kept_until?: string;
   /** May be shown on the site. */
   public?: boolean;
   hidden?: boolean;
