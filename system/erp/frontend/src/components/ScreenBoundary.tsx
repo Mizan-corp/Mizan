@@ -4,6 +4,7 @@ import { Button } from "@/components/kit/button";
 import { Empty } from "@/components/ui";
 import { useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
+import { useSelling } from "@app/lib/selling";
 import { TenantLink } from "@app/lib/tenant";
 import "@app/lib/saleSyncStrings";
 
@@ -13,14 +14,15 @@ const NOT_LOADED = /dynamically imported module|importing a module script failed
 function NotLoaded() {
   const { t } = useErpText();
   const reachable = useConnection((s) => s.reachable);
+  const till = (useSelling()?.to ?? "/pos") === "/pos";
   return (
     <Empty
       icon={<CloudOff className="size-10" strokeWidth={1.25} />}
       text={t(reachable ? "لم تُحمَّل هذه الشاشة" : "هذه الشاشة تحتاج إلى اتصال")}
-      hint={reachable ? undefined : t("تُفتح بعد عودة الاتصال. نقطة البيع تعمل دون اتصال.")}
+      hint={reachable ? undefined : t(till ? "تُفتح بعد عودة الاتصال. نقطة البيع تعمل دون اتصال." : "تُفتح بعد عودة الاتصال.")}
       action={
         <div className="flex flex-wrap justify-center gap-2">
-          <Button nativeButton={false} render={<TenantLink to="/pos" />} className="h-11">{t("نقطة البيع")}</Button>
+          {till && <Button nativeButton={false} render={<TenantLink to="/pos" />} className="h-11">{t("نقطة البيع")}</Button>}
           <Button variant="outline" className="h-11" onClick={() => window.location.reload()}>{t("إعادة المحاولة")}</Button>
         </div>
       }

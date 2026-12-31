@@ -19,6 +19,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.platform.imports import progress
 from app.platform.imports.engine import Row, summary_of
 from app.platform.imports.spec import Column, Msg, Option
 from app.platform.imports.values import normalize_name
@@ -321,10 +322,12 @@ class PartyImporter:
         existing = (await db.execute(text(
             f"SELECT id, {self.balance_fk} AS party, amount FROM {self.balance_table} WHERE id = ANY(:ids)"),  # noqa: S608
             {"ids": [uuid.UUID(b["id"]) for b in recorded]})).all() if recorded else []
+        progress.expect(len(existing) + len(items))
         if existing:
             await notify("import.undoing", db, entries=[(self.ledger_entry[0], r.id, self.ledger_entry[1]) for r in existing],
                          file_name=self.file_name, user_id=user.id)
         for r in existing:
+            progress.step()
             await self.before_balance_goes(db, r.party, r.id)
             await db.execute(text(f"DELETE FROM {self.balance_table} WHERE id = :id"), {"id": r.id})  # noqa: S608
             await db.execute(text(f"UPDATE {self.table} SET balance = balance - :a WHERE id = :p"), {"a": r.amount, "p": r.party})  # noqa: S608
@@ -334,6 +337,8 @@ class PartyImporter:
         # 2. Parties the import changed: each field back to what it was, unless changed again since.
         restored = 0
         for e in items:
+            if not e.get("created"):
+                progress.step()
             if not e.get("party") or not e.get("changes"):
                 continue
             pid = uuid.UUID(e["party"])
@@ -358,6 +363,7 @@ class PartyImporter:
         for e in items:
             if not e.get("created"):
                 continue
+            progress.step()
             pid = uuid.UUID(e["created"])
             name = await db.scalar(text(f"SELECT name FROM {self.table} WHERE id = :id"), {"id": pid})  # noqa: S608
             if name is None:

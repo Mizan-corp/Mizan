@@ -73,7 +73,7 @@ async def asked_before_it_left_signup(tenant_id, owner_id, to: str) -> uuid.UUID
 
 async def test_approving_converts_the_workspace():
     owner, tenant = await pharmacy_workspace()
-    change_id = await asked_before_it_left_signup(tenant.id, owner.id, "restaurant")
+    change_id = await ask(tenant.id, owner.id, "restaurant")
     h = await admin_headers()
     async with client() as c:
         # Needs you, and the list.
@@ -113,6 +113,17 @@ async def test_approving_converts_the_workspace():
         # In English too, with the activity's English name (E1-06b, v170).
         assert note.title_en == "Your business activity changed"
         assert note.body_en == "The workspace's activity is now “\u2068Restaurant\u2069”. Menus and screens follow the new activity."
+
+
+async def test_what_left_signup_is_refused_to_the_owner_and_still_approved_by_the_team():
+    owner, tenant = await pharmacy_workspace()
+    change_id = await asked_before_it_left_signup(tenant.id, owner.id, "fashion")
+    async with client() as c:
+        r = await c.post(f"/admoon/activity-changes/{change_id}/approve", headers=await admin_headers(), json={"note": "ok"})
+        assert r.status_code == 200 and r.json()["status"] == "applied", r.text
+    async with AsyncSessionLocal() as db:
+        await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+        assert (await db.get(Tenant, tenant.id)).sector == "fashion"
 
 
 async def test_rejecting_needs_a_reason_and_one_open_request_at_a_time():

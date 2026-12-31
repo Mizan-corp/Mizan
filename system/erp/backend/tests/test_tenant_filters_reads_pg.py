@@ -514,14 +514,16 @@ async def test_a_drawers_cash_goes_to_the_workspaces_only_safe():
     """Closing a shift deposits into the safe when the workspace has exactly one; another workspace's
     safe must not make it two (the cash would then go nowhere)."""
     from app.activities.general.modules.finance.services import safes
-    from app.activities.general.modules.pos import service
+    from app.activities.general.modules.pos import rest
     from app.activities.general.modules.pos.models import Shift
+    from app.platform.auth.models.user import User
 
     a, _ = await _two()
     for rls in (True, False):
         async with _bound(a, rls) as s:
+            user = await s.get(User, a.user)
             with patch.object(safes, "deposit", new=AsyncMock()) as deposit:
-                await service._deposit_to_safe(s, await s.get(Shift, a.shift), Decimal("5"), a.user, a.user)
+                await rest.put(s, await s.get(Shift, a.shift), Decimal("5"), None, user, user)
         assert deposit.await_count == 1 and a.safe in (*deposit.await_args.args, *deposit.await_args.kwargs.values()), rls
 
 

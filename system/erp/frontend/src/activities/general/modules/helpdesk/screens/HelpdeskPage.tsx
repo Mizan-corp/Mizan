@@ -1,14 +1,18 @@
 // The shop's services with their prices, and the requests visitors sent for them from the website.
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button } from "@/components/ui";
-import { api } from "@/lib/api";
+import { buttonVariants } from "@/components/kit/button";
+import { api, ApiError } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { useI18nStore } from "@/i18n";
 import { SampleTag } from "@app/components/SampleTag";
 import { dataLang, erpNamed, useErpText } from "@app/lib/erpStrings";
+import { menuLabel, useRoleScreens } from "@app/lib/nav";
 import { useIsSample } from "@app/lib/samples";
+import { useTenantNav } from "@app/lib/tenant";
 import ServiceForm from "../components/ServiceForm";
 import { priceWords, SERVICE_ICONS, type Service } from "../service";
 
@@ -30,6 +34,29 @@ export function enquiryServiceLabel(item: Enquiry, locale: string): string {
 }
 
 const PANEL = "rounded-2xl border border-border bg-card p-5";
+
+/** The page by its name in the menu, which an activity may change (a clinic's treatments). */
+function Title() {
+  const { t } = useErpText();
+  const locale = useI18nStore((s) => s.locale);
+  const screen = useRoleScreens().data?.screens.find((x) => x.id === "helpdesk.catalog");
+  return <h1 className="text-2xl font-bold">{screen ? menuLabel(screen, locale) : t("الخدمات")}</h1>;
+}
+
+/** What the page says while its setting is off: the website shows none of it, and where to turn it on. */
+function CatalogueOff() {
+  const { t } = useErpText();
+  const { tenantTo } = useTenantNav();
+  const mayTurnOn = useAuth((s) => s.can("settings"));
+  return (
+    <>
+      <p className="mt-2 text-muted-foreground">{t("خدماتك مش ظاهرة دلوقتي، لا هنا ولا في موقعك، لأن «اعرض خدماتك وأسعار البداية» مقفول. كلها محفوظة وهترجع لما تشغّله.")}</p>
+      {mayTurnOn
+        ? <Link to={tenantTo("/settings/services")} className={buttonVariants({ className: "mt-3 pointer-coarse:h-11" })}>{t("افتح إعداد الخدمات")}</Link>
+        : <p className="mt-2 font-medium">{t("اطلب من صاحب المحل يشغّله.")}</p>}
+    </>
+  );
+}
 
 export default function HelpdeskPage() {
   const { t, tf } = useErpText();
@@ -59,17 +86,17 @@ export default function HelpdeskPage() {
     onSuccess: (_d, item) => { setNotice(item.is_active ? t("تمت أرشفة الخدمة، وسجلها محفوظ.") : t("رجعت الخدمة إلى القائمة.")); reload(); },
   });
 
-  if (!canRead) return <div role="alert" className="p-6">{t("ليست لديك صلاحية عرض خدمات مكتب الدعم.")}</div>;
+  if (!canRead) return <div role="alert" className="p-6">{t("مالكش صلاحية تشوف الخدمات.")}</div>;
   const items = services.data?.items ?? [];
+  const off = services.error instanceof ApiError && services.error.status === 409;
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <header className={PANEL}>
-        <h1 className="text-2xl font-bold">{t("مكتب الخدمات والدعم")}</h1>
-        <p className="mt-2 text-muted-foreground">{t("خدماتك وأسعارها كما يقرأها الزائر. السعر هنا لا ينشئ فاتورة ولا حجزًا.")}</p>
-        <p className="mt-1 text-sm text-muted-foreground">{t("تظهر هذه الخدمات في موقعك عندما يكون «كتالوج الخدمات» مفعّلًا في إعدادات مكتب الدعم. إيقافه لا يحذف الخدمات ولا طلباتها، وترجع كما هي عند تفعيله مرة أخرى.")}</p>
+        <Title />
+        {off ? <CatalogueOff /> : <p className="mt-2 text-muted-foreground">{t("خدماتك وأسعارها، زي ما بتظهر في موقعك.")}</p>}
       </header>
       {services.isPending && <p role="status">{t("جارٍ تحميل الخدمات...")}</p>}
-      {services.isError && (
+      {services.isError && !off && (
         <section role="alert" className={PANEL}>
           <h2 className="text-lg font-bold">{t("كتالوج الخدمات غير متاح")}</h2>
           <p className="mt-2">{t("قد تكون الميزة أو الموديول غير مفعّلين، أو لا يملك دورك صلاحية الوصول. لم تُحذف أي بيانات. راجع إعدادات الموديول أو اطلب من المسؤول مراجعتها.")}</p>
@@ -87,7 +114,7 @@ export default function HelpdeskPage() {
             {!items.length && (
               <div className="rounded-2xl border border-dashed bg-card p-8">
                 <h3 className="font-bold">{t("ابدأ بأول خدمة")}</h3>
-                <p className="mt-2 text-muted-foreground">{t("أضف اسم الخدمة ووصفها، واختر كيف يُحسب سعرها: يبدأ من مبلغ، أو سعر ثابت، أو حسب الحالة.")}</p>
+                <p className="mt-2 text-muted-foreground">{t("اكتب اسمها ووصفها، واختار سعرها: يبدأ من مبلغ، أو ثابت، أو حسب الحالة.")}</p>
               </div>
             )}
             {items.map((item) => {
@@ -124,10 +151,10 @@ export default function HelpdeskPage() {
       )}
       <section className={`${PANEL} space-y-4`}>
         <h2 className="text-lg font-bold">{t("طلبات الخدمة من الموقع")}</h2>
-        <p className="text-sm text-muted-foreground">{t("طلبات وصلت من صفحات الموقع المنشورة. كل طلب يوضح من طلبه ورقم هاتفه والخدمة التي اختارها وملاحظته. لا يصبح السعر المعلن مبلغًا مستحقًا من هنا.")}</p>
+        <p className="text-sm text-muted-foreground">{t("اللي طلب خدمة من موقعك: كلّمه واتفق معاه على السعر.")}</p>
         {enquiries.isPending && <p role="status">{t("جارٍ تحميل طلبات الموقع...")}</p>}
         {enquiries.isError && <p role="alert">{t("تعذر تحميل طلبات الموقع. لم تتغير أي بيانات.")}</p>}
-        {enquiries.data?.items.length === 0 && <p>{t("لا توجد طلبات خدمة من الموقع بعد.")}</p>}
+        {enquiries.data?.items.length === 0 && <p>{t("لسه مفيش طلبات من الموقع.")}</p>}
         {enquiries.data?.items.map((item) => {
           const service = enquiryServiceLabel(item, locale);
           return (

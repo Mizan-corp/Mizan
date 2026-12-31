@@ -8,8 +8,10 @@ from decimal import Decimal as D
 
 import pytest
 
+from app.activities.general.modules.inventory.models.stock import MovementType
 from app.activities.general.modules.inventory.schemas.stock import CountIn
 from app.activities.general.modules.inventory.services import counting, stock
+from app.activities.general.modules.inventory.services.small_unit import InStock
 from app.activities.general.modules.purchases import service as purchases
 from app.activities.general.modules.sales.services.checks import load_actor
 from app.db.base import AsyncSessionLocal
@@ -56,7 +58,7 @@ async def _shelf() -> dict:
 async def _order(env, *lines, where="wh") -> str:
     """A purchase that hasn't arrived: (product, boxes, cost of one)."""
     r = await _call(env, "POST", "/purchases", 200, "manager", json={"warehouse_id": str(env[where]), "supplier_id": env["supplier"], "items": [
-        {"product_id": str(env[p]), "qty": str(q), "unit_cost": str(c)} for p, q, c in lines]})
+        {"product_id": str(env[p]), "qty": str(q), "unit_cost": c if c is None else str(c)} for p, q, c in lines]})
     return r["id"]
 
 
@@ -205,11 +207,12 @@ async def test_the_average_is_of_what_there_is_when_the_money_is_locked(monkeypa
 @pytest.mark.parametrize("worth", ["an average", "what is listed", "below zero"])
 @pytest.mark.parametrize("arrived", [
     [[("a", 5, 66), ("b", 2, 0), ("whole", 4, 50)], [("b", 1, 90), ("a", 3, "70.5")]],
-    [[("a", 5, 66), ("new", 3, 45)], [("new", 1, 0)]], [[("new", 1, 0), ("b", 2, 70)], [("new", 3, 45)]]])
+    [[("a", 5, 66), ("new", 3, 45)], [("new", 1, 0)]], [[("new", 1, 0), ("b", 2, 70)], [("new", 3, 45)]],
+    [[("a", 4, None), ("new", 2, None), ("whole", 3, None)], [("b", 7, "61.35"), ("a", 1, 0)]]])
 async def test_it_costs_what_it_did_with_the_money_locked_first(monkeypatch, arrived, worth):
     """The same purchases and the same count after them, with the money locked before the first line, as it was: the same costs, averages and books.
     Of goods with an average, of goods worth their listed cost until these come, and of goods sold before they came."""
-    async def money_first(db, product_ids, *, free=()):
+    async def money_first(db, product_ids):
         await stock.lock_values(db, product_ids)
 
     said = []
@@ -228,7 +231,8 @@ async def test_it_costs_what_it_did_with_the_money_locked_first(monkeypatch, arr
             await _call(env, "POST", "/inventory/stock/counts", 200, "manager", json={"warehouse_id": str(env["wh"]), "items": [
                 {"product_id": str(env[p]), "qty": q, "unit_cost": "80"} for p, q in (("a", 40), ("b", 3), ("whole", 70))]})
         name = {env[k]: k for k in ("product", "second", "whole", "new")}
-        moved = await _sql(env, "SELECT product_id, movement_type::text AS kind, qty, unit_cost, COALESCE(already_sold, 0) AS sold, COALESCE(sold_cost_change, 0) AS more FROM stock_movements WHERE tenant_id = :t", t=env["tid"])
+        moved = await _sql(env, "SELECT product_id, movement_type::text AS kind, qty, unit_cost, COALESCE(already_sold, 0) AS sold, COALESCE(sold_cost_change, 0) AS more, COALESCE(cost_rounding, 0) AS rounding "
+                                "FROM stock_movements WHERE tenant_id = :t", t=env["tid"])
         changes = await _sql(env, "SELECT product_id, qty, value_change FROM product_cost_changes WHERE tenant_id = :t", t=env["tid"])
         cost = await _sql(env, "SELECT id, avg_cost, cost_price FROM products WHERE tenant_id = :t", t=env["tid"])
         books = await _sql(env, "SELECT a.code, SUM(l.debit) AS dr, SUM(l.credit) AS cr FROM acc_lines l JOIN acc_accounts a ON a.id = l.account_id "
@@ -236,9 +240,36 @@ async def test_it_costs_what_it_did_with_the_money_locked_first(monkeypatch, arr
         # Which of the two medicines comes first in the locks' order is chance: they are told by their part in the purchase.
         part = {env["a"]: "a", env["b"]: "b", env["whole"]: "whole", env["new"]: "new"}
         assert set(part) == set(name)
-        said.append((sorted((part[m.product_id], m.kind, m.qty, m.unit_cost, m.sold, m.more) for m in moved), sorted((part[c.product_id], c.qty, c.value_change) for c in changes), sorted((part[c.id], c.avg_cost, c.cost_price) for c in cost),
+        said.append((sorted((part[m.product_id], m.kind, m.qty, m.unit_cost, m.sold, m.more, m.rounding) for m in moved), sorted((part[c.product_id], c.qty, c.value_change) for c in changes), sorted((part[c.id], c.avg_cost, c.cost_price) for c in cost),
                      sorted((b.code, b.dr, b.cr) for b in books)))
     assert said[0] == said[1]
+
+
+@pytest.mark.parametrize("held", [60, -65])
+async def test_the_end_writes_what_rounding_left_as_each_line_would(held):
+    """The same goods come in, for a price that isn't quantity × cost to the piastre, for nothing and with no cost, then are counted: one product's
+    money waits for the end of its document, and the other's doesn't."""
+    env = await _shelf()
+    await _sql(env, "UPDATE stock_balances SET qty = :q WHERE tenant_id = :t AND warehouse_id = :w", t=env["tid"], w=env["wh2"], q=held)
+
+    async def document(s):
+        pair = [env["a"], env["whole"]]
+        await stock.lock_many(s, env["wh"], pair, values=False)
+        later = await stock.lines_first(s, pair)
+        for qty, cost, value in ((7, "14.2857", "100"), (3, "0", "0"), (11, "9.0909", "99.99"), (5, None, None)):
+            for p in pair:
+                await stock.apply_movement(s, product_id=p, warehouse_id=env["wh"], movement_type=MovementType.purchase, qty=InStock(qty), unit_cost=cost and D(cost),
+                                           value=value and D(value), created_by=env["manager"], later=later)
+        lines = [stock.Difference(p, kind, InStock(qty), cost, "جرد") for kind, qty, cost in ((MovementType.adjustment_in, 7, D("31.33")), (MovementType.adjustment_out, 9, None)) for p in pair]
+        for half in (lines[:2], lines[2:]):
+            await stock.apply_differences(s, env["wh"], half, created_by=env["manager"], ref_type="count", ref_id=uuid.uuid4(), later=later)
+        await stock.settle(s, later, env["manager"])
+
+    await _in(env, document)
+    a, whole = [[tuple(r.values()) for r in await _sql(env, "SELECT movement_type::text AS kind, qty, unit_cost, already_sold, sold_cost_change, COALESCE(cost_rounding, 0) AS rounding FROM stock_movements "
+                                                            "WHERE product_id = :p AND warehouse_id = :w ORDER BY movement_type::text, qty, unit_cost", p=env[key], w=env["wh"])] for key in ("a", "whole")]
+    assert a == whole and sum(1 for r in a if r[-1]) >= 4, a
+    assert await _average(env, "a") == await _average(env, "whole")
 
 
 async def test_a_count_and_a_sale_of_the_same_branch_lose_nothing():
@@ -264,6 +295,22 @@ async def test_a_count_locks_the_money_of_what_differs_only():
         assert {r.product_id for r in free} == {env["a"], env["new"]}
         await s.rollback()
     current_tenant_id.set(None)
+
+
+async def test_goods_with_no_price_yet_go_back_and_get_one_in_strips():
+    """What waits for its price is boxes on its paper and strips on the shelf, like any other line."""
+    env = await _shelf()
+    po = await _order(env, ("a", 5, None), ("whole", 5, None))
+    await _call(env, "POST", f"/purchases/{po}/receive", 200, "manager", json={})
+    assert (await _has(env, "a"), await _has(env, "whole")) == (75, 65)
+    await _call(env, "POST", f"/purchases/{po}/returns", 201, "manager", json={"items": [{"product_id": str(env[p]), "qty": "2"} for p in ("a", "whole")]})
+    assert (await _has(env, "a"), await _has(env, "whole")) == (69, 63)
+    waiting = (await _call(env, "GET", f"/purchases/{po}", 200, "manager"))["waiting"]
+    assert [D(line["qty"]) for line in waiting] == [3, 3]
+    priced = await _call(env, "POST", f"/purchases/{po}/prices", 200, "manager", json={"items": [{"item_id": line["id"], "unit_cost": "66"} for line in waiting]})
+    assert (D(priced["total"]), priced["waiting"]) == (396, 0)
+    assert (await _has(env, "a"), await _has(env, "whole")) == (69, 63)
+    await _all_adds_up(env)
 
 
 async def test_a_purchase_whose_end_fails_leaves_no_line():

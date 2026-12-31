@@ -10,6 +10,7 @@ import { arabicShown } from "@app/testing/arabicShown";
 const state = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), api: { get: state.get } }));
 const on = vi.hoisted(() => ({ branches: [] as { id: string; name: string }[] }));
+vi.mock("@app/lib/selling", () => ({ useSelling: () => undefined })); // what they may start is asked of the server too
 vi.mock("@app/components/AppShell", () => ({ useBranch: () => ({ warehouses: on.branches, branchId: "w1", branchName: "x" }) }));
 
 import { useI18nStore } from "@/i18n";

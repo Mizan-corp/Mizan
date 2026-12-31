@@ -65,6 +65,19 @@ class Held:
     known: dict = field(default_factory=dict)  # what the rules looked up on the way (posting/common.once)
     fit: set = field(default_factory=set)  # the accounts and months found fit to post to
 
+    @contextmanager
+    def apart(self):
+        """A part with a savepoint of its own: if it is refused, what was made and looked up inside is forgotten too."""
+        entries, known, fit = len(self.entries), len(self.known), set(self.fit)
+        try:
+            yield
+        except BaseException:
+            for made, before in ((self.entries, entries), (self.known, known)):
+                while len(made) > before:
+                    made.popitem()
+            self.fit = fit
+            raise
+
 
 _held: ContextVar[Held | None] = ContextVar("accounting_posting_held", default=None)
 

@@ -66,6 +66,7 @@ import { Kbd } from "@/components/kit/kbd";
 import { useMenuPlace } from "@app/lib/menuPlace";
 import { BranchMenu } from "@app/components/BranchMenu";
 import { NotificationCenter } from "@app/components/NotificationCenter";
+import { useSelling } from "@app/lib/selling";
 import { useTenantNav } from "@app/lib/tenant";
 
 interface Warehouse {
@@ -430,18 +431,19 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
 
   const { tenantTo } = useTenantNav();
 
-  // Global F2 shortcut to jump to POS from any screen
+  // F2 opens where they sell, from any screen
+  const sellAt = useSelling(branchId)?.to ?? "/pos";
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "F2" && !window.location.pathname.endsWith("/pos")) {
+      if (e.key === "F2" && !window.location.pathname.endsWith(sellAt)) {
         e.preventDefault();
         sound.click();
-        navigate(tenantTo("/pos"));
+        navigate(tenantTo(sellAt));
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [navigate, tenantTo]);
+  }, [navigate, tenantTo, sellAt]);
 
   return (
     <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border/70 bg-card/90 px-4 backdrop-blur md:px-6">

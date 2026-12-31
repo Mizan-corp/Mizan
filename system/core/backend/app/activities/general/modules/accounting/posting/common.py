@@ -99,7 +99,7 @@ async def undo(db: AsyncSession, tenant_id: uuid.UUID, source_type: str, source_
         return
     counted = set((await db.execute(text("""
         SELECT account_id FROM acc_money_accounts WHERE tenant_id = :t AND kind IN ('safe', 'wallet', 'drawer')
-        UNION SELECT id FROM acc_accounts WHERE tenant_id = :t AND role IN ('receivables', 'inventory', 'customer_deposits')
+        UNION SELECT id FROM acc_accounts WHERE tenant_id = :t AND role IN ('receivables', 'inventory', 'customer_deposits', 'goods_unpriced')
     """), {"t": tenant_id})).scalars())
     back = [replace(ln, debit=ln.credit, credit=ln.debit) for ln in made if ln.account_id in counted]
     rest = sum((ln.debit - ln.credit for ln in back), Decimal("0"))

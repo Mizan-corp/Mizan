@@ -11,6 +11,8 @@ unit cost (the product's average cost when none was given, see inventory stock._
 The difference in the cost of goods sold before they came in, or gone back since (`stock.sold_cost_changed`, source 'sold_cost', id: the movement's.
 A source of its own, as only one entry of a source can be reversed): what they cost more than they were sold at,
     Dr cost of goods sold / Cr inventory (the other way when they cost less)
+What rounding left in the stock, once a night for the shop, a line pair for each branch (`stock.cost_rounded`, source 'cost_rounding', id: the
+night's): Dr cost of goods sold / Cr inventory, or the other way. Not before the opening entry, which takes the stock at what it is worth.
 The first cost of a product that had none (`product.cost_found`): one entry, see on_cost_found.
 A typed cost changed on stock valued at it (`product.cost_changed`, source 'cost_change', id: the save's), on what each branch holds that day:
     worth more: Dr inventory / Cr opening balance equity (the other way when it is worth less)
@@ -21,7 +23,7 @@ return), transfers between branches (one inventory account).
 A stock reset (`stock.resetting`) is refused once any of the warehouse's movements is in the ledger,
 under its own id or as a part of the entry of a product's first cost, or the ledger has its opening entry (the stock is then part of the books).
 """
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -52,7 +54,7 @@ async def on_stock_adjusted(db: AsyncSession, *, movements, user_id=None, **_) -
     posted, values = [], {}
     for mv in movements:
         kind = str(mv.movement_type).split(".")[-1]
-        value = (Decimal(str(mv.qty or 0)) * Decimal(str(mv.unit_cost or 0))).quantize(Decimal("0.01"))
+        value = (Decimal(str(mv.qty or 0)) * Decimal(str(mv.unit_cost or 0))).quantize(Decimal("0.01"), ROUND_HALF_UP)
         if kind in KINDS and value > 0:
             posted.append((mv, kind, value))
     if not posted:
@@ -87,6 +89,18 @@ async def on_sold_cost_changed(db: AsyncSession, *, movements, user_id=None, **_
         lines = [dr(cogs, change), cr(inventory, change)] if change > 0 else [dr(inventory, -change), cr(cogs, -change)]
         await post(db, tid, "sold_cost", mv.id, "confirm", today(), lines, memo="فرق تكلفة بضاعة اتباعت قبل ما تدخل المخزون",
                    warehouse_id=mv.warehouse_id, user_id=user_id or mv.created_by)
+
+
+async def on_cost_rounded(db: AsyncSession, *, night_id, rows, user_id=None, **_) -> None:
+    tid = tenant_of(rows[0])
+    if await opening_entry(db, tid) is None:
+        return  # it takes the stock in at what it is worth
+    cogs, inventory = await role(db, tid, "cogs"), await role(db, tid, "inventory")
+    lines = []
+    for r in rows:
+        amount, by = Decimal(str(r.amount)), {"warehouse_id": r.warehouse_id}
+        lines += [dr(cogs, amount, **by), cr(inventory, amount, **by)] if amount > 0 else [dr(inventory, -amount, **by), cr(cogs, -amount, **by)]
+    await post(db, tid, "cost_rounding", night_id, "confirm", today(), lines, memo="فروق تقريب تكلفة البضاعة", user_id=user_id)
 
 
 async def on_cost_found(db: AsyncSession, *, costs, movements, on_hand, user_id=None, at=None, source=None, **_) -> None:

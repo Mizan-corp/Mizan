@@ -16,12 +16,16 @@ part of a feature that is off (`of_feature`, framework/features.py).
 
 A change that is wrong without a listener's part (a completed order without its invoice) marks it `@needed`: while its
 module or its feature is off, the event refuses the change and says what to turn on. The sender doesn't know which that is.
+
+Long work that a module has something to do before and after is announced with `around`, not `notify`: its listeners are
+async context managers.
 """
 from __future__ import annotations
 
 import importlib
 import inspect
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import AsyncExitStack, asynccontextmanager
 from functools import lru_cache
 from typing import Any
 
@@ -81,20 +85,20 @@ def parts() -> list[tuple[str, str, str]]:
     return [(event, mid, fn.feature) for event, found in sorted(_listeners().items()) for mid, fn in found if hasattr(fn, "feature")]
 
 
-async def notify(event: str, db: AsyncSession, **ctx: Any) -> None:
-    """Run the listeners of `event` of the workspace's active modules, and the `always` ones, in the caller's
-    transaction. Refused before any runs if one that is `needed` is in a module that is off."""
+async def _running(event: str, db: AsyncSession) -> list[Callable]:
+    """The listeners of `event` of the workspace's active modules, and the `always` ones. Refused if one that is `needed`
+    is in a module that is off."""
     subscribed = _listeners().get(event)
     if not subscribed:
-        return
+        return []
     from app.framework.activation import get_active_modules
     from app.framework.features import FeatureOff, of_workspace
     from app.platform.tenancy.context import current_tenant_id
 
     if current_tenant_id.get() is None:
-        return
+        return []
     active = set(await get_active_modules(db))
-    running = []  # decided before any of them runs
+    running = []
     for module_id, fn in subscribed:
         if module_id not in active and not hasattr(fn, "always"):
             if hasattr(fn, "needed"):
@@ -105,7 +109,20 @@ async def notify(event: str, db: AsyncSession, **ctx: Any) -> None:
                 raise FeatureOff(f"{module_id}.{feature}")
             continue
         running.append(fn)
-    for fn in running:
+    return running
+
+
+async def notify(event: str, db: AsyncSession, **ctx: Any) -> None:
+    """Run the listeners of `event`, in the caller's transaction. Which ones is decided before any of them runs."""
+    for fn in await _running(event, db):
         result = fn(db, **ctx)
         if inspect.isawaitable(result):
             await result
+
+
+@asynccontextmanager
+async def around(event: str, db: AsyncSession, **ctx: Any) -> AsyncIterator[list]:
+    """Do the work inside: the listeners of `event` are entered before it and left after it, or told that it was refused.
+    Gives what they gave."""
+    async with AsyncExitStack() as stack:
+        yield [await stack.enter_async_context(fn(db, **ctx)) for fn in await _running(event, db)]

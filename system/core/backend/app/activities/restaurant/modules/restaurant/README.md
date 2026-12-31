@@ -1,6 +1,6 @@
 # Restaurant (`restaurant`)
 
-The menu, the hall and its tables, orders, and the kitchen. The activity isn't offered yet: a whole day from an empty shop has to pass in a browser first (`e2e/browser`).
+The menu, the hall and its tables, orders, and the kitchen. A whole day from an empty shop is tested in a browser: `e2e/browser/test_restaurant_day.py`.
 
 Depends on: core, pos, sales, inventory.
 
@@ -15,6 +15,7 @@ Depends on: core, pos, sales, inventory.
 | A discount on it | `services/orders.py` (`set_discount`, `owed`), `services/bill.py` | The till's rules (`sales/services/discounts.py`), kept on the order with who gave it and the most he could give then. |
 | The kitchen | `routes/orders.py`, `services/kitchen.py` | What each station still has to make, oldest first; «جاهز», and calling the last one back. |
 | The kitchen's paper | `papers.py`, `services/paper.py`, `services/words.py` | What a station that prints has to make, on its own paper (`platform/printing`, «Papers that print by themselves»). |
+| What a new owner meets | `first_steps.py` | The first steps on the home screen: the menu, the tables (not for takeaway only), the kitchen, the first order. |
 | The old screens | `routes/prototypes.py`, `models/prototypes.py` | Recipes and waste are served until step 6 replaces them; the rest goes one release after its screens. |
 
 **Prices.** An option's price is what it adds. Sizes are options too: the screens show each with its full price, and the product keeps the lowest one's.
@@ -61,8 +62,12 @@ no ticket, and the line is with the customer at once.
 
 **While an order is open** its table and its dish's size can't be removed, nor a station that still has something to make.
 
+**The home screen.** Orders stand in for the shop's till: the main button and F2 open the hall, or a takeaway order where `restaurant.tables` is off,
+and the till isn't in the menu of anyone who takes orders (`variants/pos/variant.json`); `/pos` still opens. The step about the kitchen's paper is
+ticked only once somebody has seen a paper come out there. «الوصفات والهادر» is listed only where something is kept in it.
+
 **Permissions.** `restaurant:setup` (managers) changes the menu, the tables and the stations. `restaurant:serve` takes orders.
 `restaurant:kitchen` sees and finishes what is being made, and says what ran out. `restaurant:cancel` cancels what was sent: managers and
 cashiers, and a waiter only if the owner gives it to him. Taking the money needs the till's own `pos` as well, and an open shift for cash.
 
-Tests: `tests/test_setup.py`, `tests/test_orders.py`, `tests/test_bill.py`, `tests/test_paper.py`.
+Tests: `tests/test_setup.py`, `tests/test_orders.py`, `tests/test_bill.py`, `tests/test_paper.py`, `tests/test_home.py`.

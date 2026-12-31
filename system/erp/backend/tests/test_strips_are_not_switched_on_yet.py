@@ -18,7 +18,7 @@ PLACES = {GENERAL + p for p in (
     "accounting/services/reports.py",
     "inventory/exports.py", "inventory/routes/export.py", "inventory/services/stock.py", "inventory/stocktake/approval.py",
     "inventory/stocktake/overview.py", "inventory/transfers/overview.py", "reporting/routes/admin_overview.py", "reporting/routes/export.py",
-    "reporting/service.py", "sales/services/sales.py")}
+    "purchases/pricing.py", "reporting/service.py", "sales/services/sales.py")}
 SCREENS = {"activities/general/modules/inventory/InventoryPage.tsx"}
 # A paper's own lines, each at its own price; the samples.
 OWN = {GENERAL + p for p in ("inventory/samples.py", "purchases/printing.py", "purchases/service.py", "sales/seed.py")}

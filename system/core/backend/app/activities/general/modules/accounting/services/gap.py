@@ -35,7 +35,7 @@ _WITHOUT = """ANY(ARRAY(SELECT x.id FROM sales x WHERE x.tenant_id = :t AND {whi
         SELECT 1 FROM acc_entries e WHERE e.tenant_id = :t AND e.source_type = '{source}' AND e.event = 'confirm' AND e.source_id = x.id)))"""
 # Worth an entry: money was taken, or goods left that had a cost then.
 _WORTH = f"""(EXISTS (SELECT 1 FROM sale_payments p WHERE p.tenant_id = :t AND p.sale_id = s.id AND p.amount > 0)
-             OR ROUND((SELECT SUM(i.qty * COALESCE(i.unit_cost, 0)) FROM sale_items i WHERE i.tenant_id = :t AND i.sale_id = s.id) - {COST_FOUND_SINCE}, 2) > 0)"""
+             OR ROUND((SELECT SUM(ROUND(i.qty * COALESCE(i.unit_cost, 0), 2)) FROM sale_items i WHERE i.tenant_id = :t AND i.sale_id = s.id) - {COST_FOUND_SINCE}, 2) > 0)"""
 # A draft is confirmed after it was made, and its payments are recorded then. One sold without a connection is
 # dated the day it was sold, and is new to the books when it arrives. An old clinic invoice, whose sale names no module,
 # posts its payments.
@@ -113,7 +113,8 @@ RECORDS = {
     "wallet_reset": ("wallet_movement", "'reset'", """
         SELECT w.id, w.created_at AS at FROM wallet_transactions w WHERE w.tenant_id = :t AND w.tx_type = 'adjustment'"""),
     "purchase": ("purchase", "CASE WHEN d.seq > 1 THEN 'receive-' || d.seq ELSE 'receive' END", """
-        SELECT r.id, r.po_id AS source, r.seq, r.created_at AS at FROM purchase_receipts r WHERE r.tenant_id = :t AND r.total > 0"""),
+        SELECT r.id, r.po_id AS source, r.seq, r.created_at AS at FROM purchase_receipts r
+        WHERE r.tenant_id = :t AND (r.total > 0 OR r.amount_paid > 0 OR r.held <> 0 OR r.first_cost <> 0)"""),
     # What receipts left owed to nobody, once their order got a supplier (purchases/no_supplier.py).
     "supplier_chosen": ("purchase", "'supplier'", """
         SELECT a.entity_id AS id, a.created_at AS at,
@@ -122,12 +123,16 @@ RECORDS = {
           AND CAST(CAST(a.details AS json) ->> 'amount' AS numeric) > 0"""),
     "sold_cost": ("sold_cost", "'confirm'", """
         SELECT m.id, m.created_at AS at FROM stock_movements m WHERE m.tenant_id = :t AND m.sold_cost_change <> 0"""),
+    "cost_rounding": ("cost_rounding", "'confirm'", """
+        SELECT DISTINCT r.night_id AS id, r.created_at AS at FROM cost_roundings r WHERE r.tenant_id = :t"""),
     # A new typed cost. The rows of a first one are with what moved before it (_FIRST_COST).
+    # Not the price of goods that came without one: it is in that receipt's entry.
     "cost_change": ("cost_change", "'confirm'", """
         SELECT DISTINCT c.change_id AS id, c.created_at AS at FROM product_cost_changes c WHERE c.tenant_id = :t
+           AND NOT EXISTS (SELECT 1 FROM purchase_receipts r WHERE r.tenant_id = :t AND r.id = c.change_id)
            AND NOT EXISTS (SELECT 1 FROM stock_movements m WHERE m.tenant_id = :t AND m.product_id = c.product_id AND m.cost_found_at = c.created_at)"""),
     "purchase_return": ("purchase_return", "'confirm'", """
-        SELECT r.id, r.created_at AS at FROM purchase_returns r WHERE r.tenant_id = :t AND r.total > 0"""),
+        SELECT r.id, r.created_at AS at FROM purchase_returns r WHERE r.tenant_id = :t AND (r.total > 0 OR r.held <> 0 OR r.first_cost <> 0)"""),
     "supplier_payment": ("supplier_tx", "'payment'", """
         SELECT x.id, x.created_at AS at FROM supplier_transactions x WHERE x.tenant_id = :t AND x.type = 'credit' AND x.amount > 0
           AND x.from_module IS NULL AND x.purchase_id IS NULL AND (x.safe_id IS NOT NULL OR x.wallet_id IS NOT NULL)"""),

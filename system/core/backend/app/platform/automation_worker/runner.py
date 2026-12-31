@@ -240,10 +240,17 @@ async def measure_storage(db: AsyncSession) -> dict[str, Any]:
 
 async def accounting_reconciliation(db: AsyncSession) -> dict[str, Any]:
     """The ledger against the operational balances in every workspace with accounting (ADR-014 D8);
-    differences are notified to whoever reads the accounting reports, at most once a day."""
+    differences are notified to whoever reads the accounting reports, at most once a day. Before it, what rounding left in
+    every workspace's stock goes to the cost of goods sold (inventory/services/cost_rounding.py)."""
     from app.activities.general.modules.accounting.services.nightly import reconcile_all
+    from app.activities.general.modules.inventory.services.cost_rounding import settle_all
 
-    return await reconcile_all(db)
+    rounded = await settle_all(db)
+    out = await reconcile_all(db)
+    if rounded["failed"]:
+        out["failed"] = out.get("failed", 0) + rounded["failed"]
+        out["message"] += f"، وتعذر ترحيل فروق تقريب التكلفة في {rounded['failed']}"
+    return out
 
 
 async def recurring_expenses(db: AsyncSession) -> dict[str, Any]:

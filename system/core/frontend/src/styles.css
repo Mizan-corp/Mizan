@@ -118,6 +118,20 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Under a finger, every field and tab is 44 px high at least, and a tick is as easy to press as its words.
+     Here and not in each component, so a new page has it; a `min-h-*` of its own still wins. */
+  @media (pointer: coarse) {
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea, [role="tab"] {
+      min-height: 2.75rem;
+    }
+    input:is([type="checkbox"], [type="radio"]) {
+      min-width: 1.25rem;
+      min-height: 1.25rem;
+    }
+    label:has(> input:is([type="checkbox"], [type="radio"])) {
+      min-height: 2.75rem;
+    }
+  }
 }
 
 /* A row that scrolls sideways fades on the side where more follows (lib/useScrollRow). */

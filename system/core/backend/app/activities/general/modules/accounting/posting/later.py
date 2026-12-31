@@ -147,7 +147,7 @@ async def _wallet_reset(db, tid, m, by) -> None:
 async def _purchase(db, tid, m, by) -> None:
     await purchases.on_purchase_received(db, user_id=by, purchase=await _row(db, tid, """
         SELECT r.po_id AS id, r.tenant_id, p.po_number, r.supplier_id, r.warehouse_id, r.total, r.tax_amount, r.amount_paid, r.safe_id, r.wallet_id,
-               r.receipt_number, r.seq AS receipt_seq
+               r.receipt_number, r.seq AS receipt_seq, r.held, r.first_cost, r.sold_cost_change
         FROM purchase_receipts r JOIN purchase_orders p ON p.tenant_id = :t AND p.id = r.po_id WHERE r.tenant_id = :t AND r.id = :id""", id=m.id))
 
 
@@ -161,6 +161,12 @@ async def _supplier_chosen(db, tid, m, by) -> None:
 
 async def _sold_cost(db, tid, m, by) -> None:
     await inventory.on_sold_cost_changed(db, movements=[await _get(db, "stock_movements", m.id)], user_id=by)
+
+
+async def _cost_rounding(db, tid, m, by) -> None:
+    kept = _of("cost_roundings")
+    rows = (await db.execute(select(kept).where(kept.tenant_id == tid, kept.night_id == m.id).order_by(kept.warehouse_id))).scalars().all()
+    await inventory.on_cost_rounded(db, night_id=m.id, rows=rows, user_id=by)
 
 
 async def _cost_change(db, tid, m, by) -> None:
@@ -251,7 +257,8 @@ RULES = {
     "expense": _expense, "safe_deposit": _safe_deposit, "safe_withdrawal": _safe_withdrawal,
     "safe_move": _safe_move, "held_settled": _held_settled, "wallet_transfer": _wallet_transfer,
     "wallet_reset": _wallet_reset, "purchase": _purchase, "purchase_return": _purchase_return, "supplier_payment": _supplier_payment,
-    "supplier_charge": _supplier_charge, "supplier_owed": _supplier_owed, "stock": _stock, "sold_cost": _sold_cost, "cost_change": _cost_change, "first_cost": _first_cost,
+    "supplier_charge": _supplier_charge, "supplier_owed": _supplier_owed, "stock": _stock, "sold_cost": _sold_cost, "cost_change": _cost_change, "cost_rounding": _cost_rounding,
+    "first_cost": _first_cost,
     "payroll": _payroll, "payroll_paid": _payroll_paid, "hr_advance": _hr_advance,
     "clinic_payment": _clinic_payment,
 }

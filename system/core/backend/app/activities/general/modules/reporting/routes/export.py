@@ -60,8 +60,8 @@ async def export_stock(warehouse_id: uuid.UUID | None = None, cut: Cut = False, 
     scope = await branch_scope(db, user, warehouse_id)
     params: dict = {"tid": bound_tenant_id()}
     # Empty where no cost is known: a 0 would read as one.
-    cost = (", COALESCE(NULLIF(p.avg_cost, 0), NULLIF(p.cost_price, 0)) AS cost_price, "
-            "COALESCE(b.qty, 0) * COALESCE(NULLIF(p.avg_cost, 0), NULLIF(p.cost_price, 0)) AS stock_value") if can(user, FINANCE) else ""
+    cost = (", ROUND(COALESCE(NULLIF(p.avg_cost, 0), NULLIF(p.cost_price, 0)), 4) AS cost_price, "
+            "ROUND(COALESCE(b.qty, 0) * COALESCE(NULLIF(p.avg_cost, 0), NULLIF(p.cost_price, 0)), 4) AS stock_value") if can(user, FINANCE) else ""
     way = """, (SELECT COALESCE(SUM(l.sent - l.arrived - l.back - l.lost), 0) FROM stock_transfer_lines l JOIN stock_transfers t
                 ON t.id = l.transfer_id WHERE l.tenant_id = :tid AND l.product_id = p.id AND t.from_warehouse_id = w.id) AS on_the_way"""
     moving = await db.scalar(text("SELECT 1 FROM stock_transfer_lines WHERE tenant_id = :tid AND sent > arrived + back + lost LIMIT 1"),

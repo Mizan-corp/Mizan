@@ -1,5 +1,5 @@
-// The Excel/CSV import's API (ADR-019): each module mounts the same three routes under its own path
-// (/products/import, /customers/import, /suppliers/import): template, preview and run.
+// The Excel/CSV import's API (ADR-019): each module mounts the same routes under its own path
+// (/products/import, /customers/import, /suppliers/import).
 import { api, downloadExport } from "@/lib/api";
 
 export type ImportMode = "all" | "valid";
@@ -100,7 +100,7 @@ export interface ImportPreview extends ImportBase {
   sample?: ImportSampleRow[];
 }
 
-/** POST <path>/run: what it did (nothing at all when `committed` is false). */
+/** What an import did (nothing at all when `committed` is false). */
 export interface ImportResult extends ImportBase {
   committed: boolean;
   /** The finished import, for «تراجع عن الاستيراد». */
@@ -127,12 +127,34 @@ function form(file: File, settings: ImportSettings): FormData {
 export const previewImport = (path: string, file: File, settings: ImportSettings) =>
   api.postForm<ImportPreview>(`${path}/preview`, form(file, settings));
 
-/** `clientId` names the attempt: sent again with the same one, the server answers what the first did and writes nothing. */
-export function runImport(path: string, file: File, settings: ImportSettings, clientId: string) {
+/** An import, or undoing one, that carries on at the server after its press is answered. */
+export interface ImportJob {
+  id: string;
+  kind: "import" | "undo";
+  status: "waiting" | "running" | "done" | "stopped";
+  file_name: string | null;
+  created_at: string;
+  created_by_name: string | null;
+  /** Rows of an import, steps of an undo. */
+  done: number;
+  total: number;
+  /** Once `done`, by its kind. An import may have saved nothing (`committed`). */
+  result: ImportResult | null;
+  undone: ImportUndone | null;
+  /** Why it `stopped`, with nothing saved. */
+  error: ImportMessage | null;
+}
+
+/** `clientId` names the attempt: sent again with the same one, it is the same import. */
+export function startImport(path: string, file: File, settings: ImportSettings, clientId: string) {
   const data = form(file, settings);
   data.append("client_id", clientId);
-  return api.postForm<ImportResult>(`${path}/run`, data);
+  return api.postForm<ImportJob>(`${path}/start`, data);
 }
+
+export const importJob = (path: string, id: string) => api.get<ImportJob>(`${path}/jobs/${id}`);
+/** The one under way in the shop, whoever began it. */
+export const currentImport = async (path: string) => (await api.get<{ job: ImportJob | null }>(`${path}/jobs/current`))?.job ?? null;
 
 export const downloadTemplate = (path: string, entity: string) =>
   downloadExport(`${path}/template`, undefined, `${entity}-template.xlsx`);
@@ -206,7 +228,7 @@ export interface ImportBatch {
   reasons: ImportMessage[];
 }
 
-/** POST <path>/history/{id}/undo: what undoing did. */
+/** What undoing did. */
 export interface ImportUndone extends ImportBatch {
   removed: number;
   restored: number;
@@ -218,4 +240,4 @@ export interface ImportUndone extends ImportBatch {
 
 export const importHistory = (path: string) => api.get<ImportBatch[]>(`${path}/history`, { limit: 5 });
 export const importBatch = (path: string, id: string) => api.get<ImportBatch>(`${path}/history/${id}`);
-export const undoImport = (path: string, id: string) => api.post<ImportUndone>(`${path}/history/${id}/undo`);
+export const startUndo = (path: string, id: string) => api.post<ImportJob>(`${path}/history/${id}/undo/start`);

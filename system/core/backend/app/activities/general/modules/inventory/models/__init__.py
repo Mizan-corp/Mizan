@@ -1,7 +1,7 @@
 """Inventory (Stock) Module Models."""
 from app.activities.general.modules.inventory.models.product import Product, ProductValue
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
-from app.activities.general.modules.inventory.models.stock import StockMovement, MovementType, ProductCostChange
+from app.activities.general.modules.inventory.models.stock import CostRounding, StockMovement, MovementType, ProductCostChange
 from app.activities.general.modules.inventory.models.stock_balance import StockBalance
 from app.activities.general.modules.inventory.models.warehouse_product_status import WarehouseProductStatus
 from app.activities.general.modules.inventory.models.stocktake import (
@@ -16,6 +16,7 @@ __all__ = [
     "StockMovement",
     "MovementType",
     "ProductCostChange",
+    "CostRounding",
     "StockBalance",
     "WarehouseProductStatus",
     "Stocktake",

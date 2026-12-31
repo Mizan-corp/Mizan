@@ -405,7 +405,7 @@ async def test_new_workspaces_take_only_offered_activities():
     async with client() as c:
         h = await login(c, owner)
         assert (await c.get("/account/workspaces", headers=h)).json()["offered"] == OFFERED
-        assert "retail" in OFFERED and not {"restaurant", "healthcare", "dental", "fashion"} & set(OFFERED)
+        assert "retail" in OFFERED and not {"healthcare", "dental", "fashion"} & set(OFFERED)
         for sector in (a for a in SECTORS if a not in OFFERED):
             r = await c.post("/account/workspaces", headers=h, json={"name": "Second shop", "sector": sector})
             assert r.status_code == 422 and r.json()["detail"] == NOT_OFFERED, sector

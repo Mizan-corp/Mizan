@@ -43,7 +43,7 @@ export const PUBLISH_STRINGS:Record<string,string>={
  'العميل هيوصل لصفحة مش موجودة':'Customers would reach a page that doesn’t exist',
  'الخدمات ظاهرة: {n}':'Services show: {n}','الطلبات بتوصلك في الدعم الفني':'Requests reach you in Help Desk',
  'الخدمات مقفولة في الإعدادات':'Services are off in Settings','شغّل «اعرض خدماتك وأسعار البداية» من الإعدادات › الخدمات.':'Turn on “Show your services and starting prices” in Settings › Services.','افتح الإعدادات':'Open Settings',
- '«مكتب الخدمات والدعم» مقفول':'Help Desk is off','قسم الخدمات هيظهر فاضي لحد ما تشغّله، أو شيل القسم من الصفحة.':'The services section shows empty until you turn it on, or take the section off the page.','افتح الوحدات':'Open Modules',
+ '«الخدمات» مقفولة':'Services are off','قسم الخدمات هيظهر فاضي لحد ما تشغّله، أو شيل القسم من الصفحة.':'The services section shows empty until you turn it on, or take the section off the page.','افتح الوحدات':'Open Modules',
  'تقدر تنشر من غيرها. اللي ليه صلاحية الخدمات يقدر يظهرها.':'You can publish without them. Someone who manages the services can show them.',
  'خدمات مش ظاهرة في الموقع: {n}':'Services not shown on the site: {n}','خدماتك التانية ظاهرة. لو ضغطت، كلها هتظهر.':'Your other services show. Press to show them all.',
  'الظاهر منها دلوقتي أساميها بس. لو ضغطت، كل خدماتك هتظهر بوصفها وأسعارها.':'Only names show now. Press to show all your services with their descriptions and prices.',

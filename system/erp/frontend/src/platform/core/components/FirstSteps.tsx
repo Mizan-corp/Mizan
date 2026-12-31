@@ -10,12 +10,15 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { ThermalReceiptSettingsModal } from "@app/activities/general/modules/pos/components/ThermalReceiptSettingsModal";
+import { firstStep } from "@app/framework/registry";
 import { useTenantNav } from "@app/lib/tenant";
 
-type StepId = "product" | "printer" | "sale" | "repair" | "website";
 export interface FirstStepsStatus {
   show: boolean;
-  steps: { id: StepId; done: boolean }[];
+  /** The shop's own, or a module's ("<module>.<step>"), whose words are in its index.ts. */
+  steps: { id: string; done: boolean }[];
+  /** What the activity calls the list; the shop's words without one. */
+  title?: { title: string; title_en: string } | null;
   products: number;
   shift_open: boolean;
 }
@@ -36,8 +39,8 @@ export function FirstSteps() {
   });
   if (!manage || !q.data?.show) return null;
 
-  const { steps, shift_open } = q.data;
-  const words: Record<StepId, { title: string; hint: string; action: string; to?: string }> = {
+  const { shift_open } = q.data;
+  const shop: Record<string, { title: string; hint: string; action: string; to?: string }> = {
     product: { title: L("ضيف أول صنف", "Add your first product"), action: L("ضيف صنف", "Add a product"), to: "/products",
       hint: L("واحد واحد، أو كلهم من ملف Excel.", "One at a time, or all of them from an Excel file.") },
     printer: { title: L("جهّز طابعة الفواتير", "Set up the receipt printer"), action: L("جهّز الطابعة", "Set up"),
@@ -52,6 +55,11 @@ export function FirstSteps() {
     website: { title: L("شغّل موقعك", "Switch your website on"), action: L("افتح «الموقع»", "Open Website"), to: "/website",
       hint: L("موقع لمحلك بأصنافك وأسعارك.", "A website with your products and prices.") },
   };
+  const steps = q.data.steps.flatMap((s) => {
+    const given = firstStep(s.id);
+    const words = given ? { title: L(given.title, given.title_en), hint: L(given.hint, given.hint_en), action: L(given.action, given.action_en), to: given.to } : shop[s.id];
+    return words ? [{ ...s, words }] : [];
+  });
   const next = steps.find((s) => !s.done)?.id;
   const done = steps.filter((s) => s.done).length;
 
@@ -59,14 +67,14 @@ export function FirstSteps() {
     <section aria-labelledby="first-steps" className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
       <div className="flex items-start justify-between gap-3 px-4 py-4 sm:px-5">
         <div>
-          <h2 id="first-steps" className="text-base font-bold text-foreground">{L("جهّز محلك", "Set up your shop")}</h2>
+          <h2 id="first-steps" className="text-base font-bold text-foreground">{q.data.title ? L(q.data.title.title, q.data.title.title_en) : L("جهّز محلك", "Set up your shop")}</h2>
           <p className="mt-0.5 text-sm text-muted-foreground">{L(`خلصت ${done} من ${steps.length}`, `${done} of ${steps.length} done`)}</p>
         </div>
         <Button variant="ghost" size="sm" onClick={() => hide.mutate()} disabled={hide.isPending}>{L("اخفيها", "Hide")}</Button>
       </div>
       <ol className="m-0 list-none p-0">
         {steps.map((s, i) => {
-          const w = words[s.id];
+          const w = s.words;
           const look = s.id === next ? "default" : "outline";
           return (
             <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-4 py-3.5 sm:px-5">
