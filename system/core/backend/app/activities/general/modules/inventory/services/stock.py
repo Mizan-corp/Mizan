@@ -685,7 +685,8 @@ async def settle(db: AsyncSession, doc: Later | None, user_id=None) -> None:
 
     for movements in doc.adjusted:
         await notify("stock.adjusted", db, movements=movements, user_id=user_id)
-    await _say_priced(db, [m for m, _ in doc.moved], user_id)
+    # A count's lines of what has no smaller unit too: they are priced where they are written, and heard of here (apply_differences).
+    await _say_priced(db, list(dict.fromkeys([m for m, _ in doc.moved] + [m for made in doc.adjusted for m in made])), user_id)
 
 
 async def _worth(db: AsyncSession, product_ids) -> list:
