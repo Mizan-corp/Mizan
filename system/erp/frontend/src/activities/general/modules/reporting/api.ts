@@ -32,7 +32,7 @@ export interface StockBehind {
 }
 /** What a shift adds to the shortage line, below zero where it was corrected. `ref`: the invoice, the customer, who is owed, or the salaries' month. */
 export interface ShiftBehind {
-  id: string; shift_id: string | null; kind: "closed" | "late_sale" | "never_taken" | "owed" | "salary"; at: string; value: MoneyStr; ref: string | null;
+  id: string; shift_id: string | null; kind: "closed" | "late_sale" | "never_taken" | "owed" | "held" | "salary"; at: string; value: MoneyStr; ref: string | null;
   branch: string | null; cashier: string | null; started_at: string | null; closed_at: string | null;
 }
 export interface BehindPage<T> { items: T[]; total: number; total_value: MoneyStr; page: number; pages: number }
