@@ -16,7 +16,7 @@ DETAILS = {
     "deposit_amount": Detail("اتسلّم من الدرج", "Taken from the drawer", money=True),
     "rest": Detail("الباقي", "The rest", money=True),
     "rest_to": Detail("الباقي راح فين", "Where the rest went"),
-    "rest_unsaid": Detail("الباقي، وما اتقالش راح فين", "The rest, and nobody said where it went", money=True),
+    **dict.fromkeys(("rest_unsaid", "short_rest_unsaid"), Detail("الباقي، وما اتقالش راح فين", "The rest, and nobody said where it went", money=True)),
     "approved_by": Detail("بحضور", "With"),
     "amount": Detail("المبلغ", "Amount", money=True),
     "safe": Detail("الخزنة", "Safe"),

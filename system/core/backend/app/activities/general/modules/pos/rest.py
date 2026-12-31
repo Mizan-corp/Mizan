@@ -72,7 +72,8 @@ async def put(db: AsyncSession, shift, amount: Decimal, rest: RestTo | None, use
             return {"rest": str(amount), "rest_to": manager.full_name}
         rest = RestTo(to="safe", id=safe_id)
     if rest is None:
-        return {"rest_unsaid": str(amount)}
+        # A drawer that is short is told by its shortage; that this wasn't said is in the opened row (audited.py).
+        return {"rest_unsaid" if shift.difference >= 0 else "short_rest_unsaid": str(amount)}
     if rest.to == "person":
         holder = await _taker(db, shift, rest.id)
         if holder is None:
