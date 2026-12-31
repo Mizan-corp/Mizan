@@ -1,5 +1,7 @@
-"""The ledger's side of undoing an Excel import (ADR-019, «تراجع عن الاستيراد»).
+"""The ledger's side of an Excel import and of undoing it (ADR-019, «تراجع عن الاستيراد»).
 
+- `import.saving`, around either: their entries are made as they go and written together at the end. An import takes
+  a minute or two, and every sale of the shop would wait for the entries' numbers until it is over.
 - `import.undo_check`: refused while the ledger's opening entry in force was posted after the
   import: it took the imported stock and balances in (opening.py), and removing them would leave
   the books holding what the screens no longer have. Reverse the opening entry first.
@@ -9,13 +11,23 @@
   nothing. Opening stock that had no cost, and took one later (`costed_later`), is in an entry it shares with everything
   else its product did without one: only what it put there comes out (posting/inventory.first_cost_shares).
 """
+from contextlib import asynccontextmanager
+
 from app.activities.general.modules.accounting.posting import inventory
 from app.activities.general.modules.accounting.posting.common import role, tenant_of
-from app.activities.general.modules.accounting.services.posting import active_source, cr, dr, post, reverse_source, today
+from app.activities.general.modules.accounting.services.posting import (Held, active_source, cr, dr, holding, post, reverse_source,
+                                                                              today, write)
 from app.core.exceptions import ConflictError
 
 OPENING_AFTER = ("القيد الافتتاحي للحسابات اتعمل بعد الاستيراد ده وفيه أرصدته — "
                  "اعكس القيد الافتتاحي الأول من شاشة الحسابات، وبعدين اتراجع عن الاستيراد")
+
+
+@asynccontextmanager
+async def on_import_saving(db, **_):
+    with holding(Held()) as held:
+        yield held
+        await write(db, tenant_of(), held)
 
 
 async def on_import_undo_check(db, *, since, **_) -> None:

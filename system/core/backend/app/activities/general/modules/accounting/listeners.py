@@ -43,6 +43,7 @@ LISTENERS = {
     "hr_advance.paid": payroll.on_hr_advance_paid,
     "hr_advance.cancelled": payroll.on_hr_advance_cancelled,
     "clinic.invoice_paid": clinic.on_clinic_invoice_paid,
+    "import.saving": imports.on_import_saving,
     "import.undo_check": imports.on_import_undo_check,
     "import.undoing": imports.on_import_undoing,
     "site_order.reopened": site_orders.on_site_order_reopened,
