@@ -1,4 +1,5 @@
 -- Days the shop says it entered in the books itself (#794): what was recorded on them by then isn't offered for posting.
+SET LOCAL lock_timeout = '3s';
 CREATE TABLE IF NOT EXISTS acc_days_by_hand (
     id uuid PRIMARY KEY,
     tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,

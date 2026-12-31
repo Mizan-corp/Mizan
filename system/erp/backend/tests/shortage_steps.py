@@ -13,7 +13,8 @@ async def call(env, method: str, path: str, who: str = "admin", status: int = 20
 
 
 async def hired(env, who: str = "admin", name: str = "رانيا سمير", salary: int = 3000) -> str:
-    """An employee whose account is this one, paid the whole salary."""
+    """An employee whose account is this one, paid the whole salary, in a shop with the employees' module."""
+    await _sql(env, "UPDATE tenants SET active_modules = active_modules - 'hr' || CAST(:hr AS jsonb) WHERE id = :t", hr='["hr"]', t=env["tenant_id"])
     await call(env, "PUT", "/hr/settings", json={"settings": {"records_attendance": False}})
     await call(env, "POST", "/hr/employees", json={"name": name, "monthly_salary": str(salary), "user_id": str(env["users"][who])})
     return str((await _sql(env, "SELECT id FROM hr_employees WHERE tenant_id = :t AND name = :n", t=env["tenant_id"], n=name))[0].id)

@@ -16,7 +16,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 
 from app.platform.tenancy.context import current_tenant_id
-from tests.test_hr_ready import MONTH, _attend, _client, _headers, _scalar, _session, _workspace
+from tests.test_hr_ready import MONTH, _attend, _client, _headers, _records, _scalar, _session, _workspace
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -34,8 +34,7 @@ async def cleanup_db_connections():
 
 
 async def _says(db, records: bool) -> None:
-    await db.execute(text("INSERT INTO hr_settings (key, value) VALUES ('records_attendance', :v) "
-                          "ON CONFLICT (tenant_id, key) DO UPDATE SET value = EXCLUDED.value"), {"v": str(records)})
+    await _records(db, records)
     await db.commit()
 
 
@@ -352,7 +351,7 @@ async def test_with_attendance_an_empty_month_is_never_a_full_salary():
         await _attend(db, a, 3)
         await db.commit()
         # Never said, but it has attendance: calculated from it as before, and the other gets nothing by guess.
-        assert await payroll.pay_basis(db, await payroll.load_hr_settings(db)) == "attendance"
+        assert await payroll.pay_basis(db, await payroll.load_hr_settings(db), MONTH) == "attendance"
         await payroll.calculate_payroll_month(db, MONTH, str(user.id))
         before = dict(await _entry(db, a))
         assert before["base_pay"] == D("100.00") and before["working_days"] == 1
@@ -447,6 +446,6 @@ async def test_another_shop_s_attendance_doesnt_answer_for_this_one():
         await db.commit()
     db, _ = await _session(await _workspace())
     async with db:
-        assert await payroll.pay_basis(db, {}) == "ask"
-        assert await payroll.pay_basis(db, {"records_attendance": "False"}) == "full"
+        assert await payroll.pay_basis(db, {}, MONTH) == "ask"
+        assert await payroll.pay_basis(db, {"records_attendance": "False"}, MONTH) == "full"
         assert uuid.UUID(str(current_tenant_id.get())) != other["tid"]

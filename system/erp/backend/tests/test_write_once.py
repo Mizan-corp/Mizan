@@ -62,6 +62,7 @@ async def supplier_payment(c, env):
 
 
 async def advance(c, env):
+    await _sql(env, "UPDATE tenants SET active_modules = active_modules - 'hr' || CAST(:hr AS jsonb) WHERE id = :t", hr='["hr"]', t=env["tenant_id"])
     person = await _ok(c.post("/hr/employees", json={"name": "موظف", "monthly_salary": "5000"}, headers=env["h"]["admin"]))
     body = {"employee_id": str(person["id"]), "amount": "50", "safe_id": str(env["safe_id"])}
     return "/hr/advances", body, body | {"amount": "60"}

@@ -1,22 +1,9 @@
-// What the books miss while Accounting is off: said in the window that turns it off, and by one of its own once it is on again.
+// Once Accounting is on again: what the books missed while it was off. What turning it off does is said by the server (switching.py).
 import { Link } from "react-router-dom";
-import { BookOpen } from "lucide-react";
 import { dayMonth } from "@/lib/format";
 import { Button, Modal } from "@/components/ui";
 import { useTenantNav } from "@app/lib/tenant";
 import { useMissingDays, useMissingWords } from "../missingDays";
-import { useAccountingState } from "./shared";
-
-export function TurningOff() {
-  const { t } = useMissingWords();
-  if (!useAccountingState().data?.opening_entry) return null; // no books yet: there is nothing for them to miss
-  return (
-    <p className="flex gap-2">
-      <BookOpen size={18} className="mt-0.5 shrink-0 text-muted" aria-hidden />
-      <span>{t("اللي هيحصل وهي مقفولة مش هينزل في الدفاتر. لما تشغّلها تاني هنعرض عليك تسجّله بتاريخه.")}</span>
-    </p>
-  );
-}
 
 export function TurnedOn({ onClose }: { onClose: () => void }) {
   const { t, tf, days: many } = useMissingWords();

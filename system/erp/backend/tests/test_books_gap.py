@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import text
 
+from app.activities.general.modules.accounting import switching
 from app.activities.general.modules.accounting.posting import later
 from app.activities.general.modules.accounting.services import chart, gap, posting
 from app.activities.general.modules.contacts.models.party import Supplier
@@ -536,6 +537,15 @@ async def test_what_goes_on_from_a_receipt_waits_with_it_and_a_closed_month_clos
     assert [(d["day"], d["records"], d["waits_for"]) for d in (await _days(env))["days"]] == [
         (str(before), {"purchase": 1}, str(before)), (today, {"supplier_chosen": 1}, str(before))]
     assert (await _post_day(env, today, None)).status_code == 409
+
+
+async def test_turning_it_off_offers_the_days_later_only_where_there_are_books():
+    for env, offers in ((await _ws(True), False), (await _opened(), True)):
+        async with AsyncSessionLocal() as s:
+            await bind_tenant(s, env["tenant_id"])
+            off, on = await switching.says(s, "", False), await switching.says(s, "", True)
+        assert ("هنعرض عليك" in off[0], "you can post it" in off[1]) == (offers, offers)
+        assert on is None, "the days themselves are shown then"
 
 
 async def test_what_a_module_owes_goes_to_its_category_on_the_day_it_counts_on():

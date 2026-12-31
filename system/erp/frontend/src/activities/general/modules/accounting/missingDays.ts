@@ -53,7 +53,6 @@ addErpStrings({
   "اشتغلت «المحاسبة»": "Accounting is on", "بعدين": "Later", "شوف الأيام وسجّلها": "See the days and post them",
   "فيه {days} بين {from} و{to} مش في الدفاتر، لأن المحاسبة كانت مقفولة. اللي حصل فيهم متسجل عندك.": "{days} between {from} and {to} aren’t in the books, because Accounting was off. What happened on them is recorded.",
   "فيه {days} ({from}) مش في الدفاتر، لأن المحاسبة كانت مقفولة. اللي حصل فيه متسجل عندك.": "{days} ({from}) isn’t in the books, because Accounting was off. What happened on it is recorded.",
-  "اللي هيحصل وهي مقفولة مش هينزل في الدفاتر. لما تشغّلها تاني هنعرض عليك تسجّله بتاريخه.": "What happens while it’s off won’t go into the books. When you turn it on again, you can post it on its own dates.",
   "مش قادرين نحسب {month}": "{month} couldn’t be worked out",
 });
 

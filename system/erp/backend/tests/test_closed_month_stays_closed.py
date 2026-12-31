@@ -151,6 +151,7 @@ async def test_a_customers_receipt_in_the_drawer_is_still_undone_today(accountin
 
 async def _salaries(env, month: str) -> None:
     """One employee's 3000 for the month, sent for review."""
+    await _sql(env, "UPDATE tenants SET active_modules = active_modules - 'hr' || CAST(:hr AS jsonb) WHERE id = :t", hr='["hr"]', t=env["tenant_id"])
     r = await _call(env, "POST", "/hr/employees", json={"name": "سارة علي", "monthly_salary": 3000})
     assert r.status_code in (200, 201), r.text
     await _call(env, "PUT", "/hr/settings", json={"settings": {"records_attendance": False}})

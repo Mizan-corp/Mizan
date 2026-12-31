@@ -1,7 +1,7 @@
 {
   "id": "helpdesk",
-  "name": "مكتب الخدمات والدعم",
-  "name_en": "Help Desk",
+  "name": "الخدمات",
+  "name_en": "Services",
   "activity": "general",
   "kind": "business",
   "status": "active",

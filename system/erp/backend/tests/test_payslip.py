@@ -12,8 +12,8 @@ from sqlalchemy import text
 from app.activities.general.modules.hr.services import full_salary, payroll, payslips, slip
 from app.platform.printing.sheet import Shop
 from app.platform.tenancy.context import current_tenant_id
-from tests.test_hr_ready import _client, _headers, _session, _workspace
-from tests.test_payroll_recalculation import _entry, _give, _run
+from tests.test_hr_ready import _client, _headers, _records, _session, _workspace
+from tests.test_payroll_recalculation import _entry, _give, _run, _whole_salaries
 
 MONTH = "2026-11"
 COUNTED = {"base_salary": 6000, "base_pay": 5000, "actual_working_days": 22, "vacation_days": 1, "total_hours": 176, "no_shift": False,
@@ -133,8 +133,7 @@ async def shop():
     ws = await _workspace()
     db, user = await _session(ws)
     async with db:
-        await db.execute(text("INSERT INTO hr_settings (key, value) VALUES ('records_attendance', 'False')"))
-        await db.commit()
+        await _whole_salaries(db)
         yield ws, db, user
     await engine.dispose()
     current_tenant_id.set(None)
@@ -183,7 +182,7 @@ async def test_an_approved_months_slip_prints_what_was_approved_whatever_changes
     before = {lang: await _slip(db, emp, lang) for lang in ("ar", "en")}
     assert "2,350.00" in before["ar"]
     await db.execute(text("UPDATE hr_employees SET monthly_salary = 9000, hire_date = '2025-02-20', shift_schedule = NULL WHERE id = :e"), {"e": emp})
-    await db.execute(text("UPDATE hr_settings SET value = 'True' WHERE tenant_id = :t AND key = 'records_attendance'"), {"t": ws["tid"]})
+    await _records(db, True)
     await db.execute(text("UPDATE hr_advances SET amount = amount * 2, note = 'اتغيّرت' WHERE tenant_id = :t"), {"t": ws["tid"]})
     await db.commit()
     await _give(db, user, ws, "70", date(2025, 2, 20), "خصم")

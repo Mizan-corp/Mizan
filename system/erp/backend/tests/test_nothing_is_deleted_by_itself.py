@@ -57,9 +57,10 @@ async def _clinic() -> dict:
 
 
 async def _turn(env, on: bool) -> None:
-    path, sent = (("toggle", {"enabled": True}) if on else ("uninstall", {"confirm": "delete", "data": "keep"}))
+    sent = {"presses": [{"name": CLINIC, "on": on}]}
     async with _client() as c:
-        r = await c.post(f"/modules/{CLINIC}/{path}", headers=env["h"]["manager"], json=sent)
+        seen = (await c.post("/modules/shape/look", headers=env["h"]["manager"], json=sent)).json()
+        r = await c.put("/modules/shape", headers=env["h"]["manager"], json={**sent, "expects": [x["name"] for x in seen["changes"]]})
     assert r.status_code == 200, r.text
 
 

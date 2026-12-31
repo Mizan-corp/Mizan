@@ -17,7 +17,6 @@ const definition: ModuleDefinition = {
     "accounting.periods": lazy(() => import("./screens/PeriodsPage")),
   },
   widgets: {},
-  openWork: lazy(() => import("./components/Switching").then((m) => ({ default: m.TurningOff }))),
   turnedOn: lazy(() => import("./components/Switching").then((m) => ({ default: m.TurnedOn }))),
   routes: [
     { path: "accounting/journal", perm: "accounting:view|accounting:journal", module: "accounting", component: lazy(() => import("./screens/JournalPage")) },

@@ -8,7 +8,7 @@ import { useI18nStore } from "@/i18n";
 import { ApiError } from "@/lib/api";
 import { renderWithQuery } from "@app/testing/renderWithQuery";
 import { AccountingHeader } from "../components/shared";
-import { TurnedOn, TurningOff } from "../components/Switching";
+import { TurnedOn } from "../components/Switching";
 import { addUp, type DayTotals, inTurns, type MissingDay } from "../missingDays";
 import MissingDaysPage from "../screens/MissingDaysPage";
 
@@ -24,17 +24,17 @@ const DAYS = [day("2026-11-30", { sale: 15 }, { waits_for: "2026-11-30" }), day(
   day("2026-12-05", { sale: 3 }, { waits_for: "2026-11-30" })];
 const side = (code: string, name: string, debit: string, credit: string) => ({ code, name, name_en: null, debit, credit });
 const worth = (d: string, more: Partial<DayTotals> = {}): DayTotals => ({ day: d, problem: null, token: `t-${d}`, accounts: [side("121", "المخزون", "0", "0.10"), side("51", "التكلفة", "0.10", "0")], ...more });
-let days: MissingDay[], stopped: string[], byHand: number, opened: boolean;
+let days: MissingDay[], stopped: string[], byHand: number;
 
 beforeEach(() => {
-  [days, stopped, byHand, opened] = [DAYS, [], 0, true];
+  [days, stopped, byHand] = [DAYS, [], 0];
   useI18nStore.getState().setLocale("ar");
   can.mockReturnValue(true);
   get.mockImplementation(async (path: string) => {
     if (path === "/accounting/missing-days") return { days, entries_by_hand: byHand };
     if (path.startsWith("/accounting/missing-days/totals")) return [...path.matchAll(/day=([\d-]+)/g)].map(([, d]) => (
       stopped.includes(d) ? worth(d, { accounts: [], token: null, problem: { kind: "expense", why: "الحساب «النقل» موقوف", account: { name: "النقل", name_en: null } } }) : worth(d)));
-    return { fiscal_year_start: 1, start_date: null, opening_entry: opened ? { id: "o" } : null, first_entry_date: null, year_end_closings: [] };
+    return { fiscal_year_start: 1, start_date: null, opening_entry: { id: "o" }, first_entry_date: null, year_end_closings: [] };
   });
   post.mockImplementation(async (path: string) => { days = days.filter((d) => !path.endsWith(d.day)); return { already: false }; });
 });
@@ -118,24 +118,14 @@ it("is one line on the accounting screens, and only on the closing screen when n
   expect(await screen.findByText("فيه أيام مش في الدفاتر: يومين مستنيين شهر مقفول يتفتح.")).toBeTruthy();
 });
 
-it("says what the books miss in the window that turns Accounting off, once there are books, and what waits when it is on again", async () => {
-  const off = () => renderWithQuery(<MemoryRouter><TurningOff /></MemoryRouter>);
-  off();
-  expect(await screen.findByText(/لما تشغّلها تاني هنعرض عليك تسجّله بتاريخه/)).toBeTruthy();
-  cleanup();
-  opened = false;
-  off();
-  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
-  expect(screen.queryByText(/لما تشغّلها تاني/)).toBeNull();
-  cleanup();
-
+it("says what waits when Accounting is on again, and nothing when nothing does", async () => {
   renderWithQuery(<MemoryRouter><TurnedOn onClose={() => undefined} /></MemoryRouter>);
   expect(await screen.findByText("فيه 4 أيام بين 30 نوفمبر و5 ديسمبر مش في الدفاتر، لأن المحاسبة كانت مقفولة. اللي حصل فيهم متسجل عندك.", BARE)).toBeTruthy();
   expect(screen.getByRole("link", { name: "شوف الأيام وسجّلها" }).getAttribute("href")).toContain("/accounting/missing-days");
   cleanup();
   days = [];
   renderWithQuery(<MemoryRouter><TurnedOn onClose={() => undefined} /></MemoryRouter>);
-  await waitFor(() => expect(get).toHaveBeenCalledTimes(4));
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
