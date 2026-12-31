@@ -114,8 +114,6 @@ async def _check_stock(db, items, warehouse_id, actor, sold_at=None, missing: di
     for item in items:
         qty = units[item.product_id].stock(item.qty, getattr(item, "small", False), nearest=missing is not None)
         wanted[item.product_id] = wanted.get(item.product_id, Decimal("0")) + qty
-    if by_small := [p for p, u in units.items() if u.per_unit]:
-        await stock.lock_values(db, by_small)
     for product_id, qty in sorted(wanted.items(), key=lambda w: str(w[0])):
         here = await stock.branch_state(db, product_id, warehouse_id)  # after the lock: a count may just have ended
         if here.kind == stock.SERVICE or not here.counted or stock.missed_by_count(here, sold_at) is not None:

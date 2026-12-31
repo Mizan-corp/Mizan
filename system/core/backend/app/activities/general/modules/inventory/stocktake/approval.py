@@ -274,19 +274,17 @@ async def approve(db: AsyncSession, stocktake_id: uuid.UUID, seen: str, user, *,
         raise ConflictError("وصل جديد بعد ما فتحت المراجعة. بصّ عليه واعتمد تاني.")
     tallies, decided = await service.counts(db, s.id), await _decisions(db, s.id)
     # From here nothing moves in these products until this commits.
-    products = [*tallies, *(p for p, d in decided.items() if d in NONE)]
-    await stock.lock_many(db, s.warehouse_id, products, values=False)
+    await stock.lock_many(db, s.warehouse_id, [*tallies, *(p for p, d in decided.items() if d in NONE)])
     lines = await _lines(db, s, tallies, decided, phones_out=bool(phones) or not s.phones_known)
     posted = [x for x in lines if x["status"] in POSTED]
     if not posted:
         raise BusinessError("لسه مفيش عدّ يتعتمد.")
-    later = await stock.lines_first(db, products)
     for i in range(0, len(posted), A_CALL):
         part = posted[i:i + A_CALL]
         said = await counting.count(
             db, CountIn(warehouse_id=s.warehouse_id, note=f"جرد رقم {s.number}",
                         items=[{"product_id": x["product_id"], "qty": x["on_hand"]} for x in part]),
-            user, ref_type="stocktake", ref_id=s.id, counted_at={x["product_id"]: x["last_at"] for x in part if x["last_at"]}, kept=True, later=later)
+            user, ref_type="stocktake", ref_id=s.id, counted_at={x["product_id"]: x["last_at"] for x in part if x["last_at"]}, kept=True)
         if any(a["status"] != counting.SAVED for a in said):
             raise BusinessError("اعتماد الجرد محتاج صلاحية اعتماد الجرد.")
     q = insert(StocktakeLine)
@@ -309,7 +307,6 @@ async def approve(db: AsyncSession, stocktake_id: uuid.UUID, seen: str, user, *,
         f"اعتماد جرد رقم {s.number}" + (f" من غير اللي على أجهزة: {'، '.join(p['full_name'] for p in phones)}" if phones else ""),
         branch_id=s.warehouse_id)
     await db.flush()
-    await stock.settle(db, later, user.id)
     return s
 
 

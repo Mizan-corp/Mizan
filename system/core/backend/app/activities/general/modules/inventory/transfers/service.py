@@ -177,7 +177,7 @@ async def send(db: AsyncSession, data: SendIn, user, *, request_number: str | No
     for x in data.items:
         wanted[x.product_id] = wanted.get(x.product_id, ZERO) + x.qty
         notes[x.product_id] = notes.get(x.product_id) or x.note or data.note
-    if len(await stock.lock_many(db, source.id, list(wanted), values=False)) < len(wanted):
+    if len(await stock.lock_many(db, source.id, list(wanted))) < len(wanted):
         raise NotFoundError("فيه صنف مش موجود. حدّث الصفحة.")
     units = await units_of(db, wanted)
     t = StockTransfer(id=uuid.uuid4(), number=await next_number(db, "DSP"), from_warehouse_id=source.id, to_warehouse_id=destination.id,
@@ -204,7 +204,7 @@ async def send(db: AsyncSession, data: SendIn, user, *, request_number: str | No
                                        **({"request_number": request_number} if request_number else {})}))
     await db.flush()
     if data.arrived:
-        await stock.lock_many(db, destination.id, list(wanted), values=False)
+        await stock.lock_many(db, destination.id, list(wanted))
         for line in lines:
             await _come_in(db, t, line, line.sent, destination.id, user, ref_type=REF, counted=False)
             line.arrived = line.sent
@@ -243,7 +243,7 @@ async def receive(db: AsyncSession, transfer_id: uuid.UUID, data: ReceiveIn, use
     for x in came:
         _no_halves(units[x.product_id].name, units[x.product_id].unit, got[x.id].qty, x.on_the_way)
     arrived_now = {k: units[waiting[k].product_id].stock(x.qty) for k, x in got.items()}
-    await stock.lock_many(db, t.to_warehouse_id, list({x.product_id for x in came}), values=False)
+    await stock.lock_many(db, t.to_warehouse_id, list({x.product_id for x in came}))
     counted = await _must_say(db, t, t.to_warehouse_id, _answers(came, {k: x.in_count for k, x in got.items()}))
     short = False
     for line in sorted(waiting.values(), key=lambda x: x.position):
@@ -277,7 +277,7 @@ async def take_back(db: AsyncSession, transfer_id: uuid.UUID, data: TakeBackIn, 
     waiting = [x for x in lines if x.on_the_way]
     if t.ended or not waiting:
         raise ConflictError("مفيش حاجة في الطريق ترجع.")
-    await stock.lock_many(db, t.from_warehouse_id, list({x.product_id for x in waiting}), values=False)
+    await stock.lock_many(db, t.from_warehouse_id, list({x.product_id for x in waiting}))
     counted = await _must_say(db, t, t.from_warehouse_id, _answers(waiting, {a.line_id: a.in_count for a in data.counted}))
     back = {x.id: x.on_the_way for x in waiting}
     for line in waiting:
@@ -312,8 +312,7 @@ async def decide(db: AsyncSession, transfer_id: uuid.UUID, data: DecideIn, user)
         raise ConflictError("مفيش فرق مستني قرار في الصنف ده.")
     source, destination = t.from_warehouse_id, t.to_warehouse_id
     for place in {FOUND: [destination], STAYED: [source], LOST: [source], SENT_MORE: [source, destination]}.get(data.decision, []):
-        await stock.lock_many(db, place, [line.product_id], values=False)
-    await stock.lock_values(db, [line.product_id])
+        await stock.lock_many(db, place, [line.product_id])
     if data.decision in (FOUND, SENT_MORE, STAYED):
         place = source if data.decision == STAYED else destination
         counted = bool(await _must_say(db, t, place, {line.product_id: data.in_count}))

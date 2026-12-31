@@ -26,7 +26,7 @@ WRITTEN = {
 # Money, places in a list, and what a workspace adds: not quantities.
 OTHER = {
     "batches_lots": {"unit_cost"}, "pharmacy_drugs": {"unit_price"}, "product_images": {"position"},
-    "product_values": {"value"}, "scheduling_services": {"minutes"},
+    "scheduling_services": {"minutes"},
     "products": {"retail_price", "wholesale_price", "cost_price", "avg_cost", "compare_at_price", "extra", "previous_slugs", "per_unit", "small_price",
                  "lead_days_min", "lead_days_max"},
     "purchase_order_items": {"line_no", "unit_cost", "extra", "tax_rate", "tax_amount", "net_amount"}, "purchase_price_history": {"old_cost", "new_cost"},

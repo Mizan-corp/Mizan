@@ -5,13 +5,14 @@ Each part takes itself out of PARTS when it is done, and each place out of PLACE
 import re
 from pathlib import Path
 
+from app.activities.general.modules.inventory.models.stock import StockMovement
 from main import app
 
 SYSTEM = Path(__file__).resolve().parents[3]
 APP = SYSTEM / "core/backend/app"
 GENERAL = "activities/general/modules/"
 
-PARTS = {"the cost as money", "a product changes over and back", "what reads a quantity", "the count", "the cart"}
+PARTS = {"the cost of a strip", "a product changes over and back", "what reads a quantity", "the count", "the cart"}
 # What multiplies a product's stock, or what left it, by the cost or the price of a box.
 PLACES = {GENERAL + p for p in (
     "accounting/posting/inventory.py", "accounting/posting/sales.py", "accounting/services/gap.py", "accounting/services/opening.py",
@@ -64,6 +65,12 @@ def test_nothing_switches_it_on_while_a_place_is_left():
              for path, ops in api["paths"].items() for method, op in ops.items()}
     assert "retail_price" in asked["post /products"] and "unit_price" in asked["post /sales"]  # it did read them, a sale's lines too
     assert {route: names & _NAMES for route, names in asked.items() if names & _NAMES} == {}
+
+
+def test_a_movement_keeps_its_whole_cost_before_the_switch():
+    """A strip of a box at 33.33 costs 0.3333 when the box holds 100, and a movement's `unit_cost` has two places: what is worked out from it
+    again (an import undone, a sale cancelled, the opening entry) would be wrong, not late. So the amount the books took is kept beside it."""
+    assert "the cost of a strip" in PARTS or "whole_cost" in StockMovement.__table__.c
 
 
 def test_the_search_knows_a_switch_when_it_sees_one():

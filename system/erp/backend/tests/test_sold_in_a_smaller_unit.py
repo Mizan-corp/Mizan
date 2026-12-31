@@ -35,7 +35,6 @@ async def _shop(boxes="5", price: str | None = "25") -> dict:
     env = await _env(D(boxes) * 3)
     await _sql(env, "UPDATE products SET name = 'كونكور', unit = 'علبة', small_unit = 'شريط', per_unit = 3, retail_price = 72, wholesale_price = 65, "
                     "small_price = :s WHERE id = :p", s=None if price is None else D(price), p=env["product"])
-    await _sql(env, "INSERT INTO product_values (tenant_id, product_id, value) VALUES (:t, :p, 300)", t=env["tid"], p=env["product"])
     return env
 
 
@@ -291,6 +290,33 @@ async def test_goods_received_and_a_hand_adjustment_are_boxes():
     assert await _strips(env) == 15
     cost, = await _sql(env, "SELECT avg_cost FROM products WHERE id = :p", p=env["product"])
     assert cost.avg_cost == 60  # of a box, as it was
+
+
+async def test_goods_with_no_price_yet_go_back_and_get_one_in_strips():
+    """What waits for its price is boxes on its paper and strips on the shelf, like any other line."""
+    env = await _shop()
+    await _sql(env, "UPDATE tenants SET active_modules = active_modules || CAST('[\"purchases\"]' AS jsonb) WHERE id = :t", t=env["tid"])
+    supplier = (await _call(env, "POST", "/suppliers", 201, "manager", json={"name": "شركة الأدوية"}))["id"]
+    order = (await _call(env, "POST", "/purchases", 200, "manager", json={"warehouse_id": str(env["wh"]), "supplier_id": supplier, "items": [
+        {"product_id": str(env["product"]), "qty": "5", "unit_cost": None}]}))["id"]
+    await _call(env, "POST", f"/purchases/{order}/receive", 200, "manager", json={})
+    assert await _strips(env) == 30
+    await _call(env, "POST", f"/purchases/{order}/returns", 201, "manager", json={"items": [{"product_id": str(env["product"]), "qty": "2"}]})
+    assert await _strips(env) == 24
+    line, = (await _call(env, "GET", f"/purchases/{order}", 200, "manager"))["waiting"]
+    assert D(line["qty"]) == 3
+    priced = await _call(env, "POST", f"/purchases/{order}/prices", 200, "manager", json={"items": [{"item_id": line["id"], "unit_cost": "66"}]})
+    assert (D(priced["total"]), priced["waiting"], await _strips(env)) == (198, 0, 24)
+
+
+async def test_a_count_and_a_sale_of_the_same_branch_lose_nothing():
+    """Whichever is first: the count tells what differs from the balance it holds, so the sale is before it or after it."""
+    for _ in range(4):
+        env = await _shop("20")
+        count = _call(env, "POST", "/inventory/stock/counts", 200, "manager", json={"warehouse_id": str(env["wh"]), "items": [{"product_id": str(env["product"]), "qty": "10"}]})
+        said, _sale = await asyncio.wait_for(asyncio.gather(count, _sell(env, _line(env, 1, 25, small=True))), 60)
+        before = D(said["items"][0]["before"])
+        assert before in (60, 59) and await _strips(env) == (30 if before == 59 else 29)
 
 
 # ── A place that forgot stops there ─────────────────────────────────────────────────────────────

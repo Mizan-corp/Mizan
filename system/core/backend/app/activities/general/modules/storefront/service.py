@@ -127,15 +127,13 @@ async def apply_order_stock_effect(db, order, new_status: str, *, warehouse_id, 
 
     from app.activities.general.modules.inventory.models.stock import MovementType, StockMovement
     from app.activities.general.modules.inventory.services.small_unit import in_stock
-    from app.activities.general.modules.inventory.services.stock import apply_movement, is_service, lock_balances, lock_many, lock_values
+    from app.activities.general.modules.inventory.services.stock import apply_movement, is_service, lock_balances
     from app.framework.events import notify
 
     change = order_stock_change(order, new_status, stages)
     items = sorted(order.items, key=lambda i: str(i.product_id))  # as every sale takes them, whatever was bought first
     if change == "out":
-        leaving = {i.product_id for i in items if i.product_id is not None and i.unit_cost is None}
-        await lock_balances(db, warehouse_id, leaving)
-        await lock_values(db, leaving)
+        await lock_balances(db, warehouse_id, {i.product_id for i in items if i.product_id is not None and i.unit_cost is None})
         if _stage(stages, new_status)["kind"] == "done":
             await notify("site_order.completing", db, order=order)
         for item in items:
@@ -153,23 +151,22 @@ async def apply_order_stock_effect(db, order, new_status: str, *, warehouse_id, 
             )
             item.unit_cost = mv.unit_cost
     elif change == "back":
-        left = dict((await db.execute(
-            select(StockMovement.product_id, StockMovement.warehouse_id)
-            .where(StockMovement.ref_id == order.id, StockMovement.ref_type == "site_order").order_by(StockMovement.created_at))).tuples().all())
-        back_to = {i.product_id: left.get(i.product_id) or warehouse_id for i in items if i.product_id is not None and i.unit_cost is not None}
-        for branch in sorted({w for w in back_to.values() if w}, key=str):
-            await lock_many(db, branch, [p for p, w in back_to.items() if w == branch], values=False)
-        await lock_values(db, back_to)
         for item in items:
             if item.product_id is None or item.unit_cost is None:
                 continue
             if await is_service(db, item.product_id):
                 item.unit_cost = None
                 continue
-            if back_to[item.product_id] is None:
+            left_from = (await db.execute(
+                select(StockMovement.warehouse_id)
+                .where(StockMovement.ref_id == order.id, StockMovement.ref_type == "site_order",
+                       StockMovement.product_id == item.product_id)
+                .order_by(StockMovement.created_at.desc()).limit(1)
+            )).scalar_one_or_none()
+            if (left_from or warehouse_id) is None:
                 raise HTTPException(status_code=409, detail=NEEDS_WAREHOUSE)
             await apply_movement(
-                db, product_id=item.product_id, warehouse_id=back_to[item.product_id],
+                db, product_id=item.product_id, warehouse_id=left_from or warehouse_id,
                 movement_type=MovementType.return_in, qty=await in_stock(db, item.product_id, item.quantity),
                 unit_cost=item.unit_cost, unit_price=item.unit_price,
                 created_by=user_id, ref_id=order.id, ref_type="site_order_cancel",

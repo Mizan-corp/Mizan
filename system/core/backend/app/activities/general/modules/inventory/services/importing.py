@@ -753,7 +753,6 @@ class ProductImporter:
             {"ids": [uuid.UUID(m["id"]) for m in recorded]})).all() if recorded else []
         progress.expect(len(existing) + len({r.product_id for r in existing}) + len(items))
         if existing:
-            await stock_service.lock_held(db, {r.product_id for r in existing})
             posted = [("stock_movement", "adjust"), ("sold_cost", "confirm")]
             await notify("import.undoing", db, entries=[(source, r.id, event) for r in existing for source, event in posted],
                          costed_later=[r for r in existing if r.cost_found_at], file_name=self.file_name, user_id=user.id)

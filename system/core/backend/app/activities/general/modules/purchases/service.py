@@ -27,7 +27,7 @@ from app.activities.general.modules.inventory.schemas.stock import StockMovement
 from app.activities.general.modules.purchases.schemas.supplier_price import (
     SupplierPriceOut,
 )
-from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, lines_first, lock_many, no_stock, record_movement, settle
+from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, lock_many, no_stock, record_movement
 from app.platform.tenancy.context import bound_tenant_id
 
 # What a supplier is owed is changed under this. A receipt or a return that has named him holds his row against FOR UPDATE, and two of
@@ -456,13 +456,11 @@ async def receive_purchase(
     db.add(receipt)
     await db.flush()
 
-    products = [item.product_id for item, *_ in plan]
-    await lock_many(db, po.warehouse_id, products, values=False)
-    later = await lines_first(db, products)
+    await lock_many(db, po.warehouse_id, [item.product_id for item, *_ in plan])
     costs = text("SELECT id, name, ROUND(avg_cost, 4) AS avg_cost, cost_price FROM products WHERE id = ANY(:ids) ORDER BY name")
-    received = {"ids": products}
+    received = {"ids": [item.product_id for item, *_ in plan]}
     costs_before = {r["id"]: r for r in (await db.execute(costs, received)).mappings()}
-    line_taxes, held, exact, paid = [], Decimal("0"), Decimal("0"), []
+    line_taxes, held, exact = [], Decimal("0"), Decimal("0")
     for item, qty, cost, override in plan:
         if cost is None:
             tax = vat.LineTax(None, Decimal("0"), Decimal("0"), Decimal("0"))
@@ -490,7 +488,7 @@ async def receive_purchase(
             expiry_date=expiry,
             note=f"استلام {receipt.receipt_number} — {po.po_number}",
         )
-        await record_movement(db, mv, current_user.id, ref_id=po.id, ref_type="purchase", purchase_id=po.id, value=worth, later=later)
+        await record_movement(db, mv, current_user.id, ref_id=po.id, ref_type="purchase", purchase_id=po.id, value=worth)
         # The line keeps what arrived in all its receipts: quantity, value without VAT and VAT. Its
         # unit cost stays the order's (each receipt keeps its own cost).
         item.qty_received = Decimal(str(item.qty_received or 0)) + qty
@@ -499,10 +497,7 @@ async def receive_purchase(
         if cost is not None:
             item.tax_code, item.tax_rate = tax.tax_code, tax.tax_rate
             item.unit_cost = cost if item.unit_cost is None else item.unit_cost
-            paid.append((item.product_id, cost_net.quantize(Decimal("0.01"))))
-    await settle(db, later, current_user.id)
-    for product_id, last_cost in paid:  # until it has its average, a product is worth what was listed before this receipt
-        await pricing.price_paid(db, po, product_id, last_cost, update_cost_price, current_user)
+            await pricing.price_paid(db, po, item.product_id, cost_net.quantize(Decimal("0.01")), update_cost_price, current_user)
 
     complete = all(Decimal(str(i.qty_received or 0)) >= Decimal(str(i.qty_ordered)) for i in items)
     po.status = POStatus.received if complete else POStatus.partial

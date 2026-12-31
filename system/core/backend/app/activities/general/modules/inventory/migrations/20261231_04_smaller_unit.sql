@@ -12,17 +12,3 @@ BEGIN
             AND (small_price IS NULL OR per_unit IS NOT NULL AND small_price >= 0)) NOT VALID;
     END IF;
 END $$;
--- What all the shop's stock of such a product cost, in money (the average can't be split to the piastre). One row a product.
-CREATE TABLE IF NOT EXISTS product_values (
-    product_id uuid PRIMARY KEY REFERENCES products(id) ON DELETE CASCADE,
-    tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-    value numeric(14, 2) NOT NULL DEFAULT 0
-);
-ALTER TABLE product_values ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid;
-CREATE INDEX IF NOT EXISTS ix_product_values_tenant_id ON product_values (tenant_id);
-ALTER TABLE product_values ENABLE ROW LEVEL SECURITY;
-ALTER TABLE product_values FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS tenant_isolation ON product_values;
-CREATE POLICY tenant_isolation ON product_values
-    USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')
-    WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');

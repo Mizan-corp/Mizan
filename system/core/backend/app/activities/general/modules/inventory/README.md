@@ -26,7 +26,6 @@ Documents copy it onto their lines when they are made; changing it never changes
   written in; `sale_items.small` marks a line in the smaller one. `services/small_unit.py` is the only place that
   turns one into the other, where a quantity comes in, and `apply_movement` refuses a plain number for such a
   product. Which column is in which unit: `test_which_quantities_are_in_the_small_unit.py`.
-  - **Locks:** every balance of the document, in id order, then `stock.lock_values`, then the first movement.
 - **Out-movements are checked** (`sale`, `damage`, `adjustment_out`, `transfer_out`, `return_out`):
   the balance row is locked and a product the branch has counted can't go below zero (400, Arabic).
   Exceptions: the workspace switched off `prevent_negative_stock`, or the calling document passes

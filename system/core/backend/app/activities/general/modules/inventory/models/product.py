@@ -62,15 +62,6 @@ class Subcategory(TenantScoped, Base):
     )
 
 
-class ProductValue(TenantScoped, Base):
-    """What all the shop's stock of a product cost, for one also sold by a smaller unit: its average cost can't be shared out to the
-    piastre (services/stock.lock_values)."""
-    __tablename__ = "product_values"
-
-    product_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"), primary_key=True)
-    value: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=0, server_default=text("0"))
-
-
 class Product(TenantScoped, Base):
     __tablename__ = "products"
 

@@ -36,7 +36,7 @@ SAVED, NEEDS_APPROVAL, ALREADY_COUNTED = "saved", "needs_approval", "already_cou
 
 async def count(db: AsyncSession, data: CountIn, user, *, ref_type: str = "count", ref_id: uuid.UUID | None = None,
                 counted_at: dict[uuid.UUID, datetime] | None = None, openings: dict[uuid.UUID, stock.Opening] | None = None,
-                kept: bool = False, later: stock.Later | None = None) -> list[dict]:
+                kept: bool = False) -> list[dict]:
     """Save a count, in the order sent; the caller checks access to the branch and commits. A mistake in
     the list (an unknown product, a service, one twice) refuses all of it before anything is saved.
 
@@ -45,9 +45,7 @@ async def count(db: AsyncSession, data: CountIn, user, *, ref_type: str = "count
     approval): `ref_type` and `ref_id` go on its movements (left out, they share an id of their own), and `counted_at` says when each product was
     counted, so a sale made offline is placed before or after that and not the approval (stock.missed_by_count).
     Its `qty` is what was counted plus `moved_since`. `openings`: for more of a count already posted, what is left of the
-    opening stock it put right (looked up when None). `later`: the document settles what this changes in money, at its own end.
-
-    What differs is told from the balances under their lock, which is held to the end: no sale of this branch comes in between."""
+    opening stock it put right (looked up when None)."""
     warehouse = (await db.execute(select(Warehouse).where(Warehouse.id == data.warehouse_id))).scalar_one_or_none()
     if warehouse is None:
         raise NotFoundError("المخزن غير موجود")
@@ -56,7 +54,7 @@ async def count(db: AsyncSession, data: CountIn, user, *, ref_type: str = "count
     ids = [line.product_id for line in data.items]
     if len(set(ids)) < len(ids):
         raise BusinessError("فيه صنف مكتوب مرتين في الجرد. اكتب كل صنف مرة واحدة بكميته كلها.")
-    products = await stock.lock_many(db, data.warehouse_id, ids, values=False)
+    products = await stock.lock_many(db, data.warehouse_id, ids)
     if len(products) < len(ids):
         raise NotFoundError("الصنف غير موجود")
     for here in products.values():
@@ -97,12 +95,9 @@ async def count(db: AsyncSession, data: CountIn, user, *, ref_type: str = "count
                 first=right and kind == MovementType.adjustment_out))
         saved[line.product_id] = (counted_at or {}).get(line.product_id)
         history.append(("count", line.product_id, said, f"{'أول جرد' if first else 'جرد'} «{here.name}»: {stock._qty_text(found)}"))
-    money = later or await stock.lines_first(db, [d.product_id for d in differences])
-    await stock.apply_differences(db, data.warehouse_id, differences, created_by=user.id, ref_type=ref_type, ref_id=ref_id or uuid.uuid4(), later=money)
+    await stock.apply_differences(db, data.warehouse_id, differences, created_by=user.id, ref_type=ref_type, ref_id=ref_id or uuid.uuid4())
     await stock.mark_counted(db, data.warehouse_id, saved, first=[p for p in saved if p in openings])
     await audit_log_many(db, "stock", history, user.id, user.full_name, branch_id=data.warehouse_id)
-    if later is None:
-        await stock.settle(db, money, user.id)
     return out
 
 

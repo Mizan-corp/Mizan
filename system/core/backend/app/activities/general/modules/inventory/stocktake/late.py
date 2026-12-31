@@ -91,7 +91,7 @@ async def settle(db: AsyncSession, stocktake_id: uuid.UUID, product_id: uuid.UUI
     s = await service.find(db, stocktake_id, lock="update")
     if s.status != APPROVED:
         raise ConflictError("الجرد ده لسه ما اتعتمدش")
-    await stock.lock_many(db, s.warehouse_id, [product_id], values=False)
+    await stock.lock_many(db, s.warehouse_id, [product_id])
     x = next((x for x in await lines(db, s) if x["product_id"] == product_id), None)
     if x is None or x["entries"] != entries:
         raise ConflictError("وصل عدّ تاني من الصنف ده. بصّ عليه وقرر.")
