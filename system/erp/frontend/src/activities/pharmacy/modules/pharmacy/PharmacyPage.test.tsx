@@ -7,6 +7,7 @@ const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), api }));
 
 import { ToastProvider } from "@/components/ui";
+import { useI18nStore } from "@/i18n";
 import { renderWithQuery } from "@app/testing/renderWithQuery";
 import PharmacyPage from "./PharmacyPage";
 
@@ -44,4 +45,23 @@ it("says how many no expiry figure can judge, and leads to them", async () => {
   fireEvent.click(screen.getByRole("button", { name: "اكتب التواريخ" }));
   expect((await screen.findByRole("radio", { name: "من غير تاريخ" })).getAttribute("aria-checked")).toBe("true");
   expect(await screen.findByText("كل اللي في المخزن ليه تاريخ صلاحية")).toBeTruthy();
+});
+
+it("says under a controlled medicine's line what came back of it, when and by whom, in both languages", async () => {
+  const back = (id: string, kind: string, by: string | null, invoice_number: string) => ({ id, kind, at: "2026-12-31T10:00:00Z", by, batch_number: "B-1", quantity: 1, invoice_number });
+  const line = (id: string, came_back?: object[]) => ({
+    id, logged_at: "2026-12-30T10:00:00Z", trade_name: "ترامادول", batch_number: "B-1", quantity: 2, patient_name: "منى أحمد", patient_national_id: "29001011234567",
+    prescriber_doctor: "د. سمير", invoice_number: "INV-7", ...(came_back && { came_back }) });
+  const log = [line("c", [back("x", "cancel", "سارة محمود", "INV-7")]), line("r", [back("y", "return", "عمر حسن", "RET-2"), back("z", "return", null, "RET-3")]), line("d", []), line("old")];
+  api.get.mockImplementation(async (path: string) => (path === "/pharmacy/controlled-log" ? log : []));
+  for (const [locale, said] of [["ar", ["", "الفاتورة اتلغتسارة محمود", "", "رجع بالمرتجع RET-2عمر حسن", "رجع بالمرتجع RET-3مش متسجّل مين", "", ""]],
+    ["en", ["", "The invoice was cancelledسارة محمود", "", "Returned on RET-2عمر حسن", "Returned on RET-3Nobody is recorded", "", ""]]] as const) {
+    useI18nStore.setState({ locale });
+    renderWithQuery(<MemoryRouter initialEntries={["/pharmacy?tab=controlled"]}><ToastProvider><PharmacyPage /></ToastProvider></MemoryRouter>);
+    await screen.findAllByText("ترامادول");
+    const cells = screen.getAllByRole("row").slice(1).map((r) => r.children[1].textContent!.replace(/[\u2068\u2069]/g, ""));
+    expect(cells).toEqual(said.map((s) => s || "ترامادول"));
+    cleanup();
+  }
+  useI18nStore.setState({ locale: "ar" });
 });

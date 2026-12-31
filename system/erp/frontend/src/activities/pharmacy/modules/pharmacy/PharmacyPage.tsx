@@ -5,7 +5,7 @@
  * fields, their stock is kept in batches (first expiry first out), and dispensing is a sale at
  * the POS, which records the prescription and the controlled-drug log.
  */
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AlertTriangle, CalendarX2, FileText, Pill, Plus, ShieldAlert, ShoppingCart, Truck } from "lucide-react";
@@ -23,7 +23,7 @@ import { useIsSample } from "@app/lib/samples";
 import { useErpText } from "@app/lib/erpStrings";
 import { useAmounts } from "@activities/pharmacy/modules/batches/strings";
 import { UndatedList } from "@activities/pharmacy/modules/batches/components/UndatedList";
-import { RX_LIST_WORDS } from "./strings";
+import { REGISTER_WORDS, RX_LIST_WORDS } from "./strings";
 
 interface Summary {
   drugs: number; prescription_only: number; controlled: number;
@@ -50,6 +50,8 @@ interface Prescription {
 interface ControlledEntry {
   id: string; logged_at: string; trade_name: string | null; batch_number: string; quantity: number;
   patient_name: string; patient_national_id: string; prescriber_doctor: string; invoice_number: string | null;
+  /** Its returns and its sale's cancelling. `by` is null when nobody is recorded. A server a release back doesn't send it. */
+  came_back?: { id: string; kind: "return" | "cancel"; at: string; by: string | null; batch_number: string; quantity: number; invoice_number: string | null }[];
 }
 
 type Tab = "formulary" | "batches" | "prescriptions" | "controlled";
@@ -396,31 +398,46 @@ function Prescriptions() {
 }
 
 function Controlled() {
+  const { t, tf } = useErpText(REGISTER_WORDS);
   const list = useQuery({ queryKey: ["pharmacy", "controlled"], queryFn: () => api.get<ControlledEntry[]>("/pharmacy/controlled-log") });
   if (list.isLoading) return <TableSkeleton />;
   if (list.isError) return <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />;
-  if (!list.data?.length) return <Empty text="لا توجد عمليات صرف لأدوية مراقبة" />;
+  if (!list.data?.length) return <Empty text={t("لا توجد عمليات صرف لأدوية مراقبة")} />;
   return (
     <div className="overflow-x-auto rounded-xl border border-line">
       <table className="w-full text-sm">
         <thead><tr className="border-b border-line bg-secondary/30 text-xs text-muted-foreground">
-          <th className="p-3 text-start">التاريخ</th><th className="p-3 text-start">الدواء</th>
-          <th className="p-3 text-start">التشغيلة</th><th className="p-3 text-start">الكمية</th>
-          <th className="p-3 text-start">المريض</th><th className="hidden p-3 text-start md:table-cell">الرقم القومي</th>
-          <th className="hidden p-3 text-start md:table-cell">الطبيب</th><th className="hidden p-3 text-start sm:table-cell">الفاتورة</th>
+          <th className="p-3 text-start">{t("التاريخ")}</th><th className="p-3 text-start">{t("الدواء")}</th>
+          <th className="p-3 text-start">{t("التشغيلة")}</th><th className="p-3 text-start">{t("الكمية")}</th>
+          <th className="p-3 text-start">{t("المريض")}</th><th className="hidden p-3 text-start md:table-cell">{t("الرقم القومي")}</th>
+          <th className="hidden p-3 text-start md:table-cell">{t("الطبيب")}</th><th className="hidden p-3 text-start sm:table-cell">{t("الفاتورة")}</th>
         </tr></thead>
         <tbody>
           {list.data.map((c) => (
-            <tr key={c.id} className="border-b border-line/60 last:border-0">
-              <td className="num p-3">{dateTime(c.logged_at)}</td>
-              <td className="p-3 font-bold">{c.trade_name ?? "—"}</td>
-              <td className="num p-3" dir="ltr">{c.batch_number}</td>
-              <td className="num p-3">{c.quantity}</td>
-              <td className="p-3">{c.patient_name}</td>
-              <td className="num hidden p-3 md:table-cell" dir="ltr">{c.patient_national_id}</td>
-              <td className="hidden p-3 md:table-cell">{c.prescriber_doctor}</td>
-              <td className="num hidden p-3 sm:table-cell" dir="ltr">{c.invoice_number ?? "—"}</td>
-            </tr>
+            <Fragment key={c.id}>
+              <tr className="border-b border-line/60 last:border-0">
+                <td className="num p-3">{dateTime(c.logged_at)}</td>
+                <td className="p-3 font-bold">{c.trade_name ?? "—"}</td>
+                <td className="num p-3" dir="ltr">{c.batch_number}</td>
+                <td className="num p-3">{c.quantity}</td>
+                <td className="p-3">{c.patient_name}</td>
+                <td className="num hidden p-3 md:table-cell" dir="ltr">{c.patient_national_id}</td>
+                <td className="hidden p-3 md:table-cell">{c.prescriber_doctor}</td>
+                <td className="num hidden p-3 sm:table-cell" dir="ltr">{c.invoice_number ?? "—"}</td>
+              </tr>
+              {c.came_back?.map((b) => (
+                <tr key={b.id} className="border-b border-line/60 bg-secondary/30 last:border-0">
+                  <td className="num p-3">{dateTime(b.at)}</td>
+                  <td className="p-3">
+                    <span className="font-semibold text-warning-ink">{b.kind === "cancel" ? t("الفاتورة اتلغت") : tf("رجع بالمرتجع {number}", { number: `\u2068${b.invoice_number ?? "—"}\u2069` })}</span>
+                    <span className="block text-xs text-muted-foreground">{b.by ? <bdi>{b.by}</bdi> : t("مش متسجّل مين")}</span>
+                  </td>
+                  <td className="num p-3" dir="ltr">{b.batch_number}</td>
+                  <td className="num p-3">{b.quantity}</td>
+                  <td className="p-3" /><td className="hidden md:table-cell" /><td className="hidden md:table-cell" /><td className="hidden sm:table-cell" />
+                </tr>
+              ))}
+            </Fragment>
           ))}
         </tbody>
       </table>
