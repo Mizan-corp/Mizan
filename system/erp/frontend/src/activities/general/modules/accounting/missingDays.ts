@@ -33,7 +33,7 @@ addErpStrings({
   "اللي هينزل على كل حساب في {month}": "What each account will move by in {month}",
   "قارنه باللي عندك قبل ما تسجّل. لسه مفيش حاجة نزلت.": "Compare it with your own figures before posting. Nothing has gone in yet.",
   "من غير {days}: اللي واقف فيها مكتوب جنبها.": "Without {days}: what stops them is written beside each.",
-  "الإجمالي": "Total", "الحساب": "Account", "مدين": "Debit", "دائن": "Credit", "مقفول": "Closed", "اتسجل": "Posted",
+  "الإجمالي": "Total", "الحساب": "Account", "مدين": "Debit", "دائن": "Credit", "اتسجل": "Posted",
   "الشهر المقفول بيفضل زي ما هو. لو عايز الأيام دي تدخل الدفاتر، افتحه الأول من": "A closed month stays as it is. To put these days in the books, reopen it first in",
   "في اليوم ده حاجة بتكمّل حركة من {day}، فبيدخل الدفاتر كله مع {month}.": "Something on this day goes on from a record of {day}, so the whole day goes in together with {month}.",
   "سجّلتوهم بإيديكم": "Entered by you", "{who} قال يوم {day} إنكم سجّلتوا الأيام دي بإيديكم، فمش هنسجّلها.": "On {day} {who} said you entered these days yourselves, so they won’t be posted.",
@@ -92,7 +92,7 @@ const CALLED: Record<string, string> = {
 };
 
 export function useMissingWords() {
-  const text = useErpText();
+  const text = useErpText({ "مقفول": "Closed" });
   const many = (n: number, what: string) => {
     const name = NAMES[what] ?? NAMES.record;
     return text.en ? `${n} ${name.en[n === 1 ? 0 : 1]}` : counted(n, name.ar);
