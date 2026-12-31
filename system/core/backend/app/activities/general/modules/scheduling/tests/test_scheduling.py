@@ -407,10 +407,11 @@ async def test_hours_that_stop_keep_their_bookings(shop):
 # ── On its own ────────────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("has", [["repairs"], ["repairs", "scheduling"]])
-async def test_the_modules_page_never_shows_it_on_or_off(has):
-    from tests.test_modules_on_and_off import _call, _shop
-    shown = {m["id"]: m["listed"] for m in (await _call(await _shop(*has), "GET", ""))["catalog"]}
-    assert shown["repairs"] and shown["scheduling"] is False
+async def test_the_shapes_page_never_shows_it_on_or_off(has):
+    from tests.test_work_shape import _shop
+    page = await (await _shop(*has)).call("GET", "/shape")
+    shown = {s["name"] for one in page["lines"] for s in (one, *one["inside"])}
+    assert "repairs" in shown and "scheduling" not in shown and not page["changes"]
 
 
 # ── Another shop ──────────────────────────────────────────────────────────────
