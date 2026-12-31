@@ -113,11 +113,11 @@ describe("the home's cards", () => {
 
   it("in a branch, offer a purchase only when there is something to buy", async () => {
     mount(<LowStock />, [OUT, NEAR]);
-    expect((await screen.findByRole("button", { name: "التحويلات" })).getAttribute("href")).toBe("/c/x/inventory/transfers");
+    expect((await screen.findByRole("link", { name: "التحويلات" })).getAttribute("href")).toBe("/c/x/inventory/transfers");
     cleanup();
     mount(<LowStock />);
     await screen.findByText("شاشة");
-    expect(screen.getByRole("button", { name: "+ طلب شراء" }).getAttribute("href")).toBe("/c/x/purchases");
+    expect(screen.getByRole("link", { name: "+ طلب شراء" }).getAttribute("href")).toBe("/c/x/purchases");
   });
 
   it("say all is well only when nothing is short, in this branch either", async () => {
