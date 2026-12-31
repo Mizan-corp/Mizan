@@ -456,3 +456,50 @@ async def test_only_who_may_write_and_only_in_their_own_shop(shops):
                 assert (await c.request(method, path, json=body, headers=b["headers"]["owner"])).status_code == 404, (method, path)
             for who in (a["headers"]["seller"], off["headers"]["owner"]):
                 assert (await c.request(method, path, json=body, headers=who)).status_code == 403, (method, path)
+
+
+@pytest.mark.parametrize("yes", [True, False])
+async def test_after_publishing_a_shop_is_asked_once_whether_its_menu_leads_to_its_guides(shops, monkeypatch, yes):
+    from app.core.config import settings
+    from app.db.base import AsyncSessionLocal
+
+    monkeypatch.setattr(settings, "SIMPLE_STUDIO_WORKSPACES", "*")
+    monkeypatch.setattr(settings, "PUBLIC_SITE_HOST", "{slug}-c.shop.test")
+    shop = await shops(sells=False, owner=["guides:manage", "site.design", "site.messages"])
+    h = shop["headers"]["owner"]
+
+    async def menus():
+        """The menu on each page a visitor opens."""
+        async with AsyncSessionLocal() as s:
+            await s.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+            themes = (await s.execute(text("SELECT theme FROM site_activation WHERE tenant_id = :t"), {"t": shop["id"]})).scalars().all()
+        return [[link["href"] for link in theme["header"]["links"]] for theme in themes]
+
+    async with _client() as c:
+        async def ok(method, path, body=None):
+            res = await c.request(method, path, json=body, headers=h)
+            assert res.status_code < 300, f"{method} {path}: {res.text[:400]}"
+            return res.json()
+
+        async def asked():
+            return (await ok("GET", "/site/module-menu/guides"))["offered"]
+
+        await ok("POST", "/site/simple/build", {
+            "state_token": (await ok("GET", "/site/simple/state"))["state_token"], "name": {"ar": "متجر", "en": "Shop"}, "whatsapp": "01012345678",
+            "logo": {"kind": "none"}, "colors": {"primary": "#B3412A", "dark": "#2B1712"}, "languages": ["ar", "en"], "activity": "retail",
+            "sells": {"products": False, "services": False, "track": False, "accounts": False}})
+        await ok("POST", "/site/simple/publish", {"audience_version": "mizan.site-audience.connected-data.v1",
+                                                  "state_token": (await ok("GET", "/site/simple/publish"))["state_token"]})
+        before = await menus()
+        assert before and not any("/guides" in menu for menu in before)
+        guide = await ok("POST", "/guides", _guide())
+        assert await asked() is False  # a draft: the page has nothing yet
+        assert (await _put(c, f"/guides/{guide['id']}", _guide(published=True), h)).status_code == 200
+        assert await asked() is True
+
+        assert await ok("POST", "/site/module-menu/guides", {"add": yes}) == {"where": "header" if yes else None}
+        assert await menus() == [menu + ["/guides"] * yes for menu in before]
+        # Not asked again, whatever is published after it.
+        assert await asked() is False
+        await ok("POST", "/guides", _guide(title="دليل تاني", published=True))
+        assert await asked() is False
