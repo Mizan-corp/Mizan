@@ -1,9 +1,11 @@
 """A table paid in shares, one of its dishes returned: the table is over, so nothing is held for it again. What was on the
 customer's account comes off it, and the rest leaves from one place, the returner's own open drawer first
 (held.OVER_ONCE_BILLED, sales/services/sales.py `_out_of_one`)."""
+import io
 import uuid
 from decimal import Decimal as D
 
+import openpyxl
 import pytest
 
 from app.activities.general.modules.finance.services.accounts import DRAWER, Place
@@ -153,6 +155,33 @@ async def test_who_moves_money_picks_any_place_and_the_activity_page_says_which(
     await _return(env, sale, moves, out_of=Place("wallet", None, env["wallet_id"]))
     said = await _one(env, "SELECT details::jsonb FROM audit_log WHERE action_type = 'partial_return' ORDER BY created_at DESC LIMIT 1")
     assert said["out_of"] == "فودافون كاش" and ("own_drawer" in said) is enough and "paid_from" not in said
+    # 100 returned, 75.02 of it out of the wallet: the amount beside the place is what left it, in the list, the row opened and the file.
+    async with _client() as c:
+        page = (await c.get("/audit/activity", headers=env["h"]["admin"])).json()["items"]
+        file = await c.get("/audit/activity/export", headers=env["h"]["admin"])
+    row = next(r for r in page if "مكان اختاره" in r["what"])
+    assert [(row["change"][k]["text"].strip("\u2068\u2069"), row["change"][k].get("money", False)) for k in ("was", "now")] == [("فودافون كاش", False), ("75.02", True)]
+    opened = {d["name"]: d["now"]["text"] for d in row["details"]}
+    assert {k: D(opened[k]) for k in ("المبلغ", "اترد للعميل", "اتخصم من حساب العميل")} == {"المبلغ": 100, "اترد للعميل": D("75.02"), "اتخصم من حساب العميل": D("24.98")}
+    assert opened.get("درجه") == ("كان فيه المبلغ، واتختار غيره" if enough else None)
+    cells = next(r for r in openpyxl.load_workbook(io.BytesIO(file.content)).active.iter_rows(values_only=True) if any("مكان اختاره" in str(v) for v in r))
+    at = cells.index("فودافون كاش")
+    assert D(str(cells[at + 1])) == D("75.02")
+    assert "اترد للعميل: 75.02" in cells[at + 2] and "اتخصم من حساب العميل: 24.98" in cells[at + 2]
+
+
+async def test_the_whole_table_returned_says_what_left_the_place(over):
+    env = await _shop()
+    sale, moves = await _table(env), await _another_user(env, "sales", "sales:return", "finance")
+    # 784 leaves the bank, and he has 800 in his drawer: less than the 1,045 returned, and enough for what goes back.
+    await _open_shift(env, moves, "800")
+    await _holds(env, _into(env, "card"), 5000)
+    async def back(db, user):
+        return await sales_service.return_sale(db, sale.id, user.id, actor=user, out_of=Place("bank", env["bank_id"]))
+    await _do(env, back, user=moves)
+    said = await _one(env, "SELECT details::jsonb FROM audit_log WHERE action_type = 'return' ORDER BY created_at DESC LIMIT 1")
+    assert {k: D(said[k]) for k in ("amount", "paid_out", "off_account")} == {"amount": 1045, "paid_out": 784, "off_account": 261}
+    assert said["own_drawer"] == "had_it"
 
 
 async def test_the_return_says_one_place_and_the_customers_paper_nothing_of_the_shares(over):

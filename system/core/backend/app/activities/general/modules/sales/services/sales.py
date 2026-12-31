@@ -1164,13 +1164,15 @@ async def _in_and_out(db: AsyncSession, return_id: uuid.UUID) -> dict:
     if not rows:
         return {}
     if any(r.of_method == "held" for r in rows):
-        shift = (await db.execute(text("""
-            SELECT s.id, r.net_total - COALESCE((SELECT SUM(amount) FROM sale_payments WHERE tenant_id = :tid AND sale_id = r.id AND method = 'credit'), 0) AS paid
-            FROM sales r JOIN shifts s ON s.id = r.shift_id AND s.cashier_id = r.created_by AND s.status = 'open'
-            WHERE r.tenant_id = :tid AND r.id = :id"""), {"tid": bound_tenant_id(), "id": return_id})).one_or_none()
         if (place := rows[0].paid_from) is None:
             return {}  # his drawer, as any return in cash
-        return {"out_of": place, **({"own_drawer": "had_it"} if shift and await _drawer_cash(db, shift.id) >= shift.paid else {})}
+        went = (await db.execute(text("""
+            SELECT COALESCE(SUM(p.amount) FILTER (WHERE p.method <> 'credit'), 0) AS paid_out, SUM(p.amount) FILTER (WHERE p.method = 'credit') AS off_account,
+                   (SELECT s.id FROM sales r JOIN shifts s ON s.id = r.shift_id AND s.cashier_id = r.created_by AND s.status = 'open'
+                     WHERE r.tenant_id = :tid AND r.id = :id) AS shift
+            FROM sale_payments p WHERE p.tenant_id = :tid AND p.sale_id = :id"""), {"tid": bound_tenant_id(), "id": return_id})).one()
+        return {"out_of": place, "paid_out": str(went.paid_out), **({"off_account": str(went.off_account)} if went.off_account else {}),
+                **({"own_drawer": "had_it"} if went.shift and await _drawer_cash(db, went.shift) >= went.paid_out else {})}
     into, out = (list(dict.fromkeys(names)) for names in ([r.paid_into or "" for r in rows], [r.paid_from for r in rows]))
     return {"paid_into": "، ".join(into), "paid_from": "drawer" if out == [None] else "، ".join(x or "درج الكاشير" for x in out),
             **({"first_place": "had_it"} if any(r.chosen for r in rows) else {})}
