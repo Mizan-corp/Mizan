@@ -116,8 +116,8 @@ async def test_a_shift_and_its_drawer(shop):
     assert rows == [("shift.drawer_expense", {"tx_id": tx["id"], "amount": "10", "payment_method": "cash"}, "شاي", shop.wh)]
     assert (await shop.do("POST", f"{path}/transactions", {"type": "withdrawal", "amount": "5"}))[1][0][0] == "shift.drawer_withdrawal"
     rows = (await shop.do("POST", f"{path}/close", {"closing_balance": "80", "next_day_drawer": "50", "notes": "ناقص خمسة"}))[1]
-    assert rows == [("shift.close", {"closing_balance": "80", "expected_balance": "85.00", "difference": "-5.00", "next_day_drawer": "50"},
-                     "ناقص خمسة", shop.wh)]
+    assert rows == [("shift.close", {"closing_balance": "80", "expected_balance": "85.00", "difference": "-5.00", "next_day_drawer": "50",
+                                      "short_rest_unsaid": "30"}, "ناقص خمسة", shop.wh)]
 
 
 async def test_safe_money_and_expenses(shop):
