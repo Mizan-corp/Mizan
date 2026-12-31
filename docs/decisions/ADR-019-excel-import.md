@@ -198,3 +198,23 @@ refused after 15 seconds. The undo did the same. Now:
 - **What a sale still waits for:** the entries being written, at the end; and, for a product the shop has and never counted
   that gets its opening stock from the file, from that product's row to the end. New records are saved first and existing
   ones last, to keep that short. A new price or cost makes no sale wait.
+
+## Amendment, 31 Dec 2026: an import carries on after its press is answered
+
+5,000 products took 94 seconds on the server, and Cloudflare cuts a request after 125. The window then said that the import
+failed while it went on. Now (`platform/imports/jobs.py`):
+
+- **The press saves a job** (`import_jobs`) and is answered at once: `POST <prefix>/start`, and `POST <prefix>/history/{id}/undo/start`
+  for an undo. The API process carries it out, with no new service. `GET <prefix>/jobs/{id}` says how far it has got.
+- **One at a time for the whole server.** The next one waits, holding no connection to the database. In a workspace, a second import
+  of the same kind is refused (409) while one is under way: what it was checked against is changing.
+- **Once.** The press names its attempt (`client_id`), and an undo is named by its import. Sent again, it is the same job. The window
+  opened again shows the one it began, or the one under way in the shop, whoever began it. An attempt that saved nothing can begin again
+  under the same name.
+- **Nothing is half true.** «done» is saved by the transaction that saves the records. An import that was refused, failed or was cut saved
+  nothing, and says so.
+- **When the server restarts in the middle,** nothing is saved. The job holds an advisory lock to the end of its transaction, so whoever asks
+  next sees that nobody is carrying it out, and is told to begin again. The file isn't kept to go on by itself.
+- **A file with too many rows is refused at the press,** before there is a job.
+- `POST <prefix>/run` and `POST <prefix>/history/{id}/undo` still do everything in one request, for the pages that were open during the release and
+  for programs.

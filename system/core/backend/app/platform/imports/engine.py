@@ -23,6 +23,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+from collections.abc import Awaitable, Callable
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -35,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.framework import idempotency
 from app.framework.events import around
+from app.platform.imports import progress
 from app.platform.imports.reader import MAX_BYTES, MAX_ROWS, FileProblem, Table, read_table
 from app.platform.imports.spec import Column, Msg, Option, checked_mapping, is_number, read_cell
 from app.platform.imports.values import Marks, UnclearNumber, clean_text, column_marks, parse_number
@@ -49,6 +51,7 @@ MAX_ISSUES = 1000
 EXAMPLES = 3
 # What opens the decimals in a column: a dot ("1,500" is 1500) or a comma ("1,500" is 1.5).
 ANSWERS = ("dot", "comma")
+Saved = Callable[[dict], Awaitable[None]]
 
 
 @dataclass
@@ -315,7 +318,9 @@ async def _save(db: AsyncSession, user, importer: Importer, ev: Evaluation, mode
     todo = [r for r in ev.rows if not r.errors and r.action != "skip"]
     todo.sort(key=lambda r: r.action == "update")  # last, what the shop may be selling: it is held from its row to the end
     await importer.before_apply(db, ev.ctx, todo)
+    progress.expect(len(todo))
     for row in todo:
+        progress.step()
         try:
             if mode == "all":
                 await importer.apply(db, ev.ctx, row)
@@ -342,14 +347,19 @@ async def _save(db: AsyncSession, user, importer: Importer, ev: Evaluation, mode
             "error_file": _error_file(ev, ev.rows), "batch_id": str(batch.id) if batch else None}
 
 
+def sent_of(content: bytes, filename: str, settings: dict) -> dict:
+    """What a key names: the file, its name and what was chosen for it."""
+    return {"file": hashlib.sha256(content).hexdigest(), "name": filename, "settings": settings}
+
+
 async def run(db: AsyncSession, user, importer: Importer, content: bytes, filename: str, settings: dict,
-              key: str | None = None) -> dict:
+              key: str | None = None, saved: Saved | None = None) -> dict:
     """Import the file. Returns what was done ({committed, counts, issues, error_file}). A run that wrote
-    nothing leaves its `key` free: the rollback takes the claim with it."""
+    nothing leaves its `key` free: the rollback takes the claim with it. `saved` is given the answer last in the
+    transaction that saves the records."""
     await _in_turn(db, importer)
     scope = f"import.{importer.entity}"
-    sent = {"file": hashlib.sha256(content).hexdigest(), "name": filename, "settings": settings}
-    if (first := await idempotency.claim(db, scope, key, sent, getattr(user, "id", None))) is not None:
+    if (first := await idempotency.claim(db, scope, key, sent_of(content, filename, settings), getattr(user, "id", None))) is not None:
         return first
     mode = settings.get("mode") if settings.get("mode") in MODES else "all"
     ev = await evaluate(db, user, importer, content, filename, settings)
@@ -370,6 +380,8 @@ async def run(db: AsyncSession, user, importer: Importer, content: bytes, filena
         async with around("import.saving", db) as keepers:
             done_now = await _save(db, user, importer, ev, mode, base, filename, keepers)
             await idempotency.remember(db, scope, key, done_now)
+        if saved:
+            await saved(done_now)
     except _Refused as exc:
         await db.rollback()
         problem = Msg(f"السطر {exc.line} اترفض، فمفيش حاجة اتحفظت من الملف", f"Line {exc.line} was refused, so nothing from the file was saved")
@@ -403,13 +415,13 @@ async def _remember(db: AsyncSession, user, importer: Importer, ev: Evaluation, 
     return batch
 
 
-async def _batch(db: AsyncSession, importer: Importer, batch_id):
+async def _batch(db: AsyncSession, importer: Importer, batch_id, lock: bool = False):
     from sqlalchemy import select
 
     from app.platform.imports.models import ImportBatch
 
-    batch = (await db.execute(select(ImportBatch).where(ImportBatch.id == batch_id, ImportBatch.entity == importer.entity)
-                              .with_for_update())).scalar_one_or_none()
+    found = select(ImportBatch).where(ImportBatch.id == batch_id, ImportBatch.entity == importer.entity)
+    batch = (await db.execute(found.with_for_update() if lock else found)).scalar_one_or_none()
     if batch is None:
         raise HTTPException(404, NOT_FOUND)
     return batch
@@ -463,6 +475,10 @@ async def history(db: AsyncSession, user, importer: Importer, limit: int = 20) -
     return out
 
 
+async def file_of(db: AsyncSession, importer: Importer, batch_id) -> str:
+    return (await _batch(db, importer, batch_id)).file_name or ""
+
+
 async def batch_state(db: AsyncSession, user, importer: Importer, batch_id) -> dict:
     batch = await _batch(db, importer, batch_id)
     out = _batch_out(batch, await undo_reasons(db, user, importer, batch))
@@ -470,7 +486,7 @@ async def batch_state(db: AsyncSession, user, importer: Importer, batch_id) -> d
     return out
 
 
-async def undo(db: AsyncSession, user, importer: Importer, batch_id) -> dict:
+async def undo(db: AsyncSession, user, importer: Importer, batch_id, saved: Saved | None = None) -> dict:
     """Undo a finished import in one transaction, if nothing has happened to its records since:
     the importer reverses its opening stock and balances (the ledger reverses their entries, never
     a loss or a write-off), puts back the fields it changed (those not changed again since), and
@@ -480,7 +496,7 @@ async def undo(db: AsyncSession, user, importer: Importer, batch_id) -> dict:
     from app.platform.audit.service import log as audit_log
 
     await _in_turn(db, importer)
-    batch = await _batch(db, importer, batch_id)
+    batch = await _batch(db, importer, batch_id, lock=True)
     reasons = await undo_reasons(db, user, importer, batch)
     if reasons:
         raise HTTPException(409, "، ".join(m.ar for m in reasons))
@@ -495,9 +511,12 @@ async def undo(db: AsyncSession, user, importer: Importer, batch_id) -> dict:
                         {"entity": batch.entity, "file": batch.file_name, **{k: v for k, v in result.items() if k != "kept"},
                          "kept": [m.ar for m in result.get("kept", [])]},
                         f"تراجع عن استيراد {importer.label} من ملف")
+    out = {**_batch_out(batch, None), **{k: v for k, v in result.items() if k != "kept"},
+           "kept": [m.as_dict() for m in result.get("kept", [])]}
+    if saved:
+        await saved(out)
     await db.commit()
-    return {**_batch_out(batch, None), **{k: v for k, v in result.items() if k != "kept"},
-            "kept": [m.as_dict() for m in result.get("kept", [])]}
+    return out
 
 
 def summary_of(rows: list[Row]) -> dict:

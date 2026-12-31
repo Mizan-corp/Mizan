@@ -1,12 +1,12 @@
 // «تراجع عن الاستيراد» (ADR-019): undo a finished import while nothing happened to its records
 // since. On the result screen and in the import history; says why when it is no longer possible.
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, History, Undo2 } from "lucide-react";
 import { Button, ErrorBox, Spinner } from "@/components/ui";
 import { dateTime } from "@/lib/format";
 import { useI18nStore } from "@/i18n";
-import { type ImportBatch, type ImportMessage, type ImportUndone, importBatch, importHistory, undoImport } from "./importApi";
+import { type ImportBatch, type ImportJob, type ImportMessage, type ImportUndone, importBatch, importHistory, startUndo } from "./importApi";
 
 function useText() {
   const en = useI18nStore((s) => s.locale) === "en";
@@ -15,7 +15,7 @@ function useText() {
 
 export const HISTORY_KEY = "import-history";
 
-function Undone({ result }: { result: ImportUndone }) {
+export function Undone({ result }: { result: ImportUndone }) {
   const { L, msg } = useText();
   const reversed = (result.movements_reversed ?? 0) + (result.balances_reversed ?? 0);
   return (
@@ -28,22 +28,13 @@ function Undone({ result }: { result: ImportUndone }) {
   );
 }
 
-/** The undo action for one import: the button, a confirmation, the result, or why it can't. */
-export function UndoImport({ path, batch, onUndone, compact = false }: {
-  path: string; batch: ImportBatch; onUndone?: () => void; compact?: boolean;
+/** The undo action for one import: the button and a confirmation, or why it can't. `onStart` shows how it goes. */
+export function UndoImport({ path, batch, onStart, compact = false }: {
+  path: string; batch: ImportBatch; onStart: (job: ImportJob) => void; compact?: boolean;
 }) {
   const { L, msg } = useText();
-  const qc = useQueryClient();
   const [asking, setAsking] = useState(false);
-  const undo = useMutation({
-    mutationFn: () => undoImport(path, batch.id),
-    onSuccess: () => {
-      setAsking(false);
-      qc.invalidateQueries({ queryKey: [HISTORY_KEY, path] });
-      onUndone?.();
-    },
-  });
-  if (undo.data) return <Undone result={undo.data} />;
+  const undo = useMutation({ mutationFn: () => startUndo(path, batch.id), onSuccess: onStart });
   if (batch.status === "undone") {
     return <p className="text-[11px] text-muted-foreground">{L("اتلغى", "Undone")}{batch.undone_by_name ? ` — ${batch.undone_by_name}` : ""}{batch.undone_at ? ` · ${dateTime(batch.undone_at)}` : ""}</p>;
   }
@@ -78,14 +69,14 @@ export function UndoImport({ path, batch, onUndone, compact = false }: {
 }
 
 /** The result screen's undo: asks the server for the import's state first. */
-export function UndoThisImport({ path, batchId, onUndone }: { path: string; batchId: string; onUndone?: () => void }) {
+export function UndoThisImport({ path, batchId, onStart }: { path: string; batchId: string; onStart: (job: ImportJob) => void }) {
   const state = useQuery({ queryKey: [HISTORY_KEY, path, batchId], queryFn: () => importBatch(path, batchId) });
   if (!state.data) return null;
-  return <UndoImport path={path} batch={state.data} onUndone={onUndone} />;
+  return <UndoImport path={path} batch={state.data} onStart={onStart} />;
 }
 
 /** «آخر عمليات الاستيراد»: the latest imports of these records, each with its undo. */
-export function ImportHistory({ path, onUndone }: { path: string; onUndone?: () => void }) {
+export function ImportHistory({ path, onStart }: { path: string; onStart: (job: ImportJob) => void }) {
   const { L } = useText();
   const list = useQuery({ queryKey: [HISTORY_KEY, path], queryFn: () => importHistory(path) });
   if (!list.data?.length) return null;
@@ -102,7 +93,7 @@ export function ImportHistory({ path, onUndone }: { path: string; onUndone?: () 
             <span className="text-muted-foreground">
               {L(`اتضاف ${b.counts.created ?? 0} · اتحدّث ${b.counts.updated ?? 0}`, `${b.counts.created ?? 0} added · ${b.counts.updated ?? 0} updated`)}
             </span>
-            <UndoImport path={path} batch={b} onUndone={onUndone} compact />
+            <UndoImport path={path} batch={b} onStart={onStart} compact />
           </li>
         ))}
       </ul>
