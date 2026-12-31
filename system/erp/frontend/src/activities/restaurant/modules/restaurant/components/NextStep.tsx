@@ -26,7 +26,7 @@ export function NextStep({ order, onDone, onPay }: { order: Order; onDone: (said
   const carried = order.to_carry && !(moneyFirst && table) && (
     <button type="button" className={cn(mainButton, moneyFirst ? outlined : filled, moneyFirst && "min-h-12 text-base lg:min-h-12 lg:text-base")} disabled={carry.isPending} onClick={() => carry.mutate()}>{table ? t("الأكل وصلهم") : t("اتسلّم")}</button>
   );
-  if (pays && (moneyFirst || !order.to_carry)) return <div className="flex flex-col gap-2">{carried}<PayButton total={order.total} onClick={onPay} /></div>;
+  if (pays && (moneyFirst || !order.to_carry)) return <div className="flex flex-col gap-2">{carried}<PayButton total={order.total} disabled={order.discount?.over} onClick={onPay} /></div>;
   if (carried) return carried;
   const note = "rounded-xl p-4 text-center font-semibold";
   if (order.paid) return <p className={cn(note, "bg-secondary")}>{t("اتدفع، ولسه بيتجهز في المطبخ.")}</p>;

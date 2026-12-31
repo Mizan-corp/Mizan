@@ -14,6 +14,8 @@ export interface OrderLine extends Named {
   price: string;
   state: "sent" | "ready" | "handed" | "cancelled"; cancel_reason: string | null; cancelled_by: string | null;
 }
+/** The discount on a bill. `over`: dishes were cancelled after it, and it is more than who gave it could give (`most`). */
+export interface Given { kind: "percent" | "amount"; value: string; off: string; by: string | null; at: string | null; over: boolean; most: string }
 export interface Order {
   id: string; kind: Kind; table_id: string | null; table: string | null; number: number; people: number | null; call_out: string | null; waiter: string | null; opened_at: string;
   state: "making" | "ready" | "made" | "bill" | "cancelled";
@@ -22,6 +24,8 @@ export interface Order {
   paid: boolean; handed_over: boolean;
   /** What they pay. `tax`: the part VAT adds to the prices, when they don't include it. */
   total: string; tax: string; lines: OrderLine[];
+  /** The dishes, before a discount and that VAT. `bill_old`: the bill they have was printed without the discount, or with another. */
+  before: string; discount: Given | null; bill_old: "without" | "other" | null;
 }
 /** `now`: the server's clock when it answered, so what was kept says how old it is. */
 export interface Orders { now: string; orders: Order[] }
@@ -34,10 +38,13 @@ export interface SendBody {
   id: string; branch_id: string; table_id: string | null; people: number | null; call_out: string | null; samples: boolean;
   lines: { id: string; product_id: string; qty: string; options: string[]; note: string | null; price: string }[];
 }
+type Off = Pick<Given, "kind" | "value">;
 interface PaidBy { method: string; amount: string; wallet_id?: string | null }
-export interface PayBody { request_id: string; total: string; payments: PaidBy[]; customer_id: string | null; send?: SendBody }
+export interface PayBody { request_id: string; total: string; payments: PaidBy[]; customer_id: string | null; send?: SendBody; discount?: Off | null }
 /** `already_recorded`: this payment had been recorded before, whatever it says now. */
 export interface Paid { order: Order; sale_id: string; invoice_number: string; total: string; already_recorded: boolean; payments: PaidBy[] }
+
+export interface Due { total: string; tax: string; before: string; off: string }
 
 export const liveKeys = {
   orders: (branch: string) => ["restaurant", "orders", branch] as const,
@@ -46,7 +53,8 @@ export const liveKeys = {
 
 export const ordersApi = {
   send: (body: SendBody) => api.post<Order>("/restaurant/orders/send", body, { timeoutMs: 15_000 }),
-  price: (body: SendBody) => api.post<{ total: string; tax: string }>("/restaurant/orders/price", body),
+  price: (body: SendBody, discount: Off | null = null) => api.post<Due>("/restaurant/orders/price", { ...body, discount }),
+  give: (id: string, discount: Off | null) => api.put<Order>(`/restaurant/orders/${id}/discount`, { discount }),
   pay: (id: string, body: PayBody) => api.post<Paid>(`/restaurant/orders/${id}/pay`, body, { timeoutMs: 20_000 }),
   handOver: (id: string) => api.post<Order>(`/restaurant/orders/${id}/handed-over`),
   askBill: (id: string) => api.put<Order>(`/restaurant/orders/${id}/bill`, { asked: true }),
