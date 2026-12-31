@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const state = vi.hoisted(() => ({ manage: true, price: true, setPrice: vi.fn(), answerPrice: vi.fn(), get: vi.fn(), bill: vi.fn(), correctCustomer: vi.fn(), history: vi.fn(), setStage: vi.fn(), cancel: vi.fn(), messages: vi.fn(), messageOpened: vi.fn(), print: vi.fn() }));
+vi.mock("@app/lib/samples", () => ({ useIsSample: () => (id: string) => id === "sample" }));
 vi.mock("@app/lib/documents", () => ({ printDocument: state.print }));
 vi.mock("@app/components/AppShell", () => ({ useBranch: () => ({ branchId: "b1", warehouses: [] }) }));
 vi.mock("@/stores/auth", () => ({
@@ -180,6 +181,18 @@ describe("a repair ticket's page", () => {
     expect(state.messageOpened).toHaveBeenCalledWith("t1", "repair.received", "ar");
     fireEvent.click(screen.getByRole("button", { name: "اطبع إيصال الاستلام" }));
     expect(state.print).toHaveBeenCalledWith("/repairs/tickets/t1/receipt", { lang: "ar" });
+  });
+
+  it("opens no chat and calls no one from a sample: its number may be somebody's", async () => {
+    state.get.mockResolvedValue({ ...DETAIL, item: { ...ITEM, id: "sample" } });
+    state.messages.mockResolvedValueOnce({ ...MESSAGES, whatsapp: null, sample: true });
+    open();
+    await screen.findByText("دي بيانات تجريبية، فمفيش رسالة بتتبعت منها.");
+    expect(screen.getByText("(رقم تجريبي)")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "افتح واتساب" })).toBeNull();
+    expect(document.querySelector('a[href^="tel:"]')).toBeNull();
+    expect(screen.queryByText("موافق يوصله رسايل على واتساب.")).toBeNull();
+    expect(screen.getByRole("button", { name: "اطبع إيصال الاستلام" })).toBeTruthy();
   });
 
   it("still prints without a WhatsApp number, or when the messages can't be fetched", async () => {

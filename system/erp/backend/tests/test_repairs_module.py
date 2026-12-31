@@ -102,7 +102,7 @@ async def test_managers_and_the_front_desk_take_devices_in_by_default():
     from app.platform.permissions.roles import ROLE_LABELS, standard_permissions
 
     holds = {r for r in ROLE_LABELS if {"repairs:view", "repairs:manage"} <= set(standard_permissions(r))}
-    assert holds == {"admin", "manager", "receptionist"}
+    assert holds == {"admin", "manager", "receptionist", "repairs_desk", "repairs_technician"}
 
 
 async def test_a_shop_without_the_module_and_another_shop_see_nothing(shops):

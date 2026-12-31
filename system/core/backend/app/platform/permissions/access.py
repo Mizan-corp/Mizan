@@ -83,11 +83,11 @@ def roles_with_work(active: list[str]) -> set[str]:
     nothing without a module is named by it ("brings_roles" in its manifest); the others always do."""
     from app.framework.loader import manifest_index
     from app.framework.screens import installed
-    from app.platform.permissions.roles import ROLE_LABELS
+    from app.platform.permissions.roles import ROLE_LABELS, brought
 
-    brought = {code for m in manifest_index().values() for code in m.get("brings_roles", [])}
-    here = {code for mid, m in manifest_index().items() if installed(mid, active) for code in m.get("brings_roles", [])}
-    return (set(ROLE_LABELS) - brought) | here
+    somewhere = {code for m in manifest_index().values() for code in brought(m)}
+    here = {code for mid, m in manifest_index().items() if installed(mid, active) for code in brought(m)}
+    return (set(ROLE_LABELS) - somewhere) | here
 
 
 async def roles_in_use(db: AsyncSession) -> set[str]:

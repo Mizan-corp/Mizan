@@ -137,6 +137,15 @@ def current(layout: dict) -> dict:
     return out
 
 
+@lru_cache(maxsize=1)
+def _role_homes() -> dict[str, str]:
+    """Where the roles modules make themselves start (`home` in the manifest's `brings_roles`)."""
+    from app.framework.loader import manifest_index
+
+    return {r["code"]: r["home"] for m in manifest_index().values() for r in m.get("brings_roles", [])
+            if isinstance(r, dict) and r.get("home")}
+
+
 def defaults(activity_id: str | None, role_code: str | None) -> dict:
     """The activity's layout for this standard role, else the activity's, else general's, in
     the builder's form: {"home": screen id, "menu": [...], "dashboard": [{"id", "size"}]}."""
@@ -144,7 +153,7 @@ def defaults(activity_id: str | None, role_code: str | None) -> dict:
     general = variants.activity("general")
     per_role = (act.get("roles") or {}).get(role_code or "", {}) or {}
     return {
-        "home": per_role.get("home") or _screen_at(act.get("home")) or "core.home",
+        "home": per_role.get("home") or _role_homes().get(role_code or "") or _screen_at(act.get("home")) or "core.home",
         "menu": per_role.get("menu") or act.get("menu") or general.get("menu") or [],
         "dashboard": [_dashboard_entry(e) for e in
                       (per_role.get("dashboard") or act.get("dashboard") or general.get("dashboard") or [])],
