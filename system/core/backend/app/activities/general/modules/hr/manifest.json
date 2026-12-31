@@ -1,7 +1,7 @@
 {
   "id": "hr",
-  "name": "الموارد البشرية والرواتب",
-  "name_en": "Human Resources & Payroll",
+  "name": "الموظفين والمرتبات",
+  "name_en": "Staff and salaries",
   "activity": "general",
   "kind": "business",
   "version": "3.0.0",

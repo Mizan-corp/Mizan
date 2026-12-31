@@ -99,7 +99,7 @@ def test_every_declared_permission_is_named_in_both_languages():
 
 
 def test_every_module_a_shop_can_see_says_what_it_does_in_both_languages():
-    """The modules page shows these words as they are: nothing of how Mizan is built."""
+    """«شكل الشغل» shows these words as they are: nothing of how Mizan is built."""
     from app.framework.loader import manifest_index
 
     for m in manifest_index().values():

@@ -10,10 +10,10 @@ addErpStrings({
   "سجّل دخولك هناك مرة واحدة.": "Sign in there once.",
   "افتح العنوان الجديد": "Open the new address",
   // A page whose module is off (ModuleOff)
-  "الوحدة دي مقفولة": "This module is off",
-  "تقدر تشغّلها من «الوحدات».": "You can turn it on under Modules.",
-  "اطلب من صاحب المحل يشغّلها.": "Ask the shop’s owner to turn it on.",
-  "الوحدات": "Modules",
+  "الجزء ده مقفول": "This part is off",
+  "تقدر تشغّله من «شكل الشغل».": "You can turn it on under “How you work”.",
+  "اطلب من صاحب المحل يشغّله.": "Ask the shop’s owner to turn it on.",
+  "شكل الشغل": "How you work",
   // Sidebar
   "مساحة العمل": "Workspace",
   "القائمة الرئيسية": "Main menu",

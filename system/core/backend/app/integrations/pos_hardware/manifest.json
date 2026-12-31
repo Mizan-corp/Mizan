@@ -6,8 +6,8 @@
   "kind": "integration",
   "version": "1.0.0",
   "icon": "Printer",
-  "description": "طابعة إيصالات المحل: ورق 80 مم أو 58 مم من الإعدادات أو من الكاشير (F10)، والكلام اللي على الإيصال من الإعدادات.",
-  "description_en": "The shop's receipt printer: 80 mm or 58 mm paper, from Settings or from the cashier (F10), and the words on the receipt from Settings.",
+  "description": "طابعة صغيرة للإيصالات، ورق 80 أو 58 مم.",
+  "description_en": "A small printer for receipts, on 80 or 58 mm paper.",
   "target_business_types": [
     "retail",
     "restaurant",

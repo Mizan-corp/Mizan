@@ -16,7 +16,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
     get: vi.fn(async (path: string) => {
       if (path === "/settings/screens") return { home: "/", custom: false, shell: null, dashboard: [], screens: [], menu: [{ id: "m", label: "الشغل", items: [{ id: "a", path: "/sales", label: "الفواتير", icon: null }, { id: "b", path: "/inventory", label: "المخزون", icon: null }, { id: "c", path: "/inventory/transfers", label: "التحويلات", icon: null }] }] };
       if (path === "/settings/pages") return { groups: [{ id: "g", order: 1, title: "محلي", title_en: "My shop" }], pages: [{ id: "one", group: "g", order: 1, icon: "Store", title: "أول صفحة", title_en: "Page one", intro: "", intro_en: "" }], sections: [], values: {}, now: {}, checks: [] };
-      if (path === "/modules") return { active_modules: [], catalog: [], presets: [], families: [] };
+      if (path === "/modules") return { active_modules: [] };
       return [];
     }),
     post: vi.fn(async () => ({})),

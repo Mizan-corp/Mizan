@@ -765,4 +765,4 @@ async def test_p1_12_module_guard_blocks_unsubscribed_tenant():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         res = await c.get("/clinic/patients", headers=headers)
         assert res.status_code == 403
-        assert "غير مفعلة" in res.json()["detail"]
+        assert "مقفول" in res.json()["detail"]

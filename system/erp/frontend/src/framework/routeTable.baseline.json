@@ -258,6 +258,12 @@
     "component": "ModulesPage"
   },
   {
+    "path": "settings/modules",
+    "perm": "",
+    "module": null,
+    "component": "ModulesPage"
+  },
+  {
     "path": "operations",
     "perm": "operations",
     "module": "operations",
