@@ -343,7 +343,7 @@ async def first_costs(db: AsyncSession, costs: dict[uuid.UUID, Decimal], user_id
     cost of their own (the ledger, invoices, website orders). For products valued at 0 until now, before the
     stock that brings the cost is recorded; each movement is corrected once."""
     ids = {"t": bound_tenant_id(), "ids": sorted(costs, key=str)}
-    on_hand = await _lock_held(db, ids["ids"])  # so a sale being made at no cost ends before this reads the movements
+    on_hand = await lock_held(db, ids["ids"])  # so a sale being made at no cost ends before this reads the movements
     movements = (await db.execute(text("""
         UPDATE stock_movements m SET unit_cost = v.cost, cost_found_at = now()
           FROM unnest(CAST(:ids AS uuid[]), CAST(:costs AS numeric[])) AS v(id, cost)
@@ -363,7 +363,7 @@ async def first_costs(db: AsyncSession, costs: dict[uuid.UUID, Decimal], user_id
     await notify("product.cost_found", db, costs=moved, movements=movements, on_hand=[b for b in on_hand if b.product_id in moved], user_id=user_id)
 
 
-async def _lock_held(db: AsyncSession, product_ids) -> list:
+async def lock_held(db: AsyncSession, product_ids) -> list:
     """What each branch holds of these products, on its shelves and on the way to another, as the value of the stock counts it. The
     products are locked, then their balances in every branch, as a receipt takes them: a sale being made ends before this
     reads, and the next one waits and finds the new cost."""
@@ -393,12 +393,12 @@ async def type_costs(db: AsyncSession, costs: dict[uuid.UUID, Decimal], user_id=
     if first := {p: after for p, (before, after) in valued.items() if not before}:
         await first_costs(db, first, user_id)
     if rest := {p: cost for p, cost in valued.items() if p not in first}:
-        await _say_changed(db, await _keep_changes(db, rest, await _lock_held(db, rest), user_id), user_id)
+        await _say_changed(db, await _keep_changes(db, rest, await lock_held(db, rest), user_id), user_id)
 
 
 async def value_at_typed(db: AsyncSession, product_ids, user_id=None) -> None:
     """An import that gave these products their average is undone, with nothing moved since: their stock is valued at the listed cost again."""
-    held = await _lock_held(db, product_ids)
+    held = await lock_held(db, product_ids)
     ids = {"t": bound_tenant_id(), "ids": list(product_ids)}
     rows = (await db.execute(text("SELECT id, avg_cost, cost_price FROM products WHERE tenant_id = :t AND id = ANY(:ids) AND avg_cost > 0"), ids)).all()
     await db.execute(text("UPDATE products SET avg_cost = 0 WHERE tenant_id = :t AND id = ANY(:ids)"), ids)
@@ -424,7 +424,7 @@ class PriceKnown:
 async def price_known(db: AsyncSession, *, purchase_id, product_id, received_at, qty: Decimal, value: Decimal, change_id, user_id=None) -> PriceKnown:
     """Goods that came in at cost_today got their price: `value`, for the `qty` that didn't go back since. What is left of them (what came first
     is sold first: what is held, less all that came after them) moves the average, the rest was sold. Its place in the average's history is a product_cost_changes row, `change_id`."""
-    on_hand = sum((Decimal(str(h.qty)) for h in await _lock_held(db, [product_id])), Decimal("0"))
+    on_hand = sum((Decimal(str(h.qty)) for h in await lock_held(db, [product_id])), Decimal("0"))
     cost = (value / qty).quantize(_CENT)
     if cost and not await db.scalar(text("SELECT avg_cost FROM products WHERE id = :pid"), {"pid": product_id}):
         await first_costs(db, {product_id: cost}, user_id)
@@ -448,7 +448,7 @@ async def price_known(db: AsyncSession, *, purchase_id, product_id, received_at,
 
 async def _keep_changes(db: AsyncSession, costs: dict[uuid.UUID, tuple[Decimal, Decimal]], held: list, user_id) -> list[ProductCostChange]:
     """These products' stock was worth one cost a piece and is worth another from now: `costs` is (before, after), `held` from
-    _lock_held. Kept for each branch."""
+    lock_held. Kept for each branch."""
     saves, changes = {p: uuid.uuid4() for p in costs}, []
     for h in held:
         before, after = costs.get(h.product_id, (Decimal("0"), Decimal("0")))
