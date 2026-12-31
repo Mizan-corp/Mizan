@@ -54,7 +54,8 @@ It replaced an advisory lock and a `MAX(number)` scan of the workspace's entries
 Every sale of the workspace waits for that row while another transaction holds it. So a transaction that posts many
 entries makes them first, inside `with holding(Held())`, where `post()` and `reverse()` check everything as always but
 write nothing and take no number, and calls `write()` last: it takes all their numbers in one step and writes them.
-Whatever is refused on the way leaves the numbers untouched.
+Whatever is refused on the way leaves the numbers untouched. A part with a savepoint of its own goes in `held.apart()`, which
+forgets its entries when it is refused. An Excel import and its undo are written this way (`import.saving`).
 
 **The shop's own money moving is never profit:** cash put in or taken out of a drawer or a safe by hand goes
 through the owner's current account (role `owner_current`, equity), unless whoever enters it says it is income.

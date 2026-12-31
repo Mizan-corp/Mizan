@@ -181,3 +181,23 @@ from another tab or on another day, added those products a second time with thei
   row is an error and stays out. The person can say that those rows are new products too.
 - **The answer** (`settings.as_new`: {line: how many products had the name when he was asked}) holds only while that
   many still have it. If another import adds them meanwhile, the row is asked about again, not added.
+
+## Amendment, 31 Dec 2026: the shop sells while a file is imported
+
+Every ledger entry takes its number from one row of the workspace, held to the end of the transaction. An import with opening
+stock or balances took it with its first row, so with the books open every sale waited until the file was over, and was
+refused after 15 seconds. The undo did the same. Now:
+
+- **The entries are made as the rows are saved and written together, last** (`posting.holding`, which the days missing from
+  the books already use). Nothing changes in what they say.
+- **`import.saving`** goes around the rows of an import and around an undo (`events.around`): the ledger listens to it, and
+  the import engine still knows nothing of the ledger.
+- **The accounts of a shop that has just turned Accounting on** are copied before the first row, in a transaction of their own.
+  The first entry copies them otherwise, and holds them to the end of the file the same way. They stay if the import is refused.
+- **A row refused by itself** («استورد السطور السليمة بس») takes its entry with it (`Held.apart`).
+- **What a sale still waits for:** the entries being written, at the end; and, for a product the shop has and never counted
+  that gets its opening stock from the file, from that product's row to the end. New records are saved first and existing
+  ones last, to keep that short. A new price or cost makes no sale wait.
+- **The first sale after it** waited too, up to 15 seconds: its low-stock check added up all the shop's stock with a plan made for the
+  few products there were before. It adds up only the products sold now, and after a file of 500 rows or more the database counts
+  the importer's tables again (`fills`, `ANALYZE`), so the screens don't wait for it either.

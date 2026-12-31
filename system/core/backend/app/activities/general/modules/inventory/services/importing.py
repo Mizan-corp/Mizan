@@ -194,6 +194,7 @@ class ProductImporter:
     entity = "products"
     label = "الأصناف"
     label_en = "Products"
+    fills = ("products", "stock_balances", "warehouse_product_status", "stock_movements")
     notes = (
         ("عمود «الرصيد الافتتاحي» واحد لكل مخزن: الكمية اللي في المخزن ده يوم البداية. محتاج صلاحية «الرصيد الافتتاحي للمخزون».",
          "One «Opening stock» column per warehouse: the quantity in that warehouse on the first day. Needs the «Opening stock» permission."),

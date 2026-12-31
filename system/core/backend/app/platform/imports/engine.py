@@ -14,12 +14,17 @@ Run modes:
 
 A file is imported once: a run sent twice with the same key returns the first one's answer, and imports
 of one kind take turns in a workspace, so the next one finds the records the one before it made.
+
+The rows and an undo are saved inside the event `import.saving`: the ledger makes their entries as they go and writes
+them last, so the shop's sales don't wait for the import to end.
 """
 from __future__ import annotations
 
 import base64
 import hashlib
 import json
+import logging
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Protocol
@@ -29,17 +34,22 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.base import AsyncSessionLocal
 from app.framework import idempotency
+from app.framework.events import around
 from app.platform.imports.reader import MAX_BYTES, MAX_ROWS, FileProblem, Table, read_table
 from app.platform.imports.spec import Column, Msg, Option, checked_mapping, is_number, read_cell
 from app.platform.imports.values import Marks, UnclearNumber, clean_text, column_marks, parse_number
 from app.platform.imports.workbook import errors_xlsx
-from app.platform.tenancy.context import bound_tenant_id
+from app.platform.tenancy.context import bound_tenant_id, current_tenant_id
+
+logger = logging.getLogger("mizan.imports")
 
 MODES = ("all", "valid")
 # How many rows and messages a preview sends back (the counts are always over the whole file).
 SAMPLE_ROWS = 500
 MAX_ISSUES = 1000
+MANY = 500  # rows written by one file, after which the database counts the importer's tables (`fills`) again
 # How many of a column's numbers a question shows.
 EXAMPLES = 3
 # What opens the decimals in a column: a dot ("1,500" is 1500) or a comma ("1,500" is 1.5).
@@ -298,6 +308,45 @@ async def _in_turn(db: AsyncSession, importer: Importer) -> None:
     await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"import:{bound_tenant_id()}:{importer.entity}"})
 
 
+class _Refused(Exception):
+    """A row was refused while it was being saved, and the file is saved whole or not at all."""
+    def __init__(self, line: int):
+        self.line = line
+
+
+async def _save(db: AsyncSession, user, importer: Importer, ev: Evaluation, mode: str, base: dict, filename: str, keepers: list) -> dict:
+    """Write the rows and what is said about them, all but the commit. `keepers`: what the listeners of `import.saving` gave;
+    each forgets, with its `apart()`, what it kept of a row that is refused by itself."""
+    todo = [r for r in ev.rows if not r.errors and r.action != "skip"]
+    todo.sort(key=lambda r: r.action == "update")  # last, what the shop may be selling: it is held from its row to the end
+    await importer.before_apply(db, ev.ctx, todo)
+    for row in todo:
+        try:
+            if mode == "all":
+                await importer.apply(db, ev.ctx, row)
+                continue
+            with ExitStack() as stack:  # around the savepoint, which can still be refused as it closes
+                for keeper in keepers:
+                    stack.enter_context(keeper.apart())
+                async with db.begin_nested():
+                    await importer.apply(db, ev.ctx, row)
+        except (HTTPException, IntegrityError, DBAPIError) as exc:
+            row.errors.append(_refusal(exc))
+            if mode == "all":
+                raise _Refused(row.line) from exc
+    await importer.finish(db, ev.ctx, ev.rows, filename)
+    done = [r for r in ev.rows if not r.errors]
+    counts = {"rows": len(ev.rows),
+              "created": sum(r.action == "create" for r in done),
+              "updated": sum(r.action == "update" for r in done),
+              "skipped": sum(r.action == "skip" for r in done),
+              "errors": sum(bool(r.errors) for r in ev.rows),
+              "warnings": sum(len(r.warnings) for r in ev.rows)}
+    batch = await _remember(db, user, importer, ev, filename, mode, counts)
+    return {**base, "committed": True, "counts": counts, "issues": _issues(ev.rows), "notes": _notes(importer, ev, True),
+            "error_file": _error_file(ev, ev.rows), "batch_id": str(batch.id) if batch else None}
+
+
 async def run(db: AsyncSession, user, importer: Importer, content: bytes, filename: str, settings: dict,
               key: str | None = None) -> dict:
     """Import the file. Returns what was done ({committed, counts, issues, error_file}). A run that wrote
@@ -322,39 +371,35 @@ async def run(db: AsyncSession, user, importer: Importer, content: bytes, filena
         await db.rollback()
         return {**base, "committed": False, "counts": _counts(ev.rows), "issues": _issues(ev.rows),
                 "error_file": _error_file(ev, ev.rows)}
-    todo = [r for r in ev.rows if not r.errors and r.action != "skip"]
-    await importer.before_apply(db, ev.ctx, todo)
-    for row in todo:
-        if mode == "all":
-            try:
-                await importer.apply(db, ev.ctx, row)
-            except (HTTPException, IntegrityError, DBAPIError) as exc:
-                await db.rollback()
-                row.errors.append(_refusal(exc))
-                problem = Msg(f"السطر {row.line} اترفض، فمفيش حاجة اتحفظت من الملف", f"Line {row.line} was refused, so nothing from the file was saved")
-                return {**base, "committed": False, "problems": [problem.as_dict()], "counts": _counts(ev.rows),
-                        "issues": _issues(ev.rows), "error_file": _error_file(ev, ev.rows)}
-        else:
-            try:
-                async with db.begin_nested():
-                    await importer.apply(db, ev.ctx, row)
-            except (HTTPException, IntegrityError, DBAPIError) as exc:
-                row.errors.append(_refusal(exc))
-    await importer.finish(db, ev.ctx, ev.rows, filename)
-    done = [r for r in ev.rows if not r.errors]
-    counts = {"rows": len(ev.rows),
-              "created": sum(r.action == "create" for r in done),
-              "updated": sum(r.action == "update" for r in done),
-              "skipped": sum(r.action == "skip" for r in done),
-              "errors": sum(bool(r.errors) for r in ev.rows),
-              "warnings": sum(len(r.warnings) for r in ev.rows)}
-    batch = await _remember(db, user, importer, ev, filename, mode, counts)
-    done_now = {**base, "committed": True, "counts": counts, "issues": _issues(ev.rows), "notes": _notes(importer, ev, True),
-                "error_file": _error_file(ev, ev.rows), "batch_id": str(batch.id) if batch else None}
-    await idempotency.remember(db, scope, key, done_now)
+    try:
+        async with around("import.saving", db) as keepers:
+            done_now = await _save(db, user, importer, ev, mode, base, filename, keepers)
+            await idempotency.remember(db, scope, key, done_now)
+    except _Refused as exc:
+        await db.rollback()
+        problem = Msg(f"السطر {exc.line} اترفض، فمفيش حاجة اتحفظت من الملف", f"Line {exc.line} was refused, so nothing from the file was saved")
+        return {**base, "committed": False, "problems": [problem.as_dict()], "counts": _counts(ev.rows),
+                "issues": _issues(ev.rows), "error_file": _error_file(ev, ev.rows)}
     await db.commit()
+    if done_now["counts"]["created"] + done_now["counts"]["updated"] >= MANY and (tables := getattr(importer, "fills", None)):
+        await _count_again(tables)
     importer.after_commit(ev.ctx)
     return done_now
+
+
+async def _count_again(tables: tuple[str, ...]) -> None:
+    """The database plans by what it counted last, and to it a shop that has just got its first 5,000 products has none:
+    whatever joins its stock took 9 seconds until it counted again by itself, which it does when a tenth of the table has
+    changed. In a session of its own with no workspace bound: the tables are everybody's."""
+    token = current_tenant_id.set(None)
+    try:
+        async with AsyncSessionLocal() as own:
+            await own.execute(text(f"ANALYZE (SKIP_LOCKED) {', '.join(tables)}"))
+            await own.commit()
+    except DBAPIError as exc:  # the file is saved: a slow screen is all there is to lose
+        logger.warning("ANALYZE after an import: %s", exc)
+    finally:
+        current_tenant_id.reset(token)
 
 
 # ── Import history and undo («تراجع عن الاستيراد») ─────────────────────────────────────────────
@@ -462,15 +507,16 @@ async def undo(db: AsyncSession, user, importer: Importer, batch_id) -> dict:
     if reasons:
         raise HTTPException(409, "، ".join(m.ar for m in reasons))
     importer.file_name = batch.file_name or ""
-    result = await importer.undo(db, user, batch.record)
-    batch.status = "undone"
-    batch.undone_at = datetime.now(UTC)
-    batch.undone_by = getattr(user, "id", None)
-    batch.undone_by_name = getattr(user, "full_name", None)
-    await audit_log(db, "import", "undo", user.id, user.full_name, batch.id,
-                    {"entity": batch.entity, "file": batch.file_name, **{k: v for k, v in result.items() if k != "kept"},
-                     "kept": [m.ar for m in result.get("kept", [])]},
-                    f"تراجع عن استيراد {importer.label} من ملف")
+    async with around("import.saving", db):
+        result = await importer.undo(db, user, batch.record)
+        batch.status = "undone"
+        batch.undone_at = datetime.now(UTC)
+        batch.undone_by = getattr(user, "id", None)
+        batch.undone_by_name = getattr(user, "full_name", None)
+        await audit_log(db, "import", "undo", user.id, user.full_name, batch.id,
+                        {"entity": batch.entity, "file": batch.file_name, **{k: v for k, v in result.items() if k != "kept"},
+                         "kept": [m.ar for m in result.get("kept", [])]},
+                        f"تراجع عن استيراد {importer.label} من ملف")
     await db.commit()
     return {**_batch_out(batch, None), **{k: v for k, v in result.items() if k != "kept"},
             "kept": [m.as_dict() for m in result.get("kept", [])]}

@@ -242,6 +242,9 @@ class FakeDb:
     async def execute(self, *args):
         pass
 
+    async def scalar(self, *args):
+        return []  # no modules said, so the default ones: Accounting isn't among them
+
     async def commit(self):
         self.commits += 1
 
