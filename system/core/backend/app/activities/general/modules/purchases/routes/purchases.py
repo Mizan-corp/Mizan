@@ -14,12 +14,15 @@ from app.platform.auth.models.user import User
 from app.activities.general.modules.purchases.schemas.purchase import (
     PurchaseCancel,
     PurchaseCreate,
+    PurchasePrices,
+    PurchasePricesOut,
     PurchaseReceive,
     PurchaseReturnCreate,
     PurchaseSupplier,
     PurchaseSupplierOut,
     PurchaseUpdate,
     QuickProductCreate,
+    WaitingReceipts,
 )
 from app.activities.general.modules.purchases.schemas.supplier_price import (
     SupplierPriceComparison,
@@ -27,7 +30,7 @@ from app.activities.general.modules.purchases.schemas.supplier_price import (
     SupplierPriceOut,
     SupplierPriceUpdate,
 )
-from app.activities.general.modules.purchases import service as purchase_service
+from app.activities.general.modules.purchases import pricing, service as purchase_service
 
 router = APIRouter(prefix="/purchases", tags=["purchases"])
 
@@ -52,6 +55,12 @@ async def list_purchases(page: int = Query(1, ge=1), page_size: int = Query(50, 
     received once received in whole or in part); filtered by status, supplier, or a search in the number
     and the supplier's name."""
     return await purchase_service.list_purchases(db, page, page_size, status, supplier_id, search, branches=await readable(db, user))
+
+
+@router.get("/waiting-for-price", response_model=WaitingReceipts)
+async def waiting_for_price(db: AsyncSession = Depends(get_db), user: User = Depends(can_read)):
+    """The receipts of the branches the user reads that have goods with no price yet: `receipts` (how many), `worth` and `items`."""
+    return await pricing.waiting(db, await readable(db, user))
 
 
 @router.get("/{po_id}")
@@ -118,6 +127,15 @@ async def receive_purchase(po_id: uuid.UUID, data: PurchaseReceive = None, db: A
     if data.pay_all or (data.amount_paid if data.amount_paid is not None else planned) > 0:
         _require_finance(current_user)
     return await purchase_service.receive_purchase(db, po_id, data, current_user, idempotency.key_of(idempotency_key, data.client_id))
+
+
+@router.post("/{po_id}/prices", response_model=PurchasePricesOut)
+async def set_prices(po_id: uuid.UUID, data: PurchasePrices, db: AsyncSession = Depends(get_db),
+                     current_user: User = Depends(require_perm("purchases")), _=Depends(require_open_period),
+                     idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
+    """The price of goods that arrived before it was known: from today the supplier is owed for them, and what they cost is right."""
+    await purchase_service.order_in_reach(db, po_id, current_user, must_change)
+    return await pricing.set_prices(db, po_id, data, current_user, idempotency.key_of(idempotency_key, data.client_id))
 
 
 @router.post("/{po_id}/supplier", response_model=PurchaseSupplierOut)

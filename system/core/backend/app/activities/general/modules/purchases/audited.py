@@ -30,6 +30,7 @@ AUDITED = {
     "purchase.create": Action("أمر شراء جديد[ {record}]", "New purchase order[ {record}]", shows="total", routine=True),
     "purchase.update": Action("تعديل أمر الشراء[ {record}]", "Changed the purchase order[ {record}]", shows="total", changes=True),
     "purchase.receive": Action("استلام مشتريات[ {record}]", "Received purchase[ {record}]", shows="total"),
+    "purchase.prices": Action("سعر بضاعة أمر الشراء[ {record}] اتكتب بعد استلامها", "Priced the goods of the purchase order[ {record}] after they arrived", shows="total"),
     "purchase.close": Action("قفل أمر الشراء[ {record}] من غير الباقي", "Closed the purchase order[ {record}] without the rest", reason="reason"),
     "purchase.cancel": Action("إلغاء أمر الشراء[ {record}]", "Cancelled the purchase order[ {record}]", reason="reason", look=CANCELLED),
     "purchase.delete": Action("حذف مسودة أمر الشراء[ {record}]", "Deleted the draft purchase order[ {record}]"),

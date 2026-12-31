@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { PurchaseLine, Suggestion } from "../api";
-import { actionsFor, orderIssues, orderTotal, receiveIssues, receivePayload, receiveRows, receiveTotal, receivedLabels, suggestionLine } from "../lib";
+import { actionsFor, orderCost, orderIssues, orderTotal, priceSays, receiveIssues, receivePayload, receiveRows, receiveTotal, receivedLabels, suggestionLine } from "../lib";
 
-function line(id: string, ordered: string, received: string, cost = "10"): PurchaseLine {
+function line(id: string, ordered: string, received: string, cost: string | null = "10"): PurchaseLine {
   const left = Math.max(0, Number(ordered) - Number(received));
   return {
     id, product_id: `p-${id}`, product_name: `صنف ${id}`, sku: null, unit: "قطعة", qty_ordered: ordered, qty_received: received,
-    qty_remaining: String(left), unit_cost: cost, current_cost: cost, notes: null,
+    qty_remaining: String(left), unit_cost: cost, current_cost: cost ?? "0", notes: null,
   };
 }
 
@@ -24,7 +24,7 @@ describe("the goods-receipt form", () => {
     expect(receiveIssues([{ ...rows[0], qty: "x" }, rows[1]])).toEqual(["كمية «صنف a» غير صحيحة"]);
     expect(receiveIssues([{ ...rows[0], unit_cost: "-1" }, rows[1]])).toEqual(["تكلفة «صنف a» غير صحيحة"]);
     // An empty price isn't free: free is typed as 0.
-    const [unpriced] = receiveRows([line("d", "2", "0", "0.00")]);
+    const [unpriced] = receiveRows([line("d", "2", "0", null)]);
     expect(unpriced.unit_cost).toBe("");
     expect(receiveIssues([unpriced])).toEqual(["اكتب سعر «صنف d»، أو 0 لو ببلاش (هدية من المورد)"]);
     expect(receiveIssues([{ ...unpriced, unit_cost: "0" }])).toEqual([]);
@@ -34,6 +34,11 @@ describe("the goods-receipt form", () => {
     expect(many(3)).toEqual(["3 أصناف من غير سعر. اكتب السعر، أو 0 لو ببلاش (هدية من المورد)"]);
     expect(many(40)).toEqual(["40 صنف من غير سعر. اكتب السعر، أو 0 لو ببلاش (هدية من المورد)"]);
     expect(receivePayload([{ ...unpriced, unit_cost: "٠" }])[0]).toMatchObject({ unit_cost: "0" });
+    // From a supplier it can wait, and is sent as a price that will come.
+    expect(receiveIssues([rows[0], unpriced, unpriced], undefined, true)).toEqual([]);
+    expect(receivePayload([unpriced])[0]).toEqual({ item_id: "d", qty_received: "2", price_later: true, batch_number: null, expiry_date: null });
+    expect([orderCost(null), orderCost("0.00"), orderCost("12.50")]).toEqual(["", "0", "12.5"]);
+    expect(["", "٠", "5", "x"].map(priceSays)).toEqual(["السعر لسه مش معروف", "ببلاش (هدية من المورد)", null, null]);
     expect(receiveIssues(rows.map((r) => ({ ...r, qty: "0" })))).toEqual(["أدخل كمية صنف واحد على الأقل"]);
   });
 

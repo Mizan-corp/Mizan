@@ -394,6 +394,46 @@ async def value_at_typed(db: AsyncSession, product_ids, user_id=None) -> None:
     await _say_changed(db, changes, user_id)
 
 
+async def cost_today(db: AsyncSession, product_id) -> Decimal | None:
+    """What a piece costs, to the piastre, for goods that come in before their price is known. None: the product has no cost yet."""
+    row = (await db.execute(text("SELECT avg_cost, cost_price FROM products WHERE id = :pid FOR NO KEY UPDATE"), {"pid": product_id})).one()
+    return next((c for c in (Decimal(str(v or 0)).quantize(_CENT) for v in row) if c), None)
+
+
+@dataclass
+class PriceKnown:
+    """`held`: what the goods were worth until now, `first`: through their product's first cost, found since they came. `sold`: what those
+    of them that were sold cost more (less, when negative)."""
+    held: Decimal
+    first: bool
+    sold: Decimal
+
+
+async def price_known(db: AsyncSession, *, purchase_id, product_id, received_at, qty: Decimal, value: Decimal, change_id, user_id=None) -> PriceKnown:
+    """Goods that came in at cost_today got their price: `value`, for the `qty` that didn't go back since. What is left of them (what came first
+    is sold first: what is held, less all that came after them) moves the average, the rest was sold. Its place in the average's history is a product_cost_changes row, `change_id`."""
+    on_hand = sum((Decimal(str(h.qty)) for h in await _lock_held(db, [product_id])), Decimal("0"))
+    cost = (value / qty).quantize(_CENT)
+    if cost and not await db.scalar(text("SELECT avg_cost FROM products WHERE id = :pid"), {"pid": product_id}):
+        await first_costs(db, {product_id: cost}, user_id)
+    came = (await db.execute(text(
+        "SELECT m.unit_cost, m.cost_found_at, m.warehouse_id, p.avg_cost FROM stock_movements m JOIN products p ON p.id = m.product_id "
+        "WHERE m.tenant_id = :t AND m.purchase_id = :po AND m.product_id = :p AND m.movement_type::text = 'purchase' AND m.created_at = :at"),
+        {"t": bound_tenant_id(), "po": purchase_id, "p": product_id, "at": received_at})).one()
+    held, avg = (qty * came.unit_cost).quantize(_CENT), Decimal(str(came.avg_cost))
+    since = Decimal(str(await db.scalar(text(
+        "SELECT COALESCE(SUM(qty), 0) FROM stock_movements WHERE tenant_id = :t AND product_id = :p AND created_at > :at "
+        "AND movement_type::text IN ('purchase', 'opening_stock', 'adjustment_in')"), {"t": bound_tenant_id(), "p": product_id, "at": received_at})))
+    change, left = value - held, min(max(on_hand - since, Decimal("0")), qty)
+    kept = max((change * left / qty).quantize(_CENT), -(max(on_hand, Decimal("0")) * avg).quantize(_CENT))  # never less than nothing
+    if kept:
+        after = _kept(avg + kept / on_hand)
+        await db.execute(text("UPDATE products SET avg_cost = :a WHERE id = :pid"), {"a": after, "pid": product_id})
+        db.add(ProductCostChange(change_id=change_id, product_id=product_id, warehouse_id=came.warehouse_id, qty=on_hand, cost_before=avg,
+                                 cost_after=after, value_change=kept, changed_by=user_id))
+    return PriceKnown(held, came.cost_found_at is not None, change - kept)
+
+
 async def _keep_changes(db: AsyncSession, costs: dict[uuid.UUID, tuple[Decimal, Decimal]], held: list, user_id) -> list[ProductCostChange]:
     """These products' stock was worth one cost a piece and is worth another from now: `costs` is (before, after), `held` from
     _lock_held. Kept for each branch."""

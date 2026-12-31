@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, Field, model_validator
@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, model_validator
 class PurchaseItemCreate(BaseModel):
     product_id: uuid.UUID
     qty: Decimal = Field(..., gt=0, le=Decimal("999999999"))
-    unit_cost: Decimal = Field(..., ge=0, le=Decimal("9999999999"))
+    unit_cost: Decimal | None = Field(None, ge=0, le=Decimal("9999999999"))  # None: nobody knows it yet; 0: free
     notes: str | None = Field(None, max_length=1000)
 
 
@@ -46,6 +46,8 @@ class ReceiveItemOverride(BaseModel):
     product_id: uuid.UUID | None = None
     qty_received: Decimal | None = Field(None, ge=0, le=Decimal("999999999"))
     unit_cost: Decimal | None = Field(None, ge=0, le=Decimal("9999999999"))
+    # Nobody knows the price yet, whatever the order says: the goods come in at what the product costs today (pricing.py).
+    price_later: bool = False
     # Batch tracking (pharmacies, ADR-006 phase 4): which batch the stock comes in as.
     batch_number: str | None = Field(None, max_length=64)
     expiry_date: date | None = None
@@ -72,6 +74,44 @@ class PurchaseReceive(BaseModel):
     prices_include_vat: bool | None = None
     notes: str | None = Field(None, max_length=1000)
     client_id: uuid.UUID | None = None  # or the Idempotency-Key header
+
+
+class PurchasePrice(BaseModel):
+    item_id: uuid.UUID  # the receipt's line
+    unit_cost: Decimal = Field(..., ge=0, le=Decimal("9999999999"))
+
+
+class PurchasePrices(BaseModel):
+    """The prices of goods that arrived without one; what isn't listed still waits."""
+    items: list[PurchasePrice] = Field(..., min_length=1, max_length=500)
+    prices_include_vat: bool | None = None  # as in PurchaseReceive
+    client_id: uuid.UUID | None = None  # or the Idempotency-Key header
+
+
+class PurchasePricesOut(BaseModel):
+    receipt_number: str
+    receipt_id: uuid.UUID
+    total: Decimal
+    waiting: int  # lines of the order that still have no price
+
+
+class WaitingReceipt(BaseModel):
+    """A receipt with goods whose price isn't known yet, and what they are counted at until it is."""
+    receipt_id: uuid.UUID
+    purchase_id: uuid.UUID
+    receipt_number: str
+    created_at: datetime
+    po_number: str
+    supplier_name: str | None
+    warehouse_name: str | None
+    products: int
+    worth: Decimal
+
+
+class WaitingReceipts(BaseModel):
+    receipts: int
+    worth: Decimal
+    items: list[WaitingReceipt]
 
 
 class PurchaseSupplier(BaseModel):

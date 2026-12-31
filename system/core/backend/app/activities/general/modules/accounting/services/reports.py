@@ -522,6 +522,13 @@ async def held_total(db: AsyncSession, tenant_id) -> Decimal:
         "- COALESCE((SELECT SUM(amount) FROM held_uses WHERE tenant_id = :t), 0)"), {"t": tenant_id})).scalar_one())
 
 
+async def unpriced_total(db: AsyncSession, tenant_id) -> Decimal:
+    """What goods received before their price was known came in at (purchases/pricing.py), of those that still wait for it."""
+    return Decimal((await db.execute(text(
+        "SELECT COALESCE((SELECT SUM(held) FROM purchase_receipts WHERE tenant_id = :t), 0) "
+        "- COALESCE((SELECT SUM(held) FROM purchase_returns WHERE tenant_id = :t), 0)"), {"t": tenant_id})).scalar_one())
+
+
 async def stock_value(db: AsyncSession, tenant_id) -> Decimal:
     """Σ quantity on hand, or on the way between branches × the product's average cost (its listed cost while it
     has no average yet)."""
@@ -565,6 +572,8 @@ async def reconciliation(db: AsyncSession, tenant_id: uuid.UUID) -> dict:
                await _role_balance(db, tenant_id, "payables", -1), suppliers),
         _check("customer_deposits", "دفعات مقدمة من العملاء مقابل الفلوس المدفوعة قبل الفاتورة", "Customer deposits vs money held before a bill",
                await _role_balance(db, tenant_id, "customer_deposits", -1), await held_total(db, tenant_id)),
+        _check("goods_unpriced", "بضاعة سعرها لسه مش معروف مقابل الاستلامات المستنية سعر", "Goods with no price yet vs deliveries waiting for one",
+               await _role_balance(db, tenant_id, "goods_unpriced", -1), await unpriced_total(db, tenant_id)),
         *await _money_checks(db, tenant_id, "safe", "safes", "خزنة/بنك", "Safe / bank"),
         *await _money_checks(db, tenant_id, "wallet", "payment_wallets", "محفظة", "Wallet"),
         _check("inventory", "المخزون مقابل قيمة المخزون بمتوسط التكلفة", "Inventory vs stock value at average cost",

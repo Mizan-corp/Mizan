@@ -160,10 +160,9 @@ async def test_a_0_in_a_file_is_a_cost_nobody_wrote():
     assert await _stock(env) == (6, 60)
 
 
-async def test_a_price_left_empty_is_asked_for_when_the_goods_arrive():
+async def test_a_0_on_the_order_is_free_when_the_goods_arrive():
     env = await _with(True)
     order = (await call(env, "POST", "/purchases", json={"warehouse_id": str(env["warehouse_id"]),
                                                          "items": [{"product_id": str(env["product_id"]), "qty": "2", "unit_cost": "0"}]}))["id"]
-    refused = await call(env, "POST", f"/purchases/{order}/receive", status=400, json={"pay_all": True, "safe_id": str(env["safe_id"])})
-    assert "أو 0 لو ببلاش" in str(refused)
-    await _is(env, True, 1, 60, 0)
+    await call(env, "POST", f"/purchases/{order}/receive", json={"pay_all": True, "safe_id": str(env["safe_id"])})
+    await _is(env, True, 3, 60, 0)

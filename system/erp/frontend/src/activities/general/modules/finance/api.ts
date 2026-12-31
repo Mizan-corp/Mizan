@@ -44,6 +44,8 @@ export interface PeriodMonth {
   can_close: boolean;
   /** The open months that closing this one closes too. */
   closes_with: string[];
+  /** Deliveries by the end of it whose goods have no price yet. */
+  unpriced?: number;
   can_reopen: boolean;
   closed_at: string | null;
   closed_by_name: string | null;

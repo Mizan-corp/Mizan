@@ -27,6 +27,7 @@
     {"code": "23", "parent": "2", "name": "ضريبة القيمة المضافة — مخرجات", "name_en": "VAT output", "type": "liability", "role": "vat_output"},
     {"code": "24", "parent": "2", "name": "دائنون آخرون", "name_en": "Other payables", "type": "liability", "role": "other_payables"},
     {"code": "25", "parent": "2", "name": "دفعات مقدمة من العملاء", "name_en": "Customer deposits", "type": "liability", "role": "customer_deposits"},
+    {"code": "26", "parent": "2", "name": "بضاعة استلمناها وسعرها لسه مش معروف", "name_en": "Goods received, price not known yet", "type": "liability", "role": "goods_unpriced"},
     {"code": "3", "name": "حقوق الملكية", "name_en": "Equity", "type": "equity", "group": true},
     {"code": "31", "parent": "3", "name": "رأس المال", "name_en": "Capital", "type": "equity", "role": "capital"},
     {"code": "32", "parent": "3", "name": "الأرباح المحتجزة", "name_en": "Retained earnings", "type": "equity", "role": "retained_earnings"},

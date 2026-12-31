@@ -239,6 +239,13 @@ async def _more(env: dict) -> None:
     for part in ([ReceiveItemOverride(**item, qty_received=D("2"))], []):
         async with AsyncSessionLocal() as s:
             await purchases.receive_purchase(s, uuid.UUID(po["id"]), PurchaseReceive(items=part), user)
+    # Goods whose price came later: some went back before it, and part of what is paid for them was paid first.
+    late = (await _post(env, "/purchases", warehouse_id=str(env["warehouse_id"]), supplier_id=str(env["supplier_id"]), items=[{"product_id": str(env["product_id"]), "qty": "6"}]))["id"]
+    await _post(env, f"/purchases/{late}/receive", amount_paid="20", safe_id=str(env["safe_id"]))
+    await _post(env, f"/purchases/{late}/returns", items=[{"product_id": str(env["product_id"]), "qty": "2"}])
+    async with _client() as c:
+        [line] = (await c.get(f"/purchases/{late}", headers=env["h"]["admin"])).json()["waiting"]
+    await _post(env, f"/purchases/{late}/prices", items=[{"item_id": line["id"], "unit_cost": "75"}])
     async with AsyncSessionLocal() as s:
         await pos.revenue_delivery(s, env["shift_id"], SimpleNamespace(
             manager_id=who, manager_password="Pass123!", amount=D("150"), safe_id=env["safe_id"], notes=None), user)
@@ -295,7 +302,7 @@ async def _given_back(env: dict, monkeypatch) -> None:
 
 GIVEN_BACK = Counter({"held": 3, "held_undone": 1, "held_back": 1, "customer_payment": 4, "customer_payment_undone": 1, "customer_refund": 2,
                       "sale": 1, "shift": 1, "purchase": 1, "supplier_chosen": 1})
-MORE = Counter({"payroll": 1, "payroll_paid": 1, "hr_advance": 2, "hr_advance_undone": 1, "clinic_payment": 2, "sale": 6, "sale_return": 1, "purchase": 2,
+MORE = Counter({"payroll": 1, "payroll_paid": 1, "hr_advance": 2, "hr_advance_undone": 1, "clinic_payment": 2, "sale": 6, "sale_return": 1, "purchase": 4, "purchase_return": 1,
                 "revenue_delivery": 1, "shift": 1, "shift_recount": 1, "stock": 1,
                 "safe_deposit": 2, "safe_move": 2, "held_settled": 2})
 
