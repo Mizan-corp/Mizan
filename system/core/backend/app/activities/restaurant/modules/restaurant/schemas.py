@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from app.activities.general.modules.inventory.schemas.product import PRICE_MAX
 
@@ -277,7 +277,10 @@ class OrderLineOut(BaseModel):
     note: str | None
     qty: Decimal
     price: Decimal
+    due: Decimal  # what it comes to on the bill, with its part of the discount and the VAT added on top
+    covered: Decimal  # how much of it somebody has paid for, by dish
     state: Literal["sent", "ready", "handed", "cancelled"]
+    sent_at: datetime
     cancel_reason: str | None
     cancelled_by: str | None
 
@@ -291,6 +294,32 @@ class DiscountOut(BaseModel):
     at: datetime
     over: bool
     most: Decimal
+
+
+class ShareLine(BaseModel):
+    """How much of a line somebody pays for."""
+    id: uuid.UUID
+    qty: Annotated[Decimal, Field(gt=0, max_digits=9, decimal_places=3)]
+
+
+class SharePaymentOut(BaseModel):
+    method: str
+    amount: Decimal
+    left: Decimal
+    wallet: str | None
+
+
+class ShareOut(BaseModel):
+    """What one person paid of a bill that isn't finished. `left`: of it, when some was given back since dishes were cancelled."""
+    id: uuid.UUID
+    number: int
+    amount: Decimal
+    left: Decimal
+    taken_at: datetime
+    taken_by: uuid.UUID | None
+    taken_by_name: str | None
+    payments: list[SharePaymentOut]
+    lines: list[ShareLine]
 
 
 class OrderOut(BaseModel):
@@ -314,6 +343,8 @@ class OrderOut(BaseModel):
     before: Decimal  # the dishes, before a discount and that VAT
     discount: DiscountOut | None
     bill_old: Literal["without", "other"] | None  # the bill they have in hand was printed without the discount, or with another
+    already_paid: Decimal  # by its `shares`. More than `total` when dishes were cancelled after they paid; 0 once it has its invoice
+    shares: list[ShareOut]
     lines: list[OrderLineOut]
 
 
@@ -373,6 +404,7 @@ class PayIn(BaseModel):
     """`request_id`: this bill's, the same on a second tap and on a retry. `total`: the one on the screen."""
     request_id: uuid.UUID
     total: Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
+    paid: Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)] = Decimal(0)  # what the screen says was paid before, by shares
     payments: list[PaymentIn] = Field(default_factory=list, max_length=5)
     customer_id: uuid.UUID | None = None
     send: SendIn | None = None  # a takeaway paid as it is ordered: its lines go to the kitchen with the money
@@ -396,10 +428,58 @@ class PaidOut(BaseModel):
 
 
 class NotPaid(BaseModel):
-    """`total`: what the order comes to now, when it isn't what the screen showed."""
+    """`total`: what the order comes to now, and `paid` what was paid of it, when they aren't what the screen showed."""
     detail: str
     detail_en: str
     total: Decimal | None = None
+    paid: Decimal | None = None
+
+
+# ── Splitting a bill ──
+class SharePaymentIn(BaseModel):
+    """Money taken now. Neither on account nor by cheque: it goes back the way it came."""
+    method: Literal["cash", "wallet", "bank"]
+    amount: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
+    wallet_id: uuid.UUID | None = None
+    safe_id: uuid.UUID | None = None  # the bank account that took it; cash is always in the drawer
+
+    @model_validator(mode="after")
+    def only_a_bank_names_one(self):
+        if self.safe_id and self.method != "bank":
+            raise ValueError("safe_id is a bank account's: only for method bank")
+        return self
+
+
+class ShareIn(BaseModel):
+    """`request_id`: this person's, the same on a second tap and on a retry; it is the share's id. `total` and `paid`: the ones on the screen.
+    `amount`: whole pounds, the last one takes the rest. `lines`: the dishes it is for, when he pays by dish."""
+    request_id: uuid.UUID
+    total: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
+    paid: Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
+    amount: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2, multiple_of=1)]
+    payments: list[SharePaymentIn] = Field(min_length=1, max_length=5)
+    lines: list[ShareLine] = Field(default_factory=list, max_length=200)
+
+    @model_validator(mode="after")
+    def _adds_up(self):
+        if sum(p.amount for p in self.payments) != self.amount:
+            raise ValueError("the payments don't come to the share")
+        if len({x.id for x in self.lines}) != len(self.lines):
+            raise ValueError("a line is in it twice")
+        return self
+
+
+class ShareBackIn(BaseModel):
+    model_config = _TRIM
+    request_id: uuid.UUID
+    reason: str = Field(min_length=2, max_length=200)
+
+
+class OverIn(BaseModel):
+    """`amount`: what they paid over the bill, as the screen says. `share_id`: whose it is; none when nobody paid that much alone."""
+    request_id: uuid.UUID
+    amount: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
+    share_id: uuid.UUID | None = None
 
 
 # ── The kitchen ──

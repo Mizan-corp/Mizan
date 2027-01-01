@@ -173,3 +173,4 @@ paying, selling without a connection, and a cart that survives a reload. Two loo
 
 `components/PaymentPanel.tsx` takes the money for any bill, not only the till's: its caller passes the bill, makes the sale in
 `save`, and says what follows. An amount is never filled in, and what was chosen is given back when it opens again.
+With `held` it takes money before there is a bill (a table's share): cash, wallet or bank, to the piastre, and never on account.

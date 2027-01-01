@@ -24,6 +24,8 @@ import { OptionsSheet } from "../components/OptionsSheet";
 import { OrderMenu } from "../components/OrderMenu";
 import { type Owing, Pay, PayButton, useOwing } from "../components/Pay";
 import { PrintBill } from "../components/PrintBill";
+import { Shares, useNewest, useOwedBack } from "../components/Shares";
+import { Split } from "../components/Split";
 import { beside, filled, mainButton, outlined, plain, QtyStep, SentLines, Stale, useLineWords, useOrderWords, wide } from "../components/orderParts";
 import { useCounts } from "../components/setupParts";
 import { TillSheet } from "@activities/general/modules/pos/components/till/TillSheet";
@@ -83,6 +85,8 @@ function Writing({ branch, menu, order, table, at, now, reachable, kitchen }: {
   const pays = useMayPay();
   const owing = useOwing();
   const [paying, setPaying] = useState<Owing | null>(null);
+  const [splitting, setSplitting] = useState<Order | null>(null);
+  const newest = useNewest(branch);
 
   const title = order ? words.title(order) : table ? tf("ترابيزة {name}", { name: table.name }) : t("تيك أواي جديد");
   const people = draft.people ?? order?.people;
@@ -90,6 +94,8 @@ function Writing({ branch, menu, order, table, at, now, reachable, kitchen }: {
   const hall = () => navigate(tenantTo("/restaurant/tables"), { state: { pick: table?.id ?? order?.id } });
   const fresh = () => qc.invalidateQueries({ queryKey: liveKeys.orders(branch) });
   const leave = async (said: string) => { toast("success", said); await fresh(); hall(); };
+
+  const owed = useOwedBack({ order, onNewest: newest, onDone: (said) => void leave(said) });
 
   const send = useMutation({
     networkMode: "always",
@@ -137,6 +143,7 @@ function Writing({ branch, menu, order, table, at, now, reachable, kitchen }: {
   const wrong = unsent.some((u) => u.why !== "sample");
   const put = (d: Dish) => {
     setPaying(null);
+    setSplitting(null);
     if (d.sizes.length || d.groups.some((id) => menu.groups.some((g) => g.id === id && g.choices.length))) return setAsking(d);
     change((x) => add(x, d, menu.groups, { size: null, options: [], note: "", qty: 1 }));
   };
@@ -146,7 +153,7 @@ function Writing({ branch, menu, order, table, at, now, reachable, kitchen }: {
     <>
       {waiting && <p role="alert" className="mt-2 rounded-lg bg-destructive/10 p-3 font-medium text-destructive-ink">{kitchen ? t("لسه ما وصلش المطبخ. ابعته تاني، أو قوله للمطبخ.") : t("لسه ما اتسجّلش. جرّب تاني.")}</p>}
       {n > 0 && <><h3 className="pt-3 text-sm font-medium text-muted-foreground">{t("جديد")}</h3><NewLines lines={draft.lines} unsent={unsent} loud={waiting} onStep={onStep} /></>}
-      {order && order.lines.length > 0 && <><h3 className="pt-3 text-sm font-medium text-muted-foreground">{kitchen ? t("عند المطبخ") : t("على الطلب")}</h3><SentLines lines={order.lines} onCancel={mayCancel && !order.paid ? setCancelling : undefined} othersCan={!mayCancel && !order.paid} /></>}
+      {order && order.lines.length > 0 && <>{owed.box ?? <Shares order={order} onNewest={newest} />}<h3 className="pt-3 text-sm font-medium text-muted-foreground">{kitchen ? t("عند المطبخ") : t("على الطلب")}</h3><SentLines lines={order.lines} shares={order.shares} onCancel={mayCancel && !order.paid ? setCancelling : undefined} othersCan={!mayCancel && !order.paid} /></>}
     </>
   );
   const callOut = order ? order.kind !== "table" && <SentCallOut key={order.call_out} order={order} branch={branch} />
@@ -162,15 +169,18 @@ function Writing({ branch, menu, order, table, at, now, reachable, kitchen }: {
     </button>
   );
   const button = (phone: boolean) => !n && order ? <>
-      {(!phone || open) && !order.paid && <BillDiscount before={order.before} discount={order.discount} old={pays ? order.bill_old : null} onGive={give} />}
+      {(!phone || open) && !order.paid && (!owed.box || order.discount) && <BillDiscount before={order.before} discount={order.discount} old={pays ? order.bill_old : null} onGive={give} />}
       {phone && open && pays && !order.paid && <PrintBill order={order} onAsked={() => void fresh()} className="h-12" />}
-      <NextStep order={order} onPay={() => setPaying(owing.ofOrder(order))} onDone={(said) => void leave(said)} />
+      {owed.button ?? <NextStep order={order} onPay={(split) => (split ? setSplitting(order) : setPaying(owing.ofOrder(order)))} onDone={(said) => void leave(said)} />}
     </> : first ? <>
       {later && (!phone || open) && sendButton}
       <PayButton total={totalOf(mended.lines)} disabled={!mended.lines.length || price.isPending} onClick={() => payNew(mended)} />
     </> : sendButton;
   const live = paying && !paying.send && order && !order.paid ? owing.ofOrder(order) : paying;
-  const taking = live && (
+  const stop = () => { setPaying(null); setSplitting(null); };
+  const taking = splitting ? (
+    <Split key={splitting.id} order={order && !order.paid ? order : splitting} title={title} inSheet={!wide()} branch={branch} onBack={stop} onPaid={() => void fresh()} onChanged={() => void fresh()} onClose={() => { stop(); hall(); }} />
+  ) : live && (
     <Pay key={live.id} owing={live} title={title} inSheet={!wide()} branch={branch} onBack={() => setPaying(null)}
          onPaid={(paid) => { if (paying?.send) { change((d) => without(d, paid.order.lines)); void qc.invalidateQueries({ queryKey: LATE }); } void fresh(); }} onChanged={(lost) => { if (lost && paying?.send) change(tried); void fresh(); }}
          onUnsent={(why, message) => { setPaying(null); setUnsent(why); setOpen(true); toast("error", message); }} onClose={() => { setPaying(null); hall(); }} />
@@ -208,7 +218,7 @@ function Writing({ branch, menu, order, table, at, now, reachable, kitchen }: {
         {(order || n > 0) && callOut && <div>{callOut}</div>}
         {button(true)}
       </div>
-      {taking && !wide() && <TillSheet open onClose={() => setPaying(null)} title={title}>{taking}</TillSheet>}
+      {taking && !wide() && <TillSheet open onClose={stop} title={title}>{taking}</TillSheet>}
 
       {asking && <OptionsSheet dish={asking} groups={menu.groups} onClose={() => setAsking(null)} onAdd={(picks) => { change((x) => add(x, asking, menu.groups, picks)); setAsking(null); }} />}
       {cancelling && order && <CancelLine order={order} line={cancelling} onDone={fresh} onClose={() => setCancelling(null)} />}

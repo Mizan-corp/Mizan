@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { D, formatTime, qty } from "@/lib/format";
 import { type CountForms, countForm } from "@app/lib/countForm";
 import { useErpText } from "@app/lib/erpStrings";
-import type { Kind, Named, OrderLine } from "../ordersApi";
+import type { Kind, Named, OrderLine, Share } from "../ordersApi";
 import { plain } from "./setupParts";
 import "../orderStrings";
 
@@ -47,7 +47,13 @@ export function QtyStep({ value, name, onStep, tight }: { value: number; name: s
   );
 }
 
-/** A line's options and its note, as they read under its name. */
+const NTH = ["الأول", "التاني", "التالت", "الرابع", "الخامس", "السادس"];
+/** The first, the second… who paid of a bill. */
+export function useNth() {
+  const { t, tf } = useErpText();
+  return { nth: (n: number) => (n <= NTH.length ? t(NTH[n - 1]) : tf("رقم {n}", { n })) };
+}
+
 /** A line in the reader's language: its dish, and what goes under it. */
 export function useLineWords() {
   const { t, named } = useErpText();
@@ -58,9 +64,12 @@ export function useLineWords() {
 }
 
 /** What the kitchen already has. `onCancel`: who may cancel presses the line's button. `othersCan`: who may not is told once who does. */
-export function SentLines({ lines, onCancel, othersCan }: { lines: OrderLine[]; onCancel?: (line: OrderLine) => void; othersCan?: boolean }) {
+export function SentLines({ lines, shares, onCancel, othersCan }: { lines: OrderLine[]; shares?: Share[]; onCancel?: (line: OrderLine) => void; othersCan?: boolean }) {
   const { t, tf } = useErpText();
   const line = useLineWords();
+  const { nth } = useNth();
+  /** Whoever had paid before it was added: it is on nobody's share. */
+  const after = (x: OrderLine) => shares?.filter((s) => Date.parse(s.taken_at) < Date.parse(x.sent_at)).at(-1);
   const first = lines.find((x) => x.state !== "cancelled");
   return (
     <ul className="divide-y divide-border/70">
@@ -73,6 +82,7 @@ export function SentLines({ lines, onCancel, othersCan }: { lines: OrderLine[]; 
             <span className="min-w-0 flex-1">
               <span className={cn("block font-medium wrap-break-word", off && "text-muted-foreground line-through")}><bdi>{line.dish(x)}</bdi></span>
               {more && <span className="block text-sm text-muted-foreground wrap-break-word"><bdi>{more}</bdi></span>}
+              {!off && after(x) && <span className="block text-sm font-medium text-success-ink">{tf("اتضافت بعد ما {who} دفع", { who: nth(after(x)!.number) })}</span>}
               {off && <span className="block text-sm text-destructive-ink">{tf("اتلغى: {why}", { why: x.cancel_reason ?? "" })}{x.cancelled_by && ` (${x.cancelled_by})`}</span>}
               {!off && onCancel && <button type="button" className="-ms-2 h-11 min-w-11 rounded-lg px-2 text-start text-sm font-medium text-primary hover:underline" aria-label={tf("إلغاء {name}", { name: line.dish(x) })} onClick={() => onCancel(x)}>{t("إلغاء")}</button>}
               {othersCan && x === first && <span className="block pt-1 text-sm text-muted-foreground">{t("الإلغاء بعد ما الأكل يوصل المطبخ من المدير أو الكاشير")}</span>}

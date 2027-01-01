@@ -139,10 +139,11 @@ class ShortageCorrected(BaseModel):
 
 
 class StillOwed(BaseModel):
-    """Work of another module in the shift's branch that isn't paid (a restaurant's order)."""
+    """Work of another module in the shift's branch that isn't paid (a restaurant's order). `to_them`: they paid more than it comes to now."""
     name: str
     name_en: str
     total: Decimal
+    to_them: bool = False
 
 
 class ShiftSummary(BaseModel):

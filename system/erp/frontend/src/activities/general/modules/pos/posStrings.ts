@@ -3,6 +3,7 @@
 import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
+  "فلوس ليهم لسه ما رجعتش": "Money still to be given back",
   "لسه ما اتدفعش": "Not paid yet",
   "«{name}» لسه من غير سعر، فما ينفعش يتباع. اطلب من المدير يحط له سعر، وهيتباع أول ما الاتصال يرجع.":
     "“{name}” has no price yet, so it can’t be sold. Ask your manager to set one; it sells once the connection is back.",
