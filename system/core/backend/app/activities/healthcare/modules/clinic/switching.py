@@ -20,6 +20,11 @@ RECORDS = (
     ("clinic_insurance_claims", "مطالبات التأمين", "Insurance claims"),
     ("clinic_access_log", "سجل مين فتح ملفات المرضى", "Log of who opened patients' files"),
 )
+FILES = ("clinic_image", "clinic_signature")
+NOT_IN_THE_COPY = (
+    "الصور والأشعة مش في النسخة. نزّلها الأول لو محتاجها. عشان تنزّلها، شغّل العيادة تاني وافتح ملف المريض.",
+    "Images and scans aren't in the copy. Download them first if you need them. To download them, turn the clinic on again and open the patient's file.",
+)
 
 
 async def before_deleting(db: AsyncSession) -> None:

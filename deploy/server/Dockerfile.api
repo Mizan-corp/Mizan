@@ -61,6 +61,7 @@ COPY deploy/server/deploy.sh deploy/server/host-drift.sh deploy/server/compose.y
      deploy/server/mizan-cron@.service deploy/server/mizan-cron-hourly.timer \
      deploy/server/mizan-cron-six-hourly.timer deploy/server/mizan-cron-nightly.timer \
      deploy/server/mizan-cron-weekly.timer deploy/server/mizan-cron-daily.timer \
+     deploy/server/mizan-system-slice.conf deploy/server/mizan-background-memory.conf \
      /srv/mizan/deploy-host/deploy/server/
 COPY deploy/failover/mizan-guard.sh deploy/failover/mizan-guard.service /srv/mizan/deploy-host/deploy/failover/
 USER mizan

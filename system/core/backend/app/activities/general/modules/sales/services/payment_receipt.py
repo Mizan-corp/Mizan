@@ -39,14 +39,17 @@ async def payment_receipt(db: AsyncSession, payment_id: uuid.UUID, lang: str) ->
         {"tid": bound_tenant_id(), "request": p["request"]})).mappings().all()
     w, sale, shop, width = WORDS[lang], SALE_WORDS[lang], await shop_on_paper(db, lang, black=True), await roll_width(db)
     who = " · ".join(x for x in (h(p["customer"]), code(p["customer_phone"]) if p["customer_phone"] else "") if x)
-    under = (Html(" · ".join(x for x in (receipt.moment(p["created_at"], lang), f"<bdi>{h(p['taker'])}</bdi>" if p["taker"] else "") if x)), p["branch"],
+    # Paid before the shop had Mizan: on that day, and not into the hands of who wrote it down.
+    before = p["paid_on"] and f"{p['paid_on']:%d/%m/%Y}"
+    at = (before,) if before else (receipt.moment(p["created_at"], lang), f"<bdi>{h(p['taker'])}</bdi>" if p["taker"] else "")
+    under = (Html(" · ".join(x for x in at if x)), p["branch"],
              Html(f"{h(sale['customer'])}: {who}") if who else "")
     label = re.sub(r"\b[A-Z]+-\d+\b", lambda number: code(number[0]), h(p["label"]))  # a document's number isn't cut in two
     return receipt.page(
         shop, w["title"], "", receipt.heading(shop, (await receipt_words(db, lang))[0]),
         receipt.about(w["title"], under=under, void=w["wrong"] if p["cancelled_at"] else ""),
         Html(f'<ul class="items"><li><b dir="auto">{label}</b></li></ul>'),
-        receipt.sums(shop, [], w["all"] if len(ways) > 1 else way(sale["paid"], p["method"], p["wallet"]), sum(dec(x["amount"]) for x in ways),
+        receipt.sums(shop, [], w["all"] if before or len(ways) > 1 else way(sale["paid"], p["method"], p["wallet"]), sum(dec(x["amount"]) for x in ways),
                      [(way(sale["how"], x["method"], x["wallet"]), dec(x["amount"])) for x in ways if len(ways) > 1]
                      + ([(w["back"], back)] if (back := sum(dec(x["back"]) for x in ways)) else [])),
         receipt.foot(w["foot"], "", width), width=width)

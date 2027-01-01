@@ -36,7 +36,7 @@ vi.mock("@/stores/auth", () => ({ useAuth: (pick: (s: unknown) => unknown) => pi
 
 const DONE = { doc_number: "RET-000001", sale_id: "r1" };
 
-async function refused(locale: "ar" | "en" = "ar") {
+async function refused(locale: "ar" | "en" = "ar", confirms = "") {
   await useI18nStore.getState().setLocale(locale);
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -45,7 +45,9 @@ async function refused(locale: "ar" | "en" = "ar") {
   );
   fireEvent.click(await screen.findByText("INV-000012"));
   fireEvent.click(await screen.findByRole("button", { name: locale === "ar" ? "مرتجع كامل" : "Return all" }));
-  fireEvent.click(await screen.findByRole("button", { name: locale === "ar" ? "تسجيل المرتجع" : "Record the return" }));
+  const record = await screen.findByRole("button", { name: locale === "ar" ? "تسجيل المرتجع" : "Record the return" });
+  expect(document.body.textContent).toContain(confirms);
+  fireEvent.click(record);
   return within(await screen.findByRole("dialog", { name: locale === "ar" ? /يطلع منين/ : /come out of/ }));
 }
 
@@ -163,6 +165,32 @@ describe("a return its account can't pay", () => {
     const said = await screen.findByText(/درج الوردية بدل كاش —|بدل/, { selector: "span" });
     expect(said.textContent).toMatch(/كاش — درج الوردية\s*بدل كاش — Office safe/);
     Object.assign(SALE, { paid_by: undefined });
+  });
+
+  it.each([["ar", "24.98", ["ينزل من حساب العميل24.98", "يترجع للعميل75.02"]], ["en", "24.98", ["Comes off the customer’s account24.98", "Goes back to the customer75.02"]],
+    ["ar", "0", ["يترجع للعميل75.02"]]] as const)("asks once for a table paid in shares, after what comes off the account and what goes back (%s, %s on account)", async (locale, off, says) => {
+    const shares = new ApiError(400, "Paid in shares.", { code: "choose_place", about: { amount: "75.02", off_account: off } });
+    answers = [shares, stuck("bank1", "75.02", "Not enough in CIB."), new ApiError(403, "Your drawer has enough."), DONE];
+    Object.assign(SALE, { paid_before: "784.00", paid_in_shares: true });
+    const before = locale === "ar" ? "وبعدها تختار الفلوس تطلع منين" : "then you choose where the money comes out of";
+    const box = await refused(locale, before), record = () => box.getByRole<HTMLButtonElement>("button", { name: locale === "ar" ? "تسجيل المرتجع" : "Record the return" });
+    const amounts = () => box.getAllByRole("term").map((dt) => dt.textContent! + dt.nextElementSibling!.textContent!.match(/[\d.,]*\d/)![0]);
+    expect(amounts()).toEqual(says);
+    await waitFor(() => expect(box.getAllByRole("option").length).toBeGreaterThan(1));
+    expect([box.getByRole<HTMLSelectElement>("combobox").value, record().disabled]).toEqual(["", true]);
+    if (locale === "en") expect(arabicShown()).toEqual([]);
+    for (const [value, words, body] of [["bank1", "Not enough in CIB.", { method: "bank", safe_id: "bank1" }], ["wallet1", "Your drawer has enough.", { method: "wallet", wallet_id: "wallet1" }]] as const) {
+      fireEvent.change(box.getByRole("combobox"), { target: { value } });
+      fireEvent.click(record());
+      expect(await box.findByText(words)).toBeTruthy();
+      expect(post).toHaveBeenLastCalledWith("/sales/s1/return", { out_of: body });
+      expect(amounts()).toEqual(says);
+    }
+    fireEvent.change(box.getByRole("combobox"), { target: { value: "drawer" } });
+    fireEvent.click(record());
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith("/sales/s1/return", { out_of: { method: "cash" } }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: locale === "ar" ? /يطلع منين/ : /come out of/ })).toBeNull());
+    Object.assign(SALE, { paid_before: undefined, paid_in_shares: undefined });
   });
 
   it("is in English for an English reader", async () => {

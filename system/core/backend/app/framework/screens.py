@@ -3,7 +3,8 @@
 Modules declare what they offer in their manifest:
   "screens": [{"id": "inventory.products", "path": "/products", "label", "icon", "permission"}]
   "widgets": [{"id": "reporting.sales_today", "label", "permission", "size": "s|m|l"}]
-One that is part of a feature of its module says so ("feature": "attendance"), and is there while that is on.
+One that is part of a feature of its module says so ("feature": "attendance"), and is there while that is on. So does a
+permission: while its feature is off it opens no screen ("permission": "payroll|attendance").
 An activity arranges them in activity.json: "menu" (groups of {"screen", "label"?, "icon"?}),
 "dashboard" (widget ids, or {"id", "size"}) and "home" (a path), and per standard role in
 "roles": {"cashier": {"home": <screen id>, "menu", "dashboard"}}. `general`'s are the defaults.
@@ -17,6 +18,9 @@ arranges and renames screens, it never changes who may see them. A variant can r
 contribution point names the point, not the modules ("serves": "messages", SERVED): it is there while
 an installed module brings something the role may use. A screen that means nothing in a small shop says
 what it waits for ("needs": "branches": more than one), and joins the menu by itself then.
+A screen that is being replaced lists the tables it writes ("kept": [...]): it is there only where they hold something.
+A variant's screen may give way to another ("instead": a screen id): it isn't offered to a role that has that one. Both
+still open by their address.
 
 Every label has its English beside it where it is declared ("label_en", E1-06b): a screen's, a
 group's and a menu entry's. An entry that renames a screen says its own English; without one it
@@ -160,6 +164,21 @@ def defaults(activity_id: str | None, role_code: str | None) -> dict:
     }
 
 
+async def empty(db, active) -> set[str]:
+    """The screens that are being replaced and hold nothing in this workspace ("kept")."""
+    from sqlalchemy import text
+
+    from app.platform.tenancy.context import bound_tenant_id
+
+    found = set()
+    for sid, s in catalogue()[0].items():
+        if s.get("kept") and installed(s["module"], active, s.get("feature")):
+            rows = " OR ".join(f"EXISTS (SELECT 1 FROM {table} WHERE tenant_id = :t)" for table in s["kept"])
+            if not await db.scalar(text(f"SELECT {rows}"), {"t": bound_tenant_id()}):
+                found.add(sid)
+    return found
+
+
 def offers(activity_id: str | None, granted: frozenset | set, active_modules: list[str]) -> list[dict]:
     """Menu groups for screens of modules this workspace could switch on (manifest `"offer": true`),
     for whoever may switch them on: the screen itself then asks (ModuleRoute.off in the ERP). The menu
@@ -184,8 +203,10 @@ def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
             finishing: frozenset = frozenset()) -> dict:
     """The home, menu, dashboard and every available screen for a role. `extra`: community modules'
     screens this user may open, by the id an activity's menu uses ("acme.orders/order", ADR-012).
-    `without`: what this workspace doesn't have yet of what a screen can need. `finishing`: the modules that are off and
+    `without`: what this workspace doesn't have yet of what a screen can need, and the screens that kept nothing. `finishing`: the modules that are off and
     still bring something to a contribution point (messages.finishing)."""
+    from app.platform.permissions.access import of_a_feature_off
+
     base = defaults(activity_id, role_code)
     # A published layout-studio override replaces the activity's defaults for this role, key by
     # key; the workspace's own layout still wins over both (step 7).
@@ -195,6 +216,7 @@ def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
                 base[key] = activity_override[key]
     layout = layout or {}
     active = set(active_modules)
+    granted = frozenset(granted) - of_a_feature_off(active)
     extra = extra or {}
 
     def visible(screen_id: str) -> dict | None:
@@ -203,7 +225,7 @@ def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
         s = screen(screen_id, activity_id)
         if not s or not installed(s["module"], active, s.get("feature")) or not allowed(s.get("permission"), granted):
             return None
-        if s.get("needs") in without:
+        if s.get("needs") in without or s["id"] in without or (s.get("instead") and visible(s["instead"])):
             return None
         if s.get("serves") and not any(
                 (m in finishing or installed(m, active)) and allowed(p, granted) for m, p in SERVED[s["serves"]]()):

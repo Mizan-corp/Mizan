@@ -126,7 +126,7 @@ async def get_current_shift(warehouse_id: uuid.UUID, db: AsyncSession = Depends(
 @allowed_after_end
 async def close_shift(shift_id: uuid.UUID, data: ShiftClose, db: AsyncSession = Depends(get_db), current_user: User = Depends(_own)):
     await _shift(db, shift_id, current_user)
-    return await shift_service.close_shift(db, shift_id, data.closing_balance, data.next_day_drawer, data.notes, current_user.id)
+    return await shift_service.close_shift(db, shift_id, data.closing_balance, data.next_day_drawer, data.notes, current_user.id, data.rest)
 
 
 @router.post("/{shift_id}/count", response_model=ShiftOut)

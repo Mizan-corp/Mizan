@@ -21,6 +21,7 @@ Turns on: `core`, `contacts`, `inventory`, `operations`, `sales`, `purchases`, `
 | `customer_portal` | Customer portal | *planned* |  |
 | `documents` | Document management | *planned* |  |
 | `finance` | Cash and expenses | **active** | الخزن والحسابات البنكية والمحافظ، والمصروفات واعتمادها، وحركة الفلوس كل يوم، وإقفال الشهر. |
+| `guides` | Guides | **active** | مقالات قصيرة يكتبها المحل على موقعه، تجاوب على سؤال الزبون وتوصّله لخدمة أو منتج. |
 | `helpdesk` | Services | **active** | قايمة الخدمات اللي بتقدّمها، وطلبات الخدمة اللي بتيجي من عملائك. |
 | `hr` | Staff and salaries | **active** | بيانات الموظفين والحضور والانصراف، ومرتبات كل شهر، والسلف والخصومات. |
 | `inventory` | Stock | **active** | منتجاتك وكمياتها في كل فرع ومخزن، والجرد والتسويات. |
@@ -87,7 +88,7 @@ Turns on: `pharmacy`, `batches`, `inventory`, `pos`, `finance`. Adapts: `invento
 
 ## Restaurant (`restaurant`, food_hospitality)
 
-إدارة صالة، طاولات، وشاشات مطبخ KDS تفاعلية وRestaurant-POS
+منيو وترابيزات وتيك أواي وشاشة مطبخ، ومعاها الكاشير والمخزون والحسابات
 
 Turns on: `restaurant`, `pos`, `inventory`, `finance`. Adapts: `pos`.
 

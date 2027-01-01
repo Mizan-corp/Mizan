@@ -153,7 +153,8 @@ async def test_a_month_approved_before_it_kept_its_expense_is_known_by_its_name(
 
 
 async def _month(env, rows: list[dict]) -> None:
-    """These salaries as the payroll stores them, one employee each, approved."""
+    """These salaries as the payroll stores them, one employee each, approved. The shop's own employee isn't in it: they had left."""
+    await _sql(env, "UPDATE hr_employees SET is_active = false, left_on = :d WHERE tenant_id = :t", t=env["tenant_id"], d=END)
     await _sql(env, "INSERT INTO hr_payroll_periods (id, tenant_id, month, status) VALUES (gen_random_uuid(), :t, :m, 'review')", t=env["tenant_id"], m=MONTH)
     for i, row in enumerate(rows):
         row = {"base_salary": 0, "base_pay": 0, "overtime_pay": 0, "bonus_payment": 0, "bonus": 0, "lateness_deduction": 0, "deductions": 0,

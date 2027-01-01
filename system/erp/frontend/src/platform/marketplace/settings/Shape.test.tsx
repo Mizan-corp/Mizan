@@ -10,6 +10,7 @@ vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: 
 
 import { ToastProvider } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
+import { today } from "@/lib/format";
 import { moduleDefinitions } from "@app/framework/registry";
 import type { Work } from "@app/framework/settings/types";
 import { usePlace } from "@app/framework/settings/place";
@@ -120,7 +121,7 @@ describe("the parts of the work", () => {
 
   it("aren't closed over work that isn't finished: it is named, with where to finish it", async () => {
     h.post.mockResolvedValue(shape(KEPT.lines, { unfinished: { name: "inventory", of: said("الكاشير", "Till"), work: [
-      shift("منى", "2020-12-29T08:00:00Z"), shift("كريم", `${new Date().getFullYear()}-06-15T08:00:00Z`)] } }));
+      shift("منى", "2020-12-29T08:00:00Z"), shift("كريم", `${today().slice(0, 4)}-06-15T08:00:00Z`)] } }));
     mount();
     fireEvent.click(await button("اقفل المخزون"));
     const alert = await screen.findByRole("alert");
@@ -204,7 +205,7 @@ describe("one part, opened", () => {
     expect(h.post).toHaveBeenCalledWith("/modules/shape/look", { presses: [{ name: "hr.advances", on: false }] });
     expect(screen.getByRole("switch", { name: "السلف" }).getAttribute("aria-describedby")).toBeTruthy();
     expect(screen.getByText("اللي اتصرف بيفضل.")).toBeTruthy();
-    expect(work!.count).toBe(1);
+    await waitFor(() => expect(work?.count).toBe(1));
     h.post.mockResolvedValue(shape([staff(false, [], { was: true })], { presses: [{ name: "hr", on: false }], changes: [change(staff(false))] }));
     fireEvent.click(await button("اقفل الكل في الموظفين والمرتبات"));
     expect(await button("شغّل الموظفين والمرتبات")).toBeTruthy();

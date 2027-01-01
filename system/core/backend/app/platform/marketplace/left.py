@@ -30,6 +30,11 @@ class Records(BaseModel):
     many: int
 
 
+class Said(BaseModel):
+    ar: str
+    en: str
+
+
 class Left(BaseModel):
     id: uuid.UUID
     module: str
@@ -37,6 +42,7 @@ class Left(BaseModel):
     name_en: str
     deleted: bool  # with a copy to download; else it is still there
     records: list[Records] = []  # what deleting it deletes, by kind
+    not_in_the_copy: Said | None = None  # its files, deleted too, when it has any
 
 
 class Deleting(BaseModel):
@@ -58,8 +64,10 @@ async def _left(db: AsyncSession) -> list[Left]:
         if r.copy if r.mode == "deleted" else module not in active and await composition.has_left(db, module):
             name = shape.called(module, activity)
             kinds = {} if r.mode == "deleted" else await shape.records(db, module, bound_tenant_id())
+            files = None if r.mode == "deleted" else await shape.not_in_the_copy(db, module, bound_tenant_id())
             out.append(Left(id=r.id, module=module, name=name[0], name_en=name[1], deleted=r.mode == "deleted",
-                            records=[Records(name=said[0], name_en=said[1], many=many) for key, many in kinds.items() if (said := shape.kind_named(key))]))
+                            records=[Records(name=said[0], name_en=said[1], many=many) for key, many in kinds.items() if (said := shape.kind_named(key))],
+                            not_in_the_copy=Said(ar=files[0], en=files[1]) if files else None))
     return out
 
 

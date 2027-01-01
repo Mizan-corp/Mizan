@@ -2,6 +2,16 @@
 import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
+  "عدّيت {counted} وهتسيب {left}. الـ {amount} راحت فين؟": "You counted {counted} and leave {left}. Where did the {amount} go?",
+  "الباقي راح فين؟": "Where did the rest go?",
+  "لسه في الدرج": "Still in the drawer",
+  "في {name}": "In {name}",
+  "مع {name}": "With {name}",
+  "ممكن تقفل من غير ما تختار، وهيتكتب في الوردية إن ما اتقالش راحت فين.": "You can close without choosing. The shift will say that nobody said where it went.",
+  "ممكن تقفل من غير ما تختار، وهيتكتب في الوردية إنها مع المدير اللي اعتمد.": "You can close without choosing. The shift will say that the manager who approved has it.",
+  "اتساب في الدرج": "Left in the drawer",
+  "والباقي": "and the rest,",
+  "ما اتقالش راح فين": "nobody said where it went",
   "فواتير ما اتسجّلتش واتحذفت من الجهاز: {n}، والجهاز قال إن فيها كاش {cash}. مش محسوبة في الأرقام دي، وتفاصيلها في «مين عمل إيه».":
     "Sales that weren’t recorded and were deleted from the device: {n}. The device says {cash} of it was cash. They aren’t in these figures; the details are in “Who did what”.",
   "عِدّ اللي في الدرج واكتبه. لو فاضي اكتب 0.": "Count the drawer and write it here. If it’s empty, write 0.",
@@ -52,7 +62,7 @@ addErpStrings({
   "إغلاق الوردية": "Close the shift",
   "إغلاق وردية {name}": "Close {name}’s shift",
   "عدّ الدرج وإغلاق الوردية": "Count the drawer and close the shift",
-  "تستلم الباقي (المعدود ناقص المتروك) وتعتمد بكلمة سرك.": "You receive the rest (what was counted, less what is left) and approve with your password.",
+  "بتعتمد القفل بكلمة سرك.": "You approve the closing with your password.",
   "حركة درج جديدة": "New drawer movement",
   "النوع": "Type",
   "المبلغ": "Amount",
@@ -166,10 +176,9 @@ addErpStrings({
   "كل المعدود": "All of it",
   "المبلغ المتروك أكبر من الرصيد المعدود": "The amount left is more than the cash counted",
   "ملاحظات": "Notes",
-  "الإغلاق بحضور مدير يستلم الباقي (المعدود ناقص المتروك) ويعتمد بكلمة سره":
-    "Close with a manager, who takes the rest (counted less what stays) and approves with their password",
-  "اللي هيتسلّم بيدخل خزنة المحل لو ليه خزنة كاش واحدة شغالة. والفرق بيفضل على الوردية، ومابيتخصمش من مرتب حد لوحده.":
-    "What they take goes into the business’s safe if it has one active cash safe. The difference stays on the shift, and never comes off anyone’s pay by itself.",
+  "الإغلاق بحضور مدير يعتمد بكلمة سره": "Close with a manager, who approves with their password",
+  "الفرق بيفضل على الوردية، ومابيتخصمش من مرتب حد لوحده.":
+    "The difference stays on the shift, and never comes off anyone’s pay by itself.",
   "إلغاء": "Cancel",
   "وصل المبلغ إلى {safe}. مستند {doc}، استلمه {who}": "Moved to {safe}. Document {doc}, received by {who}",
   "توريد إيرادات من الدرج إلى خزنة": "Move cash from the drawer to a safe",

@@ -18,6 +18,7 @@ import type { POStatus, PurchaseRow } from "./api";
 import { BranchNote } from "@app/components/BranchNote";
 import { OrderForm } from "./components/OrderForm";
 import { PurchasesHeader } from "./components/PurchasesHeader";
+import { WaitingForPrice } from "./components/WaitingForPrice";
 import { STATUS } from "./lib";
 
 const PAGE = 25;
@@ -60,6 +61,7 @@ export default function PurchasesPage() {
         </>}
       />
       <BranchNote />
+      <WaitingForPrice />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1 max-md:hidden" role="tablist" aria-label={t("حالة الأمر")}>
@@ -87,7 +89,7 @@ export default function PurchasesPage() {
         <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />
       ) : !list.data?.items.length ? (
         <Empty
-          text={t(status || search ? "لا توجد أوامر مطابقة" : "لا توجد أوامر شراء")}
+          text={t(status || search ? "لا توجد أوامر مطابقة" : "لسه مفيش أوامر شراء")}
           hint={t(status || search ? "غيّر الحالة أو البحث" : "أنشئ أول أمر شراء، أو ابدأ من «اقتراحات الشراء» للأصناف تحت حد الطلب.")}
           icon={<Truck className="size-10" />}
           action={!status && !search && canBuy ? <Button onClick={() => setCreating(true)}><Plus className="size-4" /> {t("أمر شراء جديد")}</Button> : undefined}

@@ -5,9 +5,14 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
 
 - **Ticket** (`models.RepairTicket`, table `repair_tickets`): the customer, the device, the fault,
   the activity's own fields (`extra`, record `repair_ticket`) and its stage.
-- **Stages and fields** come from the activity: `variants/standard` ships the six-step ladder, the
-  electronics activity its own set and device fields. Their engines are `framework/stages.py` and
+- **Stages and fields** come from the activity: `variants/standard` ships the six-step ladder, what came
+  with the device and its password; the electronics activity its own set and device fields. Their engines are `framework/stages.py` and
   `framework/fields.py`.
+- **Private values** (`private.py`): the device's password, and any «سرّية» field the shop added. Every answer says only that one is
+  kept, whoever asks; `/repairs/tickets/{id}/private/{field}` gives that one, and each opening is a line in the activity log that names
+  the field and never what was in it. While the ticket is open, `PUT` on the same address types or changes it, with a line too. Who may: the `privacy` permission, or what the field says in `opens_with` (the password:
+  `repairs:manage`, whoever works on the ticket). It is on no paper, message, file, search or page of the customer's. The password is
+  wiped when the ticket closes (`kept_until`), a ticket moved back included, and the form says so where it is typed.
 - **Customer**: a ticket takes only a number somebody can call (`callable_number` in
   `platform/settings/countries/phone.py`): a landline and a number from abroad are fine, letters and a mobile with
   a digit missing aren't. The list and the ticket send the rule, so the screen says so while it is typed. The name
@@ -47,7 +52,8 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   parts leave of it is labour, one line of a service the module makes itself (`repairs.labour_product`, or
   `repairs.inspection_product` for an inspection), which neither the till nor the site offers. It can hand the device over in the same request. Billed, the parts and the price stay as they
   are until the invoice is returned in full; a ticket with parts on it doesn't close unbilled,
-  and one whose price the customer agreed to asks first (`409 not_billed`, then `unbilled_reason`). The ticket and the
+  and one whose price the customer agreed to asks first (`409 not_billed`, then `unbilled_reason`), as does a repaired one with
+  no agreed price and no invoice (`409 not_priced`); returned unrepaired, its stage says why. The ticket and the
   activity log keep why, who and when (the log the agreed price too), and `GET /repairs/tickets?unbilled=true` lists them until they are billed. Making it needs
   `repairs:bill` besides `repairs:manage` (managers by default), so a technician puts parts on and takes no money. A repair for nothing says
   why, needs `repairs:price`, has a row of its own in the activity log, and its zero invoice isn't counted as a sale nor in the
@@ -65,6 +71,11 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   alone until something was done for it: a part, the repair's stage or, for an inspection, its own. The word is «مقدم», never the
   one that has a meaning in law, and the intake receipt says what was paid.
   The ready message and the tracking page tell the customer what they paid and what is left, until there is an invoice.
+- **Paid before the shop had Mizan** (`…/deposits/before`, `held.write_before`): what a customer left at the old way of working is
+  written with the day he paid it, by the manager or `finance`, and stands under «محتاج مراجعة». It comes off the invoice like
+  the rest, before the rest, and is in no drawer, account, shift or cash report; the screen says that his old balance may have it
+  already. Given back, it is real money out: whoever gives it says of where (`before_from`), and is refused with nothing said.
+  Written wrong, it is put right or taken off (`…/before/{payment}/correct`), never turned into money taken here.
 - **What it needs.** Tickets need only `core`. Parts and invoice are the feature `repairs.parts_invoice` (ADR-024), which
   needs `inventory` and `sales`: on wherever a shop has both, and there is nothing to see of it in a shop that has only repairs.
   It is new and starts on; `why_on` in the manifest says why. Off, no part is put on a ticket, one without parts gets no

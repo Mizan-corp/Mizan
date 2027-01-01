@@ -1,0 +1,47 @@
+{
+  "id": "guides",
+  "name": "الأدلة",
+  "name_en": "Guides",
+  "activity": "general",
+  "kind": "business",
+  "status": "active",
+  "version": "0.1.0",
+  "icon": "BookOpen",
+  "description": "مقالات قصيرة يكتبها المحل على موقعه، تجاوب على سؤال الزبون وتوصّله لخدمة أو منتج.",
+  "description_en": "Short articles on the shop's website that answer a customer's question and lead to a service or product.",
+  "dependencies": [
+    "core",
+    "website"
+  ],
+  "permissions": [
+    {
+      "id": "guides:manage",
+      "name": "كتابة الأدلة ونشرها",
+      "name_en": "Write and publish guides",
+      "roles": [
+        "manager"
+      ]
+    }
+  ],
+  "screens": [
+    {
+      "id": "guides.list",
+      "path": "/guides",
+      "label_en": "Guides",
+      "label": "الأدلة",
+      "icon": "BookOpen",
+      "permission": "guides:manage",
+      "group": {
+        "id": "website",
+        "label_en": "Website",
+        "label": "الموقع"
+      }
+    }
+  ],
+  "widgets": [],
+  "variants": [
+    "standard"
+  ],
+  "srs": [],
+  "settings_schema": []
+}

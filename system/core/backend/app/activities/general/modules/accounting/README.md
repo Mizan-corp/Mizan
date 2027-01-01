@@ -54,7 +54,8 @@ It replaced an advisory lock and a `MAX(number)` scan of the workspace's entries
 Every sale of the workspace waits for that row while another transaction holds it. So a transaction that posts many
 entries makes them first, inside `with holding(Held())`, where `post()` and `reverse()` check everything as always but
 write nothing and take no number, and calls `write()` last: it takes all their numbers in one step and writes them.
-Whatever is refused on the way leaves the numbers untouched.
+Whatever is refused on the way leaves the numbers untouched. A part with a savepoint of its own goes in `held.apart()`, which
+forgets its entries when it is refused. An Excel import and its undo are written this way (`import.saving`).
 
 **The shop's own money moving is never profit:** cash put in or taken out of a drawer or a safe by hand goes
 through the owner's current account (role `owner_current`, equity), unless whoever enters it says it is income.
@@ -79,8 +80,9 @@ wallet movements) post on today's date in Africa/Cairo; an approved expense post
 | `customer_payment.reversed` (`POST /customers/payments/{id}/reverse`, a receipt into a safe or wallet) | `customer_payment` / `reverse` | the receipt's entry, reversed | |
 | the same, one nobody took, of a closed shift (`shortage`) | `customer_payment` / `confirm` | receivables (party) | cash shortage; cash surplus for what is over the shortage |
 | `held.taken` (money taken before there is a bill, `sales/services/held.py`) | `held_payment` / `confirm` | the branch drawer / wallet / default bank | customer deposits (25, role `customer_deposits`) |
+| the same, paid before the shop had Mizan (method `before`) | `held_payment` / `confirm`, dated the day it is written | opening equity: no money here took it | customer deposits |
 | `held.cancelled` (it was entered wrong) | `held_payment` / `reverse` | the entry, reversed | |
-| `held.given_back` | `held_back` (id: the `held_uses` row) / `confirm` | customer deposits | where it came from |
+| `held.given_back` | `held_back` (id: the `held_uses` row) / `confirm` | customer deposits | where it came from; paid before Mizan, the place somebody named (refused with none) |
 | `customer_adjustment.created`, kind `opening` | `customer_adjustment` / `confirm` | receivables (party) — or opening balance equity when the balance goes down | opening balance equity — or receivables |
 | …kind `adjustment`, balance up | | receivables (party) | other income |
 | …kind `adjustment`, balance down | | other expenses | receivables (party) |
@@ -114,16 +116,17 @@ document's transaction. The modules emit generic events and never import account
 
 | Event (who emits it) | Entry (source / event) | Debit | Credit |
 |---|---|---|---|
-| `purchase.received` (`receive_purchase`, once per goods receipt) | `purchase` (the order) / `receive` for its first receipt, `receive-2`, `receive-3`… for the next (PUR-4) | inventory (the lines without VAT); VAT input (the order's `tax_amount`, step 6); and, for the amount paid at receipt, payables (party: supplier) | payables (party: supplier) for the whole invoice; and, for the amount paid, the safe or wallet it left from |
+| `purchase.received` (`receive_purchase`, once per goods receipt) | `purchase` (the order) / `receive` for its first receipt, `receive-2`, `receive-3`… for the next (PUR-4), which may be the price of goods that came without one | inventory (the lines without VAT); VAT input (the order's `tax_amount`, step 6); and, for the amount paid at receipt, payables (party: supplier) | payables (party: supplier) for the whole invoice; and, for the amount paid, the safe or wallet it left from. Goods whose price isn't known yet: inventory against `goods_unpriced` (26) at what they came in at; their price takes that off again, and the difference is inventory for what is left and cost of goods sold for what was sold |
 | `supplier.payment` (`POST /suppliers/{id}/transactions`, `credit`) | `supplier_tx` / `payment` | payables (party: supplier) | the safe or wallet |
 | `supplier.charge` (the same route, `debit`) | `supplier_tx` / `charge` | other expenses | payables (party: supplier) |
-| `purchase.returned` (`POST /purchases/{id}/returns`) | `purchase_return` / `confirm` | payables (party: supplier) for what lowers the balance; the safe or wallet for a refund | inventory (at the cost the goods came in at, without VAT); VAT input (the return's `tax_amount`) |
+| `purchase.returned` (`POST /purchases/{id}/returns`) | `purchase_return` / `confirm` | payables (party: supplier) for what lowers the balance; the safe or wallet for a refund | inventory (at the cost the goods came in at, without VAT); VAT input (the return's `tax_amount`). Goods with no price yet: `goods_unpriced` against inventory |
 | `stock.adjusted` (`apply_movement` of type `adjustment_out` or `damage`; a count of many products is one entry) | `stock_movement` / `adjust` | inventory shortage and damage (`inventory_loss`) | inventory, at the movement's unit cost (the average cost when none was given) |
 | …of goods lost on a transfer (`ref_type` `transfer_lost`) | | goods lost in transfer (`transfer_loss`; before the account was there, `inventory_loss`) | inventory |
 | …of a branch's first count that found less than was recorded (`first_count`), only once the opening entry is in force | | opening balance equity | inventory |
 | …`adjustment_in` | | inventory | other income |
 | …`opening_stock`, only once the ledger's opening entry is in force (before it, the opening entry takes the stock in) | | inventory | opening balance equity |
 | `stock.sold_cost_changed` (goods came in after they were sold, the stock being below zero, or went back to the supplier since) | `sold_cost` / `confirm` (id: the movement's) | cost of goods sold, what they cost more than they were sold at (the other way when less) | inventory |
+| `stock.cost_rounded` (what rounding left in the stock, once a night when it isn't 0.00), only once the opening entry is in force | `cost_rounding` / `confirm` (id: the night's, `cost_roundings.night_id`) | cost of goods sold, a line for each branch (the other way when the stock was short of it) | inventory |
 | `product.cost_found` (a product valued at 0 gets its first cost) | `stock_movement` / `cost`, dated that day | inventory (on hand, and out for a website order or a repair not invoiced yet), cost of goods sold (what was sold without a cost), inventory shortage and goods lost in transfer (written off) | opening balance equity; other income (written up). Before the opening entry: inventory instead of equity |
 | `product.cost_changed` (a new typed cost on stock valued at it: the product has no average yet), only once the opening entry is in force | `cost_change` / `confirm` (id: the save's, `product_cost_changes.change_id`), dated that day | inventory, the change on what each branch holds, below zero too (the other way when the cost goes down) | opening balance equity (`COST_CHANGED_AGAINST`) |
 | `import.undoing` (an Excel import undone) | the same source / `reverse`, naming the file | what its opening stock and balances posted, reversed | |
@@ -363,8 +366,9 @@ typed in `system/erp/frontend/src/activities/general/modules/accounting/api.ts`.
   whole ledger's, `difference` = operational − ledger and `matches` says whether they agree.
 - **Reconciliation** (a check; it changes nothing): receivables vs Σ `customers.balance`, payables vs Σ
   `suppliers.balance`, each safe/bank and each wallet vs its money account, inventory vs Σ on-hand
-  quantity × average cost (`products.avg_cost`, else `cost_price`; below zero too, and `below_zero` says how many products are; difference under 1.00 is rounding), with what
-  left for a repair or a website order that has no invoice yet (`reports.goods_out`),
+  quantity × average cost (`products.avg_cost`, else `cost_price`; below zero too, and `below_zero` says how many products are; difference under 1.00 is rounding from before
+  `cost_roundings`), with what left for a repair or a website order that has no invoice yet (`reports.goods_out`) and what rounding left
+  since last night (`reports.rounding_left`),
   customer deposits vs the money still held with no bill,
   and up to 50 customers/suppliers whose own balance differs. Cashier drawers are not compared: a
   drawer's cash is the open shift's, which the ledger only learns from the opening entry. Employee
@@ -387,8 +391,9 @@ missing part):
 | employees | employee advances: what no approved month has taken back, not cancelled and not settled outside the payroll | | employee |
 | salaries | | salaries payable: the net of every month approved and not paid yet | employee |
 | safes, banks, wallets | its money account (created if needed) | | |
-| drawers | each branch's drawer: the open shifts' initial amount + cash sales and deposits − returns, expenses, withdrawals, revenue delivery (wallet rows excluded, cancelled rows excluded), and what a closed shift left there if no later one opened on it (`services/drawers.py`) | | branch |
+| drawers | each branch's drawer: the open shifts' initial amount + cash sales and deposits − returns, expenses, withdrawals, revenue delivery (wallet rows excluded, cancelled rows excluded), and what a closed shift left there if no later one opened on it; one nobody counted, what it should hold less what a later one opened on it with, until its count (`services/drawers.py`) | | branch |
 | customer_deposits | | customer deposits: the money held with no bill yet | |
+| goods_unpriced | | goods received whose price isn't known yet, at what they came in at | |
 | inventory | inventory: Σ on-hand quantity × average cost per branch, less what it sold below zero, with what left for a repair or a website order not invoiced yet (a product with no cost is skipped and listed in `skipped_no_cost`) | | branch |
 | equity | opening balance equity (role `opening_equity`) when credits exceed debits | the same when debits exceed credits | |
 

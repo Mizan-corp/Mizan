@@ -77,6 +77,10 @@ async def test_an_upgraded_database_has_rls_on_every_tenant_scoped_table():
             await conn.execute(text("DROP VIEW site_maintenance_requests"))
             await conn.execute(text("ALTER TABLE repair_tickets RENAME TO site_maintenance_requests"))
             await conn.execute(text("DROP INDEX ix_repair_tickets_extra_serial"))  # made since, under the old name
+            # Nor had it money paid before Mizan, which other tests leave here: sales/20261230_01 run again refuses it, being nowhere.
+            paid_before = "(SELECT id FROM held_payments WHERE method = 'before')"
+            for table, column in (("drawer_transactions", "held_payment_id"), ("held_uses", "payment_id"), ("held_payments", "id")):
+                await conn.execute(text(f"DELETE FROM {table} WHERE {column} IN {paid_before}"))
             for _, sql in upgrade:
                 if sql.startswith("python:"):
                     await _run_python(conn, sql.removeprefix("python:"))

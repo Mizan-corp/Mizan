@@ -95,6 +95,7 @@ async def test_a_row_says_who_what_and_what_it_was(shop):  # noqa: F811
     row = (await _page(shop))["items"][0]
     assert (_plain(row), row["reason"], row["branch"]) == ("قفل الوردية", "فكة ناقصة", "الفرع الرئيسي")
     assert row["change"]["was"] is None and row["change"]["now"] == {"text": "عجز 5.00", "money": False, "bad": True}
+    assert [d["now"]["text"] for d in row["details"] if d["name"] == "الباقي، وما اتقالش راح فين"] == ["45"]  # the shortage comes first
 
     user, body, _ = await _user(shop)
     held = (await shop.do("GET", f"/permissions/{user['id']}"))[0]["permissions"]
@@ -140,7 +141,7 @@ async def test_worth_a_look(shop):  # noqa: F811
     await shop.do("PUT", f"/sales/{sales[0]['id']}/cancel")
     await shop.do("POST", f"/shifts/{shift['id']}/close", {"closing_balance": "500", "next_day_drawer": "0"})  # more than expected
     number = [s["invoice_number"] for s in sales]
-    assert await _said(shop, kind="look") == [f"إلغاء فاتورة {number[0]}", "جرد «كراسة»", f"بيع «كراسة» بسعر تاني في فاتورة {number[2]}",
+    assert await _said(shop, kind="look") == ["قفل الوردية، وما اتقالش باقي الدرج راح فين", f"إلغاء فاتورة {number[0]}", "جرد «كراسة»", f"بيع «كراسة» بسعر تاني في فاتورة {number[2]}",
                                               f"خصم على فاتورة {number[1]}"]
     everything = await _said(shop, page_size=100)
     assert f"بيع «كراسة» بسعر تاني في فاتورة {number[3]}" in everything and f"فاتورة بيع {number[0]}" in everything
@@ -170,7 +171,7 @@ async def test_the_main_ones_leave_out_a_days_routine(shop):  # noqa: F811
     assert left_out.count("قفل الوردية") == left_out.count("جرد «كراسة»") == 1  # the exact ones
     said = [_plain(r) for r in main["items"]]
     assert {f"خصم على فاتورة {off}", f"خصم على فاتورة {confirmed['invoice_number']}", f"بيع «كراسة» بسعر تاني في فاتورة {below}",
-            f"بيع «كراسة» بسعر تاني في فاتورة {above}", "قفل الوردية", "جرد «كراسة»", "إضافة صنف «كراسة»"} < set(said)
+            f"بيع «كراسة» بسعر تاني في فاتورة {above}", "قفل الوردية، وما اتقالش باقي الدرج راح فين", "جرد «كراسة»", "إضافة صنف «كراسة»"} < set(said)
     assert any(s.startswith("كلمة السر غلط") for s in said) and main["total"] == len(said) and shown < {r["id"] for r in everything["items"]}
     assert {r["id"] for r in (await _page(shop, kind="look", page_size=100))["items"]} < shown  # what is worth a look is always there
     assert len(await _sheet(shop, kind="main")) == len(said) + 1

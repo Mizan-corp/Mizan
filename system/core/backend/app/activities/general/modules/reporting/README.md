@@ -87,8 +87,14 @@ ledger dates its entries in; there is no workspace time zone setting yet). `to` 
   (`accounting/posting/inventory.py`). `without_cost` counts the products in a line with no known cost: the line
   is there for them even at 0.00. A cost found later is on the movement's day from the documents and on the
   day it was found in the ledger. `/reports/profit/stock` lists the movements behind a line.
+- **A closed month keeps the profit it was closed with** (`service._counted_on`). The first cost of goods it sold, lost or had over, found
+  after it was closed, counts on the day it was found, as the ledger posts it, in the profit report and the overview alike. What was sold is on
+  a line of its own there (`late_cost`, by the month it was sold in, inside `total_cogs`). The closed month still says that much of it has no
+  cost (`uncosted`). Found before the month was closed, or in one opened again since, it is the month's own. What says so is
+  `stock_movements.cost_found_at` against `accounting_periods.closed_at`: a cost found before r708 has no date, and stays on the day of its sale.
 - **Goods sold before they came in** (below zero) were sold at the average of then. What they cost more or less once
   their price is known (`stock_movements.sold_cost_change`) is in the cost of goods sold on the day they came in, either way.
+- **Rounding of the cost** (`cost_roundings.amount`, moved every night) is in the cost of goods sold of the day it was moved.
 - **The two lists behind the lines** give `value` as what it adds to the line, as `expenses_detail` gives its amounts.
   The screen shows a cost below zero in both, so a list ends with its line's own number.
 - **Cash flow** (REP-8), as `lines` keyed like the ledger's sources (`sale`, `sale_return`,
@@ -122,7 +128,7 @@ ledger dates its entries in; there is no workspace time zone setting yet). `to` 
 - **Sales with no cost** (`uncosted_sales`): goods sold before anyone wrote their cost count their whole price
   as profit, so the profit report and the overview answer `uncosted` (`sales`, `products`, `without_cost`,
   `product_ids`) and the screens say so and open those products. A service is never one: it has no cost and
-  never will. Goods nobody counts (`never_count`) are, until they get one.
+  never will. Nor are goods that came for nothing beside others that have a cost. Goods nobody counts (`never_count`) are, until they get one.
 - **The overview** (REP-9): sales and gross profit per branch, stock, debts (totals over everyone,
   the ten largest listed), safes, and the open drawers' cash as each shift's close expects it, per
   drawer with its cashier.

@@ -28,8 +28,8 @@
     {
       "id": "helpdesk.catalog",
       "path": "/helpdesk",
-      "label_en": "Help desk and support",
-      "label": "مكتب الخدمات والدعم",
+      "label_en": "Services",
+      "label": "الخدمات",
       "icon": "Headset",
       "permission": "helpdesk:view",
       "group": {

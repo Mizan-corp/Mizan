@@ -8,6 +8,8 @@ export const PAY_WORDS = {
 };
 
 addErpStrings({
+  "الشيك على حساب إيه؟": "Which account does the cheque go into?",
+  "هتدخل «{name}»، مش الدرج.": "Goes into “{name}”, not the drawer.",
   "المطلوب": "To pay",
   "هيدفع إزاي؟": "How are they paying?",
   "قسّم الدفع": "Split",
@@ -26,8 +28,6 @@ addErpStrings({
   "رجّعه": "Undo",
   "دوس على اسم الطريقة تاخد الباقي كله.": "Press a method’s name and it takes the rest.",
   "اختار المحفظة": "Choose the wallet",
-  "مفيش محفظة للفرع ده. ضيفها من «الخزن والمحافظ».": "No wallet for this branch. Add one in “Safes and wallets”.",
-  "مفيش محافظ متسجّلة. ضيفها من «الخزن والمحافظ».": "No wallets yet. Add them in “Safes and wallets”.",
   "استنى رسالة التحويل قبل ما تأكد.": "Wait for the transfer message, then confirm.",
   "الفلوس تدخل حساب البنك، مش الدرج.": "Goes to the bank account, not the drawer.",
   "اختار": "Choose", "غيّر": "Change",

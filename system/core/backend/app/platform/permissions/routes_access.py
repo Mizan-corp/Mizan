@@ -15,6 +15,7 @@ from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
 from app.platform.permissions import access, branches, rights
 from app.platform.permissions.roles import role_name_en
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/access", tags=["roles and access"])  # under /authz
@@ -54,6 +55,11 @@ class PermissionOut(BaseModel):
     id: str
     name: str
     name_en: str | None = None
+    # What it gives, in a sentence, where its name doesn't say it.
+    about: str | None = None
+    about_en: str | None = None
+    # Came lately: said beside it for a while ("new_until" where it is declared).
+    is_new: bool = False
     module: str
     installed: bool
     # What it is listed under.
@@ -95,6 +101,7 @@ async def list_permissions(db: AsyncSession = Depends(get_db), user: User = Depe
     found = ([{**p, "installed": installed(p["module"], active, p.get("feature"))} for p in access.declared_permissions()]
              + [{**p, "installed": True} for p in await workspace_permissions(db)])
     return sorted(({**p, "area": access.area_of(p), "manages": p["id"] in branches.MANAGING, "company": p["id"] in branches.COMPANY,
+                    "is_new": clock.today().isoformat() < p.get("new_until", ""),
                     "may_give": p["id"] in access.role_holds(user)} for p in found), key=lambda p: access.area_order(p["area"]["id"]))
 
 

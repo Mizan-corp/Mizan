@@ -49,16 +49,22 @@ export interface SaleRow {
   delivery_fee?: string | number | null;
   /** The part of paid_amount that was held for the customer before this bill; on a return, what is held for him again. */
   paid_before?: string | number;
+  /** That money, of a table that is over: a return pays it out, from a place that is asked for. */
+  paid_in_shares?: boolean;
   items?: SaleItemRow[];
 }
 
 export type SaleSource = "till" | "website" | "phone";
 
-/** The safe, bank account or wallet that can't pay its share of a return, as the server's refusal names it. */
-export interface StuckAccount { account: string; amount: string }
+/** Why a return asks where its money comes out of, as the server's refusal says it: the safe, bank account or wallet that can't
+ *  pay its share; or, with no `account`, a bill paid in shares, and what of the return comes off the customer's account. */
+export interface StuckAccount { account?: string; amount: string; off_account?: string }
 
-/** What went into `account` comes out of this place instead; cash with no safe named: the drawer of the person's own shift. */
-export interface PaidFrom { account: string; method: "cash" | "wallet" | "bank"; safe_id?: string; wallet_id?: string }
+/** Where a return's money comes out of; cash with no safe named: the drawer of the person's own shift. */
+export interface OutOf { method: "cash" | "wallet" | "bank"; safe_id?: string; wallet_id?: string }
+
+/** What went into `account` comes out of this place instead. */
+export interface PaidFrom extends OutOf { account: string }
 
 export interface SaleReturnRef { id: string; invoice_number: string; net_total: number; created_at: string | null }
 

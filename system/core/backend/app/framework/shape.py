@@ -19,6 +19,8 @@ A module may have a switching.py:
     def area_line(on) -> (Arabic, English)                      how the area works now: on("attendance") is true or not
     RECORDS = (("clinic_patients", "المرضى", "Patients"), …)    its tables by the name a shop calls their records, for whoever
                                                                 deletes them once it is off
+    FILES = ("clinic_image", …)                                 the kinds of its private files (framework/files.py), deleted with them
+    NOT_IN_THE_COPY = (Arabic, English)                         said before that, when there are any: the copy has no files
 """
 from __future__ import annotations
 
@@ -137,6 +139,18 @@ async def records(db: AsyncSession, module: str, tenant_id) -> dict[str, int]:
         key = table if table in kinds else "others"
         found[key] = found.get(key, 0) + (many or 0)
     return {key: many for key, many in found.items() if many}
+
+
+def files_of(module: str) -> tuple[str, ...]:
+    return tuple(_told(module, "FILES") or ())
+
+
+async def not_in_the_copy(db: AsyncSession, module: str, tenant_id) -> Words | None:
+    """What to say of a module's files before they are deleted with its records. Nothing when the shop has none."""
+    kinds = files_of(module)
+    there = kinds and await db.scalar(text("SELECT EXISTS (SELECT 1 FROM workspace_files WHERE tenant_id = :t AND kind = ANY(:k))"),
+                                      {"t": tenant_id, "k": list(kinds)})
+    return _told(module, "NOT_IN_THE_COPY") if there else None
 
 
 # ── What was pressed ────────────────────────────────────────────────────────────────────────────

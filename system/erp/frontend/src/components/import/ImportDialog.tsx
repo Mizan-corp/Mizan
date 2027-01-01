@@ -5,18 +5,22 @@
  * 2. Review: the file's columns matched to the fields (by their Arabic or English titles, editable),
  *    the options, the counts (new / updated / left / errors) and each row's problem in plain words
  *    («السطر 7: …»). Every change asks the server again; nothing is written.
- * 3. Import: all or nothing, or the valid rows only (an explicit choice), then what was done and a
- *    file of the rows that were not imported.
+ * 3. Import: all or nothing, or the valid rows only (an explicit choice). It carries on at the server, and
+ *    the window says how far it has got; closed and opened again, it shows the same import.
+ * 4. Then what was done and a file of the rows that were not imported.
  */
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Info, Upload, XCircle } from "lucide-react";
 import { Button, ErrorBox, Modal, Select, Spinner } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
+import { refusalInEnglish } from "@/lib/errorWords";
+import { toast } from "sonner";
 import { useWriteOnce } from "@app/lib/writeOnce";
 import {
   type DecimalMark,
   type ImportAsNew,
+  type ImportJob,
   type ImportMapping,
   type ImportMode,
   type ImportNumbers,
@@ -31,12 +35,13 @@ import {
   previewImport,
   rowsToImport,
   runBlocker,
-  runImport,
+  startImport,
   unanswered,
 } from "./importApi";
 import { NumberQuestions } from "./NumberQuestions";
 import { SameNames } from "./SameNames";
-import { HISTORY_KEY, ImportHistory, UndoThisImport } from "./UndoImport";
+import { ImportProgress, underWay, useImportJob } from "./ImportProgress";
+import { HISTORY_KEY, ImportHistory, UndoThisImport, Undone } from "./UndoImport";
 
 const SHOWN_ISSUES = 200;
 const ROWS_PAGE = 10;
@@ -69,7 +74,6 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
   const [asNew, setAsNew] = useState<ImportAsNew>({});
   const [mode, setMode] = useState<ImportMode>("all");
   const [preview, setPreview] = useState<ImportPreview | null>(null);
-  const [result, setResult] = useState<ImportResult | null>(null);
   const [templateError, setTemplateError] = useState<string | null>(null);
 
   const check = useMutation({
@@ -77,7 +81,7 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
       previewImport(path, sheet, settings),
     onSuccess: (p) => {
       setPreview(p);
-      setResult(null); // what a refused run said was before this
+      follow(null); // what a refused run said was before this
       setMapping(p.mapping);
       setOptions(p.options);
     },
@@ -86,18 +90,23 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
   const run = useWriteOnce({
     mutationFn: (_: void, once) => {
       const settings = { mapping, options, numbers, as_new: asNew, mode };
-      return runImport(path, file!, settings, once.idFor(settings));
+      return startImport(path, file!, settings, once.idFor(settings));
     },
-    onSuccess: (r) => {
-      setResult(r);
-      if (r.committed) {
-        onImported?.();
-        qc.invalidateQueries({ queryKey: [HISTORY_KEY, path] });
-      }
-    },
+    onSuccess: (started) => follow(started),
+  });
+  const { job, follow } = useImportJob(path, open, (ended) => {
+    const saved = ended.kind === "undo" ? !!ended.undone : !!ended.result?.committed;
+    if (saved) {
+      onImported?.();
+      qc.invalidateQueries({ queryKey: [HISTORY_KEY, path] });
+    }
+    if (open) return;
+    if (!saved) toast.error(ended.kind === "undo" ? L(`التراجع عن استيراد ${noun[0]} ما تمّش. افتح «استيراد من Excel» وشوف السبب`, `The ${noun[1].toLowerCase()} import wasn't undone. Open «Import from Excel» to see why`)
+      : L(`استيراد ${noun[0]} ما اتحفظش. افتح «استيراد من Excel» وشوف السبب`, `The ${noun[1].toLowerCase()} import wasn't saved. Open «Import from Excel» to see why`));
+    else toast.success(ended.kind === "undo" ? L(`اتلغى استيراد ${noun[0]}`, `The ${noun[1].toLowerCase()} import was undone`) : L(`خلص استيراد ${noun[0]}`, `The ${noun[1].toLowerCase()} import is done`));
   });
 
-  function reset() {
+  function clear() {
     setFile(null);
     setMapping(undefined);
     setOptions(undefined);
@@ -105,9 +114,16 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
     setAsNew({});
     setMode("all");
     setPreview(null);
-    setResult(null);
     check.reset();
     run.reset();
+  }
+  function reset() {
+    clear();
+    if (!underWay(job)) follow(null);
+  }
+  function undoing(started: ImportJob) {
+    clear();
+    follow(started);
   }
   function close() {
     reset();
@@ -118,7 +134,7 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
     setFile(f);
     setNumbers({});
     setAsNew({});
-    setResult(null);
+    follow(null);
     check.mutate({ file: f });
   }
   function remap(key: string, value: string) {
@@ -147,13 +163,21 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
   const msg = (m: { message: string; message_en: string }) => (en ? m.message_en : m.message);
 
   const title = L(`استيراد ${noun[0]} من Excel`, `Import ${noun[1].toLowerCase()} from Excel`);
-  const step = result?.committed ? "done" : preview ? "review" : "upload";
+  const result = job?.result ?? null;
+  const stopped = job?.error ? (en ? job.error.message_en || refusalInEnglish(job.error.message) || job.error.message : job.error.message) : null;
+  const step = underWay(job) ? "running" : result?.committed ? "done" : preview ? "review" : "upload";
 
   return (
     <Modal open={open} onClose={close} title={title} wide>
       <div className="flex flex-col gap-5" dir={en ? "ltr" : "rtl"}>
+        {step === "running" && job && <ImportProgress job={job} noun={noun} onClose={close} />}
+        {/* First: the window is back at its top, and the button that begins it again is below all the rows. */}
+        {stopped && (step === "upload" || step === "review") && <ErrorBox message={stopped} />}
+
         {step === "upload" && (
           <>
+            {job?.undone && <Undone result={job.undone} />}
+            {result && <NotSaved result={result} entity={entity} msg={msg} />}
             <p className="text-sm text-muted-foreground">
               {L("حمّل القالب واملاه، أو ارفع ملفك زي ما هو من Excel أو من برنامج تاني: هنطابق الأعمدة بأسمائها بالعربي أو الإنجليزي، وتقدر تعدّلها قبل الاستيراد.",
                  "Download the template and fill it in, or upload your own file from Excel or another program: columns are matched by their Arabic or English titles, and you can change that before importing.")}
@@ -183,7 +207,7 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
                      className="sr-only" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ""; }} />
             </label>
             {check.isError && <ErrorBox message={(check.error as Error).message} />}
-            <ImportHistory path={path} onUndone={onImported} />
+            <ImportHistory path={path} onStart={undoing} />
           </>
         )}
 
@@ -194,14 +218,14 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
             failed={result && !result.committed ? result : null}
             runError={run.isError ? (run.error as Error).message : check.isError ? (check.error as Error).message : null}
             numbers={numbers} asNew={asNew} onRemap={remap} onOption={reoption} onAnswer={answer} onAsNew={sayNew} onMode={setMode}
-            onRun={() => { setResult(null); run.mutate(); }}
+            onRun={() => { follow(null); run.mutate(); }}
             onChangeFile={() => { reset(); setTimeout(() => inputRef.current?.click(), 0); }}
             msg={msg}
           />
         )}
 
         {step === "done" && result && (
-          <Done result={result} entity={entity} msg={msg} onClose={close} onAnother={reset} path={path} onUndone={onImported} />
+          <Done result={result} entity={entity} msg={msg} onClose={close} onAnother={reset} path={path} onUndo={undoing} />
         )}
       </div>
     </Modal>
@@ -358,9 +382,26 @@ function Review(props: {
   );
 }
 
-function Done({ result, entity, msg, onClose, onAnother, path, onUndone }: {
+/** What stopped an import that saved nothing, when its file is no longer in the window. */
+function NotSaved({ result, entity, msg }: { result: ImportResult; entity: string; msg: (m: { message: string; message_en: string }) => string }) {
+  const { L } = useText();
+  return (
+    <section role="alert" className="flex flex-col gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive-ink">
+      <p className="font-semibold">{L("مفيش حاجة اتحفظت من ملف ", "Nothing was saved from ")}<bdi>{result.file_name}</bdi></p>
+      {result.problems.map((m, i) => <p key={i}>{msg(m)}</p>)}
+      <Issues issues={result.issues} msg={msg} />
+      {result.error_file && (
+        <Button size="sm" variant="outline" className="self-start" onClick={() => downloadBase64(result.error_file!, `${entity}-errors.xlsx`)}>
+          <Download className="size-3.5" /> {L("تنزيل ملف الأخطاء", "Download the error file")}
+        </Button>
+      )}
+    </section>
+  );
+}
+
+function Done({ result, entity, msg, onClose, onAnother, path, onUndo }: {
   result: ImportResult; entity: string; msg: (m: { message: string; message_en: string }) => string;
-  onClose: () => void; onAnother: () => void; path: string; onUndone?: () => void;
+  onClose: () => void; onAnother: () => void; path: string; onUndo: (job: ImportJob) => void;
 }) {
   const { L } = useText();
   const c = result.counts;
@@ -383,7 +424,7 @@ function Done({ result, entity, msg, onClose, onAnother, path, onUndone }: {
         </Button>
       )}
       <Issues issues={result.issues} msg={msg} />
-      {result.batch_id && <UndoThisImport path={path} batchId={result.batch_id} onUndone={onUndone} />}
+      {result.batch_id && <UndoThisImport path={path} batchId={result.batch_id} onStart={onUndo} />}
       <div className="flex flex-wrap gap-2">
         <Button className="flex-1" onClick={onClose}>{L("تم", "Done")}</Button>
         <Button variant="outline" onClick={onAnother}>{L("استيراد ملف تاني", "Import another file")}</Button>

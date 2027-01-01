@@ -2,9 +2,29 @@
   "id": "standard",
   "module": "repairs",
   "status": "active",
-  "description": "Bench repair tickets, for every activity. Its stages are the one list of all of them (framework/stages.py ONE_LIST): an activity's variant chooses their words, their order and which it shows, and adds the device's fields.",
+  "description": "Bench repair tickets, for every activity. Its stages are the one list of all of them (framework/stages.py ONE_LIST): an activity's variant chooses their words, their order and which it shows, and has the device's fields it needs in place of the two here.",
   "screens": {},
-  "fields": {},
+  "fields": {
+    "repair_ticket": [
+      {
+        "key": "accessories",
+        "label": "المستلم مع الجهاز",
+        "label_en": "Received with the device",
+        "type": "text"
+      },
+      {
+        "key": "device_password",
+        "label": "باسورد الجهاز",
+        "label_en": "Device password",
+        "type": "text",
+        "sensitive": true,
+        "opens_with": [
+          "repairs:manage"
+        ],
+        "kept_until": "closed"
+      }
+    ]
+  },
   "uses": [],
   "terms": {},
   "settings": {},

@@ -43,6 +43,7 @@ from app.activities.general.modules.inventory.services.products import (
     typed_slug,
 )
 from app.platform.audit.service import changed, log as audit_log, with_names
+from app.platform.imports import progress
 from app.platform.imports.engine import Row, summary_of
 from app.platform.imports.spec import Column, Msg, Option
 from app.platform.imports.values import clean_text, normalize_name, to_ascii_digits
@@ -194,6 +195,7 @@ class ProductImporter:
     entity = "products"
     label = "الأصناف"
     label_en = "Products"
+    fills = ("products", "stock_balances", "warehouse_product_status", "stock_movements")
     notes = (
         ("عمود «الرصيد الافتتاحي» واحد لكل مخزن: الكمية اللي في المخزن ده يوم البداية. محتاج صلاحية «الرصيد الافتتاحي للمخزون».",
          "One «Opening stock» column per warehouse: the quantity in that warehouse on the first day. Needs the «Opening stock» permission."),
@@ -644,7 +646,7 @@ class ProductImporter:
         effects["tracking_was_off"] = p.stock_status == "untracked"
         effects["movements"] = []
         for warehouse_id, qty in row.data.get("opening") or []:
-            cost = v.get("cost_price") if v.get("cost_price") is not None else Decimal("0")
+            cost = v.get("cost_price") or None  # a 0 in a file is a cost nobody wrote
             qty -= ctx.recorded.get((p.id, warehouse_id), 0)  # bought since, where it wasn't counted
             data = StockMovementCreate(product_id=p.id, warehouse_id=warehouse_id, movement_type=MovementType.opening_stock,
                                        qty=qty, unit_cost=cost, note=note)
@@ -745,6 +747,7 @@ class ProductImporter:
         existing = (await db.execute(text(
             "SELECT id, product_id, warehouse_id, qty, unit_cost, cost_found_at FROM stock_movements WHERE id = ANY(:ids)"),
             {"ids": [uuid.UUID(m["id"]) for m in recorded]})).all() if recorded else []
+        progress.expect(len(existing) + len({r.product_id for r in existing}) + len(items))
         if existing:
             posted = [("stock_movement", "adjust"), ("sold_cost", "confirm")]
             await notify("import.undoing", db, entries=[(source, r.id, event) for r in existing for source, event in posted],
@@ -756,6 +759,7 @@ class ProductImporter:
             await audit_log(db, "stock", "undo_opening", user.id, user.full_name, r.id,
                             {"product_id": str(r.product_id), "warehouse_id": str(r.warehouse_id), "qty": str(r.qty)},
                             "إلغاء رصيد افتتاحي (تراجع عن استيراد)", branch_id=r.warehouse_id)
+            progress.step()
         touched = sorted({r.product_id for r in existing}, key=str)
         if touched:
             await db.execute(text("""
@@ -768,6 +772,7 @@ class ProductImporter:
             """), {"tid": bound_tenant_id(), "ids": touched})
             typed = {uuid.UUID(e["product"]) for e in items if e.get("valued_at_typed")} & set(touched)
             for pid in touched:
+                progress.step()
                 if pid not in typed:
                     await stock_service.recompute_avg_cost(db, pid)
             if typed:
@@ -783,6 +788,7 @@ class ProductImporter:
         for e in items:
             if not e.get("product"):
                 continue
+            progress.step()
             p = (await db.execute(select(Product).where(Product.id == uuid.UUID(e["product"])))).scalar_one_or_none()
             if p is None:
                 continue
@@ -821,6 +827,7 @@ class ProductImporter:
         for e in items:
             if not e.get("created"):
                 continue
+            progress.step()
             pid = uuid.UUID(e["created"])
             name = await db.scalar(select(Product.name).where(Product.id == pid))
             if name is None:

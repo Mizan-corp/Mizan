@@ -132,7 +132,7 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
       warehouse_id: warehouseId,
       movement_type: f.type,
       qty: readAmount(f.qty)!.toString(),
-      unit_cost: inbound && f.unit_cost.trim() ? readAmount(f.unit_cost, 2)!.toString() : "0",
+      ...(inbound && f.unit_cost.trim() ? { unit_cost: readAmount(f.unit_cost, 2)!.toString() } : {}),
       note: f.note.trim() || null,
       batch_number: inbound && f.batch.trim() ? f.batch.trim() : null,
       expiry_date: inbound && f.expiry ? f.expiry : null,

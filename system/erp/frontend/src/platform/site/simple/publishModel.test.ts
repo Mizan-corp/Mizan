@@ -1,7 +1,7 @@
 import {describe,it,expect,afterEach} from 'vitest';
 import {setUILang} from '../studio/uiStrings';
 import './simpleStrings';
-import {buttonText,canPublish,fixHref,headline,itemView,shareLinks,statusLine,type CheckItem,type PendingPage,type PublishState} from './publishModel';
+import {buttonText,canPublish,fixHref,headline,inOrder,itemView,shareLinks,statusLine,type CheckItem,type PendingPage,type PublishState} from './publishModel';
 
 const pending=(n:number,extra:Partial<PendingPage>={}):PendingPage[]=>Array.from({length:n},(_,i)=>({id:'p'+i,slug:'s'+i,role:null,titles:{},reason:'changed',private:false,...extra}));
 const base:PublishState={live:true,public_url:'https://wirya-c.allmizan.live/site/wirya/',published:true,pending:[],skipped:[],home:null,checklist:[],blocking:[],audience_version:'mizan.site-audience.connected-data.v1',state_token:'a'.repeat(64)};
@@ -61,7 +61,7 @@ describe('each checklist item',()=>{
   expect(itemView(item({id:'links',ok:false,count:3}))).toMatchObject({title:'3 لينكات مش وراها صفحة',action:'صلّح'});
   expect(itemView(item({id:'prices',ok:false}))).toMatchObject({title:'الأسعار مقفولة'});
   expect(itemView(item({id:'services',level:'must',ok:false,catalog:false,fix:{kind:'erp',path:'/settings/services'}}))).toMatchObject({title:'الخدمات مقفولة في الإعدادات',action:'افتح الإعدادات'});
-  expect(itemView(item({id:'services',ok:false,module:false,catalog:false,fix:{kind:'erp',path:'/modules'}}))).toMatchObject({title:'«مكتب الخدمات والدعم» مقفول',tone:'warn',action:'افتح الوحدات'});
+  expect(itemView(item({id:'services',ok:false,module:false,catalog:false,fix:{kind:'erp',path:'/modules'}}))).toMatchObject({title:'«الخدمات» مقفولة',tone:'warn',action:'افتح الوحدات'});
   expect(itemView(item({id:'services',ok:false,catalog:true,existing:2,fix:null}))).toMatchObject({title:'مفيش خدمات ظاهرة في الموقع',tone:'warn',action:''});
   expect(itemView(item({id:'services',ok:false,catalog:true,count:1,existing:3,left:2,fix:{kind:'action',action:'services'}}))).toMatchObject({title:'خدمات مش ظاهرة في الموقع: 2',tone:'warn',action:'اعرضها في الموقع'});
   // The owner doesn't want them there: said as his choice, with the way back.
@@ -85,6 +85,18 @@ describe('each checklist item',()=>{
   setUILang('en');
   expect(row(1,[reviews])).toMatchObject({title:'The section “What customers say” still has our example text',action:'Write your own'});
   expect(row(3,[reviews,{ar:'مواعيدنا'},{}])).toMatchObject({title:'3 sections still have our example text',detail:'“What customers say”, “مواعيدنا”'});
+ });
+ it('puts what stops publishing first and leaves the rest in its order',()=>{
+  const list=[item({id:'products',ok:true}),item({id:'photos',ok:false,level:'can_wait'}),item({id:'google',ok:true,level:'must'}),item({id:'reviews',ok:false,level:'must'})];
+  expect(inOrder(list).map(i=>i.id)).toEqual(['reviews','products','photos','google']);
+ });
+ it('stops at our example text in a customer’s place, and only says so when it is out already',()=>{
+  const row=(level:'must'|'can_wait',titles:CheckItem['titles'])=>itemView(item({id:'reviews',level,ok:false,count:1,titles}));
+  setUILang('ar');
+  expect(row('must',[{ar:'قالوا عننا',en:'What customers say'}])).toMatchObject({title:'قسم «قالوا عننا» فيه كلام مثال مكان كلام العملاء',detail:'اكتب كلام عميل حقيقي واسمه، أو امسح القسم، وبعدين انشر',action:'افتح القسم',tone:'must'});
+  expect(row('can_wait',[{}])).toMatchObject({title:'في كلام مثال مكان كلام العملاء',detail:'العملاء مش بيشوفوه. اكتب كلام عميل حقيقي واسمه، أو امسح القسم',tone:'warn'});
+  setUILang('en');
+  expect(row('must',[{ar:'قالوا عننا',en:'What customers say'}])).toMatchObject({title:'The section “What customers say” has example text where customers’ words belong',action:'Open the section'});
  });
  it('and in English',()=>{
   setUILang('en');

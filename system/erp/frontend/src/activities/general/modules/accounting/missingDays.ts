@@ -85,7 +85,7 @@ const CALLED: Record<string, string> = {
   held: "customers", held_back: "customers", held_undone: "customers",
   supplier_payment: "suppliers", supplier_charge: "suppliers", supplier_owed: "suppliers", supplier_chosen: "suppliers",
   drawer: "money", drawer_undone: "money", revenue_delivery: "money", safe_deposit: "money", safe_withdrawal: "money", safe_move: "money", held_settled: "money",
-  wallet_transfer: "money", wallet_reset: "money", shift_recount: "shift", sold_cost: "cost", cost_change: "cost", first_cost: "cost",
+  wallet_transfer: "money", wallet_reset: "money", shift_recount: "shift", sold_cost: "cost", cost_rounding: "cost", cost_change: "cost", first_cost: "cost",
   payroll: "staff", payroll_paid: "staff", payroll_undone: "staff", hr_advance: "staff", hr_advance_undone: "staff",
   import_stock_undone: "imported", import_sold_cost_undone: "imported", import_customer_undone: "imported", import_supplier_undone: "imported",
 };

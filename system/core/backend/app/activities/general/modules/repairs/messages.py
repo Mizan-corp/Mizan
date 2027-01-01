@@ -43,6 +43,10 @@ WORDS = (
     Message("repair.inspection_agreed", "وافق على سعر الكشف", "Agreed to the inspection price",
             f"{_AR} بخصوص {_HIS}، وافقت على تكلفة الكشف: {{amount}}{_FOLLOW}",
             f"{_EN} About your device {{device}} (code {{code}}), you agreed to the inspection cost: {{amount}}{_FOLLOW_EN}"),
+    Message("repair.declined", "رفض السعر", "Declined the price",
+            f"{_AR} بخصوص {_HIS}، سجّلنا إنك مش موافق على السعر: {{amount}}[ {{note}}] مش هنصلّحه إلا لو وافقت. عايز تستلمه أو غيّرت رأيك؟ رد علينا هنا.",
+            f"{_EN} About your device {{device}} (code {{code}}), we noted that you declined the price: {{amount}}[ {{note}}] We won’t repair it unless you agree. "
+            "To collect it, or if you change your mind, reply here."),
     Message("repair.update", "وصل لفين", "Where it is now",
             f"{_AR} {_HIS} دلوقتي: {{stage}}[ {{note}}]{_FOLLOW}", f"{_EN} {_ITS} is now: {{stage}}[ {{note}}]{_FOLLOW_EN}"),
     Message("repair.ready", "الجهاز جاهز", "Device is ready",
@@ -133,6 +137,8 @@ async def ready_of(db: AsyncSession, tickets: list[RepairTicket]) -> dict[uuid.U
         price = prices.get(ticket.id)
         if P.agreed_after_refusal(price, ticket.stage, named):
             fits = "repair.inspection_agreed"
+        elif price is not None and P.state(price) == "declined" and fits != "repair.ready" and not closed(ticket, stages):
+            fits = "repair.declined"  # wherever it stands: «we received your device» is no answer to a refusal
         asked = price is not None and P.state(price) == P.ASKED and not closed(ticket, stages)
         # A message about a stage the ticket hasn't reached is never offered.
         says = (*([f"repair.{'inspection' if price.purpose == P.INSPECTION else 'price'}"] if asked else []), fits, *([] if fits == "repair.general" else ["repair.received"]), "repair.general")

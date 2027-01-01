@@ -42,6 +42,17 @@ describe("receiving without a supplier", () => {
   beforeEach(() => { state.finance = true; });
   afterEach(() => { cleanup(); vi.clearAllMocks(); useI18nStore.getState().setLocale("ar"); });
 
+  it("asks for a price nobody typed, unless a supplier can be owed for it later", async () => {
+    show("receive", { items: ORDER.items.map((i) => ({ ...i, unit_cost: null })) });
+    const price = await screen.findByLabelText("تكلفة كابل نحاس");
+    expect(price.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(confirm().getAttribute("aria-describedby")!)!.textContent).toContain("اكتب سعر «كابل نحاس»، أو 0 لو ببلاش (هدية من المورد)");
+    expect(confirm().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "على حساب مورد" }));
+    expect(price.getAttribute("aria-invalid")).toBeNull();
+    expect(screen.getByText("السعر لسه مش معروف")).toBeTruthy();
+  });
+
   it("pays all of it from the safe chosen, whatever it comes to", async () => {
     show("receive");
     expect(screen.queryByText(/حساب المورد/)).toBeNull();

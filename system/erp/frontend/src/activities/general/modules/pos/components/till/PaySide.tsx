@@ -46,7 +46,7 @@ export function Paying({ till, beside = false, onBack, onCharged }: { till: Till
     lines: cart.map((i, at) => ({ id: i.product.id, name: i.product.name, qty: i.qty, amount: sums.lines[at].amount.toFixed(2), off: sums.lines[at].off.toFixed(2) })),
   };
   // Amounts typed for another total aren't this one's; the way it is paid is.
-  const start = paidBy && (paidBy.total === bill.total ? paidBy.choice : { ...CASH, way: paidBy.choice.way, walletId: paidBy.choice.walletId });
+  const start = paidBy && (paidBy.total === bill.total ? paidBy.choice : { ...CASH, way: paidBy.choice.way, walletId: paidBy.choice.walletId, bankId: paidBy.choice.bankId });
   return (
     <PaymentPanel
       key={billNo} bill={bill} above={above} headed={!beside} columns={!!onBack} beside={beside} hotkeys={till.payOpen || !till.dialogOpen} blocked={till.rxMissing} waiting={till.scans.waiting} stop={till.tooFew} ready={(go) => till.start({ go: till.tooFew ? till.sellable : go })} start={start} onChoice={(choice) => setPaidBy({ choice, total: bill.total })}

@@ -16,6 +16,7 @@ import { forInspection, handOver, heldOf, isClosed, said, takeWord, type Step, T
 import DepositDialog, { type DepositWindow, Held } from "./Deposits";
 import InvoiceDialog, { type InvoiceKind } from "./InvoiceDialog";
 import { AddPartDialog, LowerPriceDialog } from "./PartDialogs";
+import { useWritesBefore } from "./PaidBefore";
 import { PAID_BY } from "./Pay";
 import { PriceDialog } from "./TicketPriceCard";
 
@@ -44,6 +45,7 @@ export default function BillCard({ ticket, prices, bill, stages, next, api, onBi
   const { parts, invoice } = bill;
   const held = Number(heldOf(bill).total) > 0;
   const takesNow = takes && !!bill.takes_deposit;
+  const writesBefore = useWritesBefore();
   // Before anyone knows whether a repair follows it, an inspection's money is taken and its invoice waits for the end: made
   // now, it would hold the repair's price.
   const waitsForEnd = forInspection(ticket.price) && bill.adds && !isClosed(ticket, stages) && !handOver(ticket, stages, prices)?.next;
@@ -182,6 +184,7 @@ export default function BillCard({ ticket, prices, bill, stages, next, api, onBi
             <Button type="button" className={TOUCH} variant="outline" onClick={() => setAdding(true)}><Plus data-icon="inline-start" />{t("ضيف قطعة")}</Button>
           )}
           {takesNow && <Button type="button" className={TOUCH} variant="outline" onClick={() => { setNote({ text: "" }); setDeposit({ kind: "take" }); }}>{t(takeWord(ticket.price))}</Button>}
+          {takesNow && writesBefore && <Button type="button" className={TOUCH} variant="outline" onClick={() => { setNote({ text: "" }); setDeposit({ kind: "before" }); }}>{t("مدفوع قبل ميزان")}</Button>}
           {takes && bill.bills && !invoice && !ticket.cancelled && can("repairs:price") && (
             <Button type="button" className={TOUCH} variant="outline" onClick={() => setBilling("free")}>{t("صيانة مجانية")}</Button>
           )}

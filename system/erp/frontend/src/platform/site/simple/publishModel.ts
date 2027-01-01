@@ -59,7 +59,7 @@ export type CheckItem = {
  page?:string;
  /** title_bands: each page with the title its band will print. */
  pages?:TitleBandPage[];
- /** sample_text: the heading of each section that still has our example words ({} when it has none). */
+ /** sample_text, reviews: the heading of each section that still has our example words ({} when it has none). */
  titles?:Partial<Record<'ar'|'en',string>>[];
  draft?:boolean;
  conflict?:boolean;
@@ -163,6 +163,12 @@ export function canPublish(s:PublishState):boolean{
  return s.blocking.length===0&&(s.pending.length>0||!!s.home||!!s.chrome?.pending);
 }
 
+/** What stops publishing stands first, so a pale «انشر» is explained without scrolling. */
+export function inOrder(list:CheckItem[]):CheckItem[]{
+ const stops=(i:CheckItem)=>Number(!i.ok&&i.level==='must');
+ return [...list].sort((a,b)=>stops(b)-stops(a));
+}
+
 export function headline(s:PublishState):string{
  if(s.blocking.length)return t('فيه حاجة لازم تتصلّح قبل النشر');
  const warns=s.checklist.filter(i=>!i.ok).length;
@@ -213,7 +219,7 @@ export function itemView(i:CheckItem):ItemView{
     detail:t(i.in_menu?'زي ما اخترت. صفحة «الخدمات» لسه في القائمة.':i.taken_out?'زي ما اخترت. صفحة «الخدمات» مش في القائمة، ومحتواها زي ما هو.':'زي ما اخترت. تقدر تعرضها في أي وقت.'),
     action:!i.fix?'':i.catalog===false?t('افتح الإعدادات'):i.existing?t('اعرضها في الموقع'):t('ضيف خدمة')};
    if(i.ok)return {tone,title:tf('الخدمات ظاهرة: {n}',{n}),detail:t('الطلبات بتوصلك في الدعم الفني'),action:t('راجعها')};
-   if(i.module===false)return {tone,title:t('«مكتب الخدمات والدعم» مقفول'),detail:t('قسم الخدمات هيظهر فاضي لحد ما تشغّله، أو شيل القسم من الصفحة.'),action:t('افتح الوحدات')};
+   if(i.module===false)return {tone,title:t('«الخدمات» مقفولة'),detail:t('قسم الخدمات هيظهر فاضي لحد ما تشغّله، أو شيل القسم من الصفحة.'),action:t('افتح الوحدات')};
    if(i.left)return {tone,title:tf('خدمات مش ظاهرة في الموقع: {n}',{n:i.left}),action:i.fix?t('اعرضها في الموقع'):'',
     detail:t(i.agree?'الظاهر منها دلوقتي أساميها بس. لو ضغطت، كل خدماتك هتظهر بوصفها وأسعارها.':'خدماتك التانية ظاهرة. لو ضغطت، كلها هتظهر.')};
    if(!i.fix)return {tone,title:t('مفيش خدمات ظاهرة في الموقع'),detail:t('تقدر تنشر من غيرها. اللي ليه صلاحية الخدمات يقدر يظهرها.'),action:''};
@@ -251,6 +257,12 @@ export function itemView(i:CheckItem):ItemView{
     detail:i.draft?(i.on?t('هيبدأ لما تنشر. جوجل بياخد وقت عشان يلاقي الموقع.'):t('هيتقفل لما تنشر، وجوجل بيشيل الموقع لما يرجع يزوره.'))
      :i.on?t('جوجل يقدر يلاقي موقعك ويعرضه في نتايج البحث.'):t('لو شغّلته، جوجل يقدر يلاقي موقعك. وهو مقفول، اللي معاه اللينك بس اللي بيوصل له.'),
     action:''};
+  case 'reviews':{
+   const ui=getUILang()==='en'?'en':'ar',other=ui==='ar'?'en':'ar';
+   const names=(i.titles??[]).map(l=>l[ui]||l[other]||'').filter(Boolean);
+   return {tone,title:names.length?tf('قسم «{section}» فيه كلام مثال مكان كلام العملاء',{section:names[0]}):t('في كلام مثال مكان كلام العملاء'),
+    detail:i.level==='must'?t('اكتب كلام عميل حقيقي واسمه، أو امسح القسم، وبعدين انشر'):t('العملاء مش بيشوفوه. اكتب كلام عميل حقيقي واسمه، أو امسح القسم'),action:t('افتح القسم')};
+  }
   case 'sample_text':{
    const ui=getUILang()==='en'?'en':'ar',other=ui==='ar'?'en':'ar';
    const names=(i.titles??[]).map(l=>l[ui]||l[other]||'').filter(Boolean);

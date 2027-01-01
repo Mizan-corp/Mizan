@@ -47,7 +47,7 @@ def made_from(code: str) -> str | None:
 
 
 def declared_permissions() -> list[dict]:
-    """Every permission modules declare: [{"id", "name", "name_en", "area"?, "roles"?, "module"}]."""
+    """Every permission modules declare: [{"id", "name", "name_en", "about"?, "about_en"?, "new_until"?, "area"?, "roles"?, "feature"?, "module"}]."""
     from app.framework.loader import manifest_index
 
     out, seen = [], set()
@@ -58,6 +58,14 @@ def declared_permissions() -> list[dict]:
                 seen.add(entry["id"])
                 out.append({**entry, "module": module_id})
     return out
+
+
+def of_a_feature_off(active) -> set[str]:
+    """The permissions that are part of a feature of their module ("feature") that is off: they open no screen until it is on. `active`:
+    from `features.open_to`."""
+    from app.framework.screens import installed
+
+    return {p["id"] for p in declared_permissions() if p.get("feature") and not installed(p["module"], active, p["feature"])}
 
 
 def all_permissions() -> list[str]:

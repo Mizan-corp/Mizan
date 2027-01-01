@@ -71,7 +71,9 @@ type Say = (ar: string) => string;
 const arabic: Say = (ar) => ar;
 
 /** `opens`: what is behind it; `without_cost`: how many products in it have no known cost. */
-export interface ProfitRow { label: string; amount: string; kind: "line" | "result"; opens?: OwnLine; without_cost?: number }
+export interface ProfitRow { label: string; amount: string; kind: "line" | "result"; opens?: OwnLine | "late_cost"; without_cost?: number }
+
+export const LATE_COST = "تكلفة بضاعة اتباعت في شهور مقفولة";
 
 /** The income statement's lines of the profit report, in order; `en`: an account by its English name. */
 export function profitRows(p: ProfitReport, t: Say = arabic, en = false): ProfitRow[] {
@@ -81,7 +83,8 @@ export function profitRows(p: ProfitReport, t: Say = arabic, en = false): Profit
     { label: t("المبيعات (بدون الضريبة)"), amount: p.total_revenue, kind: "line" },
     { label: t("مرتجعات المبيعات"), amount: D(p.total_returns).neg().toFixed(2), kind: "line" },
     { label: t("صافي المبيعات"), amount: p.net_revenue, kind: "result" },
-    { label: t("تكلفة البضاعة المباعة"), amount: D(p.total_cogs).neg().toFixed(2), kind: "line" },
+    { label: t("تكلفة البضاعة المباعة"), amount: D(p.late_cost?.amount ?? 0).minus(p.total_cogs).toFixed(2), kind: "line" },
+    ...(p.late_cost ? [{ label: t(LATE_COST), amount: D(p.late_cost.amount).neg().toFixed(2), kind: "line" as const, opens: "late_cost" as const }] : []),
     { label: t("مجمل الربح"), amount: p.gross_profit, kind: "result" },
     ...(p.uncosted?.products ? [{ label: t("منه مبيعات من غير تكلفة"), amount: p.uncosted.sales, kind: "line" as const }] : []),
     ...p.expenses_detail.map((e) => ({ label: (en && e.note_en) || t(e.note), amount: D(e.amount).neg().toFixed(2), kind: "line" as const,

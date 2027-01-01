@@ -43,6 +43,7 @@ from app.activities.general.modules.accounting.services import drawers, posting,
 from app.activities.general.modules.accounting.services import settings as acc_settings
 from app.activities.general.modules.accounting.services.posting import dr, cr
 from app.core.exceptions import BusinessError
+from app.framework.events import notify
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
@@ -149,6 +150,13 @@ async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
         lines.append(_item("customer_deposits", "فلوس مدفوعة قبل الفاتورة", "Paid before the bill", held - ledger, account=_account(deposits),
                            debit_side=False, operational=held, ledger=ledger))
 
+    # Goods in the stock below that nobody is owed for yet, as their price isn't known.
+    unpriced = role("goods_unpriced")
+    waits, ledger = _q(await reports.unpriced_total(db, tenant_id)), -ledger_by_account.get(unpriced["id"], ZERO)
+    if waits != ledger:
+        lines.append(_item("goods_unpriced", "بضاعة استلمناها وسعرها لسه مش معروف", "Goods received, price not known yet", waits - ledger,
+                           account=_account(unpriced), debit_side=False, operational=waits, ledger=ledger))
+
     # Safes, banks and wallets: each one's money account.
     for kind, table, section in (("safe", "safes", "safes"), ("wallet", "payment_wallets", "wallets")):
         rows = (await db.execute(text(f"""
@@ -246,6 +254,7 @@ async def create(db: AsyncSession, tenant_id: uuid.UUID, on: date, user_id: uuid
     why, _ = await blockers(db, tenant_id, on)
     if why:
         raise BusinessError(why[0])
+    await notify("accounting.opening", db)  # the stock settles what rounding left, and goes in at what it is worth
     out = await plan(db, tenant_id, on)
     post_lines = []
     for i in out["lines"]:

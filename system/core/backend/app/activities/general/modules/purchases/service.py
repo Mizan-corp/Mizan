@@ -15,7 +15,7 @@ from app.framework import idempotency
 from app.framework.events import notify
 from app.activities.general.modules.finance.services import accounts
 from app.activities.general.modules.inventory.models.product import Product, Subcategory
-from app.activities.general.modules.purchases import no_supplier
+from app.activities.general.modules.purchases import no_supplier, pricing
 from app.activities.general.modules.purchases.models.purchase import POStatus, PurchaseOrder, PurchaseOrderItem
 from app.activities.general.modules.inventory.models.stock import MovementType
 from app.activities.general.modules.purchases.models.supplier_price import SupplierPrice
@@ -27,8 +27,12 @@ from app.activities.general.modules.inventory.schemas.stock import StockMovement
 from app.activities.general.modules.purchases.schemas.supplier_price import (
     SupplierPriceOut,
 )
-from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, lock_many, no_stock, record_movement, type_costs
+from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, lock_many, no_stock, record_movement
 from app.platform.tenancy.context import bound_tenant_id
+
+# What a supplier is owed is changed under this. A receipt or a return that has named him holds his row against FOR UPDATE, and two of
+# them would wait for one another; this one lets them name him.
+OWED = "SELECT 1 FROM suppliers WHERE id = :sid FOR NO KEY UPDATE"
 
 # ── Purchase Suggestions ────────────────────────────────────────────────────
 
@@ -207,7 +211,7 @@ async def get_purchase(db: AsyncSession, po_id: uuid.UUID) -> dict[str, Any]:
         FROM purchase_returns r LEFT JOIN users u ON u.id = r.created_by
         WHERE r.tenant_id = :tid AND r.po_id = :po ORDER BY r.created_at
     """), {"tid": bound_tenant_id(), "po": po_id})).mappings().all()
-    return {**dict(po._mapping), "items": [dict(r._mapping) for r in items_row.fetchall()],
+    return {**dict(po._mapping), "items": [dict(r._mapping) for r in items_row.fetchall()], "waiting": [dict(r._mapping) for r in await pricing.of_order(db, po_id)],
             "receipts": [{**dict(r), "items": [dict(i) for i in lines if i["receipt_id"] == r["id"]]} for r in receipts],
             "payments": [dict(p) for p in payments], "returns": [dict(r) for r in returns]}
 
@@ -253,7 +257,7 @@ async def create_purchase(
             notes=item.notes,
         ))
     await audit_log(db, "purchase", "create", current_user.id, current_user.full_name, po.id,
-                    {"po_number": po_number, "items": len(data.items), "total": str(sum(i.qty * i.unit_cost for i in data.items))},
+                    {"po_number": po_number, "items": len(data.items), "total": str(sum(i.qty * (i.unit_cost or 0) for i in data.items))},
                     f"أمر شراء {po_number}", branch_id=po.warehouse_id)
     await db.commit()
     await db.refresh(po)
@@ -435,8 +439,11 @@ async def receive_purchase(
                                      f"المتبقي في الأمر ({_qty_text(left)}) — سجّل الزيادة بأمر شراء جديد")
         if qty <= 0:
             continue
-        cost = Decimal(str(override.unit_cost)) if override is not None and override.unit_cost is not None \
-            else Decimal(str(item.unit_cost))
+        # 0 is free. None: nobody knows the price yet, and someone has to be owed for it later (pricing.py).
+        cost = override.unit_cost if override is not None and override.unit_cost is not None \
+            else None if override is not None and override.price_later else item.unit_cost
+        if cost is None and not po.supplier_id:
+            raise HTTPException(400, pricing.needs_a_price(names.get(item.product_id, ""), po.supplier_id))
         plan.append((item, qty, cost, override))
     if not plan:
         raise HTTPException(400, "لا توجد كميات للاستلام — أدخل كمية سطر واحد على الأقل")
@@ -450,14 +457,21 @@ async def receive_purchase(
     await db.flush()
 
     await lock_many(db, po.warehouse_id, [item.product_id for item, *_ in plan])
-    costs = text("SELECT id, name, avg_cost, cost_price FROM products WHERE id = ANY(:ids) ORDER BY name")
+    costs = text("SELECT id, name, ROUND(avg_cost, 4) AS avg_cost, cost_price FROM products WHERE id = ANY(:ids) ORDER BY name")
     received = {"ids": [item.product_id for item, *_ in plan]}
     costs_before = {r["id"]: r for r in (await db.execute(costs, received)).mappings()}
-    line_taxes = []
+    line_taxes, held, exact = [], Decimal("0"), Decimal("0")
     for item, qty, cost, override in plan:
-        tax = vat.line_tax(qty * cost, codes.get(item.product_id), vat_cfg.registered, inclusive)
+        if cost is None:
+            tax = vat.LineTax(None, Decimal("0"), Decimal("0"), Decimal("0"))
+            cost_net, worth = await pricing.came_in_at(db, item.product_id, qty)
+            held += worth
+        else:
+            tax = vat.line_tax(qty * cost, codes.get(item.product_id), vat_cfg.registered, inclusive)
+            cost_net = (tax.net / qty).quantize(Decimal("0.0001")) if vat_cfg.registered else cost
+            before, exact = exact, exact + qty * cost  # without VAT, the lines' amounts add up to the receipt's total
+            worth = tax.net if vat_cfg.registered else exact.quantize(Decimal("0.01")) - before.quantize(Decimal("0.01"))
         line_taxes.append(tax)
-        cost_net = (tax.net / qty).quantize(Decimal("0.0001")) if vat_cfg.registered else cost
         batch = override.batch_number if override is not None else None
         expiry = override.expiry_date if override is not None else None
         db.add(PurchaseReceiptItem(receipt_id=receipt.id, po_item_id=item.id, product_id=item.product_id, qty=qty,
@@ -474,30 +488,22 @@ async def receive_purchase(
             expiry_date=expiry,
             note=f"استلام {receipt.receipt_number} — {po.po_number}",
         )
-        await record_movement(db, mv, current_user.id, ref_id=po.id, ref_type="purchase", purchase_id=po.id)
+        await record_movement(db, mv, current_user.id, ref_id=po.id, ref_type="purchase", purchase_id=po.id, value=worth)
         # The line keeps what arrived in all its receipts: quantity, value without VAT and VAT. Its
         # unit cost stays the order's (each receipt keeps its own cost).
         item.qty_received = Decimal(str(item.qty_received or 0)) + qty
-        item.tax_code, item.tax_rate = tax.tax_code, tax.tax_rate
         item.tax_amount = Decimal(str(item.tax_amount or 0)) + tax.tax
         item.net_amount = Decimal(str(item.net_amount or 0)) + tax.net
-
-        # The product's listed cost becomes the last purchase price (unless the workspace switched
-        # `auto_update_purchase_price` off); the price history records it either way.
-        old_cost = (await db.execute(text("SELECT cost_price FROM products WHERE id=:id"), {"id": item.product_id})).scalar()
-        last_cost = cost_net.quantize(Decimal("0.01"))  # the last purchase price, without VAT when registered
-        if update_cost_price:
-            await type_costs(db, {item.product_id: last_cost}, current_user.id)
-        await db.execute(text("""
-            INSERT INTO purchase_price_history (product_id, po_id, supplier_id, old_cost, new_cost)
-            VALUES (:pid, :po_id, :sid, :old, :new)
-        """), {"pid": item.product_id, "po_id": po_id, "sid": po.supplier_id, "old": old_cost, "new": last_cost})
+        if cost is not None:
+            item.tax_code, item.tax_rate = tax.tax_code, tax.tax_rate
+            item.unit_cost = cost if item.unit_cost is None else item.unit_cost
+            await pricing.price_paid(db, po, item.product_id, cost_net.quantize(Decimal("0.01")), update_cost_price, current_user)
 
     complete = all(Decimal(str(i.qty_received or 0)) >= Decimal(str(i.qty_ordered)) for i in items)
     po.status = POStatus.received if complete else POStatus.partial
     po.received_at = datetime.now(UTC)
 
-    total_cost = sum((qty * cost for _, qty, cost, _ in plan), Decimal("0")).quantize(Decimal("0.01"))
+    total_cost = sum((qty * (cost or 0) for _, qty, cost, _ in plan), Decimal("0")).quantize(Decimal("0.01"))
     tax_total = sum((t.tax for t in line_taxes), Decimal("0"))
     if vat_cfg.registered:
         # What the supplier is owed: each line's value without VAT plus its VAT.
@@ -510,7 +516,7 @@ async def receive_purchase(
     planned = Decimal(str(po.amount_paid or 0)) if status_before == "draft" else Decimal("0")
     amount_paid = total_cost if data.pay_all else Decimal(str(data.amount_paid)) if data.amount_paid is not None else planned
     safe_id, wallet_id = (data.safe_id, data.wallet_id) if (data.safe_id or data.wallet_id) else (po.safe_id, po.wallet_id)
-    if amount_paid > total_cost:
+    if amount_paid > total_cost and all(cost is not None for _, _, cost, _ in plan):  # else the rest is his, until the price is known
         raise HTTPException(400, f"المبلغ المدفوع ({amount_paid} ج.م) أكبر من قيمة هذا الاستلام ({total_cost} ج.م)")
     no_supplier.someone_is_owed(po.supplier_id, total_cost, amount_paid)
     if amount_paid > 0:
@@ -523,7 +529,7 @@ async def receive_purchase(
                                  user_id=current_user.id)
     else:
         safe_id = wallet_id = None
-    receipt.total, receipt.tax_amount, receipt.amount_paid = total_cost, tax_total, amount_paid
+    receipt.total, receipt.tax_amount, receipt.amount_paid, receipt.held = total_cost, tax_total, amount_paid, held
     receipt.safe_id, receipt.wallet_id = safe_id, wallet_id
     receipt.prices_include_vat = inclusive if vat_cfg.registered else None
     # The order keeps what was paid with all its receipts, and the last source.
@@ -532,7 +538,7 @@ async def receive_purchase(
         po.safe_id, po.wallet_id = safe_id, wallet_id
 
     if po.supplier_id:
-        await db.execute(text("SELECT 1 FROM suppliers WHERE id = :sid FOR UPDATE"), {"sid": po.supplier_id})
+        await db.execute(text(OWED), {"sid": po.supplier_id})
         # The receipt's value as a debit (we owe them), the payment as a credit.
         await db.execute(text("""
             INSERT INTO supplier_transactions (id, supplier_id, amount, type, reference_doc, notes, purchase_id, created_by)
@@ -586,7 +592,7 @@ async def receive_purchase(
     await notify("purchase.received", db, user_id=current_user.id, purchase={
         "id": po.id, "tenant_id": po.tenant_id, "po_number": po.po_number, "supplier_id": po.supplier_id,
         "warehouse_id": po.warehouse_id, "total": total_cost, "tax_amount": tax_total, "amount_paid": amount_paid,
-        "safe_id": safe_id, "wallet_id": wallet_id,
+        "safe_id": safe_id, "wallet_id": wallet_id, "held": held,
         "receipt_id": receipt.id, "receipt_number": receipt.receipt_number, "receipt_seq": seq})
     answer = {"detail": "Received", "po_number": po.po_number, "receipt_number": receipt.receipt_number,
               "receipt_id": str(receipt.id), "status": _status(po), "total": total_cost}
@@ -922,7 +928,8 @@ async def delete_supplier_price(
 
 async def _po_quantities(db: AsyncSession, po_id: uuid.UUID) -> dict[uuid.UUID, dict[str, Decimal]]:
     """Per product of a purchase order: what was received (in all its receipts), its average cost on
-    that order, and what has already gone back to the supplier."""
+    that order, and what has already gone back to the supplier. `priced`, `priced_returned`: of those, the pieces with a price
+    (`waiting` for one: the rest that is still here), which is all that `unit_cost`, `net` and `tax` are about."""
     received = (await db.execute(text("""
         SELECT product_id, SUM(qty_received) AS qty, SUM(qty_received * unit_cost) AS value,
                SUM(COALESCE(net_amount, qty_received * unit_cost)) AS net, SUM(tax_amount) AS tax,
@@ -934,15 +941,23 @@ async def _po_quantities(db: AsyncSession, po_id: uuid.UUID) -> dict[uuid.UUID, 
         JOIN purchase_returns r ON r.id = i.return_id
         WHERE i.tenant_id = :tid AND r.po_id = :po GROUP BY i.product_id
     """), {"tid": bound_tenant_id(), "po": po_id})).all()}
+    not_priced = {r.product_id: r for r in (await db.execute(text("""
+        SELECT i.product_id, COALESCE(SUM(i.qty - i.sent_back) FILTER (WHERE i.unit_cost IS NULL), 0) AS waiting, SUM(i.sent_back) AS sent_back
+          FROM purchase_receipt_items i JOIN purchase_receipts r ON r.id = i.receipt_id
+         WHERE i.tenant_id = :tid AND r.po_id = :po GROUP BY i.product_id HAVING bool_or(i.unit_cost IS NULL) OR SUM(i.sent_back) > 0
+    """), {"tid": bound_tenant_id(), "po": po_id})).all()}
     out = {}
     for r in received:
-        qty = Decimal(str(r.qty or 0))
+        waits = not_priced.get(r.product_id)
+        waiting, sent_back = (waits.waiting, waits.sent_back) if waits else (Decimal("0"), Decimal("0"))
+        whole, back = Decimal(str(r.qty or 0)), returned.get(r.product_id, Decimal("0"))
+        qty = whole - waiting - sent_back
         vat = r.tax_code is not None  # received with VAT data (ADR-014 D6): costs are without VAT
         # What the receipts brought in without VAT (several receipts may each have had their own
         # cost); lines received before net_amount was kept fall back to quantity × cost.
         value = Decimal(str(r.net or 0))
         cost = (value / qty).quantize(Decimal("0.01")) if qty > 0 else Decimal("0")
-        out[r.product_id] = {"received": qty, "returned": returned.get(r.product_id, Decimal("0")), "unit_cost": cost,
+        out[r.product_id] = {"received": whole, "returned": back, "priced": qty, "priced_returned": back - sent_back, "waiting": waiting, "unit_cost": cost,
                              "vat": vat, "net": value, "tax": Decimal(str(r.tax or 0)), "tax_code": r.tax_code,
                              "tax_rate": Decimal(str(r.tax_rate or 0))}
     return out
@@ -967,7 +982,7 @@ async def list_purchase_returns(db: AsyncSession, po_id: uuid.UUID) -> dict[str,
         "returns": [{**dict(r), "items": [dict(i) for i in items if i["return_id"] == r["id"]]} for r in rets],
         "returnable": [{"product_id": pid, "product_name": names[pid]["name"] if pid in names else None,
                         "product_name_en": names[pid]["name_en"] if pid in names else None, "unit_cost": q["unit_cost"],
-                        "unit_tax": (q["tax"] / q["received"]).quantize(Decimal("0.01")) if q["received"] > 0 else Decimal("0"),
+                        "unit_tax": (q["tax"] / q["priced"]).quantize(Decimal("0.01")) if q["priced"] > 0 else Decimal("0"), "waiting": q["waiting"],
                         "received": q["received"], "returned": q["returned"],
                         "returnable": max(Decimal("0"), q["received"] - q["returned"])}
                        for pid, q in quantities.items()],
@@ -982,7 +997,7 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
     returned. What the goods were worth lowers the supplier's balance, except the part the supplier
     pays back now into a safe or wallet (`refund_amount`). Callers commit through this function."""
     from app.activities.general.modules.finance.services import payments
-    from app.activities.general.modules.inventory.services.stock import apply_movement, get_balance
+    from app.activities.general.modules.inventory.services.stock import apply_movement
     from app.activities.general.modules.purchases.models.purchase_return import PurchaseReturn, PurchaseReturnItem
 
     sent = {"po_id": po_id, **data.model_dump(exclude={"client_id"})} if key else {}
@@ -1001,6 +1016,7 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
     from app.platform.settings.vat import portion
 
     lines = []  # (product, qty, unit cost without VAT, value without VAT, tax, tax code, tax rate)
+    not_priced = []  # (line that waits for its price, pieces of it)
     for product_id, qty in sorted(wanted.items(), key=lambda kv: str(kv[0])):
         q = quantities.get(product_id)
         if q is None:
@@ -1008,10 +1024,16 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
         left = q["received"] - q["returned"]
         if qty > left:
             raise HTTPException(400, f"الكمية المرتجعة ({qty}) أكبر من المتاح للإرجاع ({left}) من هذا الصنف")
+        if q["waiting"]:
+            taken = await pricing.take_back(db, [ln for ln in await pricing.of_order(db, po_id, lock=True) if ln.product_id == product_id], qty)
+            not_priced += taken
+            qty -= sum((pieces for _, pieces in taken), Decimal("0"))
+            if not qty:
+                continue
         if q["vat"]:
             # The order's own value and VAT, in proportion (ADR-014 D6): never the product's code today.
-            value = portion(q["net"], q["returned"], qty, q["received"])
-            tax = portion(q["tax"], q["returned"], qty, q["received"])
+            value = portion(q["net"], q["priced_returned"], qty, q["priced"])
+            tax = portion(q["tax"], q["priced_returned"], qty, q["priced"])
             lines.append((product_id, qty, (value / qty).quantize(Decimal("0.0001")), value, tax, q["tax_code"], q["tax_rate"]))
         else:
             lines.append((product_id, qty, q["unit_cost"], (qty * q["unit_cost"]).quantize(Decimal("0.01")), Decimal("0"),
@@ -1030,13 +1052,10 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
         data.safe_id = data.wallet_id = None
 
     # Products first, then balances: the same lock order as a receipt (see inventory stock._movement_cost).
-    await db.execute(text("SELECT id FROM products WHERE id = ANY(:ids) ORDER BY id FOR UPDATE"),
-                     {"ids": [ln[0] for ln in lines]})
-    for product_id, qty, *_ in lines:
-        balance = await get_balance(db, product_id, po.warehouse_id, for_update=True)
-        if balance < qty:
-            name = await db.scalar(text("SELECT name FROM products WHERE id = :id"), {"id": product_id})
-            raise HTTPException(400, f"رصيد «{name}» في المخزن ({balance}) أقل من الكمية المرتجعة ({qty})")
+    here = await lock_many(db, po.warehouse_id, list(wanted))
+    for product_id, qty in wanted.items():
+        if here[product_id].balance < qty:
+            raise HTTPException(400, f"رصيد «{here[product_id].name}» في المخزن ({here[product_id].balance}) أقل من الكمية المرتجعة ({qty})")
 
     await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"purchase_returns:{po.tenant_id}"})
     last = await db.scalar(text(
@@ -1045,14 +1064,22 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
     ret = PurchaseReturn(return_number=f"PRT-{int(last) + 1:06d}", po_id=po.id, supplier_id=po.supplier_id,
                          warehouse_id=po.warehouse_id, total=total, tax_amount=tax_total, refund_amount=refund,
                          safe_id=data.safe_id,
+                         held=sum(((n * ln.held_cost).quantize(Decimal("0.01")) for ln, n in not_priced if not ln.first), Decimal("0")),
+                         first_cost=sum(((n * ln.held_cost).quantize(Decimal("0.01")) for ln, n in not_priced if ln.first), Decimal("0")),
                          wallet_id=data.wallet_id, notes=data.notes, created_by=current_user.id)
     db.add(ret)
     await db.flush()
+    for ln, pieces in not_priced:
+        db.add(PurchaseReturnItem(return_id=ret.id, product_id=ln.product_id, qty=pieces, unit_cost=None, net_amount=0))
+        await apply_movement(db, product_id=ln.product_id, warehouse_id=po.warehouse_id, movement_type=MovementType.return_out, qty=pieces, unit_cost=ln.held_cost,
+                             value=(pieces * ln.held_cost).quantize(Decimal("0.01")),
+                             created_by=current_user.id, ref_id=ret.id, ref_type="purchase_return", purchase_id=po.id,
+                             note=f"مرتجع مشتريات {ret.return_number} — {po.po_number}")
     for product_id, qty, cost, value, tax, code, rate in lines:
         db.add(PurchaseReturnItem(return_id=ret.id, product_id=product_id, qty=qty, unit_cost=cost.quantize(Decimal("0.01")),
                                   tax_code=code, tax_rate=rate, tax_amount=tax, net_amount=value))
         await apply_movement(db, product_id=product_id, warehouse_id=po.warehouse_id,
-                             movement_type=MovementType.return_out, qty=qty, unit_cost=cost,
+                             movement_type=MovementType.return_out, qty=qty, unit_cost=cost, value=value,
                              created_by=current_user.id, ref_id=ret.id, ref_type="purchase_return",
                              purchase_id=po.id, note=f"مرتجع مشتريات {ret.return_number} — {po.po_number}")
     if refund > 0:
@@ -1060,7 +1087,7 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
                                 ref_id=ret.id, note=f"استرداد من مورد — مرتجع {ret.return_number}", user_id=current_user.id)
     owed_less = total - refund
     if po.supplier_id and owed_less > 0:
-        await db.execute(text("SELECT 1 FROM suppliers WHERE id = :sid FOR UPDATE"), {"sid": po.supplier_id})
+        await db.execute(text(OWED), {"sid": po.supplier_id})
         await db.execute(text("""
             INSERT INTO supplier_transactions (id, supplier_id, amount, type, reference_doc, notes, purchase_id, created_by)
             VALUES (gen_random_uuid(), :sid, :amt, 'credit', :ref, 'مرتجع مشتريات', :po, :uid)
@@ -1070,7 +1097,7 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
     await notify("purchase.returned", db, user_id=current_user.id, purchase_return={
         "id": ret.id, "tenant_id": ret.tenant_id, "return_number": ret.return_number, "supplier_id": ret.supplier_id,
         "warehouse_id": ret.warehouse_id, "total": total, "tax_amount": tax_total, "refund_amount": refund,
-        "safe_id": ret.safe_id,
+        "safe_id": ret.safe_id, "held": ret.held, "first_cost": ret.first_cost,
         "wallet_id": ret.wallet_id})
     answer = {"id": str(ret.id), "return_number": ret.return_number, "total": total, "tax_amount": tax_total,
               "refund_amount": refund,

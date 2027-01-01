@@ -304,10 +304,11 @@ def _recorded(days: list[dict]) -> dict[str, int]:
     return {"attended": came, "leave": sum(1 for d in days if d["status"] == "leave"), "over": 0}
 
 
-def attendance(shop: Shop, month: str, rows: list[dict], day_off: int, salaries: dict | None = None) -> str:
+def attendance(shop: Shop, month: str, rows: list[dict], day_off: int, salaries: dict | None = None, of_branches: str = "") -> str:
     """`rows`: the days recorded, an employee's together, each with `employee_id`, `name`, `emp_code`, `position` and the
     day's own columns; `day_off`: the shop's weekly one (Monday is 0). `salaries`: of each employee, what their days came to
-    in the salary, so the days counted, the hours and the notes here are those of their detailed report."""
+    in the salary, so the days counted, the hours and the notes here are those of their detailed report. `of_branches`: whose people
+    they are, when it isn't everybody."""
     lang, w, salaries = shop.lang, WORDS[shop.lang], salaries or {}
     counted = {(who, d["date"]): d for who, pay in salaries.items() for d in pay["daily_breakdown"] if d.get("date")}
 
@@ -346,7 +347,7 @@ def attendance(shop: Shop, month: str, rows: list[dict], day_off: int, salaries:
         body.append(f'<tbody class="last"><tr class="who"><td colspan="5"><p><span>{about}</span><span>{total}</span></p></td></tr>{"".join(day(d) for d in days[:2])}</tbody>'
                     f'<tbody>{"".join(day(d) for d in days[2:])}</tbody>')
     return sheet.page(
-        shop, w["attendance"], month_name(month, lang), sheet.style(shop, _CSS), _heading(shop, w["attendance"], month),
+        shop, w["attendance"], month_name(month, lang), sheet.style(shop, _CSS), _heading(shop, w["attendance"], month, of_branches),
         sheet.party(w["people"], str(people), (Html(_line(*came_to(rows, *of))) if rows else "",), state=(w["all_hours"], quantity(all_hours), "")),
         f'<table class="lines days"><thead><tr><th>{h(w["day"])}</th><th>{h(w["in"])}</th><th>{h(w["out"])}</th><th class="n">{h(w["hours"])}</th><th class="nt">{h(w["note"])}</th></tr></thead>{"".join(body)}</table>'
         if rows else f'<p class="none">{h(w["none_attended"])}</p>', dialog=True)

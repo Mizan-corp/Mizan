@@ -16,6 +16,8 @@ A field: {"key", "label", "label_en", "type", "required", "hidden", "searchable"
 - `sensitive`: shown as MASK in lists to a role without the `privacy` permission, and to everyone in a
   downloaded file. Never printed: a paper that prints a record's fields leaves it out;
   a form that sends MASK back keeps the stored value. A sensitive field is never `public`.
+  `opens_with` (a variant's): the permissions that open its value beside `privacy`, for work that can't be
+  done without it. `kept_until` "closed" (a variant's): the record's module wipes it when the record closes.
 - `public`: may be shown on the site (a ticket's device model), never a sensitive one.
 - `searchable` (a variant's): the record's table has an expression index on the value, named
   ix_<table>_extra_<key>, added by a migration (tests check every one exists).
@@ -100,9 +102,9 @@ def _normalized(field: dict) -> dict:
 
 
 def variant_fields(record: str, activity_id: str | None) -> list[dict]:
-    """The fields the workspace's variants add to a record, in order."""
+    """The fields the workspace's variants add to a record, in order: a module's own `standard` where the activity has none."""
     out: list[dict] = []
-    for module_id in variants.variants_for(activity_id):
+    for module_id in variants.all_variants():
         for f in (variants.variant(module_id, activity_id).get("fields") or {}).get(record, []):
             if isinstance(f, dict) and f.get("key"):
                 out.append({**f, "source": f"{module_id}.{variants.variant_of(module_id, activity_id)}"})
@@ -261,6 +263,13 @@ def sees_sensitive(user) -> bool:
     from app.platform.permissions.access import can
 
     return user is not None and can(user, PRIVACY)
+
+
+def may_open(user, field: dict) -> bool:
+    """Whether `user` may open this sensitive field's value, where a record gives it on its own."""
+    from app.platform.permissions.access import can
+
+    return user is not None and any(can(user, p) for p in (PRIVACY, *(field.get("opens_with") or ())))
 
 
 async def masker(db: AsyncSession, record: str, user, activity_id: str | None = None) -> Callable[[dict | None], dict | None]:

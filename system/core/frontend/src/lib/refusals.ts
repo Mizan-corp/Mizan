@@ -24,6 +24,10 @@ export const REFUSALS: Record<string, string> = {
   "وصلت إلى الحد الأقصى لعدد الفروع المسموح به في باقتك ({}/{}). يرجى ترقية باقتك لإضافة فرع جديد.": "You've reached your plan's limit of branches ({}/{}). Upgrade to add another.",
   "مساحة التخزين ممتلئة: لا يمكن رفع ملفات جديدة. حرّر مساحة أو رقِّ الباقة من لوحة المالك؛ البيع والعمل اليومي مستمران.": "Storage is full, so new files can't be uploaded. Free some space, or upgrade from the owner panel. Selling and daily work go on.",
 
+  // The website
+  "قسم «{}» فيه كلام مثال مكان كلام العملاء. اكتب كلام عميل حقيقي واسمه، أو امسح القسم، وبعدين انشر.": "The section “{}” has example text where customers' words belong. Write a real customer's words and name, or delete the section, then publish.",
+  "الصفحة فيها كلام مثال مكان كلام العملاء. اكتب كلام عميل حقيقي واسمه، أو امسح القسم، وبعدين انشر.": "The page has example text where customers' words belong. Write a real customer's words and name, or delete the section, then publish.",
+
   // A pharmacy's batches
   "رقم التشغيلة وتاريخ الصلاحية مطلوبان عند استلام هذا الصنف": "This product needs its batch number and expiry date before it goes into stock.",
   "تاريخ صلاحية التشغيلة {} مطلوب": "Batch {} needs its expiry date.",
@@ -182,6 +186,9 @@ export const REFUSALS: Record<string, string> = {
   "المرحلة دي بتتغيّر لما تسجّل رد العميل على السعر. سجّله من خانة «السعر» في التذكرة.": "This stage changes when you record the customer's answer to the price. Record it under “Price” on the ticket.",
   "مراحل الصيانة هنا مفيهاش مرحلة إلغاء": "The repair stages here have no cancelled stage.",
   "اكتب الجهاز": "Write what the device is.",
+  "الخانة دي سرّية، ومالكش صلاحية تفتحها": "This field is private, and you may not open it.",
+  "مفيش حاجة محفوظة هنا": "Nothing is kept here.",
+  "التذكرة خلصت، فمش هينفع تكتب عليها حاجة سرّية": "The ticket is over, so nothing private can be written on it.",
   "التذكرة خلصت، فمش هينفع تنقلها لفرع تاني": "The ticket is over, so it can't go to another branch.",
   "الفرع ده مش موجود أو موقوف. اختار فرع تاني.": "This branch isn't there, or it was stopped. Choose another.",
   "اكتب اسم العميل": "Write the customer's name.",

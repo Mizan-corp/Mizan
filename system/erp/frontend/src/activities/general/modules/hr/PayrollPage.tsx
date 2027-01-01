@@ -38,7 +38,7 @@ interface Period {
   attendance_from?: string | null;
   /** Attendance records in the month. */
   attendance_days: number;
-  /** Whose salary, records, attendance or shift changed since the month was calculated: it isn't submitted or approved before it's calculated again. */
+  /** Whose salary, records, attendance or shift changed since the month was calculated, or who isn't in it and would be: it isn't submitted or approved before it's calculated again. */
   changed: Changed[];
   /** The shop's payroll rules changed since. */
   changed_rules: string[];
@@ -61,6 +61,8 @@ type Change =
   | { what: "shift"; from: string | null; to: string | null }
   | { what: Kind; change: "added" | "removed"; amount: string; date: string }
   | { what: "left"; to: string | null }
+  /** The calculation would put them in the month, and they have no pay in it. `hired`: their start date, when it is written; `back`: they had stopped and came back. */
+  | { what: "missing"; hired: string | null; back: boolean }
   | { what: "attendance" }
   | { what: "lateness" }
   | { what: "hired" };
@@ -296,7 +298,7 @@ export default function PayrollPage() {
               <Badge tone="warning">{L("معتمد — بانتظار الصرف من صاحب صلاحية صرف الرواتب", "Approved. Waiting for someone who can pay salaries")}</Badge>
             )}
           </div>
-          {status === "approved" && changes.length > 0 && <SinceApproval people={changes} cur={cur} />}
+          {(status === "approved" || status === "paid") && changes.length > 0 && <SinceApproval people={changes} paid={status === "paid"} cur={cur} />}
           {!asking && <PayBasis whole={rows.length ? whole : basis === "full"} stale={stale} adjustable={adjustable} attendanceDays={attendanceDays} from={period.data?.attendance_from} />}
           {actionError && <div className="mt-3"><ErrorBox message={actionError.message} /></div>}
           {status === "approved" && (
@@ -467,6 +469,8 @@ function useSayChange(cur: string) {
     if (c.what === "shift") return L(`الوردية كانت ${c.from ?? "مش محددة"} وبقت ${c.to ?? "مش محددة"}`, `shift was ${c.from ?? "not set"}, now ${c.to ?? "not set"}`);
     if (c.what === "salary") return L(`المرتب كان ${moneyIn(c.from, cur)} وبقى ${moneyIn(c.to, cur)}`, `salary was ${moneyIn(c.from, cur)}, now ${moneyIn(c.to, cur)}`);
     if (c.what === "left") return c.to ? L(`آخر يوم شغل ${dayMonth(c.to)}`, `last day worked ${dayMonth(c.to)}`) : L("رجع الشغل", "back at work");
+    if (c.what === "missing" && c.back) return L("رجع الشغل بعد الحساب", "back at work since the calculation");
+    if (c.what === "missing") return L("اتضاف بعد الحساب", "added after the calculation") + (c.hired ? "" : L("، ومن غير تاريخ تعيين", ", with no start date"));
     if (c.what === "advances") return L(`السلف كانت ${moneyIn(c.from, cur)} وبقت ${moneyIn(c.to, cur)}`, `advances were ${moneyIn(c.from, cur)}, now ${moneyIn(c.to, cur)}`);
     const [ar, en] = KIND[c.what];
     return L(`${ar} ${moneyIn(c.amount, cur)} بتاريخ ${dayMonth(c.date)}`, `${en} of ${moneyIn(c.amount, cur)} on ${dayMonth(c.date)}`) + (c.change === "removed" ? L(" اتشالت", ", removed") : "");
@@ -502,6 +506,7 @@ const COUNTED_ONCE = "missed_punch_counted_once", AWAY_COUNTED = "days_away_coun
 
 function ChangedSince({ people, rules, cur }: { people: Changed[]; rules: string[]; cur: string }) {
   const { L } = useText();
+  const missing = people.flatMap((p) => p.changes.filter((c) => c.what === "missing"));
   const theirs = rules.filter((k) => k !== COUNTED_ONCE && k !== AWAY_COUNTED);
   return (
     <div role="status" className="mt-4 rounded-xl border border-line p-3 text-sm">
@@ -510,18 +515,28 @@ function ChangedSince({ people, rules, cur }: { people: Changed[]; rules: string
       {rules.includes(AWAY_COUNTED) && <p className="py-1">{L("الإجازة والمأمورية اللي متسجلين من غير وقت بقوا بيتحسبوا. كانوا بيتحسبوا غياب.", "A leave or an errand recorded with no time is now counted. It used to be taken for an absence.")}</p>}
       {theirs.length > 0 && <p className="py-1">{L("إعدادات الرواتب:", "Payroll settings:")} {[...new Set(theirs.map((k) => ruleName(k, L)))].join(L("، ", ", "))}</p>}
       <ChangeLines people={people} cur={cur} />
+      {missing.some((c) => !c.back && !c.hired) && <p className="py-1 text-muted">{L("اللي مالوش تاريخ تعيين بيدخل في الشهر ده. لو بدأ بعده، اكتب تاريخ تعيينه قبل ما تحسب.", "Someone with no start date is counted in this month. If they started after it, write their start date before you calculate.")}</p>}
+      {missing.some((c) => c.back) && <p className="py-1 text-muted">{L("اللي رجع الشغل بيدخل في الشهر ده. لو رجع بعده، غيّر تاريخ تعيينه ليوم رجوعه قبل ما تحسب.", "Someone who came back is counted in this month. If they came back after it, change their start date to the day they returned before you calculate.")}</p>}
     </div>
   );
 }
 
 /** What changed after the approval. The month is paid as approved, and the next one counts it; but for a last day,
- *  which only this month could. */
-function SinceApproval({ people, cur }: { people: Changed[]; cur: string }) {
+ *  which only this month could, and whoever isn't in it, who is said of a paid month too. */
+function SinceApproval({ people, paid, cur }: { people: Changed[]; paid: boolean; cur: string }) {
   const { L } = useText();
-  const only = (left: boolean) => people.map((p) => ({ ...p, changes: p.changes.filter((c) => (c.what === "left") === left) })).filter((p) => p.changes.length > 0);
-  const next = only(false), left = only(true);
+  const only = (kind: "left" | "missing" | null) => people.map((p) => ({ ...p, changes: p.changes.filter((c) => (c.what === "left" || c.what === "missing" ? c.what : null) === kind) })).filter((p) => p.changes.length > 0);
+  const next = only(null), left = only("left"), missing = only("missing"), one = missing.length === 1;
   return (
     <div role="status" className="mt-4 space-y-3 text-sm text-muted">
+      {missing.length > 0 && (
+        <div className="text-ink">
+          <p>{one ? L("في موظف مش في مرتبات الشهر ده،", "This employee isn't in the month's payroll,") : L("في موظفين مش في مرتبات الشهر ده،", "These employees aren't in the month's payroll,")}{" "}
+            {paid ? one ? L("والشهر اتصرف من غيره.", "and it was paid without them.") : L("والشهر اتصرف من غيرهم.", "and it was paid without them.")
+              : L(`والشهر هيتصرف زي ما اتعتمد. عشان ${one ? "تضيفه" : "تضيفهم"}، افتح الشهر تاني.`, "and it is paid as approved. To add them, open the month again.")}</p>
+          <Few items={missing} className="mt-1">{(p) => <li key={p.employee_id} className="py-1"><strong className="font-semibold"><bdi>{p.name}</bdi></strong></li>}</Few>
+        </div>
+      )}
       {next.length > 0 && <div><p>{L("اتغير بعد الاعتماد، وهيتحسب الشهر الجاي", "Changed since the approval, and counted next month")}</p><ChangeLines people={next} cur={cur} /></div>}
       {left.length > 0 && <div><p>{L("آخر يوم شغل اتغيّر بعد الاعتماد، والشهر هيتصرف زي ما اتعتمد. لو عايز تحسبه بأيامهم، افتح الشهر تاني.", "The last day worked changed since the approval, and the month is paid as approved. To pay by their days, open the month again.")}</p><ChangeLines people={left} cur={cur} /></div>}
     </div>

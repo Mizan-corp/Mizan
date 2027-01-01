@@ -188,7 +188,7 @@ async def test_the_employees_list_is_paged_and_searched():
     h = _headers(ws, "admin")
     async with hr_client() as c:
         first = (await c.get("/hr/employees", params={"page_size": 1}, headers=h)).json()
-        assert set(first) == {"items", "total", "page", "page_size"} and first["total"] == 2 and len(first["items"]) == 1
+        assert set(first) == {"items", "total", "page", "page_size", "without_branch"} and first["total"] == 2 and len(first["items"]) == 1
         second = (await c.get("/hr/employees", params={"page_size": 1, "page": 2}, headers=h)).json()
         assert first["items"][0]["id"] != second["items"][0]["id"]
         found = (await c.get("/hr/employees", params={"q": "ب"}, headers=h)).json()

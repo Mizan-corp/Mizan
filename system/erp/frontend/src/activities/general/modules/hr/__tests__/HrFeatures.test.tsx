@@ -53,9 +53,11 @@ it("without attendance has no tab for it, opens on the employees, and offers to 
   expect(screen.getByRole("link", { name: "شغّله" }).getAttribute("href")).toContain("/settings/payroll?at=hr.records_attendance");
   expect(screen.getByText(/الحضور مقفول/)).toBeTruthy();
   cleanup();
-  may.payroll = false;
+  may.payroll = false; // a branch's manager, who opens it by its address
   show({ "hr.advances": true });
-  expect(screen.queryByText(/الحضور مقفول/)).toBeNull();
+  expect(screen.getByRole("heading", { name: "الحضور والإجازات" })).toBeTruthy();
+  expect(screen.getByText("المحل موقّف تسجيل الحضور.")).toBeTruthy();
+  expect(screen.queryByRole("tab")).toBeNull();
 });
 
 it("doesn't say attendance is off before it knows", () => {

@@ -23,6 +23,8 @@ FEATURE = "repairs.parts_invoice"
 STILL_ON = "فيه قطع على التذكرة لسه من غير فاتورة. اعمل الفاتورة، أو شيل القطع اللي ما اتركبتش عشان ترجع المخزون."
 NOT_BILLED = "العميل وافق على السعر ولسه مفيش فاتورة للجهاز ده. من غيرها فلوسه مش هتبان في الدرج ولا في المبيعات."
 NOT_BILLED_EN = "The customer agreed to the price and this device has no invoice yet. Without one, its money shows neither in the drawer nor in the sales."
+NOT_PRICED = "الجهاز ده هيتسلّم من غير سعر متفق عليه ولا فاتورة. لو أخدت فلوس عليه، مش هتبان في الدرج ولا في المبيعات."
+NOT_PRICED_EN = "This device would go with no agreed price and no invoice. If you took money for it, that shows neither in the drawer nor in the sales."
 HELD_CANCEL = "فيه فلوس مدفوعة قبل الفاتورة على التذكرة دي. اختار الأول: ترجع للعميل دلوقتي، ولا لسه ما استلمهاش."
 HELD_CANCEL_EN = "There is money paid before the invoice on this ticket. Choose first: it is given back now, or the customer hasn’t collected it yet."
 HELD_DONE = "فيه فلوس مدفوعة قبل الفاتورة على التذكرة دي. اعمل الفاتورة عشان تتخصم منها، أو رجّعها للعميل الأول."
@@ -32,6 +34,11 @@ BILLED = "التذكرة دي ليها فاتورة ({number}). لو فيها غ
 
 async def is_on(db: AsyncSession) -> bool:
     return (await features.of_workspace(db)).has(FEATURE)
+
+
+def place(out_of) -> held.Place | None:
+    """Where what was paid before Mizan is given back from, as the screen named it (schemas.OutOf)."""
+    return out_of and held.Place(out_of.method, out_of.safe_id, out_of.wallet_id)
 
 
 async def held_of(db: AsyncSession, ticket: RepairTicket) -> held.Held:
@@ -91,11 +98,12 @@ async def refuse_billed(db: AsyncSession, ticket: RepairTicket) -> None:
 
 
 class NotBilled(HTTPException):
-    """The device would be handed over with nothing recorded of what was agreed for it. Asked, never refused: the caller
-    says why (`unbilled_reason`) and it goes, as a shop may have taken the money another way."""
+    """The device would be handed over with nothing recorded of what was agreed for it, or with no price `agreed` at all. Asked,
+    never refused: the caller says why (`unbilled_reason`) and it goes, as a shop may have taken the money another way."""
 
-    def __init__(self):
-        super().__init__(status_code=409, detail=NOT_BILLED)
+    def __init__(self, agreed: bool = True):
+        super().__init__(status_code=409, detail=NOT_BILLED if agreed else NOT_PRICED)
+        self.en, self.code = (NOT_BILLED_EN, "not_billed") if agreed else (NOT_PRICED_EN, "not_priced")
 
 
 def gone_unbilled(ticket: RepairTicket, reason: str | None = None, user=None) -> None:
@@ -106,15 +114,14 @@ def gone_unbilled(ticket: RepairTicket, reason: str | None = None, user=None) ->
     ticket.unbilled_at = datetime.now(UTC) if reason else None
 
 
-async def check_billed(db: AsyncSession, ticket: RepairTicket, price, reason: str | None) -> bool:
-    """Before a ticket is done: whether it goes without the invoice of the price its customer agreed to. Never so in a
-    shop that makes no invoices here."""
-    if price is None or price.decision != "approved" or await invoice_of(db, ticket) is not None:
-        return False
-    if not await is_on(db):
+async def check_billed(db: AsyncSession, ticket: RepairTicket, price, reason: str | None, repaired: bool) -> bool:
+    """Before a ticket is done: whether it goes without the invoice of the price its customer agreed to or, `repaired`, with
+    neither a price nor an invoice. Never so in a shop that makes no invoices here."""
+    agreed = price is not None and price.decision == "approved"
+    if not (agreed or repaired) or await invoice_of(db, ticket) is not None or not await is_on(db):
         return False
     if not reason:
-        raise NotBilled
+        raise NotBilled(agreed)
     return True
 
 

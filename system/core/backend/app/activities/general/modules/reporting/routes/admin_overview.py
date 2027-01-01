@@ -60,7 +60,9 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
         ORDER BY revenue DESC
     """), params)).mappings().all()
     uncosted = await rs.uncosted_sales(db, start, end, Scope(None))
-    branches_data = [{**dict(b), **{k: rs.money(b[k]) for k in ("revenue", "delivery", "gross_profit", "credit_sales", "cash_sales")},
+    late = await rs.late_costs(db, start, end, Scope(None))
+    branches_data = [{**dict(b), **{k: rs.money(b[k]) for k in ("revenue", "delivery", "credit_sales", "cash_sales")},
+                      "gross_profit": rs.money(b["gross_profit"] - late.change(b["id"])),
                       "uncosted_sales": uncosted[b["id"]]["sales"] if b["id"] in uncosted else "0.00"} for b in branches]
 
     # 2. Stock per warehouse at the average cost (the ledger's valuation) and at retail: of what each has
@@ -149,6 +151,8 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
             "net_capital": rs.money(total_stock_cost + total_cash + total_safes + total_customer_debt - total_supplier_debt),
         },
         "uncosted": uncosted[None],
+        "late_cost": late.line(),
+        "closed": await rs.in_closed_month(db, fd),
         "branches": branches_data,
         "stock_per_warehouse": [s for s in stock_data if D(s["stock_cost_value"]) != 0 or D(str(s["total_units"])) != 0 or s["uncounted"]],
         "low_stock": [{**dict(r), "total_qty": rs.qty(r["total_qty"])} for r in low_stock],

@@ -377,7 +377,7 @@ two, under `== host files against <sha>` in the job log:
   **After a rollback, do not act on the lines:** they compare homie with an older release.
 - **Nothing from the image runs on homie.** The copies come out of a container that is created and never
   started. From the image's list, `host-drift.sh` accepts only paths under `/srv/mizan/`,
-  `/usr/local/sbin/mizan-*` and `/etc/systemd/system/mizan-*`.
+  `/usr/local/sbin/mizan-*`, `/etc/systemd/system/mizan-*` and a `mizan-*.conf` in a unit's `.d` folder there.
 
 To install a file, work between releases, from a checkout of the released commit. Keep the old copy in
 `/srv/mizan/before/`: next to a script in `/usr/local/sbin` or a unit it would show up as host-only.
@@ -402,6 +402,13 @@ f=mizan-guard.service; to=/etc/systemd/system; mode=644
 mkdir -p /srv/mizan/before && cp $to/$f /srv/mizan/before/$f.$(date +%F) && sudo install -m $mode /tmp/$f $to/$f
 sudo systemctl daemon-reload              # after a unit
 sudo systemctl restart mizan-guard        # after mizan-guard.sh or mizan-guard.service
+
+# the memory drop-ins (deploy/server/README.md, "Memory on homie"): copy both files to homie, then on homie
+sudo install -D -m 644 /tmp/mizan-system-slice.conf /etc/systemd/system/system.slice.d/mizan-memory.conf
+for unit in apt-daily apt-daily-upgrade packagekit fwupd-refresh man-db; do
+  sudo install -D -m 644 /tmp/mizan-background-memory.conf /etc/systemd/system/$unit.service.d/mizan-memory.conf
+done
+sudo systemctl daemon-reload && systemctl show system.slice -p MemoryLow
 ```
 
 Then compare again, with the running release: `sh /srv/mizan/host-drift.sh "$(sed -n 's/^MIZAN_TAG=//p' /srv/mizan/.env)"`.
@@ -410,7 +417,9 @@ If `nginx -t` refuses the new file, the edge keeps running the old one: put it b
 `cat before/nginx.conf.<date> > edge/nginx.conf` before anything restarts the edge.
 
 A release starts only the `api` and `web` slots from `compose.yaml`. A change to `postgres`, `edge` or
-`tunnel` in it takes effect when that service is recreated.
+`tunnel` in it takes effect when that service is recreated; a memory floor doesn't wait for that
+(deploy/server/README.md, "Memory on homie"). Never `docker compose up` without `--no-deps` here: it would
+recreate postgres too, if its lines have changed.
 
 The cutover to slots is the exception to all this: it uses `deploy.slots.sh`, because the live script
 must match the live layout (above).

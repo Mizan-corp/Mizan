@@ -24,7 +24,7 @@ export interface Role extends Named {
   may_give: boolean;
 }
 export interface Permission extends Named {
-  id: string; installed: boolean; area: { id: string; name: string; name_en: string }; may_give: boolean;
+  id: string; about?: string | null; about_en?: string | null; is_new?: boolean; installed: boolean; area: { id: string; name: string; name_en: string }; may_give: boolean;
   /** «كل الفروع» widens it. */
   manages: boolean;
   /** The whole company's, of no branch: it opens nothing without «كل الفروع». */

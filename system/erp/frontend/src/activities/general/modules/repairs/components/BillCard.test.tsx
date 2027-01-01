@@ -131,7 +131,7 @@ describe("a ticket's parts and invoice", () => {
     shift.here.mockResolvedValue(null);
     calls.invoice.mockRejectedValueOnce(new Error("لا توجد وردية مفتوحة لك في هذا الفرع — افتح وردية لتسجيل النقدية"))
       .mockRejectedValueOnce(new Error("إعدادات نقطة البيع تشترط وردية مفتوحة للبيع — افتح وردية أولاً"));
-    erp.get.mockResolvedValue([]); // no bank account written down: a transfer names none
+    erp.get.mockImplementation(async (path: string) => (path === "/safes" ? [{ id: "k1", name: "بنك مصر", safe_type: "bank" }] : []));
     open();
     fireEvent.click(button("اعمل الفاتورة"));
     const dialog = within(await screen.findByRole("dialog"));
@@ -144,7 +144,7 @@ describe("a ticket's parts and invoice", () => {
     fireEvent.click(dialog.getByRole("button", { name: "على الحساب" }));
     expect(dialog.queryByText(NO_SHIFT)).toBeNull();
     fireEvent.click(dialog.getByRole("button", { name: "تحويل بنكي" }));
-    await waitFor(() => expect(dialog.queryByRole("combobox")).toBeNull());
+    await waitFor(() => expect(dialog.getByRole<HTMLSelectElement>("combobox").value).toBe("safe:k1"));
     fireEvent.click(dialog.getByRole("button", { name: "اعمل الفاتورة" }));
     expect((await dialog.findByRole("alert")).textContent).toBe(NO_SHIFT);
     expect(dialog.getByRole("link", { name: "افتح وردية" })).toBeTruthy();

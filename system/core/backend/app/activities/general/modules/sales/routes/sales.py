@@ -74,7 +74,7 @@ async def _tell_invoice_limit(db: AsyncSession, user: User) -> None:
 
 def _made(done: record.Recorded) -> SaleMade:
     return SaleMade.model_validate(done.sale).model_copy(update={
-        "already_recorded": not done.new, "payments": [PaidBy(method=p.method, amount=p.amount, wallet_id=p.wallet_id) for p in done.payments]})
+        "already_recorded": not done.new, "payments": [PaidBy(method=p.method, amount=p.amount, wallet_id=p.wallet_id, safe_id=p.safe_id) for p in done.payments]})
 
 
 @router.post("", response_model=SaleMade)
@@ -218,6 +218,7 @@ async def _rows_out(db: AsyncSession, rows, user=None) -> list[dict]:
         d = SaleOut.model_validate(sale).model_dump()
         d["order_number"] = order_number
         d["paid_before"] = before.get(sale.id, 0)
+        d["paid_in_shares"] = sale.id in before and sale.from_module in held.OVER_ONCE_BILLED
         d["extra"] = mask(d.get("extra"))
         d["customer_name"] = cname
         d["created_by_name"] = user_names.get(sale.created_by, "")
@@ -485,11 +486,14 @@ async def get_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), curre
         "created_at": p.created_at.isoformat() if p.created_at else None,
     } for p in payments]
     result["paid_before"] = float((await held.paid_before(db, [sale_id])).get(sale_id, 0))
+    result["paid_in_shares"] = result["paid_before"] > 0 and result["from_module"] in held.OVER_ONCE_BILLED
     # How it was paid (or, a return, given back): the way, and the wallet, safe or bank account that has it. `of_*`: what a
-    # return was paid instead of, when it came out of another place than the sale's money went into.
+    # return was paid instead of, when it came out of another place than the sale's money went into. A return of shares (`held`)
+    # came out of one place, whichever way each was paid.
     result["paid_by"] = [dict(r) for r in (await db.execute(sqlt("""
-        SELECT p.method, w.name AS wallet_name, f.name AS safe_name, p.of_method, COALESCE(ow.name, o.name) AS of_account, SUM(p.amount)::text AS amount
-        FROM sale_payments p LEFT JOIN payment_wallets w ON w.id = p.wallet_id LEFT JOIN safes f ON f.id = p.safe_id
+        SELECT p.method, w.name AS wallet_name, f.name AS safe_name, CASE WHEN NOT p.shares THEN p.of_method END AS of_method,
+               CASE WHEN NOT p.shares THEN COALESCE(ow.name, o.name) END AS of_account, SUM(p.amount)::text AS amount
+        FROM (SELECT *, bool_or(COALESCE(of_method = 'held', false)) OVER () AS shares FROM sale_payments WHERE tenant_id = :tid AND sale_id = :id) p LEFT JOIN payment_wallets w ON w.id = p.wallet_id LEFT JOIN safes f ON f.id = p.safe_id
         LEFT JOIN payment_wallets ow ON ow.id = p.of_wallet_id LEFT JOIN safes o ON o.id = p.of_safe_id
         WHERE p.tenant_id = :tid AND p.sale_id = :id AND p.amount > 0 GROUP BY 1, 2, 3, 4, 5 ORDER BY 1, 2, 3, 4, 5"""),
         {"tid": bound_tenant_id(), "id": sale_id})).mappings()]
@@ -538,8 +542,12 @@ async def cancel_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db),
     return {"detail": "تم إلغاء الفاتورة", "invoice_number": sale.invoice_number}
 
 
-def _instead(data: ReturnRequest | None) -> dict[uuid.UUID, Place]:
-    return {p.account: Place(p.method, p.safe_id, p.wallet_id) for p in data.instead} if data else {}
+def _from(data: ReturnRequest | None) -> dict:
+    """The places a return's money was asked to come out of."""
+    if data is None:
+        return {}
+    return {"instead": {p.account: Place(p.method, p.safe_id, p.wallet_id) for p in data.instead},
+            "out_of": Place(data.out_of.method, data.out_of.safe_id, data.out_of.wallet_id) if data.out_of else None}
 
 
 @router.get("/{sale_id}/return-from", response_model=PlacesToPayFrom)
@@ -554,7 +562,7 @@ async def return_sale(sale_id: uuid.UUID, data: ReturnRequest | None = None, db:
                       current_user: User = Depends(require_perm("sales:return")), _=Depends(require_open_period)):
     """Full return of a confirmed sale; cash comes out of the user's own open shift (SAL-7)."""
     await _sale_in_reach(db, sale_id, current_user)
-    return await sale_service.return_sale(db, sale_id, current_user.id, actor=current_user, instead=_instead(data))
+    return await sale_service.return_sale(db, sale_id, current_user.id, actor=current_user, **_from(data))
 
 
 @router.post("/{sale_id}/partial-return")
@@ -563,8 +571,8 @@ async def partial_return(sale_id: uuid.UUID, data: PartialReturnRequest, db: Asy
                          idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
     """مرتجع جزئي — body: {items:[{line_id | product_id, qty}], shift_id?}"""
     await _sale_in_reach(db, sale_id, current_user)
-    return await sale_service.partial_return_sale(db, sale_id, data.model_dump(exclude={"instead", "client_id"}), current_user.id, actor=current_user,
-                                                  instead=_instead(data), key=idempotency.key_of(idempotency_key, data.client_id))
+    return await sale_service.partial_return_sale(db, sale_id, data.model_dump(exclude={"instead", "out_of", "client_id"}), current_user.id, actor=current_user,
+                                                  **_from(data), key=idempotency.key_of(idempotency_key, data.client_id))
 
 
 @router.put("/{sale_id}/items/{item_id}")

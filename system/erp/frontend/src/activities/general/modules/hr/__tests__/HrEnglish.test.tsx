@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
+import { useAuth } from "@/stores/auth";
 import HrPage from "../HrPage";
 import { describe as inWords, reasonOf } from "../log";
 
@@ -42,7 +43,7 @@ const ARABIC = /[\u0600-\u06FF]/;
 const unread = () => [...document.querySelectorAll("*")].flatMap((el) => [...[...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent!), el.getAttribute("aria-label"), el.getAttribute("placeholder"), el.getAttribute("title")])
   .filter((x): x is string => !!x && ARABIC.test(x));
 
-beforeEach(() => { useI18nStore.setState({ locale: "en" }); document.documentElement.lang = "en"; });
+beforeEach(() => { useAuth.setState({ can: () => true }); useI18nStore.setState({ locale: "en" }); document.documentElement.lang = "en"; });
 afterEach(() => { cleanup(); vi.clearAllMocks(); document.documentElement.lang = ""; });
 
 it.each([["shifts", "Morning"], ["advances", "Mona"], ["audit", "Mona"]])("%s", async (tab, seen) => {

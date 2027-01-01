@@ -27,6 +27,7 @@ import {
   type LucideIcon,
   LayoutGrid,
   PaintBucket,
+  UtensilsCrossed,
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { errorWords } from "@/lib/errorWords";
@@ -114,7 +115,7 @@ interface SectorMeta {
   label_en?: string;
   tagline?: string;
   tagline_en?: string;
-  category: "commerce" | "health";
+  category: "commerce" | "food" | "health";
   icon: LucideIcon;
   badge?: string;
   popular?: boolean;
@@ -128,6 +129,8 @@ const SECTOR_META_MAP: Record<string, { category: SectorMeta["category"]; icon: 
   tiles: { category: "commerce", icon: LayoutGrid },
   paint: { category: "commerce", icon: PaintBucket },
 
+  restaurant: { category: "food", icon: UtensilsCrossed },
+
   // Health & Wellness
   pharmacy: { category: "health", icon: Pill, popular: true },
 };
@@ -135,6 +138,7 @@ const SECTOR_META_MAP: Record<string, { category: SectorMeta["category"]; icon: 
 const CATEGORIES = [
   { id: "all", label: "كافة القطاعات", label_en: "All" },
   { id: "commerce", label: "تجارة وتجزئة", label_en: "Trade and retail" },
+  { id: "food", label: "مطاعم وكافيهات", label_en: "Restaurants and cafés" },
   { id: "health", label: "الصحة", label_en: "Health" },
 ] as const;
 

@@ -57,7 +57,7 @@ class PurchaseOrderItem(TenantScoped, Base):
     line_no: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     qty_ordered: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
     qty_received: Mapped[Decimal] = mapped_column(Numeric(12, 3), default=0)
-    unit_cost: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    unit_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)  # NULL: not known yet; 0: free
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     # VAT at receipt (ADR-014 D6), as on sale lines: net_amount is the received value without VAT.
     tax_code: Mapped[str | None] = mapped_column(String(16), nullable=True)

@@ -20,13 +20,20 @@ export interface ProfitReport {
   /** What counts found over the record, part of `other_income`. */
   stock_surplus?: { amount: MoneyStr; without_cost: number } | null;
   uncosted?: Uncosted;
+  late_cost?: LateCost | null;
+  /** The month of the first day is closed: a cost written now counts today, not in it. */
+  closed?: boolean;
 }
+
+/** Part of `total_cogs`: goods sold in months that were closed before anyone knew their cost, by the month they were sold in ("2026-03"). */
+export interface LateCost { amount: MoneyStr; months: { month: string; amount: MoneyStr }[] }
 
 export type StockLine = "loss" | "transfer_loss" | "surplus";
 export type OwnLine = StockLine | "shift_shortage";
-/** A stock movement behind a line of the profit report; `value` is null when no cost is known. */
+/** A stock movement behind a line of the profit report; `value` is null when no cost is known. `counted_at`: the day its cost was
+ * found, when it counts on that day. */
 export interface StockBehind {
-  id: string; at: string; product_id: string; name: string; name_en: string | null; unit: string; branch: string | null; kind: string; ref_type: string | null;
+  id: string; at: string; counted_at?: string | null; product_id: string; name: string; name_en: string | null; unit: string; branch: string | null; kind: string; ref_type: string | null;
   qty: string; value: MoneyStr | null; note: string | null; by_name: string | null;
   transfer_id: string | null; transfer_number: string | null; stocktake_id: string | null; stocktake_number: number | null;
 }
@@ -69,6 +76,8 @@ export interface Overview {
     net_capital: MoneyStr;
   };
   uncosted?: Uncosted;
+  late_cost?: LateCost | null;
+  closed?: boolean;
   branches: { id: string; name: string; invoice_count: number; revenue: MoneyStr; gross_profit: MoneyStr; uncosted_sales?: MoneyStr; credit_sales: MoneyStr; cash_sales: MoneyStr }[];
   stock_per_warehouse: { id: string; name: string; stock_cost_value: MoneyStr; stock_retail_value: MoneyStr; total_units: number; uncounted: number }[];
   low_stock: { name: string; unit: string | null; reorder_point: number; total_qty: number }[];

@@ -59,6 +59,8 @@ Cloudflare for the flag `primary` (KV namespace `mizan-failover`), which only a 
   and restarts nothing more. Docker's healthcheck is `/healthz`, liveness only, so a wedged but
   running container used to stay down until a person noticed (2026-12-30: an exhausted connection
   pool while the disk held up every query).
+- Beside every missed check it writes how short of memory and disk the machine is (`/proc/pressure`), and how
+  long a start took until the first answer. It decides nothing by them.
 - While a release holds `/srv/mizan/deploy.lock` it starts and restarts nothing.
 
 Install, on homie as root (its settings are in `/etc/mizan-failover.env`, chmod 600, with the token

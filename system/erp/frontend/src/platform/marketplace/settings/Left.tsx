@@ -15,6 +15,8 @@ export interface LeftData {
   id: string; module: string; name: string; name_en: string; deleted: boolean;
   /** How many it holds, by kind. */
   records: { name: string; name_en: string; many: number }[];
+  /** Its files go too, and the copy hasn't got them. */
+  not_in_the_copy?: { ar: string; en: string } | null;
 }
 
 const PATH = "/modules/left", KEY = ["modules", "left"], DELETE_WORDS = ["delete", "مسح"];
@@ -82,6 +84,7 @@ export default function Left() {
             </div>
           )}
           <p className="text-muted-foreground">{t("قبل المسح بناخد نسخة تقدر تنزّلها من الصفحة دي. فواتير البيع والأصناف والعملاء والفلوس مابتتمسحش.")}</p>
+          {chosen?.not_in_the_copy && <p className="font-medium">{named(chosen.not_in_the_copy.ar, chosen.not_in_the_copy.en)}</p>}
           <label className="flex flex-col gap-1.5">
             <span>{t("للتأكيد اكتب")} <strong className="rounded bg-secondary px-1.5">{named("مسح", "delete")}</strong></span>
             <Input dir="auto" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />

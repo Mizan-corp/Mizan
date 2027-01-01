@@ -31,7 +31,8 @@ export interface PurchaseLine {
   qty_ordered: string;
   qty_received: string;
   qty_remaining: string;
-  unit_cost: string;
+  /** null: not known yet; "0.00": free. */
+  unit_cost: string | null;
   current_cost: string;
   notes: string | null;
 }
@@ -42,7 +43,7 @@ export interface ReceiptLine {
   product_name: string;
   product_name_en?: string | null;
   qty: string;
-  unit_cost: string;
+  unit_cost: string | null;
   batch_number: string | null;
   expiry_date: string | null;
   tax_amount: string;
@@ -53,6 +54,8 @@ export interface Receipt {
   id: string;
   receipt_number: string;
   seq: number;
+  /** No goods came with it: it is the price of goods that came without one. */
+  prices_only?: boolean;
   total: string;
   tax_amount: string;
   amount_paid: string;
@@ -86,6 +89,25 @@ export interface ReturnRow {
   created_at: string;
 }
 
+export interface WaitingLine {
+  id: string;
+  product_name: string;
+  product_name_en?: string | null;
+  unit: string;
+  receipt_number: string;
+  qty: string;
+  /** What a piece is counted at until its price is known: what the product cost the day it came. */
+  held_cost: string;
+}
+
+/** GET /purchases/waiting-for-price */
+export interface WaitingReceipts {
+  receipts: number;
+  worth: string;
+  items: { receipt_id: string; purchase_id: string; po_number: string; receipt_number: string; supplier_name: string | null; warehouse_name: string | null; created_at: string;
+           products: number; worth: string }[];
+}
+
 export interface PurchaseDetail extends PurchaseRow {
   ordered_total: string;
   prices_include_vat: boolean | null;
@@ -94,6 +116,8 @@ export interface PurchaseDetail extends PurchaseRow {
   invoice_image_url?: string | null;
   items: PurchaseLine[];
   receipts: Receipt[];
+  /** What arrived and still waits for a price. */
+  waiting?: WaitingLine[];
   payments: SupplierMove[];
   returns: ReturnRow[];
 }
@@ -104,6 +128,8 @@ export interface Returnable {
   product_name_en?: string | null;
   unit_cost: string;
   unit_tax?: string;
+  /** Pieces with no price yet: they go back first, for nothing. */
+  waiting?: string;
   received: string;
   returned: string;
   returnable: string;

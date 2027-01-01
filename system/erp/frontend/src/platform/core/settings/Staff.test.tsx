@@ -37,7 +37,7 @@ const SELLING = area("selling", "البيع", "Selling"), OFFICE = area("managem
 const PERMISSIONS = [
   { id: "pos", name: "يبيع", name_en: "Sell", installed: true, area: SELLING }, { id: "shifts", name: "يفتح ورديته", name_en: "Open their shift", installed: true, area: SELLING },
   { id: "sales", name: "يشوف الفواتير", name_en: "See sales", installed: true, area: SELLING }, { id: "sales:discount", name: "يدّي خصم", name_en: "Give discounts", installed: true, area: SELLING },
-  { id: "supervise", name: "يشرف على الفروع", name_en: "Supervise branches", installed: true, area: OFFICE }, { id: "users", name: "يدير الموظفين", name_en: "Manage staff", installed: true, area: OFFICE },
+  { id: "supervise", name: "يشرف على الفروع", name_en: "Supervise branches", is_new: true, about: "بيتابع شغلهم.", about_en: "Follows their work.", installed: true, area: OFFICE }, { id: "users", name: "يدير الموظفين", name_en: "Manage staff", installed: true, area: OFFICE },
   { id: "settings", name: "يغيّر الإعدادات", name_en: "Change settings", installed: true, area: OFFICE, company: true },
   { id: "clinic", name: "يكشف على المرضى", name_en: "Examine patients", installed: false, area: area("module:clinic", "العيادة", "Clinic") },
 ].map((p) => ({ company: false, ...p, manages: ["supervise", "users", "settings"].includes(p.id), may_give: true }));
@@ -299,6 +299,15 @@ describe("one person", () => {
     fireEvent.click(await screen.findByRole("checkbox", { name: "All branches" }));
     expect((await right("Management", "Change settings")).className).not.toContain("opacity-45");
     expect((await button(/^Management/)).textContent).toContain("All");
+  });
+
+  it("a new right says so, and what it gives where its name doesn't", async () => {
+    for (const [locale, area, name, says] of [["en", "Management", "Supervise branches", ["New", "Follows their work."]], ["ar", "الإدارة", "يشرف على الفروع", ["جديدة", "بيتابع شغلهم."]]] as const) {
+      await mount("/u2", locale);
+      const it = await right(area, name);
+      expect(it.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)!.textContent)).toEqual(says);
+      cleanup();
+    }
   });
 
   it("a branch's manager puts people in their own branches, and is never offered them all", async () => {

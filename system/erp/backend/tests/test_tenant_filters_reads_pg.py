@@ -41,7 +41,7 @@ _seeded: list[SimpleNamespace] = []
 TABLES = """archived_documents audit_log batches_lot_movements batches_lots categories collection_items customer_adjustments
 customer_payments customers doc_counters drawer_transactions expense_vendors expenses ext_records financial_categories
 hr_advances hr_attendance hr_audit_log hr_employees hr_payroll_entries hr_payroll_periods hr_settings hr_shifts
-module_retention payment_wallets pharmacy_batches pharmacy_controlled_logs pharmacy_drugs pharmacy_prescriptions product_collections products
+module_retention payment_wallets pharmacy_batches pharmacy_controlled_logs pharmacy_controlled_returns pharmacy_drugs pharmacy_prescriptions product_collections products
 purchase_order_items purchase_orders safe_transactions safes sale_items sale_payments sales shifts stock_balances
 stock_movements store_settings subcategories supplier_transactions suppliers users warehouses""".split()
 
@@ -281,7 +281,8 @@ async def r_report_profit_from_operations(s, w):
     from app.activities.general.modules.reporting.scope import day_range
 
     scope, days = await _scope(s, w), (_since(), clock.today())
-    return await service._profit_from_operations(s, *days, scope, await service.stock_results(s, *day_range(*days), scope))
+    return await service._profit_from_operations(s, *days, scope, await service.stock_results(s, *day_range(*days), scope),
+                                                 await service.late_costs(s, *day_range(*days), scope))
 
 
 @read
@@ -352,7 +353,7 @@ async def r_hr_lists(s, w):
     from app.activities.general.modules.hr.routes import hr
 
     page = {"page": 1, "page_size": 50, "db": s}
-    return [await hr.list_employees(**page, current_user=w.person), await hr.list_attendance(**page, _=w.person),
+    return [await hr.list_employees(**page, current_user=w.person), await hr.list_attendance(**page, user=w.person),
             await hr.list_advances(**page, _=w.person), await hr.list_shifts(db=s, _=w.person),
             await hr.get_audit_log(**page, _=w.person)]
 
@@ -514,14 +515,16 @@ async def test_a_drawers_cash_goes_to_the_workspaces_only_safe():
     """Closing a shift deposits into the safe when the workspace has exactly one; another workspace's
     safe must not make it two (the cash would then go nowhere)."""
     from app.activities.general.modules.finance.services import safes
-    from app.activities.general.modules.pos import service
+    from app.activities.general.modules.pos import rest
     from app.activities.general.modules.pos.models import Shift
+    from app.platform.auth.models.user import User
 
     a, _ = await _two()
     for rls in (True, False):
         async with _bound(a, rls) as s:
+            user = await s.get(User, a.user)
             with patch.object(safes, "deposit", new=AsyncMock()) as deposit:
-                await service._deposit_to_safe(s, await s.get(Shift, a.shift), Decimal("5"), a.user, a.user)
+                await rest.put(s, await s.get(Shift, a.shift), Decimal("5"), None, user, user)
         assert deposit.await_count == 1 and a.safe in (*deposit.await_args.args, *deposit.await_args.kwargs.values()), rls
 
 

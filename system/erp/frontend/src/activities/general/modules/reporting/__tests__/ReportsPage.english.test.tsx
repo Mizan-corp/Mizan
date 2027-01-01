@@ -26,10 +26,10 @@ const API: Record<string, unknown> = {
   "/reports/ledger/periodic": [{ period: "2026-12", income: "300.00", returns: "0", expenses: "20.00", net: "280.00" }],
   "/reports/profit": { from_date: "2026-12-01", to_date: "2026-12-28", source: "ledger", ledger_start: "2026-12-10", total_revenue: "1000.00", total_returns: "100.00", net_revenue: "900.00",
     total_cogs: "500.00", gross_profit: "400.00", total_expenses: "50.00", other_income: "10.00", net_profit: "360.00", gross_margin: 44.4, net_margin: 40,
-    stock_surplus: { amount: "4.00", without_cost: 0 },
+    stock_surplus: { amount: "4.00", without_cost: 0 }, late_cost: { amount: "120.00", months: [{ month: "2026-10", amount: "50.00" }, { month: "2026-11", amount: "70.00" }] },
     expenses_detail: [{ note: "عجز الورديات", note_en: "Shift shortages", amount: "50.00", opens: "shift_shortage", without_cost: 0 }, { note: "إيجارات", note_en: "Rent", amount: "30.00", opens: null, without_cost: 0 }, { note: "بضاعة ضاعت في النقل", note_en: "Goods lost in transfer", amount: "20.00", opens: "transfer_loss", without_cost: 2 }], uncosted: { products: 2, sales: "30.00" } },
   "/reports/profit/stock": { total: 2, total_value: "15.00", page: 1, pages: 1, items: [
-    { id: "m1", at: "2026-12-20T10:00:00Z", product_id: "p1", name: "كابل", name_en: "Cable", unit: "قطعة", branch: "Main branch", kind: "adjustment_out", ref_type: "transfer_lost", qty: "-3.000", value: "15.00",
+    { id: "m1", at: "2026-12-20T10:00:00Z", counted_at: "2026-12-22T10:00:00Z", product_id: "p1", name: "كابل", name_en: "Cable", unit: "قطعة", branch: "Main branch", kind: "adjustment_out", ref_type: "transfer_lost", qty: "-3.000", value: "15.00",
       note: "ضاع أو اتكسر في التحويل", by_name: "Ahmed", transfer_id: "t1", transfer_number: "TR-7", stocktake_id: null, stocktake_number: null },
     { id: "m2", at: "2026-12-19T10:00:00Z", product_id: "p2", name: "Case", name_en: null, unit: "قطعة", branch: "Main branch", kind: "damage", ref_type: null, qty: "-1.000", value: null,
       note: "dropped", by_name: null, transfer_id: null, transfer_number: null, stocktake_id: null, stocktake_number: null }] },
@@ -139,6 +139,16 @@ describe("the reports page in English", () => {
     expect(csv).toContain("Up to 30 days,30–60,60–90,Over 90,");
   });
 
+  it("opens the closed months behind a cost that came after them", async () => {
+    show("profit");
+    fireEvent.click(await screen.findByRole("button", { name: "Cost of goods sold in closed months" }));
+    const dialog = await screen.findByRole("dialog");
+    const lines = within(dialog).getAllByRole("listitem").map((li) => li.textContent!.replace(/[\u2066\u2069]/g, ""));
+    expect(lines).toEqual([expect.stringMatching(/^October 2026.*50\.00/), expect.stringMatching(/^November 2026.*70\.00/)]);
+    expect(dialog.textContent).toMatch(/Total.*120\.00/);
+    noArabic();
+  });
+
   it("opens the movements behind what the stock lost, and says what has no cost", async () => {
     show("profit");
     expect(await screen.findByText("Products with no cost: 2")).toBeTruthy();
@@ -146,6 +156,7 @@ describe("the reports page in English", () => {
     fireEvent.click(screen.getByRole("button", { name: "Goods lost in transfer" }));
     expect((await screen.findByRole("link", { name: "Transfer TR-7" })).getAttribute("href")).toContain("/inventory/transfers/t1");
     expect([screen.getByText("No cost"), screen.getByText("dropped"), screen.getByText("Damaged")]).toHaveLength(3);
+    expect(screen.getAllByText(/^Its month was closed, so it counts on the day its cost was written: .*2026/)).toHaveLength(1);
     expect(screen.getByRole("dialog").textContent!.replace(/[\u2066-\u2069]/g, "")).toMatch(/The books have -20\.00 EGP and these movements -15\.00 EGP/);
     noArabic();
   });

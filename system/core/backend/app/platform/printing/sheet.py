@@ -279,7 +279,7 @@ def party(label: str, name: str, details=(), state: tuple[str, str, str] | None 
 class Line:
     name: str
     qty: object
-    price: object
+    price: object  # None: not known yet, and the line's cells say so with a dash
     unit: str = ""
     less: object = 0
     note: str = ""  # Html
@@ -315,8 +315,8 @@ def lines(items: list[Line], lang: str, *, price: str = "", end: tuple[Html, ...
         off_cell = f'{amount(-off)}{f"<small>{share}</small>" if share else ""}' if off else ""
         rows.append(f'<tr><td class="ix">{at}</td><td class="nm"><b dir="auto">{h(i.name)}</b>{f"<small>{i.note}</small>" if i.note else ""}</td>'
                     + (f'<td class="cd">{code(i.code) if i.code else ""}</td>' if codes else "")
-                    + f'<td class="n q"><bdi class="m">{quantity(i.qty)}</bdi>{of}</td><td class="n">{amount(i.price)}</td>'
-                    + (f'<td class="n">{off_cell}</td>' if less else "") + f'<td class="n t">{amount(gross - off)}</td></tr>')
+                    + f'<td class="n q"><bdi class="m">{quantity(i.qty)}</bdi>{of}</td><td class="n">{"—" if i.price is None else amount(i.price)}</td>'
+                    + (f'<td class="n">{off_cell}</td>' if less else "") + f'<td class="n t">{"—" if i.price is None else amount(gross - off)}</td></tr>')
     if end:
         rows[-1:] = ['</tbody><tbody class="last">', *rows[-1:], f'<tr><td class="end" colspan="{5 + bool(codes) + bool(less)}">{"".join(end)}</td></tr>']
     return Html(f'<table class="lines"><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table>')

@@ -41,7 +41,7 @@ from app.activities.general.modules.sales.models.sale import Sale, SaleItem, Sal
 from app.activities.general.modules.sales.services import checks, discounts, short, sold_at
 from app.activities.general.modules.sales.services import sales as S
 from app.activities.general.modules.sales.services.papers import WORDS
-from app.core.exceptions import BusinessError, ConflictError, ForbiddenError, NotFoundError
+from app.core.exceptions import BusinessError, ConflictError, ForbiddenError, NotFoundError, Refusal
 from app.framework.hooks import emit
 from app.platform.tenancy.clock import local_date
 from app.platform.tenancy.context import bound_tenant_id
@@ -125,6 +125,7 @@ class TillMoney:
     wallet_id: uuid.UUID | None = None
     paid_amount: Decimal | None = None
     is_credit: bool = False
+    safe_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -231,6 +232,21 @@ def _rest_filled(payments: list[Payment], total: Decimal, before: Decimal = ZERO
     return [p for p in filled if p.amount]
 
 
+async def _placed(db: AsyncSession, payment: Payment, branch: uuid.UUID, *, at_till: bool, sent_later: bool) -> Payment:
+    """The payment with the account it goes into, which can take it; else it is refused. The till's cash and wallets have their own
+    checks. One `sent_later` isn't refused: it is kept, in no account."""
+    payment = replace(payment, safe_id=await accounts.into(db, payment.method, payment.safe_id, payment.wallet_id, branch))
+    if at_till and payment.method not in accounts.INTO_BANK and not payment.safe_id:
+        return payment
+    try:
+        await accounts.check(db, payment.method, payment.safe_id, payment.wallet_id)
+    except Refusal:
+        if not sent_later:
+            raise
+        return replace(payment, safe_id=None)
+    return payment
+
+
 async def record_sale(
     db: AsyncSession, *, user, branch: uuid.UUID, lines: list, source: Source | None = None, request: uuid.UUID | None = None,
     payments: list | None = None, held_also: Sequence[Source] = (), customer: uuid.UUID | None = None, buyer: Buyer | None = None,
@@ -265,7 +281,8 @@ async def record_sale(
     and its money are the seller's, and it is allowed what the manager is. `kept_at` is when a till without a connection
     kept it, as far as that can be proven (pos/offline.saved_at): what had expired is judged by that day, and what
     the stock lacks by now doesn't refuse it (short.py). `sent_later`: such a till sends it now, so its money is already
-    in the account it names. A till says `till_time` of every sale, also of one made with a connection, whose account is
+    in the account it names, and it is recorded whatever that is: a transfer into none, or into one that can't take it, is a
+    payment with no account. A till says `till_time` of every sale, also of one made with a connection, whose account is
     asked about.
 
     The same `request` again returns the first sale whatever it says now, also one returned since."""
@@ -285,18 +302,18 @@ async def record_sale(
 
         await require_open_period(db, actor)  # the till's route asks this itself
 
-        for p in payments or []:
-            await accounts.check(db, p.method, p.safe_id, p.wallet_id)
-
     money = till or TillMoney()
-    wallets = [money.wallet_id, *[p.wallet_id for p in payments or []]]
+    payments = [await _placed(db, p, branch, at_till=source is None, sent_later=sent_later) for p in payments or []]
+    if not payments and not money.is_credit and not money.wallet_id:
+        money = replace(money, safe_id=(await _placed(db, Payment(money.method, safe_id=money.safe_id), branch, at_till=True, sent_later=sent_later)).safe_id)
+    wallets, safes = [money.wallet_id, *[p.wallet_id for p in payments]], [money.safe_id, *[p.safe_id for p in payments]]
     await checks.check_references(db, warehouse_id=branch, customer_id=customer, wallet_ids=wallets)
     if not sent_later:  # its money is there already: it is recorded where the till put it
-        await accounts.must_reach(db, actor, *wallets, *([p.safe_id for p in payments or []] if source else []))  # the till names no safe
+        await accounts.must_reach(db, actor, *wallets, *safes)
     if source is not None:
         other_prices = await _check_module_lines(db, lines, discount, agreed, actor)
-        cash = any(p.method == "cash" and not p.safe_id for p in payments or [])
-        takes_money = any(p.method not in ("credit", COD) and (shift_needed or not (p.safe_id or p.wallet_id)) for p in payments or [])
+        cash = any(p.method == "cash" and not p.safe_id for p in payments)
+        takes_money = any(p.method not in ("credit", COD) and (shift_needed or not (p.safe_id or p.wallet_id)) for p in payments)
         if cash and not shift_needed:
             await own_drawer(db, seller, branch)  # says which branch, and that a safe would do
     else:
@@ -305,10 +322,10 @@ async def record_sale(
         cash = checks.cash_involved(payments=payments, is_credit=money.is_credit, paid_amount=money.paid_amount,
                                     wallet_id=money.wallet_id, payment_method=money.method)
     checks.totals(lines, discount)
-    to_collect = any(p.method == COD for p in payments or [])
+    to_collect = any(p.method == COD for p in payments)
     shift_id = None if to_collect and not takes_money else await checks.sale_shift(
         db, seller, branch, shift, cash=cash, require_setting=takes_money, sold_at=till_time)
-    if money.is_credit or any(p.method == "credit" for p in payments or []):
+    if money.is_credit or any(p.method == "credit" for p in payments):
         await S._lock_account(db, customer)
     received = await db.scalar(select(func.now()))
 
@@ -328,7 +345,7 @@ async def record_sale(
     missing: dict[uuid.UUID, Decimal] | None = {} if waited(kept_at) else None
     allow_neg = await S._check_stock(db, leaving, branch, actor, sale.sold_offline_at, missing)
     sale.invoice_number = await S._invoice_number(db)
-    await S._lock_money(db, wallets, [getattr(p, "safe_id", None) for p in payments or []])
+    await S._lock_money(db, wallets, safes)
     if extra:
         from app.framework.fields import clean_extra
         from app.framework.hooks import workspace_activity
@@ -368,14 +385,14 @@ async def record_sale(
 
         shares = await held.for_sale(db, source, held_also, S._d(sale.net_total), customer)
         before = sum((step for _, step in shares), ZERO)
-        payments = _rest_filled(payments or [], S._d(sale.net_total), before)
+        payments = _rest_filled(payments, S._d(sale.net_total), before)
         # Last, so that a bill paid partly now is listed under how the rest was paid.
         payments += [HeldMoney(before)] if before else []
         if not payments and sale.net_total:
             raise BusinessError("حدد العميل هيدفع إزاي")
     await S._accept_gap(db, sale, items, payments=payments, paid_amount=money.paid_amount, inclusive=prices_include_vat)
     if source is None or payments:
-        await S._record_payments(db, sale, seller, payments=payments, paid_amount=money.paid_amount, work_done=work_done)
+        await S._record_payments(db, sale, seller, payments=payments, paid_amount=money.paid_amount, work_done=work_done, safe_id=money.safe_id)
     else:
         sale.paid_amount = ZERO
     if source is not None:
@@ -429,11 +446,12 @@ def _send_after_commit(db: AsyncSession, document: Sale, hooks: list) -> None:
 
 
 async def undo_sale(db: AsyncSession, source: Source, *, user, reason: str, work_started: bool,
-                    instead: dict[uuid.UUID, accounts.Place] | None = None) -> Sale:
+                    instead: dict[uuid.UUID, accounts.Place] | None = None, out_of: accounts.Place | None = None) -> Sale:
     """Take a module's whole sale back: a return like any other, with its reason, in the caller's transaction. Who
     made it needs nobody's permission while the shift it went into is still open and his, and the work hasn't
     started (a coffee not begun). Anything else takes the permission returns take. `instead`: another place for the money that went
-    into an account that can't give it back now, by the account's id. Returns the return document."""
+    into an account that can't give it back now, by the account's id. `out_of`: the one place the money leaves from when it was
+    paid in shares and the record is over (held.OVER_ONCE_BILLED). Returns the return document."""
     await lock_record(db, source)
     sale_id = await db.scalar(select(Sale.id).where(*_live(source)))
     if sale_id:
@@ -447,7 +465,7 @@ async def undo_sale(db: AsyncSession, source: Source, *, user, reason: str, work
         shift = await db.get(Shift, sale.shift_id) if sale.shift_id else None
         if work_started or sale.created_by != actor.id or shift is None or shift.cashier_id != actor.id or shift.status != ShiftStatus.open:
             raise ForbiddenError("إرجاع الفاتورة دي محتاج حد معاه صلاحية المرتجعات")
-    ret, hooks = await S.return_all(db, sale, actor, reason=reason, instead=instead)
+    ret, hooks = await S.return_all(db, sale, actor, reason=reason, instead=instead, out_of=out_of)
     _send_after_commit(db, ret, hooks)
     return ret
 

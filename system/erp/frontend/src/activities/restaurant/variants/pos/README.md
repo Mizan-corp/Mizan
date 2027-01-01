@@ -1,3 +1,3 @@
-# pos: restaurant variant (planned)
+# pos: restaurant variant
 
-Screens and components that replace or add to `pos` for the `restaurant` activity. See the backend `variants/restaurant/variant.json`.
+No screens of its own: orders are taken in `activities/restaurant/modules/restaurant`, and stand in for the till. See the backend's `activities/restaurant/variants/pos/variant.json`.

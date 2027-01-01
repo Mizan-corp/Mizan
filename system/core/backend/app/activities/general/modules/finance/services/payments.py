@@ -3,6 +3,7 @@ bank) or a payment wallet. Every payment that isn't a drawer movement goes throu
 one changes a real balance and is logged with the document it belongs to. Callers commit.
 """
 import uuid
+from datetime import datetime
 from decimal import Decimal
 
 from fastapi import HTTPException
@@ -60,14 +61,14 @@ async def money_out(db: AsyncSession, amount: Decimal, *, safe_id: uuid.UUID | N
 
 
 async def money_in(db: AsyncSession, amount: Decimal, *, safe_id: uuid.UUID | None, wallet_id: uuid.UUID | None,
-                   ref_type: str, ref_id: uuid.UUID | None, note: str, user_id) -> None:
-    """Receive `amount` into the safe or wallet."""
+                   ref_type: str, ref_id: uuid.UUID | None, note: str, user_id, at: datetime | None = None) -> None:
+    """Receive `amount` into the safe or wallet, now or `at`."""
     check_source(safe_id, wallet_id)
     amount = Decimal(str(amount))
     if amount <= 0:
         return
     if wallet_id:
         await _check_wallet(db, wallet_id)
-        await record_wallet_tx(db, wallet_id, amount, ref_type, ref_id, note, user_id)
+        await record_wallet_tx(db, wallet_id, amount, ref_type, ref_id, note, user_id, at=at)
     else:
-        await safes.take_in(db, safe_id, amount, note, user_id, ref_type=ref_type, ref_id=ref_id)
+        await safes.take_in(db, safe_id, amount, note, user_id, ref_type=ref_type, ref_id=ref_id, at=at)

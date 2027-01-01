@@ -14,12 +14,13 @@ import { checkConnection, isReachable, noteConnection, REMEMBERED, remembered, u
 import { useErpText } from "@app/lib/erpStrings";
 import { unitName } from "@app/lib/unitName";
 import { nothingToSell, stockWords } from "@app/lib/unitWords";
-import { type NewSale, newLocalId, NotKept } from "@app/lib/offline";
-import { checkDeviceKeeps, checkout as recordAtTill, LOCAL_SHIFT, savePendingShift, sendWaiting, told, useSaleQueue } from "@app/lib/saleSync";
+import { type NewSale, newLocalId, NotKept, type QueuedSale } from "@app/lib/offline";
+import { checkDeviceKeeps, checkout as recordAtTill, LOCAL_SHIFT, savedHere, savePendingShift, sendWaiting, told, useSaleQueue } from "@app/lib/saleSync";
 import { useHasKeys } from "@/lib/keyboard";
 import { sound } from "@/lib/sound";
 import { useBranch } from "@app/components/AppShell";
 import { useAfterScans } from "./useAfterScans";
+import { useInTurn } from "./useInTurn";
 import { useOpeningCash } from "./useOpeningCash";
 import { usePayment } from "./usePayment";
 import { useTemporaryReceipt } from "./useTemporaryReceipt";
@@ -29,6 +30,7 @@ import { quantityFieldId } from "../components/QuantityField";
 import { type Before, recordedBefore, type SaleResult } from "../alreadyRecorded";
 import { AnswerLost } from "../answerLost";
 import { useOpenCart } from "../openCart";
+import { useBanks } from "../banks";
 import { CASH, changeOf, type Choice } from "../paying";
 import { prescriptionNeeds } from "@activities/pharmacy/variants/pos";
 import { useUsedNumber } from "@activities/pharmacy/variants/pos/usedNumber";
@@ -36,7 +38,7 @@ import { useWorkspaceProfile, variantOf } from "@app/lib/workspace";
 import { documentTaxes, sumTaxes, useVat, type TaxCode } from "@app/lib/vat";
 import { useAuth } from "@/stores/auth";
 import { useCurrentShift, useDiscountLimit, usePosSettings } from "../api";
-import { availableQty, freshCatalogue, keptCatalogue, offerFor, refusal, scanKept, searchKept, shortOf, syncCatalogue, tillTime } from "../offlineTill";
+import { availableQty, type Catalogue, freshCatalogue, keptCatalogue, offerFor, readCatalogue, refusal, scanKept, searchKept, shortOf, syncCatalogue, tillTime } from "../offlineTill";
 import { type Sold, soldFrom } from "../temporaryReceipt";
 import { useNoPrice } from "../noPrice";
 import { firstCustomers, useCustomers } from "../customers";
@@ -91,11 +93,11 @@ function fromPanel(p: Payment, total: Decimal): Paid {
     due: credit ? total : total.minus(p.rounding), change: back, owed: D(p.onAccount), parts: p.parts,
     cash: sum(p.parts.filter((x) => x.method === "cash")), customerId: p.customerId ?? "",
     request: {
-      is_credit: credit, payment_method: credit ? "credit" : one?.method ?? "cash", wallet_id: one?.wallet_id ?? null,
+      is_credit: credit, payment_method: credit ? "credit" : one?.method ?? "cash", wallet_id: one?.wallet_id ?? null, safe_id: one?.safe_id ?? null,
       paid_amount: paid.plus(back).toFixed(2),
       payments: one || !p.parts.length ? undefined : [
-        ...p.parts.map((x) => ({ method: x.method, amount: x.amount, wallet_id: x.wallet_id })),
-        ...(credit ? [{ method: "credit", amount: p.onAccount, wallet_id: undefined }] : []),
+        ...p.parts.map((x) => ({ method: x.method, amount: x.amount, wallet_id: x.wallet_id, safe_id: x.safe_id })),
+        ...(credit ? [{ method: "credit", amount: p.onAccount, wallet_id: undefined, safe_id: undefined }] : []),
       ],
     },
   };
@@ -193,9 +195,15 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
 
   const { branchId, branchName, noBranch, warehouses, branchError, reloadBranches } = useBranch();
   const warehouseId = branchId ?? "";
+  // The branch is still being read, here or from the server: a scan waits for it, as no product is anywhere else.
+  const opening = !warehouseId && !noBranch && !branchError;
+  const inTurn = useInTurn(!opening);
 
   const customers = useCustomers(panel || payOpen, [customerId, ...held.map((b) => b.customerId)]);
   const wallets = useQuery({ queryKey: ["pos-wallets"], queryFn: () => remembered<Wallet[]>("/wallets"), enabled: payOpen, ...REMEMBERED });
+  const banks = useBanks(warehouseId, payOpen);
+  /** Of a wallet or a bank account: for the cashier's eyes, never on the customer's paper. */
+  const accountName = (id: string) => (wallets.data?.find((w) => w.id === id) ?? banks?.find((b) => b.id === id))?.name;
 
   // What the till needs to go on without a connection, kept fresh while there is one.
   const kept = useQuery({
@@ -203,7 +211,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     queryFn: async () => {
       const catalogue = isReachable() ? await syncCatalogue(warehouseId) : await keptCatalogue(warehouseId);
       // The shifts screen's code too: it is a tap away, and can't be fetched later.
-      if (isReachable()) void Promise.allSettled([firstCustomers(), remembered("/wallets"), import("../screens/ShiftsPage")]);
+      if (isReachable()) void Promise.allSettled([firstCustomers(), remembered("/wallets"), remembered("/safes"), import("../screens/ShiftsPage")]);
       return { at: catalogue?.at };
     },
     enabled: !!warehouseId,
@@ -215,7 +223,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   const shift = useCurrentShift(warehouseId);
 
   /** Asks the server; when it can't be reached, answers from the products kept on this device. */
-  async function orFromDevice<T>(ask: () => Promise<T>, device: (c: NonNullable<Awaited<ReturnType<typeof keptCatalogue>>>) => T): Promise<T> {
+  async function orFromDevice<T>(ask: () => Promise<T>, device: (c: Catalogue, queue: QueuedSale[]) => T): Promise<T> {
     if (isReachable()) {
       try {
         return await ask();
@@ -224,9 +232,9 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
         noteConnection(false);
       }
     }
-    const catalogue = await keptCatalogue(warehouseId);
+    const catalogue = await readCatalogue(warehouseId).catch(() => { throw new ApiError(0, t("لا يوجد اتصال، والجهاز لم يقرأ الأصناف المحفوظة عليه. جرّب مرة أخرى.")); });
     if (!catalogue) throw new ApiError(0, t("لا يوجد اتصال، ولم تُحفظ أصناف هذا الفرع على الجهاز بعد. تُحفظ أول مرة تفتح فيها نقطة البيع وأنت متصل."));
-    return device(catalogue);
+    return device(catalogue, await savedHere());
   }
 
   const lookFor = splitScan(asked).code; // «3*كابل»: the name after the quantity
@@ -241,9 +249,9 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
         page_size: 40,
         is_active: "true",
       }, { timeoutMs: 8000 }),
-      (c) => {
+      (c, queue) => {
         const { items, total } = searchKept(c, lookFor);
-        return { items: items.map((p) => ({ ...p, current_qty: availableQty(p, warehouseId, saved.mine)?.toString() ?? null })), total };
+        return { items: items.map((p) => ({ ...p, current_qty: availableQty(p, warehouseId, queue)?.toString() ?? null })), total };
       },
     ),
     enabled: !!warehouseId,
@@ -319,9 +327,9 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   function lookUp(code: string) {
     return orFromDevice<{ product: Product; qty: string; available: string | null } | null>(
       () => api.get(`/pos/scan/${encodeURIComponent(code)}`, { warehouse_id: warehouseId || undefined }, { timeoutMs: 5000 }),
-      (c) => {
+      (c, queue) => {
         const hit = scanKept(c, code);
-        return hit && { ...hit, available: availableQty(hit.product, warehouseId, saved.mine)?.toString() ?? null };
+        return hit && { ...hit, available: availableQty(hit.product, warehouseId, queue)?.toString() ?? null };
       },
     ).catch((e) => { if (e instanceof ApiError && e.status === 404) return null; throw e; });
   }
@@ -381,15 +389,24 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
 
   const scanBarcode = (typed: string, sure?: boolean, last?: string, putBack?: () => void) => { void scans.scanning((dropped) => addScanned(dropped, typed, sure, last, putBack)); };
 
+  interface Scanned { typed: string; times: string | null; code: string; sure: boolean; behind?: string; listed?: Product; putBack?: () => void }
+
   /** False when it added nothing. */
   async function addScanned(dropped: () => boolean, typed: string, sure = true, last?: string, putBack?: () => void): Promise<boolean> {
     const { times, code } = splitScan(typed);
     if (!code) return false;
-    const behind = last === code ? undefined : last;
     const listed = offered.current?.product;
     // Now, not when the answer comes: the next code may be half typed by then.
     setSearch("");
     barcodeRef.current?.focus();
+    return inTurn(() => answer.current(dropped, { typed, times, code, sure, behind: last === code ? undefined : last, listed, putBack }));
+  }
+
+  // One that waited is answered by the till as it is by then, with its branch.
+  const answer = useRef(answerScan);
+  answer.current = answerScan;
+  async function answerScan(dropped: () => boolean, { typed, times, code, sure, behind, listed, putBack }: Scanned): Promise<boolean> {
+    if (dropped()) return false;
     try {
       const whole = await lookUp(code), r = whole ?? (behind ? await lookUp(behind) : null);
       if (dropped()) return false;
@@ -474,7 +491,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   const subtotalBeforeDiscount = sums.before;
   const totalDiscount = sums.off;
 
-  const payment = usePayment({ total, sums, discount: saleDiscount, setDiscount: setSaleDiscount, maxDiscount, cashAllowed: gate.cashAllowed, customerId });
+  const payment = usePayment({ total, sums, discount: saleDiscount, setDiscount: setSaleDiscount, maxDiscount, cashAllowed: gate.cashAllowed, customerId, banks });
   const { isCredit, setIsCredit, cashInput, setCashInput, split, setSplit, onCredit, settled } = payment;
   // «آجل» is kept for this cart while its payment window is closed, and never for the next one.
   // The panel's: how this cart is being paid, and what the total was then. None until something is chosen.
@@ -576,8 +593,9 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     else if ("go" in next) next.go(); // the new till's payment
     else if ("credit" in next) openPaymentModal(next.credit);
     else if (sellable()) {
-      payment.payBy(false);
-      handleQuickTender(next.cash === "all" ? total.toNumber() : next.cash);
+      payment.payBy(false); // the whole of it, until an amount is typed
+      if (next.cash === "all") sound.click();
+      else handleQuickTender(next.cash);
       setPayOpen(true);
     }
   });
@@ -988,9 +1006,10 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     } else if (val === "DEL") {
       setCashInput((prev) => prev.slice(0, -1));
     } else if (val === ".") {
-      if (!cashInput.includes(".")) setCashInput((prev) => (prev ? prev + "." : "0."));
+      if (payment.filled) setCashInput("0.");
+      else if (!cashInput.includes(".")) setCashInput((prev) => (prev ? prev + "." : "0."));
     } else {
-      setCashInput((prev) => (prev === "0" ? val : prev + val));
+      setCashInput((prev) => (prev === "0" || payment.filled ? val : prev + val)); // over what the till put there
     }
   }
 
@@ -1004,7 +1023,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     setPayOpen, customerId, setCustomerId, saleDone, setSaleDone, lastSale, selectedId, setSelectedId, held, resumeOpen, setResumeOpen, openShiftFor,
     setOpenShiftFor, initialAmount, setInitialAmount, leftInDrawer, barcodeRef, confirmClear, setConfirmClear, toast, t, tf, can, reachable, keys, savedSale,
     setSavedSale, settings, override, pricing, setPricing, priceNow, setPriceNow, profile, pharmacy, rx, setRx, rxAsked, branchName, noBranch, warehouses,
-    branchError, reloadBranches, warehouseId, customers, wallets, kept, shift, products, customer, shiftMissing, gate, ended, canOpenShift, setQty,
+    branchError, reloadBranches, warehouseId, opening, customers, wallets, banks, accountName, kept, shift, products, customer, shiftMissing, gate, ended, canOpenShift, setQty,
     addToCart, scanBarcode, sellable, tooFew: tooFew(), queueOpen, setQueueOpen, unfinished, hardwareModalOpen, setHardwareModalOpen, shortcutsModalOpen, setShortcutsModalOpen,
     scannable, rxNeeds, inFractions, unitPrice, vat, sums, vatTotals, total, subtotalBeforeDiscount, totalDiscount, payment, isCredit, cashInput,
     setCashInput, split, setSplit, onCredit, settled, cashIssue, persistHeld, resume, restOnCredit, scans, start, editDiscount, checkout, putBack, payBlocked,

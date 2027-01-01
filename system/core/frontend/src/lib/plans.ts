@@ -109,6 +109,8 @@ export const SECTOR_OPTIONS: SectorOption[] = [
     tagline: "بيع بالباركود والميزان، ومخزون وحسابات لمحلك", tagline_en: "Barcode and scale-label sales, stock and accounts for your shop" },
   { value: "pharmacy", label: "صيدليات ومستلزمات طبية (Pharmacy)", label_en: "Pharmacy", desc: "دواء، تشغيلات، تواريخ صلاحية، ورقابة صرف",
     tagline: "بيع الأدوية من الأقرب انتهاءً، ومتابعة التشغيلات والمخزون", tagline_en: "Medicines sold nearest expiry first, with batches and stock tracked" },
+  { value: "restaurant", label: "مطاعم، كافيهات، وضيافة", label_en: "Restaurant", desc: "مطاعم وكافيهات: ترابيزات وتيك أواي ومطبخ، ومخزون وحسابات",
+    tagline: "طلبات الترابيزات والتيك أواي توصل المطبخ، والحساب من نفس الشاشة", tagline_en: "Table and takeaway orders reach the kitchen, and are paid on the same screen" },
   // Building trades: a till, stock, purchases and accounts, each on its own card.
   { value: "plumbing", label: "سباكة ومواد بناء", label_en: "Plumbing and building supplies", desc: "أدوات صحية ومواسير ومواد بناء: كاشير ومخزون ومشتريات وحسابات",
     tagline: "كاشير ومخزون ومشتريات وحسابات لمحلات السباكة ومواد البناء", tagline_en: "Till, stock, purchases and accounts for plumbing and building supply shops" },
@@ -176,6 +178,11 @@ export const SECTOR_MODULES_MAP: Record<string, SectorModuleItem[]> = {
     { id: "batches", label: "التشغيلات والصلاحية", desc: "البيع من الأقرب انتهاءً، ومنع بيع المنتهي",
       label_en: "Batches and expiry", desc_en: "Sells the nearest expiry first and refuses expired stock" },
     TILL, STOCK, PURCHASES, CASH,
+  ],
+  restaurant: [
+    { id: "restaurant", label: "الصالة والمطبخ", desc: "المنيو والترابيزات والتيك أواي، والطلبات على شاشة المطبخ",
+      label_en: "Hall and kitchen", desc_en: "The menu, tables and takeaway, with orders on the kitchen's screen" },
+    { ...TILL, desc: "كاش أو محفظة أو آجل، وطباعة الفاتورة", desc_en: "Cash, wallet or on credit, with a printed receipt" }, STOCK, CASH,
   ],
   plumbing: BUILDING_TRADE_MODULES,
   electrical: BUILDING_TRADE_MODULES,

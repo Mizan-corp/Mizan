@@ -2,25 +2,28 @@
 // «استيراد من Excel» (ADR-019): upload → the server's preview (counts, row problems in plain words,
 // the matched columns) → change a column or an option and the preview is asked again → choose how
 // to import (all or nothing blocks a file with errors; the valid rows only is an explicit choice) →
-// the result, with the file of rows that were not imported.
-import { afterEach, describe, expect, it, vi } from "vitest";
+// how far it has got, closed or not → the result, with the file of rows that were not imported.
+import { useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-const state = vi.hoisted(() => ({ postForm: vi.fn(), download: vi.fn(), locale: "ar" as "ar" | "en" }));
+const state = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), postForm: vi.fn(), download: vi.fn(), toast: { success: vi.fn(), error: vi.fn() }, locale: "ar" as "ar" | "en" }));
 
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
-  api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), postForm: state.postForm },
+  api: { get: state.get, post: state.post, put: vi.fn(), postForm: state.postForm },
   downloadExport: state.download,
 }));
+vi.mock("sonner", () => ({ toast: state.toast }));
 vi.mock("@/i18n", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/i18n")>()),
   useI18nStore: (sel: (s: { locale: string }) => unknown) => sel({ locale: state.locale }),
 }));
 
 import { ImportDialog } from "./ImportDialog";
-import { columnLetter, runBlocker, type ImportPreview } from "./importApi";
+import { ApiError } from "@/lib/api";
+import { columnLetter, runBlocker, type ImportJob, type ImportPreview, type ImportResult } from "./importApi";
 
 const base = {
   entity: "products",
@@ -48,13 +51,24 @@ const PREVIEW = {
   error_file: btoa("xlsx"),
 } as unknown as ImportPreview;
 
-function setup(onImported = vi.fn()) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  render(
-    <QueryClientProvider client={qc}>
-      <ImportDialog open onClose={() => undefined} path="/products/import" entity="products" noun={["الأصناف", "Products"]} onImported={onImported} />
-    </QueryClientProvider>,
+const JOB: ImportJob = { id: "j1", kind: "import", status: "running", file_name: "items.xlsx", created_at: "2026-12-31T10:00:00Z", created_by_name: "مدير",
+  done: 0, total: 0, result: null, undone: null, error: null };
+const ended = (result: object, id = "j1"): ImportJob => ({ ...JOB, id, status: "done", result: result as ImportResult });
+/** What the server says of the shop's imports: the one under way, and each by its id. */
+let server: { current: ImportJob | null; jobs: Record<string, ImportJob> };
+
+function Window({ open = true, onImported }: { open?: boolean; onImported: () => void }) {
+  const [shown, setShown] = useState(open);
+  return (
+    <>
+      <button onClick={() => setShown(true)}>افتح</button>
+      <ImportDialog open={shown} onClose={() => setShown(false)} path="/products/import" entity="products" noun={["الأصناف", "Products"]} onImported={onImported} />
+    </>
   );
+}
+function setup(onImported = vi.fn(), open = true) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 }, mutations: { retry: false } } }); // as the app's
+  render(<QueryClientProvider client={qc}><Window open={open} onImported={onImported} /></QueryClientProvider>);
   return onImported;
 }
 
@@ -71,8 +85,22 @@ async function upload() {
   return file;
 }
 
+beforeEach(() => {
+  localStorage.clear();
+  server = { current: null, jobs: {} };
+  state.get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/history")) return [];
+    if (path.endsWith("/jobs/current")) return { job: server.current };
+    const job = server.jobs[path.split("/jobs/")[1]];
+    if (!job) throw new ApiError(404, "ده مش موجود دلوقتي");
+    return job;
+  });
+});
 afterEach(() => {
   cleanup();
+  state.get.mockReset();
+  state.toast.success.mockReset();
+  state.toast.error.mockReset();
   state.postForm.mockReset();
   state.download.mockReset();
   state.locale = "ar";
@@ -123,14 +151,14 @@ describe("ImportDialog", () => {
     expect(screen.getByText(/فيه سطور فيها أخطاء/)).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: /استورد السطور السليمة بس/ }));
     expect(button.disabled).toBe(false);
-    state.postForm.mockResolvedValueOnce({
+    state.postForm.mockResolvedValueOnce(ended({
       ...base, committed: true, mode: "valid", counts: { rows: 3, created: 1, updated: 1, skipped: 0, errors: 1, warnings: 0 },
       issues: PREVIEW.issues, error_file: btoa("xlsx"),
-    });
+    }));
     fireEvent.click(button);
     await screen.findByText("خلص الاستيراد");
     const run = settingsOf(1);
-    expect(run.path).toBe("/products/import/run");
+    expect(run.path).toBe("/products/import/start");
     expect(run.settings).toMatchObject({ mode: "valid", mapping: { name: 0, retail_price: 1 } });
     expect(onImported).toHaveBeenCalled();
     expect(screen.getByRole("button", { name: /تنزيل السطور اللي ما اتستوردتش/ })).toBeTruthy();
@@ -139,8 +167,8 @@ describe("ImportDialog", () => {
   it("a double click imports once, and a press after a cut connection asks for the same import", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const good = { ...PREVIEW, counts: { rows: 2, create: 2, update: 0, skip: 0, errors: 0, warnings: 0 }, issues: [], error_file: null };
-    const done = { ...base, committed: true, mode: "all", counts: { rows: 2, created: 2, updated: 0, skipped: 0, errors: 0, warnings: 0 }, issues: [], error_file: null };
-    const sent = () => state.postForm.mock.calls.filter(([path]) => path === "/products/import/run").map(([, form]) => (form as FormData).get("client_id"));
+    const done = (id: string) => ended({ ...base, committed: true, mode: "all", counts: { rows: 2, created: 2, updated: 0, skipped: 0, errors: 0, warnings: 0 }, issues: [], error_file: null }, id);
+    const sent = () => state.postForm.mock.calls.filter(([path]) => path === "/products/import/start").map(([, form]) => (form as FormData).get("client_id"));
     let cut = (_: Error) => {};
     state.postForm.mockResolvedValueOnce(good).mockImplementationOnce(() => new Promise((_, reject) => { cut = reject; }));
     setup();
@@ -158,11 +186,11 @@ describe("ImportDialog", () => {
     await screen.findByText("الاتصال اتقطع تاني");
     // Other choices are another import.
     fireEvent.click(screen.getByRole("radio", { name: /استورد السطور السليمة بس/ }));
-    state.postForm.mockResolvedValueOnce(done);
+    state.postForm.mockResolvedValueOnce(done("j1"));
     fireEvent.click(button());
     fireEvent.click(await screen.findByRole("button", { name: "استيراد ملف تاني" }));
     // So is the same file, wanted again once the window is done with the first.
-    state.postForm.mockResolvedValueOnce(good).mockResolvedValueOnce(done);
+    state.postForm.mockResolvedValueOnce(good).mockResolvedValueOnce(done("j2"));
     await upload();
     vi.setSystemTime(Date.now() + 5000);
     fireEvent.click(button());
@@ -172,6 +200,95 @@ describe("ImportDialog", () => {
     expect(first).toMatch(/^[0-9a-f-]{36}$/);
     expect(again).toBe(first);
     expect(new Set([first, chosen, wanted]).size).toBe(3);
+  });
+
+  const GOOD = { ...PREVIEW, counts: { rows: 5000, create: 5000, update: 0, skip: 0, errors: 0, warnings: 0 }, issues: [], error_file: null };
+  const DONE = { ...base, committed: true, mode: "all", counts: { rows: 5000, created: 5000, updated: 0, skipped: 0, errors: 0, warnings: 0 }, issues: [], error_file: null };
+  const press = async () => {
+    await upload();
+    fireEvent.click(screen.getByRole("button", { name: /استورد 5,000 سطر/ }));
+  };
+
+  it("says how far it has got, and carries on when the window is closed", async () => {
+    state.postForm.mockResolvedValueOnce(GOOD).mockResolvedValueOnce({ ...JOB, status: "waiting" });
+    server.jobs.j1 = { ...JOB, done: 2340, total: 5000 };
+    const onImported = setup();
+    await press();
+    expect(await screen.findByText("بنستورد الأصناف: 2,340 من 5,000")).toBeTruthy();
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("46");
+    fireEvent.click(screen.getByRole("button", { name: "اقفل وكمّل شغلك" }));
+    await waitFor(() => expect(screen.queryByRole("progressbar")).toBeNull());
+    server.jobs.j1 = ended(DONE);
+    await waitFor(() => expect(state.toast.success).toHaveBeenCalledWith("خلص استيراد الأصناف"), { timeout: 4000 });
+    expect(onImported).toHaveBeenCalledTimes(1);
+    // Opened again: what it did, and once closed it is over.
+    fireEvent.click(screen.getByText("افتح"));
+    expect(await screen.findByText("خلص الاستيراد")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "تم" }));
+    fireEvent.click(screen.getByText("افتح"));
+    expect(await screen.findByText("اختار ملف أو اسحبه هنا")).toBeTruthy();
+    expect(onImported).toHaveBeenCalledTimes(1);
+  });
+
+  it("the page opened again finds the same import, begun here or by somebody else", async () => {
+    localStorage.setItem("mizan.import./products/import", "j1");
+    server.jobs.j1 = { ...JOB, done: 10, total: 5000 };
+    setup();
+    expect(await screen.findByText("بنستورد الأصناف: 10 من 5,000")).toBeTruthy();
+    cleanup();
+    localStorage.setItem("mizan.import./products/import", "gone");
+    server = { current: { ...JOB, id: "j2", status: "waiting" }, jobs: { j2: { ...JOB, id: "j2", done: 20, total: 5000 } } };
+    setup();
+    expect(await screen.findByText("بنستورد الأصناف: 20 من 5,000")).toBeTruthy();
+  });
+
+  it("the window opened, closed and opened again finds what somebody else began between the two", async () => {
+    setup();
+    await waitFor(() => expect(state.get).toHaveBeenCalledWith("/products/import/jobs/current"));
+    fireEvent.click(await screen.findByRole("button", { name: "إغلاق النافذة" }));
+    server = { current: { ...JOB, id: "j2", done: 30, total: 5000 }, jobs: { j2: { ...JOB, id: "j2", done: 30, total: 5000 } } };
+    fireEvent.click(screen.getByText("افتح"));
+    expect(await screen.findByText("بنستورد الأصناف: 30 من 5,000")).toBeTruthy();
+  });
+
+  it("closed before the answer came, one that had been cut doesn't hide the one under way later", async () => {
+    let answer = (_: unknown) => {};
+    const usual = state.get.getMockImplementation()!;
+    state.get.mockImplementation((path: string) => (path.endsWith("/jobs/current") ? new Promise((done) => { answer = done; }) : usual(path)));
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: "إغلاق النافذة" }));
+    const cut = { ...JOB, id: "j9", status: "stopped" as const, error: { message: "ميزان اتقفل", message_en: "Restarted" } };
+    await act(async () => answer({ job: cut }));
+    state.get.mockImplementation(usual);
+    server = { current: { ...JOB, id: "j2", done: 30, total: 5000 }, jobs: { j2: { ...JOB, id: "j2", done: 30, total: 5000 }, j9: cut } };
+    fireEvent.click(screen.getByText("افتح"));
+    expect(await screen.findByText("بنستورد الأصناف: 30 من 5,000")).toBeTruthy();
+  });
+
+  it("cut by a restart, it says that nothing was saved, and one press begins it again", async () => {
+    const cut = { ...JOB, status: "stopped" as const, error: { message: "ميزان اتقفل واتفتح تاني", message_en: "Mizan was restarted" } };
+    state.postForm.mockResolvedValueOnce(GOOD).mockResolvedValueOnce(JOB).mockResolvedValueOnce(ended(DONE, "j2"));
+    server.jobs.j1 = cut;
+    const onImported = setup();
+    await press();
+    const said = await screen.findByText("ميزان اتقفل واتفتح تاني");
+    expect(said.compareDocumentPosition(screen.getByText("مراجعة السطور")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // seen without scrolling
+    expect(onImported).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /استورد 5,000 سطر/ }));
+    expect(await screen.findByText("خلص الاستيراد")).toBeTruthy();
+    // The page was opened again, and the file isn't in the window any more: choose it again.
+    cleanup();
+    localStorage.setItem("mizan.import./products/import", "j1");
+    setup();
+    expect(await screen.findByText("ميزان اتقفل واتفتح تاني")).toBeTruthy();
+    expect(screen.getByText("اختار ملف أو اسحبه هنا")).toBeTruthy();
+  });
+
+  it("refused as a whole while nobody looked, it says why", async () => {
+    localStorage.setItem("mizan.import./products/import", "j1");
+    server.jobs.j1 = ended({ ...PREVIEW, committed: false, mode: "all", problems: [{ message: "السطر 7 اترفض", message_en: "Line 7 was refused" }] });
+    setup();
+    expect((await screen.findByRole("alert")).textContent).toContain("السطر 7 اترفض");
   });
 
   it("a file problem stops the import with the server's reason", async () => {
@@ -242,7 +359,7 @@ describe("ImportDialog", () => {
     await waitFor(() => expect(same.matches(":disabled")).toBe(false));
     fireEvent.click(screen.getByRole("radio", { name: /استورد السطور السليمة بس/ }));
     const now = same_names.map((r) => (r.unclear ? { ...r, seen: 2 } : r));
-    state.postForm.mockResolvedValueOnce({ ...PREVIEW, same_names: now, committed: false, mode: "valid" });
+    state.postForm.mockResolvedValueOnce(ended({ ...PREVIEW, same_names: now, committed: false, mode: "valid" }));
     fireEvent.click(screen.getByRole("button", { name: /^استورد \d/ }));
     await waitFor(() => expect(state.postForm).toHaveBeenCalledTimes(5));
     expect(settingsOf(4).settings.as_new).toEqual({ 8: 0, 9: 0 });

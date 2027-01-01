@@ -278,9 +278,15 @@ class Checklist(Base):
     async def test_a_section_with_our_example_words_is_named(self):
         home = page('home', {'id': 'n_root', 'type': 'root', 'children': starter('banner', background='dark', link='/shop')})
         about = page('about', {'id': 'n_root', 'type': 'root', 'children': [*starter('reviews', count=2), *starter('faq', count=4)]})
-        item = (await self.items([home, about, page('product', bound())]))['sample_text']
-        self.assertEqual((item['level'], item['ok'], item['count']), ('can_wait', False, 3))
-        self.assertEqual([t['ar'] for t in item['titles']], ['عروض الأسبوع', 'قالوا عننا', 'أسئلة بتتسأل كتير'])
+        items = await self.items([home, about, page('product', bound())])
+        item = items['sample_text']
+        self.assertEqual((item['level'], item['ok'], item['count']), ('can_wait', False, 2))
+        self.assertEqual([t['ar'] for t in item['titles']], ['عروض الأسبوع', 'أسئلة بتتسأل كتير'])
+        said = items['reviews']  # a customer's place holds a customer's words, or nothing goes out
+        self.assertEqual((said['level'], said['ok'], [t['ar'] for t in said['titles']]), ('must', False, ['قالوا عننا']))
+        self.assertEqual(said['fix'], {'kind': 'simple', 'screen': 'edit', 'page_id': str(about.id)})
+        out = live('about', about.draft_tree)
+        self.assertEqual((await self.items([home, out, page('product', bound())]))['reviews']['level'], 'can_wait')
         self.assertEqual(item['fix'], {'kind': 'simple', 'screen': 'edit', 'page_id': str(home.id)})
 
     async def test_a_section_in_the_shops_own_words_is_not(self):

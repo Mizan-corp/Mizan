@@ -28,6 +28,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.framework import public_pages
+from app.platform.site import stand_ins
 
 from . import kit
 from .site_kit import site_kit
@@ -52,8 +53,8 @@ DATA_PRODUCTS = 60
 STARTER = {
     "banner_title": ("عروض الأسبوع", "This week’s offers"),
     "banner_text": ("اكتب هنا العرض أو الخبر بكلامك.", "Write your offer or news here, in your words."),
-    "review_quote": ("اكتب هنا كلام العميل زي ما قاله.", "Write the customer’s words here, as they said them."),
-    "review_name": ("اسم العميل الأول", "The customer’s first name"),
+    "review_quote": stand_ins.QUOTE,
+    "review_name": stand_ins.NAME,
     "faq_q1": ("بتوصّلوا لحد فين؟", "Where do you deliver?"),
     "faq_a1": ("اكتب هنا المناطق اللي بتوصّل لها وسعر التوصيل.", "Write the areas you deliver to and the delivery fee here."),
     "faq_q2": ("الدفع إزاي؟", "How do I pay?"),

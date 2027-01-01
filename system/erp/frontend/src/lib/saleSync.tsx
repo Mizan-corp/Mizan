@@ -17,8 +17,8 @@ import "./saleSyncStrings";
 
 const RETRY_MS = 10_000;
 
-interface SaleSyncState { all: QueuedSale[]; out: Set<string>; sending: boolean; last: SendResult | null; keeps: boolean }
-const useStore = create<SaleSyncState>(() => ({ all: [], out: new Set(), sending: false, last: null, keeps: true }));
+interface SaleSyncState { all: QueuedSale[]; out: Set<string>; sending: boolean; last: SendResult | null; keeps: boolean; read: boolean }
+const useStore = create<SaleSyncState>(() => ({ all: [], out: new Set(), sending: false, last: null, keeps: true, read: false }));
 
 /** Whether this device keeps sales: not with its storage full, or in some private windows. */
 export const useDeviceKeeps = () => useStore((s) => s.keeps);
@@ -34,7 +34,7 @@ const isMine = (s: QueuedSale, userId: string | undefined) => !s.user_id || s.us
 const awaited = new Set<string>();
 export async function refreshQueue(): Promise<void> {
   const [all, out] = await Promise.all([listQueue().catch(() => []), beingSent()]);
-  useStore.setState({ all, out });
+  useStore.setState({ all, out, read: true });
   // Being sent by a page that may close: what became of it then shows at once, not at the next round.
   for (const { payload: { local_id }, unfinished } of all) {
     if (!unfinished || !out.has(local_id) || awaited.has(local_id)) continue;
@@ -58,6 +58,13 @@ export function useSaleQueue() {
     /** The cashier hasn't seen what became of them, and no page is there to tell: it was closed. */
     unfinished: all.filter((s) => isMine(s, userId) && s.unfinished && !out.has(s.payload.local_id)),
   };
+}
+
+/** The signed-in user's saved sales, read from the device when nothing has read them yet: a till just opened may ask before. */
+export async function savedHere(): Promise<QueuedSale[]> {
+  if (!useStore.getState().read) await refreshQueue();
+  const userId = useAuth.getState().user?.id;
+  return useStore.getState().all.filter((s) => isMine(s, userId) && s.status !== "recorded");
 }
 
 /** Records a sale at the till: see `recordSale`. */

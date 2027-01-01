@@ -17,12 +17,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from functools import lru_cache
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.printing.engine import Html
-from app.platform.printing.models import PrintPaper
+from app.platform.printing.models import PrintPaper, PrintStation
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -74,3 +74,8 @@ async def drop_waiting(db: AsyncSession, place: Place) -> None:
     await db.execute(update(PrintPaper).where(
         PrintPaper.tenant_id == bound_tenant_id(), PrintPaper.branch_id == place.branch_id, PrintPaper.place == place.id, PrintPaper.printed_at.is_(None),
         PrintPaper.dropped_at.is_(None)).values(dropped_at=clock.now()))
+
+
+async def working(db: AsyncSession, places: set[str]) -> set[str]:
+    """Which of these places somebody has seen a paper come out in."""
+    return set(await db.scalars(select(PrintStation.place).where(PrintStation.place.in_(places), PrintStation.works_at.is_not(None)))) if places else set()

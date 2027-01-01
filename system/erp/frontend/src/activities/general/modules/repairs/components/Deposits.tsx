@@ -4,7 +4,7 @@ import { RowMenu } from "@/components/app/list";
 import { Button } from "@/components/kit/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/kit/dialog";
 import { DropdownMenuGroup, DropdownMenuItem } from "@/components/kit/dropdown-menu";
-import { Input } from "@/components/kit/input";
+import { date } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { AmountInput } from "@app/components/AmountInput";
 import { useBranch } from "@app/components/AppShell";
@@ -14,13 +14,13 @@ import { newLocalId } from "@app/lib/offline";
 import { moneyText } from "@app/platform/site/money";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
-import type { HeldPayment, PayMethod, RepairsClient, Ticket, TicketBill } from "../api";
-import { forInspection, heldOf, said, takeWord, TOUCH, TOUCH_LINK, typedAmount } from "../ticketView";
-import { NO_SHIFT, NoShift, PAID_BY, PayBy, shiftOr, useNoShift, usePay } from "./Pay";
+import type { DepositDraft, HeldPayment, PayMethod, Ticket, TicketBill } from "../api";
+import { beforeIn, forInspection, heldOf, said, takeWord, TOUCH, TOUCH_LINK, typedAmount } from "../ticketView";
+import { BeforeForm, OutOfWhere, useOutOf, useWritesBefore } from "./PaidBefore";
+import { Missing, type MoneyForm, NO_SHIFT, NoShift, PAID_BY, PayBy, shiftOr, useNoShift, usePay, Why } from "./Pay";
 
 const METHODS: PayMethod[] = ["cash", "wallet", "bank", "card"];
-type Common = { ticket: Ticket; bill: TicketBill; api: RepairsClient; onSaved: (bill: TicketBill, note?: { text: string; print?: string }) => void; onClose: () => void };
-export type DepositWindow = { kind: "take" | "back" } | { kind: "correct"; payment: HeldPayment };
+export type DepositWindow = { kind: "take" | "before" | "back" } | { kind: "correct"; payment: HeldPayment };
 
 const printReceipt = (payment: string, lang: "ar" | "en") => void printDocument(`/sales/held/${payment}/receipt`, { lang });
 
@@ -28,6 +28,7 @@ const printReceipt = (payment: string, lang: "ar" | "en") => void printDocument(
 export function Held({ ticket, bill, takes, onOpen }: { ticket: Ticket; bill: TicketBill; /** This person takes money. */ takes: boolean; onOpen: (window: DepositWindow) => void }) {
   const lang = useUILang();
   const me = useAuth((s) => s.user?.id);
+  const writesBefore = useWritesBefore();
   const held = heldOf(bill);
   const payments = held.payments.filter((p) => Number(p.left) > 0);
   const money = (amount: string) => moneyText(amount, lang, ticket.price?.currency);
@@ -49,14 +50,15 @@ export function Held({ ticket, bill, takes, onOpen }: { ticket: Ticket; bill: Ti
               <bdi className="font-medium">{money(p.left)}</bdi>
               <span className="text-xs text-muted-foreground">
                 {p.left !== p.amount && <>{tf("من {amount}", { amount: money(p.amount) })} · </>}
-                {t(PAID_BY[p.method])}{p.place && <> <bdi>{p.place}</bdi></>} · {writeWhen(p.at, lang, "short")}{p.by && <> · <bdi>{p.by}</bdi></>}
+                {t(PAID_BY[p.method])}{p.place && <> <bdi>{p.place}</bdi></>} · {p.paid_on ? date(p.paid_on) : writeWhen(p.at, lang, "short")}
+                {p.by && <> · {p.paid_on ? tf("كتبها {name}", { name: `\u2068${p.by}\u2069` }) : <bdi>{p.by}</bdi>}</>}
               </span>
             </span>
             <RowMenu label={tf("إجراءات {name}", { name: money(p.left) })}>
               <DropdownMenuGroup>
                 <DropdownMenuItem onClick={() => printReceipt(p.id, lang)}>{t("اطبع الإيصال")}</DropdownMenuItem>
-                {takes && p.by_id === me && p.left === p.amount && (
-                  <DropdownMenuItem onClick={() => onOpen({ kind: "correct", payment: p })}>{t("صحّح المبلغ أو طريقة الدفع")}</DropdownMenuItem>
+                {takes && (p.paid_on ? writesBefore : p.by_id === me) && p.left === p.amount && (
+                  <DropdownMenuItem onClick={() => onOpen({ kind: "correct", payment: p })}>{t(p.paid_on ? "صحّح المبلغ أو اليوم" : "صحّح المبلغ أو طريقة الدفع")}</DropdownMenuItem>
                 )}
               </DropdownMenuGroup>
             </RowMenu>
@@ -74,19 +76,21 @@ export function Held({ ticket, bill, takes, onOpen }: { ticket: Ticket; bill: Ti
   );
 }
 
-export default function DepositDialog({ window, ...rest }: Common & { window: DepositWindow | null }) {
+export default function DepositDialog({ window, ...rest }: MoneyForm & { window: DepositWindow | null }) {
   const lang = useUILang();
+  const wrong = window?.kind === "correct" ? window.payment : null;
   return (
     <Dialog open={!!window} onOpenChange={(next) => !next && rest.onClose()}>
       <DialogContent dir={lang === "en" ? "ltr" : "rtl"} className="text-start sm:max-w-md">
-        {window && (window.kind === "back" ? <BackForm {...rest} /> : <TakeForm wrong={window.kind === "correct" ? window.payment : null} {...rest} />)}
+        {window && (window.kind === "back" ? <BackForm {...rest} /> : window.kind === "before" || wrong?.paid_on ? <BeforeForm wrong={wrong} {...rest} />
+          : <TakeForm wrong={wrong} {...rest} />)}
       </DialogContent>
     </Dialog>
   );
 }
 
 /** Take money, or put right what was taken (`wrong`). */
-function TakeForm({ wrong, ticket, bill, api, onSaved, onClose }: Common & { wrong: HeldPayment | null }) {
+function TakeForm({ wrong, ticket, bill, api, onSaved, onClose }: MoneyForm & { wrong: HeldPayment | null }) {
   const lang = useUILang();
   const { branchId } = useBranch();
   const [request] = useState(newLocalId);
@@ -94,7 +98,7 @@ function TakeForm({ wrong, ticket, bill, api, onSaved, onClose }: Common & { wro
   const inspection = forInspection(ticket.price);
   // An inspection is paid whole, so its amount is written already; how much of a repair is paid now is asked.
   const [typed, setTyped] = useState(() => (wrong ? wrong.amount : inspection && held.left ? held.left : "").replace(/\.00$/, ""));
-  const pay = usePay(branchId, wrong?.method, wrong?.safe_id ? `safe:${wrong.safe_id}` : "");
+  const pay = usePay(branchId, wrong?.method as PayMethod | undefined, wrong?.safe_id ? `safe:${wrong.safe_id}` : "");
   const [reason, setReason] = useState("");
   const [pressed, setPressed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -111,7 +115,7 @@ function TakeForm({ wrong, ticket, bill, api, onSaved, onClose }: Common & { wro
     if (missing) return setPressed(true);
     setBusy(true);
     setError("");
-    const paid = { request_id: request, amount: amount!, ...pay.sent, method: pay.method as HeldPayment["method"] };
+    const paid = { request_id: request, amount: amount!, ...pay.sent, method: pay.method as DepositDraft["method"] };
     try {
       const done = wrong ? await api.correctDeposit(ticket.id, wrong.id, { ...paid, reason: reason.trim() }) : await api.takeDeposit(ticket.id, { ...paid, warehouse_id: branchId });
       onSaved(done.bill, { text: tf(wrong ? "اتصحّح وبقى {amount}." : "استلمت {amount}.", { amount: money(amount!) }), print: done.payment_id });
@@ -152,7 +156,7 @@ function TakeForm({ wrong, ticket, bill, api, onSaved, onClose }: Common & { wro
   );
 }
 
-function BackForm({ ticket, bill, api, onSaved, onClose }: Common) {
+function BackForm({ ticket, bill, api, onSaved, onClose }: MoneyForm) {
   const lang = useUILang();
   const { branchId } = useBranch();
   const [request] = useState(newLocalId);
@@ -165,9 +169,10 @@ function BackForm({ ticket, bill, api, onSaved, onClose }: Common) {
   const amount = typedAmount(typed);
   const money = (value: string) => moneyText(value, lang, ticket.price?.currency);
   const more = !!amount && Number(amount) > Number(held.total);
-  const missing = !amount ? "اكتب المبلغ الأول." : more ? "" : reason.trim().length < 3 ? "اكتب السبب عشان ترجّعها." : "";
+  const old = amount && !more ? beforeIn(held, amount) : null, out = useOutOf();
+  const missing = !amount ? "اكتب المبلغ الأول." : more ? "" : (old && out.missing) || (reason.trim().length < 3 ? "اكتب السبب عشان ترجّعها." : "");
   const ask = pressed && missing && <Missing>{missing}</Missing>;
-  const ways = [...new Set(held.payments.filter((p) => Number(p.left) > 0).map((p) => t(PAID_BY[p.method])))].join(lang === "en" ? ", " : "، ");
+  const ways = [...new Set(held.payments.filter((p) => Number(p.left) > 0 && !p.paid_on).map((p) => t(PAID_BY[p.method])))].join(lang === "en" ? ", " : "، ");
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -176,7 +181,7 @@ function BackForm({ ticket, bill, api, onSaved, onClose }: Common) {
     setBusy(true);
     setError("");
     try {
-      onSaved(await api.giveBack(ticket.id, { request_id: request, amount: amount!, warehouse_id: branchId, reason: reason.trim() }), { text: tf("رجّعت {amount} للعميل.", { amount: money(amount!) }) });
+      onSaved(await api.giveBack(ticket.id, { request_id: request, amount: amount!, ...(old && { before_from: out.sent }), warehouse_id: branchId, reason: reason.trim() }), { text: tf("رجّعت {amount} للعميل.", { amount: money(amount!) }) });
       onClose();
     } catch (err) {
       setError(shiftOr(said(err, "مقدرناش نرجّع الفلوس. جرّب تاني.")));
@@ -188,7 +193,9 @@ function BackForm({ ticket, bill, api, onSaved, onClose }: Common) {
     <form onSubmit={save} className="flex flex-col gap-4">
       <DialogHeader>
         <DialogTitle>{t("رجّع فلوس للعميل")}</DialogTitle>
-        <DialogDescription className="text-start">{tf("مدفوع قبل الفاتورة {amount}. بترجع بنفس الطريقة اللي اتدفعت بيها ({ways}).", { amount: money(held.total), ways })}</DialogDescription>
+        <DialogDescription className="text-start">{ways ? tf(held.payments.some((p) => p.paid_on && Number(p.left) > 0) ? "مدفوع قبل الفاتورة {amount}. اللي اتاخد هنا بيرجع بنفس طريقته ({ways})."
+          : "مدفوع قبل الفاتورة {amount}. بترجع بنفس الطريقة اللي اتدفعت بيها ({ways}).", { amount: money(held.total), ways })
+          : tf("مدفوع قبل الفاتورة {amount}.", { amount: money(held.total) })}</DialogDescription>
       </DialogHeader>
       <div className="flex flex-col gap-1.5 text-sm">
         <label htmlFor="repair-back">{t("المبلغ")}</label>
@@ -196,7 +203,8 @@ function BackForm({ ticket, bill, api, onSaved, onClose }: Common) {
         {more && <p role="alert" className="m-0 text-xs text-destructive-ink">{tf("المدفوع {amount} بس.", { amount: money(held.total) })}</p>}
         {!amount && ask}
       </div>
-      <Why value={reason} onChange={setReason} example="مثال: العميل غيّر رأيه" ask={amount && ask} />
+      {old && <OutOfWhere amount={money(old)} branch={branchId} out={out} ask={pressed} onPick={() => setError("")} />}
+      <Why value={reason} onChange={setReason} example="مثال: العميل غيّر رأيه" ask={amount && !(old && out.missing) && ask} />
       {error && error !== NO_SHIFT && <p role="alert" className="m-0 text-sm text-destructive-ink">{error}</p>}
       {error === NO_SHIFT && <NoShift refused />}
       <DialogFooter>
@@ -204,17 +212,5 @@ function BackForm({ ticket, bill, api, onSaved, onClose }: Common) {
         <Button type="submit" className={TOUCH} disabled={busy || more}>{amount && !more ? tf("رجّع {amount}", { amount: money(amount) }) : t("رجّع فلوس للعميل")}</Button>
       </DialogFooter>
     </form>
-  );
-}
-
-const Missing = ({ children }: { children: string }) => <p role="alert" className="m-0 text-xs text-destructive-ink">{t(children)}</p>;
-
-function Why({ value, onChange, example, ask }: { value: string; onChange: (value: string) => void; example: string; ask: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1.5 text-sm">
-      <label htmlFor="repair-money-why">{t("السبب")}</label>
-      <Input id="repair-money-why" className="pointer-coarse:h-11" autoComplete="off" maxLength={300} value={value} onChange={(e) => onChange(e.target.value)} placeholder={t(example)} aria-invalid={!!ask} />
-      {ask}
-    </div>
   );
 }
