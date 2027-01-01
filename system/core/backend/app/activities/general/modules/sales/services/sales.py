@@ -686,10 +686,16 @@ def _return_lots(item, units: Units, qty: Decimal, skip: Decimal = Decimal("0"))
     """Returned stock goes back into the batches the line was sold from (in order, after `skip`
     already returned); lines without batches return plain stock. `qty` and `skip` are in the line's unit, and what comes
     out is in the stock's, as the batches of a line are (`small`; those of a line from before that are in the line's).
-    What is left of the line comes back as it left, though that wasn't whole (a waited sale's half box)."""
+    The last of the line brings back what it took less what came back already, though what it took wasn't whole (a waited
+    sale's 1.1 boxes are 3 strips of 3: once a box is back, nothing is left to come)."""
     extra = item.extra or {}
-    left = units.stock(qty, item.small, nearest=skip + qty >= item.qty)
+    last = skip + qty >= item.qty
+    left = units.stock(qty, item.small, nearest=last)
     skip = units.stock(skip, item.small, nearest=True)
+    if last and (rest := max(units.stock(item.qty, item.small, nearest=True) - skip, Decimal("0"))) != left:
+        left = InStock(rest, units)
+    if not left:
+        return []
     lots = extra.get("batches") or ([{"batch_number": extra["batch_number"], "expiry_date": extra.get("expiry_date"),
                                       "qty": float(item.qty)}] if extra.get("batch_number") else [])
     if not lots:

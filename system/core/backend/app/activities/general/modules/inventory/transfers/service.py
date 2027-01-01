@@ -127,10 +127,10 @@ async def _counted_as(db: AsyncSession, product_id: uuid.UUID, warehouse_id: uui
     return REF_FIRST_COUNT if first else REF_COUNTED
 
 
-async def _come_in(db: AsyncSession, t: StockTransfer, line: StockTransferLine, qty: Decimal, warehouse_id: uuid.UUID, user, *,
+async def _come_in(db: AsyncSession, t: StockTransfer, line: StockTransferLine, qty: InStock, warehouse_id: uuid.UUID, user, *,
                    ref_type: str, counted: bool) -> None:
     """`qty` of a line joins a branch: the destination, or the source it goes back to."""
-    move = {"product_id": line.product_id, "warehouse_id": warehouse_id, "qty": InStock(qty), "created_by": user.id, "ref_id": t.id, "lot": line.lot}
+    move = {"product_id": line.product_id, "warehouse_id": warehouse_id, "qty": qty, "created_by": user.id, "ref_id": t.id, "lot": line.lot}
     await stock.apply_movement(db, movement_type=MovementType.transfer_in, ref_type=ref_type, note=t.note, **move)
     if counted:
         # Asked after they came in: that can be what makes the branch's balance known, and an open count a later one.
@@ -239,17 +239,17 @@ async def receive(db: AsyncSession, transfer_id: uuid.UUID, data: ReceiveIn, use
     if data.more_coming and not any(x.qty for x in got.values()):
         raise BusinessError("اكتب اللي وصل، أو سيب التحويل لحد ما يوصل.")
     came = [waiting[k] for k, x in got.items() if x.qty]
+    await stock.lock_many(db, t.to_warehouse_id, list({x.product_id for x in came}))
     units = await units_of(db, {x.product_id for x in waiting.values()})
     for x in came:
         _no_halves(units[x.product_id].name, units[x.product_id].unit, got[x.id].qty, x.on_the_way)
     arrived_now = {k: units[waiting[k].product_id].stock(x.qty) for k, x in got.items()}
-    await stock.lock_many(db, t.to_warehouse_id, list({x.product_id for x in came}))
     counted = await _must_say(db, t, t.to_warehouse_id, _answers(came, {k: x.in_count for k, x in got.items()}))
     short = False
     for line in sorted(waiting.values(), key=lambda x: x.position):
         qty, open_ = arrived_now[line.id], line.on_the_way
         if arrived := min(qty, open_):
-            await _come_in(db, t, line, arrived, t.to_warehouse_id, user, ref_type=REF, counted=line.product_id in counted)
+            await _come_in(db, t, line, InStock(arrived, units[line.product_id]), t.to_warehouse_id, user, ref_type=REF, counted=line.product_id in counted)
             line.arrived += arrived
         line.extra += max(ZERO, qty - open_)
         short = short or qty < open_
@@ -279,7 +279,7 @@ async def take_back(db: AsyncSession, transfer_id: uuid.UUID, data: TakeBackIn, 
         raise ConflictError("مفيش حاجة في الطريق ترجع.")
     await stock.lock_many(db, t.from_warehouse_id, list({x.product_id for x in waiting}))
     counted = await _must_say(db, t, t.from_warehouse_id, _answers(waiting, {a.line_id: a.in_count for a in data.counted}))
-    back = {x.id: x.on_the_way for x in waiting}
+    back = {x.id: InStock(x.on_the_way) for x in waiting}
     for line in waiting:
         await _come_in(db, t, line, back[line.id], t.from_warehouse_id, user, ref_type=REF_BACK, counted=line.product_id in counted)
         line.back += back[line.id]

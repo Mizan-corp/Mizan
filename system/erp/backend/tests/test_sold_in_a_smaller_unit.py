@@ -206,6 +206,30 @@ async def test_each_line_comes_back_in_its_own_unit():
     assert {r.small: r.qty for r in back} == {True: 2, False: 2}
 
 
+async def _waited(env, qty, small=False) -> dict:
+    """A sale made half an hour ago by a till without a connection: a part of a strip has left as a whole one."""
+    await _sql(env, "UPDATE shifts SET started_at = now() - interval '6 hours' WHERE tenant_id = :t", t=env["tid"])
+    await _sql(env, "UPDATE warehouse_product_status SET known_since = now() - interval '7 hours' WHERE tenant_id = :t", t=env["tid"])
+    at, price, wholesale = (datetime.now(UTC) - timedelta(minutes=60)).isoformat(timespec="seconds"), *(("25", "21.67") if small else ("72", "65"))
+    current_tenant_id.set(env["tid"])
+    sig = _sign(f"{env['product']}:small" if small else env["product"], D(price), D(wholesale), at)
+    current_tenant_id.set(None)
+    return await _sell(env, _line(env, qty, price, small, offer={"at": at, "retail": price, "wholesale": wholesale, "sig": sig}),
+                       local_id=str(uuid.uuid4()), saved_seconds_ago=1800, created_at=(datetime.now(UTC) - timedelta(minutes=30)).isoformat())
+
+
+@pytest.mark.parametrize("sold,small,left,first,rest", [
+    ("1.1", False, 12, "1", "0.1"), ("1.5", False, 10, "1", "0.5"), ("2.9", False, 6, "2", "0.9"), ("1.2", True, 14, "1", "0.2"), ("0.1", False, 14, None, "0.1")])
+async def test_what_left_as_part_of_a_box_comes_back_in_two_goes_as_it_left(sold, small, left, first, rest):
+    env = await _shop()
+    await _sql(env, "UPDATE shifts SET cashier_id = :m WHERE id = :s", m=env["manager"], s=env["shift2"])
+    sale = await _waited(env, sold, small)
+    assert await _strips(env) == left
+    for part in filter(None, (first, rest)):
+        await _return(env, sale, **{"strips" if small else "boxes": part})
+    assert await _strips(env) == 15
+
+
 async def test_a_cancelled_sale_puts_back_what_it_took():
     env = await _shop()
     sale = await _sell(env, _line(env, 1, 72), _line(env, 1, 25, small=True))
@@ -229,15 +253,17 @@ async def test_a_count_is_in_boxes_and_a_stocktakes_result_in_strips():
         await _in(env, lambda s: count(s, "2.5"))
 
 
+async def _sent(s, env, me=None) -> tuple:
+    """2 boxes on their way to the other branch: (the transfer, its version)."""
+    t = await transfers.send(s, SendIn(from_warehouse_id=env["wh"], to_warehouse_id=env["wh2"], items=[{"product_id": env["product"], "qty": 2}]),
+                             me or await s.get(User, env["manager"]))
+    return t.id, t.version
+
+
 async def test_a_transfer_is_boxes_on_paper_and_strips_on_the_way():
     env = await _shop()
 
-    async def send(s):
-        t = await transfers.send(s, SendIn(from_warehouse_id=env["wh"], to_warehouse_id=env["wh2"], items=[{"product_id": env["product"], "qty": 2}]),
-                                 await s.get(User, env["manager"]))
-        return t.id, t.version
-
-    t, version = await _in(env, send)
+    t, version = await _in(env, lambda s: _sent(s, env))
     assert await _strips(env) == 9
     line, = await _sql(env, "SELECT id, sent FROM stock_transfer_lines WHERE transfer_id = :t", t=t)
     assert line.sent == 6
@@ -248,6 +274,24 @@ async def test_a_transfer_is_boxes_on_paper_and_strips_on_the_way():
     await _in(env, receive)
     assert await _strips(env, "wh2") == 53
     assert (await _sql(env, "SELECT sent - arrived AS on_the_way FROM stock_transfer_lines WHERE id = :i", i=line.id))[0].on_the_way == 3
+
+
+async def test_a_transfer_is_received_by_what_a_box_holds_once_its_stock_is_held(monkeypatch):
+    env = await _shop()
+    me = await _in(env, lambda s: s.get(User, env["manager"]))
+    t, version = await _in(env, lambda s: _sent(s, env, me))
+    line, = await _sql(env, "SELECT id FROM stock_transfer_lines WHERE transfer_id = :t", t=t)
+    real, changed = stock.lock_many, []
+
+    async def lock_many(s, *args, **more):
+        if not changed:  # a box starts holding 5 just before this one has the product
+            changed.append(await _sql(env, "UPDATE products SET per_unit = 5 WHERE id = :p", p=env["product"]))
+            await bind_tenant(s, env["tid"])
+        return await real(s, *args, **more)
+
+    monkeypatch.setattr(stock, "lock_many", lock_many)
+    await _in(env, lambda s: transfers.receive(s, t, ReceiveIn(version=version, lines=[{"line_id": line.id, "qty": 1}], more_coming=True), me))
+    assert changed and await _strips(env, "wh2") == 55
 
 
 async def test_goods_that_left_before_their_invoice_are_on_it_once():
