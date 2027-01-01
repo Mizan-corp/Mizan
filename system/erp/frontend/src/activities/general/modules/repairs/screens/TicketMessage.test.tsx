@@ -103,6 +103,7 @@ const PRESSES: [string, () => Promise<unknown>][] = [
   ["money written as paid before Mizan", async () => {
     click("مدفوع قبل ميزان");
     const d = await dialog();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("المبلغ"))); // a frame later: it would take it from the calendar
     type("المبلغ", "250");
     fireEvent.click(screen.getByLabelText("اتدفعت يوم"));
     await screen.findByRole("grid");
