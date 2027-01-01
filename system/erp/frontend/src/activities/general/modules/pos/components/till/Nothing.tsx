@@ -1,4 +1,4 @@
-import { ErrorBox } from "@/components/ui";
+import { ErrorBox, Spinner } from "@/components/ui";
 import { Kbd } from "@/components/kit/kbd";
 import { printReceipt } from "@app/lib/documents";
 import { useErpText } from "@app/lib/erpStrings";
@@ -16,7 +16,7 @@ export function Nothing({ till }: { till: Till }) {
       {till.branchError ? <ErrorBox message={till.branchError.message} onRetry={() => till.reloadBranches()} />
         : !search && products.data?.items.length === 0 ? <NoProducts searched={false} /> : (<>
           {held.length > 0 && <section><h3 className="mb-1.5 font-bold text-foreground">{t("متعلّقة")}</h3><Held till={till} /></section>}
-          <p>{t("أول صنف تمسحه هينزل هنا.")}</p>
+          {till.opening ? <p role="status" className="flex items-center gap-2.5"><Spinner />{t("بنفتح أصناف الفرع. اللي تمسحه دلوقتي هينزل أول ما تفتح.")}</p> : <p>{t("أول صنف تمسحه هينزل هنا.")}</p>}
           {lastSale && !till.saleDone && (
             <p className="flex flex-wrap items-center gap-x-2">{t("آخر فاتورة")} <span className="num text-foreground">{lastSale.invoice_number}</span>
               <button type="button" className="min-h-11 font-semibold text-primary hover:underline" onClick={() => void printReceipt(lastSale.id)}>{t("اطبع الإيصال")}</button><Kbd>F7</Kbd></p>

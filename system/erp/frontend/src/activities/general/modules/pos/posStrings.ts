@@ -117,6 +117,7 @@ addErpStrings({
     "It is written in “Who did what” under your name, with the amount and the reason, and the owner and the branch manager are told.",
   "الحذف محتاج نت. استنى لما يرجع.": "Deleting needs a connection. Wait until it is back.",
   "البيعة دي طلعت متسجّلة برقم {number}، فاتشالت من الجهاز بس.": "This sale had been recorded after all, as {number}. It was only taken off this device.",
+  "لا يوجد اتصال، والجهاز لم يقرأ الأصناف المحفوظة عليه. جرّب مرة أخرى.": "No connection, and this device didn’t read the products it keeps. Try again.",
   "لا يوجد اتصال، ولم تُحفظ أصناف هذا الفرع على الجهاز بعد. تُحفظ أول مرة تفتح فيها نقطة البيع وأنت متصل.":
     "No connection, and this branch’s products aren’t on this device yet. They are saved the first time you open the point of sale online.",
   "المخزون غير كافي لـ {name} (حسب آخر مزامنة: {available})": "Not enough stock of {name} (as of the last sync, {available})",
