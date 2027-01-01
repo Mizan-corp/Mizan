@@ -8,6 +8,9 @@ to whoever paid:
 - on the shift's report on lines of its own (pos/service.py), never with the deposits entered by hand;
 - in the ledger, in «دفعات مقدمة من العملاء» (accounting/posting/held.py).
 
+Paid before the shop had Mizan (`write_before`, method `before`), it is owed the same way and comes off the bill, but nothing
+here took it: no drawer, account, shift or cash report has it. Given back, it is real money out of a place somebody names.
+
 The record's sale uses it by itself (`record.record_sale`), as a payment line of its own, `held`; a return puts that
 share back here, unless the record is over (`OVER_ONCE_BILLED`). `request` is an id from the screen, one for each press of a button: the same one twice is the first
 answer again, and with other figures it is refused. A payment is never edited (HeldPayment, HeldUse).
@@ -17,7 +20,7 @@ shift's, and all the wallets it moves money in at once, before the first of them
 import uuid
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import select, text
@@ -33,14 +36,16 @@ from app.activities.general.modules.sales.models.held_payment import HeldPayment
 from app.activities.general.modules.sales.services import checks
 from app.activities.general.modules.sales.services.record import Payment as Paid
 from app.activities.general.modules.sales.services.record import Source, lock_record
-from app.activities.general.modules.sales.services.sales import _lock_money, may_pay_from_elsewhere
-from app.core.exceptions import BusinessError, ConflictError, ForbiddenError, NotFoundError
+from app.activities.general.modules.sales.services.sales import _lock_money, drawer_must_hold, may_pay_from_elsewhere
+from app.core.exceptions import BusinessError, ConflictError, ForbiddenError, NotFoundError, Refusal
 from app.framework.activation import get_active_modules
 from app.framework.events import ModuleOff, notify
 from app.platform.audit.service import log as audit_log
+from app.platform.tenancy.clock import today
 from app.platform.tenancy.context import bound_tenant_id
 
 METHODS = ("cash", "wallet", "bank", "card")
+BEFORE = "before"  # paid before the shop had Mizan
 # Modules whose record is over once it is billed (a table that paid), each added by the module itself. Nothing is held again for
 # one: what a return gives back of the money taken before the bill is paid out, from one place (sales.py `_out_of_one`).
 OVER_ONCE_BILLED: set[str] = set()
@@ -52,6 +57,12 @@ OTHER_FIGURES = "العملية دي اتسجلت قبل كده بأرقام م�
 NEEDS_REASON = "اكتب السبب"
 SOMEONE_ELSES = "الفلوس دي بتاعة عميل تاني"
 NOT_YOURS = "رد الفلوس دي محتاج حد معاه صلاحية المرتجعات"
+NOT_YOURS_TO_WRITE = (403, "اللي اتدفع قبل ميزان بيكتبه المدير أو حد معاه صلاحية المالية.",
+                      "Money paid before Mizan is written down by the manager or someone with the finance permission.")
+BEFORE_TODAY = (400, "اكتب اليوم اللي العميل دفع فيه، قبل النهارده.", "Write the day the customer paid, before today.", "paid_on")
+STAYS_WHAT_IT_IS = (409, "اللي اتدفع قبل ميزان واللي اتاخد هنا مابيتقلبوش لبعض.", "Money paid before Mizan and money taken here don’t turn into each other.")
+OUT_OF_WHERE = (400, "الفلوس دي اتدفعت قبل ميزان، فمش في درج ولا حساب هنا. اختار هترجع منين.",
+                "This was paid before Mizan, so no drawer or account here has it. Choose where it comes out of.", "before_from")
 NOT_YOURS_TO_CORRECT = "الدفعة دي اتاخدت من غير وردية، فتصحيحها محتاج حد معاه صلاحية المرتجعات"
 
 # What is left of each payment: what was taken, less what became of it.
@@ -75,10 +86,15 @@ class Payment:
     # The safe or bank account it went into, when one was named.
     safe_id: uuid.UUID | None = None
     safe_name: str | None = None
+    # The day it was paid, when that was before the shop had Mizan.
+    paid_on: date | None = None
 
 
 def _place(payment) -> Place:
     return Place(payment.method, payment.safe_id, payment.wallet_id)
+
+
+_BEFORE = Place(BEFORE, None, None)
 
 
 @dataclass(frozen=True)
@@ -88,19 +104,19 @@ class Held:
 
 
 async def held_for(db: AsyncSession, module: str, records: Iterable[uuid.UUID]) -> dict[uuid.UUID, Held]:
-    """What is held for each of a module's records, and its payments, oldest first. In one query."""
+    """What is held for each of a module's records, and its payments, oldest first (paid before Mizan, before any). In one query."""
     records = list(records)
     rows = (await db.execute(text(f"""
         WITH held AS ({_LEFT} AND p.module = :module AND p.record = ANY(:records))
         SELECT h.*, w.name AS wallet_name, s.name AS safe_name, u.full_name AS taken_by_name FROM held h
         LEFT JOIN payment_wallets w ON w.tenant_id = :tid AND w.id = h.wallet_id
         LEFT JOIN safes s ON s.tenant_id = :tid AND s.id = h.safe_id
-        LEFT JOIN users u ON u.id = h.created_by ORDER BY h.created_at, h.line, h.id
+        LEFT JOIN users u ON u.id = h.created_by ORDER BY h.paid_on, h.created_at, h.line, h.id
     """), {"tid": bound_tenant_id(), "module": module, "records": records})).all()
     paid: dict[uuid.UUID, list[Payment]] = {r: [] for r in records}
     for r in rows:
         paid[r.record].append(Payment(r.id, r.amount, r.left_over, r.method, r.wallet_name, r.label, r.created_at, r.created_by,
-                                      r.taken_by_name, r.safe_id, r.safe_name))
+                                      r.taken_by_name, r.safe_id, r.safe_name, r.paid_on))
     return {k: Held(sum((p.left for p in v), Decimal("0")), v) for k, v in paid.items()}
 
 
@@ -233,13 +249,55 @@ async def _take(db: AsyncSession, user, payments: list[HeldPayment], shift_neede
     return payments
 
 
-async def correct_payment(db: AsyncSession, source: Source, payment_id: uuid.UUID, user, reason: str, *, request: uuid.UUID, amount: Decimal,
-                          method: str, wallet_id: uuid.UUID | None = None, safe_id: uuid.UUID | None = None) -> HeldPayment:
+async def write_before(db: AsyncSession, source: Source, amount: Decimal, paid_on: date, user, *, request: uuid.UUID, branch: uuid.UUID,
+                       label: str, customer: uuid.UUID | None = None, name: str | None = None, phone: str | None = None) -> HeldPayment:
+    """What was paid for a record before the shop had Mizan, on that day. Nothing says it but the word of who writes it, so it takes
+    what a customer's old balance takes. The same `request` again answers with the first, as in `take_payments`."""
+    await _open_month(db, user)
+    _may_write_before(user, paid_on)
+    amount = _money(amount)
+    await lock_record(db, source)
+    was = (await db.execute(select(HeldPayment).where(HeldPayment.request == request))).scalars().first()
+    if was is not None:
+        if (was.module, was.record, was.amount, was.paid_on) != (source.module, source.record, amount, paid_on):
+            raise ConflictError(OTHER_FIGURES)
+        return was
+    return await _write_before(db, user, HeldPayment(
+        module=source.module, record=source.record, request=request, amount=amount, method=BEFORE, paid_on=paid_on, warehouse_id=branch,
+        customer_id=customer, name=(name or "").strip()[:200] or None, phone=(phone or "").strip()[:32] or None, label=label))
+
+
+def _may_write_before(user, paid_on: date | None) -> None:
+    if not (checks.can(user, "finance") or user.is_manager):
+        raise Refusal(*NOT_YOURS_TO_WRITE)
+    if paid_on is None or paid_on >= today():
+        raise Refusal(*BEFORE_TODAY)
+
+
+async def _write_before(db: AsyncSession, user, payment: HeldPayment) -> HeldPayment:
+    """In no shift, even with one open: its report would count it."""
+    await checks.check_references(db, warehouse_id=payment.warehouse_id, customer_id=payment.customer_id)
+    payment.created_by = user.id
+    db.add(payment)
+    await db.flush()
+    await _audit(db, "before", user, payment, payment.amount, payment.label, paid_on=payment.paid_on.isoformat())
+    await notify("held.taken", db, payment=payment, user_id=user.id)
+    return payment
+
+
+async def correct_payment(db: AsyncSession, source: Source, payment_id: uuid.UUID, user, reason: str, *, request: uuid.UUID, amount: Decimal | None,
+                          method: str, wallet_id: uuid.UUID | None = None, safe_id: uuid.UUID | None = None, paid_on: date | None = None
+                          ) -> HeldPayment:
     """300 typed for 200, or cash for a wallet: the payment is cancelled and kept, and the right one takes its
     place. Only by whoever took it, in the shift still open, while nothing has been used of it. Taken with no shift, there is
-    none to be open: it takes the permission returns take."""
+    none to be open: it takes the permission returns take.
+
+    What was paid before Mizan is put right by who may write it, and stays what it is. It alone may have no `amount`: he never
+    paid it, so nothing takes its place. Giving it back instead would take real money out."""
     await _open_month(db, user)
-    reason, amount = _why(reason), _money(amount)
+    reason, before = _why(reason), method == BEFORE
+    if amount is not None or not before:
+        amount = _money(amount)
     await lock_record(db, source)
     wrong = (await db.execute(select(HeldPayment).where(HeldPayment.id == payment_id, HeldPayment.module == source.module,
                                                         HeldPayment.record == source.record))).scalar_one_or_none()
@@ -247,15 +305,24 @@ async def correct_payment(db: AsyncSession, source: Source, payment_id: uuid.UUI
         raise NotFoundError("الدفعة غير موجودة")
     if wrong.cancelled_at is not None:
         right = (await db.execute(select(HeldPayment).where(HeldPayment.replaces_id == wrong.id))).scalar_one_or_none()
-        if right is not None and (right.request, right.amount) == (request, amount) and _same(_place(right), Place(method, safe_id, wallet_id)):
+        if right is not None and (right.request, right.amount, right.paid_on) == (request, amount, paid_on or wrong.paid_on) \
+                and _same(_place(right), Place(method, safe_id, wallet_id)):
             return right
+        if right is None and before and amount is None:
+            return wrong
         raise ConflictError("الدفعة دي اتصحّحت قبل كده")
-    if wrong.created_by != user.id:
+    if before != (wrong.method == BEFORE):
+        raise Refusal(*STAYS_WHAT_IT_IS)
+    if before:
+        _may_write_before(user, paid_on or wrong.paid_on)
+    elif wrong.created_by != user.id:
         raise ForbiddenError("اللي استلم الدفعة هو اللي يصحّحها")
     if (await db.execute(text("SELECT 1 FROM held_uses WHERE tenant_id = :tid AND payment_id = :p LIMIT 1"),
                          {"tid": bound_tenant_id(), "p": wrong.id})).first() is not None:
         raise ConflictError("الدفعة دي اتستخدم أو اترد جزء منها، فمش هينفع تتصحّح")
-    if wrong.shift_id is None:
+    if before:
+        pass
+    elif wrong.shift_id is None:
         if not checks.can(user, "sales:return"):
             raise ForbiddenError(NOT_YOURS_TO_CORRECT)
     else:
@@ -270,21 +337,29 @@ async def correct_payment(db: AsyncSession, source: Source, payment_id: uuid.UUI
         await db.execute(text("UPDATE drawer_transactions SET cancelled_at = now(), cancelled_by = :u "
                               "WHERE tenant_id = :tid AND held_payment_id = :p AND cancelled_at IS NULL"),
                          {"tid": bound_tenant_id(), "u": user.id, "p": wrong.id})
-    else:
+    elif not before:
         await _move(db, _place(wrong), -wrong.amount, "held_corrected", wrong.id, f"{wrong.label} — {reason}", user)
     await db.flush()
-    await _audit(db, "correct", user, wrong, wrong.amount, reason)
+    if amount is not None:
+        await _audit(db, "correct", user, wrong, wrong.amount, reason)
+    else:  # nothing takes its place: what the shop owes him is gone on one person's word
+        await _audit(db, "before_off", user, wrong, wrong.amount, reason)
     await notify("held.cancelled", db, payment=wrong, user_id=user.id)
-    return (await _take(db, user, [HeldPayment(
+    if amount is None:
+        return wrong
+    right = HeldPayment(
         module=wrong.module, record=wrong.record, request=request, amount=amount, method=method, wallet_id=wallet_id, safe_id=safe_id,
-        warehouse_id=wrong.warehouse_id, customer_id=wrong.customer_id, name=wrong.name, phone=wrong.phone, label=wrong.label,
-        replaces_id=wrong.id)], shift_needed=wrong.shift_id is not None))[0]
+        paid_on=(paid_on or wrong.paid_on) if before else None, warehouse_id=wrong.warehouse_id, customer_id=wrong.customer_id, name=wrong.name,
+        phone=wrong.phone, label=wrong.label, replaces_id=wrong.id)
+    if before:
+        return await _write_before(db, user, right)
+    return (await _take(db, user, [right], shift_needed=wrong.shift_id is not None))[0]
 
 
 async def _unused(db: AsyncSession, source: Source) -> list:
     """The record's payments with something left of them, the oldest first."""
     return (await db.execute(text(f"WITH held AS ({_LEFT} AND p.module = :m AND p.record = :r) "
-                                  "SELECT * FROM held WHERE left_over > 0 ORDER BY created_at, line, id"),
+                                  "SELECT * FROM held WHERE left_over > 0 ORDER BY paid_on, created_at, line, id"),
                              {"tid": bound_tenant_id(), "m": source.module, "r": source.record})).all()
 
 
@@ -331,37 +406,51 @@ async def _share(db: AsyncSession, source: Source, request: uuid.UUID, amount: D
 
 
 async def give_back(db: AsyncSession, source: Source, amount: Decimal | None, user, reason: str, *, request: uuid.UUID, branch: uuid.UUID,
-                    work_started: bool, payments: Collection[uuid.UUID] | None = None, to: Place | None = None) -> list[HeldUse]:
+                    work_started: bool, payments: Collection[uuid.UUID] | None = None, to: Place | None = None,
+                    before_from: Place | None = None) -> list[HeldUse]:
     """Give back what is held for a record, or part of it, the newest payment first. `payments` names whose money it is: one
     payment, or those of one press (100 cash and 62 by wallet), and no more than is left of them. Each goes back the way it
     came: out of the safe, bank account or wallet that took it, or, `to` naming another by choice, out of that one, by someone with `finance`. Cash leaves the user's
     own open shift in that branch. Whoever took it needs no manager while his shift is still open and the module
-    says the work hasn't started; anything else needs the permission returns need."""
+    says the work hasn't started; anything else needs the permission returns need.
+
+    What was paid before Mizan is in no place here to go back to: that share comes out of `before_from`, and is refused with none
+    named. That is no choice of another place, so it doesn't take `finance`."""
     await _open_month(db, user)
-    reason = _why(reason)
+    reason, before_from = _why(reason), to or before_from
     done, shares = await _share(db, source, request, None if amount is None else _money(amount), "back", payments)
     if done:
-        for use in done if to else ():
+        for use in done:
             took = _place(await db.get(HeldPayment, use.payment_id))
-            if (_place(use) if use.method else took) != to:
+            named = before_from if took.method == BEFORE else to
+            if named and (_place(use) if use.method else took) != named:
                 raise ConflictError(OTHER_FIGURES)
         return done
-    elsewhere = to is not None and any(_place(p) != to for p, _ in shares)
+    before = sum((step for p, step in shares if p.method == BEFORE), Decimal("0"))
+    if before and (before_from is None or before_from.method not in ("cash", "wallet", "bank")
+                   or before_from.method == "bank" and not before_from.safe_id):
+        raise Refusal(*OUT_OF_WHERE)
+    elsewhere = to is not None and any(_place(p) != to for p, _ in shares if p.method != BEFORE)
     if elsewhere:
         await _check_way(db, to, user, out=True)
+    if before:
+        await _check_way(db, before_from, user, out=True)
     shift = await _own_shift(db, user, branch)
     if not checks.can(user, "sales:return"):
         open_now = set((await db.execute(select(Shift.id).where(
             Shift.id.in_({p.shift_id for p, _ in shares}), Shift.cashier_id == user.id, Shift.status == ShiftStatus.open))).scalars())
         if work_started or any(p.created_by != user.id or p.shift_id not in open_now for p, _ in shares):
             raise ForbiddenError(NOT_YOURS)
-    places = [to or _place(p) for p, _ in shares]
+    places = [before_from if p.method == BEFORE else to or _place(p) for p, _ in shares]
     if shift is None and DRAWER in places:
         raise await _no_shift(db)
+    if before and before_from == DRAWER:
+        await drawer_must_hold(db, shift.id, sum(step for place, (_, step) in zip(places, shares, strict=True) if place == DRAWER), user)
     took = [_place(p) for p, _ in shares]
     await _lock_money(db, [x.wallet_id for x in places + took], [x.safe_id for x in places + took])
     if elsewhere:
-        await may_pay_from_elsewhere(db, user, [(x.wallet_id, x.safe_id, step) for x, (_, step) in zip(took, shares, strict=True) if x != to])
+        await may_pay_from_elsewhere(db, user, [(x.wallet_id, x.safe_id, step) for x, (_, step) in zip(took, shares, strict=True)
+                                                if x not in (to, _BEFORE)])
     await accounts.can_give_back(db, [(x.wallet_id, x.safe_id, step) for x, (_, step) in zip(places, shares, strict=True)], user)
     out = []
     for (p, step), place in zip(shares, places, strict=True):
@@ -440,7 +529,8 @@ async def put_back(db: AsyncSession, sale, amount: Decimal, document_id: uuid.UU
     rows = (await db.execute(text("""
         SELECT u.payment_id AS id, SUM(u.amount) AS left_over FROM held_uses u JOIN held_payments p ON p.id = u.payment_id
         WHERE u.tenant_id = :tid AND u.sale_id IN (SELECT id FROM sales WHERE tenant_id = :tid AND (id = :sale OR return_of = :sale))
-        GROUP BY u.payment_id, p.created_at, p.line HAVING SUM(u.amount) > 0 ORDER BY p.created_at DESC, p.line DESC, u.payment_id
+        GROUP BY u.payment_id, p.paid_on, p.created_at, p.line HAVING SUM(u.amount) > 0
+        ORDER BY p.paid_on DESC, p.created_at DESC, p.line DESC, u.payment_id
     """), {"tid": bound_tenant_id(), "sale": sale.id})).all()
     db.add_all(HeldUse(payment_id=p.id, kind="sale", amount=-step, sale_id=document_id, created_by=user_id)
                for p, step in _spread(rows, amount))
@@ -466,7 +556,7 @@ async def waiting(db: AsyncSession, page: int, page_size: int, warehouses: Seque
 
 async def _in_and_out(db: AsyncSession, took: Place, gave: Place, amount: Decimal) -> dict:
     """For the audit trail: where money given back from another place than it went into came in and where it left."""
-    if gave == took:
+    if gave == took or took == _BEFORE:  # what was paid before Mizan came in nowhere
         return {}
     first, second = [(await db.execute(text(
         f"SELECT name, is_active AND balance >= :a AS has FROM {'payment_wallets' if x.wallet_id else 'safes'} WHERE id = :i AND tenant_id = :t"),

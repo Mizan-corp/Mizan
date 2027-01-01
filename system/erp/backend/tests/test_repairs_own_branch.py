@@ -55,6 +55,8 @@ def _bodies(env, desk) -> dict[tuple[str, str], dict | None]:
         ("POST", "/parts"): desk.part(warehouse_id=here), ("POST", "/parts/{part_id}/price"): {"price": "5"},
         ("POST", "/parts/{part_id}/remove"): {}, ("POST", "/invoice"): desk.bill(warehouse_id=here, price_id=some),
         ("POST", "/deposits"): {**money, "warehouse_id": here}, ("POST", "/deposits/{payment_id}/correct"): {**money, "reason": "غلط"},
+        ("POST", "/deposits/before"): {"request_id": some, "amount": "10", "paid_on": "2026-01-05", "warehouse_id": here},
+        ("POST", "/deposits/before/{payment_id}/correct"): {"request_id": some, "reason": "غلط"},
         ("POST", "/deposits/give-back"): {"request_id": some, "warehouse_id": here, "reason": "طلبها"},
     }
 

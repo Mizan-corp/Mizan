@@ -1,8 +1,9 @@
 """What selling records in the audit trail (app/platform/audit/actions.py)."""
-from app.platform.audit.actions import BELOW_PRICE, CANCELLED, DISCOUNT, MONEY, PEOPLE, SALES, SOLD_SHORT, STOCK, Action, Detail, Record
+from app.platform.audit.actions import BELOW_PRICE, CANCELLED, DISCOUNT, MONEY, PEOPLE, SALES, SOLD_SHORT, STOCK, Action, Detail, Look, Record
 from app.platform.permissions.roles import ROLE_LABELS, ROLE_LABELS_EN
 
 KIND = SALES
+_BEFORE = Look("فلوس اتكتب إنها مدفوعة قبل ميزان", "money written down as paid before Mizan")
 _BELOW = """jsonb_path_exists(d, '$.other_prices[*] ? (@.to.double() < @.from.double())')"""
 _DRAWER = {"drawer": ("درج الكاشير", "The cash drawer")}
 RECORDS = {
@@ -21,6 +22,7 @@ DETAILS = {
     "return": Detail("المرتجع", "Return"),
     "paid_into": Detail("الفلوس دخلت", "The money went into", words=_DRAWER),
     "paid_from": Detail("طلعت من", "It came out of", words=_DRAWER),
+    "paid_on": Detail("اتدفعت يوم", "Paid on"),
     "first_place": Detail("المكان اللي دخلته", "Where it went in", words={"had_it": ("كان فيه المبلغ، واتختار غيره", "had the amount, and another was chosen")}),
     "out_of": Detail("الفلوس طلعت من", "The money came out of"),  # a return of a bill paid in shares
     "paid_out": Detail("اترد للعميل", "Paid back to the customer", money=True),  # what left that place: the rest came off his account
@@ -76,6 +78,8 @@ AUDITED = {
     "sale.cancel": Action("إلغاء فاتورة[ {record}]", "Cancelled invoice[ {record}]", shows="net_total", reason="note", look=CANCELLED),
     # Money taken before there is a bill (services/held.py), for the records of any module.
     "held_payment.take": Action("استلام فلوس قبل الفاتورة[: {record}]", "Took money before the invoice[: {record}]", shows="amount", kind=MONEY, routine=True),
+    "held_payment.before": Action("كتابة فلوس مدفوعة قبل ميزان[: {record}]", "Wrote down money paid before Mizan[: {record}]", shows="amount", kind=MONEY, look=_BEFORE),
+    "held_payment.before_off": Action("شيل فلوس كانت مكتوبة مدفوعة قبل ميزان[: {record}]", "Took off money written as paid before Mizan[: {record}]", shows="amount", reason="note", kind=MONEY, look=_BEFORE),
     "held_payment.correct": Action("تصحيح فلوس مدفوعة قبل الفاتورة[: {record}]", "Corrected money taken before the invoice[: {record}]", shows="amount", reason="note", kind=MONEY),
     "held_payment.give_back:paid_from": Action("رد فلوس مدفوعة قبل الفاتورة[: {record}]، من مكان غير اللي دخلته", "Gave back money taken before the invoice[: {record}], from another place",
                                                shows=("paid_into", "paid_from"), reason="note", kind=MONEY),

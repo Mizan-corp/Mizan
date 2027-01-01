@@ -33,7 +33,7 @@ const TICKET = {
   id: "t1", tracking_code: "MNT-1", customer_name: "منى سالم", customer_phone: "01012345678", device_label: "iPhone 13", stage: "ready", step_key: "ready", cancelled: false,
   moves: [{ id: "delivered", how: "forward" }, { id: "unrepaired", how: "forward" }], price: PRICE,
 } as unknown as Ticket;
-const PAYMENT: HeldPayment = { id: "h1", amount: "200.00", left: "200.00", method: "cash", place: null, safe_id: null, at: "2026-12-29T10:00:00Z", by: "منى", by_id: "me" };
+const PAYMENT: HeldPayment = { id: "h1", amount: "200.00", left: "200.00", method: "cash", paid_on: null, place: null, safe_id: null, at: "2026-12-29T10:00:00Z", by: "منى", by_id: "me" };
 const HELD = { total: "200.00", left: "450.00", over: null, payments: [PAYMENT] };
 const NONE = { total: "0.00", left: "650.00", over: null, payments: [] };
 const BILL: TicketBill = {

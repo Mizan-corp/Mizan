@@ -127,7 +127,8 @@ async def _view(db: AsyncSession, ticket: RepairTicket) -> dict:
             "total": money.exact(paid.total), "left": money.exact(max(due, ZERO)) if due is not None else None,
             "over": money.exact(-due) if due is not None and due < 0 else None,
             "payments": [{"id": p.id, "amount": money.exact(p.amount), "left": money.exact(p.left), "method": p.method,
-                          "place": p.wallet_name or p.safe_name, "safe_id": p.safe_id, "at": p.taken_at.isoformat(), "by": p.taken_by_name, "by_id": p.taken_by} for p in paid.payments]},
+                          "place": p.wallet_name or p.safe_name, "safe_id": p.safe_id, "at": p.taken_at.isoformat(), "by": p.taken_by_name, "by_id": p.taken_by,
+                          "paid_on": p.paid_on} for p in paid.payments]},
         "takes_deposit": adds and sale is None and not closed and (due is None or due > 0),
         "agreed_inspection": {"id": agreed.id, "amount": money.exact(agreed.amount)} if agreed is not None and bills and sale is None else None}
 
@@ -287,7 +288,7 @@ async def make_invoice(db: AsyncSession, ticket_id: uuid.UUID, data: InvoiceIn, 
         # Its request follows the invoice's. The work is done by now, so giving it back takes the permission returns take.
         about = {"request": uuid.uuid5(data.request_id, data.rest)}
         if data.rest == "back":
-            await held.give_back(db, P.source(ticket), None, user, REST, branch=branch, work_started=True, **about)
+            await held.give_back(db, P.source(ticket), None, user, REST, branch=branch, work_started=True, before_from=P.place(data.before_from), **about)
         else:
             await held.put_on_account(db, P.source(ticket), None, user, customer=data.customer_id, **about)
     P.gone_unbilled(ticket)

@@ -34,6 +34,11 @@ async def is_on(db: AsyncSession) -> bool:
     return (await features.of_workspace(db)).has(FEATURE)
 
 
+def place(out_of) -> held.Place | None:
+    """Where what was paid before Mizan is given back from, as the screen named it (schemas.OutOf)."""
+    return out_of and held.Place(out_of.method, out_of.safe_id, out_of.wallet_id)
+
+
 async def held_of(db: AsyncSession, ticket: RepairTicket) -> held.Held:
     """What was paid for the ticket before an invoice (deposits.py), and what is left of it."""
     return (await held.held_for(db, source(ticket).module, [ticket.id]))[ticket.id]

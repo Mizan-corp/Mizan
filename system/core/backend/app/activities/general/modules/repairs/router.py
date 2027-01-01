@@ -21,6 +21,8 @@ from app.activities.general.modules.repairs.schemas import (
     HistoryOut,
     InvoiceIn,
     OpenTicketsOut,
+    PaidBeforeFixIn,
+    PaidBeforeIn,
     PartFoundOut,
     PartIn,
     PartPriceIn,
@@ -228,6 +230,19 @@ async def make_invoice(ticket_id: uuid.UUID, data: InvoiceIn, db: AsyncSession =
 async def take_deposit(ticket_id: uuid.UUID, data: DepositIn, db: AsyncSession = Depends(get_db),
                        user: User = Depends(require_perm(MANAGE)), _: User = Depends(require_perm(BILL))):
     return await deposits.take(db, ticket_id, data, user)
+
+
+@bills.post("/{ticket_id}/deposits/before", response_model=DepositOut, dependencies=_NEW)
+async def write_paid_before(ticket_id: uuid.UUID, data: PaidBeforeIn, db: AsyncSession = Depends(get_db),
+                            user: User = Depends(require_perm(MANAGE)), _: User = Depends(require_perm(BILL))):
+    """Paid before the shop had Mizan. Who may write it: held.write_before (`finance`, or a manager)."""
+    return await deposits.write_before(db, ticket_id, data, user)
+
+
+@bills.post("/{ticket_id}/deposits/before/{payment_id}/correct", response_model=DepositOut)
+async def correct_paid_before(ticket_id: uuid.UUID, payment_id: uuid.UUID, data: PaidBeforeFixIn, db: AsyncSession = Depends(get_db),
+                              user: User = Depends(require_perm(MANAGE)), _: User = Depends(require_perm(BILL))):
+    return await deposits.correct_before(db, ticket_id, payment_id, data, user)
 
 
 @bills.post("/{ticket_id}/deposits/give-back", response_model=BillOut)

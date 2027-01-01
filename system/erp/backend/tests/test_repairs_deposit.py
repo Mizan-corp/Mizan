@@ -3,6 +3,7 @@ that takes it off, and a ticket that never ends over it in silence."""
 import asyncio
 import re
 import uuid
+from datetime import timedelta
 from decimal import Decimal as D
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from app.activities.general.modules.pos import service as pos_service
 from app.activities.general.modules.repairs import bill, deposits, parts, receipt
 from app.activities.general.modules.sales.services import held
 from app.activities.general.modules.sales.services import sales as sales_service
+from app.platform.tenancy import clock
 from tests.test_money_flows_sales import cleanup_db_connections, pytestmark  # noqa: F401
 from tests.test_record_sale import _another_user, _in_shop, _sql
 from tests.test_repairs_bill import DESK, Desk, _off, _shop, _turn
@@ -349,6 +351,59 @@ async def test_the_intake_receipt_says_what_was_paid_and_the_handover_one_does_n
     assert "Paid before the invoice 200 EGP" in await _paper(desk, "en")
     await desk.ok("POST", f"{desk.ticket}/invoice", **desk.bill(stage="delivered"))
     assert "مدفوع قبل" not in await _paper(desk)
+
+
+# ── Paid before the shop had Mizan ─────────────────────────────────────────
+
+def _old(desk, amount, **over) -> dict:
+    return {"request_id": str(uuid.uuid4()), "amount": amount, "paid_on": str(clock.today() - timedelta(days=3)), "warehouse_id": str(desk.env["warehouse_id"]), **over}
+
+
+async def test_what_was_paid_before_mizan_comes_off_the_bill_and_goes_back_out_of_the_drawer():
+    env = await _shop()
+    env["owner"] = await _another_user(env, *DESK, "finance", "sales:return")
+    await _sql(env, "INSERT INTO user_warehouses (user_id, warehouse_id) VALUES (:u, :w)", u=env["owner"], w=env["warehouse_id"])
+    desk = await Desk(env).book("650")
+    owner, path = desk.by("owner"), f"{desk.ticket}/deposits/before"
+    await desk.no(403, "صلاحية المالية", "POST", path, **_old(desk, "300"))
+    await owner.no(400, "قبل النهارده", "POST", path, **_old(desk, "300", paid_on=str(clock.today())))
+    await owner.no(409, "قلّل المبلغ", "POST", path, **_old(desk, "651"))
+    wrong = (await owner.ok("POST", path, **_old(desk, "500")))["payment_id"]
+    fix = {"request_id": str(uuid.uuid4()), "amount": "300", "reason": "كتبت 500 بدل 300"}
+    paid = (await owner.ok("POST", f"{path}/{wrong}/correct", **fix))["bill"]["held"]
+    old = paid["payments"][0]
+    assert (paid["total"], paid["left"], old["method"], old["paid_on"], old["place"]) == ("300.00", "350.00", "before", _old(desk, "1")["paid_on"], None)
+    await owner.no(409, "مابيتقلبوش", "POST", f"{desk.ticket}/deposits/{old['id']}/correct", **{**fix, "request_id": str(uuid.uuid4()), "method": "cash"})
+    assert "300" in await _paper(desk) and await _drawer(env) == 0
+    # The price went down after it, so some of it is his: it leaves a drawer that has it, and only when somebody says so.
+    await desk.price("250")
+    boss = desk.by("boss")
+    body = desk.bill(price_id=desk.price_id, payments=[], rest="back", stage="delivered")
+    await boss.no(400, "اختار هترجع منين", "POST", f"{desk.ticket}/invoice", **body)
+    assert (await desk.ok("GET", f"{desk.ticket}/bill"))["invoice"] is None, "both or neither"
+    await _take(Desk(env, "boss", (await Desk(env).book()).ticket), "80")
+    done = await boss.ok("POST", f"{desk.ticket}/invoice", **{**body, "before_from": {"method": "cash"}})
+    assert (done["bill"]["invoice"]["paid_before"], done["bill"]["held"]["total"]) == ("250.00", "0.00")
+    assert await _paid_how(desk) == {"held": D(250)} and await _drawer(env, "boss") == 30
+
+
+async def test_a_ticket_with_old_money_is_cancelled_and_the_money_comes_from_where_they_say():
+    env = await _shop()
+    env["owner"] = await _another_user(env, *DESK, "finance", "sales:return")
+    await _sql(env, "INSERT INTO user_warehouses (user_id, warehouse_id) VALUES (:u, :w)", u=env["owner"], w=env["warehouse_id"])
+    desk = await Desk(env, "owner").book("650")
+    safe = uuid.uuid4()
+    await _sql(env, "INSERT INTO safes (id, tenant_id, name, safe_type, balance) VALUES (:i, :t, 'خزنة', 'permanent', 500)", i=safe, t=env["tenant_id"])
+    never = (await desk.ok("POST", f"{desk.ticket}/deposits/before", **_old(desk, "40")))["payment_id"]
+    gone = await desk.ok("POST", f"{desk.ticket}/deposits/before/{never}/correct", request_id=str(uuid.uuid4()), reason="ماكانش دافع")
+    assert gone["bill"]["held"]["payments"] == []
+    await desk.ok("POST", f"{desk.ticket}/deposits/before", **_old(desk, "300"))
+    body = {"held": "back", "request_id": str(uuid.uuid4()), "warehouse_id": str(env["warehouse_id"])}
+    await desk.no(400, "اختار هترجع منين", "POST", f"{desk.ticket}/cancel", **body)
+    assert not (await desk.ok("GET", desk.ticket))["item"]["cancelled"]
+    done = await desk.ok("POST", f"{desk.ticket}/cancel", **body, before_from={"method": "cash", "safe_id": str(safe)})
+    assert done["item"]["cancelled"]
+    assert (await _sql(env, "SELECT balance FROM safes WHERE id = :i", i=safe))[0][0] == 200
 
 
 async def test_every_list_calls_it_a_deposit_by_the_same_word():

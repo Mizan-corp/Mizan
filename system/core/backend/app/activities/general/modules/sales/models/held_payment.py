@@ -1,9 +1,9 @@
 """Money taken for a record that has no sale yet (services/held.py)."""
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Numeric, SmallInteger, String, Text, func, text
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, Numeric, SmallInteger, String, Text, func, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -25,7 +25,8 @@ class HeldPayment(TenantScoped, Base):
         CheckConstraint("amount > 0", name="ck_held_payments_amount"),
         CheckConstraint("(method = 'wallet') = (wallet_id IS NOT NULL)", name="ck_held_payments_wallet"),
         CheckConstraint("method <> 'wallet' OR safe_id IS NULL", name="ck_held_payments_one_place"),
-        CheckConstraint("shift_id IS NOT NULL OR safe_id IS NOT NULL OR wallet_id IS NOT NULL", name="ck_held_payments_somewhere"),
+        CheckConstraint("(method = 'before') = (shift_id IS NULL AND safe_id IS NULL AND wallet_id IS NULL)", name="ck_held_payments_somewhere"),
+        CheckConstraint("(method = 'before') = (paid_on IS NOT NULL)", name="ck_held_payments_paid_on"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()"))
@@ -34,12 +35,13 @@ class HeldPayment(TenantScoped, Base):
     request: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     line: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default=text("0"))  # its place in that press
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
-    method: Mapped[str] = mapped_column(String(16), nullable=False)
+    method: Mapped[str] = mapped_column(String(16), nullable=False)  # `before`: paid before the shop had Mizan, into nothing here
+    paid_on: Mapped[date | None] = mapped_column(Date, nullable=True)  # the day that was
     wallet_id: Mapped[uuid.UUID | None] = _ref("payment_wallets.id")
     # The safe that took the cash, or the bank account that took the rest. Cash with none is in the shift's drawer.
     safe_id: Mapped[uuid.UUID | None] = _ref("safes.id")
     warehouse_id: Mapped[uuid.UUID] = _ref("warehouses.id", required=True)
-    # None: taken into a named account with no shift open.
+    # None: taken into a named account with no shift open, or paid before Mizan.
     shift_id: Mapped[uuid.UUID | None] = _ref("shifts.id", index=True)
     customer_id: Mapped[uuid.UUID | None] = _ref("customers.id", index=True, ondelete="SET NULL")
     # Who paid, when there is no customer record.

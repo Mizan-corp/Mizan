@@ -1006,10 +1006,11 @@ async def _cash_flow_from_operations(db: AsyncSession, date_from: date, date_to:
         SELECT COALESCE(SUM(amount) FILTER (WHERE created_at >= :start AND created_at < :end), 0)
              - COALESCE(SUM(amount) FILTER (WHERE status = 'cancelled' AND cancelled_at >= :start AND cancelled_at < :end), 0)
         FROM hr_advances WHERE tenant_id = :tid AND (safe_id IS NOT NULL OR wallet_id IS NOT NULL)""", p) if whole else ZERO
-    # Money taken before there is a bill, and what was given back of it (sales/services/held.py).
+    # Money taken before there is a bill, and what was given back of it (sales/services/held.py). What was paid before the
+    # shop had Mizan came in nowhere here.
     params = {"tid": bound_tenant_id(), "start": start, "end": end}
     held_in = await scalar(f"""
-        SELECT COALESCE(SUM(amount), 0) FROM held_payments h WHERE h.tenant_id = :tid AND h.cancelled_at IS NULL
+        SELECT COALESCE(SUM(amount), 0) FROM held_payments h WHERE h.tenant_id = :tid AND h.cancelled_at IS NULL AND h.method <> 'before'
           AND h.created_at >= :start AND h.created_at < :end{scope.sql('h.warehouse_id', params)}""", params)
     params = {"tid": bound_tenant_id(), "start": start, "end": end}
     held_out = await scalar(f"""

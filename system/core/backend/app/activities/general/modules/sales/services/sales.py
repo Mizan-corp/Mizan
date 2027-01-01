@@ -917,7 +917,7 @@ async def _other_places(db: AsyncSession, refunds: dict[tuple, Decimal], instead
         await _can_pay_from(db, place, user)
         out[key] = place
     if drawer := sum((refunds[key] for key, place in out.items() if place == accounts.DRAWER), Decimal("0")):
-        await _drawer_has(db, shift_id, drawer, user)
+        await drawer_must_hold(db, shift_id, drawer, user)
     return out
 
 
@@ -935,7 +935,7 @@ async def _drawer_cash(db: AsyncSession, shift_id) -> Decimal:
     return _d((await compute_summary(db, shift_id))["expected_balance"])
 
 
-async def _drawer_has(db: AsyncSession, shift_id, amount: Decimal, user) -> None:
+async def drawer_must_hold(db: AsyncSession, shift_id, amount: Decimal, user) -> None:
     if not shift_id:
         raise Refusal(400, "مفيش وردية مفتوحة ليك في فرع الفاتورة. افتح وردية، أو اختار مكان تاني.",
                       "You have no open shift in the invoice’s branch. Open one, or choose another place.", code="account_missing")
@@ -958,7 +958,7 @@ async def _out_of_one(db: AsyncSession, refunds: dict[tuple, Decimal], out_of: a
                       about={"amount": str(amount), "off_account": str(account)})
     await _can_pay_from(db, out_of, user)
     if out_of == accounts.DRAWER:
-        await _drawer_has(db, shift_id, amount, user)
+        await drawer_must_hold(db, shift_id, amount, user)
     elif not checks.can(user, "finance"):
         if not checks.can(user, "sales:return"):
             raise Refusal(403, *accounts.NOT_YOURS, code="account_not_yours")

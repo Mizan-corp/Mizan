@@ -70,6 +70,11 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   alone until something was done for it: a part, the repair's stage or, for an inspection, its own. The word is «مقدم», never the
   one that has a meaning in law, and the intake receipt says what was paid.
   The ready message and the tracking page tell the customer what they paid and what is left, until there is an invoice.
+- **Paid before the shop had Mizan** (`…/deposits/before`, `held.write_before`): what a customer left at the old way of working is
+  written with the day he paid it, by the manager or `finance`, and stands under «محتاج مراجعة». It comes off the invoice like
+  the rest, before the rest, and is in no drawer, account, shift or cash report; the screen says that his old balance may have it
+  already. Given back, it is real money out: whoever gives it says of where (`before_from`), and is refused with nothing said.
+  Written wrong, it is put right or taken off (`…/before/{payment}/correct`), never turned into money taken here.
 - **What it needs.** Tickets need only `core`. Parts and invoice are the feature `repairs.parts_invoice` (ADR-024), which
   needs `inventory` and `sales`: on wherever a shop has both, and there is nothing to see of it in a shop that has only repairs.
   It is new and starts on; `why_on` in the manifest says why. Off, no part is put on a ticket, one without parts gets no
