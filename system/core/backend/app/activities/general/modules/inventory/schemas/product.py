@@ -222,6 +222,8 @@ class ProductOut(BaseModel):
     reorder_level: int = 5
     stock_status: str = "untracked"
     kind: ProductKind = "stocked"
+    offering_id: uuid.UUID | None = None  # the service it is sold for, whose name and price it has
+    price_from: bool = False  # `retail_price` is where it starts from
     never_count: bool = False
     allow_backorder: bool = False
     tax_code: str = "standard"

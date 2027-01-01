@@ -18,7 +18,7 @@ import { editBody, editTotal, type EditLine, lineIssue } from "../lib";
 import { useErpText } from "@app/lib/erpStrings";
 import "../salesStrings";
 
-interface Product { id: string; name: string; retail_price: string; wholesale_price: string; unit?: string }
+interface Product { id: string; name: string; retail_price: string; wholesale_price: string; unit?: string; price_from?: boolean }
 
 export function EditDocumentModal({ docId, onClose }: { docId: string | null; onClose: () => void }) {
   const qc = useQueryClient();
@@ -51,7 +51,7 @@ export function EditDocumentModal({ docId, onClose }: { docId: string | null; on
     if (!d) return;
     setLines((d.items ?? []).map((i) => ({
       product_id: i.product_id, product_name: i.product_name, qty: String(Number(i.qty)),
-      unit_price: String(Number(i.unit_price)), discount: String(Number(i.discount ?? 0)),
+      unit_price: String(Number(i.unit_price)), discount: String(Number(i.discount ?? 0)), price_from: i.price_from,
     })));
     setDiscount(String(Number(d.discount_amount ?? 0)));
     setNotes(d.notes ?? "");
@@ -75,7 +75,7 @@ export function EditDocumentModal({ docId, onClose }: { docId: string | null; on
   const add = (p: Product) => {
     setLines((ls) => ls.some((l) => l.product_id === p.id)
       ? ls.map((l) => (l.product_id === p.id ? { ...l, qty: readAmount(l.qty)?.plus(1).toString() ?? l.qty } : l))
-      : [...ls, { product_id: p.id, product_name: p.name, qty: "1", unit_price: listedPrice(p, mode).toString(), discount: "0" }]);
+      : [...ls, { product_id: p.id, product_name: p.name, qty: "1", unit_price: listedPrice(p, mode).toString(), discount: "0", price_from: p.price_from }]);
     setFind("");
   };
 
@@ -144,7 +144,7 @@ export function EditDocumentModal({ docId, onClose }: { docId: string | null; on
                              onChange={(qty) => set(i, { qty })} />
                     </td>
                     <td className="p-2">
-                      {override ? (
+                      {override || l.price_from ? (
                         <AmountInput quiet className="h-8 w-24" aria-label={tf("سعر {name}", { name: l.product_name })} value={l.unit_price}
                              onChange={(unit_price) => set(i, { unit_price })} />
                       ) : (

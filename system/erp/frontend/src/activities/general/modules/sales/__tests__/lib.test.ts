@@ -62,6 +62,8 @@ describe("editing a draft or a quotation", () => {
     const form = { lines, discount: "5", notes: " ", customer_id: "" };
     expect(editBody(form, false).items[0]).toEqual({ product_id: "p1", qty: "2", discount: "10" });
     expect(editBody(form, true).items[0]).toEqual({ product_id: "p1", qty: "2", discount: "10", unit_price: "100" });
+    // What a service cost this time is typed by anyone: without it the server would put back where it starts.
+    expect(editBody({ ...form, lines: [{ ...lines[0], price_from: true }] }, false).items[0]).toMatchObject({ unit_price: "100" });
     expect(editBody(form, false)).toMatchObject({ notes: null, customer_id: null, discount_amount: "5" });
   });
   it("reads a line as it was typed: 33,5 is 33.5", () => {

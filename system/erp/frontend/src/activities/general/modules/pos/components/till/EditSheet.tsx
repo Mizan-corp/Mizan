@@ -114,7 +114,7 @@ function Editor({ till, i, title, onClose }: { till: Till; i: CartItem | null; t
           <p aria-live="polite" className={`min-h-6 text-center ${said || over ? "font-semibold text-destructive-ink" : "text-muted-foreground"}`}>
             {said || (part === "qty" ? leftText(i!.product, words)
               : part === "off" ? tf("كان {was}، والخصم {off}", { was: money(of), off: money(less) })
-                : priceChanged(next!, mode, override) && tf("سعر معدّل، الأصلي {price}", { price: money(listedPrice(i!.product, mode)) }))}
+                : priceChanged(next!, mode, override) && tf(i!.product.price_from ? "بتبدأ من {price}" : "سعر معدّل، الأصلي {price}", { price: money(listedPrice(i!.product, mode)) }))}
           </p>
         )}
         {!keys && <Keypad to={box} />}

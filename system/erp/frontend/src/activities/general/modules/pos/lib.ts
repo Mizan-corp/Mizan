@@ -119,8 +119,12 @@ export function overLimit(lines: { name: string; amount: Decimal; off: Decimal }
 
 // ── Cart lines ────────────────────────────────────────────────────────────────────────────────
 
-export interface PricedProduct { retail_price: string; wholesale_price: string }
+/** `price_from`: a service whose price is where it starts from; what it costs this time is typed. */
+export interface PricedProduct { retail_price: string; wholesale_price: string; price_from?: boolean }
 export interface Line<P extends PricedProduct = PricedProduct> { product: P; qty: string; discount?: Discount | null; price?: string }
+
+/** The unit it is sold by, as the shelf says it: a service once written in Products is often left in pieces. */
+export const unitSaid = (p: { kind?: string; unit: string }): string => (p.kind === "service" && p.unit === "قطعة" ? "خدمة" : p.unit);
 
 /** The product's price: wholesale in wholesale mode when it has one, else retail. */
 export function listedPrice(p: PricedProduct, mode: "retail" | "wholesale"): Decimal {
@@ -138,12 +142,12 @@ export function chargingNothing<P extends PricedProduct & { name: string }>(cart
   return { unpriced: names(false), free: names(true) };
 }
 
-/** The price a line is sold at: the one typed (when allowed) or the product's. */
+/** The price a line is sold at: the one typed (when allowed, or from where a service starts up) or the product's. */
 export function linePrice(l: Line, mode: "retail" | "wholesale", override: boolean): Decimal {
-  if (override && l.price !== undefined && l.price !== "" && Number.isFinite(Number(l.price)) && Number(l.price) >= 0) {
-    return D(l.price);
-  }
-  return listedPrice(l.product, mode);
+  const listed = listedPrice(l.product, mode);
+  if (l.price !== undefined && l.price !== "" && Number.isFinite(Number(l.price)) && Number(l.price) >= 0
+    && (override || (!!l.product.price_from && D(l.price).gte(listed)))) return D(l.price);
+  return listed;
 }
 
 export const lineAmount = (l: Line, mode: "retail" | "wholesale", override: boolean): Decimal =>

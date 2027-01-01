@@ -127,6 +127,7 @@ class PriceIn(BaseModel):
     purpose: Literal["repair", "inspection"] = "repair"  # inspection: charged though nothing is repaired
     inspection: AgreedInspectionIn | None = None  # a repair's price needs it once its customer agreed to an inspection's
     note: str | None = Field(default=None, max_length=500)  # what it covers; the customer reads it
+    offering_id: uuid.UUID | None = None  # the service a repair's price was given for, which its invoice names
     # Take the ticket's note to the customer away: one written before this price may name another amount
     # right beside it, on the page that asks for this one.
     clear_public_note: bool = False
@@ -190,12 +191,26 @@ class PriceOut(BaseModel):
     # How much of a repair's `amount` is the inspection agreed to before it: "0.00" when it was taken off, null without one.
     inspection: str | None
     note: str | None
+    offering_id: uuid.UUID | None
     state: Literal["asked", "approved", "declined"]
     set_by: str | None
     set_at: str
     answered_via: Literal["counter", "phone", "site"] | None
     answered_by: str | None  # who of the team wrote it down; null when the customer answered on the site
     answered_at: str | None
+
+
+class ServiceOut(BaseModel):
+    """One of the shop's services, for the price window to fill a price from."""
+    id: uuid.UUID
+    name: str
+    name_en: str | None
+    price: str
+    price_from: bool
+
+
+class ServicesOut(BaseModel):
+    items: list[ServiceOut]
 
 
 class MoveOut(BaseModel):

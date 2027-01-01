@@ -25,11 +25,11 @@ import HelpdeskPage, {enquiryServiceLabel} from './HelpdeskPage';
 import {useI18nStore} from '@/i18n';
 import {ApiError} from '@/lib/api';
 
-function mount() {
+function mount(at = '/helpdesk') {
   const qc = new QueryClient({defaultOptions: {queries: {retry: false}}});
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter><HelpdeskPage /></MemoryRouter>
+      <MemoryRouter initialEntries={[at]}><HelpdeskPage /></MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -127,6 +127,15 @@ describe('HelpdeskPage website enquiries', () => {
     withEnquiries({items: [], limit: 200, truncated: false, read_only: true});
     mount();
     expect(await screen.findByText('لسه مفيش طلبات من الموقع.')).toBeTruthy();
+  });
+
+  it('opens the service its item in Products leads to', async () => {
+    state.perms = new Set(['helpdesk:view', 'helpdesk:manage']);
+    const service = {id: 's1', name: 'تنضيف لابتوب', name_en: '', description: '', description_en: '', starting_amount: '80.00', currency: 'EGP', price_kind: 'starting_at', icon: '', is_active: true};
+    state.get.mockImplementation((url: string) => Promise.resolve(url === '/settings' ? {currency: 'EGP'} : {items: url === '/helpdesk/offerings' ? [service] : [], limit: 200, truncated: false, read_only: true}));
+    mount('/helpdesk?open=s1');
+    const form = await screen.findByRole('form', {name: 'تعديل الخدمة'});
+    expect(form.querySelector<HTMLInputElement>('#svc-amount')!.value).toBe('80.00');
   });
 
   it('reports a failed read without claiming anything changed', async () => {

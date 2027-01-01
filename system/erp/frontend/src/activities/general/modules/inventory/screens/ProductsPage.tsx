@@ -37,6 +37,7 @@ import { NO_QUANTITY, imageSrc, readAmount, productsText, subcategoriesOf } from
 import { LabelsDialog } from "@activities/general/modules/inventory/components/LabelsDialog";
 import { InventoryHeader } from "@activities/general/modules/inventory/components/InventoryHeader";
 import { Shortage } from "@activities/general/modules/inventory/components/Shortage";
+import { ItsService } from "@activities/general/modules/inventory/components/ItsService";
 import { ProductDetailModal } from "@activities/general/modules/inventory/components/ProductDetail";
 import {
   BackorderSwitch, KindSelect, LeadDaysField, NeverCountSwitch, OpeningQtyField, ReorderPointField, leadDaysBody, leadDaysProblem, type ProductKind,
@@ -116,6 +117,7 @@ export default function ProductsPage() {
   const openingBranch = form.opening_warehouse_id || branchId || warehouses[0]?.id || "";
   const asksQty = !!editing && !editing.id && form.kind === "stocked" && !form.never_count && !!openingBranch;
   const opening = readQuantity(form.opening_qty, form.unit);
+  const ofService = editing?.offering_id;
   const qtyProblem = asksQty && !!form.opening_qty.trim() && !opening;
   // The quantity in all branches that needs an order; empty is no point (0), and a product nobody counts has none.
   const counted = form.kind === "stocked" && !form.never_count;
@@ -450,7 +452,7 @@ export default function ProductsPage() {
                     </TableCell>
                     <TableCell className="hidden md:table-cell text-muted-foreground">{((cat) => <span lang={lang(cat)}>{cat}</span>)(
                       (p.subcategory_id && subName.get(p.subcategory_id)) ?? (p.category_id ? catName.get(p.category_id) : null) ?? "—")}</TableCell>
-                    <TableCell className="num text-end font-semibold">{money(p.retail_price)}</TableCell>
+                    <TableCell className="num text-end font-semibold">{p.price_from && <span className="text-xs font-normal text-muted-foreground">{t("تبدأ من")} </span>}{money(p.retail_price)}</TableCell>
                     <TableCell className="num text-end">{money(p.wholesale_price)}</TableCell>
                     <TableCell className="num hidden lg:table-cell text-end">{Number(p.current_qty) < 0 ? <Shortage qty={p.current_qty} /> : p.current_qty != null ? <>{fq(p.current_qty)} <span lang={lang(p.unit)}>{p.unit}</span></>
                       : <span className="text-xs text-muted-foreground">{noQuantity(p)}</span>}</TableCell>
@@ -461,7 +463,7 @@ export default function ProductsPage() {
                     </TableCell>
                     {siteState && (
                       <TableCell onClick={(e) => e.stopPropagation()}>
-                        {p.is_active
+                        {p.is_active && !p.offering_id
                           ? <RowSiteSwitch id={`site-row-${p.id}`} name={name} checked={onSiteIds.has(p.id)}
                                            disabled={rowSite.isPending && rowSite.variables?.id === p.id}
                                            onChange={(on) => rowSite.mutate({ id: p.id, on })} />
@@ -483,7 +485,7 @@ export default function ProductsPage() {
                          lead={picking
                            ? <PickMark on={picked} />
                            : <ProductThumb src={imageSrc(p.image_url, apiUrl)} />}
-                         amount={<Money value={Number(p.retail_price)} />}
+                         amount={<>{p.price_from && <span className="text-xs font-normal text-muted-foreground">{t("تبدأ من")} </span>}<Money value={Number(p.retail_price)} /></>}
                          details={[p.is_demo && <SampleTag show />,
                                    p.current_qty == null ? noQuantity(p) : short ? <Shortage qty={p.current_qty} /> : <bdi>{fq(p.current_qty)} <span lang={lang(p.unit)}>{p.unit}</span></bdi>]}
                          aside={onSiteIds.has(p.id) && L("على الموقع", "On the site")} />
@@ -511,6 +513,7 @@ export default function ProductsPage() {
           }}
           className="flex flex-col gap-3"
         >
+          {ofService && <ItsService id={ofService} />}
           <RecordFormFields
             record="product"
             required={["name", "retail_price"]}
@@ -519,7 +522,7 @@ export default function ProductsPage() {
             first={["name", "retail_price", "cost_price", "opening_qty", "barcode", "image"]}
             detailsOpen={!!editing?.id}
             more={<>
-              {siteState && <ProductSiteSwitch id="f-product-on_site" checked={onSite} onChange={setOnSite} />}
+              {siteState && !ofService && <ProductSiteSwitch id="f-product-on_site" checked={onSite} onChange={setOnSite} />}
               {!cats.isLoading && !cats.data?.length && (
                 <p className="text-xs text-muted-foreground">{t("لا توجد تصنيفات بعد: يُحفظ الصنف بلا تصنيف، ويمكن إنشاء التصنيفات من «التصنيفات».")}</p>
               )}
@@ -530,8 +533,8 @@ export default function ProductsPage() {
             extra={extra}
             onExtra={setExtra}
             builtin={{
-              name: <Input id="f-product-name" autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />,
-              name_en: <Input id="f-product-name_en" dir="ltr" value={form.name_en} onChange={(e) => setForm({ ...form, name_en: e.target.value })} />,
+              name: <Input id="f-product-name" autoFocus={!ofService} disabled={!!ofService} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />,
+              name_en: <Input id="f-product-name_en" dir="ltr" disabled={!!ofService} value={form.name_en} onChange={(e) => setForm({ ...form, name_en: e.target.value })} />,
               barcode: <Input id="f-product-barcode" className="num" dir="ltr" value={form.barcode} onChange={(e) => setForm({ ...form, barcode: e.target.value })} />,
               slug: (
                 <ProductAddressField id="f-product-slug" value={form.slug} onChange={(v) => setForm({ ...form, slug: v })}
@@ -546,7 +549,7 @@ export default function ProductsPage() {
               warranty: <Input id="f-product-warranty" maxLength={160} placeholder={t("مثلاً: ضمان سنتين من الوكيل")} value={form.warranty} onChange={(e) => setForm({ ...form, warranty: e.target.value })} />,
               warranty_en: <Input id="f-product-warranty_en" dir="ltr" maxLength={160} value={form.warranty_en} onChange={(e) => setForm({ ...form, warranty_en: e.target.value })} />,
               retail_price: (
-                <AmountInput id="f-product-retail_price" value={form.retail_price} onChange={(v) => setForm({ ...form, retail_price: v })} note={!noPrice ? null
+                <AmountInput id="f-product-retail_price" disabled={!!ofService} value={form.retail_price} onChange={(v) => setForm({ ...form, retail_price: v })} note={!noPrice ? null
                   : wholesaleOnly ? t("هيتباع بالجملة بس، لحد ما تكتب سعر التجزئة.") : t("مش هيتباع لحد ما تكتب له سعر.")} />
               ),
               wholesale_price: <AmountInput id="f-product-wholesale_price" value={form.wholesale_price} onChange={(v) => setForm({ ...form, wholesale_price: v })} />,
@@ -560,7 +563,7 @@ export default function ProductsPage() {
                     { code: "exempt", label: "معفى من الضريبة" }]).map((c) => <option key={c.code} value={c.code}>{t(c.label)}</option>)}
                 </Select>
               ),
-              kind: <KindSelect id="f-product-kind" value={form.kind} onChange={(v) => setForm({ ...form, kind: v })} />,
+              kind: <KindSelect id="f-product-kind" disabled={!!ofService} value={form.kind} onChange={(v) => setForm({ ...form, kind: v })} />,
               // A service has nothing to count, and only a new product is given its first count here.
               never_count: form.kind === "service" ? undefined : (
                 <NeverCountSwitch id="f-product-never_count" value={form.never_count} onChange={(v) => setForm({ ...form, never_count: v })} />

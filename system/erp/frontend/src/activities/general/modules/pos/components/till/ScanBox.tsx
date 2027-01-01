@@ -13,6 +13,7 @@ import { hasPrice, listedPrice, splitScan } from "../../lib";
 import { Amount } from "../Amount";
 import { isNumberBox } from "../Keypad";
 import { MoreProducts } from "../NoProducts";
+import { ServicesButton } from "../ServicesPick";
 import { TILL_WORDS } from "../../tillStrings";
 
 const SHOWN = 8;
@@ -46,14 +47,14 @@ export function useFinder(till: Till) {
 }
 type Finder = ReturnType<typeof useFinder>;
 
-/** `up`: the list is above the box, its nearest product the first. */
-export function ScanInput({ finder, till, up = false, className }: { finder: Finder; till: Till; up?: boolean; className: string }) {
+/** `up`: the list is above the box, its nearest product the first. `narrow`: a button beside it leaves room for a short hint only. */
+export function ScanInput({ finder, till, up = false, narrow = false, className }: { finder: Finder; till: Till; up?: boolean; narrow?: boolean; className: string }) {
   const { t } = useErpText();
   const { search, setSearch, barcodeRef, cart } = till;
   return (
     <input
       ref={barcodeRef} role="combobox" aria-expanded={!!search.trim()} aria-controls="till-found" autoComplete="off" spellCheck={false} value={search}
-      aria-label={t("امسح أو ابحث")} placeholder={t("امسح الباركود أو اكتب اسم الصنف")} onChange={(e) => setSearch(e.target.value)}
+      aria-label={t("امسح أو ابحث")} placeholder={t(narrow ? "اكتب اسم الصنف" : "امسح الباركود أو اكتب اسم الصنف")} onChange={(e) => setSearch(e.target.value)}
       className={`min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-base placeholder:text-muted-foreground ${className}`}
       onKeyDown={(e) => {
         // What is in the box is the reader's to take (lib/barcodeReader); an empty box moves on to the money.
@@ -91,6 +92,7 @@ export function ScanBox({ till }: { till: Till }) {
       <ScanBarcode className="size-6.5 shrink-0" aria-hidden />
       <ScanInput finder={finder} till={till} className="h-16 text-xl" />
       <Kbd>F1</Kbd>
+      <ServicesButton till={till} className="h-11 rounded-xl border border-line bg-card px-4 font-semibold text-foreground hover:border-primary/60" />
       {!!till.search.trim() && <Hits finder={finder} till={till} className="absolute inset-x-[-1px] top-full z-20 max-h-[60vh] overflow-y-auto rounded-b-2xl border border-line bg-card text-foreground shadow-xl" />}
     </div>
   );
@@ -111,7 +113,7 @@ function Found({ p, till, on, onPick }: { p: Product; till: Till; on: boolean; o
           {has && <span className="font-semibold text-primary">{tf("في الفاتورة {n}", { n: fq(has) })}</span>}
         </span>
       </span>
-      {hasPrice(p, till.mode) ? <Amount v={listedPrice(p, till.mode)} className={`text-lg ${gone ? "text-muted-foreground" : ""}`} />
+      {hasPrice(p, till.mode) ? <span className="flex items-baseline gap-1.5">{p.price_from && <span className="text-sm text-muted-foreground">{t("تبدأ من")}</span>}<Amount v={listedPrice(p, till.mode)} className={`text-lg ${gone ? "text-muted-foreground" : ""}`} /></span>
         : <span className="text-sm font-semibold text-warning-ink">{t("من غير سعر")}</span>}
     </button>
   );

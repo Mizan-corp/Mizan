@@ -35,7 +35,7 @@ from app.activities.general.modules.inventory.schemas.product import (
     SubcategoryCreate,
     SubcategoryOut,
 )
-from app.activities.general.modules.inventory.services import stock
+from app.activities.general.modules.inventory.services import service_items, stock
 from app.activities.general.modules.inventory.services.address_key import address_key, split_key, without_marks
 from app.platform.audit.service import changed, log as audit_log, with_names
 from app.platform.permissions.access import can
@@ -293,11 +293,14 @@ async def delete_subcategory(db: AsyncSession, sub_id: uuid.UUID, user_id: uuid.
 # ── Products ─────────────────────────────────────────────────────────────────
 
 def product_filters(search: str | None = None, subcategory_id: uuid.UUID | None = None,
-                    category_id: uuid.UUID | None = None, status: str = "active", ids: list[uuid.UUID] | None = None) -> list:
+                    category_id: uuid.UUID | None = None, status: str = "active", ids: list[uuid.UUID] | None = None,
+                    kind: str | None = None) -> list:
     """The WHERE clauses of a product list: the page's and its Excel download's."""
     where = {"active": [Product.is_active], "inactive": [Product.is_active.is_(False)], "all": []}[status][:]
     if ids:
         where.append(Product.id.in_(ids))
+    if kind:
+        where.append(Product.kind == kind)
     if search:
         like = f"%{search}%"
         # Either name, code, barcode, or any of the activity's fields (a drug's scientific name…).
@@ -347,6 +350,7 @@ async def list_products(
     ids: list[uuid.UUID] | None = None,
     for_sale: bool = False,
     stock_state: StockState | None = None,
+    kind: str | None = None,
 ) -> Page:
     """One page of the products with their stock (the branch's, or the company's) and the total:
     the active ones, or (`status` inactive / all) the stopped ones too. Costs are null unless the
@@ -356,7 +360,7 @@ async def list_products(
     from app.activities.general.modules.inventory.models.warehouse_product_status import WarehouseProductStatus
     if current_user and warehouse_id:
         await readable(db, current_user, warehouse_id)
-    where = product_filters(search, subcategory_id, category_id, status, ids)
+    where = product_filters(search, subcategory_id, category_id, status, ids, kind)
     if stock_state and warehouse_id:
         where += await in_stock_state(db, warehouse_id, stock_state)
     base_q = select(Product).where(*where)
@@ -758,6 +762,7 @@ async def update_product(
     if previous is not None:
         payload["previous_slugs"] = previous
     sent = {k: v for k, v in payload.items() if k != "previous_slugs"}
+    service_items.refuse_changed(p, sent)
     changes = changed({k: getattr(p, k) for k in sent}, sent)
     named = p.name
     await _set_stock_kind(db, p, payload)
@@ -789,6 +794,7 @@ async def delete_product(db: AsyncSession, product_id: uuid.UUID, user: User | N
     p = result.scalar_one_or_none()
     if not p:
         raise NotFoundError(PRODUCT_NOT_FOUND)
+    service_items.refuse_changed(p, {"is_active": False})
     p.is_active = False  # soft delete — preserves stock movement history
     if user is not None:
         await audit_log(db, "product", "deactivate", user.id, user.full_name, product_id, {"name": p.name},

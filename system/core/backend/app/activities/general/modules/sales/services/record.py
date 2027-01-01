@@ -354,9 +354,10 @@ async def record_sale(
     db.add(sale)
     await db.flush()
 
+    starts = await checks.start_prices(db, lines, sale_mode) if source is None else [i.list_price for i in lines]
     # The cost of a line is set when its stock leaves (ADR-014 D5), never by the caller.
     items = [SaleItem(sale_id=sale.id, product_id=i.product_id, qty=i.qty, unit_price=i.unit_price, unit_cost=ZERO,
-                      discount=i.discount, note=getattr(i, "note", None), list_price=getattr(i, "list_price", None)) for i in lines]
+                      discount=i.discount, note=getattr(i, "note", None), list_price=start) for i, start in zip(lines, starts, strict=True)]
     db.add_all(items)
     await db.flush()
     # The activity's sale rules (ADR-006 phase 4): e.g. a pharmacy's prescription checks.

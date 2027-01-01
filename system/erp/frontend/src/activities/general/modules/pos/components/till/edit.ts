@@ -55,6 +55,7 @@ export function useEdit(till: Till, i: CartItem | null) {
     if (asks) why = t("تقصد كام؟");
     else if (qty && "issue" in qty) why = qty.issue === "whole" ? tf("«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)", { name: i!.product.name, unit: unitName(i!.product.unit, en, 1) }) : t("اكتب كمية أكبر من صفر، بثلاث خانات عشرية على الأكثر");
     else if (i && part === "price" && !typed) why = t(UNREAD);
+    else if (price && !override && D(price).lt(listedPrice(i!.product, mode))) why = tf("بتبدأ من {price}. السعر الأقل من كده محتاج صلاحية.", { price: money(listedPrice(i!.product, mode)) });
     else if (off && "issue" in off) why = t("اكتب خصمًا صحيحًا: مبلغ، أو نسبة حتى 100%");
     else if (off && less.gt(most)) why = tf("أقصى خصم ليك {max}%، يعني {most} هنا", { max: maxDiscount, most: money(most) });
     else if (off && less.gt(discountOf(was, of)) && overAll()) why = tf("الخصم على الفاتورة أكبر من أقصى خصم لدورك ({max}%)", { max: maxDiscount });
@@ -66,6 +67,6 @@ export function useEdit(till: Till, i: CartItem | null) {
     return { next, of, less, why, asks, keep };
   }
 
-  const parts: [Part, string][] = i ? [["qty", t("الكمية")], ...(discounts || i.discount ? [["off", t("الخصم")] as [Part, string]] : []), ...(override ? [["price", t("السعر")] as [Part, string]] : [])] : [];
+  const parts: [Part, string][] = i ? [["qty", t("الكمية")], ...(discounts || i.discount ? [["off", t("الخصم")] as [Part, string]] : []), ...(override || i.product.price_from ? [["price", t("السعر")] as [Part, string]] : [])] : [];
   return { was, start, read, parts };
 }

@@ -576,7 +576,11 @@ export default function SalesPage() {
                       <TableRow key={i}>
                         <TableCell className="w-full font-medium break-words whitespace-normal"><bdi lang={lang(it.product_name)}>{it.product_name}</bdi></TableCell>
                         <TableCell className="num">{fq(it.qty)}</TableCell>
-                        <TableCell className="num text-end">{moneyEGP(it.unit_price)}</TableCell>
+                        <TableCell className="num text-end">{moneyEGP(it.unit_price)}
+                          {it.list_price != null && Number(it.list_price) !== Number(it.unit_price) && (
+                            <span className="block text-xs text-muted-foreground">{tf(it.price_from ? "بتبدأ من {price}" : "سعره الأصلي {price}", { price: moneyEGP(it.list_price) })}</span>
+                          )}
+                        </TableCell>
                       </TableRow>
                     ))}
                     {Number(d.delivery_fee ?? 0) > 0 && (

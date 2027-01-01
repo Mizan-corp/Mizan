@@ -140,7 +140,8 @@ class SaleItem(TenantScoped, Base):
     tax_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0, server_default=text("0"))
     net_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
-    # What a module adds to its lines: a few words under the name, and the price before it was lowered.
+    # A few words a module adds under the name, and the price this one stands beside: the one before it was lowered, or where
+    # a service's price starts from. The server writes both; a till or a screen can't send them.
     note: Mapped[str | None] = mapped_column(String(255), nullable=True)
     list_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     # On a return: the line it takes back. NULL on returns from before it was kept, which name only the product.

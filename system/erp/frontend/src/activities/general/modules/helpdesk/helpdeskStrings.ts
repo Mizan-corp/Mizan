@@ -27,6 +27,19 @@ addErpStrings({
   "رجعت الخدمة إلى القائمة.": "The service is back on the list.",
   "تظهر أحدث {n} خدمة فقط حاليًا.": "Only the newest {n} services are shown.",
   "لم يتم تأكيد تحديث الحالة. أعد تحميل القائمة قبل المحاولة مجددًا.": "The change wasn’t confirmed. Reload the list before trying again.",
+  // Putting them on sale
+  "خدمات لسه ما بتتباعش من ميزان": "Services Mizan doesn’t sell yet",
+  "ابدأ بيعها، وهتلاقيها في الكاشير والفواتير بالاسم والسعر اللي هنا. لما تغيّرهم هنا بيتغيّروا هناك.":
+    "Start selling them, and the till and the invoices have them at the name and price here. Change those here and they change there.",
+  "عندك في المنتجات «{name}» بـ {price}. هي نفس الخدمة؟": "Your products have “{name}” at {price}. Is it the same service?",
+  "عندك في المنتجات كذا واحدة شبهها. أنهي فيهم نفس الخدمة؟": "Your products have a few like it. Which one is the same service?",
+  "أيوه، نفسها": "Yes, the same", "لأ، خدمة تانية": "No, another service", "ولا واحدة": "None of them",
+  "هتفضل صنف واحد، باسم وسعر الخدمة: {name}، {price}. الباركود والمبيعات اللي فاتت زي ما هم.":
+    "It stays one product, with the service’s name and price: {name}, {price}. Its barcode and past sales stay as they are.",
+  "هيبقى عندك الاتنين في الكاشير، كل واحدة بسعرها.": "The till will have both, each at its own price.",
+  "ابدأ بيعها": "Start selling them",
+  "جاوب الأول على اللي فوق. اللي من غير إجابة بيفضل هنا.": "Answer the question above first. What isn’t answered stays here.",
+  "الخدمات بقت على البيع.": "The services are on sale.",
   // The form
   "إضافة خدمة": "Add a service",
   "إضافة الخدمة": "Add service",

@@ -8,6 +8,9 @@ export interface SaleItemRow {
   unit_price: string | number;
   discount: string | number;
   returned_qty?: number;
+  /** Its own price when that isn't what was charged; `price_from`: a service that starts from it. */
+  list_price?: string | number | null;
+  price_from?: boolean;
 }
 
 export interface SaleRow {

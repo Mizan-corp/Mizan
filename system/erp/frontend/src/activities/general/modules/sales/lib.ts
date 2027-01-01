@@ -108,9 +108,11 @@ export interface EditLine {
   product_id: string;
   product_name: string;
   qty: string;
-  /** The price shown; sent only when the user may sell at another price. */
+  /** The price shown; sent only when the user may sell at another price, or it is typed each time (`price_from`). */
   unit_price: string;
   discount: string;
+  /** A service whose price is where it starts from. */
+  price_from?: boolean;
 }
 
 /** What can't be read or doesn't fit in a line: its quantity, price or discount. */
@@ -138,7 +140,7 @@ export function editBody(form: { lines: EditLine[]; discount: string; notes: str
       product_id: l.product_id,
       qty: readAmount(l.qty)!.toString(),
       discount: readAmount(l.discount, 2)?.toString() ?? "0",
-      ...(overridePrice ? { unit_price: readAmount(l.unit_price, 2)!.toString() } : {}),
+      ...(overridePrice || l.price_from ? { unit_price: readAmount(l.unit_price, 2)!.toString() } : {}),
     })),
     discount_amount: readAmount(form.discount, 2)?.toString() ?? "0",
     notes: form.notes.trim() || null,
