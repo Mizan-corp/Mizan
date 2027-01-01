@@ -33,6 +33,7 @@ its ingress names the same two, so if it is ever used it lands in the same place
 | `uploads-offsite.sh`, `mizan-uploads-offsite.{service,timer}` | Nightly at 02:15, on its own (a release never runs it): copies `/srv/data/mizan/uploads` and `private_uploads` off the machine, encrypted on homie (gpg, AES-256, passphrase in `/srv/mizan/uploads.passphrase`), to an S3-compatible bucket (credentials in `/srv/mizan/uploads-offsite.env`): a full archive every 28 days, the changes every night, each part checked against a manifest. Off until configured: with no configuration it logs one line and succeeds, with part of it the unit fails and emails. The bucket locks each object 35 days and deletes it after 63. Setup, restore and the drill: `docs/uploads-offsite-restore-drill.md`. Installed once: `sudo install -m 755 uploads-offsite.sh /srv/mizan/ && sudo cp mizan-uploads-offsite.service mizan-uploads-offsite.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now mizan-uploads-offsite.timer`. |
 | `mizan-cron.sh`, `mizan-cron@.service`, `mizan-cron-{hourly,six-hourly,nightly,weekly,daily}.timer` | The scheduled platform jobs (Paymob reconcile hourly, subscription expiry every 6 h, nightly clean-up, storage and the ledger reconciliation, weekly stale data, daily owner emails). Each is a POST to the API on loopback with `CRON_SECRET`; results in `journalctl -t mizan-cron`; a failure emails the owner (once per 6 h per group). Replaces GitHub's scheduler, which fired only 4 to 10 times a day. No release copies `mizan-cron.sh` or the units (`host-files.txt`); the units are installed once: `sudo cp mizan-cron@.service mizan-cron-*.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now mizan-cron-{hourly,six-hourly,nightly,weekly,daily}.timer`. Run a group by hand: `sudo systemctl start mizan-cron@nightly`, or one job: `/srv/mizan/mizan-cron.sh measure_storage`. |
 | `mizan-tunnel-watch.sh`, `mizan-tunnel-watch.{service,timer}` | Installed on homie, apparently not enabled (27 Dec 2026). Written to restart the tunnel container when `https://allmizan.live/robots.txt` fails from homie while the same page answers on loopback (at most once in 10 minutes, never while homie is fenced). The timer's interval is 2 minutes. |
+| `mizan-system-slice.conf`, `mizan-background-memory.conf` | Drop-ins for homie's own systemd units: a floor of memory for the containers' slice, and a ceiling for the system's package jobs. See *Memory on homie* below. |
 
 ## Zero-downtime releases
 
@@ -122,6 +123,37 @@ twice on every boot:
 
 What is left is importing 154 module routers at startup, which is a routing design question rather
 than a mechanical cut: see the two-slot release above, which takes the boot out of the user's path.
+
+## Memory on homie
+
+homie has 2 GB and a hard disk. On 1 January 2027 the system's nightly package jobs took the memory, the
+API's pages went to swap, it stopped answering, and the guard restarted it: two minutes without the site.
+
+- **A floor for what serves the site.** `mem_reservation` in `compose.yaml` is the container's `memory.low`:
+  the kernel takes from everything else first. It costs nothing while it isn't used. The API has 380 MB,
+  postgres 180, the tunnel 48 and the edge 24.
+- **A floor for the slice above them.** Theirs count only as far as `system.slice` has one of its own:
+  `mizan-system-slice.conf`, 640 MB, which is their sum. Raise one and raise the other
+  (`tests/test_memory_floors.py`). While a release runs both API slots, the two share it.
+- **A ceiling for the background.** `mizan-background-memory.conf` keeps `apt-daily`, `apt-daily-upgrade`,
+  `packagekit`, `fwupd-refresh` and `man-db` to 120 MB each. Above it they slow down; nothing is killed.
+
+**How each container gets its floor.** A release creates the API's slot, so it comes with it. No release
+recreates postgres, the edge or the tunnel, and nobody has to: `docker update` sets it on the running
+container, without a restart, and it stays after one.
+
+```bash
+docker update --memory-reservation 180m mizan-postgres-1
+docker update --memory-reservation 24m mizan-edge-1
+docker update --memory-reservation 48m mizan-tunnel-1
+docker update --memory-reservation 380m "mizan-api-$(cat /srv/mizan/active-slot)-1"   # only if its release had no floor yet
+```
+
+**Always `--no-deps`** with `docker compose up` on homie. Compose recreates a container whose lines in
+`compose.yaml` have changed, and through `depends_on` that reaches postgres from any other service.
+
+To see what the kernel has: `systemctl show system.slice -p MemoryLow`, and for a container
+`cat /sys/fs/cgroup/system.slice/docker-<full id>.scope/memory.low`.
 
 ## Releasing
 

@@ -201,7 +201,10 @@ def test_a_mizan_file_that_only_the_host_has_is_named(box):
     write(box / "host/usr/local/sbin/mizan-by-hand.sh", "#!/bin/sh\n")
     write(box / "host/etc/systemd/system/mizan-by-hand.timer", "[Timer]\n")
     write(box / "host/etc/systemd/system/other.timer", "[Timer]\n")
-    assert drift(box) == ["-- host-only: /usr/local/sbin/mizan-by-hand.sh", "-- host-only: /etc/systemd/system/mizan-by-hand.timer"]
+    write(box / "host/etc/systemd/system/other.service.d/mizan-by-hand.conf", "[Service]\n")
+    write(box / "host/etc/systemd/system/other.service.d/override.conf", "[Service]\n")
+    assert drift(box) == ["-- host-only: /usr/local/sbin/mizan-by-hand.sh", "-- host-only: /etc/systemd/system/mizan-by-hand.timer",
+                          "-- host-only: /etc/systemd/system/other.service.d/mizan-by-hand.conf"]
 
 
 # ---- the public log gets no line of any file ---------------------------------------------------
@@ -265,6 +268,9 @@ def test_nothing_from_the_image_runs(box):
     "deploy/server/compose.yaml /srv/mizan-other/file",
     "deploy/server/compose.yaml /usr/local/sbin/other.sh",
     "deploy/server/compose.yaml /etc/systemd/system/ssh.service",
+    "deploy/server/compose.yaml /etc/systemd/system/ssh.service.d/override.conf",
+    "deploy/server/compose.yaml /etc/systemd/system/ssh.service.d/mizan-key",
+    "deploy/server/compose.yaml /etc/systemd/system/ssh.service.d/keys/mizan-key.conf",
     "deploy/server/compose.yaml srv/mizan/secret",
     "deploy/server/compose.yaml /srv/mizan/sec*",
     "deploy/server/compose.yaml /srv/mizan/$(id)",
@@ -274,7 +280,8 @@ def test_nothing_from_the_image_runs(box):
 ])
 def test_a_line_of_the_list_outside_the_allowed_paths_is_skipped(box, line):
     for path in ("etc/passwd", "secret", "srv/secret", "srv/mizan/secret", "srv/mizan/mizan.env", "srv/mizan/.env",
-                 "srv/mizan/backup.passphrase", "srv/mizan-other/file", "usr/local/sbin/other.sh", "etc/systemd/system/ssh.service"):
+                 "srv/mizan/backup.passphrase", "srv/mizan-other/file", "usr/local/sbin/other.sh", "etc/systemd/system/ssh.service",
+                 "etc/systemd/system/ssh.service.d/override.conf", "etc/systemd/system/ssh.service.d/keys/mizan-key.conf"):
         write(box / "host" / path, "hunter2\n")
     write(box / "copies/host-files.txt", f"{COMPOSE[0]} {COMPOSE[1]}\n{line}\n")
     out = drift(box)
