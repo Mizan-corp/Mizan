@@ -32,6 +32,7 @@ def till(browser: Browser, shop, goods, request):  # noqa: F811
     kept.value.finished()
     expect(page.get_by_label(BOX)).to_be_visible()
     yield page
+    page.unroute_all(behavior="ignoreErrors")  # the till may be asking again as the test ends: cut off here, it fails the next one
     context.close()
 
 

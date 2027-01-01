@@ -90,17 +90,21 @@ describe('a jump within the page', () => {
     const moves = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     // The browser's own jump comes once the press is over.
     const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, detail: 1, ...init });
+    // height() plays the browser's jump. jsdom's own is held back: its popstate comes some timers later, on a busy machine
+    // after the glide, and stops it.
+    let left = false;
+    window.addEventListener('click', () => { left = !event.defaultPrevented; event.preventDefault(); }, { once: true });
     document.getElementById('on')!.dispatchEvent(event);
     for (let n = 0; n < late; n += 1) await frame();
     height(1800);
     await frame();
     await frame();
-    return { event, moves: moves.mock.calls };
+    return { left, moves: moves.mock.calls };
   };
 
   it('is left to the browser, then glides to where it went', async () => {
-    const { event, moves } = await press();
-    expect(event.defaultPrevented).toBe(false);
+    const { left, moves } = await press();
+    expect(left).toBe(true);
     expect(moves).toEqual([[{ top: 300, behavior: 'instant' }]]);
     expect(last().calls.at(-1)).toBe('to 1800 in 0.9');
   });

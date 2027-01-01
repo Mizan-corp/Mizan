@@ -32,7 +32,8 @@ def addresses(page: Page, db: DB, shop):  # noqa: F811
         db.q("UPDATE tenants SET slug = %s WHERE slug = %s", (new, shop["slug"]))
         return new
 
-    return {"old": f"https://{shop['slug']}.{DOMAIN}", "new": f"https://{new}.{DOMAIN}", "rename": rename}
+    yield {"old": f"https://{shop['slug']}.{DOMAIN}", "new": f"https://{new}.{DOMAIN}", "rename": rename}
+    page.context.unroute_all(behavior="ignoreErrors")  # a test may end while its page still loads: an answer cut off here fails the next test
 
 
 def _sign_in(page: Page, shop: dict) -> None:  # noqa: F811
