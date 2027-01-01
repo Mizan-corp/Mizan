@@ -9,13 +9,31 @@ events the `accounting` module listens to (ADR-014). Routes keep their historica
 
 | Permission | Grants | Standard roles |
 |---|---|---|
-| `payroll` | everything that shows or changes pay: employees, attendance, shifts, settings, advances, payroll entries, calculate and submit a month, the reports | admin, manager, accountant |
+| `attendance` | the days people attended or took off: read, record, bring in from the device's file, and the month's report. It follows the branches and shows no pay | admin, manager, accountant |
+| `payroll` | everything that shows or changes pay: employees, shifts, settings, advances, payroll entries, calculate and submit a month, the salaries' reports. The whole company's: it needs «كل الفروع» | admin, manager, accountant |
 | `payroll:approve` | approve a month, reopen an approved month | admin, manager |
 | `payroll:pay` | pay an approved month | admin, manager, accountant |
 
-A cashier (or anyone without `payroll`) gets 403 on every `/hr` read. `GET /hr/employees` is also
+A cashier (or anyone without `payroll` or `attendance`) gets 403 on every `/hr` read. `GET /hr/employees` is also
 open to `accounting:view` / `accounting:journal` (picking an employee as a journal line's party),
-with names only, no pay. Reports open in a browser tab with a print token of a `payroll` holder.
+with names only, no pay. Reports open in a browser tab with a print token of a `payroll` holder, or `attendance` for its own.
+
+## A branch's attendance (`services/employee_branches.py`)
+
+An employee works in one branch or in none (`hr_employee_branches`: each branch with the day it started, none for the start). It is
+asked on their form in a shop of more than one; the migration gave it to whoever's own account works in exactly one. Until it is
+set, only who reaches every branch sees their days, and a line over the employees' list counts them.
+
+- **A day belongs to the branch the employee was in on it**, so an attendance row names none: the list, the file and the report ask
+  `on_day`. After a move the old branch's manager still reads and corrects the days before it. The salary counts the whole month.
+- **Nobody who works in some branches only writes their own days**, by hand or by a file: another manager of the branch does, or who
+  has «كل الفروع».
+- **Somebody of another branch doesn't exist** (404); one who was theirs on other days is a 403 that says so. A file's days of other
+  branches' people are counted in `not_yours` and never named.
+- `GET /hr/attendance/choices` is what the page chooses from: name, code, job and shift, never the pay.
+- Without `payroll`, `/hr` is one page, «الحضور والإجازات». With attendance off it isn't in the menu.
+- The shifts, the attendance rules and approving a month are the company's (`payroll`). A month that is approved is only read, for
+  everybody (`closed`).
 
 ## The month (`hr_payroll_periods`)
 
@@ -121,6 +139,12 @@ with who and what if anything changed (`services/recalculation.py`); `GET /hr/pa
 `changed` and `changed_rules`, and the page offers one button: calculate again. That keeps what was typed on a salary (bonus,
 deductions, drawer difference, notes). An approved month's figures are frozen and paying never compares: a month of
 closed books can't be reopened, so its salaries would be stuck. The page says what changed since, for the next month.
+
+Whoever calculating the month would take (`payroll.load_month_employees`) and has no pay in it is one of its changes, `missing`:
+added after it was calculated, back at work since, or given a start date in it. Submitting and approving refuse and name them, and
+calculating again takes them in. No later month pays them for this one, so it is said of an approved month and of a paid one too, and
+nothing in either changes. There, someone added after the month's end with no start date isn't named, nor someone who had left before it
+and came back after it. Whoever is hired after the month is in none.
 
 A record counts once: in the first month approved that ends after its date, whatever month that is
 (`hr_advances.collected_in_period_id`, emptied when the month is reopened). So one can be given in a month already

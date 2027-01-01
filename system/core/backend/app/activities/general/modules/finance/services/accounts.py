@@ -144,17 +144,28 @@ async def branch_given(db: AsyncSession, user, account: Mapping, changes: Mappin
     return {"branch": {"from": names.get(was), "to": names.get(now)}}
 
 
+async def into(db: AsyncSession, method: str, safe_id: uuid.UUID | None, wallet_id: uuid.UUID | None, branch: uuid.UUID) -> uuid.UUID | None:
+    """The account a payment names; for a transfer or a cheque that names none, the only bank account its branch can use (its own
+    or the company's): a page from before it asked sends none. None when there is none, or more than one: nobody guesses, and
+    `check` refuses it."""
+    if safe_id or wallet_id or method not in INTO_BANK or method == "card":
+        return safe_id
+    these = (await db.execute(text("""
+        SELECT id FROM safes WHERE tenant_id = :t AND is_active AND safe_type = 'bank' AND (warehouse_id IS NULL OR warehouse_id = :b) LIMIT 2"""),
+                              {"t": bound_tenant_id(), "b": branch})).scalars().all()
+    return these[0] if len(these) == 1 else None
+
+
 async def check(db: AsyncSession, method: str, safe_id: uuid.UUID | None = None, wallet_id: uuid.UUID | None = None) -> None:
-    """Money paid by `method` can go into, or come out of, the account named. None named is the caller's to judge, except a
-    card's and a wallet's: neither has a place of its own."""
+    """Money paid by `method` can go into, or come out of, the account named. Only cash may name none: it has the drawer. Any other
+    way that names none would be in no account at all."""
     if safe_id and wallet_id:
         raise Refusal(400, "اختار مكان واحد للمبلغ: خزنة أو محفظة.", "Choose one place for the money: a safe or a wallet.",
                       "safe_id", code="account_two")
     if method == "wallet" and not wallet_id:
         raise Refusal(400, "اختار المحفظة اللي استلمت المبلغ.", "Choose the wallet that took the money.", "wallet_id", code="account_missing")
-    if method == "card" and not safe_id:
-        raise Refusal(400, "اختار الحساب البنكي اللي الكارت بينزل عليه.", "Choose the bank account card payments go to.",
-                      "safe_id", code="account_missing")
+    if method in INTO_BANK and not safe_id and not wallet_id:
+        raise Refusal(400, *await _which_bank(db, method), "safe_id", code="account_missing")
     if wallet_id:
         if method != "wallet":
             raise Refusal(400, "المحفظة للدفع بالمحفظة بس.", "A wallet is only for wallet payments.", "wallet_id", code="account_kind")
@@ -177,6 +188,17 @@ async def check(db: AsyncSession, method: str, safe_id: uuid.UUID | None = None,
                                  if safe.safe_type == "bank" else
                                  (f"«{safe.name}» خزنة كاش. اختار حساب بنكي.", f"“{safe.name}” is a cash safe. Choose a bank account.")),
                           "safe_id", code="account_kind")
+
+
+async def _which_bank(db: AsyncSession, method: str) -> tuple[str, str]:
+    """What is missing: the shop has no bank account, or nobody said which. A page from before it asked shows no list."""
+    if not await db.scalar(text("SELECT EXISTS (SELECT 1 FROM safes WHERE tenant_id = :t AND is_active AND safe_type = 'bank')"), {"t": bound_tenant_id()}):
+        return ("مفيش حساب بنكي لسه يدخل فيه المبلغ. اللي معاه صلاحية المالية يضيفه من «الخزائن والمصروفات».",
+                "There is no bank account yet for this money. Someone with the finance permission adds it in “Safes & expenses”.")
+    if method == "card":
+        return "اختار الحساب البنكي اللي الكارت بينزل عليه.", "Choose the bank account card payments go to."
+    return ("اختار الحساب البنكي اللي المبلغ دخله. لو مش ظاهر عندك، حدّث الصفحة.",
+            "Choose the bank account this money went into. If you don’t see it, refresh the page.")
 
 
 THEN = "اختار مكان تاني", "Choose another place"

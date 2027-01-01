@@ -68,7 +68,7 @@ def test_hr_audit_log_is_paged(owner_api):
 def test_hr_employees_crud_and_attendance(owner_api, reg):
     e = _employee(owner_api, reg)
     lst = owner_api.ok(owner_api.get("/hr/employees", params={"q": e["emp_code"]}))
-    assert set(lst) == {"items", "total", "page", "page_size"} and [x["id"] for x in lst["items"]] == [e["id"]]
+    assert set(lst) == {"items", "total", "page", "page_size", "without_branch"} and [x["id"] for x in lst["items"]] == [e["id"]]
 
     upd = owner_api.ok(owner_api.put(f"/hr/employees/{e['id']}",
                                      json={"position": "مدير اختبار"}))

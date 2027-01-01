@@ -2,12 +2,12 @@
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.repairs import bill, deposits, messages, receipt, service
-from app.activities.general.modules.repairs.parts import FEATURE, NOT_BILLED_EN, MoneyHeld, NotBilled
+from app.activities.general.modules.repairs.parts import FEATURE, MoneyHeld, NotBilled
 from app.activities.general.modules.repairs.schemas import (
     BillOut,
     BranchMoveIn,
@@ -21,11 +21,15 @@ from app.activities.general.modules.repairs.schemas import (
     HistoryOut,
     InvoiceIn,
     OpenTicketsOut,
+    PaidBeforeFixIn,
+    PaidBeforeIn,
     PartFoundOut,
     PartIn,
     PartPriceIn,
     PriceAnswerIn,
     PriceIn,
+    PrivateIn,
+    PrivateOut,
     ReceiptSettings,
     StageMoveIn,
     TicketBilledOut,
@@ -62,7 +66,7 @@ async def list_tickets(stage: Annotated[str | None, Query(max_length=32)] = None
                        search: Annotated[str | None, Query(max_length=128)] = None, unbilled: bool = False, returned: bool = False,
                        branch: uuid.UUID | None = None, page: Annotated[int, Query(ge=1)] = 1, page_size: Annotated[int, Query(ge=1, le=200)] = 50,
                        db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(VIEW, MANAGE))):
-    """`unbilled`: only those handed over without the invoice of their agreed price; `returned`: only those that came back under
+    """`unbilled`: only those handed over with no invoice, for a reason somebody gave; `returned`: only those that came back under
     their warranty."""
     return await service.list_tickets(db, user, stage=stage, now=now, search=search, unbilled=unbilled, returned=returned, branch=branch, page=page, page_size=page_size)
 
@@ -92,13 +96,27 @@ async def get_ticket(ticket_id: uuid.UUID, db: AsyncSession = Depends(get_db),
     return {**detail, "message_waiting": bool(await queue.waiting(db, [messages.MESSAGES], user, ticket_id))}
 
 
+@tickets.post("/{ticket_id}/private/{key}", response_model=PrivateOut)
+async def open_private(ticket_id: uuid.UUID, key: Annotated[str, Path(max_length=48)], db: AsyncSession = Depends(get_db),
+                       user: User = Depends(require_perm(VIEW, MANAGE))):
+    """One private value (the device's password). Not a GET: it is written down that they opened it."""
+    return await service.open_private(db, ticket_id, key, user)
+
+
+@tickets.put("/{ticket_id}/private/{key}", response_model=TicketWriteOut)
+async def write_private(ticket_id: uuid.UUID, key: Annotated[str, Path(max_length=48)], data: PrivateIn, db: AsyncSession = Depends(get_db),
+                        user: User = Depends(require_perm(MANAGE))):
+    """Type or change one while the ticket is open."""
+    return await service.write_private(db, ticket_id, key, data.value, user)
+
+
 @tickets.post("/{ticket_id}/stage", response_model=TicketWriteOut)
 async def move_ticket(ticket_id: uuid.UUID, data: StageMoveIn, db: AsyncSession = Depends(get_db),
                       user: User = Depends(require_perm(MANAGE))):
     try:
         return await service.move_ticket(db, ticket_id, data, user)
     except NotBilled as e:
-        return JSONResponse(status_code=e.status_code, content={"detail": e.detail, "detail_en": NOT_BILLED_EN, "code": "not_billed"})
+        return JSONResponse(status_code=e.status_code, content={"detail": e.detail, "detail_en": e.en, "code": e.code})
     except MoneyHeld as e:
         return _held(e)
 
@@ -212,6 +230,19 @@ async def make_invoice(ticket_id: uuid.UUID, data: InvoiceIn, db: AsyncSession =
 async def take_deposit(ticket_id: uuid.UUID, data: DepositIn, db: AsyncSession = Depends(get_db),
                        user: User = Depends(require_perm(MANAGE)), _: User = Depends(require_perm(BILL))):
     return await deposits.take(db, ticket_id, data, user)
+
+
+@bills.post("/{ticket_id}/deposits/before", response_model=DepositOut, dependencies=_NEW)
+async def write_paid_before(ticket_id: uuid.UUID, data: PaidBeforeIn, db: AsyncSession = Depends(get_db),
+                            user: User = Depends(require_perm(MANAGE)), _: User = Depends(require_perm(BILL))):
+    """Paid before the shop had Mizan. Who may write it: held.write_before (`finance`, or a manager)."""
+    return await deposits.write_before(db, ticket_id, data, user)
+
+
+@bills.post("/{ticket_id}/deposits/before/{payment_id}/correct", response_model=DepositOut)
+async def correct_paid_before(ticket_id: uuid.UUID, payment_id: uuid.UUID, data: PaidBeforeFixIn, db: AsyncSession = Depends(get_db),
+                              user: User = Depends(require_perm(MANAGE)), _: User = Depends(require_perm(BILL))):
+    return await deposits.correct_before(db, ticket_id, payment_id, data, user)
 
 
 @bills.post("/{ticket_id}/deposits/give-back", response_model=BillOut)

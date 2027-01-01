@@ -53,9 +53,10 @@ def wallet(env): return _sold(env, payment_method="wallet", wallet_id=str(env["w
 
 
 async def card(env):
-    """The shop's only bank account gets no money of this sale: nobody said it did, so no balance has it."""
+    """Made offline, with no bank account to name: the one added since has none of its money."""
+    sale = await _sold(env, payment_method="bank", saved_seconds_ago=0)
     await _sql(env, "INSERT INTO safes (id, tenant_id, name, balance, is_active, safe_type) VALUES (gen_random_uuid(), :t, 'البنك', 500, true, 'bank')", t=env["tenant_id"])
-    return await _sold(env, payment_method="bank")
+    return sale
 
 
 async def _bank(env) -> dict:

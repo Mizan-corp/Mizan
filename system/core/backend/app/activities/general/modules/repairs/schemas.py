@@ -53,12 +53,20 @@ class WarrantyIn(BaseModel):
     days: Days | None
 
 
+class OutOf(BaseModel):
+    """Where what was paid before Mizan is given back from: it is in no drawer or account here."""
+    method: Literal["cash", "wallet", "bank"]
+    wallet_id: uuid.UUID | None = None
+    safe_id: uuid.UUID | None = None
+
+
 class CancelIn(BaseModel):
     internal_note: str | None = Field(default=None, max_length=2000)
     # What becomes of the money held for it (deposits.py): given back now, from `warehouse_id`, or still to be collected.
     held: Literal["back", "later"] | None = None
     request_id: uuid.UUID | None = None
     warehouse_id: uuid.UUID | None = None
+    before_from: OutOf | None = None
 
     @model_validator(mode="after")
     def says_from_where(self):
@@ -77,6 +85,14 @@ class DepositIn(BaseModel):
     warehouse_id: uuid.UUID  # where it is taken: the branch the person works in now
 
 
+class PaidBeforeIn(BaseModel):
+    """What the customer paid before the shop had Mizan."""
+    request_id: uuid.UUID
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    paid_on: date = Field(ge=date(2000, 1, 1))
+    warehouse_id: uuid.UUID
+
+
 class DepositFixIn(BaseModel):
     request_id: uuid.UUID
     amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
@@ -86,9 +102,17 @@ class DepositFixIn(BaseModel):
     reason: Reason
 
 
+class PaidBeforeFixIn(BaseModel):
+    request_id: uuid.UUID
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)  # left out: he never paid it
+    paid_on: date | None = Field(default=None, ge=date(2000, 1, 1))  # left out: the day stays
+    reason: Reason
+
+
 class GiveBackIn(BaseModel):
     request_id: uuid.UUID
     amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)  # all of it when left out
+    before_from: OutOf | None = None
     warehouse_id: uuid.UUID
     reason: Reason
 
@@ -139,6 +163,7 @@ class InvoiceIn(BaseModel):
     warranty_days: Days | None = None  # with `stage`, as in StageMoveIn
     # What the invoice leaves of the money held: given back, or on the account of `customer_id`. Left out, it stays held.
     rest: Literal["back", "account"] | None = None
+    before_from: OutOf | None = None
 
     @model_validator(mode="after")
     def one_rest(self):
@@ -238,10 +263,10 @@ class TicketOut(BaseModel):
     stage: str
     step: int
     step_key: str
-    extra: dict[str, Any]  # a sensitive field is masked for a role without `privacy`
+    extra: dict[str, Any]  # a private value is masked whoever asks: PrivateOut
     price: PriceOut | None  # the one that counts: the last given
     branch: BranchOut | None  # where the device is; None also in a shop of one branch
-    unbilled: UnbilledOut | None  # handed over without the invoice of its agreed price
+    unbilled: UnbilledOut | None  # handed over with no invoice, and why
     warranty: WarrantyOut | None  # null until it is handed over repaired
     returned: ReturnedOut | None
     warranty_days: int | None  # what a handover starts from; null: the shop has no usual length, and nobody is asked
@@ -251,6 +276,14 @@ class TicketOut(BaseModel):
     cancelled: bool
     created_at: str | None
     updated_at: str | None
+
+
+class PrivateOut(BaseModel):
+    value: str | bool | list[str]
+
+
+class PrivateIn(PrivateOut):
+    pass
 
 
 class Words(BaseModel):
@@ -362,6 +395,7 @@ class HeldPaymentOut(BaseModel):
     at: str
     by: str | None
     by_id: uuid.UUID | None
+    paid_on: date | None  # with `before`: paid before the shop had Mizan, on this day
 
 
 class HeldOut(BaseModel):

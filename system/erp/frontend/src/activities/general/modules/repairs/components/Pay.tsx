@@ -3,17 +3,22 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/kit/button";
+import { Input } from "@/components/kit/input";
 import { useAuth } from "@/stores/auth";
+import { AddAccount } from "@app/components/AddAccount";
 import Choices from "@app/components/Choices";
 import { type SourceKind, PaySourceSelect, sourceFields, useSources } from "@app/components/PaySourceSelect";
 import { shiftHere } from "@app/lib/saleSync";
 import { useTenantNav } from "@app/lib/tenant";
 import { t } from "@app/platform/site/simple/simpleStrings";
-import type { PayMethod } from "../api";
+import type { HeldPayment, PayMethod, RepairsClient, Ticket, TicketBill } from "../api";
 import { TOUCH } from "../ticketView";
 
-export const PAID_BY: Record<PayMethod | "held", string> = {
-  cash: "كاش", wallet: "محفظة", bank: "تحويل بنكي", card: "كارت", credit: "على الحساب", held: "مدفوع قبل كده",
+/** What every window of a ticket's money before its invoice is given. */
+export type MoneyForm = { ticket: Ticket; bill: TicketBill; api: RepairsClient; onSaved: (bill: TicketBill, note?: { text: string; print?: string }) => void; onClose: () => void };
+
+export const PAID_BY: Record<PayMethod | HeldPayment["method"] | "held", string> = {
+  cash: "كاش", wallet: "محفظة", bank: "تحويل بنكي", card: "كارت", credit: "على الحساب", held: "مدفوع قبل كده", before: "مدفوع قبل ميزان",
 };
 export const NO_SHIFT = "مفيش وردية مفتوحة ليك في الفرع ده.";
 
@@ -38,10 +43,10 @@ export function usePay(branch: string | null | undefined, first: PayMethod = "ca
   const { values: accounts, failed } = useSources(branch, kind && [kind], true);
   const into = !kind ? "" : chosen || (accounts?.length === 1 ? accounts[0] : "");
   const missing = !kind || into ? ""
+    : accounts?.length === 0 ? (kind === "wallet" ? "مفيش محفظة تدخل فيها الفلوس." : "مفيش حساب بنكي تدخل فيه الفلوس.")
     : kind === "wallet" ? "اختار المحفظة الأول."
-    : method === "card" ? (accounts?.length === 0 ? "الكارت محتاج حساب بنكي ينزل عليه." : "اختار الحساب اللي الكارت بينزل عليه.")
-    // A shop that wrote down no bank account still takes a transfer.
-    : accounts?.length === 0 || failed ? "" : "اختار الحساب اللي الفلوس اتحولت عليه.";
+    : method === "card" ? "اختار الحساب اللي الكارت بينزل عليه."
+    : failed ? "" : "اختار الحساب اللي الفلوس اتحولت عليه."; // the list didn't come: the server says which is missing
   return {
     branch, method, kind, into, missing, none: accounts?.length === 0, sent: { method, ...sourceFields(into) },
     pick: (next: PayMethod) => { setMethod(next); setChosen(""); }, choose: setChosen,
@@ -55,7 +60,7 @@ export function PayBy({ methods, pay, onPick }: { methods: PayMethod[]; pay: Ret
       <span id="repair-pay">{t("الدفع")}</span>
       <Choices labelledBy="repair-pay" picked={pay.method} onPick={(m) => { if (m) { pay.pick(m); onPick?.(); } }} options={methods.map((id) => ({ id, name: t(PAID_BY[id]) }))} />
       {pay.kind && (pay.none ? (
-        (wallet || pay.method === "card") && <p className="m-0 text-muted-foreground">{t(wallet ? "مفيش محافظ لسه. ضيفها من «الخزائن»." : "مفيش حساب بنكي لسه. ضيفه من «الخزائن».")}</p>
+        <AddAccount key={pay.kind} kind={wallet ? "wallet" : "bank"} branch={pay.branch} />
       ) : (
         <>
           <label htmlFor="repair-pay-account">{t(wallet ? "المحفظة" : "الحساب البنكي")}</label>
@@ -75,6 +80,18 @@ export function NoShift({ refused }: { refused: boolean }) {
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/60 p-3 text-sm">
       <span role={refused ? "alert" : undefined} className={refused ? "text-destructive-ink" : undefined}>{t(NO_SHIFT)}</span>
       {can("shifts|shifts:own") && <Button className={TOUCH} variant="outline" nativeButton={false} render={<Link to={tenantTo("/shifts")} />}>{t("افتح وردية")}</Button>}
+    </div>
+  );
+}
+
+export const Missing = ({ children }: { children: string }) => <p role="alert" className="m-0 text-xs text-destructive-ink">{t(children)}</p>;
+
+export function Why({ value, onChange, example, ask }: { value: string; onChange: (value: string) => void; example: string; ask: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5 text-sm">
+      <label htmlFor="repair-money-why">{t("السبب")}</label>
+      <Input id="repair-money-why" className="pointer-coarse:h-11" autoComplete="off" maxLength={300} value={value} onChange={(e) => onChange(e.target.value)} placeholder={t(example)} aria-invalid={!!ask} />
+      {ask}
     </div>
   );
 }

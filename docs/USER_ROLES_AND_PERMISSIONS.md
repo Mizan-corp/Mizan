@@ -90,6 +90,11 @@ still edit the record and type a new value. `admin` holds `privacy` (every permi
 roles and workspaces' own roles get it only when granted. Fields are edited in Settings › Fields
 (`settings`).
 
+On a repair ticket such a field reads `••••` for everyone. Whoever may open it presses «وريني» for that one
+value, and each opening is a line in «مين عمل إيه». Who may is who holds `privacy`, or what the field names
+in `opens_with`: the device's password opens to `repairs:manage`, and is wiped when the ticket closes. The same
+people type or change it on an open ticket, which is a line there too, without what was typed.
+
 ## 1c. Notifications
 
 A notification goes to one user, or to the whole workspace (shared: low stock, a website order, a
@@ -131,6 +136,8 @@ them, and in none until one is (#171).
 - **A change works at once.** The server reads the person with every request, and an open app hears of the change with its next
   answer (`X-Access`, `lib/myAccess.ts`).
 - **Money:** a branch manager runs their branch's safes, banks and wallets, and only puts money into the company's.
+- **Categories of expenses and income:** whoever holds `finance` chooses one and adds one. Only a general manager (the owner, or «مدير عام»)
+  changes, stops or deletes one, in a shop of one branch too: not an accountant, even one with «كل الفروع».
 - **A shop of one branch** never sees the question. When the second one opens, whoever managed the shop is ticked by itself.
 
 - **One active branch:** it is given by itself, to a new user and, when it is the workspace's first, to

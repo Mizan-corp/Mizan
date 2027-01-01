@@ -76,6 +76,7 @@ addErpStrings({
   "الكل": "All",
   "مفيش": "None",
   "{n} من {all}": "{n} of {all}",
+  "جديدة": "New",
   "زيادة عن الدور": "Added to the role",
   "اتشالت من الدور": "Taken off the role",
   "مش مع دورك إنت": "Your own role doesn't have it",

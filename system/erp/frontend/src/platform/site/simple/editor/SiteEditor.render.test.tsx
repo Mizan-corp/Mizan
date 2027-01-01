@@ -439,8 +439,10 @@ describe('the section editor', () => {
     expect(within(dialog).getByText('الموقع كله · الاسم واللوجو · English')).toBeTruthy();
     expect(within(dialog).queryByText('انشر')).toBeNull();
     expect(within(dialog).queryByText('موقعك مش ظاهر في جوجل.')).toBeNull();
+    expect(first!.closest('button')!.textContent).toContain('افتح القسم');
     fireEvent.click(first!);
     expect(document.querySelector('dialog')).toBeNull();
+    expect(box(screen.getByRole('complementary', { name: 'القسم اللي اخترته' }), 'العنوان عربي')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'انشر' }));
     fireEvent.click(await within(document.querySelector('dialog')!).findByText('انشر'));
     expect(await screen.findByText('الناس شايفة آخر نسخة من موقعك دلوقتي.')).toBeTruthy();

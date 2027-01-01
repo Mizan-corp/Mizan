@@ -25,7 +25,7 @@ from app.platform.tenancy.context import bound_tenant_id
 
 COMPANY_FIGURES = "reports:finance"
 COMPANY = frozenset({"admin", "settings", "payroll", "payroll:approve", "payroll:pay", "accounting:close", "accounting:settings"})
-MANAGING = ("supervise", "users", "finance", COMPANY_FIGURES, *sorted(COMPANY))
+MANAGING = ("supervise", "users", "finance", "attendance", COMPANY_FIGURES, *sorted(COMPANY))
 
 # The same of a row of `users u`, for a query about people. It doesn't ask what they manage: the query names the right it is about.
 EVERY_BRANCH_SQL = ("(u.all_branches OR u.owner_account_id IS NOT NULL"

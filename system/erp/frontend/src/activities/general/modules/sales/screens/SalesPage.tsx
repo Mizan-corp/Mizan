@@ -38,7 +38,7 @@ import { useTenantNav } from "@app/lib/tenant";
 import { useWriteOnce } from "@app/lib/writeOnce";
 import { useCurrentShift } from "../../pos/api";
 import { temporaryNumber } from "../../pos/temporaryReceipt";
-import type { PaidFrom, SaleDetail, SaleRow, SalesPage as Paged, SalesSummary, SaleSource, StuckAccount } from "../api";
+import type { OutOf, PaidFrom, SaleDetail, SaleRow, SalesPage as Paged, SalesSummary, SaleSource, StuckAccount } from "../api";
 import { printReceipt, printSale, receiptParams } from "@app/lib/documents";
 import { fullyReturned, hasReceipt, owedOn, PERM, pagesOf, paymentLabel, returnItems, saleActions, statusLabel } from "../lib";
 import "../salesStrings";
@@ -52,8 +52,8 @@ import { SampleTag } from "@app/components/SampleTag";
 
 type View = "invoices" | "quotations";
 type Return =
-  | { kind: "full-return"; sale: SaleRow; instead?: PaidFrom[] }
-  | { kind: "partial-return"; sale: SaleRow; items: { line_id: string; qty: string }[]; instead?: PaidFrom[] };
+  | { kind: "full-return"; sale: SaleRow; instead?: PaidFrom[]; out_of?: OutOf }
+  | { kind: "partial-return"; sale: SaleRow; items: { line_id: string; qty: string }[]; instead?: PaidFrom[]; out_of?: OutOf };
 type Pending =
   | Return
   | { kind: "cancel"; sale: SaleRow }
@@ -161,8 +161,8 @@ export default function SalesPage() {
   const onFail = (e: unknown) => toast("error", (e as Error).message);
   const refusedReturn = (e: unknown, act: Return) => {
     const message = (e as Error).message, body = (e as ApiError).body as { code?: string; about?: StuckAccount } | undefined, stuck = body?.about;
-    const picked = act.instead?.some((p) => stuck && [p.safe_id, p.wallet_id].includes(stuck.account));
-    const last = act.instead?.at(-1), cannotPay = body?.code === "account_short" || body?.code === "account_stopped";
+    const picked = act.out_of || act.instead?.some((p) => stuck?.account && [p.safe_id, p.wallet_id].includes(stuck.account));
+    const last = act.out_of ?? act.instead?.at(-1), cannotPay = body?.code === "account_short" || body?.code === "account_stopped";
     if (stuck && !picked) setElsewhere({ act, stuck, tried: [], message });
     else if (elsewhere) {  // the place just picked won't do: the same question stays, with that place out of it
       const place = stuck?.account ?? last?.safe_id ?? last?.wallet_id ?? "drawer";
@@ -176,8 +176,9 @@ export default function SalesPage() {
     mutationFn: async (p: Pending, once): Promise<{ doc_number?: string; sale_id?: string; detail?: string } | undefined> => {
       const id = p.sale.id;
       if (p.kind === "cancel") return api.put(`/sales/${id}/cancel`);
-      if (p.kind === "full-return") return p.instead ? api.post(`/sales/${id}/return`, { instead: p.instead }) : api.post(`/sales/${id}/return`);
-      if (p.kind === "partial-return") return once.post(`/sales/${id}/partial-return`, { items: p.items, instead: p.instead });
+      const from = p.kind !== "delete" && (p.instead || p.out_of) ? { instead: p.instead, out_of: p.out_of } : undefined;
+      if (p.kind === "full-return") return from ? api.post(`/sales/${id}/return`, from) : api.post(`/sales/${id}/return`);
+      if (p.kind === "partial-return") return once.post(`/sales/${id}/partial-return`, { items: p.items, ...from });
       await api.del(`/sales/${id}`);
       return undefined;
     },
@@ -232,6 +233,7 @@ export default function SalesPage() {
   // Money held for him before the bill isn't given back with it: it is held for him again.
   const heldOnly = pending?.sale.payment_method === "held", kept = Number(pending?.sale.paid_before ?? 0) > 0;
   const refund = t(pending?.sale.payment_method === "cod" ? "ويُخصم المبلغ من المطلوب تحصيله عند الاستلام"
+    : pending?.sale.paid_in_shares ? "وبعدها تختار الفلوس تطلع منين"
     : heldOnly ? "والمدفوع قبل كده يبقى محفوظًا للعميل"
     : kept ? "ويُرد النقدي من درج ورديتك المفتوحة في فرع الفاتورة، أو من الخزنة لو كان دخلها، والمدفوع قبل كده يبقى محفوظًا للعميل"
     : "ويُرد النقدي من درج ورديتك المفتوحة في فرع الفاتورة، أو من الخزنة لو كان دخلها");
@@ -702,8 +704,8 @@ export default function SalesPage() {
         confirmLabel={pending ? pendingText[pending.kind].label : ""}
       />
       {elsewhere && (
-        <ReturnFrom key={elsewhere.stuck.account} sale={elsewhere.act.sale} stuck={elsewhere.stuck} tried={elsewhere.tried} message={elsewhere.message} busy={act.isPending} onClose={() => setElsewhere(null)}
-                    onPick={(from) => act.mutate({ ...elsewhere.act, instead: [...(elsewhere.act.instead ?? []), from] })} />
+        <ReturnFrom key={elsewhere.stuck.account ?? "shares"} sale={elsewhere.act.sale} stuck={elsewhere.stuck} tried={elsewhere.tried} message={elsewhere.message} busy={act.isPending} onClose={() => setElsewhere(null)}
+                    onPick={(from) => act.mutate({ ...elsewhere.act, ...(elsewhere.stuck.account ? { instead: [...(elsewhere.act.instead ?? []), { account: elsewhere.stuck.account, ...from }] } : { out_of: from }) })} />
       )}
       <ConfirmDocumentDialog doc={confirming} onClose={() => setConfirming(null)} />
       <EditDocumentModal docId={editingId} onClose={() => setEditingId(null)} />

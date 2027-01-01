@@ -30,6 +30,8 @@ Read by the server (`sales/services/checks.py`) and by the POS screen (`GET /pos
 - `fractional_units`: the units sold in fractions («متر، كجم…»). A product in one of them, or with a
   scale code, takes quantities like 2.335; any other is sold whole. Quantities are kept to three
   decimals everywhere, and the server refuses more rather than round them.
+- A transfer and a cheque name the bank account they go into (`banks.ts`): the branch's or the company's, chosen when there is
+  only one. Its name is on the payment's row in the shift's report, and never on the customer's paper.
 - `enable_quick_numpad` (default on): shows or hides the numpad in the payment dialog.
 
 ## Without a connection

@@ -151,7 +151,7 @@
   },
   {
     "path": "hr",
-    "perm": "payroll",
+    "perm": "payroll|attendance",
     "module": "hr",
     "component": "HrPage"
   },

@@ -42,7 +42,8 @@ don't see what it holds. An expense of no branch is the company's.
 
 ## Consequences
 - Whoever is added from now on starts on their own branches. The person's page says what they won't do, and how to change it.
-- Attendance is behind `payroll`, so a branch manager can't record their people's days until an employee has a branch and the days have a
-  right of their own.
+- Attendance has a right of its own, `attendance`, which is a branch's. An employee works in one branch, from a day on, and each day of
+  theirs is with the branch they were in then (`hr/services/employee_branches.py`). `payroll` stays the company's. Nobody limited to some
+  branches writes their own attendance.
 - A new address asks `readable`, `must_read`, `must_change` or `runs_company`. `test_branch_limits_source.py` fails for one that reaches a
   branch's records without asking.

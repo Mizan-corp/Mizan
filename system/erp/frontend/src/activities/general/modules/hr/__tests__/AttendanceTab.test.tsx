@@ -12,7 +12,7 @@ import { useI18nStore } from "@/i18n";
 import { AttendanceTab } from "../components/AttendanceTab";
 
 beforeEach(() => {
-  get.mockImplementation(async (url: string) => (url === "/hr/shifts" ? [] : { items: [], total: 0, page: 1, page_size: 50 }));
+  get.mockImplementation(async (url: string) => (url === "/hr/attendance/choices" ? { people: [], shifts: [] } : { items: [], total: 0, page: 1, page_size: 50 }));
   download.mockResolvedValue(undefined);
 });
 afterEach(() => { cleanup(); [get, postForm, download].forEach((f) => f.mockReset()); useI18nStore.setState({ locale: "ar" }); });
@@ -72,7 +72,7 @@ it("is all in English for an English reader, the refusal too", async () => {
 
 it("says of a day only what isn't usual, and opens it to change", async () => {
   const day = { employee_id: "e1", emp_name: "منى علي", work_date: "2026-12-07", check_in: "2026-12-07T09:11:00Z", check_out: null, edited: false, edit_reason: null, notes: null, shift_override: null };
-  get.mockImplementation(async (url: string) => (url === "/hr/shifts" ? [] : url === "/hr/employees" ? { items: [{ id: "e1", name: "منى علي" }], total: 1 }
+  get.mockImplementation(async (url: string) => (url === "/hr/attendance/choices" ? { people: [{ id: "e1", name: "منى علي" }], shifts: [] }
     : { items: [{ ...day, id: "1", status: "present" }, { ...day, id: "2", status: "leave", check_in: null, edited: true, edit_reason: "تعديل يدوي" }], total: 2, page: 1, page_size: 50 }));
   renderWithQuery(<AttendanceTab />);
   const table = within(await screen.findByRole("table"));

@@ -136,7 +136,7 @@ async def test_it_is_written_to_the_right_employee_and_answers_in_the_readers_la
                                     files={"file": ("days.csv", f"الكود,الاسم,التاريخ,الحضور,الانصراف\n{rows}".encode(), "text/csv")})
 
         seen = (await send("31,,3/2/2025,09:00,17:00\n31,,4/2/2025,تسعة,17:00\n", "ar", "&check=true")).json()
-        assert seen == {"saved": False, "added": 1, "updated": 0, "skipped": 1, "total": 2, "errors": ["السطر 3: الوقت «تسعة» مش مقروء."], "kept": []}
+        assert seen == {"saved": False, "added": 1, "updated": 0, "skipped": 1, "total": 2, "errors": ["السطر 3: الوقت «تسعة» مش مقروء."], "kept": [], "not_yours": []}
         assert await _scalar(db, "SELECT count(*) FROM hr_attendance WHERE tenant_id = :t", t=ws["tid"]) == 0
         got = (await send("00000031,,3/2/2025,09:00,17:00\n,موظف ب,3/2/2025,09:00,17:00\n,موظف ب,4/2/2025,09:00,17:00\n99,,3/2/2025,09:00,17:00\n", "en")).json()
         assert (got["saved"], got["added"], got["skipped"], len(got["errors"])) == (True, 1, 3, 2)

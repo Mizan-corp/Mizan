@@ -2,7 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import Shell from './Shell';
 import {t,tf} from './simpleStrings';
 import {markShared} from './tourModel';
-import {PublishError,buttonText,canPublish,fixHref,headline,itemView,shareLinks,statusLine,type CheckItem,type Fix,type PublishClient,type PublishResult,type PublishState} from './publishModel';
+import {PublishError,buttonText,canPublish,fixHref,headline,inOrder,itemView,shareLinks,statusLine,type CheckItem,type Fix,type PublishClient,type PublishResult,type PublishState} from './publishModel';
 import {getUILang} from '../studio/uiStrings';
 import './publish.css';
 
@@ -166,7 +166,7 @@ export default function Publish({client,name,onBack,onFix,onPublished,onToday,in
    <button type="button" className="mz-btn ghost" onClick={()=>void load()}>{t('جرّب تاني')}</button></div>}
   {s&&<>
    <h1>{headline(s)}</h1>
-   <ul className="sm-panel sm-checks">{s.checklist.map(i=><Item key={i.id} item={i} onFix={onFix} onAction={fix=>void act(fix)} busy={busy}/>)}</ul>
+   <ul className="sm-panel sm-checks">{inOrder(s.checklist).map(i=><Item key={i.id} item={i} onFix={onFix} onAction={fix=>void act(fix)} busy={busy}/>)}</ul>
    {blocking?<p className="sm-hint">{t('الحاجة اللي عليها علامة حمرا لازم تتصلّح الأول، وبعدين تنشر.')}</p>
     :s.checklist.some(i=>!i.ok&&i.level==='can_wait')&&<p className="sm-hint">{t('الحاجات اللي عليها علامة برتقاني مش بتمنع النشر. تقدر تنشر دلوقتي وتكمّلها وقت ما تحب.')}</p>}
    {s.checklist.some(i=>!i.ok&&i.fix?.kind==='erp')&&<p className="sm-hint">{t('بيفتح في تاب جديدة. ارجع هنا بعد ما تخلّص والقايمة هتتحدّث.')}</p>}

@@ -55,6 +55,8 @@ API=https://api.cloudflare.com/client/v4
 BOOT_GRACE=${BOOT_GRACE:-300}
 HEALTH_FAILS=${HEALTH_FAILS:-3}
 HEALTH_TIMEOUT=${HEALTH_TIMEOUT:-10}
+PRESSURE_DIR=${PRESSURE_DIR:-/proc/pressure}
+MEMINFO=${MEMINFO:-/proc/meminfo}
 # The edge (nginx) and the loopback port it publishes for the API (deploy/server/compose.yaml).
 EDGE=${EDGE:-mizan-edge-1}
 EDGE_PORT=${EDGE_PORT:-18000}
@@ -88,6 +90,18 @@ api_port() {
     b) echo 18011 ;;
     *) echo "" ;;
   esac
+}
+
+# How short of memory and disk the machine is now: the share of the last 10 s and 60 s in which every task
+# waited (PSI, "full"), and what is free. It decides nothing. It is written beside every missed check, so
+# the log can say whether the API was stuck or only waiting for the disk, where a restart reads it all again.
+pressure() {
+  local what line out=
+  for what in memory io; do
+    line=$(grep '^full' "$PRESSURE_DIR/$what" 2>/dev/null) || continue
+    out+="$what $(sed -E 's/^full avg10=([0-9.]+) avg60=([0-9.]+).*/\1%\/\2%/' <<<"$line"), "
+  done
+  echo "waiting in 10 s/60 s: ${out:-not known, }$(awk '/^MemAvailable/ {a=$2} /^SwapFree/ {s=$2} END {printf "%d MB free, %d MB of swap left", a/1024, s/1024}' "$MEMINFO" 2>/dev/null)"
 }
 
 api_answer() {  # the body of /api/health, short: what the alarm email quotes
@@ -209,8 +223,11 @@ watch_health() {
   age=$(api_age "$app") || age=
   if [ -n "$age" ] && [ "$age" -lt "$BOOT_GRACE" ]; then
     HEALTH_FAILS_N=0
-    [ "$BOOTED" = "$app" ] || { BOOTED=$app; log "API ($app) started ${age}s ago: health is not judged for ${BOOT_GRACE}s"; }
-    api_health "$app" && edge_follows
+    [ "$BOOTED" = "$app" ] || { BOOTED=$app; READY_SAID=; log "API ($app) started ${age}s ago: health is not judged for ${BOOT_GRACE}s"; }
+    if api_health "$app"; then
+      [ "$READY_SAID" = "$app" ] || { READY_SAID=$app; log "API ($app) answers, ${age}s after it started"; }
+      edge_follows
+    fi
     return 0
   fi
   if api_health "$app"; then
@@ -218,14 +235,14 @@ watch_health() {
     HEALTH_FAILS_N=0
     if [ -f "$RESTARTED" ]; then
       rm -f "$RESTARTED" "$ALERTED"
-      log "API ($app) is ready again after the guard restarted it"
+      log "API ($app) is ready again after the guard restarted it; $(pressure)"
     fi
     edge_follows
     return 0
   fi
   BOOTED=
   HEALTH_FAILS_N=$(( HEALTH_FAILS_N + 1 ))
-  log "API ($app) is running but /api/health is not ready ($HEALTH_FAILS_N of $HEALTH_FAILS)"
+  log "API ($app) is running but /api/health is not ready ($HEALTH_FAILS_N of $HEALTH_FAILS); $(pressure)"
   [ "$HEALTH_FAILS_N" -ge "$HEALTH_FAILS" ] || return 0
   if [ ! -f "$RESTARTED" ]; then
     mkdir -p "$STATE_DIR"
@@ -254,6 +271,7 @@ START_FAILED=   # the slot we could not start, so the log says it once and not e
 HEALTH_FAILS_N=0   # consecutive failed health checks of the serving slot
 EDGE_FAILS_N=0     # consecutive times the edge had no way to a ready API
 BOOTED=            # the container whose boot window was already reported
+READY_SAID=        # and whose first answer in it was
 log "guard started"
 while true; do
   f=$(flag)
@@ -303,7 +321,7 @@ while true; do
         fi
       fi
       running "$TUNNEL" || { { docker start "$TUNNEL" >/dev/null 2>&1 ||
-        (cd "$ROOT" && docker compose --profile tunnel up -d tunnel >/dev/null 2>&1); } && log "tunnel started"; }
+        (cd "$ROOT" && docker compose --profile tunnel up -d --no-deps tunnel >/dev/null 2>&1); } && log "tunnel started"; }
     fi
   fi
   sleep "$INTERVAL"

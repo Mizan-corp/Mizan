@@ -11,6 +11,8 @@ from sqlalchemy import select, text
 
 from app.activities.general.modules.finance.services import wallets
 from app.activities.general.modules.inventory.services import stock
+from app.activities.general.modules.purchases import pricing
+from app.activities.general.modules.purchases import service as purchases
 from app.activities.general.modules.sales.services import sales
 from app.activities.general.modules.sales.services.record import Line, Payment, Source, record_sale
 from app.activities.general.modules.storefront.models import StorefrontOrderItem
@@ -201,6 +203,45 @@ async def test_goods_received_and_a_sale_of_them(monkeypatch):
         await _sql(env, "UPDATE purchase_order_items SET product_id = :p WHERE id = :i AND tenant_id = :t", p=product, i=line.id, t=env["tenant_id"])
     received = shop._call(env, "POST", f"/purchases/{made['id']}/receive")
     await _cross(monkeypatch, stock, "_update_stock_balance", received, _sell(env, env["pa"], env["pb"]))
+
+
+async def test_goods_returned_to_their_supplier_and_a_sale_of_them(monkeypatch):
+    """The sale has their balances when its lines come to name the products, which the return holds."""
+    env = await _shop(books=False)
+    supplier = await shop._call(env, "POST", "/suppliers", ok=201, name="مورد")
+    made = await shop._call(env, "POST", "/purchases", warehouse_id=str(env["a"]), supplier_id=supplier["id"],
+                            items=[{"product_id": str(p), "qty": 5, "unit_cost": 50} for p in (env["pa"], env["pb"])])
+    await shop._call(env, "POST", f"/purchases/{made['id']}/receive")
+    back = shop._call(env, "POST", f"/purchases/{made['id']}/returns", ok=201, items=[{"product_id": str(p), "qty": 1} for p in (env["pb"], env["pa"])])
+    await _cross(monkeypatch, stock, "lock_balances", _sell(env, env["pa"], env["pb"]), back)
+
+
+async def test_goods_received_and_goods_returned_to_one_supplier(monkeypatch):
+    """Of different products. The receipt and the return each name the supplier before either changes what he is owed."""
+    env = await _shop(books=False)
+    supplier = await shop._call(env, "POST", "/suppliers", ok=201, name="مورد")
+    first, second = [(await shop._call(env, "POST", "/purchases", warehouse_id=str(env["a"]), supplier_id=supplier["id"],
+                                       items=[{"product_id": str(p), "qty": 5, "unit_cost": 50}]))["id"] for p in (env["pa"], env["pb"])]
+    await shop._call(env, "POST", f"/purchases/{first}/receive")
+    back = shop._call(env, "POST", f"/purchases/{first}/returns", ok=201, items=[{"product_id": str(env["pa"]), "qty": 1}])
+    await _cross(monkeypatch, purchases, "lock_many", shop._call(env, "POST", f"/purchases/{second}/receive"), back)
+    owed = await _sql(env, "SELECT balance FROM suppliers WHERE id = :s", s=supplier["id"])
+    assert owed[0].balance == 5 * 50 + 4 * 50
+
+
+async def test_prices_typed_later_and_a_sale_of_the_goods_in_another_branch(monkeypatch):
+    """A price changes what the goods are worth in every branch: all of the document's products are held there before the first is priced."""
+    env, there = await _shop(books=False), uuid.uuid4()
+    await _sql(env, "INSERT INTO warehouses (id, tenant_id, code, name, is_active) VALUES (:i, :t, :c, 'فرع أكتوبر', true)", i=there, t=env["tenant_id"], c=f"W-{there.hex[:6]}")
+    await _sell(env, env["pa"], env["pb"])  # both have a balance here from now on
+    supplier = await shop._call(env, "POST", "/suppliers", ok=201, name="مورد")
+    made = await shop._call(env, "POST", "/purchases", warehouse_id=str(there), supplier_id=supplier["id"],
+                            items=[{"product_id": str(p), "qty": 5, "unit_cost": None} for p in (env["pa"], env["pb"])])
+    lines = {i["product_id"]: i["id"] for i in (await shop._call(env, "GET", f"/purchases/{made['id']}"))["items"]}
+    await shop._call(env, "POST", f"/purchases/{made['id']}/receive", items=[{"item_id": i, "price_later": True} for i in lines.values()])
+    waiting = {r.product_id: str(r.id) for r in await _sql(env, "SELECT id, product_id FROM purchase_receipt_items WHERE tenant_id = :t AND unit_cost IS NULL", t=env["tenant_id"])}
+    priced = shop._call(env, "POST", f"/purchases/{made['id']}/prices", items=[{"item_id": waiting[p], "unit_cost": 40} for p in (env["pb"], env["pa"])])
+    await _cross(monkeypatch, pricing, "price_known", priced, _sell(env, env["pa"], env["pb"]))
 
 
 async def test_many_products_adjusted_at_once_and_a_sale_of_them(monkeypatch):

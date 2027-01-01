@@ -31,6 +31,18 @@ describe("profitRows", () => {
   });
 });
 
+describe("profitRows with a cost that came after its month was closed", () => {
+  it("has it on a line of its own under the cost of the rest, and the two are the whole cost", () => {
+    const rows = profitRows({ ...profit, late_cost: { amount: "120.00", months: [{ month: "2026-02", amount: "120.00" }] } });
+    expect(rows.slice(3, 6)).toEqual([
+      { label: "تكلفة البضاعة المباعة", amount: "-180.00", kind: "line" },
+      { label: "تكلفة بضاعة اتباعت في شهور مقفولة", amount: "-120.00", kind: "line", opens: "late_cost" },
+      { label: "مجمل الربح", amount: "180.00", kind: "result" },
+    ]);
+    expect(profitRows({ ...profit, late_cost: null })).toEqual(profitRows(profit));
+  });
+});
+
 describe("profitRows with what the stock lost", () => {
   it("opens the movements of each line, and keeps what counts found apart from the other income", () => {
     const rows = profitRows({ ...profit, other_income: "35.00", stock_surplus: { amount: "20.00", without_cost: 0 },

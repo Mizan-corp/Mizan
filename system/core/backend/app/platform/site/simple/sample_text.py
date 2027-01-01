@@ -1,4 +1,5 @@
-"""Sections that would go out with the lines written to show an owner where their own words go: «اكتب هنا …»."""
+"""Sections that would go out with the lines written to show an owner where their own words go: «اكتب هنا …». Those that
+stand in a customer's place stop publishing: site/stand_ins.py."""
 from __future__ import annotations
 
 import html
@@ -7,7 +8,7 @@ import re
 from .sections import STARTER
 
 # The rest of STARTER, a question or a heading, reads as the shop's own if it stays.
-WRITE_HERE = ("banner_text", "review_quote", "review_name", "faq_a1", "faq_a2", "faq_a3", "faq_a4", "hours_address", "hours_hours")
+WRITE_HERE = ("banner_text", "faq_a1", "faq_a2", "faq_a3", "faq_a4", "hours_address", "hours_hours")
 
 
 def _plain(value) -> str:

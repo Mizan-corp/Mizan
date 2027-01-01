@@ -102,7 +102,7 @@ async def test_the_tracking_page_says_it_only_once_the_device_is_ready():
         assert await _seen(env, desk) is None, stage
     await _stages(desk, "ready")
     assert await _seen(env, desk) == {"name": THERE, "address": "9 شارع 9", "phone": "02 2519-0000"}
-    await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered")
+    await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered", unbilled_reason="مجاملة")
     assert await _seen(env, desk) is None
 
 

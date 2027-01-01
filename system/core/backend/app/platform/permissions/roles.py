@@ -93,7 +93,7 @@ ROLE_DEFAULT_PERMISSIONS = {
     ],
     "manager": [
         "pos", "sales", "quotations", "inventory", "inventory:opening", "inventory:count", "inventory:approve_count", "operations", "purchases",
-        "customers", "reports", "reports:finance", "archive", "audit", "shifts", "finance", "settings", "payroll",
+        "customers", "reports", "reports:finance", "archive", "audit", "shifts", "finance", "settings", "attendance", "payroll",
         "payroll:approve", "payroll:pay", "accounting:view",
         "sales:cancel", "sales:return", "sales:override_price", "sales:negative_stock",
         "operations:cancel", "operations:approve",
@@ -109,7 +109,7 @@ ROLE_DEFAULT_PERMISSIONS = {
         "inventory", "inventory:count", "operations", "purchases", "archive",
     ],
     "accountant": [
-        "reports", "reports:finance", "finance", "archive", "customers", "inventory", "purchases", "payroll",
+        "reports", "reports:finance", "finance", "archive", "customers", "inventory", "purchases", "attendance", "payroll",
         "payroll:pay",
         "accounting:view", "accounting:journal", "accounting:close", "accounting:settings",
         "clinic:billing",

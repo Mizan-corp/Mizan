@@ -31,6 +31,7 @@ from sqlalchemy import String, cast, exists, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.site import service as site_service
+from app.platform.site import stand_ins
 from app.platform.site.data_reads import data_read_sources, has_data_reads
 from app.platform.site.simple import sample_text
 from app.platform.site.storefront.shop import CATEGORY_PAGE
@@ -53,7 +54,7 @@ MSG_ADD_SERVICE = "ضيف خدمة واحدة على الأقل من الدعم 
 
 # The labels the blocking message names, in the owner's words.
 MUST_NAMES = {"products": "المنتجات", "pages": "الصفحات", "services": "الخدمات", "offsite": "لينك لبرّه موقعك",
-              "menu": "القائمة"}
+              "menu": "القائمة", "reviews": "كلام مثال مكان كلام العملاء"}
 
 # Pages a site links to by role: the product page first (cards link to /product/<slug> only
 # once it is published), then the category page, then everything else, the home page last.
@@ -525,6 +526,14 @@ async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey, user=None) -> 
                                   for page, card in bands][:8],
                            fix={"kind": "action", "action": "title_bands"}))
 
+    # Our words in a customer's place: they stop the press, unless they are out already, where visitors don't get them.
+    said = [(p, stand_ins.added(_tree(p), p.published_tree, languages), stand_ins.sections(_tree(p))) for p in live]
+    page, new, old = next((row for row in said if row[1]), None) or next((row for row in said if row[2]), (None, [], []))
+    if page is not None:
+        named = [title for _, new_there, _ in said for title, _ in new_there] if new else [title for _, _, there in said for title in there]
+        items.append(_item("reviews", "must" if new else "can_wait", False, count=len(named), titles=named[:MAX_NAMED],
+                           fix={"kind": "simple", "screen": "edit", "page_id": str(page.id)}))
+
     page, sampled = sample_text.survey(live, _tree)
     if page is not None:
         items.append(_item("sample_text", "can_wait", False, count=len(sampled), titles=sampled[:MAX_NAMED],
@@ -720,6 +729,9 @@ async def publish_all(db: AsyncSession, body, user) -> dict:
     blocking = [i for i in items if i["level"] == "must" and not i["ok"]]
     if blocking:
         await db.rollback()
+        said = next((i for i in blocking if i["id"] == "reviews"), None)
+        if said is not None and len(blocking) == 1:
+            raise PublishFailed(409, stand_ins.refusal(said["titles"][0]), reason="checklist:reviews")
         names = [MSG_ADD_SERVICE if i["id"] == "services" and i.get("catalog") and not i.get("existing")
                  else MUST_NAMES.get(i["id"], i["id"]) for i in blocking]
         raise PublishFailed(409, MSG_BLOCKED.format(items="، ".join(names)),

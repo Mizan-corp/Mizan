@@ -70,6 +70,15 @@ export function fieldLabel(field: FieldDef, lang: "ar" | "en"): string {
   return (lang === "en" && field.label_en) || field.label || field.key;
 }
 
+/** One field's value in words: its choices by name. */
+export function fieldText(f: FieldDef, value: unknown, lang: "ar" | "en"): string {
+  const named = (v: unknown) => {
+    const o = (f.options ?? []).find((x) => optionValue(x) === v);
+    return o ? optionLabel(o, lang) : String(v);
+  };
+  return Array.isArray(value) ? value.map(named).join(lang === "en" ? ", " : "، ") : typeof value === "boolean" ? (value ? "✓" : "✗") : named(value);
+}
+
 /** What a request's fields hold, for its row: the values the team may see, by their labels. */
 export function extraSummary(fields: FieldDef[], extra: Record<string, unknown> | undefined, lang: "ar" | "en"): string {
   if (!extra) return "";
@@ -78,11 +87,7 @@ export function extraSummary(fields: FieldDef[], extra: Record<string, unknown> 
     .map((f) => {
       const value = extra[f.key];
       if (value === undefined || value === null || value === "" || value === MASK) return "";
-      const named = (v: unknown) => {
-        const o = (f.options ?? []).find((x) => optionValue(x) === v);
-        return o ? optionLabel(o, lang) : String(v);
-      };
-      const text = Array.isArray(value) ? value.map(named).join(lang === "en" ? ", " : "، ") : typeof value === "boolean" ? (value ? "✓" : "✗") : named(value);
+      const text = fieldText(f, value, lang);
       return text ? `${fieldLabel(f, lang)}: ${text}` : "";
     })
     .filter(Boolean)
@@ -160,6 +165,13 @@ export const heldOf = (bill: Pick<TicketBill, "held">): HeldMoney => bill.held ?
 export function settle(price: string, held: string): { left: string; over: string | null } {
   const left = readAmount(price, 2)!.minus(readAmount(held, 2)!);
   return left.lt(0) ? { left: "0.00", over: left.neg().toFixed(2) } : { left: left.toFixed(2), over: null };
+}
+
+/** How much of `amount` given back was paid before the shop had Mizan, or null. It is given back last (sales, held.py). */
+export function beforeIn(held: HeldMoney, amount: string): string | null {
+  const here = held.payments.reduce((sum, p) => (p.paid_on ? sum : sum.plus(readAmount(p.left, 2)!)), readAmount("0", 2)!);
+  const old = readAmount(amount, 2)!.minus(here);
+  return old.gt(0) ? old.toFixed(2) : null;
 }
 
 /** The button that takes money before the invoice. */

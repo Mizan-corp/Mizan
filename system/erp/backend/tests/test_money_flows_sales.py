@@ -313,7 +313,7 @@ async def test_confirming_a_draft_records_its_payment():
 async def test_bank_payment_is_recorded_but_not_put_in_the_drawer():
     env = await _env()
     async with AsyncSessionLocal() as s:
-        sale = await sales_service.create_sale(s, _sale(env, qty="1", payment_method="bank"), env["cashier_id"])
+        sale = await sales_service.create_sale(s, _sale(env, qty="1", payment_method="bank", saved_seconds_ago=0), env["cashier_id"])
     rows = await _all("SELECT method, amount FROM sale_payments WHERE sale_id = :id", id=sale.id)
     assert [(r.method, r.amount) for r in rows] == [("bank", Decimal("100.00"))]
     assert await _expected_cash(env["shift_id"]) == Decimal("1000.00")

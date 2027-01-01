@@ -204,7 +204,7 @@ async def test_the_shift_page_adds_up():
         await sales_service.return_sale(s, free.id, cashier)
     await _sql(env, "INSERT INTO store_settings (tenant_id, key, value) VALUES (:t, 'vat_registered', 'true'), (:t, 'prices_include_vat', 'false') "
                     "ON CONFLICT (tenant_id, key) DO UPDATE SET value = EXCLUDED.value", t=t)
-    taxed = await sell("10", payment_method="bank")
+    taxed = await sell("10", payment_method="bank", saved_seconds_ago=0)
     for kind, amount, paid in ((DrawerTxType.deposit, "40", None), (DrawerTxType.withdrawal, "25", None), (DrawerTxType.deposit, "30", wallet.id)):
         async with AsyncSessionLocal() as s:
             await pos_service.add_transaction(s, env["shift_id"], kind, Decimal(amount), cashier, note="حركة",

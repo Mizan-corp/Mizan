@@ -58,10 +58,11 @@ def compiled(stmt) -> str:
 
 
 def make_code(**over):
+    now = datetime.now(timezone.utc)  # not NOW: the code lives 4 minutes, and the whole run takes longer
     c = SimpleNamespace(
         id=uuid.uuid4(), tenant_id=TID, phone_e164="+201012345678", code_plain="123456",
         code_hash="h", code_salt="s", attempts=0, sent_via="merchant_visible",
-        expires_at=NOW + timedelta(minutes=4), used_at=None, created_at=NOW,
+        expires_at=now + timedelta(minutes=4), used_at=None, created_at=now,
     )
     for k, v in over.items():
         setattr(c, k, v)

@@ -80,8 +80,9 @@ wallet movements) post on today's date in Africa/Cairo; an approved expense post
 | `customer_payment.reversed` (`POST /customers/payments/{id}/reverse`, a receipt into a safe or wallet) | `customer_payment` / `reverse` | the receipt's entry, reversed | |
 | the same, one nobody took, of a closed shift (`shortage`) | `customer_payment` / `confirm` | receivables (party) | cash shortage; cash surplus for what is over the shortage |
 | `held.taken` (money taken before there is a bill, `sales/services/held.py`) | `held_payment` / `confirm` | the branch drawer / wallet / default bank | customer deposits (25, role `customer_deposits`) |
+| the same, paid before the shop had Mizan (method `before`) | `held_payment` / `confirm`, dated the day it is written | opening equity: no money here took it | customer deposits |
 | `held.cancelled` (it was entered wrong) | `held_payment` / `reverse` | the entry, reversed | |
-| `held.given_back` | `held_back` (id: the `held_uses` row) / `confirm` | customer deposits | where it came from |
+| `held.given_back` | `held_back` (id: the `held_uses` row) / `confirm` | customer deposits | where it came from; paid before Mizan, the place somebody named (refused with none) |
 | `customer_adjustment.created`, kind `opening` | `customer_adjustment` / `confirm` | receivables (party) — or opening balance equity when the balance goes down | opening balance equity — or receivables |
 | …kind `adjustment`, balance up | | receivables (party) | other income |
 | …kind `adjustment`, balance down | | other expenses | receivables (party) |

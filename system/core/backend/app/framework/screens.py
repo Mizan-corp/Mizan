@@ -3,7 +3,8 @@
 Modules declare what they offer in their manifest:
   "screens": [{"id": "inventory.products", "path": "/products", "label", "icon", "permission"}]
   "widgets": [{"id": "reporting.sales_today", "label", "permission", "size": "s|m|l"}]
-One that is part of a feature of its module says so ("feature": "attendance"), and is there while that is on.
+One that is part of a feature of its module says so ("feature": "attendance"), and is there while that is on. So does a
+permission: while its feature is off it opens no screen ("permission": "payroll|attendance").
 An activity arranges them in activity.json: "menu" (groups of {"screen", "label"?, "icon"?}),
 "dashboard" (widget ids, or {"id", "size"}) and "home" (a path), and per standard role in
 "roles": {"cashier": {"home": <screen id>, "menu", "dashboard"}}. `general`'s are the defaults.
@@ -204,6 +205,8 @@ def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
     screens this user may open, by the id an activity's menu uses ("acme.orders/order", ADR-012).
     `without`: what this workspace doesn't have yet of what a screen can need, and the screens that kept nothing. `finishing`: the modules that are off and
     still bring something to a contribution point (messages.finishing)."""
+    from app.platform.permissions.access import of_a_feature_off
+
     base = defaults(activity_id, role_code)
     # A published layout-studio override replaces the activity's defaults for this role, key by
     # key; the workspace's own layout still wins over both (step 7).
@@ -213,6 +216,7 @@ def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
                 base[key] = activity_override[key]
     layout = layout or {}
     active = set(active_modules)
+    granted = frozenset(granted) - of_a_feature_off(active)
     extra = extra or {}
 
     def visible(screen_id: str) -> dict | None:

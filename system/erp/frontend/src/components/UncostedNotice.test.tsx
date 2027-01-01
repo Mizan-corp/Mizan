@@ -10,8 +10,8 @@ vi.mock("@/stores/auth", () => ({ useAuth: (pick: any) => pick({ can: () => may.
 
 afterEach(() => { cleanup(); may.open = true; });
 
-const show = (uncosted: Uncosted) =>
-  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><UncostedNotice uncosted={uncosted} /></MemoryRouter></QueryClientProvider>);
+const show = (uncosted: Uncosted, closed?: boolean) =>
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><UncostedNotice uncosted={uncosted} closed={closed} /></MemoryRouter></QueryClientProvider>);
 
 describe("UncostedNotice", () => {
   it("says how much of the profit has no cost, and opens those products", () => {
@@ -28,6 +28,11 @@ describe("UncostedNotice", () => {
   it("counts and opens only what still needs a cost", () => {
     show({ sales: "300.00", products: 5, without_cost: 2, product_ids: ["a", "b"] });
     expect(screen.getByRole("link", { name: "صنفين" })).toBeTruthy();
+  });
+  it("promises a closed month no change: its cost counts on the day it is written", () => {
+    show({ sales: "300.00", products: 1, without_cost: 1, product_ids: ["a"] }, true);
+    expect(screen.getByRole("status").textContent).toMatch(/اكتبها، واللي اتباع منها في شهر مقفول تكلفته هتتحسب يوم ما تكتبها\.$/);
+    expect(screen.getByRole("link", { name: "صنف واحد" })).toBeTruthy();
   });
   it("asks for nothing when every product has a cost by now", () => {
     show({ sales: "90.00", products: 1, without_cost: 0, product_ids: [] });

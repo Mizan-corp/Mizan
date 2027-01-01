@@ -26,7 +26,8 @@ vi.mock("@app/lib/saleSync", async (real) => {
 });
 
 import { ToastProvider } from "@/components/ui";
-import type { SaleResult } from "../alreadyRecorded";
+import { D } from "@/lib/format";
+import { recordedBefore, type SaleResult } from "../alreadyRecorded";
 import PosPage from "../PosPage";
 
 const PRODUCTS = [["tea", "شاي", "45.00"], ["gum", "لبان", "5.00"]]
@@ -190,3 +191,11 @@ it("a payment added by wallet starts on this branch's own, and another branch's 
   expect(box.value).toBe("own");
   expect([...box.options].map((o) => o.text)).toEqual(["اختر المحفظة", "محفظة الفرع", "محفظة الشركة"]);
 }, 30_000);
+
+it("a transfer that named no account and went into the only one is the same payment, and another account isn't", () => {
+  const sent = { customer_id: null, items: [{ product_id: "tea", qty: "1" }], is_credit: false, payment_method: "bank", wallet_id: null, paid_amount: "50" };
+  const got = { id: "s", invoice_number: "INV-1", already_recorded: true, items: sent.items, payments: [{ method: "bank", amount: "50.00", safe_id: "misr" }] };
+  expect(recordedBefore(sent, D("50"), got)).toBeNull();
+  expect(recordedBefore({ ...sent, safe_id: "misr" }, D("50"), got)).toBeNull();
+  expect(recordedBefore({ ...sent, safe_id: "cib" }, D("50"), got)?.paid).toEqual(got.payments);
+});

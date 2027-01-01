@@ -15,8 +15,8 @@ import { useErpText } from "@app/lib/erpStrings";
 import { ExportButtons, type Range, RangeFilters, SkeletonRows, useBranches } from "@activities/general/modules/accounting/components/shared";
 import type { Cell } from "@activities/general/modules/accounting/lib";
 import type { AgingReport, AgingSide, CashFlowReport, Overview, ProfitReport } from "../api";
-import { agingRows, BUCKET_CSV, BUCKET_LABEL, BUCKETS, bucketShare, cashFlowRows, costCard, flowLabel, METHOD_LABEL, MONEY_KIND, n, profitRows, type ProfitRow } from "../lib";
-import { ShiftsBehind, StockBehind } from "./Behind";
+import { agingRows, BUCKET_CSV, BUCKET_LABEL, BUCKETS, bucketShare, cashFlowRows, costCard, flowLabel, LATE_COST, METHOD_LABEL, MONEY_KIND, n, profitRows, type ProfitRow } from "../lib";
+import { LateCostBehind, ShiftsBehind, StockBehind } from "./Behind";
 import "../reportsStrings";
 
 function useSubtitle(range: Range, single = false): string {
@@ -95,7 +95,7 @@ export function ProfitView({ range, onRange }: { range: Range; onRange: (r: Rang
               <Stat label={D(p.net_profit).gte(0) ? t("صافي الربح") : t("صافي الخسارة")} value={moneyIn(p.net_profit, cur)}
                     hint={tf("هامش {percent}%", { percent: p.net_margin })} tone={D(p.net_profit).lt(0) ? "neg" : undefined} />
             </div>
-            <UncostedNotice uncosted={p.uncosted} />
+            <UncostedNotice uncosted={p.uncosted} closed={p.closed} />
             <div className="mx-auto w-full max-w-3xl overflow-x-auto rounded-xl border border-line bg-card">
               <table className="w-full text-sm">
                 <tbody>
@@ -113,7 +113,8 @@ export function ProfitView({ range, onRange }: { range: Range; onRange: (r: Rang
                 </tbody>
               </table>
             </div>
-            {opened?.opens && (opened.opens === "shift_shortage" ? <ShiftsBehind title={opened.label} amount={opened.amount} source={p.source} range={range} onClose={() => setOpened(null)} />
+            {opened?.opens && (opened.opens === "late_cost" ? p.late_cost && <LateCostBehind late={p.late_cost} title={opened.label} onClose={() => setOpened(null)} />
+              : opened.opens === "shift_shortage" ? <ShiftsBehind title={opened.label} amount={opened.amount} source={p.source} range={range} onClose={() => setOpened(null)} />
               : <StockBehind line={opened.opens} title={opened.label} amount={opened.amount} source={p.source} range={range} onClose={() => setOpened(null)} />)}
           </>
         ); }}
@@ -407,6 +408,7 @@ export function OverviewView({ range, onRange }: { range: Range; onRange: (r: Ra
               </div>
               <ListSummary figures={[{ label: t("صافي المبيعات"), value: <Money value={s.total_revenue} currency={cur} /> }, { label: t("مجمل الربح"), value: <Money value={s.total_profit} currency={cur} /> }]}
                            notes={[
+                             o.late_cost && <>{t(LATE_COST)} <Money value={o.late_cost.amount} currency={cur} /></>,
                              <>{t("متبقي على العملاء")} <Money value={s.total_customer_debt} currency={cur} /></>,
                              <>{t("المستحق للموردين")} <Money value={s.total_supplier_debt} currency={cur} /></>,
                              <>{t("المخزون بالتكلفة")} <Money value={s.total_stock_cost} currency={cur} /></>,
@@ -414,7 +416,8 @@ export function OverviewView({ range, onRange }: { range: Range; onRange: (r: Ra
                            ]} />
               <div className={`${STATS} max-md:hidden`}>
                 <Stat label={t("صافي المبيعات")} value={moneyIn(s.total_revenue, cur)} />
-                <Stat label={t("مجمل الربح")} value={moneyIn(s.total_profit, cur)} hint={tf("هامش {percent}%", { percent: s.profit_margin })} />
+                <Stat label={t("مجمل الربح")} value={moneyIn(s.total_profit, cur)}
+                      hint={<>{tf("هامش {percent}%", { percent: s.profit_margin })}{o.late_cost && <span className="block">{t(LATE_COST)}: {moneyIn(o.late_cost.amount, cur)}</span>}</>} />
                 <Stat label={t("المخزون بالتكلفة")} value={moneyIn(s.total_stock_cost, cur)} hint={tf("بسعر البيع {amount}", { amount: moneyIn(s.total_stock_retail, cur) })} />
                 <Stat label={t("النقدية بالأدراج والخزائن")} value={moneyIn(D(s.total_cash_in_drawers).plus(D(s.total_safes_balance)), cur)}
                       hint={tf("أدراج {drawers} · خزائن {safes}", { drawers: moneyIn(s.total_cash_in_drawers, cur), safes: moneyIn(s.total_safes_balance, cur) })} />
@@ -422,7 +425,7 @@ export function OverviewView({ range, onRange }: { range: Range; onRange: (r: Ra
                       hint={tf("لنا {owed} · علينا {owing}", { owed: moneyIn(s.total_customer_debt, cur), owing: moneyIn(s.total_supplier_debt, cur) })} />
               </div>
               <UncountedDrawers total />
-              <UncostedNotice uncosted={o.uncosted} />
+              <UncostedNotice uncosted={o.uncosted} closed={o.closed} />
               <Table title={t("الفروع")} main={2} head={[t("الفرع"), t("الفواتير"), t("صافي المبيعات"), t("مجمل الربح"), t("منه من غير تكلفة"), t("كاش"), t("آجل")]}
                      rows={o.branches.map((b) => [b.name, b.invoice_count, moneyIn(b.revenue, cur), moneyIn(b.gross_profit, cur), moneyIn(b.uncosted_sales ?? 0, cur), moneyIn(b.cash_sales, cur), moneyIn(b.credit_sales, cur)])} />
               <div className="grid gap-4 xl:grid-cols-2">

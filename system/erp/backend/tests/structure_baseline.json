@@ -136,7 +136,6 @@
   "GET /helpdesk/enquiries",
   "GET /helpdesk/offerings",
   "GET /hr/advances",
-  "GET /hr/attendance",
   "GET /hr/attendance/report",
   "GET /hr/audit-log",
   "GET /hr/employees",

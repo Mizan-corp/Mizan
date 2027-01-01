@@ -143,7 +143,9 @@ async def test_a_category_in_use_is_stopped_and_keeps_its_movements():
     """Fails on the old code: drawer movements' foreign key clears on delete, so the category was
     deleted and the movements lost it."""
     env = await _scenario()
-    mgr = _auth(env["users"]["manager"], env["tenant_id"])
+    boss = await _user(env, ["finance", "admin"], [])
+    await _sql(env, "UPDATE users SET all_branches = true WHERE id = :u", u=boss)
+    mgr = _auth(boss, env["tenant_id"])
     async with _client() as c:
         used = (await c.post("/financial-categories", json={"name": "ضيافة", "type": "expense"}, headers=mgr)).json()
         unused = (await c.post("/financial-categories", json={"name": "مؤقت", "type": "expense"}, headers=mgr)).json()

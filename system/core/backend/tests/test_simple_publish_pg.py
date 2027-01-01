@@ -174,6 +174,76 @@ class LivePublishTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.press()).status_code, 200)
         self.assertEqual({new, unlinked} & await on_site(), {new})
 
+    async def test_example_reviews_never_go_out_whichever_way_it_is_asked(self):
+        from app.platform.site.sections import registry
+        from app.platform.site.simple import sections
+
+        rows = sections.build('reviews', {'count': 2}, {'languages': ('ar', 'en'), 'activity': 'retail'})
+
+        def tree(words=None, line='كلام المحل'):
+            made = {'id': 'n_exroot0001', 'type': 'section', 'settings': {}, 'content': {}, 'children': [
+                {'id': 'n_excols0001', 'type': 'columns', 'settings': {}, 'content': {}, 'children': [
+                    {'id': 'n_excolm0001', 'type': 'column', 'settings': {}, 'content': {}, 'children': [
+                        {'id': 'n_extext0001', 'type': 'text', 'settings': {}, 'content': {k: {'html': f'<p>{line}</p>'} for k in ('ar', 'en')}}]}]}, *rows]}
+            said = json.dumps(made, ensure_ascii=False)
+            for ours in (*sections.STARTER['review_quote'], *sections.STARTER['review_name']) if words else ():
+                said = said.replace(ours, words)
+            return json.loads(said)
+
+        async def page(slug, content):
+            res = await self.call('POST', '/site/pages', {'slug': slug, 'titles': {'ar': slug, 'en': slug}, 'tree': content})
+            self.assertLess(res.status_code, 300, res.text)  # a draft may hold them
+            return res.json()['id']
+
+        async def refused(res):
+            self.assertEqual(res.status_code, 422, res.text)
+            self.assertIn('قسم «قالوا عننا»', res.text)
+            self.assertIn('امسح القسم', res.text)
+
+        about = await page('about', tree())
+        await refused(await self.call('POST', f'/site/pages/{about}/publish'))
+        self.assertEqual((await self.rows("SELECT status FROM site_pages WHERE tenant_id = :t AND slug = 'about'"))[0]['status'], 'draft')
+
+        # The shop writes real ones, publishes, and then goes back to a version that had the examples.
+        async def save(id_, content):
+            token = (await self.call('GET', f'/site/pages/{id_}')).json()['edit_token']
+            res = await self.call('PUT', f'/site/pages/{id_}/draft', {'tree': content, 'expected_token': token})
+            self.assertEqual(res.status_code, 200, res.text)
+        await save(about, tree('الشغل نضيف والسعر معروف'))
+        self.assertEqual((await self.call('POST', f'/site/pages/{about}/publish')).status_code, 200)
+        async with self.sm() as s:
+            from sqlalchemy import text
+            await s.execute(text("INSERT INTO site_page_revisions (id, tenant_id, page_id, number, tree, titles)"
+                                 " VALUES (gen_random_uuid(), :t, :p, 99, CAST(:tr AS jsonb), '{}')"),
+                            {'t': self.tid, 'p': about, 'tr': json.dumps(tree())})
+            await s.commit()
+        old = next(r for r in (await self.call('GET', f'/site/pages/{about}/revisions')).json()['items'] if r['number'] == 99)
+        self.assertEqual((await self.call('POST', f'/site/pages/{about}/rollback/{old["id"]}')).status_code, 200)
+        await refused(await self.call('POST', f'/site/pages/{about}/publish'))
+
+        # A copy of it, one press of «انشر» for the whole site, and a page built from sections.
+        await page('about-copy', tree())
+        view = (await self.call('GET', '/site/simple/publish')).json()
+        item = next(i for i in view['checklist'] if i['id'] == 'reviews')
+        self.assertEqual((item['level'], item['ok'], item['titles'][0]['ar']), ('must', False, 'قالوا عننا'))
+        res = await self.press()
+        self.assertEqual(res.status_code, 409, res.text)
+        ready = registry().types['reviews'].presets[0]
+        section = {'id': 's_exreviews1', 'type': 'reviews', 'type_version': 1, 'variant': ready['variant'], 'content': ready['content'], 'settings': {}}
+        made = await page('said', {'schema': 2, 'kind': 'page', 'template': None, 'sections': [section]})
+        res = await self.call('POST', f'/site/pages/{made}/publish')
+        self.assertEqual(res.status_code, 422, res.text)
+        self.assertIn("in a customer's place", res.text)
+
+        # Out with them since before this rule: everything else on that page can still be changed and published.
+        async with self.sm() as s:
+            await s.execute(text('UPDATE site_pages SET published_tree = CAST(:tr AS jsonb) WHERE id = :p'), {'p': about, 'tr': json.dumps(tree())})
+            await s.commit()
+        await save(about, tree(line='مواعيدنا الجديدة'))
+        res = await self.call('POST', f'/site/pages/{about}/publish')
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertIn('مواعيدنا الجديدة', json.dumps(res.json()['published_tree'], ensure_ascii=False))
+
     async def test_one_press_and_its_guarantees(self):
         await self.build()
         view = (await self.call('GET', '/site/simple/publish')).json()

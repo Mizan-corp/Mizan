@@ -9,9 +9,11 @@ from pydantic import BaseModel
 
 class StockBehind(BaseModel):
     """A stock movement behind a line of the profit report. `qty` is negative when goods went out; `value` is what it adds
-    to the line, None when no cost is known. `note` is what the movement was written with."""
+    to the line, None when no cost is known. `counted_at`: the day its cost was found, when that is the day it counts on
+    (its own month was closed by then). `note` is what the movement was written with."""
     id: uuid.UUID
     at: datetime
+    counted_at: datetime | None
     product_id: uuid.UUID
     name: str
     name_en: str | None
