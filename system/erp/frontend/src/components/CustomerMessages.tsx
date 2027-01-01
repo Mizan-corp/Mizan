@@ -31,7 +31,7 @@ export type OpenedMessage = { record: string; record_id: string; message: string
 
 /** The message that fits and the button that opens WhatsApp with it written. The person sends it: nothing here
  * sends by itself. «تغيير» opens its language and the other messages; `children` are more buttons beside it. */
-export default function CustomerMessages({ messages, lang, onLang, onOpened, langLabel, noNumber, anyChat, hint = true, quiet, children }: {
+export default function CustomerMessages({ messages, lang, onLang, onOpened, langLabel, noNumber, anyChat, hint = true, quiet, waiting, children }: {
   messages: Pick<ReadyMessages, "whatsapp" | "sample" | "suggested" | "items">;
   lang: MessageLang;
   onLang: (lang: MessageLang) => void;
@@ -46,6 +46,8 @@ export default function CustomerMessages({ messages, lang, onLang, onOpened, lan
   hint?: boolean;
   /** Opening WhatsApp isn't the screen's main step. */
   quiet?: boolean;
+  /** These words are from before the record's last change and the new ones are on their way: they aren't sent. */
+  waiting?: boolean;
   children?: ReactNode;
 }) {
   const english = useUILang() === "en";
@@ -56,18 +58,20 @@ export default function CustomerMessages({ messages, lang, onLang, onOpened, lan
   const text = chosen && (lang === "en" ? chosen.text_en : chosen.text);
   return (
     <>
-      <p className="customer-message" lang={lang} dir={lang === "en" ? "ltr" : "rtl"} aria-label={t("الرسالة")}>{text && messageText(text)}</p>
+      <p className="customer-message" aria-busy={waiting} lang={lang} dir={lang === "en" ? "ltr" : "rtl"} aria-label={t("الرسالة")}>{text && messageText(text)}</p>
       {(!messages.whatsapp || hint) && (
-        <p className="m-0 text-xs text-muted-foreground">{messages.sample ? t("دي بيانات تجريبية، فمفيش رسالة بتتبعت منها.") : messages.whatsapp ? t("تقدر تعدّلها في واتساب قبل ما تبعت.") : noNumber}</p>
+        <p className="m-0 text-xs text-muted-foreground">{waiting ? t("حصل تغيير، بنكتب الرسالة من جديد...") : messages.sample ? t("دي بيانات تجريبية، فمفيش رسالة بتتبعت منها.") : messages.whatsapp ? t("تقدر تعدّلها في واتساب قبل ما تبعت.") : noNumber}</p>
       )}
       <div className="flex flex-wrap gap-2">
-        {(messages.whatsapp || (anyChat && !messages.sample)) && chosen && text && (
+        {(messages.whatsapp || (anyChat && !messages.sample)) && chosen && text && (waiting ? (
+          <Button type="button" variant={quiet ? "outline" : "default"} disabled><MessageCircle data-icon="inline-start" />{t("افتح واتساب")}</Button>
+        ) : (
           <a className={buttonVariants({ variant: quiet ? "outline" : "default" })} href={`https://wa.me/${messages.whatsapp ?? ""}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer"
             onClick={() => void onOpened?.(chosen.id, lang).catch(() => {})}>
             <MessageCircle data-icon="inline-start" />
             {t("افتح واتساب")}
           </a>
-        )}
+        ))}
         <Button type="button" variant="outline" aria-expanded={changing} aria-controls={options} onClick={() => setChanging(!changing)}>
           {t("تغيير")}
         </Button>
