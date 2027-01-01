@@ -13,6 +13,7 @@ import hashlib
 import re
 import uuid
 from collections.abc import Iterable
+from contextvars import ContextVar
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
@@ -22,6 +23,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import Refusal
 from app.platform.tenancy.context import bound_tenant_id
 
+# The user whose request this is, for what is decided as its answer is written (inventory/costs.py). None: nobody signed in.
+asking: ContextVar = ContextVar("asking", default=None)
 
 CLINICAL_ROLES = ("doctor", "nurse", "lab_tech", "pharmacist")
 

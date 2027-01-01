@@ -38,16 +38,13 @@ from app.activities.general.modules.inventory.schemas.product import (
 from app.activities.general.modules.inventory.services import stock
 from app.activities.general.modules.inventory.services.address_key import address_key, split_key, without_marks
 from app.platform.audit.service import changed, log as audit_log, with_names
-from app.platform.permissions.access import can
 from app.platform.permissions.branches import Branches, readable
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
 # Who reads the catalogue (INV-8): whoever sells, buys, moves stock or reports on it, so a cashier
-# still finds what to sell. Costs (the last purchase price and the average cost) only to those who
-# value stock; the others get them as null.
+# still finds what to sell. What goods cost is for fewer (inventory/costs.py).
 READ_PERMISSIONS = ("inventory", "purchases", "operations", "pos", "sales", "quotations", "reports")
-COST_PERMISSIONS = ("inventory", "purchases", "reports")
 
 PRODUCT_NOT_FOUND = "الصنف غير موجود"
 CATEGORY_NOT_FOUND = "التصنيف غير موجود"
@@ -56,18 +53,9 @@ BARCODE_NOT_FOUND = "الباركود غير موجود"
 NO_ACTIVE_PRODUCT_FOR_BARCODE = "لا يوجد صنف نشط بهذا الباركود"
 
 
-def sees_costs(user: User | None) -> bool:
-    return user is not None and can(user, *COST_PERMISSIONS)
-
-
-def for_viewer(out, user: User | None, mask=None):
-    """A product schema as `user` may see it: without costs unless they hold a cost permission, and
-    with sensitive fields masked by `mask` (framework.fields.masker)."""
-    if not sees_costs(user):
-        out.cost_price = None
-        out.avg_cost = None
-    if mask is not None:
-        out.extra = mask(out.extra)
+def shown(out, mask):
+    """A product's schema with its sensitive fields masked by `mask` (framework.fields.masker)."""
+    out.extra = mask(out.extra)
     return out
 
 
@@ -376,7 +364,7 @@ async def list_products(
     mask = await masker(db, "product", current_user)
     items_out: list[ProductOutWithBalance] = []
     for p in products:
-        items_out.append(for_viewer(ProductOutWithBalance.model_validate(p), current_user, mask))
+        items_out.append(shown(ProductOutWithBalance.model_validate(p), mask))
 
     product_ids = [p.id for p in products]
     if product_ids:

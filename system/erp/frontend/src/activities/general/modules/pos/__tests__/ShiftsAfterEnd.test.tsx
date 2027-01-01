@@ -15,7 +15,7 @@ const now = vi.hoisted(() => ({ ended: "paid" as string | null, waiting: [] as u
 vi.mock("@app/lib/access", async (real) => ({ ...(await real<object>()), useAccess: () => ({ trial: false, ends_at: null, pays: false, ended: now.ended }) }));
 vi.mock("@app/lib/saleSync", async (real) => ({
   ...(await real<object>()), sendWaiting: now.send,
-  useSaleQueue: () => ({ sending: false, mine: now.waiting, waiting: now.waiting, failed: [], others: [], unfinished: [] }),
+  useSaleQueue: () => ({ sending: false, mine: now.waiting, waiting: now.waiting, failed: [], others: [], otherwise: [], unfinished: [] }),
 }));
 
 import { SellingEnded } from "../components/SellingEnded";

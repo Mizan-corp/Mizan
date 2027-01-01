@@ -11,10 +11,10 @@ vi.mock("@/stores/auth", () => {
   const state = () => ({ user: { id: "boss", is_manager: false }, can: (p: string) => me.can.includes(p) });
   return { useAuth: Object.assign((sel: (s: ReturnType<typeof state>) => unknown) => sel(state()), { getState: state }) };
 });
-const queue = vi.hoisted(() => ({ others: [] as unknown[], failed: [] as unknown[], discardSale: vi.fn(), sendWaiting: vi.fn(), sendInNewShift: vi.fn() }));
+const queue = vi.hoisted(() => ({ others: [] as unknown[], failed: [] as unknown[], otherwise: [] as unknown[], told: vi.fn(), discardSale: vi.fn(), sendWaiting: vi.fn(), sendInNewShift: vi.fn() }));
 vi.mock("@app/lib/saleSync", () => ({
-  useSaleQueue: () => ({ sending: false, mine: [], waiting: [], failed: queue.failed, others: queue.others, unfinished: [] }),
-  sendWaiting: queue.sendWaiting, sendInNewShift: queue.sendInNewShift, useDeviceKeeps: () => true, retrySale: vi.fn(), discardSale: queue.discardSale,
+  useSaleQueue: () => ({ sending: false, mine: [], waiting: [], failed: queue.failed, others: queue.others, otherwise: queue.otherwise, unfinished: [] }),
+  sendWaiting: queue.sendWaiting, sendInNewShift: queue.sendInNewShift, useDeviceKeeps: () => true, retrySale: vi.fn(), discardSale: queue.discardSale, told: queue.told,
 }));
 
 import { SavedSalesChips, SavedSalesDialog, UnsentNotice } from "../components/SavedSales";
@@ -29,6 +29,7 @@ const SEND = /إرسال فواتير .*سيد.* \(2\)/;
 beforeEach(() => {
   me.can = ["supervise"];
   queue.failed = [];
+  queue.otherwise = [];
   queue.others = [sale("1", "sayed", "سيد"), sale("2", "sayed", "سيد"), sale("3", "mona", "منى")];
   api.get.mockResolvedValue([{ id: "sayed", full_name: "سيد" }]);
 });
@@ -97,4 +98,21 @@ it("deleting one asks why first, and a scan into the box deletes nothing", async
   fireEvent.click(press());
   await waitFor(() => expect(queue.discardSale).toHaveBeenCalledWith(queue.failed[0], "العميل رجّع الحاجة"));
   await waitFor(() => expect(screen.queryByLabelText("بتحذفها ليه؟")).toBeNull());
+});
+
+it("recorded before and paid another way: the till says how, for its cashier and a stopped one's manager, until it is seen", async () => {
+  const was = (id: string, who: string, name: string) => ({ ...sale(id, who, name), status: "recorded",
+    summary: { total: "45.00", cash: "45.00", customer: null, lines: [{ name: "شاي", qty: "1", unit: "علبة" }] },
+    payload: { local_id: id, warehouse_id: "w", shift_id: null, customer_id: null, is_credit: false, payment_method: "cash", wallet_id: null, paid_amount: "45.00", items: [] },
+    recorded: { id: "x", invoice_number: `INV-${id}`, before: { items: 1, customer: null, missing: [], paid: [{ method: "wallet", amount: "45.00", wallet_id: "w1", name: "فودافون المحل" }] } } });
+  queue.others = [];
+  queue.otherwise = [was("1", "boss", "المدير"), was("2", "sayed", "سيد"), was("3", "mona", "منى")];
+  show(<><SavedSalesChips onOpen={vi.fn()} /><SavedSalesDialog open onClose={vi.fn()} /></>);
+  expect(await screen.findByText("فاتورة INV-2", {}, { timeout: 5000 })).toBeTruthy();
+  expect(screen.queryByText("فاتورة INV-3")).toBeNull(); // منى reads hers when she signs in
+  expect(screen.getByText("اتسجّلت قبل كده بدفع تاني، شوفها: 2")).toBeTruthy();
+  expect(screen.getAllByText(/^اتسجّلت قبل كده مدفوعة: \u2068فودافون المحل\u2069 45\.00/)).toHaveLength(2);
+  expect(screen.getAllByText(/^اللي كان محفوظ هنا: \u2068كاش\u2069 45\.00/)).toHaveLength(2);
+  fireEvent.click(screen.getAllByRole("button", { name: "شفتها، شيلها من هنا" })[0]);
+  expect(queue.told).toHaveBeenCalledWith("1");
 });

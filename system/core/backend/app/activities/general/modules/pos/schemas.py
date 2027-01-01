@@ -15,6 +15,8 @@ class ShiftOpen(BaseModel):
     initial_amount: Decimal = Field(..., ge=0, le=MAX_MONEY, description="عهدة الدرج الافتتاحية")
     warehouse_id: uuid.UUID
     supervisor_id: uuid.UUID | None = None
+    # The device's own id for it: sent again, the answer is the shift opened the first time.
+    local_id: uuid.UUID | None = None
     # When the till opened it without a connection.
     opened_at: AwareDatetime | None = None
     # While the till is off: the device has sales it saved before that and couldn't send, and they need a shift.

@@ -7,11 +7,12 @@ import { useToast } from "@/components/ui";
 import { api, ApiError, isUnreachable } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
 import { readAccess } from "./access";
+import type { SaleResult } from "./alreadyRecorded";
 import { checkConnection, isReachable, noteConnection, remembered, useConnection } from "./connection";
 import { forgetAnswers, idb, KV, kvDelete, kvGet, kvSet, LET_GO_KEY, SHIFT_KEY } from "./deviceStore";
 import { useErpText } from "./erpStrings";
 import {
-  beingSent, changeSale, getSale, listQueue, type NewSale, putSale, type QueuedSale, type RecordedSale, recordSale, removeSale, seenSale, sendSales, whenReleased,
+  beingSent, changeSale, getSale, listQueue, newLocalId, type NewSale, putSale, type QueuedSale, type RecordedSale, recordSale, removeSale, seenSale, sendSales, whenReleased,
 } from "./offline";
 import "./saleSyncStrings";
 
@@ -55,6 +56,8 @@ export function useSaleQueue() {
     waiting: mine.filter((s) => s.status === "waiting"),
     failed: mine.filter((s) => s.status === "failed"),
     others: all.filter((s) => !isMine(s, userId) && s.status !== "recorded"),
+    /** Anyone's that the server had already, recorded another way than they were kept: they stay until somebody has seen that. */
+    otherwise: all.filter((s) => s.status === "recorded" && !s.unfinished),
     /** The cashier hasn't seen what became of them, and no page is there to tell: it was closed. */
     unfinished: all.filter((s) => isMine(s, userId) && s.unfinished && !out.has(s.payload.local_id)),
   };
@@ -84,8 +87,8 @@ export async function told(id: string): Promise<void> {
 
 // ── A shift opened without a connection ───────────────────────────────────────────────────────
 
-/** `for_them`: a manager opens it in a stopped cashier's name; otherwise its cashier opened it, on this device. */
-export interface PendingShift { warehouse_id: string; initial_amount: string; at: string; for_them?: boolean }
+/** `local_id`: the device's own id for it, so that sent twice it is opened once. `for_them`: a manager opens it in a stopped cashier's name; otherwise its cashier opened it, on this device. */
+export interface PendingShift { local_id?: string; warehouse_id: string; initial_amount: string; at: string; for_them?: boolean }
 const shiftKey = (warehouseId: string, userId = useAuth.getState().user?.id) => `${SHIFT_KEY}${userId ?? "-"}|${warehouseId}`;
 export const savePendingShift = (s: PendingShift) => kvSet(shiftKey(s.warehouse_id), s);
 
@@ -111,13 +114,22 @@ const currentShift = (warehouse_id: string, soldBy?: string) => soldBy
   ? api.get<{ id: string }[]>("/shifts", { warehouse_id, cashier_id: soldBy, open_only: "true" }, { timeoutMs: 8000 }).then((s) => s[0] ?? null)
   : api.get<{ id: string } | null>("/shifts/current", { warehouse_id }, { timeoutMs: 8000 });
 
+/** The waiting sales made in a shift opened on this device say which it is: closed since, it still takes them. */
+async function nameShift(warehouse_id: string, seller: string | undefined, shift_id: string): Promise<void> {
+  for (const s of await listQueue()) {
+    if (s.user_id !== seller || s.payload.warehouse_id !== warehouse_id || !s.in_shift || s.payload.shift_id) continue;
+    await changeSale(s.id, (x) => ({ ...x, payload: { ...x.payload, shift_id } }));
+  }
+}
+
 /** Open on the server the shifts opened on the device, before their sales. A refusal ends it: the
  * cashier is told, and opens one again. */
 async function sendShifts(soldBy?: string): Promise<void> {
   for (const s of await pendingShifts(soldBy)) {
     try {
       if (!(await currentShift(s.warehouse_id, soldBy))) {
-        await api.post("/shifts/open", { warehouse_id: s.warehouse_id, initial_amount: s.initial_amount, opened_at: s.at, ...(soldBy && { cashier_id: soldBy, cashier_opened: !s.for_them }) }, { timeoutMs: 20_000 });
+        const opened = await api.post<{ id: string }>("/shifts/open", { local_id: s.local_id, warehouse_id: s.warehouse_id, initial_amount: s.initial_amount, opened_at: s.at, ...(soldBy && { cashier_id: soldBy, cashier_opened: !s.for_them }) }, { timeoutMs: 20_000 });
+        await nameShift(s.warehouse_id, soldBy ?? useAuth.getState().user?.id, opened.id);
       }
     } catch (e) {
       const refused = e instanceof ApiError && !isUnreachable(e) && e.status !== 401 && e.status !== 429 && e.status < 500;
@@ -163,7 +175,7 @@ export function sendWaiting(soldBy?: string): Promise<SendResult | null> {
         post: (payload) => {
           // Someone else may have signed in on the way: a sale is never sent as another cashier's.
           if (useAuth.getState().user?.id !== userId) throw new ApiError(401, "");
-          return api.post<RecordedSale>("/sales", soldBy ? { ...payload, sold_by: soldBy } : payload, { timeoutMs: 20_000 });
+          return api.post<SaleResult>("/sales", soldBy ? { ...payload, sold_by: soldBy } : payload, { timeoutMs: 20_000 });
         },
         currentShift: (warehouseId) => currentShift(warehouseId, soldBy),
         get: (id) => getSale(id).then((s) => s && seen(s)),
@@ -188,7 +200,7 @@ export async function sendInNewShift(soldBy: string): Promise<SendResult | null>
   const left = (await listQueue()).filter((s) => s.user_id === soldBy && s.status === "waiting" && s.needs_shift);
   for (const warehouse_id of new Set(left.map((s) => s.payload.warehouse_id))) {
     const at = left.filter((s) => s.payload.warehouse_id === warehouse_id).map((s) => s.savedAt).sort()[0];
-    await kvSet(shiftKey(warehouse_id, soldBy), { warehouse_id, initial_amount: "0", at, for_them: true } satisfies PendingShift);
+    await kvSet(shiftKey(warehouse_id, soldBy), { local_id: newLocalId(), warehouse_id, initial_amount: "0", at, for_them: true } satisfies PendingShift);
   }
   return sendWaiting(soldBy);
 }

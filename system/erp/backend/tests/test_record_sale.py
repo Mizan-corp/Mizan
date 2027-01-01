@@ -201,7 +201,7 @@ async def test_the_webhooks_wait_for_the_callers_commit(monkeypatch, ends, sent)
     assert len(out) == sent
 
 
-async def test_a_device_id_is_one_sale_in_the_shop_whoever_sends_it():
+async def test_a_device_id_is_one_sale_in_the_shop_and_its_cashiers():
     env = await _env()
     other = await _another_user(env, "sales", "pos")
     await _sql(env, "INSERT INTO shifts (id, tenant_id, cashier_id, warehouse_id, status, initial_amount, started_at) "
@@ -212,8 +212,10 @@ async def test_a_device_id_is_one_sale_in_the_shop_whoever_sends_it():
             "items": [{"product_id": str(env["product_id"]), "qty": 1, "unit_price": 100}]}
     async with _client() as c:
         sent = [await c.post("/sales", json=body, headers=_auth(u, env["tenant_id"])) for u in (env["cashier_id"], other)]
-    assert [r.status_code for r in sent] == [200, 200], [r.text for r in sent]
-    assert sent[0].json()["id"] == sent[1].json()["id"]
+    # Someone else who sends it makes no second sale, and is told nothing of the first one.
+    assert [r.status_code for r in sent] == [200, 409], [r.text for r in sent]
+    assert sent[0].json()["id"] not in sent[1].text
+    assert (await _sql(env, "SELECT count(*) FROM sales WHERE tenant_id = :t AND local_id = :l", t=env["tenant_id"], l=body["local_id"]))[0][0] == 1
 
 
 async def test_the_till_is_told_a_sale_was_recorded_before_and_how_it_was_paid():
@@ -224,9 +226,8 @@ async def test_the_till_is_told_a_sale_was_recorded_before_and_how_it_was_paid()
             "items": [{"product_id": str(env["product_id"]), "qty": 2, "unit_price": 100}]}
     async with _client() as c:
         first, again = [(await c.post("/sales", json={**body, **how}, headers=_auth(env["cashier_id"], env["tenant_id"]))).json()
-                        for how in ({}, {"payment_method": "bank", "items": [{**body["items"][0], "qty": 3}]})]
+                        for how in ({}, {"payment_method": "bank"})]
     assert (first["already_recorded"], again["already_recorded"], again["id"]) == (False, True, first["id"])
-    assert D(again["items"][0]["qty"]) == 2
     for told in (first, again):
         assert [(p["method"], D(p["amount"]), p["wallet_id"]) for p in told["payments"]] == [("cash", D("200"), None)]
 

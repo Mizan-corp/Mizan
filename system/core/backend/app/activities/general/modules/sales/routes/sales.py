@@ -4,6 +4,7 @@ from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from sqlalchemy import and_, column, func, or_, select, table, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +14,7 @@ from app.core.exceptions import NotFoundError
 from app.db.base import get_db
 from app.dependencies import decides_after_end, require_is_manager, require_open_period, require_perm, verify_warehouse_access
 from app.activities.general.modules.finance.services.accounts import Place
+from app.activities.general.modules.inventory.costs import sees_costs
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleSource, SaleStatus
 from app.framework import idempotency
@@ -72,9 +74,30 @@ async def _tell_invoice_limit(db: AsyncSession, user: User) -> None:
     await after_sale(db, user.tenant_id)
 
 
+async def _made(db: AsyncSession, done: record.Recorded) -> SaleMade:
+    """The answer to a till, the first time and each time after, when it says whose wallet or account it went to."""
+    accounts = [] if done.new else [i for p in done.payments for i in (p.wallet_id, p.safe_id) if i]
+    names = dict((await db.execute(text(
+        "SELECT id, name FROM payment_wallets WHERE tenant_id = :t AND id = ANY(:ids) UNION ALL SELECT id, name FROM safes WHERE tenant_id = :t AND id = ANY(:ids)"),
+        {"t": bound_tenant_id(), "ids": accounts})).all()) if accounts else {}
+    return SaleMade.model_validate(done.sale).model_copy(update={
+        "already_recorded": not done.new, "payments": [PaidBy(method=p.method, amount=p.amount, wallet_id=p.wallet_id, safe_id=p.safe_id,
+                                                              name=names.get(p.wallet_id or p.safe_id)) for p in done.payments]})
+
+
 @router.post("", response_model=SaleMade)
 @decides_after_end
-async def create_sale(data: SaleCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos")), _=Depends(require_open_period)):
+async def create_sale(data: SaleCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos"))):
+    # Sent again, it is answered as the first time before anything else is asked. Refused for what changed since (the plan
+    # ended, the month was closed), it would stay on the till as never recorded, and be written again by hand.
+    try:
+        first = await sale_service.sent_before(db, data, current_user)
+    except sale_service.RecordedOtherwise as e:
+        e.more["recorded"] = jsonable_encoder(await _made(db, e.first))
+        raise
+    if first is not None:
+        return await _made(db, first)
+    await require_open_period(db, current_user)
     await _writable(db, current_user, data)
     await verify_warehouse_access(db, current_user, data.warehouse_id)
     cashier_id = current_user.id
@@ -86,8 +109,7 @@ async def create_sale(data: SaleCreate, db: AsyncSession = Depends(get_db), curr
     except PriceChanged as e:
         return JSONResponse(status_code=e.status_code, content={"detail": e.detail, "detail_en": e.en})
     await record.after_sale(db, done.sale)
-    return SaleMade.model_validate(done.sale).model_copy(update={
-        "already_recorded": not done.new, "payments": [PaidBy(method=p.method, amount=p.amount, wallet_id=p.wallet_id, safe_id=p.safe_id) for p in done.payments]})
+    return await _made(db, done)
 
 
 @router.post("/draft", response_model=SaleOut)
@@ -447,7 +469,7 @@ async def get_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), curre
         SELECT s.*, COALESCE(c.name, o.customer_name, s.buyer_name) as customer_name, o.order_number,
                 COALESCE(json_agg(json_build_object(
                  'id', si.id, 'product_id', si.product_id, 'product_name', p.name,
-                 'qty', si.qty, 'unit_price', si.unit_price, 'unit_cost', si.unit_cost,
+                 'qty', si.qty, 'unit_price', si.unit_price, 'unit_cost', CASE WHEN :costs THEN si.unit_cost END,
                  'discount', si.discount, 'tax_code', si.tax_code, 'tax_rate', si.tax_rate,
                  'tax_amount', si.tax_amount, 'net_amount', si.net_amount, 'note', si.note, 'list_price', si.list_price
                 )) FILTER (WHERE si.id IS NOT NULL), '[]'::json) as items
@@ -458,7 +480,7 @@ async def get_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), curre
         LEFT JOIN products p ON p.id = si.product_id
         WHERE s.id = :id
         GROUP BY s.id, c.name, o.customer_name, o.order_number
-    """), {"id": sale_id})
+    """), {"id": sale_id, "costs": sees_costs(current_user)})
     sale = row.fetchone()
     if not sale:
         raise NotFoundError("الفاتورة غير موجودة")

@@ -56,7 +56,7 @@ export function Held({ till }: { till: Till }) {
 function More({ till, close, hold }: { till: Till; close: () => void; hold: boolean }) {
   const { t, tf } = useErpText();
   const { cart, mode, setMode, saveQuotation, lastSale, setConfirmClear, setHardwareModalOpen, setQueueOpen, ended } = till;
-  const queue = useSaleQueue(), here = queue.waiting.length + queue.others.length + queue.failed.length;
+  const queue = useSaleQueue(), here = queue.waiting.length + queue.others.length + queue.failed.length + queue.otherwise.length;
   const row = (icon: ReactNode, name: string, press: () => void, key?: string, off = false) => (
     <li key={name}><button type="button" disabled={off} onClick={press} className="flex min-h-13 w-full items-center gap-3.5 rounded-lg px-2 text-start font-semibold hover:bg-primary/8 disabled:opacity-45">
       {icon}<span className="flex-1">{name}</span>{key && <Kbd>{key}</Kbd>}</button></li>

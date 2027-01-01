@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.inventory.costs import sees_costs
 from app.activities.pharmacy.modules.pharmacy.schemas import UsedNumber
 from app.activities.pharmacy.modules.pharmacy.service import used_before, with_repeats
 from app.db.base import get_db
@@ -141,12 +142,12 @@ async def alternatives(product_id: uuid.UUID, db: AsyncSession = Depends(get_db)
 @router.get("/batches")
 async def list_batches(db: AsyncSession = Depends(get_db), user=Depends(require_perm("inventory", "pos"))):
     """Batches with stock in the branches the user reads, soonest expiry first (the batches module's data)."""
-    params = {"tid": bound_tenant_id(), "today": clock.today()}
+    params = {"tid": bound_tenant_id(), "today": clock.today(), "costs": sees_costs(user)}
     theirs = (await readable(db, user)).sql("l.warehouse_id", params)
     rows = (await db.execute(text(f"""
         SELECT l.id, l.product_id, p.name AS trade_name, p.extra->>'scientific_name' AS scientific_name,
                l.warehouse_id, w.name AS warehouse_name, l.batch_number, l.expiry_date, l.qty AS quantity_on_hand,
-               l.unit_cost AS purchase_cost, l.status, (l.expiry_date - CAST(:today AS date)) AS days_left
+               CASE WHEN :costs THEN l.unit_cost END AS purchase_cost, l.status, (l.expiry_date - CAST(:today AS date)) AS days_left
         FROM batches_lots l JOIN products p ON p.id = l.product_id JOIN warehouses w ON w.id = l.warehouse_id
         WHERE l.tenant_id = :tid AND l.qty > 0{theirs} ORDER BY l.expiry_date NULLS LAST, p.name LIMIT 500
     """), params)).mappings().all()
