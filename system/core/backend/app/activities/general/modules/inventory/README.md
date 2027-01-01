@@ -67,7 +67,7 @@ Documents copy it onto their lines when they are made; changing it never changes
   the statements don't grow with the lines, and the ledger gets one entry.
 - **The first cost** (`stock.first_costs`): a product valued at 0 gets a cost, typed, bought at, imported or
   given in a count. What moved without one takes it, once, and `product.cost_found` tells the ledger and
-  sales, which correct theirs. A later price for a product that has a cost changes nothing already recorded.
+  sales, which correct theirs. In a month closed by then the profit stays as it was (reporting, `_counted_on`). A later price for a product that has a cost changes nothing already recorded.
 - **The typed cost** (`cost_price`) of a product that is there changes in one place, `stock.type_costs`: its page, a file and its undo, a
   receipt. While the product has no average its stock is valued at it, so a new one changes what the stock is worth: `product_cost_changes`
   keeps it for each branch, and `product.cost_changed` tells the ledger. What was sold keeps its cost.
