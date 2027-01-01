@@ -24,7 +24,7 @@ export const AUDIT_ENTITY: Record<string, Both> = {
 const FIELD: Record<string, Both> = {
   monthly_salary: ["الراتب", "Salary"], bonus: ["المكافأة", "Bonus"], deductions: ["الخصومات", "Deductions"], drawer_variance: ["فرق الدرج", "Drawer difference"], net_salary: ["الصافي", "Net pay"],
   amount: ["المبلغ", "Amount"], type: ["النوع", "Kind"], month: ["الشهر", "Month"], from: ["من", "From"], to: ["إلى", "To"], name: ["الاسم", "Name"], position: ["الوظيفة", "Position"],
-  hire_date: ["تاريخ التعيين", "Start date"], shift_schedule: ["المواعيد", "Hours"], is_active: ["نشط", "Active"], emp_code: ["الكود", "Code"],
+  branch_from: ["من يوم", "From"], hire_date: ["تاريخ التعيين", "Start date"], shift_schedule: ["المواعيد", "Hours"], is_active: ["نشط", "Active"], emp_code: ["الكود", "Code"],
   date: ["اليوم", "Day"], check_in: ["الحضور", "In"], check_out: ["الانصراف", "Out"], status: ["الحالة", "Status"], employees: ["الموظفون", "Employees"], total: ["الإجمالي", "Total"],
   added: ["أُضيف", "Added"], updated: ["عُدّل", "Changed"], skipped: ["تُخطّي", "Skipped"], approved_amount: ["المعتمد", "Approved"], shortage: ["العجز", "Shortage"], uncovered: ["المرتب ما كفّاهوش", "Not covered by the salary"], deducted: ["اتخصم", "Deducted"], branch: ["الفرع", "Branch"],
 };

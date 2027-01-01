@@ -1,6 +1,7 @@
-"""HR / Payroll router. Everything here shows or changes pay (salaries, payroll, attendance,
-advances, shifts): it needs the `payroll` permission; approving or reopening a month needs
-`payroll:approve`, paying it `payroll:pay`. Reports open in a browser tab with a print token."""
+"""HR / Payroll router. What shows or changes pay (salaries, payroll, advances, shifts, settings) needs the
+`payroll` permission; approving or reopening a month needs `payroll:approve`, paying it `payroll:pay`. The days people
+attended have a right of their own, `attendance`, which follows the branches and shows no pay
+(services/employee_branches.py). Reports open in a browser tab with a print token."""
 import uuid
 from datetime import date
 from typing import Annotated, Literal
@@ -16,13 +17,17 @@ from app.framework import idempotency
 from app.framework.features import must_have, require_feature
 from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
+from app.platform.permissions.branches import every_branch
+from app.platform.tenancy import clock
 from app.activities.general.modules.finance.services.periods import is_closed
 from app.activities.general.modules.hr.schemas import (
     MONTH_PATTERN,
     AccountsOut,
     AdvanceCancel,
     AdvanceCreate,
+    AttendanceChoices,
     AttendanceCreate,
+    AttendanceDays,
     AttendanceImported,
     EarlierRecord,
     EarlierRecordDecided,
@@ -41,7 +46,7 @@ from app.activities.general.modules.hr.schemas import (
 from app.activities.general.modules.hr.services import advances as advances_service
 from app.activities.general.modules.hr.services import attendance_feature
 from app.activities.general.modules.hr.services import employees as employees_service
-from app.activities.general.modules.hr.services import attendance_file, full_salary, leavers
+from app.activities.general.modules.hr.services import attendance_file, employee_branches, full_salary, leavers
 from app.activities.general.modules.hr.services import attendance as hr_attendance_service
 from app.activities.general.modules.hr.services import payroll as payroll_service
 from app.activities.general.modules.hr.services import payroll_engine
@@ -51,6 +56,7 @@ from app.platform.tenancy.context import bound_tenant_id
 router = APIRouter(prefix="/hr", tags=["hr"])
 
 PAYROLL = "payroll"
+ATTENDANCE = "attendance"
 APPROVE = "payroll:approve"
 PAY = "payroll:pay"
 Month = Annotated[str, Query(pattern=MONTH_PATTERN, description="YYYY-MM")]
@@ -176,24 +182,30 @@ async def list_accounts(db: AsyncSession = Depends(get_db), _=Depends(require_pe
 
 @router.get("/employees")
 async def list_employees(include_inactive: bool = False, q: Annotated[str | None, Query(max_length=100)] = None,
+                         no_branch: Annotated[bool, Query(description="Only the working ones in no branch")] = False,
                          page: Page = 1, page_size: PageSize = 50, db: AsyncSession = Depends(get_db),
                          current_user: User = Depends(require_perm(PAYROLL, "accounting:view", "accounting:journal"))):
     """The active employees, by name, paged (HR-13): {items, total, page, page_size}; `q` searches
-    the name and code; `include_inactive`: the stopped ones too, after the active (for `payroll`).
+    the name and code; `include_inactive`: the stopped ones too, after the active (for `payroll`). For it each has the branch they
+    work in, from which day, and the one before it; `without_branch` is how many are in none (services/employee_branches.py).
     Accountants without `payroll` (who pick an employee as a journal line's party) get names only,
     without pay."""
     full = can(current_user, PAYROLL)
-    where = """FROM hr_employees e LEFT JOIN hr_shifts s ON s.id = e.shift_id
+    where = f"""FROM hr_employees e LEFT JOIN hr_shifts s ON s.id = e.shift_id
                WHERE e.tenant_id = :tid AND (:all OR e.is_active)
-                 AND (CAST(:q AS text) IS NULL OR e.name ILIKE :like OR e.emp_code ILIKE :like)"""
+                 AND (CAST(:q AS text) IS NULL OR e.name ILIKE :like OR e.emp_code ILIKE :like)
+                 AND (NOT :no_branch OR e.is_active AND {employee_branches.on_day("e.id", ":today")} IS NULL)"""
     term = (q or "").strip()
     escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     out = await _paged(db, "e.*, s.name AS shift_name", where,
-                       {"tid": bound_tenant_id(), "all": include_inactive and full, "q": term or None, "like": f"%{escaped}%"},
+                       {"tid": bound_tenant_id(), "all": include_inactive and full, "q": term or None, "like": f"%{escaped}%",
+                        "no_branch": no_branch and full, "today": clock.today()},
                        "e.is_active DESC, e.name, e.id", page, page_size)
     if not full:
         out["items"] = [{k: r.get(k) for k in PUBLIC_EMPLOYEE_FIELDS} for r in out["items"]]
-    return out
+        return out
+    where_now = await employee_branches.now(db, [r["id"] for r in out["items"]])
+    return {**out, "items": [{**r, **where_now[r["id"]]} for r in out["items"]], "without_branch": await employee_branches.without(db)}
 
 
 @router.post("/employees")
@@ -221,25 +233,37 @@ async def delete_employee(emp_id: uuid.UUID, last_day: date | None = None, db: A
 
 
 # ── Attendance ─────────────────────────────────────────────────────────────
-@router.get("/attendance")
-async def list_attendance(employee_id: uuid.UUID | None = None, month: OptionalMonth = None,
+@router.get("/attendance", response_model=AttendanceDays)
+async def list_attendance(employee_id: uuid.UUID | None = None, month: OptionalMonth = None, branch: uuid.UUID | None = None,
                           page: Page = 1, page_size: PageSize = 50,
-                          db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
-    """Attendance days, newest first, paged: {items, total, page, page_size}."""
-    q = "FROM hr_attendance a JOIN hr_employees e ON a.employee_id=e.id WHERE a.tenant_id = :tid"
-    params = {"tid": bound_tenant_id()}
+                          db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(ATTENDANCE, PAYROLL))):
+    """Attendance days, newest first, paged, of the branches the user reads or of `branch`: each day where the employee was then."""
+    params, then = {"tid": bound_tenant_id(), "me": user.id, "limited": not every_branch(user)}, employee_branches.on_day("a.employee_id", "a.work_date")
+    q = (f"FROM hr_attendance a JOIN hr_employees e ON a.employee_id=e.id LEFT JOIN warehouses w ON w.id = {then} "
+         f"WHERE a.tenant_id = :tid{(await employee_branches.limits(db, user, branch)).sql(then, params)}")
     if employee_id:
         q += " AND a.employee_id=:eid"
         params['eid'] = employee_id
     if month:
         q += " AND a.work_date >= :start AND a.work_date < :end"
         params['start'], params['end'] = payroll_service.month_range(month)
-    return await _paged(db, "a.*, e.name as emp_name", q, params, "a.work_date DESC, e.name, a.id", page, page_size)
+    out = await _paged(db, "a.*, e.name as emp_name, w.name AS branch, (:limited AND e.user_id = :me) IS TRUE AS own", q, params, "a.work_date DESC, e.name, a.id", page, page_size)
+    return {**out, "closed": bool(month) and await payroll_service.get_period_status(db, month) in payroll_service.LOCKED_STATUSES}
+
+
+@router.get("/attendance/choices", response_model=AttendanceChoices)
+async def attendance_choices(month: Month, branch: uuid.UUID | None = None, db: AsyncSession = Depends(get_db),
+                             user: User = Depends(require_perm(ATTENDANCE))):
+    """What the attendance page chooses from: who worked in the user's branches in the month, with their shift and nothing of their
+    pay, and the shop's shifts for a day worked in another."""
+    shifts = _rows(await db.execute(text("SELECT id, name, start_time, end_time FROM hr_shifts WHERE tenant_id = :tid AND is_active ORDER BY start_time, name"),
+                                    {"tid": bound_tenant_id()}))
+    return {"people": await employee_branches.people(db, user, *payroll_service.month_range(month), branch), "shifts": shifts}
 
 
 @router.post("/attendance", dependencies=[RECORDS])
 async def add_attendance(data: AttendanceCreate, db: AsyncSession = Depends(get_db),
-                         current_user: User = Depends(require_perm(PAYROLL))):
+                         current_user: User = Depends(require_perm(ATTENDANCE))):
     att_id = await employees_service.save_attendance(
         db, data.employee_id, data.work_date, data.check_in, data.check_out, data.status, data.notes, current_user,
         edit_reason=data.edit_reason, excuse_no_late=data.excuse_no_late, excuse_no_early=data.excuse_no_early,
@@ -257,7 +281,7 @@ async def turning_attendance(db: AsyncSession = Depends(get_db), _=Depends(requi
 
 
 @router.get("/attendance/sample-file", response_class=Response, dependencies=[RECORDS])
-async def attendance_sample_file(_: User = Depends(require_perm(PAYROLL))):
+async def attendance_sample_file(_: User = Depends(require_perm(ATTENDANCE))):
     """An example of the attendance file, with every column it reads explained (attendance_file.py)."""
     return Response(attendance_file.sample(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": "attachment; filename=attendance-sample.xlsx"})
@@ -270,7 +294,7 @@ async def import_attendance_csv(
     check: Annotated[bool, Query(description="Say what the file would do, and save nothing")] = False,
     client_id: Annotated[uuid.UUID | None, Form(description="The attempt: sent again, it gets the first one's answer")] = None,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_perm(PAYROLL)),
+    current_user: User = Depends(require_perm(ATTENDANCE)),
 ):
     content = await file.read(hr_attendance_service.MAX_BYTES + 1)
     return await hr_attendance_service.import_attendance_csv_stream(db, content, current_user, file.filename or "", lang, check=check, attempt=client_id)
@@ -489,12 +513,16 @@ async def cancel_advance(advance_id: uuid.UUID, data: AdvanceCancel | None = Non
 
 
 # ── Reports (print token) ──────────────────────────────────────────────────
-async def _report_auth(user=Depends(get_print_user)):
-    """Payroll and attendance reports open in a browser tab with a print token: the workspace is
-    bound from it, and they need the payroll permission."""
-    if not can(user, PAYROLL):
-        raise HTTPException(403, "Insufficient permissions")
-    return user
+def _report_for(permission: str):
+    """Reports open in a browser tab with a print token: the workspace is bound from it, and the user needs `permission`."""
+    async def check(user: User = Depends(get_print_user)) -> User:
+        if not can(user, permission):
+            raise HTTPException(403, "Insufficient permissions")
+        return user
+    return check
+
+
+_report_auth, _attendance_report_auth = _report_for(PAYROLL), _report_for(ATTENDANCE)
 
 
 @router.get("/payroll/report/monthly")
@@ -512,6 +540,8 @@ async def employee_report(emp_id: uuid.UUID, month: Month, report_type: str = Qu
 
 
 @router.get("/attendance/report")
-async def attendance_report(month: Month, lang: Literal["ar", "en"] = "ar", db: AsyncSession = Depends(get_db), _=Depends(_report_auth)):
+async def attendance_report(month: Month, lang: Literal["ar", "en"] = "ar", branch: uuid.UUID | None = None, db: AsyncSession = Depends(get_db),
+                            user: User = Depends(_attendance_report_auth)):
+    """The month's attendance, of the branches the user reads or of `branch`."""
     await must_have(db, attendance_feature.ATTENDANCE, None)
-    return HTMLResponse(content=await payslips.attendance_report(db, month, lang))
+    return HTMLResponse(content=await payslips.attendance_report(db, month, lang, await employee_branches.limits(db, user, branch)))

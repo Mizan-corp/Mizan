@@ -509,7 +509,8 @@ async def test_the_migration_takes_nothing_from_anybody(shop):  # noqa: F811
     update = statement[statement.index("UPDATE users"):].rstrip().rstrip(";")
     await _sql(update)
     assert {n for n in names if (await _rows(shop.tid, f"SELECT all_branches FROM users WHERE tenant_id = :t AND id = '{shop.ids[n]}'"))[0][0]} == {"boss", "here", "there", "payroll"}
-    assert all(f"'{p}'" in update for p in MANAGING), "the rights the migration knew are the rule's"
+    # `attendance` came later, to whoever held `payroll` (hr's migrations/20270101_01_branch_of_an_employee.sql).
+    assert all(f"'{p}'" in update for p in MANAGING if p != "attendance"), "the rights the migration knew are the rule's"
 
 
 def test_whoever_makes_an_account_says_whether_it_has_every_branch():

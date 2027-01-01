@@ -44,6 +44,7 @@ FINANCE = "the company's vendors and categories: only how many expenses each has
 BOOKS = "the company's books, not one entry: which months and years have entries, are open or closed"
 CUSTOMERS = "a customer is the company's: every branch reads what they owe and takes their payment"
 PAYROLL = "payroll is the company's: its expense names no branch"
+EMPLOYEE = "an employee's own record is the company's (`payroll`), the branch they work in with it: hr/services/employee_branches.py"
 WEBSITE = "website orders name no branch; stock leaves the one the user works in (_stock_warehouse_id)"
 ORDER_SALE = ("website orders name no branch: whoever holds `site.orders` reads them all and completes them, which makes this same "
               "invoice, in the branch the goods left. These ask for `sales` as well: stricter than completing one")
@@ -71,6 +72,10 @@ OPEN = {
     "hr/routes/hr.py:approve_payroll_period": PAYROLL,
     "hr/routes/hr.py:pay_payroll_period": PAYROLL,
     "hr/routes/hr.py:reopen_payroll_period": PAYROLL,
+    "hr/routes/hr.py:list_employees": EMPLOYEE,
+    "hr/routes/hr.py:create_employee": EMPLOYEE,
+    "hr/routes/hr.py:update_employee": EMPLOYEE,
+    "hr/routes/hr.py:delete_employee": EMPLOYEE,
     "inventory/routes/products.py:update_product": "a product and its cost are the company's: a first cost reaches its movements",
     "inventory/routes/branches.py:list_branches": "the company's branches, for `settings`: only whether a drawer is open in each",
     "inventory/routes/stock.py:update_warehouse": "a branch is stopped by `settings`, and not while a drawer is open in it",

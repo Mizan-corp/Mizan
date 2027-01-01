@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.hr.services import employee_branches
 from app.activities.general.modules.hr.services.audit import audit, changes
 from app.activities.general.modules.hr.services.payroll import ensure_month_open, month_of, month_range
 from app.core.exceptions import Refusal
@@ -21,7 +22,7 @@ DUPLICATE_CODE = "كود الموظف مستخدم لموظف آخر"
 async def _require_employee(db: AsyncSession, employee_id) -> dict:
     row = (await db.execute(text("SELECT * FROM hr_employees WHERE id = :id FOR UPDATE"), {"id": employee_id})).mappings().first()
     if not row:
-        raise HTTPException(404, "الموظف غير موجود")
+        raise HTTPException(404, employee_branches.NOT_FOUND)
     return dict(row)
 
 
@@ -67,7 +68,7 @@ async def accounts(db: AsyncSession) -> dict:
           LEFT JOIN hr_employees e ON e.tenant_id = :t AND e.user_id = u.id AND e.is_active
          WHERE u.tenant_id = :t AND (u.is_active OR EXISTS (SELECT 1 FROM hr_employees x WHERE x.tenant_id = :t AND x.user_id = u.id))
          ORDER BY u.full_name, u.id"""), {"t": bound_tenant_id()})).mappings().all()
-    return {"items": rows, "counts_from": await counts_from(db)}
+    return {"items": rows, "counts_from": await counts_from(db), "branches": await employee_branches.choices(db)}
 
 
 def _last_day(before: dict, values: dict) -> date | None:
@@ -109,8 +110,10 @@ async def create_employee(db: AsyncSession, values: dict, user=None) -> dict:
            "ignore": bool(values.get("ignore_lateness")),
            "max_late": values.get("max_lateness_before_overtime_cancellation")})).mappings().one()
     row = dict(row)
+    moved = await employee_branches.move(db, row["id"], values.get("branch_id"), None, user)
     await audit(db, "create", "employee", row["id"], getattr(user, "id", None), "إضافة موظف",
-                {k: row.get(k) for k in ("emp_code", "name", "position", "monthly_salary", "shift_id", "hire_date")})
+                {**{k: row.get(k) for k in ("emp_code", "name", "position", "monthly_salary", "shift_id", "hire_date")},
+                 **({"branch": moved["branch"]["to"]} if moved else {})})
     return row
 
 
@@ -118,8 +121,8 @@ async def update_employee(db: AsyncSession, employee_id: uuid.UUID, values: dict
     """Apply the sent fields. The fields that changed are recorded in the HR audit log (before →
     after); stopping or bringing back the employee is logged as stop / start. False if nothing
     was sent."""
-    values = {k: v for k, v in values.items() if k in EMPLOYEE_FIELDS}
-    if not values:
+    sent, values = values, {k: v for k, v in values.items() if k in EMPLOYEE_FIELDS}
+    if not values and "branch_id" not in sent:
         return False
     before = await _require_employee(db, employee_id)
     await _check_shift(db, values.get("shift_id"))
@@ -131,9 +134,12 @@ async def update_employee(db: AsyncSession, employee_id: uuid.UUID, values: dict
         values.pop("name")
     if {"is_active", "left_on", "hire_date"} & set(values):
         values["left_on"] = _last_day(before, values)
-    sets = ", ".join(f"{k} = :p_{k}" for k in values)
-    await db.execute(text(f"UPDATE hr_employees SET {sets} WHERE id = :id"), {"id": employee_id, **{f"p_{k}": v for k, v in values.items()}})
+    if values:
+        sets = ", ".join(f"{k} = :p_{k}" for k in values)
+        await db.execute(text(f"UPDATE hr_employees SET {sets} WHERE id = :id"), {"id": employee_id, **{f"p_{k}": v for k, v in values.items()}})
     changed = changes(before, values)
+    if "branch_id" in sent:
+        changed |= await employee_branches.move(db, employee_id, sent["branch_id"], sent.get("branch_from"), user) or {}
     if changed:
         if "is_active" in changed:
             action, reason = ("start", "إعادة تشغيل الموظف") if values["is_active"] else ("stop", "إيقاف الموظف")
@@ -170,10 +176,10 @@ async def save_attendance(db: AsyncSession, employee_id, work_date: date, check_
                           excuse_no_late: bool = False, excuse_no_early: bool = False,
                           excuse_allow_overtime: bool = False, shift_override: str | None = None) -> uuid.UUID:
     """Manual attendance for one employee and day (replaces that day). Refused when the month's
-    payroll is approved or paid. The day is marked edited, by whom and why, so a later CSV
-    import keeps it."""
+    payroll is approved or paid, and to whoever may not write that day (employee_branches.must_record).
+    The day is marked edited, by whom and why, so a later CSV import keeps it."""
     await ensure_month_open(db, month_of(work_date), "الحضور")
-    await _require_employee(db, employee_id)
+    await employee_branches.must_record(db, user, await _require_employee(db, employee_id), work_date)
     ci, co = _at(check_in, work_date), _at(check_out, work_date)
     if ci and co and co <= ci:
         co += timedelta(days=1)  # a night shift ends the next morning
