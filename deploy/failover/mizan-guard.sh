@@ -21,11 +21,15 @@
 #   - a container younger than BOOT_GRACE is booting, not wedged (the API needs about 2.5 minutes to
 #     bind its port on this box), and is left alone;
 #   - HEALTH_FAILS checks in a row without a 200: restart the container once;
+#   - a check missed while the whole machine waits for its disk or its memory (/proc/pressure, STARVED_AT) is not
+#     one of those: a restart reads the whole API again from the same disk (2027-01-01: it added 99 s to an
+#     outage of 200 s). It waits for the disk, and restarts only after STARVED_FAILS of them;
 #   - still not ready a BOOT_GRACE after that restart: alarm (journald and the owner's mailbox, at
 #     most once per ALERT_EVERY) and restart nothing more. A restart loop would take the site down
 #     for good; past this point the decision is a person's.
 #   - the API ready but the edge answering 502 or 504 for it (nginx still holds the address the
-#     container had before a restart): reload nginx, and alarm when three reloads didn't help.
+#     container had before a restart): reload nginx, and alarm when three reloads didn't help;
+#   - a day on which checks were missed: one line about it to the owner's mailbox the morning after.
 #
 # Runs as root under systemd (mizan-guard.service). Settings: /etc/mizan-failover.env.
 #   mizan-guard.sh --status   what the guard sees now, changes nothing
@@ -54,6 +58,10 @@ API=https://api.cloudflare.com/client/v4
 # the answer time a wedged API does not have.
 BOOT_GRACE=${BOOT_GRACE:-300}
 HEALTH_FAILS=${HEALTH_FAILS:-3}
+# Starved: every task waited for the disk (or for memory) this many % of the last 10 s. homie's own day stays
+# under 21, the storm of 2027-01-01 was 39 to 58. That storm lasted 12 minutes; 30 checks are about 13.
+STARVED_AT=${STARVED_AT:-25}
+STARVED_FAILS=${STARVED_FAILS:-30}
 HEALTH_TIMEOUT=${HEALTH_TIMEOUT:-10}
 PRESSURE_DIR=${PRESSURE_DIR:-/proc/pressure}
 MEMINFO=${MEMINFO:-/proc/meminfo}
@@ -66,6 +74,8 @@ ALERT_TO=${ALERT_TO:-ammar0xf@gmail.com}
 ALERT_EVERY=${ALERT_EVERY:-21600}
 RESTARTED="$STATE_DIR/health-restarted"   # "<container> <epoch>": the restart of the open incident
 ALERTED="$STATE_DIR/health-alerted"       # when the alarm last went out
+MISSED="$STATE_DIR/missed"                # missed-<day>: that day's missed checks and restarts, for the line of the morning after
+DAY_LINE_HOUR=${DAY_LINE_HOUR:-8}
 
 log() { echo "$(date -Is) $*" >&2; }
 running() { [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]; }
@@ -93,8 +103,8 @@ api_port() {
 }
 
 # How short of memory and disk the machine is now: the share of the last 10 s and 60 s in which every task
-# waited (PSI, "full"), and what is free. It decides nothing. It is written beside every missed check, so
-# the log can say whether the API was stuck or only waiting for the disk, where a restart reads it all again.
+# waited (PSI, "full"), and what is free. It is written beside every missed check, so the log can say whether
+# the API was stuck or only waiting for the disk; starved() decides by the same numbers.
 pressure() {
   local what line out=
   for what in memory io; do
@@ -102,6 +112,15 @@ pressure() {
     out+="$what $(sed -E 's/^full avg10=([0-9.]+) avg60=([0-9.]+).*/\1%\/\2%/' <<<"$line"), "
   done
   echo "waiting in 10 s/60 s: ${out:-not known, }$(awk '/^MemAvailable/ {a=$2} /^SwapFree/ {s=$2} END {printf "%d MB free, %d MB of swap left", a/1024, s/1024}' "$MEMINFO" 2>/dev/null)"
+}
+
+starved() {  # 0 when the machine waits for its disk or its memory; a kernel that doesn't say is not starved
+  local what now
+  for what in memory io; do
+    now=$(sed -nE 's/^full avg10=([0-9]+).*/\1/p' "$PRESSURE_DIR/$what" 2>/dev/null)
+    [ "${now:-0}" -lt "$STARVED_AT" ] || return 0
+  done
+  return 1
 }
 
 api_answer() {  # the body of /api/health, short: what the alarm email quotes
@@ -137,7 +156,7 @@ api_age() {  # seconds since the container started; fails when docker cannot say
 }
 
 alarm() {  # journald, and the owner's mailbox at most once per ALERT_EVERY (mizan-cron.sh's rule)
-  local why=$1 answer minutes
+  local why=$1 minutes
   log "ALARM: $why"
   minutes=$(( ALERT_EVERY / 60 )); [ "$minutes" -ge 1 ] || minutes=1
   if [ -f "$ALERTED" ] && [ -z "$(find "$ALERTED" -mmin +"$minutes" 2>/dev/null)" ]; then
@@ -145,8 +164,17 @@ alarm() {  # journald, and the owner's mailbox at most once per ALERT_EVERY (miz
     return 0
   fi
   mkdir -p "$STATE_DIR"; touch "$ALERTED"
-  answer=$(api_answer)
-  MAIL_ENV="$MAIL_ENV" ALERT_TO="$ALERT_TO" WHY="$why" ANSWER="$answer" python3 - <<'PY' || log "alarm email could not be sent"
+  email "Mizan: the API is running but not ready" "$why
+
+Last /api/health answer: $(api_answer)
+
+The guard restarted the API once and it did not come back, so it stopped restarting it.
+On homie: journalctl -u mizan-guard, docker logs <slot>, /srv/mizan/edge/active.conf.
+This email is sent at most once per 6 hours; see deploy/failover/README.md." || log "alarm email could not be sent"
+}
+
+email() {  # email <subject> <text>, to ALERT_TO with the settings mizan-cron.sh uses
+  MAIL_ENV="$MAIL_ENV" ALERT_TO="$ALERT_TO" SUBJECT="$1" TEXT="$2" python3 - <<'PY'
 import os, smtplib, ssl
 from email.message import EmailMessage
 env = {}
@@ -155,12 +183,9 @@ for line in open(os.environ["MAIL_ENV"]):
         k, v = line.rstrip("\n").split("=", 1)
         env[k] = v.strip().strip("\"'")
 m = EmailMessage()
-m["Subject"] = "Mizan: the API is running but not ready"
+m["Subject"] = os.environ["SUBJECT"]
 m["From"] = env["EMAIL_FROM"]; m["To"] = os.environ["ALERT_TO"]
-m.set_content(os.environ["WHY"] + "\n\nLast /api/health answer: " + os.environ["ANSWER"] +
-              "\n\nThe guard restarted the API once and it did not come back, so it stopped restarting it."
-              "\nOn homie: journalctl -u mizan-guard, docker logs <slot>, /srv/mizan/edge/active.conf."
-              "\nThis email is sent at most once per 6 hours; see deploy/failover/README.md.")
+m.set_content(os.environ["TEXT"])
 port = int(env.get("EMAIL_SMTP_PORT", "587"))
 if port == 465:
     s = smtplib.SMTP_SSL(env["EMAIL_SMTP_HOST"], port, timeout=20, context=ssl.create_default_context())
@@ -168,6 +193,29 @@ else:
     s = smtplib.SMTP(env["EMAIL_SMTP_HOST"], port, timeout=20); s.starttls(context=ssl.create_default_context())
 s.login(env["EMAIL_SMTP_USER"], env["EMAIL_SMTP_PASSWORD"]); s.send_message(m); s.quit()
 PY
+}
+
+remember() {  # remember waiting|stuck|restart: one line in today's file
+  mkdir -p "$STATE_DIR"
+  echo "$(date +%H:%M) $1 $(sed -nE 's/^full avg10=([0-9]+).*/\1/p' "$PRESSURE_DIR/io" 2>/dev/null)" >> "$MISSED-$(date +%F)"
+}
+
+# A day on which checks were missed is told once, in one line, the morning after. A quiet day says nothing.
+tell_the_day() {
+  local file day line
+  [ "$(date +%-H)" -ge "$DAY_LINE_HOUR" ] || return 0
+  for file in "$MISSED"-*; do
+    day=${file##*missed-}
+    [ -f "$file" ] && [ "$day" != "$(date +%F)" ] || continue
+    line=$(awk -v day="$day" '
+      $2 == "restart" { at = at (at ? ", " : "") $1; next }
+      { n++; if (n == 1) from = $1; to = $1; if ($2 == "waiting") w++; if ($3 + 0 > io) io = $3 + 0 }
+      END { printf "%s: the site missed %d checks of its health, %s to %s, %d of them while the machine waited for its disk (at worst %d%% of the time). ", day, n, from, to, w, io
+            print at ? "The guard restarted the API at " at "." : "The guard restarted nothing." }' "$file")
+    rm -f "$file"
+    log "$line"
+    email "Mizan: homie on $day" "$line" || log "the day's email could not be sent"
+  done
 }
 
 # "latitude" / "none" / "unknown"
@@ -219,10 +267,10 @@ edge_follows() {
 # One health check of the serving container. Called only when it is running and no release holds
 # the lock; may restart it once per incident, then alarm (see the header).
 watch_health() {
-  local app=$1 age restarted_app restarted_at
+  local app=$1 age restarted_app restarted_at misses
   age=$(api_age "$app") || age=
   if [ -n "$age" ] && [ "$age" -lt "$BOOT_GRACE" ]; then
-    HEALTH_FAILS_N=0
+    HEALTH_FAILS_N=0; STARVED_N=0
     [ "$BOOTED" = "$app" ] || { BOOTED=$app; READY_SAID=; log "API ($app) started ${age}s ago: health is not judged for ${BOOT_GRACE}s"; }
     if api_health "$app"; then
       [ "$READY_SAID" = "$app" ] || { READY_SAID=$app; log "API ($app) answers, ${age}s after it started"; }
@@ -232,7 +280,7 @@ watch_health() {
   fi
   if api_health "$app"; then
     BOOTED=
-    HEALTH_FAILS_N=0
+    HEALTH_FAILS_N=0; STARVED_N=0
     if [ -f "$RESTARTED" ]; then
       rm -f "$RESTARTED" "$ALERTED"
       log "API ($app) is ready again after the guard restarted it; $(pressure)"
@@ -241,15 +289,20 @@ watch_health() {
     return 0
   fi
   BOOTED=
-  HEALTH_FAILS_N=$(( HEALTH_FAILS_N + 1 ))
-  log "API ($app) is running but /api/health is not ready ($HEALTH_FAILS_N of $HEALTH_FAILS); $(pressure)"
-  [ "$HEALTH_FAILS_N" -ge "$HEALTH_FAILS" ] || return 0
+  if starved; then
+    STARVED_N=$(( STARVED_N + 1 )); remember waiting
+    log "API ($app) is not ready while the machine waits for its disk: left alone ($STARVED_N of $STARVED_FAILS); $(pressure)"
+  else
+    HEALTH_FAILS_N=$(( HEALTH_FAILS_N + 1 )); remember stuck
+    log "API ($app) is running but /api/health is not ready ($HEALTH_FAILS_N of $HEALTH_FAILS); $(pressure)"
+  fi
+  [ "$HEALTH_FAILS_N" -ge "$HEALTH_FAILS" ] || [ "$STARVED_N" -ge "$STARVED_FAILS" ] || return 0
   if [ ! -f "$RESTARTED" ]; then
     mkdir -p "$STATE_DIR"
     echo "$app $(date +%s)" > "$RESTARTED"
-    HEALTH_FAILS_N=0
+    misses=$(( HEALTH_FAILS_N + STARVED_N )); HEALTH_FAILS_N=0; STARVED_N=0
     if docker restart "$app" >/dev/null 2>&1; then
-      log "restarted $app: running but not ready for $HEALTH_FAILS checks"
+      log "restarted $app: running but not ready for $misses checks"; remember restart
     else
       log "could not restart $app"
     fi
@@ -268,12 +321,14 @@ fi
 
 LOST_SINCE=; CONFIRM_SINCE=; NEED_CONFIRM=1   # a fresh start (boot) proves nothing yet
 START_FAILED=   # the slot we could not start, so the log says it once and not every 15 s
-HEALTH_FAILS_N=0   # consecutive failed health checks of the serving slot
+HEALTH_FAILS_N=0   # failed health checks of the serving slot since it last answered
+STARVED_N=0        # and those missed while the machine waited for its disk
 EDGE_FAILS_N=0     # consecutive times the edge had no way to a ready API
 BOOTED=            # the container whose boot window was already reported
 READY_SAID=        # and whose first answer in it was
 log "guard started"
 while true; do
+  tell_the_day
   f=$(flag)
   if [ "$f" = latitude ]; then
     fence_for_good "Cloudflare flag: latitude is the primary"
@@ -310,7 +365,7 @@ while true; do
           watch_health "$app"
         elif docker start "$app" >/dev/null 2>&1; then
           START_FAILED=
-          HEALTH_FAILS_N=0; BOOTED=
+          HEALTH_FAILS_N=0; STARVED_N=0; BOOTED=
           log "API started ($app)"
         elif [ "$START_FAILED" != "$app" ]; then
           # With slots this means the container the slot file names is gone. Never fall back to

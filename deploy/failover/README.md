@@ -59,8 +59,14 @@ Cloudflare for the flag `primary` (KV namespace `mizan-failover`), which only a 
   and restarts nothing more. Docker's healthcheck is `/healthz`, liveness only, so a wedged but
   running container used to stay down until a person noticed (2026-12-30: an exhausted connection
   pool while the disk held up every query).
-- Beside every missed check it writes how short of memory and disk the machine is (`/proc/pressure`), and how
-  long a start took until the first answer. It decides nothing by them.
+- **It doesn't restart an API that only waits for the disk.** A check missed while every task on the machine waited
+  for the disk or for memory in 25% or more of the last 10 s (`/proc/pressure`, `STARVED_AT`) is counted apart, and
+  brings a restart only after 30 (`STARVED_FAILS`, about 13 minutes). A restart reads the whole API again from that
+  same disk: on 2027-01-01 it was 99 s of an outage of 200 s. When the disk is calm again and the API still doesn't
+  answer, the three checks count as usual.
+- Beside every missed check it writes those numbers, and how long a start took until the first answer.
+- The morning after a day with missed checks, `ALERT_TO` gets one line: how many, from when to when, how many of them
+  while the machine waited for its disk, and whether the API was restarted. A quiet day sends nothing.
 - While a release holds `/srv/mizan/deploy.lock` it starts and restarts nothing.
 
 Install, on homie as root (its settings are in `/etc/mizan-failover.env`, chmod 600, with the token
