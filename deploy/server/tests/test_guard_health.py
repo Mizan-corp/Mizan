@@ -114,6 +114,7 @@ class Guard(unittest.TestCase):
         for name, body in (("docker", DOCKER), ("curl", CURL), ("python3", PYTHON3), ("sleep", SLEEP)):
             _write(self.bin / name, body)
         self.sleeps = root / "sleeps"
+        self.machine()
         self.restarts = root / "restarts"
         # The host is cut over to slots, as homie is: the serving slot is api-a.
         self.slot = root / "active-slot"
@@ -127,7 +128,7 @@ class Guard(unittest.TestCase):
             "PATH": f"{self.bin}:{os.environ['PATH']}", "STUB_LOG": str(self.log), "STUB_SLEEPS": str(self.sleeps),
             "STUB_ROUNDS": str(rounds), "STUB_RESTARTS": str(self.restarts), "STUB_HEALTHY": str(self.healthy), "STUB_STALE": str(self.stale),
             "ENV_FILE": "/nonexistent", "CF_TOKEN": "t", "CF_ACCOUNT": "a", "CF_TUNNEL": "u", "CF_KV_NAMESPACE": "k",
-            "STATE_DIR": str(self.state), "INTERVAL": "0", "HEALTH_FAILS": "2", "BOOT_GRACE": "0",
+            "STATE_DIR": str(self.state), "PRESSURE_DIR": str(self.state.parent), "INTERVAL": "0", "HEALTH_FAILS": "2", "BOOT_GRACE": "0",
             "MAIL_ENV": "/nonexistent", "ALERT_TO": "owner@example.com", "SLOT_FILE": str(self.slot),
         }
         return subprocess.run(["bash", str(GUARD), *args], env={**base, **env}, capture_output=True, text=True, timeout=60)
@@ -167,16 +168,43 @@ class Guard(unittest.TestCase):
         self.assertEqual(self.emails(), [], result.stderr)
         self.assertIn("health is not judged for 600s", result.stderr)
 
+    def machine(self, io="5.00", memory="0.10"):
+        """A machine's /proc/pressure, by default a calm one: the tests don't read the one they run on."""
+        for what, full in (("memory", memory), ("io", io)):
+            (self.state.parent / what).write_text(f"some avg10=90.00 avg60=20.00 avg300=5.00 total=9\nfull avg10={full} avg60=8.00 avg300=1.00 total=9\n")
+        return self.state.parent
+
+    def starved(self, **how):
+        return {"PRESSURE_DIR": str(self.machine(**how)), "HEALTH_FAILS": "3", "STARVED_FAILS": "6"}
+
     def test_a_missed_check_says_how_short_of_memory_and_disk_the_machine_was(self):
-        for what, full in (("memory", "12.50"), ("io", "33.10")):
-            _write(self.state.parent / what, f"some avg10=40.00 avg60=20.00 avg300=5.00 total=9\nfull avg10={full} avg60=8.00 avg300=1.00 total=9\n")
-        _write(self.state.parent / "meminfo", "MemTotal: 2000000 kB\nMemAvailable: 87040 kB\nSwapFree: 1048576 kB\n")
-        here = {"PRESSURE_DIR": str(self.state.parent), "MEMINFO": str(self.state.parent / "meminfo")}
-        said = "waiting in 10 s/60 s: memory 12.50%/8.00%, io 33.10%/8.00%, 85 MB free, 1024 MB of swap left"
-        self.assertIn(f"is not ready (1 of 3); {said}", self.run_guard(rounds=1, HEALTH_FAILS="3", **here).stderr)
-        # It decides nothing: the third missed check restarts it, however short the machine is.
-        self.sleeps.unlink()
-        self.assertEqual(self.run_guard(rounds=3, HEALTH_FAILS="3", **here).returncode and self.restarted(), ["docker restart mizan-api-a-1"])
+        (self.state.parent / "meminfo").write_text("MemTotal: 2000000 kB\nMemAvailable: 87040 kB\nSwapFree: 1048576 kB\n")
+        said = "waiting in 10 s/60 s: memory 12.50%/8.00%, io 24.90%/8.00%, 85 MB free, 1024 MB of swap left"
+        result = self.run_guard(rounds=1, MEMINFO=str(self.state.parent / "meminfo"), **self.starved(memory="12.50", io="24.90"))
+        self.assertIn(f"is not ready (1 of 3); {said}", result.stderr)
+
+    def test_an_api_that_only_waits_for_the_disk_is_not_restarted(self):
+        # 2027-01-01: three missed checks in a storm of 12 minutes, and the restart read the API again from that disk.
+        for short in ({"io": "39.02"}, {"memory": "25.00"}):
+            result = self.run_guard(rounds=5, **self.starved(**short))
+            self.assertEqual((self.restarted(), self.emails()), ([], []), result.stderr)
+            self.assertIn("left alone (5 of 6); waiting in 10 s/60 s", result.stderr)
+            self.sleeps.unlink()
+
+    def test_an_api_stuck_through_a_very_long_wait_is_restarted_once_all_the_same(self):
+        result = self.run_guard(rounds=11, **self.starved(io="58.00"))
+        self.assertEqual(self.restarted(), ["docker restart mizan-api-a-1"], result.stderr)
+        self.assertIn("not ready for 6 checks", result.stderr)
+
+    def test_an_api_still_stuck_when_the_disk_is_calm_again_is_restarted(self):
+        # 2026-12-30: the slow disk left the pool exhausted, and only a restart gave it back.
+        here = self.starved(io="58.00")
+        _write(self.bin / "sleep", SLEEP.replace("exit 0", '[ "$n" -lt 4 ] || sed -i "s/^full avg10=58.00/full avg10=3.00/" "$PRESSURE_DIR/io"\nexit 0'))
+        result = self.run_guard(rounds=6, **here)
+        self.assertEqual(self.restarted(), [], result.stderr)
+        self.assertIn("left alone (4 of 6)", result.stderr); self.assertIn("is not ready (2 of 3)", result.stderr)
+        self.sleeps.unlink(); self.starved(io="58.00")
+        self.assertEqual(self.run_guard(rounds=7, **here).returncode and self.restarted(), ["docker restart mizan-api-a-1"])
 
     def test_a_kernel_without_pressure_files_is_no_reason_to_stop_watching(self):
         result = self.run_guard(rounds=8, PRESSURE_DIR="/nonexistent", MEMINFO="/nonexistent")

@@ -78,7 +78,8 @@ running for longer than its boot window and has not answered `/api/health` with 
 in a row is restarted once, and if it is still not ready a boot window later the guard alarms and
 stops restarting it. That is the failure of 2026-12-30, when heavy disk I/O slowed queries past the
 pool timeout, every pooled connection stayed busy, and the API answered 503 until a person restarted
-it: the container was running the whole time, so `/healthz` said fine.
+it: the container was running the whole time, so `/healthz` said fine. A check missed
+while the machine itself waits for its disk doesn't count towards the three (2027-01-01).
 
 ## What a start costs
 
