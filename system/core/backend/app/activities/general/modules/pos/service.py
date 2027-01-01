@@ -30,8 +30,15 @@ if TYPE_CHECKING:
     from app.platform.auth.models.user import User
 
 
+async def sent_before(db: AsyncSession, local_id: uuid.UUID | None) -> Shift | None:
+    """The shift a device sent with this id, open or closed since."""
+    if local_id is None:
+        return None
+    return await db.scalar(select(Shift).where(Shift.tenant_id == bound_tenant_id(), Shift.local_id == local_id))
+
+
 async def open_shift(db: AsyncSession, cashier_id: uuid.UUID, warehouse_id: uuid.UUID, initial_amount: Decimal, supervisor_id: uuid.UUID | None = None,
-                     opened_at: datetime | None = None, by=None, cashier_opened: bool = False) -> Shift:
+                     opened_at: datetime | None = None, by=None, cashier_opened: bool = False, local_id: uuid.UUID | None = None) -> Shift:
     """Open a new shift; `by`: a manager does it for a stopped cashier (stopped_till.py), or only sends the one they
     had opened (`cashier_opened`). One open shift per (cashier, warehouse): concurrent opens wait on an
     advisory lock keyed in SQL (hashtext: the same in every process, unlike Python's hash()), and
@@ -53,6 +60,8 @@ async def open_shift(db: AsyncSession, cashier_id: uuid.UUID, warehouse_id: uuid
             raise NotFoundError("المشرف غير موجود")
     await db.execute(sqlt("SELECT pg_advisory_xact_lock(hashtext(:k))"),
                      {"k": f"shift-open:{current_tenant_id.get()}:{cashier_id}:{warehouse_id}"})
+    if (first := await sent_before(db, local_id)) is not None:  # its copy came at the same moment
+        return first
 
     existing = await db.execute(
         select(Shift.id).where(
@@ -69,6 +78,7 @@ async def open_shift(db: AsyncSession, cashier_id: uuid.UUID, warehouse_id: uuid
         warehouse_id=warehouse_id,
         supervisor_id=supervisor_id,
         initial_amount=initial_amount,
+        local_id=local_id,
     )
     if opened_at is not None:
         # Opened on the till without a connection: not before the cashier's last one there closed.

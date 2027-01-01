@@ -3,6 +3,7 @@ import { ApiError, isUnreachable } from "@/lib/api";
 import {
   alone, isRefusal, newLocalId, type NewSale, NotKept, type QueuedSale, type RecordIo, recordSale, type SendIo, sendSales, whenReleased, withAge, withLocalId,
 } from "../offline";
+import type { SaleResult } from "../alreadyRecorded";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -112,6 +113,35 @@ describe("sending the saved sales", () => {
     io.post.mockRejectedValueOnce(new ApiError(400, "المخزون غير كافي"));
     expect(await sendSales(sales, io)).toMatchObject({ sent: 1, failed: 1, stopped: null });
     expect(queue.get("1")).toMatchObject({ status: "failed", error: "المخزون غير كافي" });
+  });
+
+  it("one the server had already, paid another way, stays for the cashier to see; paid the same, it leaves", async () => {
+    const kept = (id: string, pay: object) => sale(id, {
+      summary: { total: "45.00", cash: "45.00", customer: null, lines: [] },
+      payload: { local_id: `lid-${id}`, warehouse_id: "w", shift_id: "s1", customer_id: null, is_credit: false, payment_method: "cash", wallet_id: null, paid_amount: "50.00",
+        items: [{ product_id: "p", qty: "1" }, { product_id: "p", qty: "2.000" }], ...pay } });
+    const had = (payments: object[], more = {}) => async () => ({ id: "s", invoice_number: "INV-1", already_recorded: true, customer_id: null, customer_name: null, items: [{ product_id: "p", qty: "2" }, { product_id: "p", qty: "1" }], payments, ...more }) as SaleResult;
+    const cash = { method: "cash", amount: "45.00" }, wallet = { method: "wallet", amount: "45.00", wallet_id: "w1", name: "فودافون" };
+    for (const [pay, was, more, stays] of [
+      [{}, [cash], {}, undefined],
+      [{ payment_method: "wallet", wallet_id: "w1" }, [wallet], {}, undefined],
+      [{}, [wallet], {}, { paid: [wallet] }],
+      [{ payments: [{ method: "cash", amount: "20" }, { method: "wallet", amount: "25", wallet_id: "w1" }] }, [cash], {}, { paid: [cash] }],
+      [{}, [cash], { status: "cancelled" }, { gone: "cancelled" }],
+    ] as const) {
+      const sales = [kept("1", pay)], { io, queue } = world(sales);
+      io.post.mockImplementationOnce(had([...was], more));
+      expect(await sendSales(sales, io)).toMatchObject({ sent: 1, failed: 0 });
+      if (stays) expect(queue.get("1")).toMatchObject({ status: "recorded", recorded: { id: "s", invoice_number: "INV-1", before: stays } });
+      else expect(queue.size).toBe(0);
+    }
+  });
+
+  it("one whose number has another sale stays on the till: it was never recorded", async () => {
+    const { io, queue } = world([sale("1")]);
+    io.post.mockRejectedValueOnce(new ApiError(409, "اتسجّلت قبل كده", { detail: "اتسجّلت قبل كده", recorded: { id: "s", invoice_number: "INV-1" } }));
+    expect(await sendSales([sale("1")], io)).toMatchObject({ sent: 0, failed: 1 });
+    expect(queue.get("1")).toMatchObject({ status: "failed", error: "اتسجّلت قبل كده" });
   });
 
   it("keeps the reason in English too when the server gives it, and only as long as it is the reason", async () => {

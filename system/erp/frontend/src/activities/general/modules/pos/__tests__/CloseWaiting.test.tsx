@@ -14,7 +14,7 @@ vi.mock("@/stores/auth", () => {
 const queue = vi.hoisted(() => ({ others: [] as unknown[] }));
 vi.mock("@app/lib/saleSync", async (real) => ({
   ...(await real<object>()),
-  useSaleQueue: () => ({ sending: false, mine: [], waiting: [], failed: [], others: queue.others, unfinished: [] }),
+  useSaleQueue: () => ({ sending: false, mine: [], waiting: [], failed: [], others: queue.others, otherwise: [], unfinished: [] }),
 }));
 const { syncedHere } = vi.hoisted(() => ({ syncedHere: vi.fn() }));
 vi.mock("../offlineTill", () => ({ syncedHere }));

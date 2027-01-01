@@ -11,10 +11,12 @@ import { D, dateTime, formatTime, moneyEGP, qty } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
+import { paidNow, type Sent } from "@app/lib/alreadyRecorded";
 import type { QueuedSale } from "@app/lib/offline";
-import { discardSale, retrySale, sendInNewShift, sendWaiting, useDeviceKeeps, useSaleQueue } from "@app/lib/saleSync";
+import { discardSale, retrySale, sendInNewShift, sendWaiting, told, useDeviceKeeps, useSaleQueue } from "@app/lib/saleSync";
 import { useTemporaryReceipt } from "../hooks/useTemporaryReceipt";
 import { type Sold, temporaryNumber } from "../temporaryReceipt";
+import { KeptOtherwise } from "./AlreadyRecorded";
 import "../posStrings";
 
 export function ConnectionNotice({ syncedAt }: { syncedAt?: string }) {
@@ -48,7 +50,7 @@ export function ConnectionNotice({ syncedAt }: { syncedAt?: string }) {
 export function SavedSalesChips({ onOpen }: { onOpen: () => void }) {
   const { tf } = useErpText();
   const { waiting, failed, others } = useSaleQueue();
-  const stopped = useStoppedSellers();
+  const stopped = useStoppedSellers(), otherwise = useRecordedOtherwise(stopped);
   const toSend = others.filter((s) => stopped.some((u) => u.id === s.user_id)).length; // by the reader, not by themselves
   const later = waiting.length + others.length - toSend;
   const chip = "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 pointer-coarse:min-h-11 pointer-coarse:px-4 text-[11px] font-bold transition";
@@ -70,6 +72,11 @@ export function SavedSalesChips({ onOpen }: { onOpen: () => void }) {
           <TriangleAlert size={12} aria-hidden /> {tf("ما اتسجّلتش، شوف السبب: {n}", { n: failed.length })}
         </button>
       )}
+      {otherwise.length > 0 && (
+        <button type="button" onClick={open} className={`${chip} bg-warning/10 text-warning-ink hover:bg-warning/20`}>
+          <TriangleAlert size={12} aria-hidden /> {tf("اتسجّلت قبل كده بدفع تاني، شوفها: {n}", { n: otherwise.length })}
+        </button>
+      )}
     </>
   );
 }
@@ -77,10 +84,11 @@ export function SavedSalesChips({ onOpen }: { onOpen: () => void }) {
 /** Colleagues who sold on this device and can't sign in to send it, their access being stopped, for whoever may
  * send it instead: who approves at the counter. */
 export function useStoppedSellers(): { id: string; full_name: string }[] {
-  const { others } = useSaleQueue();
+  const { others, otherwise } = useSaleQueue();
+  const me = useAuth((s) => s.user?.id);
   const may = useAuth((s) => !!s.user?.is_manager || s.can("supervise"));
   const reachable = useConnection((s) => s.reachable);
-  const ids = [...new Set(others.map((s) => s.user_id!))].sort();
+  const ids = [...new Set([...others, ...otherwise.filter((s) => s.user_id && s.user_id !== me)].map((s) => s.user_id!))].sort();
   const stopped = useQuery({
     queryKey: ["stopped-cashiers", ids],
     queryFn: () => api.get<{ id: string; full_name: string }[]>(`/shifts/stopped-cashiers?${ids.map((id) => `ids=${id}`).join("&")}`),
@@ -88,6 +96,33 @@ export function useStoppedSellers(): { id: string; full_name: string }[] {
     retry: false,
   });
   return may && ids.length ? stopped.data ?? [] : [];
+}
+
+/** Those recorded another way than they were kept that the reader is told of: their own, or a stopped colleague's they sent. */
+export function useRecordedOtherwise(stopped: { id: string }[]): QueuedSale[] {
+  const { otherwise } = useSaleQueue();
+  const me = useAuth((s) => s.user?.id);
+  return otherwise.filter((s) => !s.user_id || s.user_id === me || stopped.some((u) => u.id === s.user_id));
+}
+
+function RecordedOtherwise({ sale }: { sale: QueuedSale }) {
+  const { t, tf } = useErpText();
+  const s = sale.summary, was = sale.recorded;
+  if (!was?.before || !s) return null;
+  return (
+    <li className="precision-surface flex flex-col gap-2 rounded-xl p-3 text-xs leading-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-bold">{tf("فاتورة {number}", { number: was.invoice_number })}</p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground"><bdi className="num">{temporaryNumber(sale.id)}</bdi> · {dateTime(sale.savedAt)}{sale.user_name ? ` · ${sale.user_name}` : ""}</p>
+        </div>
+        <Money value={Number(s.total)} className="shrink-0 text-sm font-bold" />
+      </div>
+      <p className="line-clamp-2 text-muted-foreground">{s.lines.map((l) => `${l.name} × ${qty(l.qty)}`).join(t("، "))}</p>
+      <KeptOtherwise before={was.before} kept={paidNow(sale.payload as unknown as Sent, D(s.total))} customer={s.customer} />
+      <Button variant="outline" className="h-9 pointer-coarse:h-11 self-start text-xs" onClick={() => { sound.click(); void told(sale.id); }}>{t("شفتها، شيلها من هنا")}</Button>
+    </li>
+  );
 }
 
 const WHY = ["العميل رجّع الحاجة", "سجّلتها من جديد", "كانت تجربة"];
@@ -173,7 +208,7 @@ function SavedSale({ sale, mine, onDiscard }: { sale: QueuedSale; mine: boolean;
 
 export function SavedSalesDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t, tf } = useErpText();
-  const stopped = useStoppedSellers();
+  const stopped = useStoppedSellers(), otherwise = useRecordedOtherwise(stopped);
   const { mine, waiting, failed, others, sending } = useSaleQueue();
   const reachable = useConnection((s) => s.reachable);
   const [discarding, setDiscarding] = useState<QueuedSale | null>(null);
@@ -183,14 +218,15 @@ export function SavedSalesDialog({ open, onClose }: { open: boolean; onClose: ()
     <>
       <Modal open={open && !discarding} onClose={onClose} title={t("فواتير محفوظة على الجهاز ده")}>
         <div className="flex flex-col gap-3">
-          {!mine.length && !others.length && (
+          {!mine.length && !others.length && !otherwise.length && (
             <p className="p-6 text-center text-xs text-muted-foreground">{t("كل الفواتير أُرسلت، ولا شيء محفوظ على الجهاز.")}</p>
           )}
           {failed.length > 0 && (
             <p className="text-xs text-muted-foreground">{t("عالج السبب (مع المدير إن لزم) ثم أعد الإرسال. الفاتورة المحذوفة لا تُسجَّل في المبيعات ولا تُخصم من المخزون.")}</p>
           )}
-          {rows.length + colleagues.length > 0 && (
+          {rows.length + colleagues.length + otherwise.length > 0 && (
             <ul className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto">
+              {otherwise.map((s) => <RecordedOtherwise key={s.id} sale={s} />)}
               {rows.map((s) => <SavedSale key={s.id} sale={s} mine onDiscard={() => setDiscarding(s)} />)}
               {colleagues.map((s) => <SavedSale key={s.id} sale={s} mine={false} onDiscard={() => undefined} />)}
             </ul>
