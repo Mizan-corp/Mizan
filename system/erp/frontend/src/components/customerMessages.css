@@ -1,2 +1,3 @@
 /* The text of a ready message for a customer (CustomerMessages.tsx). */
 .customer-message{margin:0;border:1px solid var(--border,#d9cbea);border-radius:8px;background:var(--muted,#faf7ff);padding:10px 12px;line-height:1.7;white-space:pre-line;overflow-wrap:anywhere}
+.customer-message[aria-busy=true]{opacity:.5}

@@ -5,7 +5,7 @@
 // deleting. The step column header must read "المرحلة" (the mockup had "المحلة"), and the
 // current-step label is its own line.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const state = vi.hoisted(() => ({
   list: vi.fn(),
@@ -207,6 +207,38 @@ describe("RepairsPage", () => {
       }),
     );
     await waitFor(() => expect(state.list).toHaveBeenCalledTimes(2));
+  });
+
+  it("takes no device before it knows the form's fields: it says they couldn't be had, and asks again", async () => {
+    const fields = [{ key: "device_password", label: "باسورد الجهاز", type: "text", sensitive: true }, { key: "accessories", label: "المستلم مع الجهاز", type: "text", required: true }];
+    const missing = "فيه خانات هنا مقدرناش نجيبها. جرّب تاني قبل ما تستلم الجهاز.";
+    state.list.mockRejectedValue(new Error("no answer"));
+    state.create.mockResolvedValue({ ok: true, item: row });
+    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
+    await screen.findByRole("button", { name: /إعادة المحاولة/ });
+    fireEvent.click(screen.getByRole("button", { name: /تذكرة جديدة/ }));
+    for (const [label, typed] of [["اسم العميل", "منى علي"], ["رقم التليفون", "01112223334"], ["الجهاز", "Dell Inspiron"]])
+      fireEvent.change(screen.getByLabelText(label), { target: { value: typed } });
+    const book = () => screen.getByRole<HTMLButtonElement>("button", { name: "إنشاء التذكرة" });
+    expect(screen.getByText(missing)).toBeTruthy();
+    expect(book().disabled).toBe(true);
+    fireEvent.submit(book().closest("form")!); // Enter in a box
+    expect(state.create).not.toHaveBeenCalled();
+
+    // Asked again, it says it is on its way; what was typed stays.
+    let answer!: (out: object) => void;
+    state.list.mockReturnValueOnce(new Promise((done) => { answer = done; }));
+    fireEvent.click(screen.getByRole("button", { name: "جرّب تاني" }));
+    expect(await screen.findByText("بنجيب باقي الخانات...")).toBeTruthy();
+    expect(book().disabled).toBe(true);
+    await act(async () => answer({ items: [], stages: STAGES, fields }));
+    expect(screen.queryByText(missing)).toBeNull();
+    expect(screen.getByLabelText("باسورد الجهاز")).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>("الجهاز").value).toBe("Dell Inspiron");
+    expect(book().disabled).toBe(true); // what came with it is asked for first
+    fireEvent.change(screen.getByLabelText(/المستلم مع الجهاز/), { target: { value: "شاحن" } });
+    fireEvent.click(book());
+    await waitFor(() => expect(state.create).toHaveBeenCalledWith(expect.objectContaining({ customer_name: "منى علي", device_label: "Dell Inspiron", extra: { accessories: "شاحن" } })));
   });
 
   it("keeps the create button disabled until the required fields are filled", async () => {
