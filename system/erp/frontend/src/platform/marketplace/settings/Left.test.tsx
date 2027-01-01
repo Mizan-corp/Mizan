@@ -24,6 +24,8 @@ const submit = (within_: HTMLElement) => within(within_).getByRole("button", { n
 beforeEach(() => { h.download.mockResolvedValue(undefined); });
 afterEach(() => { cleanup(); vi.clearAllMocks(); useI18nStore.setState({ locale: "ar" }); });
 
+const FILES = { ar: "الصور والأشعة مش في النسخة. نزّلها الأول لو محتاجها.", en: "Images and scans aren't in the copy. Download them first if you need them." };
+
 describe("what a closed part left", () => {
   it("isn't there when nothing was left", async () => {
     h.get.mockResolvedValue([]);
@@ -41,6 +43,7 @@ describe("what a closed part left", () => {
     const dialog = await screen.findByRole("dialog");
     expect(submit(dialog).disabled).toBe(true);
     expect([...dialog.querySelectorAll("dl > div")].map((r) => r.textContent), "how many go, by kind").toEqual(["المرضى1,240", "الزيارات3"]);
+    expect(within(dialog).queryByText(FILES.ar), "it has no files").toBeNull();
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: " مسح " } });
     fireEvent.click(submit(dialog));
     await waitFor(() => expect(h.post).toHaveBeenCalledWith("/modules/left/clinic/delete", { confirm: " مسح " }));
@@ -50,7 +53,7 @@ describe("what a closed part left", () => {
   });
 
   it("asks which when there are several, and keeps the reason of a refusal in sight", async () => {
-    h.get.mockResolvedValue([CLINIC, TABLES]);
+    h.get.mockResolvedValue([{ ...CLINIC, not_in_the_copy: FILES }, TABLES]);
     h.post.mockRejectedValue(new Error("مفيش بيانات تتمسح"));
     mount();
     fireEvent.click(await screen.findByRole("button", { name: "امسحها…" }));
@@ -58,6 +61,8 @@ describe("what a closed part left", () => {
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "مسح" } });
     expect(submit(dialog).disabled, "none is chosen").toBe(true);
     expect(dialog.querySelector("dl"), "nothing is counted before one is chosen").toBeNull();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "العيادة" }));
+    expect(within(dialog).getByText(FILES.ar), "its files aren't in the copy").toBeTruthy();
     fireEvent.click(within(dialog).getByRole("radio", { name: "المطعم" }));
     expect(dialog.querySelector("dl")!.textContent).toBe("الترابيزات12");
     fireEvent.click(submit(dialog));

@@ -17,7 +17,7 @@ from pathlib import Path
 
 from test_uploads_readback import TID, FakeDB, InstalledServer, file_row, user_with
 
-from app.framework import files
+from app.framework import files, shape
 from app.framework import uploads_readback as readback
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -87,6 +87,12 @@ class Kinds(unittest.TestCase):
     def test_each_is_stored_where_its_listing_says(self):
         for kind, by in stored().items():
             self.assertEqual(by, {"store_private" if KINDS[kind] == PRIVATE else "store"}, kind)
+
+    def test_a_modules_private_files_are_deleted_with_its_records(self):
+        said = {kind: module for module in shape.switching() for kind in shape.files_of(module)}
+        self.assertEqual(set(said), {k for k, is_ in KINDS.items() if is_ == PRIVATE}, "FILES in the module's switching.py")
+        for module in set(said.values()):
+            self.assertEqual(len(shape._told(module, "NOT_IN_THE_COPY") or ()), 2, module)
 
     def test_nginx_gives_pictures_and_refuses_papers(self):
         for block in upload_blocks():

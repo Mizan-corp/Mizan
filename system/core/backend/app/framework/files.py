@@ -28,15 +28,17 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from collections.abc import Iterable
 from datetime import datetime
 
 from fastapi import HTTPException
 from fastapi.responses import FileResponse, Response
-from sqlalchemy import BigInteger, DateTime, LargeBinary, String, func, select, text
+from sqlalchemy import BigInteger, DateTime, LargeBinary, String, delete, func, select, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.exceptions import Refusal
 from app.db.base import Base
 from app.platform.tenancy.context import TenantScoped, bound_tenant_id, current_tenant_id
 
@@ -397,6 +399,26 @@ async def remove(db: AsyncSession, *, kind: str | None = None, owner_id: str | N
         log.warning("could not delete %d stored file(s); their records are removed anyway", len(rows))
     for r in rows:
         await db.delete(r)
+
+
+async def remove_private(db: AsyncSession, kinds: Iterable[str]) -> None:
+    """Delete all of the workspace's private files of these kinds, with their records. The last thing before the caller commits: a
+    file that can't be deleted refuses it all, so none is left that no record knows, and it can be done again. What is gone
+    from the storage already doesn't stop it, and neither does a file whose upload was never recorded."""
+    tenant_id, kinds = bound_tenant_id(), list(kinds)
+    await db.execute(delete(WorkspaceFile).where(WorkspaceFile.tenant_id == tenant_id, WorkspaceFile.kind.in_(kinds)))
+    await db.flush()
+    try:
+        for kind in kinds:
+            place = f"{_prefix(tenant_id)}{kind}"
+            if os.path.isdir(folder := os.path.join(_private_dir(), place)):
+                await asyncio.to_thread(shutil.rmtree, folder)
+            if _blob_token():
+                await _Blob().delete_prefix(f"private/{place}/")
+    except (OSError, HTTPException) as e:
+        log.error("could not delete the private files of workspace %s: %s", tenant_id, e)
+        raise Refusal(409, "الصور والملفات ما اتمسحتش كلها، فباقي البيانات لسه موجودة. جرّب تاني.",
+                      "Not all the images and files could be deleted, so the rest of the data is still here. Try again.") from None
 
 
 async def discard(urls: list[str]) -> None:

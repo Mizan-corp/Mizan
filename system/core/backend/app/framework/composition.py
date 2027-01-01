@@ -208,6 +208,17 @@ async def _delete_data(db: AsyncSession, tenant_id, module_ids: list[str], user_
                 await db.execute(text(f"DELETE FROM {table.name} WHERE tenant_id = :t"), {"t": tenant_id})
 
 
+async def delete_files(db: AsyncSession, module_ids: list[str]) -> None:
+    """The private files of modules whose data was deleted (`FILES` in switching.py). Called last, when only the commit is
+    left: a file can't be brought back, and one that can't be deleted refuses all of it."""
+    from app.framework.files import remove_private
+    from app.framework.shape import files_of
+
+    await db.flush()
+    if kinds := [kind for mid in module_ids if not keeps_data(mid) for kind in files_of(mid)]:
+        await remove_private(db, kinds)
+
+
 async def turn_off(db: AsyncSession, tenant, module_id: str, user_id, at: datetime | None = None) -> list[str]:
     """Turn a module off with those that need it; answers all that went. Nothing is deleted. `at`: when, for one of several
     turned off together, since what has the same time stopped because of the same one (`stopped`)."""
@@ -240,7 +251,7 @@ async def has_left(db: AsyncSession, module_id: str) -> bool:
 
 
 async def delete_left(db: AsyncSession, tenant, module_id: str, user_id) -> None:
-    """Delete what a module that is off left, and keep a copy of it with the record."""
+    """Delete what a module that is off left, its files too, and keep a copy of its records. The caller commits, and does nothing before that."""
     if keeps_data(module_id) or module_id in canonical_modules(tenant.active_modules or []):
         raise HTTPException(409, "البيانات دي مابتتمسحش")
     export = await _export(db, tenant.id, [module_id])
@@ -249,6 +260,7 @@ async def delete_left(db: AsyncSession, tenant, module_id: str, user_id) -> None
     await db.execute(text("DELETE FROM module_retention WHERE tenant_id = :t AND module_id = ANY(:m) AND mode = 'kept'"),
                      {"t": tenant.id, "m": stored_ids(module_id)})
     db.add(ModuleRetention(module_id=module_id, mode="deleted", removed_by=user_id, export=export, **({"removed_at": off} if off else {})))
+    await delete_files(db, [module_id])
 
 
 async def stopped(db: AsyncSession) -> dict[str, set[str]]:

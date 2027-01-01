@@ -146,7 +146,8 @@ with exactly those numbers may never have been measured.
   `encounter_id`, `notes`): a doctor or nurse who reaches the record. At most 50 MB (read in chunks,
   413 beyond); the type comes from the bytes (JPEG, PNG, WebP, DICOM's `DICM` marker or a `.dcm`
   starting with a group-0008 tag), never from the declared type or name (415 otherwise). Stored with
-  `files.store_private`; counted in the storage quota.
+  `files.store_private`; counted in the storage quota. Deleting the clinic's data once it is off deletes
+  every image and signature of the shop too (`FILES` in `switching.py`); the copy has none of them.
 - `GET /clinic/patients/{id}/images` (logged: `images`) returns each image with a signed link
   (`url`, 5 minutes); `GET /clinic/images/{id}/link` renews one; `DELETE /clinic/images/{id}` (the
   uploader or a doctor) removes the file and the row. Opening a link is logged again (`image`).
