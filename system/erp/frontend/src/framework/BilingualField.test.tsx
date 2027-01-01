@@ -55,6 +55,11 @@ describe("BilingualField", () => {
     expect(onChange).toHaveBeenLastCalledWith({ ar: "سطر أول\nسطر تاني", en: "" });
   });
 
+  it("opens one line typed with no marks as it was typed", () => {
+    render(<BilingualField id="d" kind="rich" value={{ ar: "قص &amp; لصق", en: "5 &lt; 10 & up" }} onChange={vi.fn()} />);
+    expect(screen.getAllByRole("textbox").map((box) => box.textContent)).toEqual(["قص & لصق", "5 < 10 & up"]);
+  });
+
   it("takes the screen's own names for each language", () => {
     render(<BilingualField id="svc" value={{ ar: "", en: "" }} onChange={vi.fn()}
                            ariaLabels={{ ar: "اسم الخدمة", en: "اسم الخدمة بالإنجليزية" }} />);

@@ -309,6 +309,8 @@ def test_a_text_is_cut_at_its_headings_into_blocks_a_page_can_hold():
 
     assert blocks(TEXT) == [(0, '<p dir="auto">لو صوت المروحة عالي، نضّف الفتحات.</p>'), (2, "جرّب ده الأول"), (0, '<ol><li dir="auto">اقفله</li></ol>')]
     assert blocks("سطر\nوسطر & تاني") == [(0, '<p dir="auto">سطر</p><p dir="auto">وسطر &amp; تاني</p>')]  # typed with no marks
+    one = "جرّب الأول. &lt;b&gt;ده نص&lt;/b&gt; &amp; كمان"  # one line in the form: the browser's own writing of it
+    assert blocks(one) == [(0, f'<p dir="auto">{one}</p>')] and opening(one, 100) == "جرّب الأول. <b>ده نص</b> & كمان"
     # Words outside a paragraph, an empty heading, a smaller one, and a link with a ">" in its address.
     assert blocks('كلام <strong>تقيل</strong><h3><br></h3><h4>أصغر &amp; أدق</h4><p><a href="https://a.example/?x=>1">هنا</a></p>') == [
         (0, "كلام <strong>تقيل</strong>"), (3, "أصغر & أدق"), (0, '<p dir="auto"><a href="https://a.example/?x=>1" rel="noopener noreferrer">هنا</a></p>')]
