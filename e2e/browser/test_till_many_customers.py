@@ -7,7 +7,7 @@ import uuid
 import pytest
 from conftest import answered, erp_sign_in, workspace_url
 from playwright.sync_api import Page, expect
-from test_till_offline import _open_till, shop  # noqa: F401  (a fixture)
+from test_till_offline import ON_DEVICE, _open_till, shop  # noqa: F401  (a fixture)
 from test_till_scanning import _scan
 
 FIND = "اسم العميل أو رقمه"
@@ -88,6 +88,7 @@ def test_the_new_till_finds_one_past_the_first_two_hundred(page: Page, shop, far
     assert _owes(shop, far) == 45
 
     # He is one of the till's own now: there without a connection, where the others past the list can't be looked for.
+    page.wait_for_function(f"async () => await ({ON_DEVICE})() === 0")
     page.spy.append([int(time.time() * 1000) % 10_000_000, "THE TEST reloads"])
     with answered(page, "/api/pos/offline"):
         page.reload()

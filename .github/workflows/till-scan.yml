@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tree: [e461d8df4, 69fd44284]
+        tree: [e461d8df4]
         n: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
@@ -85,18 +85,6 @@ jobs:
             curl -s -o /dev/null http://localhost:$port
           done
 
-      - name: As CI runs them, up to this test
-        id: cold
-        working-directory: e2e
-        continue-on-error: true
-        env:
-          E2E_BROWSER: "1"
-          E2E_API_BASE: http://localhost:8000
-          E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5433/inventory_db
-          E2E_SHOWN: /tmp/shown/cold
-        run: |
-          python -m pytest -q --no-header --tb=line browser/test_confirm_window.py browser/test_flows.py browser/test_labels.py browser/test_moved_address.py browser/test_page_start.py browser/test_phone_lists.py browser/test_reports_overview.py browser/test_restaurant_day.py browser/test_sheet_pages.py browser/test_stocktake_scanning.py browser/test_till_discount.py browser/test_till_many_customers.py
-
       - name: The same test again, everything warm
         working-directory: e2e
         continue-on-error: true
@@ -106,7 +94,7 @@ jobs:
           E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5433/inventory_db
           E2E_SHOWN: /tmp/shown/warm
         run: |
-          for i in 1 2 3 4 5; do python -m pytest -q --no-header --tb=line browser/test_till_many_customers.py::test_the_new_till_finds_one_past_the_first_two_hundred || true; done
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do python -m pytest -q --no-header --tb=line browser/test_till_many_customers.py::test_the_new_till_finds_one_past_the_first_two_hundred || true; done
 
       - name: What the page builder said
         if: always()
