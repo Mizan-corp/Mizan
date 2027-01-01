@@ -44,6 +44,7 @@ addErpStrings({
   "اطبع الإيصال": "Print the receipt", "اطبع عرض السعر": "Print the quotation", "بيعة جديدة": "New sale",
   "أو امسح أول صنف للعميل اللي بعده.": "Or scan the next customer’s first item.",
   "اقرا الأول اللي مكتوب عن البيعة اللي فاتت، ودوس «بيعة جديدة».": "First read what it says about the last sale, then press “New sale”.",
+  "بنفتح أصناف الفرع. اللي تمسحه دلوقتي هينزل أول ما تفتح.": "Opening the branch’s items. What you scan now lands as soon as they open.",
   "أول صنف تمسحه هينزل هنا.": "The first item you scan lands here.",
   "متعلّقة": "On hold", "المتعلّقة": "On hold", "الفواتير المتعلّقة": "Sales on hold", "مفيش فواتير متعلّقة.": "Nothing on hold.",
   "امسح فاتورة الساعة {time}": "Delete the one held at {time}",
