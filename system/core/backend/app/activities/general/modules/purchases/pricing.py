@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.inventory.services.stock import cost_today, lock_many, price_known, type_costs
+from app.activities.general.modules.inventory.services.stock import cost_today, lock_held, price_known, type_costs
 from app.activities.general.modules.purchases.models.purchase import PurchaseOrder, PurchaseOrderItem
 from app.activities.general.modules.purchases.models.purchase_receipt import PurchaseReceipt, PurchaseReceiptItem
 from app.core.exceptions import NotFoundError
@@ -102,7 +102,7 @@ async def set_prices(db: AsyncSession, po_id: uuid.UUID, data: Any, user: User, 
                               prices_include_vat=inclusive if cfg.registered else None, prices_only=True, created_by=user.id)
     db.add(receipt)
     await db.flush()
-    await lock_many(db, po.warehouse_id, [lines[i].product_id for i in typed])
+    await lock_held(db, {lines[i].product_id for i in typed})  # in every branch, before the first is priced: a sale of two of them waits here
     total = tax_total = held = first_cost = sold = ZERO
     for line_id, cost in typed.items():
         line = lines[line_id]
