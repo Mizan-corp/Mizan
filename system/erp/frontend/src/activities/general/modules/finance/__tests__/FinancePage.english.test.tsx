@@ -33,7 +33,7 @@ const API: Record<string, unknown> = {
 };
 vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: { get: async (path: string) => API[path] ?? {} } }));
 vi.mock("@/stores/auth", () => ({ useAuth: Object.assign((pick: (s: unknown) => unknown) => pick(STATE), { getState: () => STATE }) }));
-const STATE = { user: { id: "u1", is_manager: true }, tenant: null, can: () => true };
+const STATE = { user: { id: "u1", is_manager: true }, tenant: null, can: (..._right: string[]) => true };
 
 configure({ asyncUtilTimeout: 10_000 });
 vi.setConfig({ testTimeout: 30_000 });
@@ -56,6 +56,22 @@ describe("the finance page in English", () => {
     ["Cash movements", "Total in"], ["Safes and wallets", "Vodafone Cash"], ["Expenses", "Draft, waiting for approval"],
     ["Categories and payees", /^Tax no\. 123456789/], ["Closing the months", /^Reopened .* — A late bill$/],
   ])("%s", open);
+
+  it("an accountant adds a category, and is shown no way to change one", async () => {
+    STATE.can = (...right) => right[0] !== "admin";
+    try {
+      await open("Categories and payees", /Only the general manager changes or deletes one\.$/);
+      await Promise.all([screen.findByText("Rent"), screen.findByText("The landlord")]);
+      const named = screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent!.trim());
+      expect(named).toContain("Category");
+      expect(named.filter((n) => /Rent|Tips/.test(n))).toEqual([]);
+      expect(named.filter((n) => /The landlord/.test(n))).toHaveLength(2); // the payees as they were
+      expect(screen.getByText("Rent").closest("table")!.querySelectorAll("th")).toHaveLength(3);
+    } finally { STATE.can = () => true; }
+    cleanup();
+    await open("Categories and payees", /never deleted/);
+    expect(await screen.findAllByRole("button", { name: /Rent/ })).toHaveLength(2);
+  });
 
   it("counts what it shows, each number with its word", async () => {
     await open("Expenses", "Bill 1");

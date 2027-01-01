@@ -396,6 +396,54 @@ async def test_the_companys_expenses_are_the_general_managers(shop):  # noqa: F8
     await shop.ok("here", "POST", "/expenses", {**new, "warehouse_id": shop.wh})
 
 
+async def _only_adds(s, who, *others) -> None:
+    """`who` lists the categories and adds one of each type, and changes none: not what they added, nor `others`."""
+    mine = [(await s.ok(who, "POST", "/financial-categories", {"name": f"{t} {who}", "type": t}))["id"] for t in ("expense", "income")]
+    before = await s.ok(who, "GET", "/financial-categories")
+    for one in (*mine, *others):
+        for method, body in (("PUT", {"name": "غيره"}), ("PUT", {"color": "#112233"}), ("PUT", {"is_active": False}), ("DELETE", None)):
+            r = await s.ask(who, method, f"/financial-categories/{one}", body)
+            assert (r.status_code, r.json()["code"]) == (403, "general_manager"), (who, method, body, r.text)
+    assert await s.ok(who, "GET", "/financial-categories") == before
+
+
+async def _trail(s) -> list[str]:
+    """What «مين عمل إيه» says of the categories, newest first."""
+    said = [r["what"].replace("\u2068", "").replace("\u2069", "") for r in (await s.ok("boss", "GET", "/audit/activity?kind=money"))["items"]]
+    return [x for x in said if "تصنيف" in x]
+
+
+async def test_only_a_general_manager_changes_a_category_and_the_trail_names_each(shop):  # noqa: F811
+    await _two(shop)
+    rent, tips = [(await shop.ok("boss", "POST", "/financial-categories", {"name": n, "type": t}))["id"] for n, t in (("إيجار", "expense"), ("إكراميات", "income"))]
+    await shop.hire("keeper", "accountant")
+    await shop.ok("boss", "PUT", f"/users/{shop.ids['keeper']}/warehouses", {"warehouse_ids": [shop.wh]})
+    await _only_adds(shop, "keeper", rent, tips)
+    await shop.ok("keeper", "POST", "/expenses", {"amount": "5", "description": "نور", "warehouse_id": shop.wh, "category_id": rent})
+    await _save(shop, "keeper", all_branches=True)
+    await _only_adds(shop, "keeper", rent, tips)  # an accountant of every branch is no general manager
+    await _only_adds(shop, "here", rent, tips)  # nor is a branch's manager
+
+    await _save(shop, "here", all_branches=True)
+    await shop.ok("here", "PUT", f"/financial-categories/{rent}", {"name": "إيجارات", "color": "#112233"})
+    await shop.ok("here", "PUT", f"/financial-categories/{rent}", {"is_active": False})
+    await shop.ok("here", "PUT", f"/financial-categories/{rent}", {"is_active": True})
+    for one in (rent, tips):  # the first has an expense, so it is stopped
+        assert (await shop.ask("here", "DELETE", f"/financial-categories/{one}")).status_code == 204
+    assert (await _trail(shop))[:6] == ["حذف تصنيف مالي «إكراميات»", "إيقاف تصنيف مالي «إيجارات»", "تشغيل تصنيف مالي «إيجارات»", "إيقاف تصنيف مالي «إيجارات»",
+                                        "تعديل تصنيف مالي «إيجار»", "إضافة تصنيف مالي «income here»"]
+
+
+async def test_in_a_shop_of_one_branch_too(shop):  # noqa: F811
+    """There it is the owner, or whoever has the general manager's role. The shop is never without one: its last can't be taken away."""
+    await shop.hire("keeper", "accountant")
+    await shop.hire("head", "admin")
+    one = (await shop.ok("boss", "POST", "/financial-categories", {"name": "نور", "type": "expense"}))["id"]
+    await _only_adds(shop, "keeper", one)
+    await shop.ok("head", "PUT", f"/financial-categories/{one}", {"name": "كهربا"})
+    assert (await shop.ask("boss", "DELETE", f"/financial-categories/{one}")).status_code == 204
+
+
 # ── What the shop is told ────────────────────────────────────────────────────
 
 async def test_a_notice_of_a_branch_reaches_who_works_there(shop):  # noqa: F811
