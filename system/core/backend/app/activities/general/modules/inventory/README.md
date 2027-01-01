@@ -44,6 +44,11 @@ Documents copy it onto their lines when they are made; changing it never changes
   (`put_on_sale`) instead of moving the goods again. Until then they are off the shelf and still the shop's in the books.
 - **Goods and services:** `products.kind` is `stocked` or `service`. A service has no movement, no balance,
   no count and no line in any stock report. (`product_type` is something else: a garment's cut.)
+- **A service's item** (`services/service_items.py`): a service of helpdesk's that has a price is sold as a product of kind
+  `service`, named by `products.offering_id`. Its name, price, kind and whether it is on sale follow the service and are
+  refused here, in the import too; category, barcode, VAT and wholesale price stay the shop's. `price_from`: `retail_price` is
+  where it starts from, and what it costs is typed at each sale. The site leaves it out (`storefront/medicines.on_site`),
+  as it shows the service.
 - **Counted, per branch** (`warehouse_product_status`, v177): `tracked` means the branch knows its balance,
   since `known_since`, last counted at `counted_at`. Any other product there is **not counted yet**: it sells
   freely, never reads as zero or out of stock, is never low, and is listed as needing a count unless

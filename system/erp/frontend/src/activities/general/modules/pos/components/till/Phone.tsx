@@ -21,6 +21,7 @@ import { Nothing } from "./Nothing";
 import { Paying } from "./PaySide";
 import { Places } from "./Rail";
 import { type Charged, SaleDone } from "./SaleDone";
+import { ServicesButton } from "../ServicesPick";
 import { Hits, ScanInput, useFinder } from "./ScanBox";
 import { TillDialogs } from "./TillDialogs";
 import { TillSheet } from "./TillSheet";
@@ -100,10 +101,13 @@ export function TopBar({ till }: { till: Till }) {
 export function TouchSearch({ till, touch }: { till: Till; touch: Touch }) {
   const { t } = useErpText(TILL_WORDS);
   return (
-    <label onClick={() => { if (!till.paying) touch.setTapped(true); }} className="flex h-14 items-center gap-2.5 rounded-xl border border-line bg-card px-4 text-muted-foreground focus-within:border-primary">
-      <Search className="size-5.5 shrink-0" aria-hidden /><ScanInput finder={touch.finder} till={till} up className="h-full text-lg" />
+    <div className="flex gap-2.5">
+    <label onClick={() => { if (!till.paying) touch.setTapped(true); }} className="flex h-14 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-line bg-card px-4 text-muted-foreground focus-within:border-primary">
+      <Search className="size-5.5 shrink-0" aria-hidden /><ScanInput finder={touch.finder} till={till} up narrow={till.sellsServices} className="h-full text-lg" />
       {!!till.search && <button type="button" aria-label={t("امسح اللي اتكتب")} onClick={() => till.setSearch("")} className="-me-3 grid size-12 place-items-center"><X className="size-5" aria-hidden /></button>}
     </label>
+    <ServicesButton till={till} className="h-14 rounded-xl border border-line bg-card px-4 font-semibold active:bg-secondary" />
+    </div>
   );
 }
 

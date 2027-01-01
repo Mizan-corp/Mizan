@@ -1,6 +1,6 @@
 // The shop's services with their prices, and the requests visitors sent for them from the website.
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button } from "@/components/ui";
 import { buttonVariants } from "@/components/kit/button";
@@ -13,6 +13,7 @@ import { dataLang, erpNamed, useErpText } from "@app/lib/erpStrings";
 import { menuLabel, useRoleScreens } from "@app/lib/nav";
 import { useIsSample } from "@app/lib/samples";
 import { useTenantNav } from "@app/lib/tenant";
+import SellServices from "../components/SellServices";
 import ServiceForm from "../components/ServiceForm";
 import { priceWords, SERVICE_ICONS, type Service } from "../service";
 
@@ -73,7 +74,17 @@ export default function HelpdeskPage() {
     queryKey: ["helpdesk-offerings", identity], enabled: canRead, retry: false,
     queryFn: () => api.get<{ items: Service[]; limit: number }>("/helpdesk/offerings"),
   });
-  const reload = () => qc.invalidateQueries({ queryKey: ["helpdesk-offerings", identity] });
+  const unsoldKey = ["helpdesk-unsold", identity];
+  const reload = () => { void qc.invalidateQueries({ queryKey: ["helpdesk-offerings", identity] }); void qc.invalidateQueries({ queryKey: unsoldKey }); };
+  // From its item in Products: that service, open to be changed.
+  const [params, setParams] = useSearchParams();
+  const wanted = services.data && params.get("open");
+  useEffect(() => {
+    if (!wanted) return;
+    const one = services.data!.items.find((s) => s.id === wanted);
+    if (one && canManage) setEditing(one);
+    setParams((p) => { p.delete("open"); return p; }, { replace: true });
+  }, [wanted]); // eslint-disable-line react-hooks/exhaustive-deps
   const answer = useMutation({
     mutationFn: (v: { id: string; status: "contacted" | "closed" }) => api.patch(`/helpdesk/enquiries/${v.id}/status`, { status: v.status }),
     onSuccess: (_d, v) => {
@@ -104,6 +115,7 @@ export default function HelpdeskPage() {
         </section>
       )}
       {notice && <p role="status" className={PANEL}>{notice}</p>}
+      {services.data && <SellServices queryKey={unsoldKey} onSaved={() => setNotice(t("الخدمات بقت على البيع."))} />}
       {services.data && (
         <div className={canManage ? "grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]" : ""}>
           <section className="min-w-0 space-y-3">

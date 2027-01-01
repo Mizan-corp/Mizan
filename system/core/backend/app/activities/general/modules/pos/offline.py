@@ -39,17 +39,20 @@ def within(claimed: datetime | None, first: datetime | None, now: datetime) -> d
     return max(claimed, first)
 
 
-def _sign(product_id, retail: Decimal, wholesale: Decimal, at: str) -> str:
-    message = f"{bound_tenant_id()}|{product_id}|{retail:.2f}|{wholesale:.2f}|{at}"
+def _sign(product_id, retail: Decimal, wholesale: Decimal, at: str, price_from: bool = False) -> str:
+    message = f"{bound_tenant_id()}|{product_id}|{retail:.2f}|{wholesale:.2f}|{at}" + ("|from" if price_from else "")
     return base64.urlsafe_b64encode(hmac.new(keys.derive(keys.TILL_OFFER), message.encode(), hashlib.sha256).digest()[:16]).rstrip(b"=").decode()
 
 
 def _given(item):
-    """The line's offer when this workspace's server did give it, else None."""
+    """The line's offer when this workspace's server did give it, and whether its price was where a service starts from, which
+    the signature says and not the till; else None."""
     offer = getattr(item, "offer", None)
-    if offer is None or not hmac.compare_digest(offer.sig, _sign(item.product_id, offer.retail, offer.wholesale, offer.at)):
-        return None
-    return offer
+    if offer is not None:
+        for price_from in (False, True):
+            if hmac.compare_digest(offer.sig, _sign(item.product_id, offer.retail, offer.wholesale, offer.at, price_from)):
+                return offer, price_from
+    return None
 
 
 def saved_at(sale) -> datetime | None:
@@ -57,7 +60,7 @@ def saved_at(sale) -> datetime | None:
     the sale wasn't saved. The device says how long ago (so its clock may be wrong), and that alone could be made
     up: the signed offers show when it last had a connection, and the sale is never taken as older than that."""
     ago = getattr(sale, "saved_seconds_ago", None)
-    synced = [datetime.fromisoformat(offer.at) for offer in map(_given, sale.items) if offer]
+    synced = [datetime.fromisoformat(offer.at) for offer, _ in filter(None, map(_given, sale.items))]
     if ago is None or not synced:
         return None
     return max(datetime.now(UTC) - timedelta(seconds=ago), *synced)
@@ -86,9 +89,10 @@ async def till_takes(db: AsyncSession, made_at: datetime | None = None) -> None:
 def given_price(item, wholesale_mode: bool) -> Decimal | None:
     """The price this workspace's server gave the till for the line's product, however long ago, or None: no
     offer, or one it never gave."""
-    offer = _given(item)
-    if offer is None:
+    given = _given(item)
+    if given is None:
         return None
+    offer, _ = given
     return offer.wholesale if wholesale_mode and offer.wholesale > 0 else offer.retail
 
 
@@ -98,6 +102,12 @@ def offered_price(item, wholesale_mode: bool) -> Decimal | None:
     if price is None or datetime.now(UTC) - datetime.fromisoformat(item.offer.at) > timedelta(days=OFFER_DAYS):
         return None
     return price
+
+
+def given_start(item, wholesale_mode: bool) -> Decimal | None:
+    """`given_price` when it was where a service starts from, else None."""
+    given = _given(item)
+    return given_price(item, wholesale_mode) if given and given[1] else None
 
 
 async def catalogue(db: AsyncSession, user, warehouse_id: uuid.UUID) -> dict:
@@ -119,7 +129,7 @@ async def catalogue(db: AsyncSession, user, warehouse_id: uuid.UUID) -> dict:
     undated = await sold_undated(db, warehouse_id=warehouse_id, activity_id=activity)
     batches, none = unsold is not None, dict.fromkeys(("expired", "held", "needs_date"), Decimal(0))
     rows = (await db.execute(text("""
-        SELECT p.id, p.name, p.barcode, p.code, p.unit, p.image_url, p.tax_code, p.extra,
+        SELECT p.id, p.name, p.barcode, p.code, p.unit, p.image_url, p.tax_code, p.extra, p.kind, p.price_from,
                COALESCE(p.retail_price, 0) AS retail_price, COALESCE(p.wholesale_price, 0) AS wholesale_price,
                s.product_id IS NOT NULL OR (:batches AND p.kind <> 'service') AS tracked, COALESCE(b.qty, 0) AS current_qty,
                (SELECT json_agg(c.barcode) FROM product_barcodes c WHERE c.product_id = p.id) AS barcodes
@@ -137,7 +147,7 @@ async def catalogue(db: AsyncSession, user, warehouse_id: uuid.UUID) -> dict:
                       "retail_price": str(r["retail_price"]), "wholesale_price": str(r["wholesale_price"]),
                       "current_qty": str(r["current_qty"] - sum(cut.values())),
                       **{f"{why}_qty": str(n) for why, n in cut.items()}, "undated_qty": str(undated.get((r["id"], warehouse_id), 0)),
-                      "offer_sig": _sign(r["id"], r["retail_price"], r["wholesale_price"], at)}
+                      "offer_sig": _sign(r["id"], r["retail_price"], r["wholesale_price"], at, r["price_from"])}
                      for r in rows for cut in [(unsold or {}).get((r["id"], warehouse_id), none)]],
     }
 

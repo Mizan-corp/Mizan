@@ -351,8 +351,9 @@ async def create_quotation(db: AsyncSession, data, cashier_id: uuid.UUID, actor=
     )
     db.add(sale)
     await db.flush()
-    lines = [SaleItem(sale_id=sale.id, product_id=item.product_id, qty=item.qty,
-                      unit_price=item.unit_price, unit_cost=item.unit_cost, discount=item.discount) for item in data.items]
+    starts = await checks.start_prices(db, data.items, data.sale_mode)
+    lines = [SaleItem(sale_id=sale.id, product_id=item.product_id, qty=item.qty, unit_price=item.unit_price, unit_cost=item.unit_cost,
+                      discount=item.discount, list_price=start) for item, start in zip(data.items, starts, strict=True)]
     db.add_all(lines)
     await _apply_vat(db, sale, lines)
     # Auto-archive within same transaction
@@ -402,9 +403,9 @@ async def update_quotation(db: AsyncSession, sale_id: uuid.UUID, data, user_id: 
                 db, data.items, row.sale_mode, data.discount_amount if "discount_amount" in sent else row.discount_amount, actor)
             await db.execute(text("DELETE FROM sale_items WHERE tenant_id = :tid AND sale_id = :id"),
                              {"tid": bound_tenant_id(), "id": sale_id})
-            for item in data.items:
+            for item, start in zip(data.items, await checks.start_prices(db, data.items, row.sale_mode), strict=True):
                 db.add(SaleItem(sale_id=sale_id, product_id=item.product_id, qty=item.qty, unit_price=item.unit_price,
-                                unit_cost=item.unit_cost, discount=item.discount))
+                                unit_cost=item.unit_cost, discount=item.discount, list_price=start))
             await db.flush()
         rows = (await db.execute(text("SELECT si.qty, si.unit_price, si.discount, p.name FROM sale_items si "
                                       "JOIN products p ON p.id = si.product_id WHERE si.tenant_id = :tid AND si.sale_id = :id"),
@@ -612,8 +613,9 @@ async def create_draft_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor
     )
     db.add(sale)
     await db.flush()
-    lines = [SaleItem(sale_id=sale.id, product_id=item.product_id, qty=item.qty, unit_price=item.unit_price,
-                      unit_cost=item.unit_cost, discount=item.discount) for item in data.items]
+    starts = await checks.start_prices(db, data.items, data.sale_mode)
+    lines = [SaleItem(sale_id=sale.id, product_id=item.product_id, qty=item.qty, unit_price=item.unit_price, unit_cost=item.unit_cost,
+                      discount=item.discount, list_price=start) for item, start in zip(data.items, starts, strict=True)]
     db.add_all(lines)
     await _apply_vat(db, sale, lines)
     await _audit(db, actor, "sale", "create_draft", sale.id,

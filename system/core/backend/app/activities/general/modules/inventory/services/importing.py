@@ -42,6 +42,7 @@ from app.activities.general.modules.inventory.services.products import (
     previous_addresses,
     typed_slug,
 )
+from app.activities.general.modules.inventory.services.service_items import FOLLOWS
 from app.platform.audit.service import changed, log as audit_log, with_names
 from app.platform.imports import progress
 from app.platform.imports.engine import Row, summary_of
@@ -269,7 +270,7 @@ class ProductImporter:
 
     async def prepare(self, db: AsyncSession, user, options: dict, rows: list[Row]) -> _Ctx:
         products = (await db.execute(text(
-            "SELECT id, name, barcode, unit, slug, cost_price, avg_cost, stock_status "
+            "SELECT id, name, name_en, barcode, unit, slug, cost_price, avg_cost, stock_status, offering_id, retail_price "
             "FROM products WHERE tenant_id = :tid AND is_active"), {"tid": bound_tenant_id()})).mappings().all()
         by_barcode: dict[str, tuple] = {}
         by_name: dict[str, list] = {}
@@ -371,6 +372,10 @@ class ProductImporter:
                 row.errors.append(LEAD_DAYS_BAD)
         self._check_fields(ctx, row)
         self._check_opening(ctx, row)
+        kept = ctx.products.get(row.target, {})
+        if kept.get("offering_id") and any(k in v and v[k] != kept[k] for k in FOLLOWS if k in kept):
+            row.warnings.append(Msg(f"«{kept['name']}» خدمة، فاسمها وسعرها مش هيتغيّروا من الملف. غيّرهم من صفحة «الخدمات»",
+                                    f"«{kept['name']}» is a service, so the file doesn't change its name or price: change them in Services"))
 
     def _find_by_name(self, ctx: _Ctx, row: Row) -> bool:
         """A row without a barcode is the product without one that has its name, and its unit if the file gives it.
@@ -597,6 +602,8 @@ class ProductImporter:
 
                 changes["extra"] = await clean_extra(db, "product", row.data["extra"], await workspace_activity(db),
                                                      partial=True, current=p.extra)
+            if p.offering_id is not None:  # its name and price are its service's (services/service_items.py)
+                changes = {k: v for k, v in changes.items() if k not in FOLLOWS}
             previous = previous_addresses(p.slug, p.name, getattr(p, "previous_slugs", None),
                                           changes.get("slug", p.slug), changes.get("name", p.name))
             if previous is not None:
@@ -794,7 +801,7 @@ class ProductImporter:
                 continue
             back = {}
             for key, (old, new) in (e.get("changes") or {}).items():
-                if _j(getattr(p, key)) == new:
+                if _j(getattr(p, key)) == new and not (p.offering_id is not None and key in FOLLOWS):
                     back[key] = _from_json(key, old)
                 else:
                     kept.append(Msg(f"«{p.name}»: {key} اتعدّل بعد الاستيراد، فسيبناه زي ما هو",

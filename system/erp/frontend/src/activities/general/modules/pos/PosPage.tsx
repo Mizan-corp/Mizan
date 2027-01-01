@@ -38,6 +38,7 @@ import { AlreadyRecorded } from "./components/AlreadyRecorded";
 import { MoreProducts, NoProducts } from "./components/NoProducts";
 import { PriceField } from "./components/PriceField";
 import { PriceNow } from "./components/PriceNow";
+import { ServicesButton, ServicesPick } from "./components/ServicesPick";
 import { QuantityField } from "./components/QuantityField";
 import { CustomerPick } from "./components/CustomerPick";
 import { Name } from "./components/Name";
@@ -53,11 +54,12 @@ import { AddAccount } from "@app/components/AddAccount";
 import { temporaryNumber } from "./temporaryReceipt";
 import "./posStrings";
 import { whyNot } from "./answerLost";
-import { hasPrice, itemCount, listedPrice, priceChanged, stepQty } from "./lib";
+import { hasPrice, itemCount, listedPrice, priceChanged, stepQty, unitSaid } from "./lib";
 import { readMoney, UNREAD } from "./money";
 import { type Bill, useTill } from "./hooks/useTill";
 
 export default function PosPage() {
+  const till = useTill();
   const {
     search, setSearch, asked, missed, setMissed, cart, setCart, mode, setMode, saleDiscount, setSaleDiscount, maxDiscount, discounts, payOpen,
     setPayOpen, customerId, setCustomerId, saleDone, setSaleDone, lastSale, selectedId, setSelectedId, held, resumeOpen, setResumeOpen, openShiftFor,
@@ -68,7 +70,7 @@ export default function PosPage() {
     scannable, rxNeeds, inFractions, unitPrice, vat, sums, vatTotals, total, subtotalBeforeDiscount, totalDiscount, payment, isCredit, cashInput,
     setCashInput, split, setSplit, onCredit, settled, cashIssue, persistHeld, resume, restOnCredit, scans, start, editDiscount, checkout, putBack, payBlocked,
     pay, printTemporary, saveQuotation, openShift, creditWarning, handleNumpadPress, handleQuickTender,
-  } = useTill();
+  } = till;
 
   if (noBranch) return <NoBranch title="نقطة البيع" />;
   const mine = ofBranch(wallets.data, warehouseId);
@@ -290,6 +292,8 @@ export default function PosPage() {
                 </InputGroup>
               </form>
 
+              <ServicesButton till={till} className="h-10 pointer-coarse:h-12 rounded-lg border border-line bg-card px-3 text-xs font-bold hover:border-primary/60" />
+
               {/* Wholesale / Retail toggle segmented */}
               <div className="flex h-10 pointer-coarse:h-12 overflow-hidden rounded-lg border border-line bg-secondary/50 p-0.5">
                 {(["retail", "wholesale"] as const).map((m) => (
@@ -371,10 +375,10 @@ export default function PosPage() {
                         <div className="mt-auto flex items-baseline justify-between gap-1 pt-1 border-t border-border/40">
                           {hasPrice(p, mode) ? (
                             <span className="num font-mono text-sm font-extrabold text-foreground">
-                              {money(currentPrice)} <span className="text-[10px] font-sans text-muted-foreground font-normal">ج.م</span>
+                              {p.price_from && <span className="text-[10px] font-sans text-muted-foreground font-normal">{t("تبدأ من")} </span>}{money(currentPrice)} <span className="text-[10px] font-sans text-muted-foreground font-normal">ج.م</span>
                             </span>
                           ) : <span className="text-xs font-bold text-warning-ink">{t("من غير سعر")}</span>}
-                          <span className="text-[10px] text-muted-foreground">{p.unit}</span>
+                          <span className="text-[10px] text-muted-foreground">{unitSaid(p)}</span>
                         </div>
                       </div>
                     </button>
@@ -483,10 +487,10 @@ export default function PosPage() {
                                 name={i.product.name} value={price.toString()} onClose={() => setPricing(null)}
                                 onPrice={(p) => setCart((c) => c.map((x, j) => (j === idx ? { ...x, price: p } : x)))}
                               />
-                            ) : override ? (
+                            ) : override || i.product.price_from ? (
                               <button
                                 type="button"
-                                onClick={(e) => { e.stopPropagation(); setPricing(i.product.id); }}
+                                onClick={(e) => { e.stopPropagation(); if (i.product.price_from) till.askPrice(i); else setPricing(i.product.id); }}
                                 className="num rounded px-0.5 underline decoration-dotted underline-offset-2 hover:text-foreground"
                                 title="تعديل سعر هذا السطر"
                                 aria-label={`تعديل سعر ${i.product.name}`}
@@ -498,12 +502,12 @@ export default function PosPage() {
                             )}
                             {changed && (
                               <span className="rounded bg-warning/15 px-1 font-sans text-[10px] text-warning-ink" title={`سعر الصنف ${money(listedPrice(i.product, mode))}`}>
-                                سعر معدّل
+                                {i.product.price_from ? tf("بتبدأ من {price}", { price: money(listedPrice(i.product, mode)) }) : "سعر معدّل"}
                               </span>
                             )}
                             <span>×</span>
                             <span className="num font-bold text-foreground">{fq(i.qty)}</span>
-                            <span className="font-sans">{standsApart(i.product.unit) && "× "}<bdi>{i.product.unit}</bdi></span>
+                            <span className="font-sans">{standsApart(i.product.unit) && "× "}<bdi>{unitSaid(i.product)}</bdi></span>
                             {discounts && (
                               <DiscountControl
                                 what={i.product.id} name={i.product.name} of={amount} value={i.discount} max={maxDiscount}
@@ -1040,11 +1044,11 @@ export default function PosPage() {
 
       {priceNow && (
         <PriceNow
-          key={priceNow.product.id} name={priceNow.product.name}
-          onPrice={(price) => { addToCart(priceNow.product, priceNow.qty, priceNow.available, price); setPriceNow(null); barcodeRef.current?.focus(); }}
-          onClose={() => setPriceNow(null)}
+          key={priceNow.product.id}
+          till={{ priceNow, setPriceNow, givePrice: (price) => { till.givePrice(price); barcodeRef.current?.focus(); }, mode, override }}
         />
       )}
+      <Modal open={till.servicesOpen} onClose={() => till.setServicesOpen(false)} title={t("الخدمات")}><ServicesPick till={till} /></Modal>
       <SavedSalesDialog open={queueOpen} onClose={() => setQueueOpen(false)} />
 
       {/* Saved on the device: the server gives the invoice its number later */}

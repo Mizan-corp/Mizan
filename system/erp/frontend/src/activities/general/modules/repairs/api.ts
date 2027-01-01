@@ -134,6 +134,8 @@ export type TicketPrice = {
   inspection: string | null;
   /** What it covers; the customer reads it. */
   note: string | null;
+  /** The shop's service it was given for; its invoice names it. */
+  offering_id?: string | null;
   state: "asked" | PriceAnswer;
   set_by: string | null;
   set_at: string;
@@ -142,6 +144,9 @@ export type TicketPrice = {
   answered_by: string | null;
   answered_at: string | null;
 };
+
+/** One of the shop's services with a price, as «الخدمات» has it. `price_from`: the price is where it starts. */
+export type PricedService = { id: string; name: string; name_en: string | null; price: string; price_from: boolean };
 
 /** A part on the ticket: it left the shelf when it was put on. Amounts are decimal text. */
 export type TicketPart = {
@@ -354,8 +359,9 @@ export function createRepairsClient({ baseUrl }: { baseUrl: string }) {
       request<TicketHistory>(baseUrl, "GET", `/repairs/tickets/${ticketId}/history`),
     setWarranty: (ticketId: string, days: number | null) =>
       request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/warranty`, { days }),
-    setPrice: (ticketId: string, price: { amount: string; purpose: PricePurpose; inspection: { price_id: string; off: boolean } | null; note: string | null; clear_public_note: boolean }) =>
+    setPrice: (ticketId: string, price: { amount: string; purpose: PricePurpose; inspection: { price_id: string; off: boolean } | null; note: string | null; offering_id?: string; clear_public_note: boolean }) =>
       request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/price`, price),
+    services: () => request<{ items: PricedService[] }>(baseUrl, "GET", "/repairs/tickets/services"),
     answerPrice: (ticketId: string, answer: { price_id: string; answer: PriceAnswer; via: "counter" | "phone" }) =>
       request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/price-answer`, answer),
     messages: (ticketId: string) =>

@@ -42,6 +42,8 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   A repair priced after an inspection the customer agreed to must say whether that inspection comes off it
   or is paid on top (`inspection`; refused without it): the price is the total either way, and
   `inspection_amount` keeps how much of it is the inspection, which is its own line on the invoice.
+  A repair's price may be given from one of the shop's services (`/repairs/tickets/services`, which helpdesk answers):
+  `offering_id` names it and `offering_price` keeps its own price then. The invoice sells its labour as that service.
 - **Parts** (`parts.py`, table `repair_parts`): goods put on a ticket leave stock at once, also when the product isn't
   counted yet, and come back when taken off; a row taken off stays, with who and when. All of a ticket's parts come from
   one branch. A part's price may go down, by whoever may give discounts, and never up. The movement names the ticket

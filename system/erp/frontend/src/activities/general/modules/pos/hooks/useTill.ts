@@ -53,6 +53,7 @@ interface Warehouse { id: string; name: string }
 export interface Product {
   id: string; name: string; barcode: string | null; code: string | null; unit: string;
   retail_price: string; wholesale_price: string; image_url: string | null;
+  kind?: string; price_from?: boolean;
   /** VAT code (ADR-014 D6); the rates come from /settings/vat. */
   tax_code?: TaxCode;
   /** What the branch can sell (from /products with warehouse_id); undefined when not known. */
@@ -68,6 +69,7 @@ interface Wallet { id: string; name: string; type: string; warehouse_id?: string
 /** `price`: another price than the product's, typed by a user allowed to (POS setting
  * allow_price_override and sales:override_price); the server checks the same. */
 /** `qty`: exact, as text (up to three decimals). */
+interface PriceAsked { product: Product; qty: string; available?: string | null; line?: string; price?: string; has?: string }
 export interface CartItem { product: Product; qty: string; discount?: Discount | null; price?: string }
 /** The cart as it was paid: kept with the sale, to come back if the server refuses it after a reload. */
 export interface Bill {
@@ -183,8 +185,12 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   const override = canOverridePrice(settings, can);
   // The line whose price is being typed (price override).
   const [pricing, setPricing] = useState<string | null>(null);
-  // A product nobody has priced, whose price is being written before it goes in the cart.
-  const [priceNow, setPriceNow] = useState<{ product: Product; qty: string; available?: string | null } | null>(null);
+  // A product nobody has priced, or a service that starts from its price: what it costs is written before it goes in the
+  // cart, or (`line`) changed on its line. `has`: how many of it are in the cart already, at `price`.
+  const [priceNow, showPriceNow] = useState<PriceAsked | null>(null);
+  const asking = useRef<PriceAsked | null>(null); // the same, known before the screen is drawn again
+  const setPriceNow = (next: PriceAsked | null) => { asking.current = next; showPriceNow(next); };
+  const [servicesOpen, setServicesOpen] = useState(false);
   const noPrice = useNoPrice();
   // The activity's POS variant (ADR-006 phase 4): a pharmacy shows drug details and asks for the
   // prescription when the cart needs one.
@@ -258,6 +264,18 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     ...REMEMBERED,
   });
 
+  // What the shop sells that isn't goods, in a list of its own.
+  const services = useQuery({
+    queryKey: ["pos-services", warehouseId, reachable],
+    queryFn: () => orFromDevice(
+      async () => (await api.get<{ items: Product[] }>("/products", { kind: "service", warehouse_id: warehouseId, for_sale: "true", page: 1, page_size: 200 }, { timeoutMs: 8000 })).items,
+      (c): Product[] => c.products.filter((p) => p.kind === "service").map((p) => ({ ...p, current_qty: null })),
+    ),
+    enabled: !!warehouseId,
+    ...REMEMBERED,
+  });
+  const sellsServices = !!services.data?.some((p) => override || hasPrice(p, mode));
+
   const customer = customers.data?.find((c) => c.id === customerId) ?? null;
   const shiftMissing = shift.data === null;
   // Whether a sale can be paid now, and in cash: cash always needs the user's open shift here;
@@ -302,8 +320,14 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     const line = cart.find((x) => x.product.id === p.id);
     if (!price && !(line ? unitPrice(line).gt(0) : hasPrice(p, mode))) {
       sound.error();
-      if (override) setPriceNow({ product: p, qty, available });
+      if (override) { notPriced(asking.current); setPriceNow({ product: p, qty, available }); }
       else toast("warning", noPrice.unpriced(p.name));
+      return false;
+    }
+    if (!price && p.price_from) { // each time: a product is one line, so the second of it would be sold at the first one's price
+      sound.click();
+      notPriced(asking.current);
+      setPriceNow({ product: p, qty, available, ...(line && { price: unitPrice(line).toString(), has: line.qty }) });
       return false;
     }
     const inCart = line?.qty ?? "0";
@@ -323,6 +347,18 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     return true;
   }
 
+  /** Changes the price of a line whose service starts from its own. */
+  const askPrice = (i: CartItem) => setPriceNow({ product: i.product, qty: i.qty, line: i.product.id, price: unitPrice(i).toString() });
+
+  /** The price asked for: what is being added goes in the cart at it, or its line takes it. */
+  function givePrice(price: string) {
+    if (!priceNow) return;
+    const { product, qty, available, line } = priceNow;
+    if (line) setCart((c) => c.map((x) => (x.product.id === line ? { ...x, price } : x)));
+    else addToCart(product, qty, available, price);
+    setPriceNow(null);
+  }
+
   /** A barcode, or (retail) a weighing-scale label with the weight in it; null when no product has it. */
   function lookUp(code: string) {
     return orFromDevice<{ product: Product; qty: string; available: string | null } | null>(
@@ -338,6 +374,12 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   function miss(missedCode: MissedCode) {
     sound.error();
     setMissed((m) => [...m.filter((x) => x.code !== missedCode.code), missedCode]);
+  }
+
+  /** What was waiting for its price isn't in the sale: a scan closed its window, or another product took it. A line being given
+   * another price is in the sale already. */
+  function notPriced(asked: PriceAsked | null) {
+    if (asked && !asked.line) miss({ code: asked.product.name, why: "unsold", error: tf("«{name}» ما اتضافش للفاتورة: كان مستني سعره.", { name: asked.product.name }), product: asked.product });
   }
 
   /** Adds a product with the quantity typed before its code or name, if it is one it is sold in. False when it added
@@ -454,6 +496,10 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
 
   const scannable = !ended && (panel || !payOpen) && !moreOpen && !resumeOpen && !confirmClear && !hardwareModalOpen && !shortcutsModalOpen && (panel || !savedSale) && !queueOpen && !unfinished && !rxAsked.used;
   useBarcodeReader((code, sure, last, putBack) => {
+    if (priceNow) { // as it was when the scan came: its window may have been closed for the code by now
+      notPriced(priceNow);
+      setPriceNow(null);
+    }
     if (busyPaying()) return;
     if (offered.current?.moved) pick(offered.current.product);
     else scanBarcode(code, sure, last, putBack);
@@ -633,7 +679,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     document.getElementById(discountControlId(what))?.click();
   }
 
-  const dialogOpen = payOpen || !!sheet || moreOpen || resumeOpen || confirmClear || hardwareModalOpen || shortcutsModalOpen || queueOpen || !!unfinished || !!priceNow || !!rxAsked.used
+  const dialogOpen = payOpen || servicesOpen || !!sheet || moreOpen || resumeOpen || confirmClear || hardwareModalOpen || shortcutsModalOpen || queueOpen || !!unfinished || !!priceNow || !!rxAsked.used
     || (!panel && (!!savedSale || !!saleDone));
 
   // Keyboard navigation & hardware hotkeys. In place as soon as the cart is on screen: an effect that runs
@@ -1021,7 +1067,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     search, setSearch, asked, missed, setMissed, answerMissed, cart, setCart, mode, setMode, saleDiscount, setSaleDiscount, maxDiscount, discounts, payOpen,
     setPayOpen, customerId, setCustomerId, saleDone, setSaleDone, lastSale, selectedId, setSelectedId, held, resumeOpen, setResumeOpen, openShiftFor,
     setOpenShiftFor, initialAmount, setInitialAmount, leftInDrawer, barcodeRef, confirmClear, setConfirmClear, toast, t, tf, can, reachable, keys, savedSale,
-    setSavedSale, settings, override, pricing, setPricing, priceNow, setPriceNow, profile, pharmacy, rx, setRx, rxAsked, branchName, noBranch, warehouses,
+    setSavedSale, settings, override, pricing, setPricing, priceNow, setPriceNow, askPrice, givePrice, services, sellsServices, servicesOpen, setServicesOpen, profile, pharmacy, rx, setRx, rxAsked, branchName, noBranch, warehouses,
     branchError, reloadBranches, warehouseId, opening, customers, wallets, banks, accountName, kept, shift, products, customer, shiftMissing, gate, ended, canOpenShift, setQty,
     addToCart, scanBarcode, sellable, tooFew: tooFew(), queueOpen, setQueueOpen, unfinished, hardwareModalOpen, setHardwareModalOpen, shortcutsModalOpen, setShortcutsModalOpen,
     scannable, rxNeeds, inFractions, unitPrice, vat, sums, vatTotals, total, subtotalBeforeDiscount, totalDiscount, payment, isCredit, cashInput,
