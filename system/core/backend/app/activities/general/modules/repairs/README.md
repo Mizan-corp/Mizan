@@ -112,7 +112,8 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   `/repairs/tickets/earlier?phone=&serial=` finds what was repaired before, among the tickets this person may see.
 - **Messages** (`messages.py`): `/repairs/tickets/{id}/messages` writes, in Arabic and in English, what
   fits the ticket's stage as the customer sees it. The same texts wait in the shop's queue
-  (`platform/messaging`). A person sends them: the screen opens WhatsApp. The
+  (`platform/messaging`). A person sends them: the screen opens WhatsApp. They name amounts, so the ticket's page writes
+  them again after each change made there, and the ones before it can't be sent meanwhile. The
   list offers it after a booking and after a move to a stage marked `notify`. With it comes what the customer
   answered to being messaged (`platform/messaging`): asked while booking, and `PUT .../consent` when they tell the team
   something else later.
