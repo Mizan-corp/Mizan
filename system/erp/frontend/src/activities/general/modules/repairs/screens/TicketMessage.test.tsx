@@ -12,7 +12,7 @@ vi.mock("@app/lib/documents", () => ({ printDocument: vi.fn() }));
 vi.mock("@app/lib/saleSync", () => ({ shiftHere: async () => ({ id: "sh1" }) }));
 vi.mock("@app/components/AppShell", () => ({ useBranch: () => ({ branchId: "b1", warehouses: [{ id: "b1", name: "الفرع" }] }) }));
 vi.mock("@/stores/auth", () => ({ useAuth: (sel: (s: object) => unknown) => sel({ user: { id: "me" }, can: () => true }) }));
-vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), api: { get: async () => [] } }));
+vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), api: { get: async (path: string) => (path === "/customers/known" ? { customers: [] } : []) } }));
 vi.mock("../api", async (original) => ({ ...(await original<typeof import("../api")>()), createRepairsClient: () => shop.api }));
 
 import { useI18nStore } from "@/i18n";
@@ -59,6 +59,7 @@ beforeEach(() => {
     giveBack: press(() => { db.paid = []; }, bill),
     correctBefore: paying(() => { db.paid = []; }),
     lowerPart: press(() => { db.parts = [{ ...PART, price: "450.00" }]; }, bill),
+    writeBefore: paying(() => db.paid.push({ id: "h4", amount: 250, method: "before" })),
     removePart: press(() => { db.parts = []; }, bill),
     setPrice: press(() => { db.price = { ...PRICE, id: "p2", amount: "1600.00", state: "asked" }; }, () => ({ ok: true, item: item() })),
     answerPrice: press(() => { db.price = { ...PRICE, state: "declined" }; }, () => ({ ok: true, item: item() })),
@@ -98,6 +99,17 @@ const PRESSES: [string, () => Promise<unknown>][] = [
     const d = await dialog();
     type("المبلغ", "150"); type("السبب", "غيّر رأيه");
     fireEvent.click(d.getByRole("button", { name: "رجّع 150 ج.م" }));
+  }],
+  ["money written as paid before Mizan", async () => {
+    click("مدفوع قبل ميزان");
+    const d = await dialog();
+    type("المبلغ", "250");
+    fireEvent.click(screen.getByLabelText("اتدفعت يوم"));
+    await screen.findByRole("grid");
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    fireEvent.click(document.activeElement!);
+    await waitFor(() => expect(screen.queryByRole("grid")).toBeNull());
+    fireEvent.click(d.getByRole("button", { name: "اكتب 250 ج.م" }));
   }],
   ["a part taken off", () => menu("شاشة", "شيلها ورجّعها المخزون")],
   ["a part's price lowered", async () => {

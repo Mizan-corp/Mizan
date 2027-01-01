@@ -88,6 +88,8 @@ export default function RepairsPage() {
   const [labelFrom, setLabelFrom] = useState<string[]>([]);
   const [phoneRule, setPhoneRule] = useState<PhoneRule | null>(null);
   const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
+  // Until the list has answered once, nobody knows which fields a device is booked with: none is booked without them.
+  const [known, setKnown] = useState(false);
   // The filter is in the address: a stage, or where the open tickets are (the home's cards open the list on one).
   const [address, setAddress] = useSearchParams();
   const now = address.get("now") as OpenIn | null, card = now && now in OPEN_IN ? now : undefined;
@@ -122,6 +124,7 @@ export default function RepairsPage() {
       setFields((out.fields ?? []).filter((f) => !f.hidden));
       setLabelFrom(out.label_from ?? []);
       setPhoneRule(out.phone ?? null);
+      setKnown(true);
       setStatus("ready");
     } catch {
       setRows(null);
@@ -194,7 +197,7 @@ export default function RepairsPage() {
   );
   const extraMissing = editable.some((f) => f.required && [undefined, null, ""].includes(extra[f.key] as string)
     || (f.required && Array.isArray(extra[f.key]) && !(extra[f.key] as unknown[]).length));
-  const draftValid =
+  const draftValid = known &&
     draft.customer_name.trim().length > 0 &&
     (phoneRule ? !!callableNumber(draft.customer_phone, phoneRule) : draft.customer_phone.trim() !== "") &&
     deviceLine.trim().length > 0 &&
@@ -521,6 +524,12 @@ export default function RepairsPage() {
                   </div>
                 </fieldset>
               )}
+              {!known && (status === "error" ? (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 p-3 text-sm">
+                  <span className="min-w-0 flex-1 basis-48 text-destructive-ink">{t("فيه خانات هنا مقدرناش نجيبها. جرّب تاني قبل ما تستلم الجهاز.")}</span>
+                  <Button type="button" variant="outline" className="pointer-coarse:h-11" onClick={() => void load()}>{t("جرّب تاني")}</Button>
+                </div>
+              ) : <p role="status" className="m-0 text-sm text-muted-foreground">{t("بنجيب باقي الخانات...")}</p>)}
               {builtFrom.length > 0 && deviceField}
               {builtFrom.length > 0 && faultField}
               <p className="text-muted-foreground text-xs">
