@@ -12,6 +12,7 @@ import type { MovementRow, Paged, ProductDetail as Product } from "../api";
 import { useErpText } from "@app/lib/erpStrings";
 import { NO_QUANTITY, imageSrc, movementLabel, movementNote, unitCost } from "../lib";
 import "../inventoryStrings";
+import { ItsService } from "./ItsService";
 import { LabelsDialog } from "./LabelsDialog";
 import { NOT_A_PICTURE, opensAsPicture } from "@app/lib/pictures";
 import { PRODUCT_IMAGE_TYPES, uploadProductImage } from "./ProductPicture";
@@ -67,7 +68,7 @@ export function ProductDetailModal({ productId, onClose, onEdit, site }: {
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
               {p.code && <span className="code" dir="ltr">{p.code}</span>}
               {p.barcode && <span className="num" dir="ltr">{p.barcode}</span>}
-              <span>{t("سعر التجزئة")} <span className="num font-bold text-ink">{money(p.retail_price)}</span></span>
+              <span>{t("سعر التجزئة")} <span className="font-bold text-ink">{p.price_from && `${t("تبدأ من")} `}<span className="num">{money(p.retail_price)}</span></span></span>
               {p.avg_cost != null && <span>{t("متوسط التكلفة")} <span className="num font-bold text-ink">{cost === null ? "—" : money(cost)}</span></span>}
               {p.is_active ? <Badge tone="success">{t("نشط")}</Badge> : <Badge tone="danger">{t("صنف موقوف")}</Badge>}
             </div>
@@ -76,13 +77,16 @@ export function ProductDetailModal({ productId, onClose, onEdit, site }: {
                 <Button variant="outline" size="sm" onClick={() => setLabels(true)}><Barcode className="size-4" /> {t("ملصقات الباركود")}</Button>
               )}
               {onEdit && <Button variant="outline" size="sm" onClick={() => onEdit(p)}><Pencil className="size-4" /> {t("تعديل")}</Button>}
-              <Button variant={p.is_active ? "ghost" : "outline"} size="sm" disabled={setActive.isPending}
-                      onClick={() => (p.is_active ? setConfirmStop(true) : setActive.mutate(true))}>
-                <Power className="size-4" /> {p.is_active ? named("إيقاف", "Deactivate") : t("إعادة التفعيل")}
-              </Button>
+              {!p.offering_id && (
+                <Button variant={p.is_active ? "ghost" : "outline"} size="sm" disabled={setActive.isPending}
+                        onClick={() => (p.is_active ? setConfirmStop(true) : setActive.mutate(true))}>
+                  <Power className="size-4" /> {p.is_active ? named("إيقاف", "Deactivate") : t("إعادة التفعيل")}
+                </Button>
+              )}
             </div>
           </div>
-          {p.is_active && site && <div className="md:hidden">{site}</div>}
+          {p.offering_id && <ItsService id={p.offering_id} />}
+          {p.is_active && !p.offering_id && site && <div className="md:hidden">{site}</div>}
           <div className="flex flex-wrap gap-1" role="tablist">
             {tabs.map(([k, label]) => (
               <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}

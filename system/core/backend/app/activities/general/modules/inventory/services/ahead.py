@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.inventory.models.stock import MovementType, StockMovement
 from app.activities.general.modules.inventory.services import stock
+from app.activities.general.modules.inventory.services.small_unit import InStock, in_stock
 from app.platform.tenancy.context import bound_tenant_id
 
 # The records goods may leave for. A website order's come back under a name of their own.
@@ -25,7 +26,8 @@ async def leave(db: AsyncSession, *, record: str, record_id: uuid.UUID, product_
     if record not in RECORDS:
         raise ValueError(f"goods don't leave for {record}")
     movement, _ = await stock.apply_movement(
-        db, product_id=product_id, warehouse_id=warehouse_id, movement_type=MovementType.sale, qty=qty, created_by=user_id,
+        db, product_id=product_id, warehouse_id=warehouse_id, movement_type=MovementType.sale,
+        qty=await in_stock(db, product_id, qty), created_by=user_id,
         ref_id=record_id, ref_type=record)
     return movement.id
 
@@ -37,7 +39,7 @@ async def come_back(db: AsyncSession, movement_id: uuid.UUID, user_id: uuid.UUID
     if left.sale_id is not None or left.ref_type not in RECORDS:
         raise ValueError(f"stock movement {movement_id} is not goods out ahead of their invoice")
     await stock.apply_movement(
-        db, product_id=left.product_id, warehouse_id=left.warehouse_id, movement_type=MovementType.return_in, qty=left.qty,
+        db, product_id=left.product_id, warehouse_id=left.warehouse_id, movement_type=MovementType.return_in, qty=InStock(left.qty),
         unit_cost=left.unit_cost, created_by=user_id, ref_id=left.ref_id, ref_type=left.ref_type)
 
 

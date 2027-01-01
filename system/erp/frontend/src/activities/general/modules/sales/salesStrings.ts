@@ -3,6 +3,8 @@
 import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
+  "بتبدأ من {price}": "Starts from {price}",
+  "سعره الأصلي {price}": "Its own price: {price}",
   "مكتملة": "Completed",
   "مدفوع": "Paid",
   "متبقي": "Unpaid",

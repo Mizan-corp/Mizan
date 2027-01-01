@@ -21,6 +21,11 @@ Documents copy it onto their lines when they are made; changing it never changes
 - **One stock path:** stock changes only through `services/stock.apply_movement`, which writes the
   movement, updates `stock_balances` atomically and runs the variant's batch rules. Balances are never
   clamped: `stock_balances.qty` is always the sum of the product's movements in that warehouse.
+- **A product also sold by a smaller unit** (`products.per_unit`: a box holds 3 strips) keeps its stock in that
+  unit, whole numbers only. What is written on an invoice, a purchase or a request stays in the unit it was
+  written in; `sale_items.small` marks a line in the smaller one. `services/small_unit.py` is the only place that
+  turns one into the other, where a quantity comes in, and `apply_movement` refuses a plain number for such a
+  product. Which column is in which unit: `test_which_quantities_are_in_the_small_unit.py`.
 - **Out-movements are checked** (`sale`, `damage`, `adjustment_out`, `transfer_out`, `return_out`):
   the balance row is locked and a product the branch has counted can't go below zero (400, Arabic).
   Exceptions: the workspace switched off `prevent_negative_stock`, or the calling document passes
@@ -44,6 +49,11 @@ Documents copy it onto their lines when they are made; changing it never changes
   (`put_on_sale`) instead of moving the goods again. Until then they are off the shelf and still the shop's in the books.
 - **Goods and services:** `products.kind` is `stocked` or `service`. A service has no movement, no balance,
   no count and no line in any stock report. (`product_type` is something else: a garment's cut.)
+- **A service's item** (`services/service_items.py`): a service of helpdesk's that has a price is sold as a product of kind
+  `service`, named by `products.offering_id`. Its name, price, kind and whether it is on sale follow the service and are
+  refused here, in the import too; category, barcode, VAT and wholesale price stay the shop's. `price_from`: `retail_price` is
+  where it starts from, and what it costs is typed at each sale. The site leaves it out (`storefront/medicines.on_site`),
+  as it shows the service.
 - **Counted, per branch** (`warehouse_product_status`, v177): `tracked` means the branch knows its balance,
   since `known_since`, last counted at `counted_at`. Any other product there is **not counted yet**: it sells
   freely, never reads as zero or out of stock, is never low, and is listed as needing a count unless

@@ -22,6 +22,7 @@ from app.activities.general.modules.inventory.schemas.product import (
     ProductBarcodeCreate,
     ProductBarcodeOut,
     ProductCreate,
+    ProductKind,
     ProductOut,
     ProductUpdate,
     ProductWithBarcodes,
@@ -99,6 +100,7 @@ async def list_products(
     ids: list[uuid.UUID] | None = Query(None, max_length=100),
     for_sale: bool = False,
     stock_state: product_service.StockState | None = None,
+    kind: ProductKind | None = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(can_read),
 ):
@@ -112,7 +114,7 @@ async def list_products(
     if stock_state and not warehouse_id:
         raise HTTPException(422, "اختر الفرع الذي تريد حالة أصنافه")
     return await product_service.list_products(
-        db, search, subcategory_id, category_id, warehouse_id, page, page_size, current_user, status, ids, for_sale, stock_state
+        db, search, subcategory_id, category_id, warehouse_id, page, page_size, current_user, status, ids, for_sale, stock_state, kind
     )
 
 

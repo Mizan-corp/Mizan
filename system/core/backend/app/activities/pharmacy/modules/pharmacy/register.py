@@ -13,12 +13,14 @@ _KIND = {"return": "return", "sale_cancel": "cancel"}  # by the stock's movement
 
 async def came_back(db: AsyncSession, tenant_id: uuid.UUID, sale_id: uuid.UUID, document_id: uuid.UUID) -> None:
     """What `document_id` (a return of the sale, or the sale itself when it is cancelled) took back of what the sale has in the
-    register: from the line of the same batch, as long as that line has some out."""
+    register: from the line of the same batch, as long as that line has some out. The stock's movements count what the stock is kept in,
+    and a line its own `unit`: one with none is of whole boxes, so many strips each (`holds`), and so is what is written beside it."""
     of = {"t": tenant_id, "sale": sale_id, "doc": document_id}
     lines = [dict(r) for r in (await db.execute(text("""
-        SELECT c.id, c.product_id, c.batch_number, c.quantity - COALESCE((SELECT SUM(r.quantity) FROM pharmacy_controlled_returns r
-                WHERE r.tenant_id = :t AND r.log_id = c.id), 0) AS out
-          FROM pharmacy_controlled_logs c
+        SELECT c.id, c.product_id, c.batch_number, CASE WHEN c.unit IS NULL THEN COALESCE(p.per_unit, 1) ELSE 1 END AS holds,
+               (c.quantity - COALESCE((SELECT SUM(r.quantity) FROM pharmacy_controlled_returns r WHERE r.tenant_id = :t AND r.log_id = c.id), 0))
+               * CASE WHEN c.unit IS NULL THEN COALESCE(p.per_unit, 1) ELSE 1 END AS out
+          FROM pharmacy_controlled_logs c LEFT JOIN products p ON p.tenant_id = :t AND p.id = c.product_id
          WHERE c.tenant_id = :t AND c.sale_id = :sale AND c.transaction_type = 'dispense' ORDER BY c.logged_at, c.id"""), of)).mappings()]
     if not lines:
         return
@@ -29,14 +31,16 @@ async def came_back(db: AsyncSession, tenant_id: uuid.UUID, sale_id: uuid.UUID, 
          ORDER BY m.created_at, m.id"""), of)).all()
     rows = []
     for m in moved:
-        theirs = sorted((x for x in lines if x["product_id"] == m.product_id), key=lambda x: x["batch_number"] != m.batch)
+        # Of one batch the boxes' lines first: they take whole boxes, and what is left is strips.
+        theirs = sorted((x for x in lines if x["product_id"] == m.product_id), key=lambda x: (x["batch_number"] != m.batch, -x["holds"]))
         left = int(round(m.qty))
         for line in theirs:
-            back = min(left, line["out"]) if line is not theirs[-1] else left
+            back = min(left, line["out"])
+            back = back - back % line["holds"] if line is not theirs[-1] else left
             if back > 0:
                 line["out"] -= back
                 left -= back
-                rows.append({"t": tenant_id, "log": line["id"], "doc": document_id, "kind": _KIND[m.ref_type], "batch": m.batch, "qty": back,
+                rows.append({"t": tenant_id, "log": line["id"], "doc": document_id, "kind": _KIND[m.ref_type], "batch": m.batch, "qty": max(1, round(back / line["holds"])),
                              "by": m.created_by, "at": m.created_at})
     if rows:
         await db.execute(text("INSERT INTO pharmacy_controlled_returns (tenant_id, log_id, sale_id, kind, batch_number, quantity, done_by, done_at) "

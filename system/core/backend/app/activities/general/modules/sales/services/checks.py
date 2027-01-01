@@ -18,6 +18,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.finance.services import accounts
+from app.activities.general.modules.inventory.services.small_unit import PRICED, prices
 from app.core.exceptions import BusinessError, NotFoundError
 
 
@@ -82,9 +83,8 @@ async def check_references(db: AsyncSession, *, warehouse_id=None, customer_id=N
         await accounts.must_reach(db, chosen_by, *wallet_ids)
 
 
-def _listed_price(product, sale_mode) -> Decimal:
-    retail = Decimal(str(product.retail_price or 0))
-    wholesale = Decimal(str(product.wholesale_price or 0))
+def _listed_price(product, sale_mode, small: bool = False) -> Decimal:
+    retail, wholesale = prices(product, small)
     if str(getattr(sale_mode, "value", sale_mode)) == "wholesale" and wholesale > 0:
         return wholesale
     return retail
@@ -126,24 +126,28 @@ async def fill_listed_prices(db: AsyncSession, items, sale_mode) -> None:
     if not missing:
         return
     rows = {r.id: r for r in (await db.execute(text(
-        "SELECT id, retail_price, wholesale_price FROM products WHERE id = ANY(:ids)"
+        f"SELECT id, name, {PRICED} FROM products WHERE id = ANY(:ids)"
     ), {"ids": list({i.product_id for i in missing})})).all()}
     for item in missing:
         product = rows.get(item.product_id)
         if product is None:
             raise NotFoundError("الصنف غير موجود")
-        item.unit_price = _listed_price(product, sale_mode)
+        item.unit_price = _listed_price(product, sale_mode, getattr(item, "small", False))
 
 
 class PriceChanged(BusinessError):
     """A saved sale at a price the shop had given the till and has changed since, sent too late to be taken at it.
-    The cashier typed nothing: they are told what changed and what to do, `en` on an English till."""
+    The cashier did nothing wrong: they are told what changed and what to do, `en` on an English till. `sold`: what was
+    charged for a service that started from `was`; `starts`: it starts from `now` today."""
 
-    def __init__(self, name: str, was: Decimal, now: Decimal):
-        super().__init__(f"سعر «{name}» اتغيّر بعد البيعة: كان {was:.2f} وبقى {now:.2f}. عشان الفاتورة تتبعت بسعرها، اطلب من المدير يفعّل "
+    def __init__(self, name: str, was: Decimal, now: Decimal, *, sold: Decimal | None = None, starts: bool = False):
+        before = f"{was:.2f}" if sold is None else f"بيبدأ من {was:.2f} واتباع بـ {sold:.2f}"
+        before_en = f"it was {was:.2f}" if sold is None else f"it started from {was:.2f}, was sold at {sold:.2f}"
+        super().__init__(f"سعر «{name}» اتغيّر بعد البيعة: كان {before} وبقى {'بيبدأ من ' if starts else ''}{now:.2f}. "
+                         "عشان الفاتورة تتبعت بسعرها، اطلب من المدير يفعّل "
                          "«البيع بسعر غير سعر الصنف» في إعدادات الكاشير ويديك صلاحيته، وبعدها دوس «إعادة الإرسال».")
-        self.en = (f"The price of “{name}” changed after this sale: it was {was:.2f} and is now {now:.2f}. To send the sale at its own price, "
-                   "ask the manager to turn on “Sell at a price other than the item's” in the Till settings and to give you that "
+        self.en = (f"The price of “{name}” changed after this sale: {before_en} and {'now starts from' if starts else 'is now'} {now:.2f}. "
+                   "To send the sale at its own price, ask the manager to turn on “Sell at a price other than the item's” in the Till settings and to give you that "
                    "permission, then press “Send again”.")
 
 
@@ -151,12 +155,13 @@ async def check_prices(db: AsyncSession, items, sale_mode, invoice_discount, act
     """Every line is a product of this workspace sold at its price, and discounts are allowed
     (SAL-1). `items` have product_id, unit_price and discount. A till that lost its connection sold at
     the price of its last sync, which its signed offer proves. The lines sold at another price, as the
-    audit trail keeps them."""
-    from app.activities.general.modules.pos.offline import given_price, offered_price
+    audit trail keeps them: a service that starts from its price isn't one when it costs more this time, which
+    `start_prices` keeps on its line."""
+    from app.activities.general.modules.pos.offline import given_price, given_start, offered_price
 
     ids = list({i.product_id for i in items})
     rows = {r.id: r for r in (await db.execute(text(
-        "SELECT id, name, retail_price, wholesale_price FROM products WHERE id = ANY(:ids)"
+        f"SELECT id, name, {PRICED}, price_from FROM products WHERE id = ANY(:ids)"
     ), {"ids": ids})).all()}
     override = None
     unpriced, zero = [], []
@@ -165,20 +170,27 @@ async def check_prices(db: AsyncSession, items, sale_mode, invoice_discount, act
         product = rows.get(item.product_id)
         if product is None:
             raise NotFoundError("الصنف غير موجود")
-        listed = _listed_price(product, sale_mode)
+        listed = _listed_price(product, sale_mode, getattr(item, "small", False))
         price = Decimal(str(item.unit_price))
         wholesale = str(getattr(sale_mode, "value", sale_mode)) == "wholesale"
-        if price != listed and price != offered_price(item, wholesale):
+        offered, started = offered_price(item, wholesale), given_start(item, wholesale)
+        if any(start and price > start for start in (product.price_from and listed, started and offered)):
+            continue
+        if price != listed and price != offered:
             if override is None:
                 override = (await setting_on(db, "pos", "allow_price_override", False)
                             and can(actor, "sales:override_price"))
             if not override and listed <= 0:
                 unpriced.append(product.name)
                 continue
+            if not override and started is not None and price >= started:
+                raise PriceChanged(product.name, started, listed, sold=price, starts=product.price_from)
             if not override and price == given_price(item, wholesale):
-                raise PriceChanged(product.name, price, listed)
+                raise PriceChanged(product.name, price, listed, starts=product.price_from)
             if not override:
                 raise BusinessError(
+                    f"«{product.name}» بتبدأ من {listed:.2f}. البيع بأقل منه ({price:.2f}) يحتاج تفعيل «البيع بسعر غير سعر الصنف» في "
+                    "إعدادات الكاشير، وصلاحيته" if product.price_from else
                     f"سعر «{product.name}» هو {listed:.2f} — البيع بسعر آخر ({price:.2f}) يحتاج تفعيل "
                     "«البيع بسعر غير سعر الصنف» في إعدادات الكاشير، وصلاحيته")
             if _charged_nothing(price):
@@ -193,6 +205,19 @@ async def check_prices(db: AsyncSession, items, sale_mode, invoice_discount, act
     await discounts.check(db, [(rows[i.product_id].name, Decimal(str(i.qty)) * Decimal(str(i.unit_price)), Decimal(str(i.discount or 0)))
                                for i in items], Decimal(str(invoice_discount or 0)), actor)
     return other
+
+
+async def start_prices(db: AsyncSession, items, sale_mode) -> list[Decimal | None]:
+    """Of each line: where its service started from, for the line to keep beside what was charged; None when it is the
+    same, or its price isn't one that starts from somewhere. A till that lost its connection sold from the start it was given."""
+    from app.activities.general.modules.pos.offline import given_price, given_start
+
+    wholesale = str(getattr(sale_mode, "value", sale_mode)) == "wholesale"
+    rows = {r.id: _listed_price(r, sale_mode) for r in (await db.execute(text(
+        "SELECT id, retail_price, wholesale_price FROM products WHERE id = ANY(:ids) AND price_from"),
+        {"ids": list({i.product_id for i in items})})).all()}
+    starts = [given_start(i, wholesale) or (rows.get(i.product_id) if i.unit_price != given_price(i, wholesale) else None) for i in items]
+    return [start if start != i.unit_price else None for i, start in zip(items, starts, strict=True)]
 
 
 def totals(items, invoice_discount) -> tuple[Decimal, Decimal, Decimal]:

@@ -126,6 +126,7 @@ async def apply_order_stock_effect(db, order, new_status: str, *, warehouse_id, 
     from sqlalchemy import select
 
     from app.activities.general.modules.inventory.models.stock import MovementType, StockMovement
+    from app.activities.general.modules.inventory.services.small_unit import in_stock
     from app.activities.general.modules.inventory.services.stock import apply_movement, is_service, lock_balances
     from app.framework.events import notify
 
@@ -143,7 +144,7 @@ async def apply_order_stock_effect(db, order, new_status: str, *, warehouse_id, 
                 continue
             mv, _lots = await apply_movement(
                 db, product_id=item.product_id, warehouse_id=warehouse_id,
-                movement_type=MovementType.sale, qty=item.quantity,
+                movement_type=MovementType.sale, qty=await in_stock(db, item.product_id, item.quantity),
                 unit_price=item.unit_price, created_by=user_id,
                 ref_id=order.id, ref_type="site_order",
                 note=f"طلب موقع {order.order_number}",
@@ -166,7 +167,7 @@ async def apply_order_stock_effect(db, order, new_status: str, *, warehouse_id, 
                 raise HTTPException(status_code=409, detail=NEEDS_WAREHOUSE)
             await apply_movement(
                 db, product_id=item.product_id, warehouse_id=left_from or warehouse_id,
-                movement_type=MovementType.return_in, qty=item.quantity,
+                movement_type=MovementType.return_in, qty=await in_stock(db, item.product_id, item.quantity),
                 unit_cost=item.unit_cost, unit_price=item.unit_price,
                 created_by=user_id, ref_id=order.id, ref_type="site_order_cancel",
                 note=f"إلغاء طلب موقع {order.order_number}",

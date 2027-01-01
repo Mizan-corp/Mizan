@@ -14,6 +14,7 @@ import { discountOf, lineAmount } from "../../lib";
 import { Amount } from "../Amount";
 import { Name } from "../Name";
 import { PriceNow } from "../PriceNow";
+import { ServicesPick } from "../ServicesPick";
 import { SavedSalesDialog } from "../SavedSales";
 import { ThermalReceiptSettingsModal } from "../ThermalReceiptSettingsModal";
 import { UnfinishedSale } from "../UnfinishedSale";
@@ -102,8 +103,8 @@ export function TillDialogs({ till, phone = false }: { till: Till; phone?: boole
     <Box open={till.resumeOpen} onClose={() => till.setResumeOpen(false)} title={t("الفواتير المتعلّقة")}><Held till={till} /></Box>
     <Modal open={till.shortcutsModalOpen} onClose={() => till.setShortcutsModalOpen(false)} title={t("مفاتيح الكيبورد")} wide><Keys /></Modal>
     <ConfirmDialog open={till.confirmClear} onClose={() => till.setConfirmClear(false)} onConfirm={till.clearCart} title={t("تمسح الفاتورة؟")} message={t("كل الأصناف اللي فيها هتتشال. لو العميل راجع، علّقها أحسن.")} confirmLabel={t("امسحها")} />
-    {till.priceNow && <PriceNow key={till.priceNow.product.id} name={till.priceNow.product.name} onClose={() => till.setPriceNow(null)}
-      onPrice={(price) => { const { product, qty, available } = till.priceNow!; till.addToCart(product, qty, available, price); till.setPriceNow(null); }} />}
+    <Box open={till.servicesOpen} onClose={() => till.setServicesOpen(false)} title={t("الخدمات")}><ServicesPick till={till} /></Box>
+    {till.priceNow && <PriceNow key={till.priceNow.product.id} till={till} />}
     <SavedSalesDialog open={till.queueOpen} onClose={() => till.setQueueOpen(false)} />
     <UnfinishedSale sale={till.unfinished} onPrint={(id) => void printReceipt(id)}
       onBack={(sale) => till.putBack(sale.bill as Bill, t("السلة فيها أصناف، فوُضعت البيعة المرفوضة في الفواتير المعلقة"))} />

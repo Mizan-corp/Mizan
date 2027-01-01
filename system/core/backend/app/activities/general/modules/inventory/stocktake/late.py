@@ -111,7 +111,7 @@ async def settle(db: AsyncSession, stocktake_id: uuid.UUID, product_id: uuid.UUI
                 openings = {product_id: stock.Opening(Decimal("Infinity"))}
         said = await counting.count(
             db, CountIn(warehouse_id=s.warehouse_id, note=f"عدّ وصل بعد اعتماد جرد رقم {s.number}", items=[{"product_id": product_id, "qty": x["would_be"]}]),
-            user, ref_type=TYPE, ref_id=row.id, counted_at={product_id: x["last_at"]}, openings=openings)
+            user, ref_type=TYPE, ref_id=row.id, counted_at={product_id: x["last_at"]}, openings=openings, kept=True)
         if said[0]["status"] != counting.SAVED:
             raise BusinessError("ده محتاج صلاحية اعتماد الجرد.")
         row.difference = x["would_be"] - (x["balance"] or ZERO)

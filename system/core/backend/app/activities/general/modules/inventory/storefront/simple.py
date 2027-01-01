@@ -412,12 +412,13 @@ async def list_products(filter: str = Query("all", pattern="^(all|on|off|no_phot
                         db: AsyncSession = Depends(get_db), _=Depends(require_perm("site.design")),
                         __=Depends(require_perm("inventory"))):
     """Active products with what the switches need: the name in both languages, the price, the
-    picture and whether the site can show it, and whether the product is on the site."""
+    picture and whether the site can show it, and whether the product is on the site. A service's item has no switch here:
+    the site shows the service."""
     tid = await _workspace(db)
     records = await load_records(db, tid)
     on_ids = list(records.publication["products"])
     has_image = _has_image_record()
-    where = [Product.tenant_id == tid, Product.is_active.is_(True)]
+    where = [Product.tenant_id == tid, Product.is_active.is_(True), Product.offering_id.is_(None)]
     if filter == "on":
         where += [Product.id.in_(on_ids), medicines.on_site()]
     elif filter == "off" and on_ids:

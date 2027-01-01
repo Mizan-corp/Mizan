@@ -24,6 +24,7 @@ from app.activities.general.modules.inventory.models import MovementType, Produc
 from app.activities.general.modules.inventory.models.transfer import CANCELLED, LESS, OPEN, PARTLY, RECEIVED, SENT, SHORT
 from app.activities.general.modules.inventory.schemas.transfer import DecideIn, ReceiveIn, SendIn, TakeBackIn
 from app.activities.general.modules.inventory.services import stock
+from app.activities.general.modules.inventory.services.small_unit import InStock, units_of
 from app.activities.general.modules.inventory.transfers import messages
 from app.core.exceptions import BusinessError, ConflictError, NotFoundError
 from app.platform.archive.models import ArchivedDocument, DocType
@@ -85,11 +86,6 @@ def _no_halves(name: str, unit: str, qty: Decimal, there: Decimal) -> None:
         raise BusinessError(f"«{name}» بيتعد بالواحدة. اكتب رقم من غير كسور.")
 
 
-async def _units(db: AsyncSession, product_ids) -> dict[uuid.UUID, tuple[str, str]]:
-    rows = (await db.execute(select(Product.id, Product.name, Product.unit).where(Product.id.in_(product_ids)))).all()
-    return {r.id: (r.name, r.unit) for r in rows}
-
-
 async def _names(db: AsyncSession, product_ids) -> dict[uuid.UUID, str]:
     return dict((await db.execute(select(Product.id, Product.name).where(Product.id.in_(product_ids)))).tuples().all())
 
@@ -131,7 +127,7 @@ async def _counted_as(db: AsyncSession, product_id: uuid.UUID, warehouse_id: uui
     return REF_FIRST_COUNT if first else REF_COUNTED
 
 
-async def _come_in(db: AsyncSession, t: StockTransfer, line: StockTransferLine, qty: Decimal, warehouse_id: uuid.UUID, user, *,
+async def _come_in(db: AsyncSession, t: StockTransfer, line: StockTransferLine, qty: InStock, warehouse_id: uuid.UUID, user, *,
                    ref_type: str, counted: bool) -> None:
     """`qty` of a line joins a branch: the destination, or the source it goes back to."""
     move = {"product_id": line.product_id, "warehouse_id": warehouse_id, "qty": qty, "created_by": user.id, "ref_id": t.id, "lot": line.lot}
@@ -183,15 +179,16 @@ async def send(db: AsyncSession, data: SendIn, user, *, request_number: str | No
         notes[x.product_id] = notes.get(x.product_id) or x.note or data.note
     if len(await stock.lock_many(db, source.id, list(wanted))) < len(wanted):
         raise NotFoundError("فيه صنف مش موجود. حدّث الصفحة.")
-    units = await _units(db, wanted)
+    units = await units_of(db, wanted)
     t = StockTransfer(id=uuid.uuid4(), number=await next_number(db, "DSP"), from_warehouse_id=source.id, to_warehouse_id=destination.id,
                       sent_by=user.id, sent_at=datetime.now(UTC), carrier=data.carrier or None, note=data.note or None, request_number=request_number)
     db.add(t)
     await db.flush()
     lines: list[StockTransferLine] = []
-    for product_id, qty in wanted.items():
+    for product_id, written in wanted.items():
+        qty = units[product_id].stock(written)
         await stock.check_transfer(db, product_id, source.id, qty, source.name)
-        _no_halves(*units[product_id], qty, await stock.get_balance(db, product_id, source.id))
+        _no_halves(units[product_id].name, units[product_id].unit, written, await stock.get_balance(db, product_id, source.id))
         _, taken = await stock.apply_movement(db, product_id=product_id, warehouse_id=source.id, movement_type=MovementType.transfer_out,
                                               qty=qty, ref_id=t.id, ref_type=REF, note=notes[product_id], created_by=user.id)
         for lot in taken or [None]:
@@ -202,14 +199,14 @@ async def send(db: AsyncSession, data: SendIn, user, *, request_number: str | No
     db.add_all(lines)
     db.add(ArchivedDocument(doc_number=t.number, doc_type=DocType.dispatch_order, amount=sum(wanted.values(), ZERO), ref_id=t.id, created_by=user.id,
                             metadata_={"from": source.name, "to": destination.name, "from_id": str(source.id), "to_id": str(destination.id),
-                                       "items": [{"product_id": str(p), "name": units[p][0], "qty": float(q)} for p, q in wanted.items()],
+                                       "items": [{"product_id": str(p), "name": units[p].name, "qty": float(q)} for p, q in wanted.items()],
                                        "notes": t.note, "employee": user.full_name, "status": SENT, "transfer_id": str(t.id),
                                        **({"request_number": request_number} if request_number else {})}))
     await db.flush()
     if data.arrived:
         await stock.lock_many(db, destination.id, list(wanted))
         for line in lines:
-            await _come_in(db, t, line, line.sent, destination.id, user, ref_type=REF, counted=False)
+            await _come_in(db, t, line, InStock(line.sent, units[line.product_id]), destination.id, user, ref_type=REF, counted=False)
             line.arrived = line.sent
     else:
         await messages.coming(db, t, user, *RECEIVE)
@@ -242,22 +239,23 @@ async def receive(db: AsyncSession, transfer_id: uuid.UUID, data: ReceiveIn, use
     if data.more_coming and not any(x.qty for x in got.values()):
         raise BusinessError("اكتب اللي وصل، أو سيب التحويل لحد ما يوصل.")
     came = [waiting[k] for k, x in got.items() if x.qty]
-    units = await _units(db, {x.product_id for x in came})
-    for x in came:
-        _no_halves(*units[x.product_id], got[x.id].qty, x.on_the_way)
     await stock.lock_many(db, t.to_warehouse_id, list({x.product_id for x in came}))
+    units = await units_of(db, {x.product_id for x in waiting.values()})
+    for x in came:
+        _no_halves(units[x.product_id].name, units[x.product_id].unit, got[x.id].qty, x.on_the_way)
+    arrived_now = {k: units[waiting[k].product_id].stock(x.qty) for k, x in got.items()}
     counted = await _must_say(db, t, t.to_warehouse_id, _answers(came, {k: x.in_count for k, x in got.items()}))
     short = False
     for line in sorted(waiting.values(), key=lambda x: x.position):
-        qty, open_ = got[line.id].qty, line.on_the_way
+        qty, open_ = arrived_now[line.id], line.on_the_way
         if arrived := min(qty, open_):
-            await _come_in(db, t, line, arrived, t.to_warehouse_id, user, ref_type=REF, counted=line.product_id in counted)
+            await _come_in(db, t, line, InStock(arrived, units[line.product_id]), t.to_warehouse_id, user, ref_type=REF, counted=line.product_id in counted)
             line.arrived += arrived
         line.extra += max(ZERO, qty - open_)
         short = short or qty < open_
     t.ended = not data.more_coming
     kind = ARRIVED_ALL if not short else ARRIVED_PART if data.more_coming else ARRIVED_SHORT
-    await _settle(db, t, lines, kind, user, {k: x.qty for k, x in got.items()}, said=f"استلام التحويل {t.number}")
+    await _settle(db, t, lines, kind, user, arrived_now, said=f"استلام التحويل {t.number}")
     if t.status == SHORT:
         await messages.difference(db, t, user, DECIDE)
     return t
@@ -281,7 +279,7 @@ async def take_back(db: AsyncSession, transfer_id: uuid.UUID, data: TakeBackIn, 
         raise ConflictError("مفيش حاجة في الطريق ترجع.")
     await stock.lock_many(db, t.from_warehouse_id, list({x.product_id for x in waiting}))
     counted = await _must_say(db, t, t.from_warehouse_id, _answers(waiting, {a.line_id: a.in_count for a in data.counted}))
-    back = {x.id: x.on_the_way for x in waiting}
+    back = {x.id: InStock(x.on_the_way) for x in waiting}
     for line in waiting:
         await _come_in(db, t, line, back[line.id], t.from_warehouse_id, user, ref_type=REF_BACK, counted=line.product_id in counted)
         line.back += back[line.id]
@@ -309,7 +307,7 @@ async def decide(db: AsyncSession, transfer_id: uuid.UUID, data: DecideIn, user)
     if line is None:
         raise NotFoundError("الصنف ده مش في التحويل")
     about_extra = data.decision in (SENT_MORE, MISCOUNTED)
-    qty = line.extra if about_extra else line.on_the_way
+    qty = InStock(line.extra if about_extra else line.on_the_way)
     if not qty or not (about_extra or t.ended):
         raise ConflictError("مفيش فرق مستني قرار في الصنف ده.")
     source, destination = t.from_warehouse_id, t.to_warehouse_id

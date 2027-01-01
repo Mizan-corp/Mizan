@@ -38,6 +38,7 @@ BRANCH_CLOSED = "التذكرة خلصت، فمش هينفع تنقلها لفر
 PRICE_CLOSED = "التذكرة خلصت، فمش هينفع تغيّر سعرها أو رد العميل عليه"
 INSPECTION_AGREED = "العميل وافق على كشف قبل كده. اختار الأول: يتخصم من سعر الإصلاح ولا يتدفع فوقه"
 INSPECTION_BILLED = "الكشف اتعمله فاتورة. رجّعها الأول عشان تحدد سعر الإصلاح"
+SERVICE_GONE = "الخدمة اللي اخترتها اتوقفت أو اتغيّر سعرها. اختار تاني."
 PRICE_CHANGED = "السعر اتغيّر من ساعة ما فتحت التذكرة. راجع السعر الجديد مع العميل الأول."
 PRICE_ANSWER_FIRST = "المرحلة دي بتتغيّر لما تسجّل رد العميل على السعر. سجّله من خانة «السعر» في التذكرة."
 
@@ -457,13 +458,20 @@ async def set_price(db: AsyncSession, ticket_id: uuid.UUID, data: PriceIn, user)
             if agreed is None or agreed.id != data.inspection.price_id:
                 raise HTTPException(status_code=409, detail=PRICE_CHANGED)
             extra = Decimal("0") if data.inspection.off else agreed.amount
-    amount = data.amount + (extra or 0)
-    if last is not None and (last.amount, last.purpose, last.inspection_amount, last.note) == (amount, data.purpose, extra, note) and last.decision != "declined":
+    amount, offering, listed = data.amount + (extra or 0), None, None
+    if data.offering_id is not None and data.purpose == P.REPAIR:
+        offering = next((s for s in await P.services(db) if s["id"] == data.offering_id), None)
+        # One stopped since this price was given still names it; another stopped one is no service to choose.
+        if offering is None and (last is None or last.offering_id != data.offering_id):
+            raise HTTPException(status_code=409, detail=SERVICE_GONE)
+        listed = offering["price"] if offering else last.offering_price
+    chosen = data.offering_id if listed is not None else None
+    if last is not None and (last.amount, last.purpose, last.inspection_amount, last.note, last.offering_id) == (amount, data.purpose, extra, note, chosen) and last.decision != "declined":
         return await _written(db, ticket, stages, user)
     price = RepairPrice(
         tenant_id=ticket.tenant_id, ticket_id=ticket.id, number=(last.number if last else 0) + 1, amount=amount,
         currency=money.default_currency(await countries.workspace_country(db)), purpose=data.purpose, inspection_amount=extra, note=note,
-        user_id=user.id, user_name=user.full_name)
+        offering_id=chosen, offering_price=listed, user_id=user.id, user_name=user.full_name)
     if data.purpose == P.INSPECTION and agreed is not None and (agreed.amount, agreed.currency, agreed.note) == (amount, price.currency, note):
         _keep_yes(price, agreed)
     db.add(price)
@@ -496,7 +504,8 @@ def _answered(price: RepairPrice, answer: str, via: str, user=None) -> RepairPri
     if price.decision is not None:
         price = RepairPrice(tenant_id=price.tenant_id, ticket_id=price.ticket_id, number=price.number + 1, amount=price.amount,
                             currency=price.currency, purpose=price.purpose, inspection_amount=price.inspection_amount,
-                            note=price.note, user_id=price.user_id, user_name=price.user_name)
+                            note=price.note, offering_id=price.offering_id, offering_price=price.offering_price, user_id=price.user_id,
+                            user_name=price.user_name)
     price.decision, price.decided_via, price.decided_at = answer, via, datetime.now(UTC)
     price.decided_by, price.decided_by_name = getattr(user, "id", None), getattr(user, "full_name", None)
     return price

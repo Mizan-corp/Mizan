@@ -5,7 +5,7 @@ from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, field_validator, model_validator
+from pydantic import AfterValidator, AwareDatetime, BaseModel, BeforeValidator, Field, field_validator, model_validator
 
 
 # Bounds of the columns (Numeric(12,3) quantities, Numeric(12,2) money): larger values were a 500.
@@ -40,8 +40,24 @@ def _to_the_gram(value: Decimal) -> Decimal:
 Quantity = Annotated[Decimal, Field(gt=0, le=MAX_QTY), AfterValidator(_to_the_gram)]
 
 
+OLD_TILL = "الصفحة دي مفتوحة على نسخة قديمة من الكاشير، ومش بتعرف تبيع بالوحدة الأصغر. حدّث الصفحة وجرّب تاني."
+
+
+def _of_the_server(value):
+    """The till's own id for a line in the smaller unit means nothing here: a till that doesn't know them sends it as it found
+    it in a cart kept on the device, and is told so, never sold the product's own unit instead."""
+    if isinstance(value, str) and "|" in value:
+        raise ValueError(OLD_TILL)
+    return value
+
+
+ProductId = Annotated[uuid.UUID, BeforeValidator(_of_the_server)]
+
+
 class SaleItemCreate(BaseModel):
-    product_id: uuid.UUID
+    product_id: ProductId
+    # Sold in the product's smaller unit («شريط»); left out, in its own («علبة»).
+    small: bool = False
     qty: Quantity
     # The product's price unless the workspace allows another (checked on the server, SAL-1).
     unit_price: Decimal = Field(..., ge=0, le=MAX_MONEY)
@@ -125,7 +141,7 @@ class ConfirmQuotationRequest(BaseModel):
 class PartialReturnItem(BaseModel):
     """Part of one line (`line_id`), or of a product, from whichever lines sold it."""
     line_id: uuid.UUID | None = None
-    product_id: uuid.UUID | None = None
+    product_id: ProductId | None = None
     qty: Quantity
 
     @model_validator(mode="after")
@@ -180,6 +196,7 @@ class SaleItemOut(BaseModel):
     product_id: uuid.UUID
     product_name: str | None = None
     qty: Decimal
+    small: bool = False
     unit_price: Decimal
     unit_cost: Decimal = Decimal("0")
     discount: Decimal = Decimal("0")
@@ -188,7 +205,7 @@ class SaleItemOut(BaseModel):
     tax_rate: Decimal = Decimal("0")
     tax_amount: Decimal = Decimal("0")
     net_amount: Decimal | None = None
-    # A few words under the line's name, and the price before it was lowered (a module's sale).
+    # A few words under the line's name, and the price before it was lowered or where its service started from.
     note: str | None = None
     list_price: Decimal | None = None
     extra: dict = Field(default_factory=dict)

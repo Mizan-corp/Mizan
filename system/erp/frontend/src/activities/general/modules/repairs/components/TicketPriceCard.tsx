@@ -1,5 +1,6 @@
 import { AmountInput } from "@app/components/AmountInput";
 import Choices from "@app/components/Choices";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/kit/badge";
@@ -12,7 +13,7 @@ import { useTenantNav } from "@app/lib/tenant";
 import { moneyText } from "@app/platform/site/money";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
-import type { PriceAnswer, PricePurpose, RepairsClient, Ticket, TicketBill, TicketPrice } from "../api";
+import type { PriceAnswer, PricedService, PricePurpose, RepairsClient, Ticket, TicketBill, TicketPrice } from "../api";
 import { agreedInspection, forInspection, heldOf, isClosed, PRICE_STATE, priceText, repairPart, repairRefused, settle, sum, type Step, typedAmount, TOUCH, TOUCH_LINK } from "../ticketView";
 
 const VIA: Record<NonNullable<TicketPrice["answered_via"]>, string> = {
@@ -118,6 +119,9 @@ export function PriceDialog({ open, ticket, prices, bill, api, onClose, onChange
   );
 }
 
+/** "80.00" as people type it. */
+const bare = (amount: string) => amount.replace(/\.00$/, "");
+
 function PriceForm({ ticket, prices, bill, api, onClose, onChanged }: {
   ticket: Ticket; prices: TicketPrice[]; bill: TicketBill | null; api: RepairsClient; onClose: () => void; onChanged: () => void;
 }) {
@@ -127,9 +131,19 @@ function PriceForm({ ticket, prices, bill, api, onClose, onChanged }: {
   const inspection = purpose === "inspection";
   // Each of the two starts from the last price given for it.
   const last = (of: PricePurpose) => prices.find((p) => p.purpose === of);
-  const start = (of: PricePurpose) => ({ typed: last(of) ? repairPart(last(of)!).replace(/\.00$/, "") : "", note: last(of)?.note ?? "" });
+  const start = (of: PricePurpose) => ({ typed: last(of) ? bare(repairPart(last(of)!)) : "", note: last(of)?.note ?? "" });
   const [drafts, setDrafts] = useState(() => ({ repair: start("repair"), inspection: start("inspection") }));
   const { typed, note } = drafts[purpose];
+  // One of the shop's services fills the amount and what it covers, both still theirs to change; the invoice names it.
+  const services = useQuery({ queryKey: ["repairs", "services"], queryFn: () => api.services(), retry: false }).data?.items ?? [];
+  const [service, setService] = useState(last("repair")?.offering_id ?? null);
+  const chosen = services.find((s) => s.id === service);
+  const nameOf = (s: PricedService) => (lang === "en" && s.name_en) || s.name;
+  const pick = (id: string | null) => {
+    setService(id);
+    const of = services.find((s) => s.id === id);
+    if (of) write({ typed: bare(of.price), note: of.name });
+  };
   const write = (change: { typed?: string; note?: string }) => setDrafts((d) => ({ ...d, [purpose]: { ...d[purpose], ...change } }));
   // An inspection they agreed to: whether it comes off the repair is asked once, and shown as answered from then on.
   const agreed = agreedInspection(prices);
@@ -138,6 +152,8 @@ function PriceForm({ ticket, prices, bill, api, onClose, onChanged }: {
     return said ? !Number(said.inspection) : null;
   });
   const asks = !inspection && !!agreed;
+  // A service stopped since the last price is no longer offered, and that price keeps its name until it covers something else.
+  const named = !inspection && (chosen || note === last("repair")?.note) ? service : null;
   // A note to the customer from before this price may name another amount beside it.
   const [clear, setClear] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -154,7 +170,7 @@ function PriceForm({ ticket, prices, bill, api, onClose, onChanged }: {
     setBusy(true);
     setError("");
     try {
-      await api.setPrice(ticket.id, { amount, purpose, inspection: asks ? { price_id: agreed.id, off: off! } : null, note: note.trim() || null, clear_public_note: !!ticket.public_note && clear });
+      await api.setPrice(ticket.id, { amount, purpose, inspection: asks ? { price_id: agreed.id, off: off! } : null, note: note.trim() || null, ...(named && { offering_id: named }), clear_public_note: !!ticket.public_note && clear });
       onChanged();
       onClose();
     } catch (err) {
@@ -177,6 +193,15 @@ function PriceForm({ ticket, prices, bill, api, onClose, onChanged }: {
           options={[{ id: "repair", name: t("الإصلاح") }, { id: "inspection", name: t("الكشف بس") }]} />
         {inspection && bill?.adds && !repairRefused(prices) && <p className="m-0 text-xs text-muted-foreground">{t("تقدر تستلم فلوس الكشف دلوقتي من غير فاتورة. فاتورته بتتعمل في الآخر.")}</p>}
       </div>
+      {!inspection && services.length > 0 && (
+        <div className="flex flex-col gap-1.5 text-sm">
+          <span id="repair-price-service">{t("واحدة من خدماتك (اختياري)")}</span>
+          <div className="-m-1 max-h-44 overflow-y-auto p-1">
+            <Choices labelledBy="repair-price-service" picked={chosen ? chosen.id : null} onPick={pick}
+              options={services.map((s) => ({ id: s.id, name: s.price_from ? tf("{name} · من {price}", { name: nameOf(s), price: money(s.price) }) : `${nameOf(s)} · ${money(s.price)}` }))} />
+          </div>
+        </div>
+      )}
       <div className="flex flex-col gap-1.5 text-sm">
         <label htmlFor="repair-price">{t("المبلغ")}</label>
         <AmountInput id="repair-price" className="pointer-coarse:h-11" autoComplete="off" dir="ltr" positive value={typed} onChange={(next) => write({ typed: next })}

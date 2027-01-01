@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.repairs import bill, deposits, messages, receipt, service
+from app.activities.general.modules.repairs import bill, deposits, messages, prices, receipt, service
 from app.activities.general.modules.repairs.parts import FEATURE, MoneyHeld, NotBilled
 from app.activities.general.modules.repairs.schemas import (
     BillOut,
@@ -31,6 +31,7 @@ from app.activities.general.modules.repairs.schemas import (
     PrivateIn,
     PrivateOut,
     ReceiptSettings,
+    ServicesOut,
     StageMoveIn,
     TicketBilledOut,
     TicketDetailOut,
@@ -50,6 +51,7 @@ from app.platform.messaging.consent import ConsentIn, ConsentOut
 from app.platform.messaging.schemas import ReadyMessages
 from app.platform.permissions.access import can
 from app.platform.printing.routes import PRINT_ERRORS, PrintRoute
+from app.platform.settings.countries import money
 
 VIEW, MANAGE, PRICE, BILL = "repairs:view", "repairs:manage", "repairs:price", "repairs:bill"
 
@@ -80,6 +82,12 @@ async def create_ticket(data: TicketIn, db: AsyncSession = Depends(get_db), user
 async def open_tickets(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(VIEW, MANAGE))):
     """How many devices are ready, how many wait for their customer's answer, and how many are in the workshop."""
     return await service.open_tickets(db, user)
+
+
+@tickets.get("/services", response_model=ServicesOut)
+async def priced_services(db: AsyncSession = Depends(get_db), _: User = Depends(require_perm(PRICE))):
+    """The shop's services with their prices, for the price window to fill one in."""
+    return {"items": [{**s, "price": money.exact(s["price"])} for s in await prices.services(db)]}
 
 
 @tickets.get("/earlier", response_model=list[EarlierOut])

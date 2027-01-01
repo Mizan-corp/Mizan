@@ -182,6 +182,7 @@ export const REFUSALS: Record<string, string> = {
   "التذكرة خلصت، فمش هينفع تغيّر سعرها أو رد العميل عليه": "The ticket is over, so its price and the customer's answer can't change.",
   "الكشف اتعمله فاتورة. رجّعها الأول عشان تحدد سعر الإصلاح": "The inspection has its invoice. Return that invoice first to price the repair.",
   "العميل وافق على كشف قبل كده. اختار الأول: يتخصم من سعر الإصلاح ولا يتدفع فوقه": "The customer agreed to an inspection before. Choose first: it comes off the repair’s price, or is paid on top of it.",
+  "الخدمة اللي اخترتها اتوقفت أو اتغيّر سعرها. اختار تاني.": "The service you chose was stopped or its price changed. Choose again.",
   "السعر اتغيّر من ساعة ما فتحت التذكرة. راجع السعر الجديد مع العميل الأول.": "The price has changed since you opened the ticket. Go over the new price with the customer first.",
   "المرحلة دي بتتغيّر لما تسجّل رد العميل على السعر. سجّله من خانة «السعر» في التذكرة.": "This stage changes when you record the customer's answer to the price. Record it under “Price” on the ticket.",
   "مراحل الصيانة هنا مفيهاش مرحلة إلغاء": "The repair stages here have no cancelled stage.",
@@ -245,5 +246,9 @@ export const REFUSALS: Record<string, string> = {
   "وردية الدفعة دي اتقفلت. اختار الفلوس رجعت للعميل من أنهي خزنة أو درج مفتوح": "The shift that took this payment is closed. Choose the safe or open drawer the money went back from.",
   "وردية الدفعة دي لسه مفتوحة، فالمبلغ بيطلع من درجها. حدّث الصفحة وجرّب تاني": "The shift that took this payment is still open, so the money comes out of its drawer. Refresh the page and try again.",
   "«{}» اتجرد بعد ما البضاعة دي اتبعتت. قول الأول: العد كان فيه البضاعة دي؟": "“{}” was counted after these goods were sent. First say whether that count included them.",
+  "«{}» بيتباع بال{} أو بال{}، من غير كسور. عدّل الكمية.": "“{}” is sold in whole units only. Change the quantity.",
+  "الصفحة دي مفتوحة على نسخة قديمة من الكاشير، ومش بتعرف تبيع بالوحدة الأصغر. حدّث الصفحة وجرّب تاني.": "This page is an older version of the till, which can’t sell in the smaller unit. Refresh the page and try again.",
+  "«{}» مش بيتباع بوحدة أصغر. حدّث الصفحة وجرّب تاني.": "“{}” isn’t sold in a smaller unit. Refresh the page and try again.",
+  "«{}» اتغيّرت وحدة بيعه دلوقتي. جرّب تاني.": "How “{}” is sold has just changed. Try again.",
   "قول الأول: المحل بيسجّل حضور الموظفين ولا لأ؟ المرتبات بتتحسب على أساسها.": "First say whether the shop records attendance. Salaries are worked out from it.",
 };

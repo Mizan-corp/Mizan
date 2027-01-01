@@ -9,8 +9,9 @@ from app.framework.activation import require_module
 from app.framework.loader import registry
 import json
 from app.platform.audit.models import AuditLog
+from . import service
 from .models import HelpdeskOffering
-from .schemas import EnquiryStatus, OfferingCreate, OfferingArchive, OfferingUpdate
+from .schemas import EnquiryStatus, OfferingCreate, OfferingArchive, OfferingUpdate, SellServices, UnsoldServices
 
 router = APIRouter(prefix="/helpdesk", tags=["Help Desk"], dependencies=[Depends(require_module("helpdesk"))])
 
@@ -50,8 +51,29 @@ async def create_offering(payload: OfferingCreate, db: AsyncSession = Depends(ge
     await db.flush()
     result = project(row)
     audit(db, user, row, "create", {"price_kind": row.price_kind, "currency": row.currency})
+    await service.told(db, row, user)
     await db.commit()
     return result
+
+
+@router.get("/offerings/unsold", response_model=UnsoldServices, dependencies=[Depends(catalog_enabled), Depends(require_perm("inventory"))])
+async def list_unsold(db: AsyncSession = Depends(get_db), user=Depends(require_perm("helpdesk:manage"))):
+    """The services the till doesn't sell yet, and for each what there may be the same one written twice."""
+    return {"items": await service.unsold(db)}
+
+
+@router.post("/offerings/sell", response_model=UnsoldServices, dependencies=[Depends(catalog_enabled), Depends(require_perm("inventory"))])
+async def sell_offerings(payload: SellServices, db: AsyncSession = Depends(get_db), user=Depends(require_perm("helpdesk:manage"))):
+    """Put these services on sale, as the items said to be them or as new ones. All of them or none; answers with what is left."""
+    said = {one.id: one.same_as for one in payload.services}
+    rows = (await db.execute(select(HelpdeskOffering).where(HelpdeskOffering.tenant_id == user.tenant_id, HelpdeskOffering.id.in_(said))
+                             .order_by(HelpdeskOffering.id).with_for_update())).scalars().all()
+    if len(rows) < len(said):
+        raise HTTPException(404, "Service not found")
+    for row in rows:
+        await service.told(db, row, user, answered=True, same_as=said[row.id])
+    await db.commit()
+    return {"items": await service.unsold(db)}
 
 @router.patch("/offerings/{offering_id}/archive", dependencies=[Depends(catalog_enabled)])
 async def archive_offering(offering_id: UUID, payload: OfferingArchive,
@@ -65,6 +87,7 @@ async def archive_offering(offering_id: UUID, payload: OfferingArchive,
     result = project(row)
     audit(db, user, row, "archive" if not row.is_active else "restore",
           {"is_active": {"before": before, "after": row.is_active}})
+    await service.told(db, row, user)
     await db.commit()
     return result
 
@@ -84,6 +107,7 @@ async def update_offering(offering_id: UUID,payload: OfferingUpdate,
     for key,value in desired.items():setattr(row,key,value)
     audit(db,user,row,'update',{'changed_fields':[key for key in desired if before[key]!=desired[key]],
         'price_kind':row.price_kind,'currency':row.currency})
+    await service.told(db,row,user)
     await db.commit()
     return project(row)
 

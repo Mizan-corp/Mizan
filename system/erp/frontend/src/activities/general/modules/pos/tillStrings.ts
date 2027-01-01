@@ -13,6 +13,7 @@ addErpStrings({
   "الرئيسية": "Home", "البيع": "Sell", "الفواتير": "Invoices", "الدرج": "Drawer", "العملاء": "Customers", "المفاتيح": "Keys",
   "امسح أو ابحث": "Scan or search",
   "امسح الباركود أو اكتب اسم الصنف": "Scan a barcode or type a product’s name",
+  "اكتب اسم الصنف": "Type a product’s name",
   "الأصناف": "Products",
   "مفيش صنف فيه «{text}».": "Nothing matches “{text}”.",
   "مفيش صنف بالكود «{code}».": "No product has the code “{code}”.",

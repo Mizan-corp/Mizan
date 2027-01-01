@@ -997,6 +997,7 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
     returned. What the goods were worth lowers the supplier's balance, except the part the supplier
     pays back now into a safe or wallet (`refund_amount`). Callers commit through this function."""
     from app.activities.general.modules.finance.services import payments
+    from app.activities.general.modules.inventory.services.small_unit import units_of
     from app.activities.general.modules.inventory.services.stock import apply_movement
     from app.activities.general.modules.purchases.models.purchase_return import PurchaseReturn, PurchaseReturnItem
 
@@ -1053,8 +1054,9 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
 
     # Products first, then balances: the same lock order as a receipt (see inventory stock._movement_cost).
     here = await lock_many(db, po.warehouse_id, list(wanted))
+    units = await units_of(db, wanted)
     for product_id, qty in wanted.items():
-        if here[product_id].balance < qty:
+        if here[product_id].balance < units[product_id].stock(qty):
             raise HTTPException(400, f"رصيد «{here[product_id].name}» في المخزن ({here[product_id].balance}) أقل من الكمية المرتجعة ({qty})")
 
     await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"purchase_returns:{po.tenant_id}"})
@@ -1071,7 +1073,8 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
     await db.flush()
     for ln, pieces in not_priced:
         db.add(PurchaseReturnItem(return_id=ret.id, product_id=ln.product_id, qty=pieces, unit_cost=None, net_amount=0))
-        await apply_movement(db, product_id=ln.product_id, warehouse_id=po.warehouse_id, movement_type=MovementType.return_out, qty=pieces, unit_cost=ln.held_cost,
+        await apply_movement(db, product_id=ln.product_id, warehouse_id=po.warehouse_id, movement_type=MovementType.return_out,
+                             qty=units[ln.product_id].stock(pieces), unit_cost=ln.held_cost,
                              value=(pieces * ln.held_cost).quantize(Decimal("0.01")),
                              created_by=current_user.id, ref_id=ret.id, ref_type="purchase_return", purchase_id=po.id,
                              note=f"مرتجع مشتريات {ret.return_number} — {po.po_number}")
@@ -1079,7 +1082,7 @@ async def create_purchase_return(db: AsyncSession, po_id: uuid.UUID, data: Any, 
         db.add(PurchaseReturnItem(return_id=ret.id, product_id=product_id, qty=qty, unit_cost=cost.quantize(Decimal("0.01")),
                                   tax_code=code, tax_rate=rate, tax_amount=tax, net_amount=value))
         await apply_movement(db, product_id=product_id, warehouse_id=po.warehouse_id,
-                             movement_type=MovementType.return_out, qty=qty, unit_cost=cost, value=value,
+                             movement_type=MovementType.return_out, qty=units[product_id].stock(qty), unit_cost=cost, value=value,
                              created_by=current_user.id, ref_id=ret.id, ref_type="purchase_return",
                              purchase_id=po.id, note=f"مرتجع مشتريات {ret.return_number} — {po.po_number}")
     if refund > 0:

@@ -271,7 +271,9 @@ class StockEffectTests(unittest.IsolatedAsyncioTestCase):
         below = patch("app.activities.general.modules.inventory.storefront.stock.below_zero",
                       new=AsyncMock(return_value=[]))
         locks = patch("app.activities.general.modules.inventory.services.stock.lock_balances", new=AsyncMock(return_value={}))
-        for p in (below, locks):
+        # Nor what a box holds of a smaller unit (test_sold_in_a_smaller_unit, on a database).
+        boxes = patch("app.activities.general.modules.inventory.services.small_unit.in_stock", new=AsyncMock(side_effect=lambda db, product, qty, small=False: qty))
+        for p in (below, locks, boxes):
             p.start()
             self.addCleanup(p.stop)
 
@@ -404,7 +406,9 @@ class StockAcrossStepsTests(unittest.IsolatedAsyncioTestCase):
         below = patch("app.activities.general.modules.inventory.storefront.stock.below_zero",
                       new=AsyncMock(return_value=[]))
         locks = patch("app.activities.general.modules.inventory.services.stock.lock_balances", new=AsyncMock(return_value={}))
-        for p in (below, locks):
+        # Nor what a box holds of a smaller unit (test_sold_in_a_smaller_unit, on a database).
+        boxes = patch("app.activities.general.modules.inventory.services.small_unit.in_stock", new=AsyncMock(side_effect=lambda db, product, qty, small=False: qty))
+        for p in (below, locks, boxes):
             p.start()
             self.addCleanup(p.stop)
 

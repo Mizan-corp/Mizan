@@ -17,6 +17,7 @@ from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.inventory.models.stock import MovementType, StockMovement
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.activities.general.modules.inventory.schemas.transfer import SendIn, SendLine
+from app.activities.general.modules.inventory.services.small_unit import InStock
 from app.activities.general.modules.inventory.services.stock import SERVICE, apply_movement, get_balance, no_stock
 from app.activities.general.modules.inventory.transfers import service as transfers
 from app.activities.general.modules.inventory.transfers.overview import sendable, works_in
@@ -140,7 +141,7 @@ async def cancel_dispatch(db: AsyncSession, doc_id: uuid.UUID, user, reason: str
                                    .where(Product.id.in_({r.product_id for r in ins})))).all())
     note = f"إلغاء إذن الصرف {doc.doc_number}" + (f" — {reason}" if reason else "")
     for row in sorted(ins, key=lambda r: str(r.product_id)):
-        qty = Decimal(str(row.qty))
+        qty = InStock(row.qty)
         balance = await get_balance(db, row.product_id, destination, for_update=True)
         if balance < qty:
             raise HTTPException(400, f"لا يمكن إلغاء الإذن: رصيد «{names.get(row.product_id, '')}» في {to_wh.name} "
@@ -150,7 +151,7 @@ async def cancel_dispatch(db: AsyncSession, doc_id: uuid.UUID, user, reason: str
                                         ref_type="dispatch_cancel", note=note, created_by=user.id)
         for lot in taken or [None]:
             await apply_movement(db, product_id=row.product_id, warehouse_id=source,
-                                 movement_type=MovementType.transfer_in, qty=lot["qty"] if lot else qty,
+                                 movement_type=MovementType.transfer_in, qty=InStock(lot["qty"]) if lot else qty,
                                  ref_id=doc.ref_id, ref_type="dispatch_cancel", note=note, created_by=user.id, lot=lot)
     meta.update(status="cancelled", cancelled_by=user.full_name, cancelled_at=datetime.now(UTC).isoformat(),
                 cancel_reason=reason or "")

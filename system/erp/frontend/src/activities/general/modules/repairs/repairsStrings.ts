@@ -270,6 +270,8 @@ addStrings({
   "سعر الإصلاح": "Repair price",
   "سعر الكشف": "Inspection price",
   "السعر ده مقابل إيه؟": "What is this price for?",
+  "واحدة من خدماتك (اختياري)": "One of your services (optional)",
+  "{name} · من {price}": "{name} · from {price}",
   "الإصلاح": "The repair",
   "الكشف بس": "Inspection only",
   "سعر الكشف بس": "For the inspection only",

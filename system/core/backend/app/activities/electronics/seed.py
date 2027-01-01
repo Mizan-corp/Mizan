@@ -121,6 +121,7 @@ async def _invoice(db, ctx, ticket, part, total) -> None:
 
 async def _services(db, ctx) -> None:
     from app.activities.general.modules.helpdesk.models import HelpdeskOffering
+    from app.activities.general.modules.inventory.models.product import Product
     from app.framework import samples
 
     offered = [HelpdeskOffering(id=ctx.new_id(), tenant_id=ctx.tenant_id, name=name, name_en=name_en, description=said,
@@ -128,3 +129,7 @@ async def _services(db, ctx) -> None:
                for name, name_en, price, said, said_en in SERVICES]
     db.add_all(offered)
     await samples.mark(db, ctx.tenant_id, "helpdesk_offerings", [o.id for o in offered])
+    # What each is sold as, a sample too (inventory/services/service_items.py makes a real one's).
+    db.add_all([Product(id=ctx.new_id(), name=o.name, name_en=o.name_en, unit="خدمة", kind="service", offering_id=o.id, price_from=True,
+                        retail_price=o.starting_amount, is_demo=True) for o in offered])
+    await db.flush()
