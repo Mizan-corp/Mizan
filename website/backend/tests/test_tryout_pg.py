@@ -92,6 +92,24 @@ class TryOutTests(unittest.IsolatedAsyncioTestCase):
 
         return await self.client.get('/_try/' + passes.issue(tryout.LINK, tenant or self.t, 600))
 
+    async def test_our_example_reviews_are_on_neither_look(self):
+        from app.platform.site.simple import sections
+
+        said = json.dumps(sections.build('reviews', {'count': 2}, {'languages': ('ar', 'en'), 'activity': 'retail'}), ensure_ascii=False)
+        his = json.loads(said.replace(sections.STARTER['review_quote'][0], 'رجع زي الجديد', 1).replace(sections.STARTER['review_name'][0], 'منى', 1))
+        for slug, rows in (('said', json.loads(said)), ('one', his)):
+            await self.page(slug, {**tree([block('heading', 1, text='احنا مين')]), 'children': [*tree([block('heading', 1, text='احنا مين')])['children'], *rows]})
+        await self.open()
+        for browser in (self.visitor, self.client):
+            html = (await browser.get('/said')).text
+            self.assertIn('احنا مين', html)
+            for ours in ('اكتب هنا كلام العميل', 'اسم العميل الأول', 'قالوا عننا'):
+                self.assertNotIn(ours, html)
+            html = (await browser.get('/one')).text
+            for his_own in ('قالوا عننا', 'رجع زي الجديد', 'منى'):
+                self.assertIn(his_own, html)
+            self.assertNotIn('اكتب هنا كلام العميل', html)
+
     async def test_only_the_browser_with_the_link_sees_it_until_it_leaves(self):
         before = await self.sql('SELECT id, published_tree, draft_tree, updated_at FROM site_pages WHERE tenant_id = :t ORDER BY id')
         res = await self.open()

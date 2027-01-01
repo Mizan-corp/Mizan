@@ -16,7 +16,7 @@ const definition: ModuleDefinition = {
     "hr.turning": lazy(() => import("./settings/Turning")),
   },
   routes: [
-    { path: "hr", perm: "payroll", module: "hr", component: lazy(() => import("./HrPage")) },
+    { path: "hr", perm: "payroll|attendance", module: "hr", component: lazy(() => import("./HrPage")) },
     { path: "hr/payroll", perm: "payroll", module: "hr", component: lazy(() => import("./PayrollPage")) },
   ],
 };

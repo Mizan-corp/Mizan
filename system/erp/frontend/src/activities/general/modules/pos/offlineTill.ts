@@ -50,12 +50,14 @@ export async function syncCatalogue(warehouseId: string): Promise<Catalogue> {
 export const syncedHere = (warehouseId: string, cashierId: string) =>
   kvGet<string>(syncedKey(warehouseId, cashierId)).then((at) => at ?? null, () => null);
 
-export async function keptCatalogue(warehouseId: string): Promise<Catalogue | null> {
+/** null when the branch's products were never kept here. Throws when the device doesn't answer: they may be. */
+export async function readCatalogue(warehouseId: string): Promise<Catalogue | null> {
   if (loaded?.key === key(warehouseId)) return loaded.catalogue;
-  const catalogue = await kvGet<Catalogue>(key(warehouseId)).catch(() => undefined);
+  const catalogue = await kvGet<Catalogue>(key(warehouseId));
   if (catalogue) loaded = { key: key(warehouseId), catalogue };
   return catalogue ?? null;
 }
+export const keptCatalogue = (warehouseId: string) => readCatalogue(warehouseId).catch(() => null);
 
 const FRESH_MS = 5000;
 /** What is kept, asked for again when that was more than a few seconds ago and the server can be reached. */

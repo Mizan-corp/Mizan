@@ -51,10 +51,12 @@ def _bodies(env, desk) -> dict[tuple[str, str], dict | None]:
         ("POST", "/stage"): {"stage": "diagnosis"}, ("POST", "/cancel"): {}, ("POST", "/branch"): {"warehouse_id": here},
         ("POST", "/customer"): {"customer_name": "x", "customer_phone": "01012345678"}, ("POST", "/price"): {"amount": "650"},
         ("POST", "/price-answer"): {"price_id": some, "answer": "approved", "via": "counter"}, ("PUT", "/consent"): {"agreed": True},
-        ("POST", "/warranty"): {"days": 30},
+        ("POST", "/warranty"): {"days": 30}, ("POST", "/private/{key}"): {}, ("PUT", "/private/{key}"): {"value": "x"},
         ("POST", "/parts"): desk.part(warehouse_id=here), ("POST", "/parts/{part_id}/price"): {"price": "5"},
         ("POST", "/parts/{part_id}/remove"): {}, ("POST", "/invoice"): desk.bill(warehouse_id=here, price_id=some),
         ("POST", "/deposits"): {**money, "warehouse_id": here}, ("POST", "/deposits/{payment_id}/correct"): {**money, "reason": "غلط"},
+        ("POST", "/deposits/before"): {"request_id": some, "amount": "10", "paid_on": "2026-01-05", "warehouse_id": here},
+        ("POST", "/deposits/before/{payment_id}/correct"): {"request_id": some, "reason": "غلط"},
         ("POST", "/deposits/give-back"): {"request_id": some, "warehouse_id": here, "reason": "طلبها"},
     }
 

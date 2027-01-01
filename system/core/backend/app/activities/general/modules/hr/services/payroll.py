@@ -205,17 +205,20 @@ EMPLOYEE_COLUMNS = (
 
 
 async def load_month_employees(db: AsyncSession, month: str, basis: str, employee_id=None, period_id=None) -> list[dict]:
-    """Who is paid for `month`: the active employees, and whoever has a pay in it already (`period_id`) and was
-    stopped since. With whole salaries, also those whose last day was in it or later, and neither those who left
-    before it nor those hired after it (attendance pays them nothing by itself)."""
-    emp_q = (f"SELECT {', '.join(EMPLOYEE_COLUMNS)} FROM hr_employees WHERE tenant_id = :tid AND (is_active=TRUE OR id IN "
-             "(SELECT employee_id FROM hr_payroll_entries WHERE tenant_id = :tid AND period_id = CAST(:pid AS uuid))")
-    params = {"tid": bound_tenant_id(), "pid": period_id}
+    """Who is paid for `month`: the active employees but those hired after it, and whoever has a pay in it already
+    (`period_id`) and was stopped since. With whole salaries, also those whose last day was in it or later, and not
+    those who left before it. This is the one choice of people: whoever of them has no pay in a month already
+    calculated is said to be missing from it (recalculation.py)."""
+    start, end = month_range(month)
+    params = {"tid": bound_tenant_id(), "pid": period_id, "end": end}
+    has_pay = "id IN (SELECT employee_id FROM hr_payroll_entries WHERE tenant_id = :tid AND period_id = CAST(:pid AS uuid))"
     if basis == "full":  # `left_on` is a stopped employee's only
-        emp_q += " OR left_on >= :start) AND (left_on IS NULL OR left_on >= :start) AND (hire_date IS NULL OR hire_date < :end)"
-        params["start"], params["end"] = month_range(month)
+        params["start"] = start
+        who = (f"(is_active OR left_on >= :start OR {has_pay}) AND (left_on IS NULL OR left_on >= :start) "
+               "AND (hire_date IS NULL OR hire_date < :end)")
     else:
-        emp_q += ")"
+        who = f"{has_pay} OR is_active AND (hire_date IS NULL OR hire_date < :end)"
+    emp_q = f"SELECT {', '.join(EMPLOYEE_COLUMNS)} FROM hr_employees WHERE tenant_id = :tid AND ({who})"
     if employee_id:
         emp_q += " AND id=:eid"
         params["eid"] = employee_id

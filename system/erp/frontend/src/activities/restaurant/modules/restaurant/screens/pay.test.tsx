@@ -49,6 +49,7 @@ beforeEach(() => {
     if (path === "/restaurant/halls") return { halls: [{ id: "h1", name: "الصالة", tables: [{ id: "t1", name: "1", seats: 4 }] }] };
     if (path === "/restaurant/stations") return { stations: [{ id: "k", name: "المطبخ", how: "screen", main: true, sections: [] }] };
     if (path === "/wallets") return [{ id: "w1", name: "فودافون كاش" }];
+    if (path === "/safes") return [{ id: "k1", name: "بنك مصر", safe_type: "bank" }];
     if (path === "/customers") return [{ id: "c1", name: "أحمد سمير", phone: "0100", balance: "0", credit_limit: null }];
     if (path === "/restaurant/orders") return { now: NOW, orders };
     return [];
@@ -280,9 +281,9 @@ it("clears only the amounts that no longer fit the new total", async () => {
   await press("قسّم الدفع");
   const box = (name: string) => screen.getByRole("textbox", { name }) as HTMLInputElement;
   fireEvent.change(box("فودافون كاش"), { target: { value: "20" } });
-  fireEvent.change(box("بنك"), { target: { value: "16" } });
+  fireEvent.change(box("بنك مصر"), { target: { value: "16" } });
   await give("20%");
-  expect([box("فودافون كاش").value, box("بنك").value]).toEqual(["", ""]);
+  expect([box("فودافون كاش").value, box("بنك مصر").value]).toEqual(["", ""]);
   expect(screen.getByText("لسه ناقص")).toBeTruthy();
   expect(srv.post).not.toHaveBeenCalled();
 });

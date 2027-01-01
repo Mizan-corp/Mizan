@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date as date_type
+from datetime import datetime
 from decimal import Decimal
 from enum import Enum
 from typing import Annotated, Literal
@@ -29,6 +30,7 @@ class EmployeeCreate(BaseModel):
     hire_date: date_type | None = None
     ignore_lateness: bool = False
     max_lateness_before_overtime_cancellation: int | None = Field(None, ge=0, le=1440)  # None: lateness cancels no overtime
+    branch_id: uuid.UUID | None = None
 
 
 class EmployeeUpdate(BaseModel):
@@ -44,6 +46,9 @@ class EmployeeUpdate(BaseModel):
     is_active: bool | None = None
     ignore_lateness: bool | None = None
     max_lateness_before_overtime_cancellation: int | None = Field(None, ge=0, le=1440)
+    # The branch they work in (null: none), and the day they moved to it: today when not sent (services/employee_branches.py).
+    branch_id: uuid.UUID | None = None
+    branch_from: date_type | None = None
 
 
 class Said(BaseModel):
@@ -73,9 +78,64 @@ class AttendanceCreate(BaseModel):
     shift_override: str | None = Field(None, max_length=32)
 
 
+class AttendanceDay(BaseModel):
+    """A recorded day. `branch`: the one they were in then, in a shop with several; `own`: the reader's, whose days somebody else changes."""
+    id: uuid.UUID
+    employee_id: uuid.UUID
+    emp_name: str
+    work_date: date_type
+    check_in: datetime | None
+    check_out: datetime | None
+    status: str
+    edited: bool | None
+    edit_reason: str | None
+    notes: str | None
+    shift_override: str | None
+    excuse_no_late: bool | None
+    excuse_no_early: bool | None
+    excuse_allow_overtime: bool | None
+    branch: str | None
+    own: bool
+
+
+class AttendanceDays(BaseModel):
+    """`closed`: the month's salaries are approved, so its days are only read."""
+    items: list[AttendanceDay]
+    total: int
+    page: int
+    page_size: int
+    closed: bool
+
+
+class AttendancePerson(BaseModel):
+    """Somebody whose attendance the reader records: who they are and their shift, never their pay. `own`: the reader."""
+    id: uuid.UUID
+    name: str
+    emp_code: str | None
+    position: str | None
+    shift_name: str | None
+    shift_start: str | None
+    shift_end: str | None
+    shift_schedule: str | None
+    own: bool
+
+
+class ShiftHours(BaseModel):
+    id: str
+    name: str
+    start_time: str
+    end_time: str
+
+
+class AttendanceChoices(BaseModel):
+    people: list[AttendancePerson]
+    shifts: list[ShiftHours]
+
+
 class AttendanceImported(BaseModel):
     """What an attendance file does, or did (`saved`): days added, changed and left out, and why. `kept`: the days it says otherwise
-    of, which stay as they are recorded until a person changes them."""
+    of, which stay as they are recorded until a person changes them. `not_yours`: the days a branch's manager doesn't bring in, counted
+    without a name."""
     saved: bool
     added: int
     updated: int
@@ -83,6 +143,7 @@ class AttendanceImported(BaseModel):
     total: int
     errors: list[str]
     kept: list[str]
+    not_yours: list[str] = []
 
 
 class PayrollCalculate(BaseModel):
@@ -149,8 +210,15 @@ class AccountOut(BaseModel):
     employee_id: uuid.UUID | None
 
 
+class BranchOut(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
 class AccountsOut(BaseModel):
+    """What an employee's form chooses from. `branches`: none in a shop of one place, which isn't asked."""
     items: list[AccountOut]
+    branches: list[BranchOut]
     counts_from: date_type  # an account linked today: its shifts from this day on (services/shortages.py)
 
 

@@ -16,6 +16,16 @@
   "settings_schema": [],
   "permissions": [
     {
+      "id": "attendance",
+      "name": "الحضور والإجازات",
+      "name_en": "Attendance and days off",
+      "about": "بيسجّل حضور وإجازات اللي في فروعه، ومايشوفش مرتباتهم.",
+      "about_en": "Records the attendance and days off of their branches' people, and doesn't see their salaries.",
+      "new_until": "2027-04-01",
+      "area": "money",
+      "feature": "attendance"
+    },
+    {
       "id": "payroll",
       "name": "الموظفين ومرتباتهم",
       "name_en": "Employees and payroll",
@@ -65,7 +75,7 @@
       "label_en": "Employees",
       "label": "الموظفون",
       "icon": "UserCog",
-      "permission": "payroll"
+      "permission": "payroll|attendance"
     },
     {
       "id": "hr.hr_payroll",

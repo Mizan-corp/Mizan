@@ -36,6 +36,8 @@ export const PUBLISH_STRINGS:Record<string,string>={
  'صفحة المنتج ناقصة':'The product page is missing','من غيرها المنتجات مش بتفتح صفحتها':'Without it, products don’t open their own page',
  'صفحة الفئة ناقصة':'The category page is missing','فيه لينكات لفئات ومفيش صفحة تفتحها':'There are links to categories and no page to open them',
  'مفيش صفحة رئيسية':'There is no home page','عنوان موقعك هيفتح رسالة بدل الصفحة':'Your site’s address will open a notice instead of a page',
+ 'قسم «{section}» فيه كلام مثال مكان كلام العملاء':'The section “{section}” has example text where customers’ words belong','في كلام مثال مكان كلام العملاء':'There is example text where customers’ words belong',
+ 'اكتب كلام عميل حقيقي واسمه، أو امسح القسم، وبعدين انشر':'Write a real customer’s words and name, or delete the section, then publish','العملاء مش بيشوفوه. اكتب كلام عميل حقيقي واسمه، أو امسح القسم':'Customers don’t see it. Write a real customer’s words and name, or delete the section','افتح القسم':'Open the section',
  'قسم «{section}» لسه فيه كلام المثال':'The section “{section}” still has our example text','اكتب كلامك مكانه، أو امسح القسم':'Write your own words in its place, or delete the section','اكتب كلامك':'Write your own',
  'قسم واحد لسه فيه كلام المثال':'One section still has our example text','قسمين لسه فيهم كلام المثال':'Two sections still have our example text',
  '{n} أقسام لسه فيها كلام المثال':'{n} sections still have our example text','{n} قسم لسه فيه كلام المثال':'{n} sections still have our example text',

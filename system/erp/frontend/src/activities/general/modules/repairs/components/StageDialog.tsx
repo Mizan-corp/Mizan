@@ -7,6 +7,8 @@ import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
 import { RepairsError, type RepairsClient, type Ticket } from "../api";
 import { currentKey, endsRepair, ladderOf, ticketStageName, TOUCH } from "../ticketView";
+import type { FieldDef } from "@app/lib/workspace";
+import { WipedNow } from "./Private";
 import TicketHistory from "./TicketHistory";
 import { showDays, useWarranty, WarrantyField } from "./Warranty";
 
@@ -14,10 +16,10 @@ import { showDays, useWarranty, WarrantyField } from "./Warranty";
 const inView = (line: HTMLElement | null) => line?.scrollIntoView?.({ block: "nearest" });
 
 /** Move a ticket to another stage and/or change its two notes, with its history below. Open while
- * `ticket` is set. It isn't handed over with money held for it and no invoice. Handing it over with no invoice of the price its customer agreed to is asked about first, and
- * takes a reason; `onInvoice` is there for who may make one. */
-export default function StageDialog({ ticket, stages, api, onSaved, onClose, onInvoice }: {
-  ticket: Ticket | null; stages: Stage[]; api: RepairsClient; onSaved: (ticket: Ticket) => void; onClose: () => void; onInvoice?: (ticket: Ticket) => void;
+ * `ticket` is set. It isn't handed over with money held for it and no invoice. Handing it over with no invoice is asked about first, and
+ * takes a reason; `onInvoice` is there for who may make one, of the price its customer agreed to. */
+export default function StageDialog({ ticket, stages, fields = [], api, onSaved, onClose, onInvoice }: {
+  ticket: Ticket | null; stages: Stage[]; fields?: FieldDef[]; api: RepairsClient; onSaved: (ticket: Ticket) => void; onClose: () => void; onInvoice?: (ticket: Ticket) => void;
 }) {
   const lang = useUILang();
   const dir = lang === "en" ? "ltr" : "rtl";
@@ -28,6 +30,7 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
   const [stepBusy, setStepBusy] = useState(false);
   const [stepError, setStepError] = useState("");
   const [unbilled, setUnbilled] = useState("");
+  const [priced, setPriced] = useState(true);
   const [held, setHeld] = useState(false);
   const [reason, setReason] = useState("");
   const [pressed, setPressed] = useState(false);
@@ -65,8 +68,12 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
       onSaved(out.item);
       onClose();
     } catch (err) {
-      if (err instanceof RepairsError && err.code === "not_billed") setUnbilled(err.message);
-      else {
+      if (err instanceof RepairsError && (err.code === "not_billed" || err.code === "not_priced")) {
+        setUnbilled(err.message);
+        setPriced(err.code === "not_billed");
+        // Back under its warranty, that is the reason; it is still theirs to change.
+        if (ticket.returned?.covered) setReason((typed) => typed || tf("ضمان {code}", { code: ticket.returned!.tracking_code }));
+      } else {
         setHeld(err instanceof RepairsError && err.code === "money_held");
         setStepError(err instanceof Error && err.message ? err.message : t("تعذر حفظ المرحلة"));
       }
@@ -102,7 +109,7 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
               <div className="flex flex-col gap-1.5 text-sm">
                 <label htmlFor="maint-unbilled">{t("ليه من غير فاتورة؟")}</label>
                 <Textarea id="maint-unbilled" rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)}
-                  placeholder={t("مثال: دفع لصاحب المحل")} aria-invalid={pressed && missing} aria-describedby="maint-unbilled-hint" />
+                  placeholder={t("مثال: كشف من غير تصليح")} aria-invalid={pressed && missing} aria-describedby="maint-unbilled-hint" />
                 <span id="maint-unbilled-hint" className={pressed && missing ? "text-xs text-destructive-ink" : "text-xs text-muted-foreground"}>
                   {t(pressed && missing ? "اكتب السبب عشان تكمّل من غير فاتورة." : "السبب واسمك هيفضلوا على التذكرة، وصاحب المحل يقدر يشوفهم.")}
                 </span>
@@ -153,6 +160,7 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
               ))}
             </fieldset>
             {warranty.asked && <WarrantyField typed={warranty.typed} onType={warranty.setTyped} />}
+            {ticket && stepValue !== currentKey(ticket) && stages.find((s) => s.id === stepValue)?.kind === "done" && <WipedNow ticket={ticket} fields={fields} />}
             {goesBack && (
               <p className="text-sm text-warning-ink">
                 {t("الرجوع مرحلة لازم معاه ملاحظة جديدة: اكتب السبب في ملاحظة للعميل أو ملاحظة داخلية.")}
@@ -185,7 +193,7 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose, onI
             <DialogFooter>
               <Button type="button" className={TOUCH} variant="outline" onClick={() => { setUnbilled(""); setStepError(""); }}>{t("رجوع")}</Button>
               <Button type="submit" className={TOUCH} variant="outline" disabled={stepBusy}>{t(stepBusy ? "جارٍ الحفظ..." : "كمّل من غير فاتورة")}</Button>
-              {ticket && onInvoice && <Button type="button" className={TOUCH} onClick={() => onInvoice(ticket)}>{t("اعمل الفاتورة")}</Button>}
+              {ticket && priced && onInvoice && <Button type="button" className={TOUCH} onClick={() => onInvoice(ticket)}>{t("اعمل الفاتورة")}</Button>}
             </DialogFooter>
           ) : (
             <DialogFooter>

@@ -15,6 +15,7 @@ addErpStrings({
   "أُعيد تفعيل التصنيف": "Category active again",
   "تصنيفات المصروفات والإيرادات": "Expense and income categories",
   "التصنيف المستخدم في مصروف أو حركة درج يُوقف ولا يُحذف، ليبقى السجل كما هو.": "A category used in an expense or a drawer movement is stopped, never deleted, so the record stays as it was.",
+  "تقدر تختار منها وتضيف جديد. المدير العام بس اللي يعدّل أو يمسح.": "You can choose from these and add more. Only the general manager changes or deletes one.",
   "تصنيف": "Category",
   "إظهار الموقوفة": "Show stopped ones",
   "لا توجد تصنيفات": "No categories",

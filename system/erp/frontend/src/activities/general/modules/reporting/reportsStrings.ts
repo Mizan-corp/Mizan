@@ -200,6 +200,10 @@ addErpStrings({
   "مصروفات أخرى": "Other expenses",
   "صنف من غير تكلفة: {n}": "Products with no cost: {n}",
   "بضاعة زادت عن المسجل": "Stock found over the record",
+  "تكلفة بضاعة اتباعت في شهور مقفولة": "Cost of goods sold in closed months",
+  "اتباعت قبل ما حد يكتب تكلفتها، وشهرها اتقفل. الشهر المقفول ربحه زي ما هو، وتكلفتها اتحسبت يوم ما اتكتبت.":
+    "Sold before anyone wrote their cost, in a month that was then closed. The closed month keeps its profit, and the cost counts on the day it was written.",
+  "شهرها كان مقفول، فاتحسبت يوم ما تكلفتها اتكتبت: {date}": "Its month was closed, so it counts on the day its cost was written: {date}",
   "مفيش حركات بضاعة في الفترة دي": "No stock movements in these dates",
   "الدفاتر فيها {books} والحركات دي {here}. الفرق قيد اتكتب بالإيد، أو تكلفة اتعرفت في يوم تاني.": "The books have {books} and these movements {here}. The difference is an entry written by hand, or a cost found on another day.",
   "نقل {number}": "Transfer {number}",

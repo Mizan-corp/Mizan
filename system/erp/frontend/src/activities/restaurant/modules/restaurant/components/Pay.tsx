@@ -79,7 +79,7 @@ export function Pay({ owing: asked, title, inSheet, branch, onBack, onPaid, onCl
     discount: discount && { kind: discount.kind, value: D(discount.value).toString() }, setDiscount,
   };
   const save = async (payment: Payment) => {
-    const sent = [...payment.parts.map((p) => ({ method: p.method as string, amount: p.amount, wallet_id: p.wallet_id })), ...(D(payment.onAccount).gt(0) ? [{ method: "credit", amount: payment.onAccount }] : [])];
+    const sent = [...payment.parts.map((p) => ({ method: p.method as string, amount: p.amount, wallet_id: p.wallet_id, safe_id: p.safe_id })), ...(D(payment.onAccount).gt(0) ? [{ method: "credit", amount: payment.onAccount }] : [])];
     try {
       const paid = await ordersApi.pay(owing.id, { request_id: bill.key, total: bill.total, customer_id: payment.customerId, payments: sent, send: owing.send, discount: owing.send && bill.discount });
       setDone({ paid, payment, sent, total: bill.total });

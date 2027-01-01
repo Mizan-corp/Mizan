@@ -317,6 +317,41 @@ describe("a month something changed in after it was calculated", () => {
     expect(screen.queryByText("اتغير بعد الاعتماد، وهيتحسب الشهر الجاي")).toBeNull();
   });
 
+  const added = (id: string, name: string, hired: string | null) => ({ employee_id: id, name, changes: [{ what: "missing", hired, back: false }] });
+
+  it("names who was added after the calculation, and asks for a start date where there is none", async () => {
+    status = "review";
+    period = { changed: [added("9", "سارة عادل", "2026-11-01")] };
+    show();
+    expect((await box()).textContent).toMatch(/سارة عادل: اتضاف بعد الحساب$/);
+    expect(screen.queryByRole("button", { name: /^اعتماد$/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "احسب تاني" })).toBeTruthy();
+    cleanup();
+    period = { changed: [{ employee_id: "9", name: "هشام رجب", changes: [{ what: "missing", hired: "2024-02-01", back: true }] }] };
+    show();
+    expect((await box()).textContent).toMatch(/هشام رجب: رجع الشغل بعد الحساب.*لو رجع بعده، غيّر تاريخ تعيينه ليوم رجوعه قبل ما تحسب\.$/);
+    cleanup();
+    period = { changed: [added("9", "سارة عادل", null)] };
+    show();
+    expect((await box()).textContent).toMatch(/سارة عادل: اتضاف بعد الحساب، ومن غير تاريخ تعيين.*لو بدأ بعده، اكتب تاريخ تعيينه قبل ما تحسب\.$/);
+  });
+
+  it("says who isn't in an approved month and in a paid one, apart from what the next month counts", async () => {
+    status = "approved";
+    period = { changed: [karim, added("9", "سارة عادل", "2026-11-01")] };
+    show();
+    const said = await screen.findByText("في موظف مش في مرتبات الشهر ده، والشهر هيتصرف زي ما اتعتمد. عشان تضيفه، افتح الشهر تاني.");
+    expect(said.nextElementSibling!.textContent).toBe("سارة عادل");
+    expect(screen.getByText("اتغير بعد الاعتماد، وهيتحسب الشهر الجاي").nextElementSibling!.textContent).not.toContain("سارة عادل");
+    expect(screen.getByRole("button", { name: /صرف الرواتب/ })).toBeTruthy();
+    cleanup();
+    status = "paid";
+    period = { changed: [added("9", "سارة عادل", "2026-11-01"), added("8", "منى علي", null)] };
+    show();
+    expect((await screen.findByText("في موظفين مش في مرتبات الشهر ده، والشهر اتصرف من غيرهم.")).nextElementSibling!.textContent).toBe("سارة عادلمنى علي");
+    expect(screen.queryByRole("button", { name: "احسب تاني" })).toBeNull();
+  });
+
   it("names the shop's rules and a shift that changed", async () => {
     status = "review";
     period = { changed: [{ ...karim, changes: [{ what: "shift", from: "09:00-17:00", to: null }, { what: "lateness" }, { what: "hired" }] }],

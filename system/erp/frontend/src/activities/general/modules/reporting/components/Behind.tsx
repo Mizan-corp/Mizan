@@ -12,7 +12,7 @@ import { useTenantNav } from "@app/lib/tenant";
 import { unitName } from "@app/lib/unitName";
 import { useAuth } from "@/stores/auth";
 import type { Range } from "@activities/general/modules/accounting/components/shared";
-import type { BehindPage, OwnLine, ProfitReport, ShiftBehind, StockBehind as Movement, StockLine } from "../api";
+import type { BehindPage, LateCost, OwnLine, ProfitReport, ShiftBehind, StockBehind as Movement, StockLine } from "../api";
 import { behindAmount } from "../lib";
 import { Loading } from "./FinanceReports";
 
@@ -60,6 +60,22 @@ function Behind<T extends { id: string }>({ title, amount, source, range, onClos
 
 const Facts = ({ of }: { of: (string | null | undefined)[] }) => <>{of.filter(Boolean).map((x) => <span key={x}> · <bdi>{x}</bdi></span>)}</>;
 
+/** What goods sold in closed months cost, by the month they were sold in. */
+export function LateCostBehind({ late, title, onClose }: { late: LateCost; title: string; onClose: () => void }) {
+  const { t, locale } = useErpText();
+  const cur = useCurrency();
+  const less = (amount: string) => <span className="num">{moneyIn(D(amount).neg().toFixed(2), cur)}</span>;
+  return (
+    <Modal open onClose={onClose} title={title}>
+      <p className="text-sm text-muted">{t("اتباعت قبل ما حد يكتب تكلفتها، وشهرها اتقفل. الشهر المقفول ربحه زي ما هو، وتكلفتها اتحسبت يوم ما اتكتبت.")}</p>
+      <ul className="mt-3 divide-y divide-line">
+        {late.months.map((m) => <li key={m.month} className="flex items-center justify-between gap-3 py-3"><span>{monthLabel(m.month, locale)}</span>{less(m.amount)}</li>)}
+      </ul>
+      <div className="flex items-center justify-between gap-3 border-t border-line pt-3 font-black"><span>{t("الإجمالي")}</span>{less(late.amount)}</div>
+    </Modal>
+  );
+}
+
 export function StockBehind({ line, ...opened }: Opened & { line: StockLine }) {
   const { t, tf, en, named, lang } = useErpText();
   const cur = useCurrency();
@@ -81,6 +97,7 @@ export function StockBehind({ line, ...opened }: Opened & { line: StockLine }) {
               {from.to ? <Link to={tenantTo(from.to)} className="font-semibold text-primary underline underline-offset-4">{from.text}</Link> : from.text}
               <Facts of={[m.branch, dateTime(m.at), m.by_name]} />
             </p>
+            {m.counted_at && <p className="mt-1 text-xs text-muted">{tf("شهرها كان مقفول، فاتحسبت يوم ما تكلفتها اتكتبت: {date}", { date: date(m.counted_at) })}</p>}
             {!m.transfer_id && !m.stocktake_id && m.note && t(m.note) !== from.text && <p className="mt-1 break-words text-xs text-muted" dir="auto">{m.note}</p>}
           </div>
           <div className="shrink-0 text-end">

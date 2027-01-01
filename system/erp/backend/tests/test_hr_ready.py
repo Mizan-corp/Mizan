@@ -83,9 +83,13 @@ async def _workspace() -> dict:
 
 
 async def _session(ws, role: str = "admin"):
+    """A session of the workspace and one of its people, with what they may do, as a request has them."""
+    from app.platform.permissions.access import load_acting
+
     db = AsyncSessionLocal()
     await bind_tenant(db, ws["tid"])
     user = await db.get(User, ws["users"][role])
+    await load_acting(db, user)
     db.expunge(user)
     return db, user
 
@@ -304,7 +308,7 @@ async def test_the_attendance_report_has_the_hours_the_salary_counted():
     db, user = await _session(ws)
 
     async def said() -> str:
-        return (await routes.attendance_report(month=MONTH, lang="ar", db=db, _=user)).body.decode()
+        return (await routes.attendance_report(month=MONTH, lang="ar", db=db, user=user)).body.decode()
 
     async with db:
         await _attend(db, ws["emps"][0], 2)

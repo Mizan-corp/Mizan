@@ -32,6 +32,11 @@ export interface Employee {
   drawer_from: string | null;
   ignore_lateness: boolean | null;
   max_lateness_before_overtime_cancellation: number | null;
+  /** The branch they work in, the day they moved to it, and the one before, where the earlier days stay. */
+  branch_id: string | null;
+  branch_name: string | null;
+  branch_from: string | null;
+  branch_before: string | null;
 }
 
 export interface Shift {
@@ -48,18 +53,19 @@ export const EMPLOYEES_PAGE = 50;
 /** The largest page the server gives: the pickers list the first this many active employees by name. */
 export const EMPLOYEE_OPTIONS_MAX = 200;
 
-/** One page of the employees list (the server pages it, HR-13), searched by name or code. */
-export function useEmployees(includeInactive = false, page = 1, q = "") {
+/** One page of the employees list (the server pages it, HR-13), searched by name or code. `noBranch`: only those in none, of whom
+ * the answer counts `without_branch`. */
+export function useEmployees(includeInactive = false, page = 1, q = "", noBranch = false) {
   return useQuery({
-    queryKey: ["hr-employees", { all: includeInactive, page, q }],
-    queryFn: () => api.get<Paged<Employee>>("/hr/employees", {
-      include_inactive: includeInactive ? "true" : undefined, page, page_size: EMPLOYEES_PAGE, q: q.trim() || undefined,
+    queryKey: ["hr-employees", { all: includeInactive, page, q, noBranch }],
+    queryFn: () => api.get<Paged<Employee> & { without_branch?: number }>("/hr/employees", {
+      include_inactive: includeInactive ? "true" : undefined, page, page_size: EMPLOYEES_PAGE, q: q.trim() || undefined, no_branch: noBranch ? "true" : undefined,
     }),
     placeholderData: keepPreviousData,
   });
 }
 
-/** The active employees for a picker (attendance, advances): the first EMPLOYEE_OPTIONS_MAX by name. */
+/** The active employees for a picker (advances): the first EMPLOYEE_OPTIONS_MAX by name. */
 export function useEmployeeOptions() {
   return useQuery({
     queryKey: ["hr-employees", "options"],
@@ -82,12 +88,12 @@ export function Rows({ n = 6 }: { n?: number }) {
 }
 
 export function Pager({ page, pages, total, unit, busy, onPage }: {
-  page: number; pages: number; total: number; unit: string; busy?: boolean; onPage: (p: number) => void;
+  page: number; pages: number; total: number; unit: string | ((total: number) => string); busy?: boolean; onPage: (p: number) => void;
 }) {
   const { L } = useText();
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
-      <span>{total} {unit}</span>
+      <span>{typeof unit === "string" ? `${total} ${unit}` : unit(total)}</span>
       {pages > 1 && (
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" disabled={page <= 1 || busy} onClick={() => onPage(page - 1)}>{L("السابق", "Previous")}</Button>

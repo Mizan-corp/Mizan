@@ -51,6 +51,7 @@ import CancelDialog from "../components/CancelDialog";
 import { NameInput, PhoneInput } from "../components/CustomerFields";
 import { BookingBranch } from "../components/Branches";
 import { ForCustomerDialog } from "../components/ForCustomer";
+import { KeptUntil } from "../components/Private";
 import { CameFrom, EarlierRepairs } from "../components/Returns";
 import ReceiptSettingsDialog from "../components/ReceiptSettingsDialog";
 import StageDialog from "../components/StageDialog";
@@ -510,7 +511,9 @@ export default function RepairsPage() {
                           field={{ ...f, label: fieldLabel(f, lang), builtin: false, locked: false }}
                           value={extra[f.key]}
                           onChange={(v) => setExtra((x) => ({ ...x, [f.key]: v }))}
+                          describedBy={f.kept_until ? `maint-x-${f.key}-kept` : undefined}
                         />
+                        {f.kept_until && <KeptUntil id={`maint-x-${f.key}-kept`} />}
                         {f.searchable && !before && typeof extra[f.key] === "string" && (extra[f.key] as string).trim().length > 3
                           && <div className="mt-2"><EarlierRepairs serial={(extra[f.key] as string).trim()} api={api} onPick={(id) => void cameBack(id)} /></div>}
                       </div>
@@ -541,9 +544,9 @@ export default function RepairsPage() {
         </DialogContent>
       </Dialog>
 
-      <StageDialog ticket={stageTarget} stages={stages} api={api} onSaved={saved} onClose={() => setStageTarget(null)}
+      <StageDialog ticket={stageTarget} stages={stages} fields={fields} api={api} onSaved={saved} onClose={() => setStageTarget(null)}
         onInvoice={can("repairs:bill") ? (ticket) => navigate(tenantTo(`/repairs/tickets/${ticket.id}?invoice=1`)) : undefined} />
-      <CancelDialog ticket={cancelTarget} stages={stages} api={api} onSaved={saved} onClose={() => setCancelTarget(null)}
+      <CancelDialog ticket={cancelTarget} stages={stages} fields={fields} api={api} onSaved={saved} onClose={() => setCancelTarget(null)}
         onInspection={(ticket, done) => navigate(tenantTo(`/repairs/tickets/${ticket.id}${done ? "" : "?invoice=inspection"}`))} />
       <ForCustomerDialog ticket={tell?.ticket ?? null} stages={stages} title={tell?.title ?? ""} api={api} onClose={() => setTell(null)} />
       <ReceiptSettingsDialog open={receiptOpen} api={api} onClose={() => setReceiptOpen(false)} />

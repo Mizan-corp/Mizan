@@ -131,7 +131,11 @@
         "label": "باسورد الجهاز",
         "label_en": "Device password",
         "type": "text",
-        "sensitive": true
+        "sensitive": true,
+        "opens_with": [
+          "repairs:manage"
+        ],
+        "kept_until": "closed"
       }
     ]
   },

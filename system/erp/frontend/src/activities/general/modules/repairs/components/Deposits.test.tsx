@@ -33,7 +33,7 @@ const TICKET = {
   id: "t1", tracking_code: "MNT-1", customer_name: "منى سالم", customer_phone: "01012345678", device_label: "iPhone 13", stage: "ready", step_key: "ready", cancelled: false,
   moves: [{ id: "delivered", how: "forward" }, { id: "unrepaired", how: "forward" }], price: PRICE,
 } as unknown as Ticket;
-const PAYMENT: HeldPayment = { id: "h1", amount: "200.00", left: "200.00", method: "cash", place: null, safe_id: null, at: "2026-12-29T10:00:00Z", by: "منى", by_id: "me" };
+const PAYMENT: HeldPayment = { id: "h1", amount: "200.00", left: "200.00", method: "cash", paid_on: null, place: null, safe_id: null, at: "2026-12-29T10:00:00Z", by: "منى", by_id: "me" };
 const HELD = { total: "200.00", left: "450.00", over: null, payments: [PAYMENT] };
 const NONE = { total: "0.00", left: "650.00", over: null, payments: [] };
 const BILL: TicketBill = {
@@ -114,15 +114,14 @@ describe("money taken before the invoice", () => {
     take();
     await sent("card", "k1");
 
-    // No bank account written down: a card says so, and a transfer is taken as it always was.
-    ({ d, take } = await with_([SAFE], "كارت"));
-    await d.findByText("مفيش حساب بنكي لسه. ضيفه من «الخزائن».");
-    take();
-    expect(d.getByRole("alert").textContent).toBe("الكارت محتاج حساب بنكي ينزل عليه.");
-    ({ d, take } = await with_([SAFE], "تحويل بنكي"));
-    await waitFor(() => expect(d.queryByLabelText("الحساب البنكي")).toBeNull());
-    take();
-    await sent("bank", null);
+    // No bank account in the shop: neither goes nowhere.
+    for (const way of ["كارت", "تحويل بنكي"]) {
+      ({ d, take } = await with_([SAFE], way));
+      await d.findByText(/مفيش حساب بنكي لسه تدخل فيه الفلوس\. اطلب من المدير/);
+      take();
+      expect(d.getByRole("alert").textContent).toBe("مفيش حساب بنكي تدخل فيه الفلوس.");
+      expect(calls.takeDeposit).not.toHaveBeenCalled();
+    }
   });
 
   it("an inspection's money is written already, and its invoice waits until it is known whether a repair follows", async () => {

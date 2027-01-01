@@ -366,6 +366,7 @@ class PaymentIn(BaseModel):
     method: Literal["cash", "wallet", "bank", "cheque", "credit"]
     amount: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
     wallet_id: uuid.UUID | None = None
+    safe_id: uuid.UUID | None = None  # the bank account of a transfer or a cheque
 
 
 class PayIn(BaseModel):
@@ -382,6 +383,7 @@ class PaymentOut(BaseModel):
     method: str
     amount: Decimal
     wallet_id: uuid.UUID | None
+    safe_id: uuid.UUID | None = None
 
 
 class PaidOut(BaseModel):

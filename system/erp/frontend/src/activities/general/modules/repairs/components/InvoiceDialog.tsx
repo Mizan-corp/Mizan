@@ -14,7 +14,8 @@ import { moneyText } from "@app/platform/site/money";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
 import type { BilledResult, PayMethod, RepairsClient, Ticket, TicketBill, TicketPrice } from "../api";
-import { agreedInspection, endsRepair, forInspection, handOver, heldOf, INSPECTION_LAST, said, settle, ticketStageName, TOUCH } from "../ticketView";
+import { agreedInspection, beforeIn, endsRepair, forInspection, handOver, heldOf, INSPECTION_LAST, said, settle, ticketStageName, TOUCH } from "../ticketView";
+import { OutOfWhere, useOutOf } from "./PaidBefore";
 import { NO_SHIFT, NoShift, PayBy, shiftOr, useNoShift, usePay } from "./Pay";
 import { showDays, useWarranty, WarrantyField } from "./Warranty";
 
@@ -47,6 +48,7 @@ function InvoiceForm({ free, alone, ticket, prices, bill, stages, api, onBilled,
   // One for this dialog: pressed again after the network dropped, the answer is what the first press recorded.
   const [request] = useState(newLocalId);
   const pay = usePay(branch), { method } = pay;
+  const out = useOutOf();
   const [customer, setCustomer] = useState("");
   // Back under its warranty, that is the reason; it is still theirs to decide.
   const [reason, setReason] = useState(free && ticket.returned?.covered ? tf("ضمان {code}", { code: ticket.returned.tracking_code }) : "");
@@ -69,6 +71,7 @@ function InvoiceForm({ free, alone, ticket, prices, bill, stages, api, onBilled,
     : !pays ? ""
     : pay.missing || (method === "credit" && !customer ? "اختار صاحب الحساب الأول." : "");
   const [pressed, setPressed] = useState(false);
+  const old = owed && rest === "back" ? beforeIn(heldOf(bill), owed) : null;
   const ask = pressed && missing && <p id="repair-invoice-missing" role="alert" className="m-0 text-xs text-destructive-ink">{t(missing)}</p>;
   const money = (amount: string) => moneyText(amount, lang, ticket.price?.currency);
   // What the one price is made of, when it is for more than one thing.
@@ -79,7 +82,7 @@ function InvoiceForm({ free, alone, ticket, prices, bill, stages, api, onBilled,
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    if (missing) return setPressed(true);
+    if (missing || (old && out.missing)) return setPressed(true);
     if (warranty.wrong) return showDays();
     setBusy(true);
     setError("");
@@ -95,6 +98,7 @@ function InvoiceForm({ free, alone, ticket, prices, bill, stages, api, onBilled,
         stage: over && hand ? over.stage.id : null,
         ...warranty.sent,
         ...(owed && rest && rest !== "keep" ? { rest } : {}),
+        ...(old ? { before_from: out.sent } : {}),
       }));
       onClose();
     } catch (err) {
@@ -136,6 +140,7 @@ function InvoiceForm({ free, alone, ticket, prices, bill, stages, api, onBilled,
           <Choices labelledBy="repair-rest" picked={rest} onPick={(r) => { setRest(r); setError(""); setPressed(false); }} options={[
             ...(can("sales:return") ? [{ id: "back" as const, name: t("رجّعهم دلوقتي") }] : []),
             { id: "account" as const, name: t("على حساب العميل") }, { id: "keep" as const, name: t("سيبهم محفوظين له") }]} />
+          {old && <OutOfWhere amount={money(old)} branch={branch} out={out} ask={pressed} onPick={() => setError("")} />}
           {rest === "account" && <><CustomerSearch name={ticket.customer_name} picked={customer} onPick={setCustomer} /><p className="m-0 text-xs text-muted-foreground">{t("لو عليه فاتورة قديمة، هتسددها الأول.")}</p></>}
           {rest === "keep" && <p className="m-0 text-xs text-muted-foreground">{t("هيفضلوا على التذكرة لحد ما حد معاه صلاحية المرتجعات يرجّعهم.")}</p>}
           {ask}

@@ -20,12 +20,13 @@ import { BranchDialog } from "../components/Branches";
 import CancelDialog from "../components/CancelDialog";
 import CustomerDialog from "../components/CustomerDialog";
 import ForCustomer from "../components/ForCustomer";
+import { PrivateValue, usePrivate } from "../components/Private";
 import StageDialog from "../components/StageDialog";
 import { ReturnLines } from "../components/Returns";
 import { WarrantyDialog, WarrantyLine } from "../components/Warranty";
 import TicketHistory from "../components/TicketHistory";
 import TicketPriceCard from "../components/TicketPriceCard";
-import { badgeVariant, canCancel, canChange, currentKey, extraSummary, heldOf, isClosed, nextStep, ticketStageName, TOUCH, TOUCH_LINK, updatedLabel, wentBackUnrepaired } from "../ticketView";
+import { badgeVariant, canCancel, canChange, currentKey, extraSummary, fieldLabel, heldOf, isClosed, nextStep, ticketStageName, TOUCH, TOUCH_LINK, updatedLabel, wentBackUnrepaired } from "../ticketView";
 import { callableNumber } from "@app/lib/phone";
 import { useStudioWords } from "@app/lib/studioWords";
 import "../repairs.css";
@@ -86,6 +87,8 @@ export default function TicketPage() {
   };
   const ticket = detail?.item;
   const stages = detail?.stages ?? [];
+  const writes = manage && !!ticket && !isClosed(ticket, stages);
+  const privates = usePrivate(detail?.fields ?? [], ticket, writes);
   const callable = !!ticket && (!detail?.phone || !!callableNumber(ticket.customer_phone, detail.phone));
   const canBill = !!bill && bill !== "failed" && bill.can_bill;
   // The inspection they agreed to can be billed alone, when the repair isn't done.
@@ -177,6 +180,7 @@ export default function TicketPage() {
                   <Line label={t("تاريخ الاستلام")}>{updatedLabel(ticket.created_at)}</Line>
                   <Line label={t("العطل")}>{ticket.fault || t("العطل مش مكتوب")}</Line>
                   {(detail?.fields ?? []).map((f) => {
+                    if (privates.includes(f)) return <Line key={f.key} label={fieldLabel(f, lang)}><PrivateValue key={ticket.id} field={f} ticket={ticket} api={api} onSaved={writes ? saved : undefined} /></Line>;
                     const text = extraSummary([f], ticket.extra, lang);
                     return text ? <Line key={f.key} label={text.slice(0, text.indexOf(": "))}>{text.slice(text.indexOf(": ") + 2)}</Line> : null;
                   })}
@@ -186,13 +190,13 @@ export default function TicketPage() {
               </Card>
               <Card className="p-4"><TicketHistory ticket={ticket} stages={stages} api={api} /></Card>
             </div>
-            <StageDialog ticket={dialog === "stage" ? ticket : null} stages={stages} api={api} onSaved={saved} onClose={() => setDialog(null)}
+            <StageDialog ticket={dialog === "stage" ? ticket : null} stages={stages} fields={detail?.fields ?? []} api={api} onSaved={saved} onClose={() => setDialog(null)}
               onInvoice={(canBill && can("repairs:bill")) || canBillInspection ? () => { setDialog(null); setAddress({ invoice: "1" }, { replace: true }); } : undefined} />
             <WarrantyDialog ticket={dialog === "warranty" ? ticket : null} handedOver={detail?.handed_over_on} api={api} onSaved={saved} onClose={() => setDialog(null)} />
             <CustomerDialog ticket={dialog === "customer" ? ticket : null} rule={detail?.phone ?? null} api={api} onSaved={saved} onClose={() => setDialog(null)} />
             <BranchDialog ticket={dialog === "branch" ? ticket : null} branches={detail?.branches ?? []} sees={detail?.sees} api={api}
               onSaved={(now) => (now.branch && detail?.sees && !detail.sees.includes(now.branch.id) ? setSentTo(now.branch.name) : saved(now))} onClose={() => setDialog(null)} />
-            <CancelDialog ticket={dialog === "cancel" ? ticket : null} stages={stages} api={api} onSaved={saved} onClose={() => setDialog(null)}
+            <CancelDialog ticket={dialog === "cancel" ? ticket : null} stages={stages} fields={detail?.fields ?? []} api={api} onSaved={saved} onClose={() => setDialog(null)}
               onInspection={(_, done) => {
                 setDialog(null);
                 if (!done) return setAddress({ invoice: "inspection" }, { replace: true });

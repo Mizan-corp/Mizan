@@ -59,7 +59,7 @@ export type CheckItem = {
  page?:string;
  /** title_bands: each page with the title its band will print. */
  pages?:TitleBandPage[];
- /** sample_text: the heading of each section that still has our example words ({} when it has none). */
+ /** sample_text, reviews: the heading of each section that still has our example words ({} when it has none). */
  titles?:Partial<Record<'ar'|'en',string>>[];
  draft?:boolean;
  conflict?:boolean;
@@ -163,6 +163,12 @@ export function canPublish(s:PublishState):boolean{
  return s.blocking.length===0&&(s.pending.length>0||!!s.home||!!s.chrome?.pending);
 }
 
+/** What stops publishing stands first, so a pale «انشر» is explained without scrolling. */
+export function inOrder(list:CheckItem[]):CheckItem[]{
+ const stops=(i:CheckItem)=>Number(!i.ok&&i.level==='must');
+ return [...list].sort((a,b)=>stops(b)-stops(a));
+}
+
 export function headline(s:PublishState):string{
  if(s.blocking.length)return t('فيه حاجة لازم تتصلّح قبل النشر');
  const warns=s.checklist.filter(i=>!i.ok).length;
@@ -251,6 +257,12 @@ export function itemView(i:CheckItem):ItemView{
     detail:i.draft?(i.on?t('هيبدأ لما تنشر. جوجل بياخد وقت عشان يلاقي الموقع.'):t('هيتقفل لما تنشر، وجوجل بيشيل الموقع لما يرجع يزوره.'))
      :i.on?t('جوجل يقدر يلاقي موقعك ويعرضه في نتايج البحث.'):t('لو شغّلته، جوجل يقدر يلاقي موقعك. وهو مقفول، اللي معاه اللينك بس اللي بيوصل له.'),
     action:''};
+  case 'reviews':{
+   const ui=getUILang()==='en'?'en':'ar',other=ui==='ar'?'en':'ar';
+   const names=(i.titles??[]).map(l=>l[ui]||l[other]||'').filter(Boolean);
+   return {tone,title:names.length?tf('قسم «{section}» فيه كلام مثال مكان كلام العملاء',{section:names[0]}):t('في كلام مثال مكان كلام العملاء'),
+    detail:i.level==='must'?t('اكتب كلام عميل حقيقي واسمه، أو امسح القسم، وبعدين انشر'):t('العملاء مش بيشوفوه. اكتب كلام عميل حقيقي واسمه، أو امسح القسم'),action:t('افتح القسم')};
+  }
   case 'sample_text':{
    const ui=getUILang()==='en'?'en':'ar',other=ui==='ar'?'en':'ar';
    const names=(i.titles??[]).map(l=>l[ui]||l[other]||'').filter(Boolean);

@@ -2,7 +2,8 @@
 # No release installs them. Dockerfile.api copies each one into the API image, and host-drift.sh, on
 # homie, says at every release which ones differ. How to install one: docs/deploy-homie.md, "Updating the
 # scripts on homie". A new line here needs the same file in Dockerfile.api (tests/test_host_drift.py), and
-# host-drift.sh accepts only /srv/mizan/, /usr/local/sbin/mizan-* and /etc/systemd/system/mizan-*.
+# host-drift.sh accepts only /srv/mizan/, /usr/local/sbin/mizan-*, /etc/systemd/system/mizan-* and a
+# mizan-*.conf in a unit's .d folder there.
 #
 # Never list what a release or a person writes on the host (edge/active.conf, .env, mizan.env, *.env).
 #
@@ -36,6 +37,15 @@ deploy/server/mizan-cron-daily.timer         /etc/systemd/system/mizan-cron-dail
 deploy/server/mizan-tunnel-watch.service     /etc/systemd/system/mizan-tunnel-watch.service
 deploy/server/mizan-tunnel-watch.timer       /etc/systemd/system/mizan-tunnel-watch.timer
 deploy/failover/mizan-guard.service          /etc/systemd/system/mizan-guard.service
+
+# Memory on homie (README.md): the floor the containers' own floors count under, and a ceiling for the
+# system's background jobs.
+deploy/server/mizan-system-slice.conf        /etc/systemd/system/system.slice.d/mizan-memory.conf
+deploy/server/mizan-background-memory.conf   /etc/systemd/system/apt-daily.service.d/mizan-memory.conf
+deploy/server/mizan-background-memory.conf   /etc/systemd/system/apt-daily-upgrade.service.d/mizan-memory.conf
+deploy/server/mizan-background-memory.conf   /etc/systemd/system/packagekit.service.d/mizan-memory.conf
+deploy/server/mizan-background-memory.conf   /etc/systemd/system/fwupd-refresh.service.d/mizan-memory.conf
+deploy/server/mizan-background-memory.conf   /etc/systemd/system/man-db.service.d/mizan-memory.conf
 
 # Installed only once the off-site bucket is configured (docs/uploads-offsite-restore-drill.md); until
 # then every release says they are missing.

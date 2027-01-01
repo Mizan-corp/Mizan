@@ -27,7 +27,7 @@ export function Rights({ person, shop, now, next, draft, role, locked, limits, o
   const differs = !!role && [...here, ...off].some((p) => has(p) !== ofRole(p));
 
   const line = (p: Permission) => {
-    const on = has(p), name = named(p.name, p.name_en);
+    const on = has(p), name = named(p.name, p.name_en), about = p.about && named(p.about, p.about_en);
     // Nobody gives what their own role doesn't have, but what was there before can be put back.
     const beyond = !on && !now.permissions.includes(p.id) && !p.may_give;
     const says = beyond && !locked ? t("مش مع دورك إنت") : waits(p) ? t("محتاجة «كل الفروع»") : role && on !== ofRole(p) ? t(on ? "زيادة عن الدور" : "اتشالت من الدور") : "";
@@ -36,9 +36,11 @@ export function Rights({ person, shop, now, next, draft, role, locked, limits, o
       <li key={p.id} className="flex min-h-11 items-center justify-between gap-5 px-4 py-1.5 sm:px-5 md:min-h-10">
         <span className="min-w-0">
           <span id={key}>{name}</span>
+          {p.is_new && <span id={`${key}-new`} className="ms-1.5 text-xs font-semibold text-primary">{t("جديدة")}</span>}
+          {about && <span id={`${key}-about`} className={cn("block", HELP)}>{about}</span>}
           {says && <span id={`${key}-says`} className={cn("block text-[13px]", beyond || waits(p) ? "text-muted-foreground" : "text-primary")}>{says}</span>}
         </span>
-        <Switch aria-labelledby={key} aria-describedby={says ? `${key}-says` : undefined} checked={on} disabled={locked || beyond} className={cn(SWITCH, waits(p) && "opacity-45")}
+        <Switch aria-labelledby={key} aria-describedby={[p.is_new && `${key}-new`, about && `${key}-about`, says && `${key}-says`].filter(Boolean).join(" ") || undefined} checked={on} disabled={locked || beyond} className={cn(SWITCH, waits(p) && "opacity-45")}
           onCheckedChange={(want) => onDraft(flip(now, draft, shop.roles, p.id, want))} />
       </li>
     );

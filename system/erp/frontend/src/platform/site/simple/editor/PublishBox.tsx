@@ -64,6 +64,7 @@ export default function PublishBox({ client, ui, address, settle, page, homeId, 
         return (
           <li key={n}><button type="button" onClick={() => onOpen(problem)}>
             <b><bdi>{[problem.document && page(problem.document.id), where].filter(Boolean).join(' · ')}</bdi></b><span>{what}</span>
+            <em>{t(/^sections\.\d/.test(problem.path) ? 'افتح القسم' : 'افتح')}</em>
           </button></li>
         );
       })}

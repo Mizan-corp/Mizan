@@ -89,7 +89,7 @@ async def _lines_cte(db: AsyncSession, scope: Scope, params: dict) -> str:
     together, so either all of them keep their value or none does (from before VAT, or a clinic's): only those are shared out,
     which means sorting them."""
     v = await _vat_sql(db)
-    columns = f"""s.id AS sale_id, s.warehouse_id, s.cashier_id, si.product_id, si.unit_price, {SIGN} AS sign, si.qty,
+    columns = f"""s.id AS sale_id, si.id AS item_id, s.warehouse_id, s.cashier_id, si.product_id, si.unit_price, {SIGN} AS sign, si.qty,
                si.qty * COALESCE(si.unit_cost, 0) AS cost"""
     made = f"""FROM sale_items si JOIN sales s ON s.id = si.sale_id
         WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}"""
@@ -247,22 +247,107 @@ async def _ledger_start(db: AsyncSession, tenant_id: uuid.UUID) -> date | None:
     return (await db.execute(text("SELECT MIN(date) FROM acc_entries WHERE tenant_id = :t"), {"t": tenant_id})).scalar()
 
 
+# A first cost found later (stock.first_costs) counts on its document's day, unless the month of that day was closed by then: a closed
+# month keeps the profit it was closed with, so it counts on the day it was found, as the ledger posts it. Found before the month was
+# closed, or in one opened again since, it is the month's own.
+_FOUND_LATE = "m.cost_found_at > (SELECT MIN(COALESCE(c.closed_at, '-infinity')) FROM accounting_periods c WHERE c.tenant_id = :tid AND c.status = 'closed')"  # nothing, where no month is closed
+
+
+def _counted_on(at: str, found: str) -> str:
+    """SQL: when a cost `found` after the month of `at` was closed counts; NULL for one that counts on its own day. The day it was found
+    is in an open month (the current one never closes); were it not, the first open day."""
+    return f"""(SELECT GREATEST({found}, o.since) FROM (
+        SELECT (to_date(MAX(c.month), 'YYYY-MM') + interval '1 month') AT TIME ZONE '{TZ_NAME}' AS since
+          FROM accounting_periods c WHERE c.tenant_id = :tid AND c.status = 'closed' AND COALESCE(c.closed_at, '-infinity') < {found}) o WHERE {at} < o.since)"""
+
+
+def _late_cte(scope: Scope, params: dict, more: str = "") -> str:
+    """`late`: the lines sold (less returned) whose cost counts on a later day than theirs: `sold_at`, `counted_at` and `cost`. Their goods
+    left under the document, or under the website order it came from."""
+    return f"""late AS (
+        SELECT si.id AS item_id, s.warehouse_id, s.created_at AS sold_at, d.counted_at, {SIGN} * ROUND(si.qty * si.unit_cost, 2) AS cost
+          FROM (SELECT x.sale_id, x.product_id, MAX(x.found_at) AS found_at FROM (
+                    SELECT m.sale_id, m.product_id, m.cost_found_at AS found_at FROM stock_movements m
+                     WHERE m.tenant_id = :tid AND {_FOUND_LATE} AND m.sale_id IS NOT NULL AND m.movement_type::text IN ('sale', 'return_in')
+                    UNION ALL
+                    SELECT s.id, m.product_id, m.cost_found_at FROM stock_movements m JOIN sales s ON s.tenant_id = :tid AND s.order_id = m.ref_id
+                     WHERE m.tenant_id = :tid AND {_FOUND_LATE} AND m.ref_type = 'site_order' AND m.movement_type::text = 'sale' AND s.return_of IS NULL) x
+                 GROUP BY 1, 2) f
+          JOIN sales s ON s.tenant_id = :tid AND s.id = f.sale_id AND {DOCS}{scope.sql('s.warehouse_id', params)}
+          JOIN sale_items si ON si.sale_id = s.id AND si.product_id = f.product_id
+         CROSS JOIN LATERAL (SELECT {_counted_on('s.created_at', 'f.found_at')} AS counted_at) d
+         WHERE d.counted_at IS NOT NULL{more})"""
+
+
+# In a report read from the ledger: the sale is in the books, and so is the entry of that cost (accounting/posting/inventory.py, on_cost_found).
+_LATE_IN_BOOKS = """ AND (COALESCE(s.received_at, s.created_at) > (SELECT MAX(o.created_at) FROM acc_entries o WHERE o.tenant_id = :tid AND o.source_type = 'opening'
+                  AND o.event = 'opening' AND NOT EXISTS (SELECT 1 FROM acc_entries r WHERE r.reverses_id = o.id))
+              OR EXISTS (SELECT 1 FROM acc_entries e WHERE e.tenant_id = :tid AND e.source_type IN ('sale', 'sale_return') AND e.source_id = s.id))
+         AND EXISTS (SELECT 1 FROM acc_entries e WHERE e.tenant_id = :tid AND e.source_type = 'stock_movement' AND e.event = 'cost' AND (e.created_at = f.found_at
+              OR e.source_id IN (SELECT c.change_id FROM product_cost_changes c WHERE c.tenant_id = :tid AND c.created_at = f.found_at
+                                 UNION ALL SELECT m.id FROM stock_movements m WHERE m.tenant_id = :tid AND m.cost_found_at = f.found_at)))"""
+
+
+@dataclass(frozen=True)
+class LateCosts:
+    """What the goods sold in a closed month cost, found after it was closed, per branch. `left`: of those sold in the report's days, counted
+    later. `came`: counted in its days, by the month they were sold in."""
+    left: dict[uuid.UUID, Decimal]
+    came: dict[uuid.UUID, dict[str, Decimal]]
+
+    def change(self, branch: uuid.UUID | None = None) -> Decimal:
+        """What the report's own lines are out by."""
+        mine = [branch] if branch else {*self.left, *self.came}
+        return sum((sum(self.came.get(b, {}).values(), ZERO) - self.left.get(b, ZERO) for b in mine), ZERO)
+
+    def line(self) -> dict | None:
+        """The report's line of its own, and what it opens; it is in the cost of goods sold."""
+        months: dict[str, Decimal] = {}
+        for found in self.came.values():
+            for month, cost in found.items():
+                months[month] = months.get(month, ZERO) + cost
+        rows = [{"month": m, "amount": money(v)} for m, v in sorted(months.items()) if v]
+        return {"amount": money(sum(months.values(), ZERO)), "months": rows} if rows else None
+
+
+async def late_costs(db: AsyncSession, start: datetime, end: datetime, scope: Scope, ledger: bool = False) -> LateCosts:
+    params: dict = {"tid": bound_tenant_id(), "start": start, "end": end}
+    rows = (await db.execute(text(f"""
+        WITH {_late_cte(scope, params, _LATE_IN_BOOKS if ledger else '')}
+        SELECT x.warehouse_id, x.sold, to_char(x.sold_at AT TIME ZONE '{TZ_NAME}', 'YYYY-MM') AS month, SUM(x.cost) AS cost
+          FROM (SELECT late.*, sold_at >= :start AND sold_at < :end AS sold, counted_at >= :start AND counted_at < :end AS counted FROM late) x
+         WHERE x.sold <> x.counted GROUP BY 1, 2, 3
+    """), params)).all()
+    left: dict = {}
+    came: dict = {}
+    for r in rows:
+        if r.sold:
+            left[r.warehouse_id] = left.get(r.warehouse_id, ZERO) + D(r.cost)
+        else:
+            came.setdefault(r.warehouse_id, {})[r.month] = D(r.cost)
+    return LateCosts(left, came)
+
+
+async def in_closed_month(db: AsyncSession, day: date) -> bool:
+    return bool(await db.scalar(text("SELECT EXISTS (SELECT 1 FROM accounting_periods c WHERE c.tenant_id = :tid AND c.status = 'closed' AND c.month >= :m)"), {"tid": bound_tenant_id(), "m": f"{day:%Y-%m}"}))
+
+
 async def uncosted_sales(db: AsyncSession, start: datetime, end: datetime, scope: Scope) -> dict[uuid.UUID | None, dict]:
     """The goods sold (less returns) in [:start, :end) at no cost: their whole price counts as profit, so
     every report of profit says how much that is. Per branch, and under None for all of them: `sales`,
     how many `products`, `without_cost`, those that still have none (their first cost corrects the sales),
     and `product_ids`, the 100 of those that sold most, for a screen to open. A service costs nothing and is
     never here, sold or not, nor are goods that came for nothing beside others that have a cost; goods nobody counts
-    (`never_count`) are, until they get a cost."""
+    (`never_count`) are, until they get a cost. A closed month's stay: a cost found since counts later (_counted_on)."""
     params: dict = {"tid": bound_tenant_id(), "start": start, "end": end}
     rows = (await db.execute(text(f"""
-        WITH {await _lines_cte(db, scope, params)}, bare AS (
+        WITH {await _lines_cte(db, scope, params)}, {_late_cte(scope, params)}, bare AS (
             SELECT l.warehouse_id, l.product_id, COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) = 0 AS no_cost, SUM(l.sign * l.value) AS sales
               FROM lines l JOIN products p ON p.id = l.product_id
-             WHERE p.tenant_id = :tid AND l.cost = 0 AND p.kind <> 'service'
+             WHERE p.tenant_id = :tid AND p.kind <> 'service' AND (l.item_id IN (SELECT item_id FROM late WHERE counted_at >= :end) OR l.cost = 0
                AND NOT (COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) > 0 AND EXISTS (SELECT 1 FROM stock_movements m
                         WHERE m.tenant_id = :tid AND m.product_id = p.id AND m.unit_cost = 0
-                          AND m.movement_type::text IN ('purchase', 'adjustment_in', 'opening_stock')))
+                          AND m.movement_type::text IN ('purchase', 'adjustment_in', 'opening_stock'))))
              GROUP BY 1, 2, 3 HAVING SUM(l.sign * l.qty) <> 0)
         SELECT warehouse_id, GROUPING(warehouse_id) = 1 AS everything, COALESCE(SUM(sales), 0) AS sales, COUNT(DISTINCT product_id) AS products,
                COUNT(DISTINCT product_id) FILTER (WHERE no_cost) AS without_cost, ARRAY_AGG(product_id ORDER BY sales DESC) FILTER (WHERE no_cost) AS ids
@@ -291,12 +376,18 @@ STOCK_SIGN = "(CASE WHEN m.ref_type = 'transfer_counted' THEN -1 ELSE 1 END)"
 def _stock_results(scope: Scope, params: dict) -> str:
     """FROM and WHERE of the stock movements `m`, of products `p`, that are a loss or a surplus in [:start, :end): `r.line`
     says which, `r.value` how much (NULL where no cost is known), as the ledger posts them. A movement whose own cost is
-    NULL puts a balance right when sample goods are cleared (stock.settle_own_stock): no loss, and not in the ledger."""
-    return f"""FROM stock_movements m JOIN products p ON p.id = m.product_id AND p.tenant_id = :tid
-         CROSS JOIN LATERAL (SELECT {STOCK_RESULT} AS line, CASE WHEN COALESCE(m.unit_cost, 0) = 0 AND COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) = 0
+    NULL puts a balance right when sample goods are cleared (stock.settle_own_stock): no loss, and not in the ledger.
+    One of a month closed before its cost was found has none there, and is again in the days that cost counts in (`m.counted_at`)."""
+    return f"""FROM (SELECT own.*, own.created_at AS counted_at FROM stock_movements own
+                WHERE own.tenant_id = :tid AND own.created_at >= :start AND own.created_at < :end AND own.cost_found_at IS NULL
+               UNION ALL
+               SELECT m.*, COALESCE({_counted_on('m.created_at', 'm.cost_found_at')}, m.created_at) FROM stock_movements m
+                WHERE m.tenant_id = :tid AND m.cost_found_at IS NOT NULL AND m.created_at < :end) m
+         JOIN products p ON p.id = m.product_id AND p.tenant_id = :tid
+         CROSS JOIN LATERAL (SELECT {STOCK_RESULT} AS line, CASE WHEN m.counted_at >= :end OR COALESCE(m.unit_cost, 0) = 0 AND COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) = 0
                                    THEN NULL ELSE {STOCK_SIGN} * ROUND(m.qty * COALESCE(m.unit_cost, 0), 2) END AS value) r
-         WHERE m.tenant_id = :tid AND r.line IS NOT NULL AND m.unit_cost IS NOT NULL
-           AND m.created_at >= :start AND m.created_at < :end{scope.sql('m.warehouse_id', params)}"""
+         WHERE r.line IS NOT NULL AND m.unit_cost IS NOT NULL
+           AND (m.created_at >= :start OR m.counted_at >= :start AND m.counted_at < :end){scope.sql('m.warehouse_id', params)}"""
 
 
 async def stock_results(db: AsyncSession, start: datetime, end: datetime, scope: Scope) -> dict[str, tuple[Decimal, int]]:
@@ -425,7 +516,7 @@ async def shifts_behind(db: AsyncSession, date_from: date, date_to: date, scope:
 async def stock_movements_behind(db: AsyncSession, line: str, date_from: date, date_to: date, scope: Scope, page: int, size: int) -> dict:
     """The stock movements a line of the profit report adds up, the newest first. `total_value` is of all of them. In a
     ledger's report the line can differ: a loss with no cost is posted on the day its cost is found, and an entry can be
-    made by hand."""
+    made by hand. `counted_at`: the day its cost was found, for one of a month closed before that."""
     start, end = day_range(date_from, date_to)
     params: dict = {"tid": bound_tenant_id(), "start": start, "end": end, "line": line}
     behind = _stock_results(scope, params) + " AND r.line = :line"
@@ -433,7 +524,8 @@ async def stock_movements_behind(db: AsyncSession, line: str, date_from: date, d
     rows = (await db.execute(text(f"""
         SELECT x.*, w.name AS branch, u.full_name AS by_name, t.id AS transfer_id, t.number AS transfer_number, s.id AS stocktake_id, s.number AS stocktake_number
           FROM (SELECT m.id, m.created_at AS at, m.product_id, p.name, p.name_en, p.unit, m.movement_type::text AS kind, m.ref_type, m.ref_id,
-                       m.qty * (CASE WHEN m.movement_type::text = 'adjustment_in' THEN 1 ELSE -1 END) AS qty, r.value, m.note, m.warehouse_id, m.created_by
+                       m.qty * (CASE WHEN m.movement_type::text = 'adjustment_in' THEN 1 ELSE -1 END) AS qty, r.value, m.note, m.warehouse_id, m.created_by,
+                       CASE WHEN m.created_at < :start THEN m.counted_at END AS counted_at
                        {behind} ORDER BY m.created_at DESC, m.id LIMIT :lim OFFSET :off) x
           LEFT JOIN warehouses w ON w.tenant_id = :tid AND w.id = x.warehouse_id
           LEFT JOIN users u ON u.tenant_id = :tid AND u.id = x.created_by
@@ -458,12 +550,13 @@ async def profit_report(db: AsyncSession, date_from: date, date_to: date, scope:
     uncosted = (await uncosted_sales(db, *day_range(date_from, date_to), scope))[None]
     stock = await stock_results(db, *day_range(date_from, date_to), scope)
     ledger, ledger_start = await _from_ledger(db, date_from)
+    late = await late_costs(db, *day_range(date_from, date_to), scope, ledger)
     if ledger:
         out = await _profit_from_ledger(db, bound_tenant_id(), date_from, date_to, scope, stock)
     else:
-        out = await _profit_from_operations(db, date_from, date_to, scope, stock)
+        out = await _profit_from_operations(db, date_from, date_to, scope, stock, late)
     return {**out, "source": "ledger" if ledger else "operations", "ledger_start": ledger_start.isoformat() if ledger_start else None,
-            "uncosted": uncosted}
+            "uncosted": uncosted, "late_cost": late.line(), "closed": await in_closed_month(db, date_from)}
 
 
 def _expense_lines(lines: list[tuple[str, str | None, Decimal]], losses: dict[str, Decimal], stock: dict) -> list[dict]:
@@ -531,7 +624,7 @@ async def _profit_from_ledger(db: AsyncSession, tenant_id: uuid.UUID, date_from:
     return _margins(out, net_revenue, gross, net)
 
 
-async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: date, scope: Scope, stock: dict) -> dict:
+async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: date, scope: Scope, stock: dict, late: LateCosts) -> dict:
     """From the documents, by the ledger's rules (ADR-014 D3) so both agree where they can:
     - revenue: the goods of confirmed sales, without VAT; returns: the return documents'. Delivery fees
       (website orders) are other income, so they don't raise the margin on the goods;
@@ -548,8 +641,8 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
       nothing is counted twice. A branch report leaves out expenses with no branch.
     - what a module owes someone (purchases/owed.py), on its own day and branch, paid or not.
     - what the stock lost and what counts found over the record (_stock_results), by the ledger's rules, dated when they
-      happened. A product that gets its first cost later gives it to its old movements: here they count on their day,
-      in the ledger on the day the cost was found.
+      happened. A product that gets its first cost later gives it to its old sales and movements: here they count on their
+      day, in the ledger on the day the cost was found. Those of a month closed before that day count on it here too (_counted_on).
     Not included (the ledger has them): other income put in a safe and wallet resets entered by hand.
 
     Salaries have no branch, so a branch's report has only what they were deducted for its shifts. They are dated the first
@@ -569,7 +662,7 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
         SELECT COALESCE(SUM({SIGN} * ROUND(si.qty * COALESCE(si.unit_cost, 0), 2)), 0)
         FROM sale_items si JOIN sales s ON s.id = si.sale_id
         WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
-    """), params)).scalar_one()
+    """), params)).scalar_one() + late.change()
 
     params = {"tid": bound_tenant_id(), "start": start, "end": end}
     cogs += await db.scalar(text(f"""
@@ -1006,10 +1099,11 @@ async def _cash_flow_from_operations(db: AsyncSession, date_from: date, date_to:
         SELECT COALESCE(SUM(amount) FILTER (WHERE created_at >= :start AND created_at < :end), 0)
              - COALESCE(SUM(amount) FILTER (WHERE status = 'cancelled' AND cancelled_at >= :start AND cancelled_at < :end), 0)
         FROM hr_advances WHERE tenant_id = :tid AND (safe_id IS NOT NULL OR wallet_id IS NOT NULL)""", p) if whole else ZERO
-    # Money taken before there is a bill, and what was given back of it (sales/services/held.py).
+    # Money taken before there is a bill, and what was given back of it (sales/services/held.py). What was paid before the
+    # shop had Mizan came in nowhere here.
     params = {"tid": bound_tenant_id(), "start": start, "end": end}
     held_in = await scalar(f"""
-        SELECT COALESCE(SUM(amount), 0) FROM held_payments h WHERE h.tenant_id = :tid AND h.cancelled_at IS NULL
+        SELECT COALESCE(SUM(amount), 0) FROM held_payments h WHERE h.tenant_id = :tid AND h.cancelled_at IS NULL AND h.method <> 'before'
           AND h.created_at >= :start AND h.created_at < :end{scope.sql('h.warehouse_id', params)}""", params)
     params = {"tid": bound_tenant_id(), "start": start, "end": end}
     held_out = await scalar(f"""
