@@ -1,0 +1,119 @@
+name: Till scan (diagnosis)
+
+# A branch of its own, never merged: why one browser test is red since r710.
+on:
+  push:
+    branches: [diag/till-scan]
+
+env:
+  MIZAN_CI_CACHE: /home/runner/mizan-ci-cache
+
+jobs:
+  ci-browser:
+    name: till-scan ${{ matrix.tree }} ${{ matrix.n }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tree: [e461d8df4, 69fd44284]
+        n: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: The tree in question, with this branch's browser tests
+        run: |
+          git checkout -q ${{ matrix.tree }}
+          git checkout -q ${{ github.sha }} -- e2e/browser
+
+      - name: Create dummy firebase credentials
+        run: echo "{}" > firebase-service-account.json
+
+      - name: Start stack (db + system/website/owner/admin APIs)
+        run: |
+          docker compose down -v --remove-orphans >/dev/null 2>&1 || true
+          docker compose up -d --build
+          bash .github/ci/fast-db.sh
+
+      - name: Restore the dependency cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /home/runner/mizan-ci-cache
+            node_modules
+            */frontend/node_modules
+          key: mizan-ci-${{ runner.os }}-${{ hashFiles('package-lock.json', 'system/core/backend/pyproject.toml', 'system/core/backend/requirements-dev.txt', 'e2e/requirements.txt') }}
+          restore-keys: |
+            mizan-ci-${{ runner.os }}-
+
+      - name: Dependencies (cached on the runner)
+        run: bash .github/ci-deps.sh python=3.12 py=e2e node=24 npm playwright weasyprint
+
+      - name: Wait for the APIs to answer
+        # /health is readiness (app/db/readiness.py): 503 until the migrations below have run, so
+        # this waits for any answer, and the step after the migrations waits for 200.
+        run: |
+          for port in 8000 8001 8002 8003; do
+            for i in $(seq 1 45); do
+              [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:$port/health)" != 000 ] && break
+              sleep 2
+            done
+            [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:$port/health)" != 000 ] || { echo "nothing answers on $port"; exit 1; }
+          done
+
+      - name: Apply migrations
+        run: python manage.py db migrate
+
+      - name: Ready (/health answers 200 once migrated)
+        run: |
+          for port in 8000 8001 8002 8003; do
+            for i in $(seq 1 15); do
+              curl -sf http://localhost:$port/health >/dev/null && break
+              sleep 2
+            done
+            curl -sS --fail-with-body http://localhost:$port/health; echo
+          done
+
+      - name: Start the four dev servers (browser flows)
+        run: |
+          for w in system/erp website admin owner; do
+            nohup npm run dev -w $w/frontend > /tmp/dev_${w##*/}.log 2>&1 &
+          done
+          for port in 5173 5174 5175 5176; do
+            for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:$port && break; sleep 2; done
+            curl -s -o /dev/null http://localhost:$port
+          done
+
+      - name: As CI runs them, up to this test
+        id: cold
+        working-directory: e2e
+        continue-on-error: true
+        env:
+          E2E_BROWSER: "1"
+          E2E_API_BASE: http://localhost:8000
+          E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5433/inventory_db
+          E2E_SHOWN: /tmp/shown/cold
+        run: |
+          python -m pytest -q --no-header --tb=line browser/test_confirm_window.py browser/test_flows.py browser/test_labels.py browser/test_moved_address.py browser/test_page_start.py browser/test_phone_lists.py browser/test_reports_overview.py browser/test_restaurant_day.py browser/test_sheet_pages.py browser/test_stocktake_scanning.py browser/test_till_discount.py browser/test_till_many_customers.py
+
+      - name: The same test again, everything warm
+        working-directory: e2e
+        continue-on-error: true
+        env:
+          E2E_BROWSER: "1"
+          E2E_API_BASE: http://localhost:8000
+          E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5433/inventory_db
+          E2E_SHOWN: /tmp/shown/warm
+        run: |
+          for i in 1 2 3 4 5; do python -m pytest -q --no-header --tb=line browser/test_till_many_customers.py::test_the_new_till_finds_one_past_the_first_two_hundred || true; done
+
+      - name: What the page builder said
+        if: always()
+        run: mkdir -p /tmp/shown; cp /tmp/dev_erp.log /tmp/shown/ || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shown-${{ matrix.tree }}-${{ matrix.n }}
+          path: /tmp/shown

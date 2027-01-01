@@ -225,3 +225,31 @@ def admin_sign_in(page: Page, admin: dict) -> None:
 
     page.goto(f"{ADMIN}/")
     submit_sign_in(page, submit)
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """What the page showed when its test failed: a picture, its text, and what the till keeps on the device, in $E2E_SHOWN."""
+    out = yield
+    page, where = item.funcargs.get("page"), os.environ.get("E2E_SHOWN")
+    if call.when != "call" or not out.get_result().failed or not page or not where:
+        return
+    import json
+    from pathlib import Path
+    at = Path(where) / f"{item.name}-{int(time.time())}"
+    at.parent.mkdir(parents=True, exist_ok=True)
+    told = {"url": page.url, "spy": getattr(page, "spy", None)}
+    for what, how in {"text": "() => document.body.innerText", "dialogs": "() => [...document.querySelectorAll('[role=dialog]')].map((d) => d.innerText)",
+                      "focus": "() => [document.activeElement?.tagName, document.activeElement?.getAttribute('aria-label'), document.activeElement?.value, navigator.onLine, document.readyState]",
+                      "seen by the page": "() => JSON.parse(sessionStorage.getItem('spy') ?? '[]')",
+                      "on the device": """() => Promise.race([new Promise((r) => setTimeout(() => r('no answer in 5 s'), 5000)), new Promise((done) => { const o = indexedDB.open('mizan'); o.onerror = () => done('no database'); o.onsuccess = () => {
+                        const q = o.result.transaction('sale_queue').objectStore('sale_queue').getAll(); q.onsuccess = () => done(q.result.map((x) => [x.status, x.unfinished, x.savedAt])); q.onerror = () => done('no answer'); }; })])"""}.items():
+        try:
+            told[what] = page.evaluate(how)
+        except Exception as e:  # noqa: BLE001
+            told[what] = f"{type(e).__name__}: {e}"[:300]
+    at.with_suffix(".json").write_text(json.dumps(told, ensure_ascii=False, indent=1), encoding="utf-8")
+    try:
+        page.screenshot(path=at.with_suffix(".png"), timeout=10_000)
+    except Exception:  # noqa: BLE001
+        pass
