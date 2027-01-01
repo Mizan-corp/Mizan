@@ -218,7 +218,7 @@ export default function FinancePage() {
 const CASH_TYPE_LABEL: Record<CashEntry["type"], string> = { deposit: "إيداع", withdrawal: "سحب", expense: "مصروف" };
 
 /** Money comes as decimal strings (REP-15). */
-interface Profit { net_revenue: string; gross_profit: string; net_profit: string; source: "ledger" | "operations"; uncosted?: Uncosted }
+interface Profit { net_revenue: string; gross_profit: string; net_profit: string; source: "ledger" | "operations"; uncosted?: Uncosted; closed?: boolean }
 
 function CashMovementsWorkspace() {
   const { t, lang } = useErpText();
@@ -317,7 +317,7 @@ function CashMovementsWorkspace() {
           </div>
         </div>
       )}
-      {canProfit && <UncostedNotice uncosted={profit.data?.uncosted} />}
+      {canProfit && <UncostedNotice uncosted={profit.data?.uncosted} closed={profit.data?.closed} />}
 
       {movements.isLoading ? (
         <div className="space-y-2">

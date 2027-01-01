@@ -37,6 +37,7 @@ async def _shop(accounting: bool = False) -> dict:
     if accounting:
         await _books_on(env)
         await _opened(env, on=BEFORE)
+        await _sql(env, "UPDATE acc_accounts SET created_at = :at WHERE tenant_id = :t", at=clock.day_start(BEFORE), t=env["tenant_id"])
     return env
 
 
@@ -115,7 +116,7 @@ async def test_a_closed_month_reads_what_it_was_closed_with(accounting, how, mon
     assert D(both_months["net_profit"]) == D(again["net_profit"]) + D(found["net_profit"])
     if accounting:
         for month, profit in ((LAST, again), (THIS, found)):
-            said = await call(env, "GET", "/accounting/reports/income-statement", "accountant", params={"from_date": str(month), "to_date": str(_end(month))})
+            said = await call(env, "GET", "/accounting/income-statement", params={"from": str(month), "to": str(_end(month))})
             assert D(str(said["net_profit"])) == D(profit["net_profit"])
 
 
@@ -178,17 +179,18 @@ async def test_what_came_back_is_taken_off_once(accounting, monkeypatch):
     env = await _shop(accounting)
     early, late = await _sell(env, 5, LAST, monkeypatch), await _sell(env, 5, LAST, monkeypatch)
 
-    async def back(sale, qty):
+    async def back(sale, qty, day=THIS):
         [line] = await _sql(env, "SELECT id FROM sale_items WHERE sale_id = CAST(:s AS uuid)", s=sale)
-        await call(env, "POST", f"/sales/{sale}/partial-return", json={"items": [{"line_id": str(line.id), "qty": str(qty)}]})
+        await _on(env, day, monkeypatch, "POST", f"/sales/{sale}/partial-return", json={"items": [{"line_id": str(line.id), "qty": str(qty)}]})
 
+    await back(early, 1, LAST)
     await back(early, 1)
     await _close(env, LAST)
     await _cost(env)
-    assert D((await _profit(env, THIS))["total_cogs"]) == 200 - 20
+    assert D((await _profit(env, THIS))["total_cogs"]) == 200 - 20 - 20
     await back(late, 2)
     found = await _profit(env, THIS)
-    assert D(found["total_cogs"]) == 200 - 20 - 40 and _late(found) == {_month(LAST): 200}
+    assert D(found["total_cogs"]) == 200 - 20 - 20 - 40 and _late(found) == {_month(LAST): 180}
     assert D((await _profit(env, LAST))["total_cogs"]) == 0
 
 
@@ -209,6 +211,7 @@ async def test_a_month_opened_again_takes_it_back_and_is_closed_with_it(monkeypa
 @both
 async def test_the_overview_says_the_same_by_branch_and_adds_up(accounting, monkeypatch):
     env = await _shop(accounting)
+    await call(env, "POST", "/shifts/open", json={"warehouse_id": str(env["warehouse2_id"]), "initial_amount": "0"})
     await _sell(env, 5, LAST, monkeypatch)
     await _sell(env, 3, LAST, monkeypatch, "warehouse2_id")
     await _sell(env, 1, THIS, monkeypatch, "warehouse2_id")
@@ -273,12 +276,13 @@ async def test_a_website_orders_goods_are_found_by_their_order():
     await _sql(env, "UPDATE tenants SET active_modules = active_modules - 'accounting' WHERE id = :t", t=env["tenant_id"])
     await _sql(env, "INSERT INTO accounting_periods (id, tenant_id, month, status, closed_at) VALUES (gen_random_uuid(), :t, :m, 'closed', now())",
                t=env["tenant_id"], m=_month(LAST))
-    [line] = await _sql(env, "SELECT i.qty FROM sale_items i JOIN sales s ON s.id = i.sale_id WHERE s.tenant_id = :t AND i.product_id = :p AND s.order_id IS NOT NULL",
+    [[qty]] = await _sql(env, "SELECT i.qty FROM sale_items i JOIN sales s ON s.id = i.sale_id WHERE s.tenant_id = :t AND i.product_id = :p AND s.order_id IS NOT NULL",
                         t=env["tenant_id"], p=env["pid"])
-    await first._call(env, "PUT", f"/products/{env['pid']}", cost_price="20")
-
     async def cogs(month) -> tuple:
         p = await first._call(env, "GET", f"/reports/profit?from_date={month}&to_date={_end(month)}")
         return D(p["total_cogs"]), _late(p)
-    assert await cogs(LAST) == (0, {})
-    assert await cogs(THIS) == (20 * line.qty, {_month(LAST): 20 * line.qty})
+
+    closed = await cogs(LAST)  # what else was in it had its cost
+    await first._call(env, "PUT", f"/products/{env['pid']}", cost_price="20")
+    assert await cogs(LAST) == closed
+    assert await cogs(THIS) == (20 * qty, {_month(LAST): 20 * qty})
