@@ -82,7 +82,7 @@ are the contract. In short:
 - **Nobody's income until a sale uses it.** It is owed to whoever paid: account 25 in the books, and never on the
   customer's balance, where it would pay his oldest debt.
 - **`take_payment`** puts it in the taker's open drawer, or in the safe, bank account or wallet the module names. A card
-  always names its bank account. Named, it needs no shift when the module says `shift_needed=False`. **`take_payments`**
+  always names its bank account, and a transfer goes into the only one there is when it names none. Named, it needs no shift when the module says `shift_needed=False`. **`take_payments`**
   takes one press paid in several ways, all of it or none, and prints as one receipt. Neither takes credit or a cheque:
   it goes back the way it came. No customer record is needed: a name and a phone are kept as text. The label the module sends («مقدم صيانة MNT-…») is what every list, report and
   receipt says it is for.

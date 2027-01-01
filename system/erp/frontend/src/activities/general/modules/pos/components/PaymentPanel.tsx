@@ -8,12 +8,14 @@ import { Kbd } from "@/components/kit/kbd";
 import { D, money, moneyEGP } from "@/lib/format";
 import { useHasKeys } from "@/lib/keyboard";
 import { type Account, ofBranch } from "@app/components/accounts";
+import { AddAccount } from "@app/components/AddAccount";
 import { REMEMBERED, remembered } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
 import { useCurrentShift, useDiscountLimit, usePosSettings } from "../api";
 import { whyNot } from "../answerLost";
+import { bankOf, CHEQUE_IN, useBanks } from "../banks";
 import { type Discount, discountOf, gapDiscount, overLimit, paymentGate } from "../lib";
-import { amountsOf, asNotes, CASH, type Choice, notesFor, overAccount, type Part, paying, walletRow } from "../paying";
+import { amountsOf, asNotes, bankRow, CASH, type Choice, notesFor, overAccount, type Part, paying, walletRow } from "../paying";
 import { Amount } from "./Amount";
 import { type Buyer, BuyerDetails } from "./BuyerDetails";
 import { AmountBox } from "./AmountBox";
@@ -99,6 +101,7 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
   const keys = useHasKeys();
   const listed = useQuery({ queryKey: ["pos-wallets"], queryFn: () => remembered<Account[]>("/wallets"), ...REMEMBERED }).data;
   const wallets = useMemo(() => ofBranch(listed, bill.warehouseId), [listed, bill.warehouseId]);
+  const banks = useBanks(bill.warehouseId);
   const shift = useCurrentShift(bill.warehouseId);
   const maxDiscount = useDiscountLimit();
   const { requireActiveShift, buyerDetailsFrom } = usePosSettings();
@@ -120,7 +123,8 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
   // Not known isn't closed: it says so, and only cash waits.
   const gate = paymentGate(shift.isPending ? undefined : !!shift.data, requireActiveShift && !shift.isError);
   const { cashAllowed } = gate;
-  const p = paying(choice, total, { customer, cashAllowed });
+  const bankId = bankOf(banks, choice.bankId), bank = banks?.find((b) => b.id === bankId);
+  const p = paying({ ...choice, bankId }, total, { customer, cashAllowed, unlisted: !banks });
   const over = overAccount(customer, p.onAccount);
   // The bill grew or shrank from elsewhere: an empty box means «the exact amount», and that has just changed.
   const moved = !beside && !own && !D(seen).eq(total);
@@ -138,7 +142,7 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
 
   const change = (c: Partial<Choice>) => { chosen.current = true; setError(""); setChoice((was) => ({ ...was, ...c })); onChoice?.({ ...choice, ...c }); };
   const choose = (way: Choice["way"]) => {
-    change({ ...CASH, walletId: choice.walletId, way });
+    change({ ...CASH, walletId: choice.walletId, bankId: choice.bankId, way });
     if (way === "credit" && !customer) setPicking(true);
   };
   const inSplit = amountsOf(choice, total);
@@ -229,8 +233,16 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
   const rows: [string, string, typeof Banknote][] = [
     ...(cashAllowed ? [["cash", t("كاش"), Banknote] as [string, string, typeof Banknote]] : []),
     ...wallets.map((w): [string, string, typeof Banknote] => [walletRow(w.id), w.name, Smartphone]),
-    ["bank", t("بنك"), Landmark], ["cheque", t("شيك"), ReceiptText],
+    ...(banks ?? []).map((b): [string, string, typeof Banknote] => [bankRow(b.id), b.name, Landmark]),
+    // Not known here yet: the server finds the account. What was typed before it was known stays in sight.
+    ...(!banks || inSplit.bank ? [["bank", t("بنك"), Landmark] as [string, string, typeof Banknote]] : []),
+    ...(!banks || banks.length || inSplit.cheque ? [["cheque", t("شيك"), ReceiptText] as [string, string, typeof Banknote]] : []),
   ];
+  const pickBank = (label: string) => (
+    <div role="radiogroup" aria-label={label} className="grid grid-cols-2 gap-2">
+      {banks!.map((b) => <button key={b.id} type="button" role="radio" aria-checked={bankId === b.id} onClick={() => change({ bankId: b.id })} className={`min-h-13 px-2 py-1.5 ${pick(bankId === b.id)}`}>{b.name}</button>)}
+    </div>
+  );
   const cashBox = (
     <label className={columns ? "flex flex-col gap-1.5" : "flex items-center justify-between gap-3"}>
       <span className="font-semibold">{t("استلمت")}</span>
@@ -252,7 +264,13 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
       })}
     </div>
   );
+  const cheque = D(inSplit.cheque || "0").gt(0) && !!banks?.length && (<>
+    {banks.length > 1 && <><span className="font-semibold">{t("الشيك على حساب إيه؟")}</span>{pickBank(t("الشيك على حساب إيه؟"))}</>}
+    {bank && <p className="text-sm text-muted-foreground">{tf(CHEQUE_IN, { name: bank.name })}</p>}
+  </>);
   const splitRest = (<>
+    {cheque}
+    {banks?.length === 0 && <AddAccount folded kind="bank" branch={bill.warehouseId} />}
     <button type="button" aria-pressed={choice.rest} onClick={() => { change({ rest: !choice.rest }); if (!choice.rest && !customer) setPicking(true); }}
       className={`flex min-h-12 items-center gap-2.5 px-3 ${pick(choice.rest)}`}><NotebookPen className="size-5" aria-hidden /><span className="flex-1 text-start">{t("سجّل الباقي آجل")}</span>{choice.rest && <Amount v={p.onAccount} />}</button>
     <p className="text-sm text-muted-foreground">{t("دوس على اسم الطريقة تاخد الباقي كله.")}</p>
@@ -341,8 +359,11 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
           {wallets.map((w) => <button key={w.id} type="button" role="radio" aria-checked={choice.walletId === w.id} onClick={() => change({ walletId: w.id })} className={`min-h-13 px-2 py-1.5 ${pick(choice.walletId === w.id)}`}>{w.name}</button>)}
         </div>}
         <p className="text-sm text-muted-foreground">{t("استنى رسالة التحويل قبل ما تأكد.")}</p>
-      </>) : listed && <p className="text-sm text-muted-foreground">{t(listed.length ? "مفيش محفظة للفرع ده. ضيفها من «الخزن والمحافظ»." : "مفيش محافظ متسجّلة. ضيفها من «الخزن والمحافظ».")}</p>)}
-      {choice.way === "bank" && <p className="text-sm text-muted-foreground">{t("الفلوس تدخل حساب البنك، مش الدرج.")}</p>}
+      </>) : listed && <AddAccount kind="wallet" branch={bill.warehouseId} />)}
+      {choice.way === "bank" && (banks?.length === 0 ? <AddAccount kind="bank" branch={bill.warehouseId} /> : (<>
+        {banks && banks.length > 1 && <><span className="font-semibold">{t("اختار الحساب البنكي")}</span>{pickBank(t("اختار الحساب البنكي"))}</>}
+        {(bank || !banks) && <p className="text-sm text-muted-foreground">{bank ? tf("هتدخل «{name}»، مش الدرج.", { name: bank.name }) : t("الفلوس تدخل حساب البنك، مش الدرج.")}</p>}
+      </>))}
 
       {split && <div className="flex flex-col gap-2">{!columns && splitRows}{splitRest}</div>}
 

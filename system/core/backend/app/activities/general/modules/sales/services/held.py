@@ -16,7 +16,7 @@ Everything that touches a record's money first takes that record's lock (`lock_r
 shift's, and all the wallets it moves money in at once, before the first of them (#809). Callers commit; the module's route checks who may."""
 import uuid
 from collections.abc import Collection, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 
@@ -146,6 +146,15 @@ def _known(method: str) -> None:
         raise BusinessError("طريقة الدفع كاش أو محفظة أو بنك أو كارت")
 
 
+async def _in_its_account(db: AsyncSession, place: Place, branch: uuid.UUID) -> Place:
+    return replace(place, safe_id=await accounts.into(db, place.method, place.safe_id, place.wallet_id, branch))
+
+
+def _same(kept: Place, asked: Place) -> bool:
+    """The same press again: one that named no bank account went into the only one there was."""
+    return kept == asked or asked.method in accounts.INTO_BANK and asked == Place(kept.method)
+
+
 async def _check_way(db: AsyncSession, place: Place, user, *, out: bool = False) -> None:
     _known(place.method)
     await accounts.check(db, place.method, place.safe_id, place.wallet_id)
@@ -153,7 +162,8 @@ async def _check_way(db: AsyncSession, place: Place, user, *, out: bool = False)
 
 
 async def _move(db: AsyncSession, place: Place, amount: Decimal, kind: str, ref: uuid.UUID, note: str, user) -> None:
-    """Into (or, below zero, out of) the wallet, safe or bank account of `place`. A transfer with none named moves none here."""
+    """Into (or, below zero, out of) the wallet, safe or bank account of `place`. A transfer from before each named its account
+    was in none, and moves none going back."""
     if place.wallet_id:
         await record_wallet_tx(db, place.wallet_id, amount, kind, ref, note, user.id)
     elif place.safe_id:
@@ -186,9 +196,11 @@ async def take_payments(db: AsyncSession, source: Source, payments: Sequence[Pai
     await lock_record(db, source)
     before = (await db.execute(select(HeldPayment).where(HeldPayment.request == request).order_by(HeldPayment.line))).scalars().all()
     if before:
-        if any((p.module, p.record) != (source.module, source.record) for p in before) or [(p.amount, _place(p)) for p in before] != asked:
+        if any((p.module, p.record) != (source.module, source.record) for p in before) or len(before) != len(asked) or not all(
+                p.amount == amount and _same(_place(p), place) for p, (amount, place) in zip(before, asked, strict=True)):
             raise ConflictError(OTHER_FIGURES)
         return list(before)
+    asked = [(amount, await _in_its_account(db, place, branch)) for amount, place in asked]
     return await _take(db, user, [HeldPayment(
         module=source.module, record=source.record, request=request, line=line, amount=amount, method=place.method, wallet_id=place.wallet_id,
         safe_id=place.safe_id, warehouse_id=branch, customer_id=customer, name=(name or "").strip()[:200] or None,
@@ -235,7 +247,7 @@ async def correct_payment(db: AsyncSession, source: Source, payment_id: uuid.UUI
         raise NotFoundError("الدفعة غير موجودة")
     if wrong.cancelled_at is not None:
         right = (await db.execute(select(HeldPayment).where(HeldPayment.replaces_id == wrong.id))).scalar_one_or_none()
-        if right is not None and (right.request, right.amount, _place(right)) == (request, amount, Place(method, safe_id, wallet_id)):
+        if right is not None and (right.request, right.amount) == (request, amount) and _same(_place(right), Place(method, safe_id, wallet_id)):
             return right
         raise ConflictError("الدفعة دي اتصحّحت قبل كده")
     if wrong.created_by != user.id:
@@ -250,6 +262,7 @@ async def correct_payment(db: AsyncSession, source: Source, payment_id: uuid.UUI
         shift = (await db.execute(select(Shift).where(Shift.id == wrong.shift_id).with_for_update(read=True))).scalar_one()
         if shift.status != ShiftStatus.open or shift.cashier_id != user.id:
             raise ConflictError("الوردية اللي استلمت الدفعة اتقفلت. ردّها وسجّلها من جديد")
+    safe_id = (await _in_its_account(db, Place(method, safe_id, wallet_id), wrong.warehouse_id)).safe_id
     await _lock_money(db, [wrong.wallet_id, wallet_id], [wrong.safe_id, safe_id])
 
     wrong.cancelled_at, wrong.cancelled_by, wrong.cancel_reason = datetime.now(UTC), user.id, reason

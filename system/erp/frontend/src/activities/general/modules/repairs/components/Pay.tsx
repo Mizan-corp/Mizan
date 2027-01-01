@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/kit/button";
 import { useAuth } from "@/stores/auth";
+import { AddAccount } from "@app/components/AddAccount";
 import Choices from "@app/components/Choices";
 import { type SourceKind, PaySourceSelect, sourceFields, useSources } from "@app/components/PaySourceSelect";
 import { shiftHere } from "@app/lib/saleSync";
@@ -38,10 +39,10 @@ export function usePay(branch: string | null | undefined, first: PayMethod = "ca
   const { values: accounts, failed } = useSources(branch, kind && [kind], true);
   const into = !kind ? "" : chosen || (accounts?.length === 1 ? accounts[0] : "");
   const missing = !kind || into ? ""
+    : accounts?.length === 0 ? (kind === "wallet" ? "مفيش محفظة تدخل فيها الفلوس." : "مفيش حساب بنكي تدخل فيه الفلوس.")
     : kind === "wallet" ? "اختار المحفظة الأول."
-    : method === "card" ? (accounts?.length === 0 ? "الكارت محتاج حساب بنكي ينزل عليه." : "اختار الحساب اللي الكارت بينزل عليه.")
-    // A shop that wrote down no bank account still takes a transfer.
-    : accounts?.length === 0 || failed ? "" : "اختار الحساب اللي الفلوس اتحولت عليه.";
+    : method === "card" ? "اختار الحساب اللي الكارت بينزل عليه."
+    : failed ? "" : "اختار الحساب اللي الفلوس اتحولت عليه."; // the list didn't come: the server says which is missing
   return {
     branch, method, kind, into, missing, none: accounts?.length === 0, sent: { method, ...sourceFields(into) },
     pick: (next: PayMethod) => { setMethod(next); setChosen(""); }, choose: setChosen,
@@ -55,7 +56,7 @@ export function PayBy({ methods, pay, onPick }: { methods: PayMethod[]; pay: Ret
       <span id="repair-pay">{t("الدفع")}</span>
       <Choices labelledBy="repair-pay" picked={pay.method} onPick={(m) => { if (m) { pay.pick(m); onPick?.(); } }} options={methods.map((id) => ({ id, name: t(PAID_BY[id]) }))} />
       {pay.kind && (pay.none ? (
-        (wallet || pay.method === "card") && <p className="m-0 text-muted-foreground">{t(wallet ? "مفيش محافظ لسه. ضيفها من «الخزائن»." : "مفيش حساب بنكي لسه. ضيفه من «الخزائن».")}</p>
+        <AddAccount key={pay.kind} kind={wallet ? "wallet" : "bank"} branch={pay.branch} />
       ) : (
         <>
           <label htmlFor="repair-pay-account">{t(wallet ? "المحفظة" : "الحساب البنكي")}</label>

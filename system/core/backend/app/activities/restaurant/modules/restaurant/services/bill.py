@@ -82,7 +82,7 @@ async def pay(db: AsyncSession, user: User, order_id: uuid.UUID, data: schemas.P
     table = await db.get(RestaurantHallTable, order.table_id) if order.table_id else None
     done = await sales.record_sale(
         db, user=user, branch=order.branch_id, source=source(order.id), request=data.request_id, lines=await _sold(db, lines),
-        payments=[sales.Payment(p.method, p.amount, p.wallet_id) for p in data.payments], customer=data.customer_id,
+        payments=[sales.Payment(p.method, p.amount, p.wallet_id, p.safe_id) for p in data.payments], customer=data.customer_id,
         discount=due.off, agreed=sales.Agreed(order.discount_by, order.discount_at) if less else None,
         work_done=table is not None or order.handed_over_at is not None, notes=_called(order, table, "ar"))
     order.paid_at = clock.now()
@@ -103,7 +103,7 @@ async def _sold(db: AsyncSession, lines: list[RestaurantOrderLine]) -> list[sale
 
 async def _paid(db: AsyncSession, order: RestaurantOrder, sale: Sale, payments: list[sales.Payment], again: bool = False) -> schemas.PaidOut:
     return schemas.PaidOut(order=await orders.one(db, order), sale_id=sale.id, invoice_number=sale.invoice_number, total=sale.net_total, already_recorded=again,
-                           payments=[schemas.PaymentOut(method=p.method, amount=p.amount, wallet_id=p.wallet_id) for p in payments])
+                           payments=[schemas.PaymentOut(method=p.method, amount=p.amount, wallet_id=p.wallet_id, safe_id=p.safe_id) for p in payments])
 
 
 def _under(options: list[schemas.Picked], note: str | None, lang: str) -> str:

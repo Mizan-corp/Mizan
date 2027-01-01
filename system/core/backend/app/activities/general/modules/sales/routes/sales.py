@@ -87,7 +87,7 @@ async def create_sale(data: SaleCreate, db: AsyncSession = Depends(get_db), curr
         return JSONResponse(status_code=e.status_code, content={"detail": e.detail, "detail_en": e.en})
     await record.after_sale(db, done.sale)
     return SaleMade.model_validate(done.sale).model_copy(update={
-        "already_recorded": not done.new, "payments": [PaidBy(method=p.method, amount=p.amount, wallet_id=p.wallet_id) for p in done.payments]})
+        "already_recorded": not done.new, "payments": [PaidBy(method=p.method, amount=p.amount, wallet_id=p.wallet_id, safe_id=p.safe_id) for p in done.payments]})
 
 
 @router.post("/draft", response_model=SaleOut)

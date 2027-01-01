@@ -264,10 +264,10 @@ async def _accept_gap(db, sale: Sale, items, payments=None, paid_amount=None, in
         sale.net_total = received
 
 
-async def _record_payments(db, sale: Sale, user_id, payments=None, paid_amount=None, work_done: bool = False) -> None:
+async def _record_payments(db, sale: Sale, user_id, payments=None, paid_amount=None, work_done: bool = False, safe_id=None) -> None:
     """The money side of a sale being confirmed (POS sale or a draft): its sale_payments lines, the
-    cash in the shift's drawer, wallet balances and the customer's balance for the part on credit.
-    Bank and cheque lines are recorded (their bank account comes with the ledger, ADR-014 D12)."""
+    cash in the shift's drawer, wallet balances and the customer's balance for the part on credit. `safe_id`: the bank account of
+    a sale paid whole by a transfer or a cheque. A sale a till sends later may name none (record.py)."""
     net_total = _d(sale.net_total)
     shift_id = sale.shift_id
     # On credit and paid in full can't both be so. Only the cashier knows which one is: taken as cash,
@@ -292,7 +292,7 @@ async def _record_payments(db, sale: Sale, user_id, payments=None, paid_amount=N
         elif wallet_id:
             lines = [("wallet", net_total, wallet_id, None)]
         else:
-            lines = [(sale.payment_method or "cash", net_total, None, None)]
+            lines = [(sale.payment_method or "cash", net_total, None, safe_id)]
     paid = Decimal("0")
     for method, amount, wallet_id, safe_id in lines:
         if method == "wallet" and not wallet_id:
@@ -305,7 +305,7 @@ async def _record_payments(db, sale: Sale, user_id, payments=None, paid_amount=N
 
             paid += amount
             await money.money_in(db, amount, safe_id=safe_id, wallet_id=None, ref_type="sale", ref_id=sale.id,
-                                 note=f"بيع - {sale.invoice_number}", user_id=user_id)
+                                 note=f"بيع - {sale.invoice_number}", user_id=user_id, at=sale.sold_offline_at)
         elif method == "cash":
             paid += amount
             if shift_id:
@@ -322,7 +322,7 @@ async def _record_payments(db, sale: Sale, user_id, payments=None, paid_amount=N
         elif method == "credit":
             sale.over_credit_limit = await _check_credit_limit(db, sale.customer_id, amount, work_done=work_done)
             await _change_customer_balance(db, sale.customer_id, amount)
-        else:  # bank and cheque with no account named, and held: paid before the bill (services/held.py)
+        else:  # a transfer or a cheque a till took offline with no account to name, and held: paid before the bill (services/held.py)
             paid += amount
     sale.paid_amount = paid
 
@@ -648,7 +648,11 @@ async def confirm_draft_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid
     await checks.check_document_priced(db, sorted_items, sale.sale_mode, actor)
     allow_neg = await _check_stock(db, sorted_items, sale.warehouse_id, actor)
     new_inv = await _invoice_number(db)
-    await _lock_money(db, [sale.wallet_id])
+    safe_id = None
+    if sale.payment_method in accounts.INTO_BANK and not sale.is_credit and not sale.wallet_id:
+        safe_id = await accounts.into(db, sale.payment_method, None, None, sale.warehouse_id)
+        await accounts.check(db, sale.payment_method, safe_id)
+    await _lock_money(db, [sale.wallet_id], [safe_id])
 
     await emit("pos.before_confirm", db, sale=sale, lines=sorted_items)
     for item in sorted_items:
@@ -659,7 +663,7 @@ async def confirm_draft_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid
     sale.invoice_number = new_inv
     await _apply_vat(db, sale, sale.items)  # the invoice's VAT is the codes' at the time it is issued
     # The money is taken now, as for a POS sale (it used to confirm with nothing recorded).
-    await _record_payments(db, sale, user_id)
+    await _record_payments(db, sale, user_id, safe_id=safe_id)
     db.add(ArchivedDocument(doc_number=new_inv, doc_type=DocType.sale_invoice,
                             amount=sale.net_total, ref_id=sale.id, created_by=user_id,
                             metadata_={"items_count": len(sale.items)}))
@@ -758,10 +762,10 @@ async def till_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None) -
         current_tenant_id.set(actor.tenant_id)
     done = await record.record_sale(
         db, user=actor, seller=cashier_id, branch=data.warehouse_id, customer=data.customer_id, lines=data.items, discount=data.discount_amount,
-        payments=data.payments or None, sale_mode=data.sale_mode, notes=data.notes, request=data.local_id, shift=data.shift_id,
+        payments=[record.Payment(p.method, p.amount, p.wallet_id, getattr(p, "safe_id", None)) for p in data.payments or []], sale_mode=data.sale_mode, notes=data.notes, request=data.local_id, shift=data.shift_id,
         till_time=data.created_at, kept_at=saved_at(data), sent_later=getattr(data, "saved_seconds_ago", None) is not None, extra=getattr(data, "extra", None),
         till=record.TillMoney(getattr(data, "payment_method", None) or "cash", getattr(data, "wallet_id", None),
-                              getattr(data, "paid_amount", None), data.is_credit))
+                              getattr(data, "paid_amount", None), data.is_credit, getattr(data, "safe_id", None)))
     await db.commit()
     return replace(done, sale=await _sale_with_items(db, done.sale.id))
 
@@ -869,7 +873,7 @@ async def _open_shift_for_refund(db, user_id, wanted, sale: Sale):
 async def _give_back(db, sale: Sale, method: str, amount: Decimal, user_id, *, wallet_id=None, safe_id=None, shift_id=None,
                      ref_id, kind: str, note: str) -> None:
     """One payment of `sale`, or a share of it, goes back the way it came: for a return and for a cancellation alike.
-    Bank and cheque with no account named are only recorded on the document; cash without a drawer or a safe never went
+    A transfer or a cheque that was in no account is only recorded on the document; cash without a drawer or a safe never went
     through one."""
     if method == "wallet" and wallet_id:
         from app.activities.general.modules.finance.services.wallets import record_wallet_tx

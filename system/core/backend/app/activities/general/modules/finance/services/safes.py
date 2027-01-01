@@ -4,6 +4,7 @@ Amounts are Decimal end to end (money is never a float). Callers commit.
 """
 import json
 import uuid
+from datetime import datetime
 from decimal import Decimal
 
 from fastapi import HTTPException
@@ -24,16 +25,17 @@ async def _lock_safe(db: AsyncSession, safe_id: uuid.UUID) -> dict:
 
 
 async def _post(db: AsyncSession, safe_id: uuid.UUID, tx_type: str, delta: Decimal, note: str, user_id,
-                ref_type: str | None = None, ref_id: uuid.UUID | None = None, row: uuid.UUID | None = None) -> Decimal:
-    """Apply delta (+ in, - out) to a locked safe and log it with the document it belongs to
+                ref_type: str | None = None, ref_id: uuid.UUID | None = None, row: uuid.UUID | None = None,
+                at: datetime | None = None) -> Decimal:
+    """Apply delta (+ in, - out) to a locked safe and log it (now, or `at`) with the document it belongs to
     (ref_type/ref_id), under the id `row` when whoever asks needs it; returns the new balance."""
     new_balance = (await db.execute(
         text("UPDATE safes SET balance = balance + :d WHERE id = :id RETURNING balance"), {"d": delta, "id": safe_id}
     )).scalar_one()
     await db.execute(text("""
-        INSERT INTO safe_transactions (id, safe_id, tx_type, amount, balance_after, note, created_by, ref_type, ref_id)
-        VALUES (:id, :sid, :type, :amt, :bal, :note, :uid, :rtype, :rid)
-    """), {"id": row or uuid.uuid4(), "sid": safe_id, "type": tx_type, "amt": abs(delta), "bal": new_balance, "note": note, "uid": user_id,
+        INSERT INTO safe_transactions (id, safe_id, tx_type, amount, balance_after, note, created_by, ref_type, ref_id, created_at)
+        VALUES (:id, :sid, :type, :amt, :bal, :note, :uid, :rtype, :rid, COALESCE(CAST(:at AS timestamptz), now()))
+    """), {"id": row or uuid.uuid4(), "at": at, "sid": safe_id, "type": tx_type, "amt": abs(delta), "bal": new_balance, "note": note, "uid": user_id,
            "rtype": ref_type, "rid": ref_id})
     return new_balance
 
@@ -217,12 +219,12 @@ async def pay_out(db: AsyncSession, safe_id: uuid.UUID, amount: Decimal, note: s
 
 
 async def take_in(db: AsyncSession, safe_id: uuid.UUID, amount: Decimal, note: str, user_id, *,
-                  ref_type: str, ref_id: uuid.UUID | None) -> Decimal:
-    """Money into a safe for a document (customer receipt, reversed payment…)."""
+                  ref_type: str, ref_id: uuid.UUID | None, at: datetime | None = None) -> Decimal:
+    """Money into a safe for a document (customer receipt, reversed payment…), now or `at`."""
     safe = await _lock_safe(db, safe_id)
     if not safe["is_active"]:
         raise HTTPException(400, "الخزنة موقوفة")
-    return await _post(db, safe_id, "deposit", amount, note, user_id, ref_type, ref_id)
+    return await _post(db, safe_id, "deposit", amount, note, user_id, ref_type, ref_id, at=at)
 
 
 async def held_by(db: AsyncSession, tenant_id: uuid.UUID, holder_id: uuid.UUID) -> uuid.UUID:

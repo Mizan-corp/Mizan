@@ -5,15 +5,18 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const world = vi.hoisted(() => ({ shift: { data: { id: "s" }, isPending: false, isError: false } as Record<string, unknown>, must: false, buyerFrom: null as string | null, wallets: [] as Record<string, unknown>[] }));
+const world = vi.hoisted(() => ({ shift: { data: { id: "s" }, isPending: false, isError: false } as Record<string, unknown>, must: false, buyerFrom: null as string | null, wallets: [] as Record<string, unknown>[], banks: [] as Record<string, unknown>[] | null }));
+const sent = vi.hoisted(() => ({ post: vi.fn() }));
+vi.mock("@/lib/api", async (real) => ({ ...(await real<object>()), api: { post: sent.post } }));
 vi.mock("@app/lib/connection", () => ({
   REMEMBERED: {}, useConnection: (pick: (s: { reachable: boolean }) => unknown) => pick({ reachable: true }), isReachable: () => true, deviceKey: (k: string) => k,
-  remembered: async (path: string) => (path === "/wallets" ? world.wallets
+  remembered: async (path: string) => (path === "/wallets" ? world.wallets : path === "/safes" ? world.banks ?? Promise.reject(new Error("off"))
     : [{ id: "m", name: "مكتبة أحمد", phone: "0100 555 0177", balance: "50.00", credit_limit: "500.00" }, { id: "n", name: "نهى", phone: null, balance: "-20.00", credit_limit: null }]),
 }));
 vi.mock("../api", () => ({ useCurrentShift: () => world.shift, useDiscountLimit: () => "50", usePosSettings: () => ({ requireActiveShift: world.must, buyerDetailsFrom: world.buyerFrom }) }));
 
 import { useI18nStore } from "@/i18n";
+import { useAuth } from "@/stores/auth";
 import { AnswerLost } from "../answerLost";
 import type { Discount } from "../lib";
 import { D } from "@/lib/format";
@@ -35,7 +38,8 @@ const received = () => screen.getByLabelText("استلمت") as HTMLInputElement
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const confirm = () => screen.getByRole("button", { name: /^(تم الدفع|سجّل على الحساب|التحويل وصل|اختار العميل)/ }) as HTMLButtonElement;
 
-beforeEach(() => { world.wallets = [{ id: "v", name: "فودافون" }, { id: "i", name: "إنستاباي" }]; world.shift = { data: { id: "s" }, isPending: false, isError: false }; world.must = false; world.buyerFrom = null; save.mockResolvedValue({ id: "x", number: "INV-1" }); });
+const MISR = { id: "k", name: "بنك مصر", safe_type: "bank" }, CIB = { id: "c", name: "CIB", safe_type: "bank" };
+beforeEach(() => { world.banks = [{ id: "s1", name: "الخزنة", safe_type: "permanent" }, MISR]; world.wallets = [{ id: "v", name: "فودافون" }, { id: "i", name: "إنستاباي" }]; world.shift = { data: { id: "s" }, isPending: false, isError: false }; world.must = false; world.buyerFrom = null; save.mockResolvedValue({ id: "x", number: "INV-1" }); });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("cash", () => {
@@ -161,8 +165,8 @@ it("split: a way pressed by its name gives way to what is typed after it, and to
   type(screen.getByLabelText("فودافون"), "270");
   expect([box("كاش"), screen.queryByText("الباقي للعميل")]).toEqual(["", null]);
   type(screen.getByLabelText("فودافون"), "");
-  await press("بنك");
-  expect([box("كاش"), box("بنك")]).toEqual(["", "270.00"]);
+  await press("بنك مصر");
+  expect([box("كاش"), box("بنك مصر")]).toEqual(["", "270.00"]);
   await press("كاش");
   type(screen.getByLabelText("كاش", { selector: "input" }), "300"); // now it is what he was handed
   expect(screen.getByText("الباقي للعميل").parentElement!.textContent).toContain("30");
@@ -198,7 +202,8 @@ describe("a wallet", () => {
     world.wallets = [{ id: "a", name: "المعادي", ...other }];
     show(bill());
     await press("محفظة", "radio");
-    expect(await screen.findByText("مفيش محفظة للفرع ده. ضيفها من «الخزن والمحافظ».")).toBeTruthy();
+    expect(await screen.findByText(/^مفيش محفظة لسه تدخل فيها الفلوس/)).toBeTruthy();
+    expect(confirm().disabled).toBe(true);
   });
 });
 
@@ -362,5 +367,110 @@ describe("who bought it, when the tax authority asks", () => {
     expect(asked()).toBe(false);
     await press(/^تم الدفع/);
     expect(save.mock.calls[0][0]).not.toHaveProperty("buyer");
+  });
+});
+
+describe("the bank account a transfer or a cheque goes into", () => {
+  const parts = () => save.mock.calls[0][0].parts;
+  const user = (permissions: string[], all_branches = true) => useAuth.setState({ token: "t", user: { id: "u", permissions, all_branches }, tenant: { id: "t" } } as never);
+
+  it("the only one is chosen, and said", async () => {
+    show(bill());
+    await press("بنك", "radio");
+    await screen.findByText("هتدخل «بنك مصر»، مش الدرج.");
+    await press(/^التحويل وصل/);
+    expect(parts()).toEqual([{ method: "bank", amount: "270.00", safe_id: "k" }]);
+  });
+
+  it("of several, it waits for one; another branch's isn't among them", async () => {
+    world.banks = [MISR, CIB, { ...CIB, id: "z", name: "بنك فرع تاني", warehouse_id: "w2" }];
+    show(bill());
+    await press("بنك", "radio");
+    await screen.findByRole("radio", { name: "CIB" });
+    expect([confirm().disabled, screen.queryByRole("radio", { name: "بنك فرع تاني" })]).toEqual([true, null]);
+    await press("CIB", "radio");
+    await press(/^التحويل وصل/);
+    expect(parts()).toEqual([{ method: "bank", amount: "270.00", safe_id: "c" }]);
+  });
+
+  it("none, and he runs the money: he adds one by its name and goes on", async () => {
+    user(["pos", "finance"]);
+    world.banks = [];
+    sent.post.mockImplementation(async (_: string, body: object) => { world.banks = [{ ...body, id: "new" }]; });
+    show(bill());
+    await press("بنك", "radio");
+    await screen.findByText("مفيش حساب بنكي لسه تدخل فيه الفلوس.");
+    expect(confirm().disabled).toBe(true);
+    await press("ضيفه وكمّل");
+    expect([screen.getByRole("alert").textContent, sent.post.mock.calls.length]).toEqual(["اكتب اسم الحساب.", 0]);
+    type(screen.getByLabelText("اسم الحساب البنكي"), " بنك مصر ");
+    await press("ضيفه وكمّل");
+    expect(sent.post).toHaveBeenCalledWith("/safes", { name: "بنك مصر", warehouse_id: null, safe_type: "bank" });
+    await screen.findByText("هتدخل «بنك مصر»، مش الدرج.");
+    await press(/^التحويل وصل/);
+    expect(parts()).toEqual([{ method: "bank", amount: "270.00", safe_id: "new" }]);
+  });
+
+  it("no wallet either: he adds it the same way", async () => {
+    user(["pos", "finance"]);
+    world.wallets = [];
+    sent.post.mockImplementation(async (_: string, body: object) => { world.wallets = [{ ...body, id: "new" }]; });
+    show(bill());
+    await press("محفظة", "radio");
+    type(await screen.findByLabelText("اسم المحفظة"), "فودافون كاش");
+    await press("ضيفها وكمّل");
+    expect(sent.post).toHaveBeenCalledWith("/wallets", { name: "فودافون كاش", warehouse_id: null, type: "mobile" });
+    await press(/^التحويل وصل/);
+    expect(parts()).toEqual([{ method: "wallet", amount: "270.00", wallet_id: "new" }]);
+  });
+
+  it("none, and he works in one branch: the account is that branch's; refused, it says why and keeps the name", async () => {
+    user(["pos", "finance"], false);
+    world.banks = [];
+    sent.post.mockRejectedValueOnce(new Error("فيه خزنة بالاسم ده"));
+    show(bill());
+    await press("بنك", "radio");
+    type(await screen.findByLabelText("اسم الحساب البنكي"), "CIB");
+    await press("ضيفه وكمّل");
+    expect(sent.post).toHaveBeenCalledWith("/safes", { name: "CIB", warehouse_id: "w", safe_type: "bank" });
+    expect(screen.getByRole("alert").textContent).toBe("فيه خزنة بالاسم ده");
+    expect((screen.getByLabelText("اسم الحساب البنكي") as HTMLInputElement).value).toBe("CIB");
+  });
+
+  it("none, and he doesn't run the money: he is told who to ask, and cash goes on", async () => {
+    user(["pos"]);
+    world.banks = [];
+    show(bill());
+    await press("بنك", "radio");
+    await screen.findByText(/اطلب من المدير يضيف حساب بنكي/);
+    expect([confirm().disabled, screen.queryByLabelText("اسم الحساب البنكي")]).toEqual([true, null]);
+    await press("كاش", "radio");
+    expect(confirm().disabled).toBe(false);
+    await press("قسّم الدفع");
+    expect([screen.queryByLabelText("شيك", { selector: "input" }), screen.queryByLabelText("بنك", { selector: "input" })]).toEqual([null, null]);
+    expect(screen.getByText(/اطلب من المدير يضيف حساب بنكي/)).toBeTruthy();
+  });
+
+  it("split over two accounts and a cheque: each says its own, and the cheque counts from today", async () => {
+    world.banks = [MISR, CIB];
+    show(bill());
+    await press("قسّم الدفع");
+    type(await screen.findByLabelText("بنك مصر", { selector: "input" }), "100");
+    type(screen.getByLabelText("CIB", { selector: "input" }), "100");
+    type(screen.getByLabelText("شيك", { selector: "input" }), "70");
+    expect(confirm().disabled).toBe(true);
+    await press("CIB", "radio");
+    screen.getByText("الشيك محسوب في «CIB» من النهارده، ومحدش صرفه لسه.");
+    await press(/^تم الدفع/);
+    expect(parts()).toEqual([{ method: "bank", amount: "100.00", safe_id: "k" }, { method: "bank", amount: "100.00", safe_id: "c" }, { method: "cheque", amount: "70.00", safe_id: "c" }]);
+  });
+
+  it("not known on this device: the sale isn't stopped, and the server finds the account", async () => {
+    world.banks = null;
+    show(bill());
+    await press("بنك", "radio");
+    await screen.findByText("الفلوس تدخل حساب البنك، مش الدرج.");
+    await press(/^التحويل وصل/);
+    expect(parts()).toEqual([{ method: "bank", amount: "270.00" }]);
   });
 });

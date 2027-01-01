@@ -12,7 +12,7 @@ from app.activities.general.modules.sales.services.record import COD, METHODS, L
 from app.activities.general.modules.sales.services.sales import partial_return_sale
 from app.platform.printing.routes import ar_egp
 from tests.test_money_before_bill import _back, _close, _correct, _do, _key, _open_shift, _shift, _take
-from tests.test_named_accounts import BOX, _bill, _grand_total, _in, _shop
+from tests.test_named_accounts import BOX, _bill, _grand_total, _in, _none_named, _shop
 from tests.test_own_money import _post
 from tests.test_ready_finance import _client, _one, _sql, cleanup_db_connections, pytestmark  # noqa: F401
 
@@ -127,6 +127,7 @@ async def test_everything_taken_is_in_the_drawer_or_in_the_box_of_the_other_acco
         await _take(env, amount, press=f"h{n}", method=method, record=record, **where)
         if method == "wallet":
             await _back(env, 20, record=record)
+    await _none_named(env, 250, 19, 9)
     # Taken before its bill and used on it: it came in once.
     await _take(env, 80, press="used")
     await _bill(env, Payment("cash"), price="100")

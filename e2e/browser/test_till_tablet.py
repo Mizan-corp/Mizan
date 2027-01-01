@@ -79,6 +79,7 @@ def test_what_cannot_be_kept_changes_nothing(till: Page, goods):  # noqa: F811
 def test_every_way_to_pay_is_in_sight_when_the_payment_is_split(till: Page, goods):  # noqa: F811
     till.route("**/api/wallets*", lambda r: r.fulfill(json=[{"id": f"{n}" * 8 + "-0000-4000-8000-" + f"{n}" * 12, "name": f"فودافون كاش الفرع الرئيسي في وسط البلد رقم {n}",
                                                              "number": None, "type": "vodafone_cash", "is_active": True} for n in (1, 2, 3)]))
+    till.route("**/api/safes*", lambda r: r.fulfill(json=[{"id": "9" * 8 + "-0000-4000-8000-" + "9" * 12, "name": "بنك مصر", "safe_type": "bank", "is_active": True}]))
     with till.expect_response(lambda r: "/api/pos/offline" in r.url and r.ok) as kept:
         till.reload()
     kept.value.finished()
@@ -91,7 +92,7 @@ def test_every_way_to_pay_is_in_sight_when_the_payment_is_split(till: Page, good
     till.get_by_role("button", name="قسّم الدفع").tap()
     expect(till.get_by_role("textbox", name=re.compile("فودافون"))).to_have_count(3)
     keypad = till.get_by_role("button", name="1", exact=True).bounding_box()
-    for name in ("كاش", "بنك", "شيك"):
+    for name in ("كاش", "بنك مصر", "شيك"):
         box = till.get_by_role("textbox", name=name, exact=True).bounding_box()
         assert box["y"] + box["height"] <= keypad["y"], name
     assert pay.bounding_box() == was  # the button stays where the finger knows it
