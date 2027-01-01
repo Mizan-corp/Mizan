@@ -250,8 +250,7 @@ async def _ledger_start(db: AsyncSession, tenant_id: uuid.UUID) -> date | None:
 # A first cost found later (stock.first_costs) counts on its document's day, unless the month of that day was closed by then: a closed
 # month keeps the profit it was closed with, so it counts on the day it was found, as the ledger posts it. Found before the month was
 # closed, or in one opened again since, it is the month's own.
-_CLOSED = "accounting_periods c WHERE c.tenant_id = :tid AND c.status = 'closed'"
-_FOUND_LATE = f"m.cost_found_at > (SELECT MIN(COALESCE(c.closed_at, '-infinity')) FROM {_CLOSED})"  # nothing, where no month is closed
+_FOUND_LATE = "m.cost_found_at > (SELECT MIN(COALESCE(c.closed_at, '-infinity')) FROM accounting_periods c WHERE c.tenant_id = :tid AND c.status = 'closed')"  # nothing, where no month is closed
 
 
 def _counted_on(at: str, found: str) -> str:
@@ -259,7 +258,7 @@ def _counted_on(at: str, found: str) -> str:
     is in an open month (the current one never closes); were it not, the first open day."""
     return f"""(SELECT GREATEST({found}, o.since) FROM (
         SELECT (to_date(MAX(c.month), 'YYYY-MM') + interval '1 month') AT TIME ZONE '{TZ_NAME}' AS since
-          FROM {_CLOSED} AND COALESCE(c.closed_at, '-infinity') < {found}) o WHERE {at} < o.since)"""
+          FROM accounting_periods c WHERE c.tenant_id = :tid AND c.status = 'closed' AND COALESCE(c.closed_at, '-infinity') < {found}) o WHERE {at} < o.since)"""
 
 
 def _late_cte(scope: Scope, params: dict, more: str = "") -> str:
@@ -330,7 +329,7 @@ async def late_costs(db: AsyncSession, start: datetime, end: datetime, scope: Sc
 
 
 async def in_closed_month(db: AsyncSession, day: date) -> bool:
-    return bool(await db.scalar(text(f"SELECT EXISTS (SELECT 1 FROM {_CLOSED} AND c.month >= :m)"), {"tid": bound_tenant_id(), "m": f"{day:%Y-%m}"}))
+    return bool(await db.scalar(text("SELECT EXISTS (SELECT 1 FROM accounting_periods c WHERE c.tenant_id = :tid AND c.status = 'closed' AND c.month >= :m)"), {"tid": bound_tenant_id(), "m": f"{day:%Y-%m}"}))
 
 
 async def uncosted_sales(db: AsyncSession, start: datetime, end: datetime, scope: Scope) -> dict[uuid.UUID | None, dict]:
