@@ -41,4 +41,5 @@ def test_hr_payroll_period_lifecycle(owner_api, reg):
         if p["id"]:
             reg.add("hr_period", p["id"])
     approve = owner_api.post(f"/hr/payroll/period/approve?month={month}")
-    assert approve.status_code in (200, 201, 400), approve.text[:200]
+    # Nobody calculated the month here: it isn't approved while somebody who works in the shop has no pay in it.
+    assert approve.status_code in (200, 201, 400, 409), approve.text[:200]
