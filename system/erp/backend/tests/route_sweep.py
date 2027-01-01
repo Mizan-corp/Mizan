@@ -47,6 +47,12 @@ def has_perm_check(route: APIRoute) -> bool:
                for n in names)
 
 
+def permissions_of(route: APIRoute) -> list[tuple[str, ...]]:
+    """What each of the route's require_perm asks for: any one of a tuple, and something of every tuple."""
+    return [dict(zip(c.__code__.co_freevars, c.__closure__, strict=True))["perms"].cell_contents
+            for c in dependency_calls(route.dependant) if _name(c).startswith("require_perm.")]
+
+
 def api_routes(app) -> list[APIRoute]:
     return [r for r in app.routes if isinstance(r, APIRoute)]
 

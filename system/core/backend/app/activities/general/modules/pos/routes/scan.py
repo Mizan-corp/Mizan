@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.dependencies import require_perm, verify_warehouse_access
 from app.activities.general.modules.inventory.schemas.product import ProductOutWithBalance
-from app.activities.general.modules.inventory.services.products import for_viewer
 from app.platform.auth.models.user import User
 from app.activities.general.modules.pos import let_go, offline, service
 
@@ -25,8 +24,7 @@ async def scan(code: str, warehouse_id: uuid.UUID | None = None, db: AsyncSessio
     from app.activities.general.modules.inventory.services.stock import get_balance, is_counted, not_for_sale, sold_undated
 
     found = await service.scan(db, code)
-    # Without costs unless the cashier may see them (INV-8).
-    product = for_viewer(ProductOutWithBalance.model_validate(found["product"]), current_user)
+    product = ProductOutWithBalance.model_validate(found["product"])
     available = None
     if warehouse_id:
         if await is_counted(db, product.id, warehouse_id):

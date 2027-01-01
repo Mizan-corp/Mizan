@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, Field, model_validator
 
+from app.activities.general.modules.inventory.costs import Cost
 from app.framework import rich_text
 
 # VAT codes (ADR-014 D6); the rates are in app/platform/settings/vat.py.
@@ -203,11 +204,10 @@ class ProductOut(BaseModel):
     unit: str
     retail_price: Decimal
     wholesale_price: Decimal
-    # Costs: null for a user who sells or moves stock but may not see costs (INV-8, see
-    # services/products.COST_PERMISSIONS).
-    cost_price: Decimal | None = None
+    # Null for a user who sells or moves stock but may not see costs.
+    cost_price: Cost = None
     # The workspace's weighted average cost (ADR-014 D5); 0 until the first costed receipt.
-    avg_cost: Decimal | None = Decimal("0")
+    avg_cost: Cost = Decimal("0")
     company: str | None
     size: str | None
     product_type: str | None

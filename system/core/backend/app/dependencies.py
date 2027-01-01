@@ -92,9 +92,10 @@ async def get_current_user(
     await ensure_workspace_open(db, user)
     if request.method in ("POST", "PUT", "PATCH", "DELETE"):
         await ensure_workspace_writable(db, user, request)
-    from app.platform.permissions.access import load_acting, seal
+    from app.platform.permissions.access import asking, load_acting, seal
 
     await load_acting(db, user)  # the role the user acts as, and its permissions
+    asking.set(user)
     request.state.access = seal(user)
     return user
 
@@ -163,9 +164,10 @@ async def get_print_user(request: Request, token: str | None = None, db: AsyncSe
     from app.platform.auth.sessions import ensure_live
 
     await ensure_live(db, payload, user.tokens_valid_after)
-    from app.platform.permissions.access import load_acting
+    from app.platform.permissions.access import asking, load_acting
 
     await load_acting(db, user)  # the role the user acts as, and its permissions
+    asking.set(user)
     return user
 
 

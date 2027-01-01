@@ -13,8 +13,9 @@ from app.dependencies import require_perm
 from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
 from app.platform.permissions.branches import readable
+from app.activities.general.modules.inventory.costs import sees_costs
 from app.activities.general.modules.inventory.schemas.collection import CollectionCreate, CollectionUpdate
-from app.activities.general.modules.inventory.services.products import READ_PERMISSIONS, sees_costs
+from app.activities.general.modules.inventory.services.products import READ_PERMISSIONS
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/collections", tags=["collections"])

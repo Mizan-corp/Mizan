@@ -29,7 +29,7 @@ from app.activities.general.modules.inventory.schemas.product import (
     SubcategoryOut,
 )
 from app.activities.general.modules.inventory.services import products as product_service
-from app.activities.general.modules.inventory.services.products import READ_PERMISSIONS, for_viewer
+from app.activities.general.modules.inventory.services.products import READ_PERMISSIONS, shown
 
 router = APIRouter(tags=["products"])
 
@@ -142,13 +142,13 @@ async def get_by_barcode(barcode: str, db: AsyncSession = Depends(get_db), curre
     if len(barcode) > 64:
         raise HTTPException(404, product_service.NO_ACTIVE_PRODUCT_FOR_BARCODE)
     p = await product_service.get_product_by_barcode(db, barcode)
-    return for_viewer(ProductOut.model_validate(p), current_user, await masker(db, "product", current_user))
+    return shown(ProductOut.model_validate(p), await masker(db, "product", current_user))
 
 
 @router.get("/products/{product_id}", response_model=ProductWithBarcodes)
 async def get_product(product_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(can_read)):
     p = await product_service.get_product(db, product_id)
-    return for_viewer(ProductWithBarcodes.model_validate(p), current_user, await masker(db, "product", current_user))
+    return shown(ProductWithBarcodes.model_validate(p), await masker(db, "product", current_user))
 
 
 @router.put("/products/{product_id}", response_model=ProductOut)

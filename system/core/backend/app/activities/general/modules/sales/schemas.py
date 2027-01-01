@@ -7,6 +7,8 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, field_validator, model_validator
 
+from app.activities.general.modules.inventory.costs import Cost
+
 
 # Bounds of the columns (Numeric(12,3) quantities, Numeric(12,2) money): larger values were a 500.
 MAX_QTY = Decimal("999999999")
@@ -181,7 +183,7 @@ class SaleItemOut(BaseModel):
     product_name: str | None = None
     qty: Decimal
     unit_price: Decimal
-    unit_cost: Decimal | None = Decimal("0")  # null for a till's seller who may not see costs
+    unit_cost: Cost = Decimal("0")
     discount: Decimal = Decimal("0")
     # VAT stored at the time of the document (ADR-014 D6).
     tax_code: str | None = None
