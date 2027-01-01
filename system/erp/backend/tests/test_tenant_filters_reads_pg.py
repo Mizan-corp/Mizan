@@ -281,7 +281,8 @@ async def r_report_profit_from_operations(s, w):
     from app.activities.general.modules.reporting.scope import day_range
 
     scope, days = await _scope(s, w), (_since(), clock.today())
-    return await service._profit_from_operations(s, *days, scope, await service.stock_results(s, *day_range(*days), scope))
+    return await service._profit_from_operations(s, *days, scope, await service.stock_results(s, *day_range(*days), scope),
+                                                 await service.late_costs(s, *day_range(*days), scope))
 
 
 @read
