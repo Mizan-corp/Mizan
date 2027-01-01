@@ -7,12 +7,8 @@ export const PAY_WORDS = {
   "اعمل الفرق خصم": "Make it a discount", "عميل نقدي": "Walk-in customer", "تمام": "OK",
 };
 
-/** A cheque isn't money yet, and its account counts it all the same. */
-export const CHEQUE_IN = "الشيك محسوب في «{name}» من النهارده، ومحدش صرفه لسه.";
-
 addErpStrings({
-  [CHEQUE_IN]: "The cheque counts in “{name}” from today, though nobody has cashed it yet.",
-  "اختار الحساب البنكي": "Choose the bank account", "الحساب البنكي": "Bank account", "الشيك على حساب إيه؟": "Which account does the cheque go into?",
+  "الشيك على حساب إيه؟": "Which account does the cheque go into?",
   "هتدخل «{name}»، مش الدرج.": "Goes into “{name}”, not the drawer.",
   "المطلوب": "To pay",
   "هيدفع إزاي؟": "How are they paying?",

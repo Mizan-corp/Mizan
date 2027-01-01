@@ -13,7 +13,7 @@ import { REMEMBERED, remembered } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
 import { useCurrentShift, useDiscountLimit, usePosSettings } from "../api";
 import { whyNot } from "../answerLost";
-import { bankOf, useBanks } from "../banks";
+import { bankOf, CHEQUE_IN, useBanks } from "../banks";
 import { type Discount, discountOf, gapDiscount, overLimit, paymentGate } from "../lib";
 import { amountsOf, asNotes, bankRow, CASH, type Choice, notesFor, overAccount, type Part, paying, walletRow } from "../paying";
 import { Amount } from "./Amount";
@@ -24,7 +24,7 @@ import { Name } from "./Name";
 import { TillSheet } from "./till/TillSheet";
 import { CustomerPick, Standing } from "./CustomerPick";
 import { type PayCustomer, useCustomers } from "../customers";
-import { CHEQUE_IN, PAY_WORDS } from "../payStrings";
+import { PAY_WORDS } from "../payStrings";
 
 /** What is being paid for, whoever made it: the till's cart, a table, a visit. Amounts as the server sends them. */
 export interface PayBill {

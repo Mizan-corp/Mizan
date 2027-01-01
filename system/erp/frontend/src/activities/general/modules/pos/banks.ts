@@ -3,6 +3,15 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { type Account, ofBranch } from "@app/components/accounts";
 import { REMEMBERED, remembered } from "@app/lib/connection";
+import { addErpStrings } from "@app/lib/erpStrings";
+
+/** A cheque isn't money yet, and its account counts it all the same. */
+export const CHEQUE_IN = "الشيك محسوب في «{name}» من النهارده، ومحدش صرفه لسه.";
+
+addErpStrings({
+  [CHEQUE_IN]: "The cheque counts in “{name}” from today, though nobody has cashed it yet.",
+  "اختار الحساب البنكي": "Choose the bank account", "الحساب البنكي": "Bank account",
+});
 
 /** Its branch's, then the company's. Undefined until they are known on this device: a transfer then names none, and the server puts it
  * in the only one there is, or says which are asked about (finance/services/accounts.py, `into`). */
