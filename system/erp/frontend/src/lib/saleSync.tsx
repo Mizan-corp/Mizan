@@ -7,6 +7,7 @@ import { useToast } from "@/components/ui";
 import { api, ApiError, isUnreachable } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
 import { readAccess } from "./access";
+import type { SaleResult } from "./alreadyRecorded";
 import { checkConnection, isReachable, noteConnection, remembered, useConnection } from "./connection";
 import { forgetAnswers, idb, KV, kvDelete, kvGet, kvSet, LET_GO_KEY, SHIFT_KEY } from "./deviceStore";
 import { useErpText } from "./erpStrings";
@@ -55,6 +56,8 @@ export function useSaleQueue() {
     waiting: mine.filter((s) => s.status === "waiting"),
     failed: mine.filter((s) => s.status === "failed"),
     others: all.filter((s) => !isMine(s, userId) && s.status !== "recorded"),
+    /** Anyone's that the server had already, recorded another way than they were kept: they stay until somebody has seen that. */
+    otherwise: all.filter((s) => s.status === "recorded" && !s.unfinished),
     /** The cashier hasn't seen what became of them, and no page is there to tell: it was closed. */
     unfinished: all.filter((s) => isMine(s, userId) && s.unfinished && !out.has(s.payload.local_id)),
   };
@@ -172,7 +175,7 @@ export function sendWaiting(soldBy?: string): Promise<SendResult | null> {
         post: (payload) => {
           // Someone else may have signed in on the way: a sale is never sent as another cashier's.
           if (useAuth.getState().user?.id !== userId) throw new ApiError(401, "");
-          return api.post<RecordedSale>("/sales", soldBy ? { ...payload, sold_by: soldBy } : payload, { timeoutMs: 20_000 });
+          return api.post<SaleResult>("/sales", soldBy ? { ...payload, sold_by: soldBy } : payload, { timeoutMs: 20_000 });
         },
         currentShift: (warehouseId) => currentShift(warehouseId, soldBy),
         get: (id) => getSale(id).then((s) => s && seen(s)),

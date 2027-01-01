@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
 vi.mock("@/lib/sound", async (real) => ({ ...(await real<object>()), sound: new Proxy({}, { get: () => () => {} }) }));
 vi.mock("@/lib/api", () => ({
-  api, apiUrl: (p: string) => p, ApiError: class extends Error { constructor(readonly status: number, message: string) { super(message); } },
+  api, apiUrl: (p: string) => p, ApiError: class extends Error { constructor(readonly status: number, message: string, readonly body?: unknown) { super(message); } },
   isUnreachable: () => false, openPrintDoc: vi.fn(), signOutSession: vi.fn(),
 }));
 vi.mock("@/stores/auth", () => {
@@ -26,8 +26,9 @@ vi.mock("@app/lib/saleSync", async (real) => {
 });
 
 import { ToastProvider } from "@/components/ui";
+import { ApiError } from "@/lib/api";
 import { D } from "@/lib/format";
-import { recordedBefore, type SaleResult } from "../alreadyRecorded";
+import { recordedBefore, recordedOtherwise, type SaleResult } from "@app/lib/alreadyRecorded";
 import PosPage from "../PosPage";
 
 const PRODUCTS = [["tea", "شاي", "45.00"], ["gum", "لبان", "5.00"]]
@@ -60,6 +61,8 @@ beforeEach(() => {
       payments: [{ method: sent.is_credit ? "credit" : sent.payment_method, amount: total, wallet_id: sent.wallet_id }],
     };
     sales.set(sent.local_id, sale);
+    const lines = (s: { items?: { product_id: string; qty: string }[] }) => s.items!.map((i) => `${i.product_id} ${Number(i.qty)}`).sort().join();
+    if (before && lines(before) !== lines(sent)) throw new ApiError(409, `اتسجّلت قبل كده برقم ${before.invoice_number}`, { detail: "", recorded: before });
     if (lost) { lost = false; throw new Error("lost"); }
     return { ...sale, already_recorded: !!before };
   });
@@ -130,6 +133,25 @@ it("one more product the second time: it names the one that wasn't recorded", as
   expect(says.getByText(/^لو الدفع كان غير كده/)).toBeTruthy(); // it isn't told to return the sale for what it lacks
   expect(sales.size).toBe(1);
 }, 30_000);
+
+it.each([
+  ["cancelled", { status: "cancelled" }, /^الفاتورة دي اتلغت بعد ما اتسجّلت/],
+  ["returned", { status: "confirmed", returns_total: "45.00" }, /^اترجع منها .*45.*بعد ما اتسجّلت/],
+] as const)("%s before its number was seen: the cashier is told, and it isn't sold as a new one", async (_, since, words) => {
+  await paidAndLost();
+  for (const [id, sale] of sales) sales.set(id, { ...sale, ...since });
+  await confirm();
+  const says = await told();
+  expect(says.getByText(words)).toBeTruthy();
+  expect(says.queryByText(/اعملها مرتجع/)).toBeNull();
+  expect(sales.size).toBe(1);
+}, 30_000);
+
+it("only the refusal that says what was recorded is an answer", () => {
+  const was = { id: "s", invoice_number: "INV-1" };
+  expect(recordedOtherwise(new ApiError(409, "", { recorded: was }))).toEqual({ ...was, already_recorded: true });
+  for (const e of [new ApiError(409, "", { detail: "لموظف تاني" }), new ApiError(400, "", { recorded: was }), new ApiError(409, ""), new Error("lost")]) expect(recordedOtherwise(e)).toBeNull();
+});
 
 it("held and brought back: still the same sale", async () => {
   await paidAndLost();

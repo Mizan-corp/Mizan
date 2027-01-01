@@ -1,7 +1,7 @@
 import uuid
 from dataclasses import replace
 from datetime import UTC
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING
 
 from sqlalchemy import func, select, text
@@ -746,12 +746,49 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
     return (await till_sale(db, data, cashier_id, actor)).sale
 
 
-async def sent_before(db: AsyncSession, local_id: uuid.UUID | None) -> "Recorded | None":
-    """The sale a till sent with this id, and how it was paid."""
+class RecordedOtherwise(Refusal):
+    """What a till sent under the id of a sale that was recorded with other lines or another total (`first`): it isn't
+    recorded, and the till is told which sale was."""
+
+    def __init__(self, first: "Recorded"):
+        number = first.sale.invoice_number
+        super().__init__(409, f"البيعة دي اتسجّلت قبل كده برقم {number}، بأصناف أو إجمالي غير اللي اتبعت دلوقتي. اللي اتبعت دلوقتي ما اتسجّلش: "
+                         "راجع الفاتورة، ولو فيه حاجة ناقصة منها سجّلها في فاتورة جديدة.",
+                         f"This sale was recorded before as {number}, with other items or another total than what was sent now. What was sent now wasn’t "
+                         "recorded: check the invoice, and put anything it lacks on a new one.")
+        self.first = first
+
+
+def _as_kept(items, discount) -> tuple:
+    """A sale's lines, in no order, and its discount, as its rows keep them: to the gram and the piastre."""
+    def cents(v) -> Decimal:
+        return _d(v).quantize(_CENT, ROUND_HALF_UP)
+
+    return sorted((str(i.product_id), _d(i.qty).quantize(Decimal("0.001"), ROUND_HALF_UP), cents(i.unit_price), cents(i.discount)) for i in items), cents(discount)
+
+
+async def sent_before(db: AsyncSession, data, user) -> "Recorded | None":
+    """The sale a till sent with this id, and how it was paid, whatever became of it since. Only for the cashier whose sale it is,
+    or who may send it for him; and only when it says again what was recorded. Otherwise it is refused, as a till that
+    is answered throws away what it sent."""
+    from app.activities.general.modules.pos.stopped_till import stand_in
     from app.activities.general.modules.sales.services import record
 
-    first = await record.of_request(db, local_id, None) if local_id else None
-    return record.Recorded(first, new=False, payments=await record.payments_of(db, first)) if first else None
+    first = await record.of_request(db, data.local_id, None) if data.local_id else None
+    if first is None:
+        return None
+    seller = data.sold_by or user.id
+    if first.cashier_id != seller:
+        raise Refusal(409, "رقم البيعة دي متسجّل على بيعة لموظف تاني، فما اتسجّلتش. خلّي المدير يراجعها.",
+                      "This sale’s number is on another employee’s sale, so it wasn’t recorded. Ask the manager to look into it.")
+    if seller != user.id:
+        await stand_in(db, user, seller)
+    done = record.Recorded(first, new=False, payments=await record.payments_of(db, first))
+    # The rounding of cash is the server's own, kept within the discount.
+    was = _as_kept(first.items, _d(first.discount_amount) - _d(first.rounding_amount))
+    if first.warehouse_id != data.warehouse_id or was != _as_kept(data.items, data.discount_amount):
+        raise RecordedOtherwise(done)
+    return done
 
 
 async def till_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None) -> "Recorded":

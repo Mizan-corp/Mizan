@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import Refusal
 from app.db.base import get_db
 from app.framework import idempotency
 from app.framework.events import notify
@@ -66,6 +67,12 @@ async def open_shift(data: ShiftOpen, db: AsyncSession = Depends(get_db), curren
 
     # Sent again, it is answered as the first time before anything else is asked.
     if (first := await shift_service.sent_before(db, data.local_id)) is not None:
+        seller = data.cashier_id or current_user.id
+        if (first.cashier_id, first.warehouse_id) != (seller, data.warehouse_id):
+            raise Refusal(409, "رقم الوردية دي متسجّل على وردية لموظف أو فرع تاني، فما اتفتحتش. حدّث الصفحة وافتحها من جديد.",
+                          "This shift’s number is on another employee’s or branch’s shift, so it wasn’t opened. Refresh the page and open it again.")
+        if seller != current_user.id:
+            await stopped_till.stand_in(db, current_user, seller)
         return await _named(db, first)
     # After the plan's end: only while sales saved before it are still taken, which need a shift to go into.
     before = datetime.min.replace(tzinfo=UTC)

@@ -27,7 +27,7 @@ import { useTemporaryReceipt } from "./useTemporaryReceipt";
 import { discountControlId, WHOLE_SALE } from "../components/DiscountControl";
 import { type MissedCode } from "../components/MissedCodes";
 import { quantityFieldId } from "../components/QuantityField";
-import { type Before, recordedBefore, type SaleResult } from "../alreadyRecorded";
+import { type Before, recordedBefore, recordedOtherwise, type SaleResult } from "@app/lib/alreadyRecorded";
 import { AnswerLost } from "../answerLost";
 import { useOpenCart } from "../openCart";
 import { useBanks } from "../banks";
@@ -830,7 +830,9 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
       const online = isReachable();
       if (!online) refuseHere(catalogue, payload, paid);
       beingPaid(payload.local_id);
-      const done = await recordAtTill(toKeep(payload, catalogue, paid), online, () => api.post<SaleResult>("/sales", payload, { timeoutMs: SALE_TIMEOUT_MS }))
+      // Refused because it was recorded before with something else in it: the cashier is told what was.
+      const send = () => api.post<SaleResult>("/sales", payload, { timeoutMs: SALE_TIMEOUT_MS }).catch((e) => { const was = recordedOtherwise(e); if (was) return was; throw e; });
+      const done = await recordAtTill(toKeep(payload, catalogue, paid), online, send)
         .catch((e) => {
           if (!(e instanceof NotKept)) throw e;
           if (e.sent) sentRef.current = payload.local_id;

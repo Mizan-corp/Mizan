@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { Check, CloudUpload, TriangleAlert } from "lucide-react";
 import { Button, Modal, Spinner } from "@/components/ui";
-import { dateTime, moneyEGP, qty } from "@/lib/format";
+import { D, dateTime, moneyEGP, qty } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { useBarcodeReader } from "@app/lib/barcodeReader";
 import { useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
+import { paidNow, type Sent } from "@app/lib/alreadyRecorded";
 import { type QueuedSale, takeBack } from "@app/lib/offline";
 import { refreshQueue, sendWaiting, tellBackInCart, told } from "@app/lib/saleSync";
 import { useAuth } from "@/stores/auth";
 import { forgetCart } from "../openCart";
+import { KeptOtherwise } from "./AlreadyRecorded";
 import "../posStrings";
 
 /** A line can hang without failing: the cashier doesn't wait for it longer than this. */
@@ -82,6 +84,7 @@ export function UnfinishedSale({ sale, onBack, onPrint }: {
                   : sale.needs_shift ? t("هتتبعت لما تفتح وردية، ما تسجّلهاش تاني.")
                     : t("لسه ما اتبعتتش وهتتبعت لوحدها، ما تسجّلهاش تاني.")}
           </p>
+          {s && sale.status === "recorded" && sale.recorded?.before && <KeptOtherwise before={sale.recorded.before} kept={paidNow(sale.payload as unknown as Sent, D(s.total))} customer={s.customer} />}
           {s && (
             <div className="space-y-1 text-xs text-muted-foreground">
               <p><span className="num font-bold text-foreground">{moneyEGP(s.total)}</span>{s.customer ? ` · ${s.customer}` : ""} · {dateTime(sale.savedAt)}</p>

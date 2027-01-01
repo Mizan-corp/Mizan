@@ -36,6 +36,14 @@ describe("a sale found unfinished", () => {
     expect(told).toHaveBeenCalledWith("s");
   });
 
+  it("recorded, and paid another way than it was kept: it says so with its number", () => {
+    show(sale({ status: "recorded", recorded: { id: "x", invoice_number: "INV-7", before: { items: 1, customer: null, missing: [], paid: [{ method: "credit", amount: "45.00" }] } },
+      payload: { local_id: "s", warehouse_id: "w", shift_id: null, customer_id: null, is_credit: false, payment_method: "cash", wallet_id: null, paid_amount: "45.00", items: [] } }));
+    const says = screen.getByRole("dialog", { name: "البيعة اتسجّلت" }).textContent!;
+    expect(says).toContain("INV-7");
+    expect(says).toMatch(/اتسجّلت قبل كده مدفوعة: على الحساب 45\.00.*اللي كان محفوظ هنا: كاش 45\.00/);
+  });
+
   it("a scan doesn't close it: its Enter isn't the cashier's", () => {
     show(recorded);
     const button = screen.getByRole("button", { name: "فهمت" });

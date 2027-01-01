@@ -181,7 +181,7 @@ class SaleItemOut(BaseModel):
     product_name: str | None = None
     qty: Decimal
     unit_price: Decimal
-    unit_cost: Decimal = Decimal("0")
+    unit_cost: Decimal | None = Decimal("0")  # null for a till's seller who may not see costs
     discount: Decimal = Decimal("0")
     # VAT stored at the time of the document (ADR-014 D6).
     tax_code: str | None = None
@@ -251,11 +251,12 @@ class PaidBy(BaseModel):
     amount: Decimal
     wallet_id: uuid.UUID | None = None
     safe_id: uuid.UUID | None = None
+    name: str | None = None  # the wallet's or bank account's, of a sale that was recorded before
 
 
 class SaleMade(SaleOut):
     """The answer to a till's sale. `already_recorded`: this same sale (`local_id`) was recorded before, and this is what
-    was recorded then, whatever was sent now. `payments`: how it was paid."""
+    was recorded then, and what became of it (`status`, `returns_total`), however it is paid now. `payments`: how it was paid."""
     already_recorded: bool = False
     payments: list[PaidBy] = []
 

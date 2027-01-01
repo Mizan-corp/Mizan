@@ -16,7 +16,7 @@ vi.mock("@/stores/auth", () => {
 vi.mock("@app/lib/access", async (real) => ({ ...(await real<object>()), useAccess: () => ({ trial: false, ends_at: null, pays: true, ended: null }) }));
 vi.mock("@app/lib/saleSync", async (real) => ({
   ...(await real<object>()),
-  useSaleQueue: () => ({ sending: false, mine: here.mine, waiting: here.mine, failed: [], others: [], unfinished: [] }),
+  useSaleQueue: () => ({ sending: false, mine: here.mine, waiting: here.mine, failed: [], others: [], otherwise: [], unfinished: [] }),
 }));
 
 import { ShiftsOff, TillOff } from "../components/TillOff";

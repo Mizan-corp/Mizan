@@ -11,10 +11,12 @@
  */
 import { ApiError, isUnreachable } from "@/lib/api";
 import { errorWords } from "@/lib/errorWords";
+import { D } from "@/lib/format";
+import { type Before, recordedBefore, type SaleResult, type Sent } from "./alreadyRecorded";
 import { change, idb, SALE_QUEUE } from "./deviceStore";
 
 /** waiting: will be sent. failed: the server answered no; it stays, with why, until someone acts.
- * recorded: the server has it, and the cashier hasn't seen that yet. */
+ * recorded: the server has it, and the cashier hasn't seen that yet, or that it isn't as it was kept (`before`). */
 export type QueueStatus = "waiting" | "failed" | "recorded";
 
 /** What the till shows of a sale the server recorded. */
@@ -47,7 +49,7 @@ export interface QueuedSale {
   unfinished?: boolean;
   /** When its request went out from the till, while no answer has come. */
   sending_since?: number;
-  recorded?: RecordedSale;
+  recorded?: RecordedSale & { before?: Before };
   /** What its temporary receipt says (pos/temporaryReceipt.ts). */
   receipt?: unknown;
   /** The till's cart, to put back if the server refuses a sale whose page is gone. */
@@ -204,7 +206,7 @@ export const withAge = (sale: QueuedSale, now = Date.now()): SalePayload =>
   ({ ...sale.payload, saved_seconds_ago: Math.max(0, Math.floor((now - Date.parse(sale.savedAt)) / 1000)) });
 
 export interface SendIo {
-  post: (payload: SalePayload) => Promise<RecordedSale>;
+  post: (payload: SalePayload) => Promise<SaleResult>;
   /** The user's open shift in a branch, or null. */
   currentShift: (warehouseId: string) => Promise<{ id: string } | null>;
   /** Whether the workspace's plan has ended. */
@@ -234,10 +236,13 @@ export async function sendSales(sales: QueuedSale[], io: SendIo): Promise<Sendin
         const open = sale.in_shift ? shifts.get(wh) : undefined;
         // It says when and in which shift it was sold; a shift opened on this device got its id since.
         // If the server already has it, it is found by its local_id and stays as it was recorded.
-        const { id: saleId, invoice_number } = await io.post({
+        const got = await io.post({
           created_at: sale.savedAt, ...withAge(sale), shift_id: sale.payload.shift_id ?? open?.id ?? null });
         count(sale, "sent");
-        await io.change(id, (s) => (s.unfinished ? { ...s, status: "recorded", recorded: { id: saleId, invoice_number }, error: undefined } : undefined));
+        // Recorded before and paid another way: it stays, for the cashier to see, as his drawer may be out by it.
+        const before = sale.summary && recordedBefore(sale.payload as unknown as Sent, D(sale.summary.total), got);
+        await io.change(id, (s) => (s.unfinished || before
+          ? { ...s, status: "recorded", recorded: { id: got.id, invoice_number: got.invoice_number, ...(before && { before }) }, error: undefined, error_en: undefined } : undefined));
       } catch (e) {
         // Kept in both languages: whoever opens the till later may read the other one.
         const answered = e instanceof ApiError && e.body !== undefined;
