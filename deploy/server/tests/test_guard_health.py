@@ -167,6 +167,33 @@ class Guard(unittest.TestCase):
         self.assertEqual(self.emails(), [], result.stderr)
         self.assertIn("health is not judged for 600s", result.stderr)
 
+    def test_a_missed_check_says_how_short_of_memory_and_disk_the_machine_was(self):
+        for what, full in (("memory", "12.50"), ("io", "33.10")):
+            _write(self.state.parent / what, f"some avg10=40.00 avg60=20.00 avg300=5.00 total=9\nfull avg10={full} avg60=8.00 avg300=1.00 total=9\n")
+        _write(self.state.parent / "meminfo", "MemTotal: 2000000 kB\nMemAvailable: 87040 kB\nSwapFree: 1048576 kB\n")
+        here = {"PRESSURE_DIR": str(self.state.parent), "MEMINFO": str(self.state.parent / "meminfo")}
+        said = "waiting in 10 s/60 s: memory 12.50%/8.00%, io 33.10%/8.00%, 85 MB free, 1024 MB of swap left"
+        self.assertIn(f"is not ready (1 of 3); {said}", self.run_guard(rounds=1, HEALTH_FAILS="3", **here).stderr)
+        # It decides nothing: the third missed check restarts it, however short the machine is.
+        self.sleeps.unlink()
+        self.assertEqual(self.run_guard(rounds=3, HEALTH_FAILS="3", **here).returncode and self.restarted(), ["docker restart mizan-api-a-1"])
+
+    def test_a_kernel_without_pressure_files_is_no_reason_to_stop_watching(self):
+        result = self.run_guard(rounds=8, PRESSURE_DIR="/nonexistent", MEMINFO="/nonexistent")
+        self.assertEqual(self.restarted(), ["docker restart mizan-api-a-1"], result.stderr)
+        self.assertIn("not known", result.stderr)
+
+    def test_the_log_says_how_long_a_start_took(self):
+        self.healthy.touch()
+        result = self.run_guard(rounds=4, BOOT_GRACE="600", STUB_AGE="30")
+        self.assertEqual(result.stderr.count("answers, 3"), 1, result.stderr)
+
+    def test_bringing_the_tunnel_up_touches_nothing_it_depends_on(self):
+        # Without --no-deps, compose recreates postgres when its lines in compose.yaml have changed.
+        lines = [line for line in GUARD.read_text().splitlines() if "docker compose" in line and " up " in line]
+        self.assertEqual(len(lines), 1)
+        self.assertIn("up -d --no-deps tunnel", lines[0])
+
     def test_one_slow_check_is_not_an_incident(self):
         result = self.run_guard(rounds=2, HEALTH_FAILS="3")
         self.assertEqual(self.restarted(), [], result.stderr)

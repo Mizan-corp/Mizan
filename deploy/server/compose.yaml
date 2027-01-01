@@ -15,6 +15,13 @@
 # it. Which slot serves is /srv/mizan/active-slot, written by deploy.sh.
 name: mizan
 
+# mem_reservation is the container's memory.low: when homie runs short, the kernel takes from everything
+# else first. It costs nothing while it isn't used. The four add up to system.slice's own floor
+# (mizan-system-slice.conf), without which they protect nothing. README.md, "Memory on homie".
+#
+# A changed line here makes `docker compose up` recreate that container, and through depends_on
+# postgres with it: always --no-deps.
+
 x-logging: &logging
   driver: json-file
   options: {max-size: 10m, max-file: "3"}
@@ -51,6 +58,7 @@ x-api: &api
     timeout: 5s
     start_period: 120s
   mem_limit: 512m
+  mem_reservation: 380m
   logging: *logging
 
 # One web slot: the four apps behind nginx (deploy/server/nginx.conf), stateless.
@@ -84,6 +92,7 @@ services:
       - "127.0.0.1:15432:5432"   # loopback only: the k3s cluster's pg-bridge (deploy/k3s) reaches it from homie
     stop_grace_period: 1m
     mem_limit: 384m
+    mem_reservation: 180m   # the running container gets its own with docker update, no release recreates it
     logging: *logging
 
   api-a:
@@ -133,6 +142,7 @@ services:
         aliases: [api, web]
     depends_on: [api-a, web-a]
     mem_limit: 64m
+    mem_reservation: 24m
     logging: *logging
 
   tunnel:
@@ -148,5 +158,6 @@ services:
     env_file: mizan.env   # TUNNEL_TOKEN
     depends_on: [edge]
     mem_limit: 96m
+    mem_reservation: 48m
     logging: *logging
-    profiles: [tunnel]    # started once the tunnel exists: docker compose --profile tunnel up -d
+    profiles: [tunnel]    # started once the tunnel exists: docker compose --profile tunnel up -d --no-deps tunnel

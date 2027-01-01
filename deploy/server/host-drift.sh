@@ -5,7 +5,7 @@
 # It prints, for each file, one line:
 #   !! differs / !! comments only    with the first 12 characters of both files' sha256
 #   -- missing                       listed, and not on this host
-#   -- host-only                     a mizan-* script or unit here that the list does not name
+#   -- host-only                     a mizan-* script, unit or drop-in here that the list does not name
 # The release's log is public, so no line of any file is printed. The full diff goes to
 # /srv/mizan/host-drift/<tag>.diff on this host, mode 600; the last five are kept.
 #
@@ -47,6 +47,8 @@ allowed() {   # allowed <path in the repo> <path on the host>
   case "$2" in
     *.env*|*passphrase*) return 1 ;;
     /srv/mizan/?*|/usr/local/sbin/mizan-?*|/etc/systemd/system/mizan-?*) return 0 ;;
+    /etc/systemd/system/?*.d/*/*) return 1 ;;
+    /etc/systemd/system/?*.d/mizan-?*.conf) return 0 ;;
   esac
   return 1
 }
@@ -79,7 +81,7 @@ while read -r repo host rest; do
   fi
 done < "$list"
 
-for here in "$root"/usr/local/sbin/mizan-* "$root"/etc/systemd/system/mizan-*; do
+for here in "$root"/usr/local/sbin/mizan-* "$root"/etc/systemd/system/mizan-* "$root"/etc/systemd/system/*.d/mizan-*; do
   [ -e "$here" ] || continue
   host=${here#"$root"}
   awk -v host="$host" '!/^#/ && $2 == host { listed = 1 } END { exit !listed }' "$list" || echo "-- host-only: $host"
