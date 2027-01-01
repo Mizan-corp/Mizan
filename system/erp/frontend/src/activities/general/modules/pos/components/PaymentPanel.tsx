@@ -13,7 +13,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import { useCurrentShift, useDiscountLimit, usePosSettings } from "../api";
 import { whyNot } from "../answerLost";
 import { type Discount, discountOf, gapDiscount, overLimit, paymentGate } from "../lib";
-import { asNotes, CASH, type Choice, notesFor, overAccount, type Part, paying, walletRow } from "../paying";
+import { amountsOf, asNotes, CASH, type Choice, notesFor, overAccount, type Part, paying, walletRow } from "../paying";
 import { Amount } from "./Amount";
 import { type Buyer, BuyerDetails } from "./BuyerDetails";
 import { AmountBox } from "./AmountBox";
@@ -141,11 +141,14 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
     change({ ...CASH, walletId: choice.walletId, way });
     if (way === "credit" && !customer) setPicking(true);
   };
-  const typeSplit = (row: string, amount: string) => change({ split: { ...choice.split, [row]: amount } });
-  /** A row takes what the others leave. */
+  const inSplit = amountsOf(choice, total);
+  const typeSplit = (row: string, amount: string) => {
+    if (amount !== (inSplit[row] ?? "")) change({ split: { ...choice.split, [row]: amount }, fills: row === choice.fills ? "" : choice.fills });
+  };
+  /** A row takes what the others leave, and less once one of them is typed. */
   const takeRest = (row: string) => {
     const others = Object.entries(choice.split).reduce((s, [k, v]) => (k === row ? s : s.plus(v || "0")), D(0));
-    if (others.lt(total)) typeSplit(row, total.minus(others).toFixed(2));
+    if (others.lt(total)) change({ split: { ...choice.split, [row]: "" }, fills: row });
   };
 
   // The gap as a discount on the whole bill, if his role may give it.
@@ -164,7 +167,7 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
   useEffect(() => {
     if (!own) return;
     setSeen(bill.total); setOwn(false);
-    if (fitted.current && unfit) change({ received: "", split: {} });
+    if (fitted.current && unfit) change({ received: "", split: {}, fills: "" });
     fitted.current = false;
   }, [bill.total]);
   const top = typeof above === "function" ? above(give) : above;
@@ -238,11 +241,11 @@ export function PaymentPanel({ bill, save, onSaved, children, blocked = false, s
   const splitRows = (
     <div className="flex flex-col gap-2">
       {rows.map(([row, name, Icon]) => {
-        const on = D(choice.split[row] || "0").gt(0);
+        const on = D(inSplit[row] || "0").gt(0);
         return (
           <div key={row} className="grid grid-cols-[1fr_9.5rem] gap-2">
             <button type="button" onClick={() => takeRest(row)} className={`flex min-h-12 min-w-0 items-center gap-2.5 px-3 py-1.5 text-start ${pick(on)}`}><Icon className="size-5 shrink-0" aria-hidden /><Name>{name}</Name></button>
-            <AmountBox aria-label={name} placeholder="0" value={choice.split[row] ?? ""} onType={(v) => typeSplit(row, v)}
+            <AmountBox aria-label={name} placeholder="0" value={inSplit[row] ?? ""} onType={(v) => typeSplit(row, v)}
               className={`num h-12 scroll-my-2 rounded-xl text-end text-lg font-bold ${on ? "border-primary" : ""}`} />
           </div>
         );

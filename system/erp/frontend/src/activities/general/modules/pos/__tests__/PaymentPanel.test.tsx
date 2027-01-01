@@ -150,6 +150,27 @@ it("closed and opened again, it is paid the way that was chosen: never cash beca
   expect(save).toHaveBeenCalledWith(expect.objectContaining({ onAccount: "170.00", customerId: "m" }));
 });
 
+it("split: a way pressed by its name gives way to what is typed after it, and to the next one pressed", async () => {
+  show(bill());
+  await press("قسّم الدفع");
+  await press("كاش");
+  const box = (name: string) => screen.getByLabelText<HTMLInputElement>(name, { selector: "input" }).value;
+  expect(box("كاش")).toBe("270.00");
+  type(screen.getByLabelText("فودافون"), "100");
+  expect(box("كاش")).toBe("170.00");
+  type(screen.getByLabelText("فودافون"), "270");
+  expect([box("كاش"), screen.queryByText("الباقي للعميل")]).toEqual(["", null]);
+  type(screen.getByLabelText("فودافون"), "");
+  await press("بنك");
+  expect([box("كاش"), box("بنك")]).toEqual(["", "270.00"]);
+  await press("كاش");
+  type(screen.getByLabelText("كاش", { selector: "input" }), "300"); // now it is what he was handed
+  expect(screen.getByText("الباقي للعميل").parentElement!.textContent).toContain("30");
+  type(screen.getByLabelText("فودافون"), "20");
+  await press(/^تم الدفع/);
+  expect(save.mock.calls[0][0].parts).toEqual([{ method: "cash", amount: "250.00", received: "300.00" }, { method: "wallet", amount: "20.00", wallet_id: "v" }]);
+});
+
 it("split: pressing a way's name takes what the others leave", async () => {
   show(bill());
   await press("قسّم الدفع");

@@ -818,7 +818,7 @@ export default function PosPage() {
                     )}
                     <button
                       type="button"
-                      onClick={() => handleQuickTender(total.toNumber())}
+                      onClick={() => { sound.click(); payment.fillCash(); }}
                       className="pointer-coarse:min-h-11 text-xs font-bold text-primary hover:underline"
                     >
                       استلام المبلغ بالكامل

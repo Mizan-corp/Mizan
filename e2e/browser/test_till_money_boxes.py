@@ -61,6 +61,25 @@ def test_an_amount_that_cannot_be_read_stops_the_sale_and_stays(till: Till):
     assert Decimal(sale["paid_amount"]) == 45 and till.summary() == before + Decimal("24.5")
 
 
+def test_what_the_till_filled_is_never_change(till: Till):
+    """The bug (31 Dec 2026): the cash box opens with the whole amount, and 45 more by the bank read «الباقي للعميل: 45.00»."""
+    before = till.summary()
+    till.scan_and_pay()
+    expect(till.received).to_have_value("45.00")
+    till.pay.get_by_role("button", name="+ إضافة دفعة").click()
+    till.pay.get_by_role("combobox").first.select_option("bank")
+    part = till.pay.get_by_role("textbox", name="المبلغ")
+    part.fill("20.5")
+    expect(till.received).to_have_value("24.50")
+    part.fill("45")
+    expect(till.received).to_have_value("")
+    expect(till.pay.get_by_text("الباقي للعميل")).to_have_count(0)
+    with till.page.expect_request(lambda r: r.method == "POST" and r.url.endswith("/api/sales")) as sent:
+        sale = till.done()
+    assert Decimal(sent.value.post_data_json["paid_amount"]) == PRICE  # what was handed over, no change in it
+    assert Decimal(sale["paid_amount"]) == PRICE and till.summary() == before
+
+
 def test_a_down_payment_with_a_comma(till: Till):
     till.scan_and_pay()
     till.credit.click()
