@@ -352,7 +352,7 @@ async def r_hr_lists(s, w):
     from app.activities.general.modules.hr.routes import hr
 
     page = {"page": 1, "page_size": 50, "db": s}
-    return [await hr.list_employees(**page, current_user=w.person), await hr.list_attendance(**page, _=w.person),
+    return [await hr.list_employees(**page, current_user=w.person), await hr.list_attendance(**page, user=w.person),
             await hr.list_advances(**page, _=w.person), await hr.list_shifts(db=s, _=w.person),
             await hr.get_audit_log(**page, _=w.person)]
 

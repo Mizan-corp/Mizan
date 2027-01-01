@@ -12,8 +12,8 @@ from app.platform.tenancy.context import TenantScoped
 class EmployeeBranch(TenantScoped, Base):
     """The branch an employee works in from a day on, until the next one (services/employee_branches.py)."""
     __tablename__ = "hr_employee_branches"
-    __table_args__ = (Index("uq_hr_employee_branches_day", "employee_id", "from_day", unique=True),
-                      Index("uq_hr_employee_branches_start", "employee_id", unique=True, postgresql_where=text("from_day IS NULL")))
+    __table_args__ = (Index("uq_hr_employee_branches_day", "tenant_id", "employee_id", "from_day", unique=True),
+                      Index("uq_hr_employee_branches_start", "tenant_id", "employee_id", unique=True, postgresql_where=text("from_day IS NULL")))
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()"))
     employee_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("hr_employees.id", ondelete="CASCADE"), nullable=False)

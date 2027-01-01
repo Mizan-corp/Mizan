@@ -12,8 +12,8 @@ CREATE TABLE IF NOT EXISTS hr_employee_branches (
 );
 ALTER TABLE hr_employee_branches ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid;
 CREATE INDEX IF NOT EXISTS ix_hr_employee_branches_tenant_id ON hr_employee_branches (tenant_id);
-CREATE UNIQUE INDEX IF NOT EXISTS uq_hr_employee_branches_day ON hr_employee_branches (employee_id, from_day);
-CREATE UNIQUE INDEX IF NOT EXISTS uq_hr_employee_branches_start ON hr_employee_branches (employee_id) WHERE from_day IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_hr_employee_branches_day ON hr_employee_branches (tenant_id, employee_id, from_day);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_hr_employee_branches_start ON hr_employee_branches (tenant_id, employee_id) WHERE from_day IS NULL;
 ALTER TABLE hr_employee_branches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE hr_employee_branches FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON hr_employee_branches;
