@@ -206,7 +206,7 @@ async def send(db: AsyncSession, data: SendIn, user, *, request_number: str | No
     if data.arrived:
         await stock.lock_many(db, destination.id, list(wanted))
         for line in lines:
-            await _come_in(db, t, line, line.sent, destination.id, user, ref_type=REF, counted=False)
+            await _come_in(db, t, line, InStock(line.sent, units[line.product_id]), destination.id, user, ref_type=REF, counted=False)
             line.arrived = line.sent
     else:
         await messages.coming(db, t, user, *RECEIVE)
