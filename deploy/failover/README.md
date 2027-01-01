@@ -65,6 +65,8 @@ Cloudflare for the flag `primary` (KV namespace `mizan-failover`), which only a 
   same disk: on 2027-01-01 it was 99 s of an outage of 200 s. When the disk is calm again and the API still doesn't
   answer, the three checks count as usual.
 - Beside every missed check it writes those numbers, and how long a start took until the first answer.
+- The morning after a day with missed checks, `ALERT_TO` gets one line: how many, from when to when, how many of them
+  while the machine waited for its disk, and whether the API was restarted. A quiet day sends nothing.
 - While a release holds `/srv/mizan/deploy.lock` it starts and restarts nothing.
 
 Install, on homie as root (its settings are in `/etc/mizan-failover.env`, chmod 600, with the token

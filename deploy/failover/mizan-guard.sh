@@ -28,7 +28,8 @@
 #     most once per ALERT_EVERY) and restart nothing more. A restart loop would take the site down
 #     for good; past this point the decision is a person's.
 #   - the API ready but the edge answering 502 or 504 for it (nginx still holds the address the
-#     container had before a restart): reload nginx, and alarm when three reloads didn't help.
+#     container had before a restart): reload nginx, and alarm when three reloads didn't help;
+#   - a day on which checks were missed: one line about it to the owner's mailbox the morning after.
 #
 # Runs as root under systemd (mizan-guard.service). Settings: /etc/mizan-failover.env.
 #   mizan-guard.sh --status   what the guard sees now, changes nothing
@@ -73,6 +74,8 @@ ALERT_TO=${ALERT_TO:-ammar0xf@gmail.com}
 ALERT_EVERY=${ALERT_EVERY:-21600}
 RESTARTED="$STATE_DIR/health-restarted"   # "<container> <epoch>": the restart of the open incident
 ALERTED="$STATE_DIR/health-alerted"       # when the alarm last went out
+MISSED="$STATE_DIR/missed"                # missed-<day>: that day's missed checks and restarts, for the line of the morning after
+DAY_LINE_HOUR=${DAY_LINE_HOUR:-8}
 
 log() { echo "$(date -Is) $*" >&2; }
 running() { [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]; }
@@ -153,7 +156,7 @@ api_age() {  # seconds since the container started; fails when docker cannot say
 }
 
 alarm() {  # journald, and the owner's mailbox at most once per ALERT_EVERY (mizan-cron.sh's rule)
-  local why=$1 answer minutes
+  local why=$1 minutes
   log "ALARM: $why"
   minutes=$(( ALERT_EVERY / 60 )); [ "$minutes" -ge 1 ] || minutes=1
   if [ -f "$ALERTED" ] && [ -z "$(find "$ALERTED" -mmin +"$minutes" 2>/dev/null)" ]; then
@@ -161,8 +164,17 @@ alarm() {  # journald, and the owner's mailbox at most once per ALERT_EVERY (miz
     return 0
   fi
   mkdir -p "$STATE_DIR"; touch "$ALERTED"
-  answer=$(api_answer)
-  MAIL_ENV="$MAIL_ENV" ALERT_TO="$ALERT_TO" WHY="$why" ANSWER="$answer" python3 - <<'PY' || log "alarm email could not be sent"
+  email "Mizan: the API is running but not ready" "$why
+
+Last /api/health answer: $(api_answer)
+
+The guard restarted the API once and it did not come back, so it stopped restarting it.
+On homie: journalctl -u mizan-guard, docker logs <slot>, /srv/mizan/edge/active.conf.
+This email is sent at most once per 6 hours; see deploy/failover/README.md." || log "alarm email could not be sent"
+}
+
+email() {  # email <subject> <text>, to ALERT_TO with the settings mizan-cron.sh uses
+  MAIL_ENV="$MAIL_ENV" ALERT_TO="$ALERT_TO" SUBJECT="$1" TEXT="$2" python3 - <<'PY'
 import os, smtplib, ssl
 from email.message import EmailMessage
 env = {}
@@ -171,12 +183,9 @@ for line in open(os.environ["MAIL_ENV"]):
         k, v = line.rstrip("\n").split("=", 1)
         env[k] = v.strip().strip("\"'")
 m = EmailMessage()
-m["Subject"] = "Mizan: the API is running but not ready"
+m["Subject"] = os.environ["SUBJECT"]
 m["From"] = env["EMAIL_FROM"]; m["To"] = os.environ["ALERT_TO"]
-m.set_content(os.environ["WHY"] + "\n\nLast /api/health answer: " + os.environ["ANSWER"] +
-              "\n\nThe guard restarted the API once and it did not come back, so it stopped restarting it."
-              "\nOn homie: journalctl -u mizan-guard, docker logs <slot>, /srv/mizan/edge/active.conf."
-              "\nThis email is sent at most once per 6 hours; see deploy/failover/README.md.")
+m.set_content(os.environ["TEXT"])
 port = int(env.get("EMAIL_SMTP_PORT", "587"))
 if port == 465:
     s = smtplib.SMTP_SSL(env["EMAIL_SMTP_HOST"], port, timeout=20, context=ssl.create_default_context())
@@ -184,6 +193,29 @@ else:
     s = smtplib.SMTP(env["EMAIL_SMTP_HOST"], port, timeout=20); s.starttls(context=ssl.create_default_context())
 s.login(env["EMAIL_SMTP_USER"], env["EMAIL_SMTP_PASSWORD"]); s.send_message(m); s.quit()
 PY
+}
+
+remember() {  # remember waiting|stuck|restart: one line in today's file
+  mkdir -p "$STATE_DIR"
+  echo "$(date +%H:%M) $1 $(sed -nE 's/^full avg10=([0-9]+).*/\1/p' "$PRESSURE_DIR/io" 2>/dev/null)" >> "$MISSED-$(date +%F)"
+}
+
+# A day on which checks were missed is told once, in one line, the morning after. A quiet day says nothing.
+tell_the_day() {
+  local file day line
+  [ "$(date +%-H)" -ge "$DAY_LINE_HOUR" ] || return 0
+  for file in "$MISSED"-*; do
+    day=${file##*missed-}
+    [ -f "$file" ] && [ "$day" != "$(date +%F)" ] || continue
+    line=$(awk -v day="$day" '
+      $2 == "restart" { at = at (at ? ", " : "") $1; next }
+      { n++; if (n == 1) from = $1; to = $1; if ($2 == "waiting") w++; if ($3 + 0 > io) io = $3 + 0 }
+      END { printf "%s: the site missed %d checks of its health, %s to %s, %d of them while the machine waited for its disk (at worst %d%% of the time). ", day, n, from, to, w, io
+            print at ? "The guard restarted the API at " at "." : "The guard restarted nothing." }' "$file")
+    rm -f "$file"
+    log "$line"
+    email "Mizan: homie on $day" "$line" || log "the day's email could not be sent"
+  done
 }
 
 # "latitude" / "none" / "unknown"
@@ -258,10 +290,10 @@ watch_health() {
   fi
   BOOTED=
   if starved; then
-    STARVED_N=$(( STARVED_N + 1 ))
+    STARVED_N=$(( STARVED_N + 1 )); remember waiting
     log "API ($app) is not ready while the machine waits for its disk: left alone ($STARVED_N of $STARVED_FAILS); $(pressure)"
   else
-    HEALTH_FAILS_N=$(( HEALTH_FAILS_N + 1 ))
+    HEALTH_FAILS_N=$(( HEALTH_FAILS_N + 1 )); remember stuck
     log "API ($app) is running but /api/health is not ready ($HEALTH_FAILS_N of $HEALTH_FAILS); $(pressure)"
   fi
   [ "$HEALTH_FAILS_N" -ge "$HEALTH_FAILS" ] || [ "$STARVED_N" -ge "$STARVED_FAILS" ] || return 0
@@ -270,7 +302,7 @@ watch_health() {
     echo "$app $(date +%s)" > "$RESTARTED"
     misses=$(( HEALTH_FAILS_N + STARVED_N )); HEALTH_FAILS_N=0; STARVED_N=0
     if docker restart "$app" >/dev/null 2>&1; then
-      log "restarted $app: running but not ready for $misses checks"
+      log "restarted $app: running but not ready for $misses checks"; remember restart
     else
       log "could not restart $app"
     fi
@@ -296,6 +328,7 @@ BOOTED=            # the container whose boot window was already reported
 READY_SAID=        # and whose first answer in it was
 log "guard started"
 while true; do
+  tell_the_day
   f=$(flag)
   if [ "$f" = latitude ]; then
     fence_for_good "Cloudflare flag: latitude is the primary"

@@ -81,11 +81,10 @@ else:
 
 # The alarm email goes through python3 (smtplib); the stub records it and sends nothing.
 PYTHON3 = """#!/usr/bin/python3
-import sys
-body = sys.stdin.read()
-subject = next((line for line in body.splitlines() if line.startswith('m["Subject"]')), 'm["Subject"] = "no subject"')
-with open(__import__("os").environ["STUB_LOG"], "a") as fh:
-    fh.write("email " + subject.split('"')[3] + "\\n")
+import os, sys
+compile(sys.stdin.read(), "email", "exec")
+with open(os.environ["STUB_LOG"], "a") as fh:
+    fh.write("email " + os.environ["SUBJECT"] + " | " + os.environ["TEXT"].splitlines()[0] + "\\n")
 """
 
 # The guard loops forever: the stub sleep ends it after STUB_ROUNDS rounds.
@@ -151,7 +150,7 @@ class Guard(unittest.TestCase):
     def test_a_wedged_api_is_restarted_once_and_then_alarmed(self):
         result = self.run_guard(rounds=8)   # never answers: no STUB_HEALTHY file
         self.assertEqual(self.restarted(), ["docker restart mizan-api-a-1"], result.stderr)
-        self.assertEqual(self.emails(), ["email Mizan: the API is running but not ready"], result.stderr)
+        self.assertEqual([e.split(" | ")[0] for e in self.emails()], ["email Mizan: the API is running but not ready"], result.stderr)
         self.assertIn("ALARM", result.stderr)
         self.assertTrue((self.state / "health-alerted").exists())
 
@@ -205,6 +204,25 @@ class Guard(unittest.TestCase):
         self.assertIn("left alone (4 of 6)", result.stderr); self.assertIn("is not ready (2 of 3)", result.stderr)
         self.sleeps.unlink(); self.starved(io="58.00")
         self.assertEqual(self.run_guard(rounds=7, **here).returncode and self.restarted(), ["docker restart mizan-api-a-1"])
+
+    def test_a_day_with_missed_checks_is_told_once_in_one_line_the_morning_after(self):
+        self.run_guard(rounds=3, DAY_LINE_HOUR="0", **self.starved(io="58.00"))
+        self.assertEqual(self.emails(), [])   # the day isn't over
+        today = next(self.state.glob("missed-*")); lines = today.read_text().split("\n"); at = lines[0].split()[0]
+        today.rename(self.state / "missed-2026-12-30"); (self.state / "missed-2026-12-30").write_text("\n".join(lines) + f"{at} restart 51\n")
+        self.healthy.touch(); self.sleeps.unlink()
+        result = self.run_guard(rounds=3, DAY_LINE_HOUR="24")
+        self.assertEqual(self.emails(), [], result.stderr)   # not before the morning
+        self.sleeps.unlink()
+        result = self.run_guard(rounds=3, DAY_LINE_HOUR="0")
+        self.assertEqual(self.emails(), [f"email Mizan: homie on 2026-12-30 | 2026-12-30: the site missed 3 checks of its health, {at} to {lines[2].split()[0]}, 3 of them while the machine waited "
+                                         f"for its disk (at worst 58% of the time). The guard restarted the API at {at}."], result.stderr)
+        self.assertEqual(list(self.state.glob("missed-*")), [])
+
+    def test_a_quiet_day_says_nothing(self):
+        self.healthy.touch()
+        self.run_guard(rounds=3, DAY_LINE_HOUR="0")
+        self.assertEqual((self.emails(), list(self.state.glob("missed-*"))), ([], []))
 
     def test_a_kernel_without_pressure_files_is_no_reason_to_stop_watching(self):
         result = self.run_guard(rounds=8, PRESSURE_DIR="/nonexistent", MEMINFO="/nonexistent")
