@@ -236,6 +236,10 @@ async def held_by(db: AsyncSession, tenant_id: uuid.UUID, holder_id: uuid.UUID) 
                       WHERE id = (SELECT id FROM safes WHERE tenant_id = :t AND holder_id = :u ORDER BY created_at, id LIMIT 1) RETURNING id""")
     if found := await db.scalar(theirs, person):
         return found
+    # Two closings may name the same person for the first time at once: the second waits here, then finds what the first made.
+    await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"held_by:{tenant_id}:{holder_id}"})
+    if found := await db.scalar(theirs, person):
+        return found
     # Names no index: one that isn't there is an error, and another release may have a different one.
     await db.execute(text("""INSERT INTO safes (id, tenant_id, name, safe_type, holder_id, balance, is_active)
                              VALUES (gen_random_uuid(), :t, :n, 'person', :u, 0, true) ON CONFLICT DO NOTHING"""), person)
