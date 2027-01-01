@@ -16,8 +16,8 @@ import { showDays, useWarranty, WarrantyField } from "./Warranty";
 const inView = (line: HTMLElement | null) => line?.scrollIntoView?.({ block: "nearest" });
 
 /** Move a ticket to another stage and/or change its two notes, with its history below. Open while
- * `ticket` is set. It isn't handed over with money held for it and no invoice. Handing it over with no invoice of the price its customer agreed to is asked about first, and
- * takes a reason; `onInvoice` is there for who may make one. */
+ * `ticket` is set. It isn't handed over with money held for it and no invoice. Handing it over with no invoice is asked about first, and
+ * takes a reason; `onInvoice` is there for who may make one, of the price its customer agreed to. */
 export default function StageDialog({ ticket, stages, fields = [], api, onSaved, onClose, onInvoice }: {
   ticket: Ticket | null; stages: Stage[]; fields?: FieldDef[]; api: RepairsClient; onSaved: (ticket: Ticket) => void; onClose: () => void; onInvoice?: (ticket: Ticket) => void;
 }) {
@@ -30,6 +30,7 @@ export default function StageDialog({ ticket, stages, fields = [], api, onSaved,
   const [stepBusy, setStepBusy] = useState(false);
   const [stepError, setStepError] = useState("");
   const [unbilled, setUnbilled] = useState("");
+  const [priced, setPriced] = useState(true);
   const [held, setHeld] = useState(false);
   const [reason, setReason] = useState("");
   const [pressed, setPressed] = useState(false);
@@ -67,8 +68,12 @@ export default function StageDialog({ ticket, stages, fields = [], api, onSaved,
       onSaved(out.item);
       onClose();
     } catch (err) {
-      if (err instanceof RepairsError && err.code === "not_billed") setUnbilled(err.message);
-      else {
+      if (err instanceof RepairsError && (err.code === "not_billed" || err.code === "not_priced")) {
+        setUnbilled(err.message);
+        setPriced(err.code === "not_billed");
+        // Back under its warranty, that is the reason; it is still theirs to change.
+        if (ticket.returned?.covered) setReason((typed) => typed || tf("ضمان {code}", { code: ticket.returned!.tracking_code }));
+      } else {
         setHeld(err instanceof RepairsError && err.code === "money_held");
         setStepError(err instanceof Error && err.message ? err.message : t("تعذر حفظ المرحلة"));
       }
@@ -104,7 +109,7 @@ export default function StageDialog({ ticket, stages, fields = [], api, onSaved,
               <div className="flex flex-col gap-1.5 text-sm">
                 <label htmlFor="maint-unbilled">{t("ليه من غير فاتورة؟")}</label>
                 <Textarea id="maint-unbilled" rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)}
-                  placeholder={t("مثال: دفع لصاحب المحل")} aria-invalid={pressed && missing} aria-describedby="maint-unbilled-hint" />
+                  placeholder={t("مثال: كشف من غير تصليح")} aria-invalid={pressed && missing} aria-describedby="maint-unbilled-hint" />
                 <span id="maint-unbilled-hint" className={pressed && missing ? "text-xs text-destructive-ink" : "text-xs text-muted-foreground"}>
                   {t(pressed && missing ? "اكتب السبب عشان تكمّل من غير فاتورة." : "السبب واسمك هيفضلوا على التذكرة، وصاحب المحل يقدر يشوفهم.")}
                 </span>
@@ -188,7 +193,7 @@ export default function StageDialog({ ticket, stages, fields = [], api, onSaved,
             <DialogFooter>
               <Button type="button" className={TOUCH} variant="outline" onClick={() => { setUnbilled(""); setStepError(""); }}>{t("رجوع")}</Button>
               <Button type="submit" className={TOUCH} variant="outline" disabled={stepBusy}>{t(stepBusy ? "جارٍ الحفظ..." : "كمّل من غير فاتورة")}</Button>
-              {ticket && onInvoice && <Button type="button" className={TOUCH} onClick={() => onInvoice(ticket)}>{t("اعمل الفاتورة")}</Button>}
+              {ticket && priced && onInvoice && <Button type="button" className={TOUCH} onClick={() => onInvoice(ticket)}>{t("اعمل الفاتورة")}</Button>}
             </DialogFooter>
           ) : (
             <DialogFooter>

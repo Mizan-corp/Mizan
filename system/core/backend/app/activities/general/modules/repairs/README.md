@@ -52,7 +52,8 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   parts leave of it is labour, one line of a service the module makes itself (`repairs.labour_product`, or
   `repairs.inspection_product` for an inspection), which neither the till nor the site offers. It can hand the device over in the same request. Billed, the parts and the price stay as they
   are until the invoice is returned in full; a ticket with parts on it doesn't close unbilled,
-  and one whose price the customer agreed to asks first (`409 not_billed`, then `unbilled_reason`). The ticket and the
+  and one whose price the customer agreed to asks first (`409 not_billed`, then `unbilled_reason`), as does a repaired one with
+  no agreed price and no invoice (`409 not_priced`); returned unrepaired, its stage says why. The ticket and the
   activity log keep why, who and when (the log the agreed price too), and `GET /repairs/tickets?unbilled=true` lists them until they are billed. Making it needs
   `repairs:bill` besides `repairs:manage` (managers by default), so a technician puts parts on and takes no money. A repair for nothing says
   why, needs `repairs:price`, has a row of its own in the activity log, and its zero invoice isn't counted as a sale nor in the

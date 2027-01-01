@@ -82,7 +82,7 @@ async def test_it_is_typed_or_changed_while_the_ticket_is_open():
     await desk.no(404, "مفيش حاجة محفوظة", "PUT", f"{desk.ticket}/private/accessories", value="x")
     # Over, there is no device to open. Put back a stage after a handover by mistake, it is asked for again.
     await desk.ok("POST", f"{desk.ticket}/stage", stage="ready")
-    await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered")
+    await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered", unbilled_reason="مجاملة")
     await desk.no(409, "التذكرة خلصت", "PUT", desk.ticket + OPEN, value=new)
     await desk.ok("POST", f"{desk.ticket}/stage", stage="ready", internal_note="اتسلّم بالغلط")
     assert "device_password" not in await _stored(env, desk)
@@ -143,7 +143,7 @@ async def test_it_is_wiped_when_the_device_goes(electronics):
                                            extra={"device_password": SECRET, **came}))["item"]["id"]
         await desk.ok("POST", f"{desk.ticket}/stage", stage="ready")
         assert (await _stored(env, desk))["device_password"] == SECRET, "ready isn't gone"
-        out = await desk.ok("POST", f"{desk.ticket}/stage", stage=end) if end else await desk.ok("POST", f"{desk.ticket}/cancel")
+        out = await desk.ok("POST", f"{desk.ticket}/stage", stage=end, unbilled_reason="مجاملة") if end else await desk.ok("POST", f"{desk.ticket}/cancel")
         assert await _stored(env, desk) == came == out["item"]["extra"], end
         await desk.no(404, "مفيش حاجة محفوظة", "POST", desk.ticket + OPEN)
     assert await _opened(env) == []

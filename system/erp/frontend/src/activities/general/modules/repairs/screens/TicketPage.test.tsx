@@ -133,6 +133,22 @@ describe("a repair ticket's page", () => {
     expect(state.setStage.mock.calls.map((c) => c[1].unbilled_reason)).toEqual([undefined, undefined, "دفع لصاحب المحل"]);
   });
 
+  it("asks why a repaired device with no price goes, and offers no invoice there is nothing to make of", async () => {
+    const done = stage("delivered", "تم التسليم", "Delivered", "done");
+    const ready = { ...ITEM, stage: "repairing", moves: [{ id: "delivered", how: "forward" }], returned: { id: "t0", tracking_code: "MNT-FIRST", covered: true } };
+    state.get.mockResolvedValue({ ...DETAIL, item: ready, stages: [...DETAIL.stages, done] });
+    state.setStage.mockRejectedValueOnce(new RepairsError(409, "من غير سعر متفق عليه ولا فاتورة", "not_priced")).mockResolvedValueOnce({ ok: true, item: { ...ready, stage: "delivered" } });
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "تغيير المرحلة" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "تم التسليم" }));
+    fireEvent.click(screen.getByRole("button", { name: "حفظ المرحلة" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("من غير سعر متفق عليه ولا فاتورة");
+    expect(screen.queryByRole("button", { name: "اعمل الفاتورة" })).toBeNull();
+    expect(screen.getByLabelText<HTMLTextAreaElement>("ليه من غير فاتورة؟").value).toMatch(/^ضمان .*MNT-FIRST/); // back under its warranty: that is why
+    fireEvent.click(screen.getByRole("button", { name: "كمّل من غير فاتورة" }));
+    await waitFor(() => expect(state.setStage.mock.calls.at(-1)![1].unbilled_reason).toMatch(/MNT-FIRST/));
+  });
+
   it("has one button in the main colour, the next step, and follows it", async () => {
     const main = () => [...document.querySelectorAll('[class~="bg-primary"]')].filter((e) => /^(A|BUTTON)$/.test(e.tagName)).map((e) => e.textContent);
     const asked = { id: "p1", amount: "1850.00", currency: "EGP", note: null, state: "asked", set_at: ITEM.updated_at, set_by: "Omar", answered_at: null, answered_via: null, answered_by: null };

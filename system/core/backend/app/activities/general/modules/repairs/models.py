@@ -50,7 +50,7 @@ class RepairTicket(TenantScoped, Base):
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # The branch the device is in (branch.py). None: a ticket from before this, or one nobody was sure of.
     warehouse_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("warehouses.id"), nullable=True)
-    # Handed over without the invoice of its agreed price: why, who said so and when (parts.gone_unbilled). Empty again
+    # Handed over with no invoice of its agreed price, or with no price either: why, who said so and when (parts.gone_unbilled). Empty again
     # once it is billed, or moves from there.
     unbilled_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
     unbilled_by_name: Mapped[str | None] = mapped_column(String(128), nullable=True)

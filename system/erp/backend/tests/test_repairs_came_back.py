@@ -20,7 +20,7 @@ async def _handed_over(env, days=30, who="desk", **over) -> Desk:
     item = (await desk.ok("POST", "", **{"customer_name": "منى", "customer_phone": "01012345678", "device_label": "لابتوب", **over}))["item"]
     desk.ticket, desk.code = f"/{item['id']}", item["tracking_code"]
     await desk.ready()
-    await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered", warranty_days=days)
+    await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered", warranty_days=days, unbilled_reason="مجاملة")
     return desk
 
 
@@ -54,7 +54,7 @@ async def test_a_return_of_a_return_names_the_one_before_it():
     first = await _handed_over(env)
     second = Desk(env, ticket=f"/{(await _again(first))['id']}")
     await second.ready()
-    await second.ok("POST", f"{second.ticket}/stage", stage="delivered", warranty_days=7)
+    await second.ok("POST", f"{second.ticket}/stage", stage="delivered", warranty_days=7, unbilled_reason="مجاملة")
     third = await _again(second)
     assert third["returned"]["id"] == second.ticket[1:]
     assert [r["id"] for r in (await first.ok("GET", first.ticket))["came_back"]] == [second.ticket[1:]]

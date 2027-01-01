@@ -266,7 +266,7 @@ class TicketOut(BaseModel):
     extra: dict[str, Any]  # a private value is masked whoever asks: PrivateOut
     price: PriceOut | None  # the one that counts: the last given
     branch: BranchOut | None  # where the device is; None also in a shop of one branch
-    unbilled: UnbilledOut | None  # handed over without the invoice of its agreed price
+    unbilled: UnbilledOut | None  # handed over with no invoice, and why
     warranty: WarrantyOut | None  # null until it is handed over repaired
     returned: ReturnedOut | None
     warranty_days: int | None  # what a handover starts from; null: the shop has no usual length, and nobody is asked

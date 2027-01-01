@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.repairs import bill, deposits, messages, receipt, service
-from app.activities.general.modules.repairs.parts import FEATURE, NOT_BILLED_EN, MoneyHeld, NotBilled
+from app.activities.general.modules.repairs.parts import FEATURE, MoneyHeld, NotBilled
 from app.activities.general.modules.repairs.schemas import (
     BillOut,
     BranchMoveIn,
@@ -66,7 +66,7 @@ async def list_tickets(stage: Annotated[str | None, Query(max_length=32)] = None
                        search: Annotated[str | None, Query(max_length=128)] = None, unbilled: bool = False, returned: bool = False,
                        branch: uuid.UUID | None = None, page: Annotated[int, Query(ge=1)] = 1, page_size: Annotated[int, Query(ge=1, le=200)] = 50,
                        db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(VIEW, MANAGE))):
-    """`unbilled`: only those handed over without the invoice of their agreed price; `returned`: only those that came back under
+    """`unbilled`: only those handed over with no invoice, for a reason somebody gave; `returned`: only those that came back under
     their warranty."""
     return await service.list_tickets(db, user, stage=stage, now=now, search=search, unbilled=unbilled, returned=returned, branch=branch, page=page, page_size=page_size)
 
@@ -116,7 +116,7 @@ async def move_ticket(ticket_id: uuid.UUID, data: StageMoveIn, db: AsyncSession 
     try:
         return await service.move_ticket(db, ticket_id, data, user)
     except NotBilled as e:
-        return JSONResponse(status_code=e.status_code, content={"detail": e.detail, "detail_en": NOT_BILLED_EN, "code": "not_billed"})
+        return JSONResponse(status_code=e.status_code, content={"detail": e.detail, "detail_en": e.en, "code": e.code})
     except MoneyHeld as e:
         return _held(e)
 

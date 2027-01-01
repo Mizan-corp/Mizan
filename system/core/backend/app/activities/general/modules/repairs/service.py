@@ -360,23 +360,24 @@ async def move_ticket(db: AsyncSession, ticket_id: uuid.UUID, data: StageMoveIn,
 
 async def to_stage(db: AsyncSession, ticket: RepairTicket, stages: list[dict], stage: str, user, *, unbilled_reason: str | None = None,
                    held_known: bool = False, warranty: int | str | None = W.USUAL, **notes) -> None:
-    """Move a locked ticket, by S.check_move's rules. It doesn't close over parts nobody paid for, nor without the
-    invoice of an agreed price unless they said why, which the ticket and the activity log keep (parts.py). `warranty`: the days
+    """Move a locked ticket, by S.check_move's rules. It doesn't close over parts nobody paid for, nor without an
+    invoice, agreed price or none, unless they said why, which the ticket and the activity log keep (parts.py). `warranty`: the days
     given on the repair it hands over (warranty.py)."""
     to = await S.move(db, RECORD, ticket.id, ticket.stage, stage, user=user, stages=stages, **notes)
     if to["kind"] in S.CLOSED:
         await parts.check_closing(db, ticket, to["kind"], held_known=held_known)
     parts.gone_unbilled(ticket)
     price = await _price(db, ticket) if to["kind"] == "done" else None
-    if to["kind"] == "done" and await parts.check_billed(db, ticket, price, unbilled_reason):
+    repaired = W.repaired(stages, stage, price)
+    if to["kind"] == "done" and await parts.check_billed(db, ticket, price, unbilled_reason, repaired):
         parts.gone_unbilled(ticket, unbilled_reason, user)
-        await audit_log(db, RECORD, "hand_over_unbilled", user.id, user.full_name, ticket.id,
-                        {"unbilled_reason": unbilled_reason, "agreed_price": money.exact(price.amount)}, ticket.tracking_code, branch_id=ticket.warehouse_id)
+        agreed = {"agreed_price": money.exact(price.amount)} if price is not None and price.decision == "approved" else {}
+        await audit_log(db, RECORD, "hand_over_unbilled", user.id, user.full_name, ticket.id, {"unbilled_reason": unbilled_reason, **agreed}, ticket.tracking_code, branch_id=ticket.warehouse_id)
     if to["kind"] in S.CLOSED:
         await private.wipe(db, ticket)
     ticket.stage = stage
     ticket.warranty_until = None  # moved back, it is given again at the next handover
-    if W.repaired(stages, stage, price):
+    if repaired:
         W.give(ticket, ticket.warranty_days or await W.usual(db) if warranty == W.USUAL else warranty, clock.today())
     if to["kind"] == "cancelled":
         ticket.cancelled_at = datetime.now(UTC)

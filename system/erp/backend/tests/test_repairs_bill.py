@@ -357,14 +357,38 @@ async def test_an_agreed_price_is_not_handed_over_without_its_invoice_unasked():
     assert await listed() == [desk.ticket[1:]]
     billed = await desk.ok("POST", f"{desk.ticket}/invoice", **desk.bill())
     assert billed["item"]["unbilled"] is None and await listed() == []
-    # With an invoice nobody is asked. Nor where nothing was agreed.
-    for price, approved, billed in (("342", True, True), ("342", False, False), (None, False, False)):
-        other = await Desk(env).book(price, approved)
-        await other.ready()
-        if billed:
-            await other.ok("POST", f"{other.ticket}/invoice", **other.bill())
-        await other.ok("POST", f"{other.ticket}/stage", stage="delivered")
-        assert not await _sql(env, log, t=env["tenant_id"], i=other.ticket[1:])
+    # With an invoice nobody is asked.
+    other = await Desk(env).book("342")
+    await other.ready()
+    await other.ok("POST", f"{other.ticket}/invoice", **other.bill())
+    await other.ok("POST", f"{other.ticket}/stage", stage="delivered")
+    assert not await _sql(env, log, t=env["tenant_id"], i=other.ticket[1:])
+
+
+async def test_a_repaired_device_with_no_price_is_not_handed_over_unasked():
+    env = await _shop()
+    log = "SELECT details FROM audit_log WHERE entity_id = :i AND tenant_id = :t AND action_type = 'hand_over_unbilled'"
+    gone = []
+    for price in (None, "342"):  # none was ever set, or he hasn't answered it
+        desk = await Desk(env).book(price, approved=False)
+        await desk.ready()
+        r = await desk.call("POST", f"{desk.ticket}/stage", stage="delivered")
+        assert (r.status_code, r.json()["code"], r.json()["detail_en"]) == (409, "not_priced", parts.NOT_PRICED_EN), r.text
+        done = (await desk.ok("POST", f"{desk.ticket}/stage", stage="delivered", unbilled_reason="مجاملة لزبون قديم"))["item"]
+        assert done["unbilled"]["reason"] == "مجاملة لزبون قديم" and done["warranty"], "it was repaired all the same"
+        kept, = await _sql(env, log, t=env["tenant_id"], i=desk.ticket[1:])
+        assert json.loads(kept[0]) == {"unbilled_reason": "مجاملة لزبون قديم"}, "no price is named: none was agreed"
+        gone.append(desk.ticket[1:])
+    assert {i["id"] for i in (await Desk(env).by("boss").ok("GET", "?unbilled=true"))["items"]} == set(gone)
+    # Returned unrepaired or after a refusal, that is the reason; and a shop that makes no invoices here is never asked.
+    back = await Desk(env).book()
+    await back.ok("POST", f"{back.ticket}/stage", stage="returned_unrepaired")
+    no = await Desk(env).book("342", approved=False)
+    await no.ok("POST", f"{no.ticket}/price-answer", price_id=no.price_id, answer="declined", via="counter")
+    await no.ok("POST", f"{no.ticket}/stage", stage="delivered")
+    await _turn(env, "off")
+    off = await Desk(env).book()
+    await off.ok("POST", f"{off.ticket}/stage", stage="delivered")
 
 
 async def test_after_the_invoice_parts_and_price_stay_until_it_is_returned():
@@ -593,7 +617,7 @@ def test_whatever_repairs_refuses_is_said_in_english_too():
         "core/frontend/src/lib/refusals.ts", "erp/frontend/src/activities/general/modules/repairs/repairsStrings.ts"))
     refusals = {k: v for m in (bill, parts, service, warranty) for k, v in vars(m).items() if k.isupper() and isinstance(v, str) and re.search("[\u0600-\u06ff]", v)}
     assert {"OVER_PRICE", "STILL_ON", "PRICE_CHANGED"} <= refusals.keys()
-    for own in ("NOT_BILLED", "HELD_CANCEL", "HELD_DONE"):  # the answer itself brings its English (NOT_BILLED_EN)
+    for own in ("NOT_BILLED", "NOT_PRICED", "HELD_CANCEL", "HELD_DONE"):  # the answer itself brings its English (NOT_BILLED_EN)
         assert getattr(parts, f"{own}_EN") and refusals.pop(own)
     del refusals["REST"]  # why money was given back, kept with it: no refusal
     assert [k for k, v in refusals.items() if '"' + re.sub(r"\{\w+\}", "{}", v) + '": "' not in words] == []
