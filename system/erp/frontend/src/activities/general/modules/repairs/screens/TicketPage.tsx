@@ -61,6 +61,8 @@ export default function TicketPage() {
   // The server says whether there are parts and an invoice to show; without them the ticket is whole all the same.
   const billable = !!detail?.has_bill;
   const [bill, setBill] = useState<TicketBill | "failed" | null>(null);
+  /** How often it was changed here: each time its message for the customer is written again. */
+  const [changes, setChanges] = useState(0);
   const [dialog, setDialog] = useState<"stage" | "cancel" | "customer" | "branch" | "warranty" | null>(null);
 
   // `quiet`: the ticket is on the screen already (its price changed); keep it there while it is read again.
@@ -80,11 +82,15 @@ export default function TicketPage() {
   }, [api, billable, ticketId]);
   useEffect(() => { if (detail?.item) readBill(); }, [detail?.item, readBill]);
 
+  const changed = () => setChanges((n) => n + 1);
   const saved = (ticket: Ticket) => {
+    changed();
     setDetail((d) => (d ? { ...d, item: ticket } : d));
     // Its new stage may have a message waiting.
     void api.get(ticketId).then(setDetail).catch(() => {});
   };
+  const billSaved = (now: TicketBill) => { changed(); setBill(now); };
+  const priced = () => { changed(); void load(true); };
   const ticket = detail?.item;
   const stages = detail?.stages ?? [];
   const writes = manage && !!ticket && !isClosed(ticket, stages);
@@ -135,7 +141,7 @@ export default function TicketPage() {
             <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto_auto_1fr]">
               <Card className="gap-3 p-4">
                 <h2 className="m-0 text-xs font-semibold text-muted-foreground">{t("السعر")}</h2>
-                <TicketPriceCard ticket={ticket} prices={detail?.prices ?? []} bill={bill === "failed" ? null : bill} uncharged={uncharged} stages={stages} next={next} api={api} onChanged={() => void load(true)} />
+                <TicketPriceCard ticket={ticket} prices={detail?.prices ?? []} bill={bill === "failed" ? null : bill} uncharged={uncharged} stages={stages} next={next} api={api} onChanged={priced} />
               </Card>
               {billable && bill && (bill === "failed" || bill.adds || bill.parts.length > 0 || bill.invoice || ticket.unbilled || heldOf(bill).payments.length > 0) && (
                 <Card className="gap-3 p-4">
@@ -146,14 +152,14 @@ export default function TicketPage() {
                       <Button type="button" className={TOUCH} variant="outline" onClick={() => { setBill(null); readBill(); }}>{t("جرّب تاني")}</Button>
                     </div>
                   ) : (
-                    <BillCard ticket={ticket} prices={detail?.prices ?? []} bill={bill} stages={stages} next={next} api={api} onBill={setBill}
-                      onBilled={(done) => { setBill(done.bill); saved(done.item); }} onPriced={() => void load(true)} />
+                    <BillCard ticket={ticket} prices={detail?.prices ?? []} bill={bill} stages={stages} next={next} api={api} onBill={billSaved}
+                      onBilled={(done) => { setBill(done.bill); saved(done.item); }} onPriced={priced} />
                   )}
                 </Card>
               )}
               <Card className="gap-3 p-4">
                 <h2 className="m-0 text-xs font-semibold text-muted-foreground">{t("للعميل")}</h2>
-                <ForCustomer ticket={ticket} stages={stages} api={api} quiet={next !== "message"} onSent={() => setDetail((d) => d && { ...d, message_waiting: false })} />
+                <ForCustomer ticket={ticket} stages={stages} api={api} changes={changes} quiet={next !== "message"} onSent={() => setDetail((d) => d && { ...d, message_waiting: false })} />
               </Card>
               <Card className="gap-3 p-4 lg:col-start-2 lg:row-start-1 lg:row-span-4">
                 <div className="flex items-center justify-between gap-3">

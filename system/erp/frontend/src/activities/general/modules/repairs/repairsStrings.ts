@@ -18,6 +18,8 @@ addStrings({
   "امسح البحث أو اختار «الكل».": "Clear the search or choose “All”.",
   // Parts and invoice
   "القطع والفاتورة": "Parts and invoice",
+  "فيه خانات هنا مقدرناش نجيبها. جرّب تاني قبل ما تستلم الجهاز.": "Some fields of this form couldn’t be loaded. Try again before you take the device.",
+  "بنجيب باقي الخانات...": "Loading the rest of the form…",
   "مقدرناش نجيب القطع والفاتورة.": "We couldn’t load the parts and invoice.",
   "مفيش قطع على التذكرة.": "No parts on the ticket.",
   "القطع": "Parts",
