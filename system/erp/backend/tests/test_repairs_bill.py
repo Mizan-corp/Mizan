@@ -51,7 +51,7 @@ class Desk:
     async def call(self, method, path, /, **body):
         async with _client() as c:
             return await c.request(method, f"/repairs/tickets{path}", headers=_auth(self.env[self.who], self.env["tenant_id"]),
-                                   **({"json": body} if method == "POST" else {}))
+                                   **({} if method == "GET" else {"json": body}))
 
     async def ok(self, method, path, /, **body) -> dict:  # a body may have its own `method`: a payment's
         r = await self.call(method, path, **body)

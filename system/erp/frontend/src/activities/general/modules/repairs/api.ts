@@ -24,7 +24,7 @@ export type Ticket = {
   stage: string;
   step: number;
   step_key: string;
-  /** The values of the repair ticket's fields; a sensitive one is masked for a role without privacy. */
+  /** The values of the repair ticket's fields; a sensitive one is masked whoever asks (`openPrivate`). */
   extra?: Record<string, unknown>;
   /** The price that counts: the last given. */
   price?: TicketPrice | null;
@@ -331,6 +331,11 @@ export function createRepairsClient({ baseUrl }: { baseUrl: string }) {
   return {
     list: (filter: TicketFilter = {}) => request<TicketList>(baseUrl, "GET", listPath(filter)),
     get: (ticketId: string) => request<TicketDetail>(baseUrl, "GET", `/repairs/tickets/${ticketId}`),
+    /** One sensitive value, such as the device's password. The activity log keeps who opened it. */
+    openPrivate: (ticketId: string, key: string) =>
+      request<{ value: string | boolean | string[] }>(baseUrl, "POST", `/repairs/tickets/${ticketId}/private/${encodeURIComponent(key)}`),
+    writePrivate: (ticketId: string, key: string, value: unknown) =>
+      request<WriteResult>(baseUrl, "PUT", `/repairs/tickets/${ticketId}/private/${encodeURIComponent(key)}`, { value }),
     /** What was repaired before for this phone, or with this serial. */
     earlier: (of: { phone?: string; serial?: string }) => request<EarlierRepair[]>(baseUrl, "GET", `/repairs/tickets/earlier?${new URLSearchParams(of)}`),
     create: (draft: TicketDraft) =>

@@ -57,13 +57,15 @@ export function missingRequired(form: RecordForm | undefined, values: ExtraValue
 
 /** A custom field's control by its type. A sensitive value the server masked shows empty with a
  * hint; it is sent back as MASK (the server keeps the stored value) until the user types a new one. */
-export function CustomFieldInput({ field, value, onChange, id }: {
-  field: FormField; value: unknown; onChange: (v: unknown) => void; id: string;
+export function CustomFieldInput({ field, value, onChange, id, describedBy }: {
+  field: FormField; value: unknown; onChange: (v: unknown) => void; id: string; describedBy?: string;
 }) {
   const { locale, t, lang } = useErpText();
   const disabled = !!field.readonly;
   const masked = field.sensitive && value === MASK;
   const text = masked ? "" : ((value as string | number | undefined) ?? "");
+  // A browser would offer the next customer the last one's; and «1234!» would read «!1234» from the right.
+  const kept = { "aria-describedby": describedBy, ...(field.sensitive && { autoComplete: "off", spellCheck: false, dir: "auto" }) };
   const hint = masked ? t("•••• محفوظ ومخفي، اكتب لتغييره") : undefined;
   switch (field.type) {
     case "bool":
@@ -97,18 +99,18 @@ export function CustomFieldInput({ field, value, onChange, id }: {
     }
     case "number":
     case "money":
-      return <Input id={id} className="num" inputMode="decimal" dir="ltr" value={text} placeholder={hint ?? (field.type === "money" ? "0.00" : undefined)}
+      return <Input id={id} {...kept} className="num" inputMode="decimal" dir="ltr" value={text} placeholder={hint ?? (field.type === "money" ? "0.00" : undefined)}
                     disabled={disabled} onChange={(e) => onChange(latinDigits(e.target.value))}
                     onBlur={() => { const read = readSignedAmount(String(text), 6); if (read) onChange(read.toString()); }} />;
     case "date":
       return <Input id={id} type="date" className="num" value={text} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
     case "long_text":
-      return <Textarea id={id} rows={3} maxLength={4000} value={text} placeholder={hint} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
+      return <Textarea id={id} {...kept} rows={3} maxLength={4000} value={text} placeholder={hint} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
     case "reference":
     case "structured":
       return null; // edited by the screen the variant ships, never as raw text
     default:
-      return <Input id={id} maxLength={500} value={text} placeholder={hint} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
+      return <Input id={id} {...kept} maxLength={500} value={text} placeholder={hint} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
   }
 }
 

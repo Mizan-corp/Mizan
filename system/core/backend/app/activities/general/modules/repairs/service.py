@@ -11,7 +11,7 @@ from sqlalchemy import ColumnElement, and_, false, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.repairs import branch as B
-from app.activities.general.modules.repairs import parts
+from app.activities.general.modules.repairs import parts, private
 from app.activities.general.modules.repairs import prices as P
 from app.activities.general.modules.repairs import returns as R
 from app.activities.general.modules.repairs import warranty as W
@@ -126,7 +126,7 @@ async def _price(db: AsyncSession, t: RepairTicket) -> RepairPrice | None:
 
 async def _answer(db: AsyncSession, t: RepairTicket, stages: list[dict], user) -> dict:
     price = await _price(db, t)
-    return {"ok": True, "item": out(t, stages, await F.masker(db, RECORD, user), price, B.names(await B.of_shop(db)), await W.usual(db), await R.codes(db, [t]))}
+    return {"ok": True, "item": out(t, stages, await F.masker(db, RECORD, None), price, B.names(await B.of_shop(db)), await W.usual(db), await R.codes(db, [t]))}
 
 
 async def _in_use(db: AsyncSession, stages: list[dict], user) -> set[str]:
@@ -203,7 +203,7 @@ async def list_tickets(db: AsyncSession, user, *, stage: str | None, now: str | 
             *(RepairTicket.extra[f["key"]].astext.ilike(like) for f in fields if f["searchable"] and not f["sensitive"])))
     stmt = stmt.order_by(RepairTicket.updated_at.desc().nullslast(), RepairTicket.created_at.desc())
     rows = (await db.execute(stmt.offset((page - 1) * page_size).limit(page_size))).scalars().all()
-    mask = await F.masker(db, RECORD, user)
+    mask = await F.masker(db, RECORD, None)
     prices = await P.current(db, _tenant(user), [t.id for t in rows])
     branches = await B.of_shop(db)
     names, usual, before = B.names(branches), await W.usual(db), await R.codes(db, rows)
@@ -235,10 +235,23 @@ async def ticket_detail(db: AsyncSession, ticket_id: uuid.UUID, user) -> dict:
     stages, fields = await stages_of(db), await fields_of(db)
     prices, branches = await P.of_ticket(db, ticket.tenant_id, ticket.id), await B.of_shop(db)
     last, seen = prices[0] if prices else None, await B.seen_by(db, user)
-    return {"item": out(ticket, stages, await F.masker(db, RECORD, user), last, B.names(branches), await W.usual(db), await R.codes(db, [ticket])),
+    return {"item": out(ticket, stages, await F.masker(db, RECORD, None), last, B.names(branches), await W.usual(db), await R.codes(db, [ticket])),
             "handed_over_on": await W.handed_over_on(db, ticket) if W.out(ticket, stages, last) else None,
             "prices": [P.out(p) for p in prices], "has_bill": await parts.shown(db, ticket), "sees": seen,
             "came_back": await R.since(db, ticket, seen), **await _page(db, stages, fields, branches)}
+
+
+async def open_private(db: AsyncSession, ticket_id: uuid.UUID, key: str, user) -> dict:
+    """One private value of the ticket (private.py), with the line that says who opened it."""
+    value = await private.open_value(db, await own_ticket(db, ticket_id, user), key, user)
+    await db.commit()
+    return {"value": value}
+
+
+async def write_private(db: AsyncSession, ticket_id: uuid.UUID, key: str, value, user) -> dict:
+    ticket, stages = await own_ticket(db, ticket_id, user, lock=True), await stages_of(db)
+    await private.write_value(db, ticket, key, value, user, closed=closed(ticket, stages))
+    return await _written(db, ticket, stages, user)
 
 
 async def create_ticket(db: AsyncSession, data: TicketIn, user) -> dict:
@@ -359,6 +372,8 @@ async def to_stage(db: AsyncSession, ticket: RepairTicket, stages: list[dict], s
         parts.gone_unbilled(ticket, unbilled_reason, user)
         await audit_log(db, RECORD, "hand_over_unbilled", user.id, user.full_name, ticket.id,
                         {"unbilled_reason": unbilled_reason, "agreed_price": money.exact(price.amount)}, ticket.tracking_code, branch_id=ticket.warehouse_id)
+    if to["kind"] in S.CLOSED:
+        await private.wipe(db, ticket)
     ticket.stage = stage
     ticket.warranty_until = None  # moved back, it is given again at the next handover
     if W.repaired(stages, stage, price):

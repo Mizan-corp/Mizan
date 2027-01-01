@@ -238,7 +238,7 @@ class TicketOut(BaseModel):
     stage: str
     step: int
     step_key: str
-    extra: dict[str, Any]  # a sensitive field is masked for a role without `privacy`
+    extra: dict[str, Any]  # a private value is masked whoever asks: PrivateOut
     price: PriceOut | None  # the one that counts: the last given
     branch: BranchOut | None  # where the device is; None also in a shop of one branch
     unbilled: UnbilledOut | None  # handed over without the invoice of its agreed price
@@ -251,6 +251,14 @@ class TicketOut(BaseModel):
     cancelled: bool
     created_at: str | None
     updated_at: str | None
+
+
+class PrivateOut(BaseModel):
+    value: str | bool | list[str]
+
+
+class PrivateIn(PrivateOut):
+    pass
 
 
 class Words(BaseModel):

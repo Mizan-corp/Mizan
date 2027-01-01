@@ -5,9 +5,14 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
 
 - **Ticket** (`models.RepairTicket`, table `repair_tickets`): the customer, the device, the fault,
   the activity's own fields (`extra`, record `repair_ticket`) and its stage.
-- **Stages and fields** come from the activity: `variants/standard` ships the six-step ladder, the
-  electronics activity its own set and device fields. Their engines are `framework/stages.py` and
+- **Stages and fields** come from the activity: `variants/standard` ships the six-step ladder, what came
+  with the device and its password; the electronics activity its own set and device fields. Their engines are `framework/stages.py` and
   `framework/fields.py`.
+- **Private values** (`private.py`): the device's password, and any «سرّية» field the shop added. Every answer says only that one is
+  kept, whoever asks; `/repairs/tickets/{id}/private/{field}` gives that one, and each opening is a line in the activity log that names
+  the field and never what was in it. While the ticket is open, `PUT` on the same address types or changes it, with a line too. Who may: the `privacy` permission, or what the field says in `opens_with` (the password:
+  `repairs:manage`, whoever works on the ticket). It is on no paper, message, file, search or page of the customer's. The password is
+  wiped when the ticket closes (`kept_until`), a ticket moved back included, and the form says so where it is typed.
 - **Customer**: a ticket takes only a number somebody can call (`callable_number` in
   `platform/settings/countries/phone.py`): a landline and a number from abroad are fine, letters and a mobile with
   a digit missing aren't. The list and the ticket send the rule, so the screen says so while it is typed. The name
