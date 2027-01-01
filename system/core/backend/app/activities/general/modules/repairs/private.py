@@ -27,17 +27,12 @@ async def _theirs(db: AsyncSession, key: str, user) -> dict | None:
     return None if field is None or field["type"] in ("reference", "structured") else field
 
 
-async def _line(db: AsyncSession, action: str, ticket: RepairTicket, field: dict, user) -> None:
-    await audit_log(db, RECORD, action, user.id, user.full_name, ticket.id, {"field": field.get("label") or field["key"]},
-                    ticket.tracking_code, branch_id=ticket.warehouse_id)
-
-
 async def open_value(db: AsyncSession, ticket: RepairTicket, key: str, user) -> str | bool | list[str]:
     """The caller commits: nothing is shown unless its line is kept."""
     field, value = await _theirs(db, key, user), (ticket.extra or {}).get(key)
     if field is None or value in (None, "", []):
         raise HTTPException(status_code=404, detail=NOTHING_KEPT)
-    await _line(db, "open_private", ticket, field, user)
+    await audit_log(db, RECORD, "open_private", user.id, user.full_name, ticket.id, {"field": field.get("label") or key}, ticket.tracking_code, branch_id=ticket.warehouse_id)
     return value if isinstance(value, bool) else [str(v) for v in value] if isinstance(value, list) else str(value)
 
 
@@ -52,7 +47,7 @@ async def write_value(db: AsyncSession, ticket: RepairTicket, key: str, value, u
     if value in ("", [], F.MASK):
         raise HTTPException(status_code=422, detail=NOTHING_TYPED)
     ticket.extra = await F.clean_extra(db, RECORD, {key: value}, await workspace_activity(db), partial=True, current=ticket.extra)
-    await _line(db, "write_private", ticket, field, user)
+    await audit_log(db, RECORD, "write_private", user.id, user.full_name, ticket.id, {"field": field.get("label") or key}, ticket.tracking_code, branch_id=ticket.warehouse_id)
 
 
 async def wipe(db: AsyncSession, ticket: RepairTicket) -> None:
