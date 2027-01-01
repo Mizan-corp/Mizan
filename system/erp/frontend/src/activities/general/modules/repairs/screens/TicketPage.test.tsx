@@ -3,9 +3,10 @@
 // and a ticket that isn't there.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
-const state = vi.hoisted(() => ({ manage: true, price: true, setPrice: vi.fn(), answerPrice: vi.fn(), get: vi.fn(), bill: vi.fn(), correctCustomer: vi.fn(), history: vi.fn(), setStage: vi.fn(), cancel: vi.fn(), messages: vi.fn(), messageOpened: vi.fn(), print: vi.fn() }));
+const state = vi.hoisted(() => ({ manage: true, price: true, setPrice: vi.fn(), services: vi.fn(), answerPrice: vi.fn(), get: vi.fn(), bill: vi.fn(), correctCustomer: vi.fn(), history: vi.fn(), setStage: vi.fn(), cancel: vi.fn(), messages: vi.fn(), messageOpened: vi.fn(), print: vi.fn() }));
 vi.mock("@app/lib/samples", () => ({ useIsSample: () => (id: string) => id === "sample" }));
 vi.mock("@app/lib/documents", () => ({ printDocument: state.print }));
 vi.mock("@app/components/AppShell", () => ({ useBranch: () => ({ branchId: "b1", warehouses: [] }) }));
@@ -41,15 +42,18 @@ const MESSAGES = {
     { id: "repair.received", name: "استلمنا الجهاز", name_en: "We received it", text: "استلمنا جهازك", text_en: "We received your device" }, { id: "repair.general", name: "رسالة عامة", name_en: "General message", text: "بخصوص جهازك", text_en: "About your device" }],
 };
 const open = () => render(
-  <MemoryRouter initialEntries={["/repairs/tickets/t1"]}>
-    <Routes><Route path="/repairs/tickets/:ticketId" element={<TicketPage />} /></Routes>
-  </MemoryRouter>);
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryRouter initialEntries={["/repairs/tickets/t1"]}>
+      <Routes><Route path="/repairs/tickets/:ticketId" element={<TicketPage />} /></Routes>
+    </MemoryRouter>
+  </QueryClientProvider>);
 
 beforeEach(() => {
   state.manage = true;
   state.price = true;
   state.get.mockResolvedValue(DETAIL);
   state.messages.mockResolvedValue(MESSAGES);
+  state.services.mockResolvedValue({ items: [] });
   state.history.mockResolvedValue({ items: [{ from: "received", to: "waiting_parts", name: "x", name_en: null, public_note: null, internal_note: null, user_name: "Omar", at: ITEM.updated_at }] });
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); useI18nStore.setState({ locale: "ar" }); document.documentElement.lang = "ar"; });
@@ -292,6 +296,45 @@ describe("a repair ticket's page", () => {
     await waitFor(() => expect(state.setPrice).toHaveBeenCalledWith("t1", { amount: "1850.5", purpose: "repair", inspection: null, note: "تغيير الشاشة", clear_public_note: true }));
     await screen.findByText("1,850 ج.م");
     expect(screen.getByText("مستني رد العميل")).toBeTruthy();
+  });
+
+  it("fills the price and what it covers from one of the shop's services, and sends which", async () => {
+    state.setPrice.mockResolvedValue({ ok: true, item: ITEM });
+    state.services.mockResolvedValue({ items: [
+      { id: "s1", name: "تنضيف لابتوب", name_en: "Laptop cleaning", price: "80.00", price_from: true },
+      { id: "s2", name: "تنزيل ويندوز", name_en: null, price: "150.00", price_from: false }] });
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "حدد السعر" }));
+    const cleaning = await screen.findByRole("button", { name: "تنضيف لابتوب · من 80 ج.م" });
+    fireEvent.click(cleaning);
+    expect(cleaning.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByLabelText<HTMLInputElement>("المبلغ").value).toBe("80");
+    expect(screen.getByLabelText<HTMLInputElement>(/بيشمل إيه/).value).toBe("تنضيف لابتوب");
+    // It costs more this time, and is still that service.
+    fireEvent.change(screen.getByLabelText("المبلغ"), { target: { value: "120" } });
+    fireEvent.click(screen.getByRole("button", { name: "احفظ السعر" }));
+    await waitFor(() => expect(state.setPrice).toHaveBeenCalledWith("t1", expect.objectContaining({ amount: "120", note: "تنضيف لابتوب", offering_id: "s1" })));
+    // For the inspection alone no service is offered.
+    await waitFor(() => expect(screen.queryByRole("button", { name: "احفظ السعر" })).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "حدد السعر" }));
+    fireEvent.click(await screen.findByRole("button", { name: "الكشف بس" }));
+    expect(screen.queryByRole("button", { name: /تنضيف لابتوب/ })).toBeNull();
+  });
+
+  it("keeps the name of a service stopped since, until the price covers something else", async () => {
+    state.setPrice.mockResolvedValue({ ok: true, item: ITEM });
+    state.get.mockResolvedValue(withPrice({ ...ASKED, offering_id: "gone" }));
+    for (const [note, sent] of [["Screen", "gone"], ["Battery", undefined]] as const) {
+      open();
+      fireEvent.click(await screen.findByRole("button", { name: "غيّر السعر" }));
+      fireEvent.change(screen.getByLabelText("المبلغ"), { target: { value: "1900" } });
+      fireEvent.change(screen.getByLabelText(/بيشمل إيه/), { target: { value: note } });
+      fireEvent.click(screen.getByRole("button", { name: "احفظ السعر" }));
+      await waitFor(() => expect(state.setPrice).toHaveBeenCalled());
+      expect(state.setPrice.mock.lastCall![1].offering_id).toBe(sent);
+      state.setPrice.mockClear();
+      cleanup();
+    }
   });
 
   it("takes a price for the inspection alone, and calls it that", async () => {

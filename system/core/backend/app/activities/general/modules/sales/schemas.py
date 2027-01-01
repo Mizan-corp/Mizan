@@ -205,7 +205,7 @@ class SaleItemOut(BaseModel):
     tax_rate: Decimal = Decimal("0")
     tax_amount: Decimal = Decimal("0")
     net_amount: Decimal | None = None
-    # A few words under the line's name, and the price before it was lowered (a module's sale).
+    # A few words under the line's name, and the price before it was lowered or where its service started from.
     note: str | None = None
     list_price: Decimal | None = None
     extra: dict = Field(default_factory=dict)

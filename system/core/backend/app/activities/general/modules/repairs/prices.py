@@ -14,6 +14,7 @@ from app.activities.general.modules.repairs.models import RepairPrice
 from app.framework import stages as S
 from app.framework import variants
 from app.framework.hooks import workspace_activity
+from app.framework.questions import ask
 from app.platform.settings.countries import money
 
 ASKED = "asked"
@@ -29,9 +30,14 @@ def out(price: RepairPrice | None) -> dict | None:
         return None
     return {"id": price.id, "amount": money.exact(price.amount), "currency": price.currency, "purpose": price.purpose,
             "inspection": money.exact(price.inspection_amount) if price.inspection_amount is not None else None, "note": price.note,
-            "state": state(price), "set_by": price.user_name, "set_at": price.created_at.isoformat(),
+            "offering_id": price.offering_id, "state": state(price), "set_by": price.user_name, "set_at": price.created_at.isoformat(),
             "answered_via": price.decided_via, "answered_by": price.decided_by_name,
             "answered_at": price.decided_at.isoformat() if price.decided_at else None}
+
+
+async def services(db: AsyncSession) -> list[dict]:
+    """The shop's services that have a price (helpdesk's, when it is on)."""
+    return await ask(db, "services.priced") or []
 
 
 async def of_ticket(db: AsyncSession, tenant_id: uuid.UUID, ticket_id: uuid.UUID) -> list[RepairPrice]:

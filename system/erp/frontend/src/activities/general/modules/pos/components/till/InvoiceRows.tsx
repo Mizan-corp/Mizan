@@ -61,14 +61,14 @@ function Row({ till, i, at, on }: { till: Till; i: CartItem; at: number; on: boo
             {left.gt(0) && <button type="button" className="text-primary hover:underline pointer-coarse:min-h-11" onClick={() => setQty(p, left.toString())}>{tf("خليها {n}", { n: fq(left) })}</button>}
           </small>
         ) : till.pharmacy && <UndatedNote product={p} qty={i.qty} />}
-        {!over && priceChanged(i, mode, override) && <small className="block text-[13px] text-muted-foreground">{tf("سعر معدّل، الأصلي {price}", { price: money(listedPrice(p, mode)) })}</small>}
+        {!over && priceChanged(i, mode, override) && <small className="block text-[13px] text-muted-foreground">{tf(p.price_from ? "بتبدأ من {price}" : "سعر معدّل، الأصلي {price}", { price: money(listedPrice(p, mode)) })}</small>}
       </span>
 
       <span className="pr-2 text-right text-[15px]">
-        {!override ? <span className="num">{money(price)}</span> : pricing === p.id ? (
+        {!override && !p.price_from ? <span className="num">{money(price)}</span> : pricing === p.id ? (
           <PriceField name={p.name} value={price.toString()} onPrice={(v) => put({ price: v })} onClose={() => { setPricing(null); back(); }}
             className="h-10 w-full rounded-lg border-2 bg-card text-center font-bold outline-none" />
-        ) : <button type="button" aria-label={tf("سعر {name}", { name: p.name })} onClick={(e) => { e.stopPropagation(); setSelectedId(p.id); setPricing(p.id); }}
+        ) : <button type="button" aria-label={tf("سعر {name}", { name: p.name })} onClick={(e) => { e.stopPropagation(); setSelectedId(p.id); if (p.price_from) till.askPrice(i); else setPricing(p.id); }}
           className="num -mr-1.5 min-h-9 rounded-lg px-1.5 hover:bg-secondary pointer-coarse:min-h-11">{money(price)}</button>}
       </span>
 

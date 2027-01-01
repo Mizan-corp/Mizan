@@ -16,6 +16,8 @@ export interface KeptProduct {
   id: string; name: string; barcode: string | null; barcodes: string[]; code: string | null; unit: string;
   image_url: string | null; tax_code?: TaxCode; extra?: Record<string, unknown>;
   retail_price: string; wholesale_price: string; current_qty: string; tracked: boolean;
+  /** "service", and whether its price is where it starts from; absent in what was kept before the server said them. */
+  kind?: string; price_from?: boolean;
   /** Left out of `current_qty`; absent in what was kept before the server said them. */
   expired_qty?: string; held_qty?: string; needs_date_qty?: string; undated_qty?: string;
   /** The server's signature on these prices at `Catalogue.at`: it takes them later if they change. */

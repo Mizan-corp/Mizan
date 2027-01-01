@@ -26,8 +26,9 @@ def by_prescription():
 
 
 def on_site():
-    """The products a visitor can be shown, in every list, search, address and sitemap: active, and not controlled."""
-    return and_(Product.is_active.is_(True), not_(controlled()))
+    """The products a visitor can be shown, in every list, search, address and sitemap: active, not controlled, and not
+    the item of a service, which the site shows once, with the services."""
+    return and_(Product.is_active.is_(True), not_(controlled()), Product.offering_id.is_(None))
 
 
 def only_controlled(tenant_id, kept_in, group_id):

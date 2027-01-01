@@ -178,7 +178,7 @@ async def get_public_store_config(tenant_slug: str, db: AsyncSession = Depends(g
     cat_stmt = (
         select(Category.name, func.count(Product.id))
         .join(Product, Product.category_id == Category.id)
-        .where(Product.is_active == True)
+        .where(Product.is_active == True, Product.offering_id.is_(None))
         .group_by(Category.name)
     )
     cat_counts = (await db.execute(cat_stmt)).all()
@@ -222,7 +222,7 @@ async def get_public_store_categories(tenant_slug: str, db: AsyncSession = Depen
         count = (
             await db.execute(
                 select(func.count(Product.id))
-                .where(Product.category_id == c.id, Product.is_active == True)
+                .where(Product.category_id == c.id, Product.is_active == True, Product.offering_id.is_(None))
             )
         ).scalar() or 0
         if count > 0:
@@ -248,8 +248,9 @@ async def get_public_store_products(
     """Browse public catalog for tenant."""
     await _open_store(db, tenant_slug)
 
-    stmt = select(Product).where(Product.is_active == True)
-    count_stmt = select(func.count(Product.id)).where(Product.is_active == True)
+    listed = (Product.is_active == True, Product.offering_id.is_(None))  # a service's item isn't a product of the site
+    stmt = select(Product).where(*listed)
+    count_stmt = select(func.count(Product.id)).where(*listed)
 
     if search:
         search_filter = or_(Product.name.ilike(f"%{search}%"), Product.code.ilike(f"%{search}%"))

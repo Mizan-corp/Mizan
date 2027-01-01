@@ -227,6 +227,13 @@ async def _work(db: AsyncSession, key: str, user) -> uuid.UUID:
     return item.id
 
 
+async def _service(db: AsyncSession, price) -> Product | None:
+    """The item of the service the price was given for, on sale or not since."""
+    if price is None or price.offering_id is None:
+        return None
+    return await db.scalar(select(Product).where(Product.tenant_id == bound_tenant_id(), Product.offering_id == price.offering_id))
+
+
 async def _lines(db: AsyncSession, ticket: RepairTicket, on: list[RepairPart], price, free: bool, user) -> list[sales.Line]:
     gone = await P.taken(db, on)  # on an invoice that was returned: they are back on the shelf, and leave again
     lines = [sales.Line(p.product_id, p.qty, ZERO if free else p.price, list_price=p.list_price,
@@ -237,8 +244,15 @@ async def _lines(db: AsyncSession, ticket: RepairTicket, on: list[RepairPart], p
         shown = [money.format(v, "ar", price.currency) for v in (P.total_of(on), price.amount - inspection)]
         raise HTTPException(status_code=409, detail=OVER_PRICE.format(parts=shown[0], price=shown[1]))
     if labour or not on:
-        work = INSPECTION_KEY if price is not None and price.purpose == prices.INSPECTION else LABOUR_KEY
-        lines.append(sales.Line(await _work(db, work, user), Decimal("1"), labour, note=((price and price.note) or ticket.device_label)[:255]))
+        item = await _service(db, price)
+        if item is not None:
+            # Less than its own price because of the parts beside it says nothing of the service.
+            listed = price.offering_price if not free and (labour > price.offering_price or not on) else None
+            note = price.note if price.note and price.note != item.name else ticket.device_label
+            lines.append(sales.Line(item.id, Decimal("1"), labour, list_price=listed if listed != labour else None, note=note[:255]))
+        else:
+            work = INSPECTION_KEY if price is not None and price.purpose == prices.INSPECTION else LABOUR_KEY
+            lines.append(sales.Line(await _work(db, work, user), Decimal("1"), labour, note=((price and price.note) or ticket.device_label)[:255]))
     if inspection:
         lines.append(sales.Line(await _work(db, INSPECTION_KEY, user), Decimal("1"), inspection, note=ticket.device_label[:255]))
     return lines

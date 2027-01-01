@@ -1,4 +1,5 @@
 """Strict internal input, no inferred currency or final-price semantics."""
+import uuid
 from decimal import Decimal
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -52,3 +53,43 @@ class EnquiryStatus(BaseModel):
     """Target status for a website enquiry: contacted or closed, nothing else."""
     model_config = ConfigDict(extra="forbid")
     status: Literal["contacted", "closed"]
+
+
+class AlikeItem(BaseModel):
+    """An item the shop sells that may be a service written there before."""
+    id: uuid.UUID
+    name: str
+    name_en: str | None
+    price: Decimal
+
+
+class UnsoldService(BaseModel):
+    id: uuid.UUID
+    name: str
+    name_en: str | None
+    price: Decimal
+    price_from: bool
+    alike: list[AlikeItem]
+
+
+class UnsoldServices(BaseModel):
+    items: list[UnsoldService]
+
+
+class SellOne(BaseModel):
+    """`same_as`: the item this service is already sold as; None: it is none of them."""
+    model_config = ConfigDict(extra="forbid")
+    id: uuid.UUID
+    same_as: uuid.UUID | None = None
+
+
+class SellServices(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    services: list[SellOne] = Field(min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def each_once(self):
+        ids, items = [s.id for s in self.services], [s.same_as for s in self.services if s.same_as]
+        if len(set(ids)) < len(ids) or len(set(items)) < len(items):
+            raise ValueError("a service or an item twice")
+        return self

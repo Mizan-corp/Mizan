@@ -6,6 +6,14 @@ addErpStrings({
   "لسه ما اتدفعش": "Not paid yet",
   "«{name}» لسه من غير سعر، فما ينفعش يتباع. اطلب من المدير يحط له سعر، وهيتباع أول ما الاتصال يرجع.":
     "“{name}” has no price yet, so it can’t be sold. Ask your manager to set one; it sells once the connection is back.",
+  // A service, sold from a list of its own; «تبدأ من» is asked for its price each time
+  "الخدمات": "Services", "تبدأ من": "from",
+  "بتبدأ من {price}": "Starts from {price}",
+  "بتبدأ من {price}. اكتب هتتحسب بكام المرة دي.": "It starts from {price}. Type what it costs this time.",
+  "بتبدأ من {price}. السعر الأقل من كده محتاج صلاحية.": "It starts from {price}. A lower price needs permission.",
+  "خلّي السعر كده": "Set this price",
+  "موجودة في الفاتورة: {qty} بسعر {price}. اللي هتكتبه هيتحسب لكل واحدة فيهم. لو دي بسعر تاني، اعملها في فاتورة لوحدها.":
+    "Already on the invoice: {qty} at {price}. What you type counts for each of them. If this one costs something else, put it on an invoice of its own.",
   // Nothing in the list
   "لا توجد منتجات مطابقة للبحث": "No product matches the search",
   "تأكد من رقم الباركود أو ابحث باسم المنتج": "Check the barcode, or search by name",
@@ -24,6 +32,7 @@ addErpStrings({
   "المبلغ": "Amount",
   "المديونية: {amount}": "Owes {amount}",
   "{why}. ما اتضافش للفاتورة. اكتبهم من صفحة الصيدلية، «التشغيلات والصلاحية».": "{why}. It wasn’t added to the bill. Write them on the Pharmacy page, under “Batches and expiry”.",
+  "«{name}» ما اتضافش للفاتورة: كان مستني سعره.": "“{name}” wasn’t added to the bill: it was waiting for its price.",
   "{why}. ما اتضافش للفاتورة.": "{why}. It wasn’t added to the bill.",
   "«{name}» غير متوفر في مخزون هذا الفرع": "“{name}” is out of stock in this branch",
   "صنف واحد": "1 product",

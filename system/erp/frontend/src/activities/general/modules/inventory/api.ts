@@ -76,6 +76,9 @@ export interface ProductRow {
   /** A service has no stock at all; `never_count`: the owner chose not to count it. */
   kind?: "stocked" | "service";
   never_count?: boolean;
+  /** The service of «الخدمات» it is sold for: its name and price are changed there. `price_from`: the price is where it starts. */
+  offering_id?: string | null;
+  price_from?: boolean;
   /** How few in all branches needs an order; 0: none set. */
   reorder_point?: string;
   reorder_level?: number;

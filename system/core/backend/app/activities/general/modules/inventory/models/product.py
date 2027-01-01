@@ -68,6 +68,10 @@ class Product(TenantScoped, Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     # Values of the fields variants and the workspace add (app/framework/fields.py).
     extra: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
+    # The service this is sold for (services/service_items.py): its name and price are the service's, and change there.
+    offering_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    # `retail_price` is where it starts from: whoever sells it types what it costs this time, from that up.
+    price_from: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
     # The category the product is filed under (v145). The subcategory, when set, is a refinement of
     # it and always belongs to it, so the category is the one column every category read can use.
     category_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("categories.id", ondelete="SET NULL"), nullable=True, index=True)
@@ -156,6 +160,7 @@ class Product(TenantScoped, Base):
               postgresql_where=text("slug IS NOT NULL")),
         Index("uq_products_tenant_barcode_active", "tenant_id", "barcode", unique=True,
               postgresql_where=text("is_active AND barcode IS NOT NULL AND barcode <> ''")),
+        Index("uq_products_offering", "tenant_id", "offering_id", unique=True, postgresql_where=text("offering_id IS NOT NULL")),
     )
 
 

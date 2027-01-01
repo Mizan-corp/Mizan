@@ -29,11 +29,11 @@ function SettingSwitch({ checked, onChange, id }: {
 export type ProductKind = "stocked" | "service";
 
 /** Goods on a shelf, or a service (installing, repairing), which has no stock at all. */
-export function KindSelect({ id, value, onChange }: { id: string; value: ProductKind; onChange: (v: ProductKind) => void }) {
+export function KindSelect({ id, value, disabled, onChange }: { id: string; value: ProductKind; disabled?: boolean; onChange: (v: ProductKind) => void }) {
   const { t } = useErpText();
   return (
     <div className="flex flex-col gap-1">
-      <Select id={id} value={value} onChange={(e) => onChange(e.target.value as ProductKind)}>
+      <Select id={id} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as ProductKind)}>
         <option value="stocked">{t("منتج له مخزون")}</option>
         <option value="service">{t("خدمة، زي التركيب أو الصيانة")}</option>
       </Select>

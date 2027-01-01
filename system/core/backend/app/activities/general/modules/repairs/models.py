@@ -98,6 +98,9 @@ class RepairPrice(TenantScoped, Base):
     purpose: Mapped[str] = mapped_column(String(12), nullable=False, default="repair", server_default="repair")
     # Of a repair's price, the inspection the customer had agreed to before it: 0 when the shop took it off, None without one.
     inspection_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    # The shop's service it was given for, and that service's own price then; None: none was chosen.
+    offering_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    offering_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     # What the price covers, in the customer's sight: "تغيير الشاشة".
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)

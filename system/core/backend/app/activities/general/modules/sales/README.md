@@ -32,6 +32,9 @@ more. The module's old `default_tax_rate` setting, which nothing read, is gone: 
 Whatever the client sends:
 - **Prices** are the product's (wholesale in wholesale mode when it has one, else retail). Another
   price needs the POS setting `allow_price_override` **and** `sales:override_price` (managers).
+  A service that starts from its price (`products.price_from`) is sold at that or more by anyone, and the line keeps where
+  it started in `list_price` (`start_prices`) when it was charged another price. A till that sold without a connection
+  started from what its signed offer says, not from today's price.
   Discounts need `sales:discount` and stay within the role's maximum (`services/discounts.py`), a
   percentage of each line for its own discount and of the whole sale for everything taken off; the
   maximums are per workspace, one for each role that may give discounts, set in Settings › Staff › Roles by who has `users` (`settings.json`, `discount_limits`). Turning
