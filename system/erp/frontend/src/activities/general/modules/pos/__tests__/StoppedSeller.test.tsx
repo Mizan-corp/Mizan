@@ -111,8 +111,8 @@ it("recorded before and paid another way: the till says how, for its cashier and
   expect(await screen.findByText("فاتورة INV-2", {}, { timeout: 5000 })).toBeTruthy();
   expect(screen.queryByText("فاتورة INV-3")).toBeNull(); // منى reads hers when she signs in
   expect(screen.getByText("اتسجّلت قبل كده بدفع تاني، شوفها: 2")).toBeTruthy();
-  expect(screen.getAllByText(/^اتسجّلت قبل كده مدفوعة: فودافون المحل 45\.00/)).toHaveLength(2);
-  expect(screen.getAllByText(/^اللي كان محفوظ هنا: كاش 45\.00/)).toHaveLength(2);
+  expect(screen.getAllByText(/^اتسجّلت قبل كده مدفوعة: \u2068فودافون المحل\u2069 45\.00/)).toHaveLength(2);
+  expect(screen.getAllByText(/^اللي كان محفوظ هنا: \u2068كاش\u2069 45\.00/)).toHaveLength(2);
   fireEvent.click(screen.getAllByRole("button", { name: "شفتها، شيلها من هنا" })[0]);
   expect(queue.told).toHaveBeenCalledWith("1");
 });

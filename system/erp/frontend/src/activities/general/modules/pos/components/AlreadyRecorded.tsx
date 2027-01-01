@@ -25,8 +25,8 @@ export function Gone({ gone, returned }: Pick<Before, "gone" | "returned">) {
 export function KeptOtherwise({ before, kept, customer }: { before: Before; kept: PaidBy[]; customer: string | null }) {
   const { t, tf } = useErpText();
   const way = useWay(), others = before.customer !== customer;
-  const how = (paid: PaidBy[], who: string | null) => paid.map((p) => `${way(p, who)} ${moneyEGP(p.amount)}`).join(t("، "))
-    + (others && who && !paid.some((p) => p.method === "credit") ? ` · ${who}` : "");
+  const how = (paid: PaidBy[], who: string | null) => paid.map((p) => `\u2068${way(p, who)}\u2069 ${moneyEGP(p.amount)}`).join(t("، "))
+    + (others && who && !paid.some((p) => p.method === "credit") ? ` · \u2068${who}\u2069` : "");
   const was = how(before.paid, before.customer), here = how(kept, customer);
   return (
     <div className="space-y-1 text-start">
