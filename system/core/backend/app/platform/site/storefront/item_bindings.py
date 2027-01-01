@@ -63,7 +63,7 @@ class ScopedItems:
             return value['src']
         if binding['field'] == 'availability':
             labels = {'available': ('متوفر', 'In stock'), 'on_order': ('متاح بالطلب', 'Available to order')}
-            label = labels.get(value, ('غير متوفر حاليًا', 'Out of stock'))[0 if context.language == 'ar' else 1]
+            label = labels.get(value, ('مش متوفر دلوقتي', 'Out of stock'))[0 if context.language == 'ar' else 1]
             return '<p><bdi dir="auto">%s</bdi></p>' % _html.escape(label) if field == 'html' else label
         if binding['field'] == 'description':
             if not isinstance(value, str):

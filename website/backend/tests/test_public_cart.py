@@ -405,7 +405,7 @@ BUY_NOW = make_form([("product", PRODUCT), ("website", ""), ("go", "checkout")])
 
 
 class BuyNow(unittest.IsolatedAsyncioTestCase):
-    """«اشترِ الآن» (sf2 trial gap b): the same add, then on to the checkout page."""
+    """«اشتري دلوقتي» (sf2 trial gap b): the same add, then on to the checkout page."""
 
     setUp = PublicCartTests.setUp
     tearDown = PublicCartTests.tearDown

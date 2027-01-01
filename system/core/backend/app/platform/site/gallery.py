@@ -57,7 +57,7 @@ def _to(label_ar: str, label_en: str, template: str, children: list | None = Non
 MENUS = {"main": {"items": [
     _to("المتجر", "Shop", "shop"),
     _to("الخدمات", "Services", "service-list", [_to("احجز صيانة", "Book a repair", "booking"),
-                                                 _to("تتبع جهازك", "Track a repair", "track")]),
+                                                 _to("تتبع جهازك", "Track your device", "track")]),
     _to("المقالات", "Articles", "article-list"), _to("المقارنة", "Compare", "compare")]}}
 ROWS = {"inventory.shop_categories": [
     {"key": f"c{n}", "name": {"ar": ar, "en": en}, "href": f"/category/{n}"} for n, (ar, en) in enumerate((
@@ -73,7 +73,7 @@ ROWS["inventory.category_rows"] = [
     {"key": f"r{n}{k}", "name": {"ar": f"{category['name']['ar']} للتجربة، موديل X{n}{k} بشاشة 15.6″", "en": f"Example {category['name']['en'].lower()}, model X{n}{k} with a 15.6″ screen"},
      "href": f"/product/{n}{k}", "price": price and {"amount": price, "currency": "EGP"}, "compare_at": {"amount": "1500", "currency": "EGP"} if k == 1 else None,
      "image": {"src": f"/uploads/gallery/product-{k}.webp", "alt": ""} if k < 4 else None, "stock": stock, "offer": offer,
-     "category": category["name"], "category_path": category["href"]}
+     "tag": {"ar": "مستعمل", "en": "Used"} if k == 2 else None, "category": category["name"], "category_path": category["href"]}
     for n, category in enumerate(ROWS["inventory.shop_categories"][:2], 1)
     for k, (price, stock, offer) in enumerate((("1250", "in_stock", "add"), ("43200", "on_order", "add"), (None, "in_stock", "ask"), ("780", "out_of_stock", "none")), 1)]
 ROWS["inventory.shop_products"] = [{**row, "category": None, "category_path": None} for row in ROWS["inventory.category_rows"][:4]]

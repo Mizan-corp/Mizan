@@ -127,6 +127,14 @@ describe('sections',()=>{
   // the home page's few products («من منتجاتنا») can go: the shop still lists them all
   const cards=sections(home).findIndex(r=>walk(r).some(n=>n.card));
   expect(sectionLocked(sections(home)[cards])).toBe(false);
+  // a form is the contact page's own part; the one-line request form is a section the owner added
+  const form=(desktop:Record<string,string|boolean>):PageNode=>({id:'n_formrow00000001',type:'columns',settings:{},content:{},children:[{id:'n_formcol00000001',type:'column',settings:{},content:{},
+   children:[{id:'n_form000000000001',type:'form',settings:{desktop},content:{ar:{}}}]}]});
+  expect(sectionLocked(form({field_phone:true}))).toBe(true);
+  expect(sectionLocked(form({layout:'inline',field_phone:true,field_email:false}))).toBe(false);
+  expect(resolveTap(form({layout:'inline'}),['n_form000000000001','n_formcol00000001'],{})).toEqual({kind:'none'});
+  expect(resolveTap(form({}),['n_form000000000001'],{}).kind).toBe('text');
+  expect([sectionKind(form({field_phone:true})),sectionKind(form({layout:'inline'}))]).toEqual(['form','ask']);
   const one={...home,children:[sections(home)[0]]};
   expect(removeSection(one,0)).toBe(one);
  });

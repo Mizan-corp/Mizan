@@ -40,47 +40,47 @@ PRESETS = {
     "cart": {
         "en": {"title": "Shopping cart", "empty_message": "Your cart is empty.", "qty_label": "Quantity",
                "update_label": "Update", "remove_label": "Remove", "total_label": "Total"},
-        "ar": {"title": "سلة التسوق", "empty_message": "السلة فارغة.", "qty_label": "الكمية",
+        "ar": {"title": "سلة التسوق", "empty_message": "السلة فاضية.", "qty_label": "الكمية",
                "update_label": "تحديث", "remove_label": "إزالة", "total_label": "الإجمالي"}},
     "checkout": {
         "en": {"title": "Checkout", "name_label": "Name", "phone_label": "Phone", "address_label": "Address",
                "notes_label": "Notes", "submit_label": "Place order",
                "success_message": "Thank you! We will call you to confirm your order.", "order_label": "Order number"},
-        "ar": {"title": "إتمام الطلب", "name_label": "الاسم", "phone_label": "رقم الهاتف", "address_label": "العنوان",
+        "ar": {"title": "إتمام الطلب", "name_label": "الاسم", "phone_label": "رقم الموبايل", "address_label": "العنوان",
                "notes_label": "ملاحظات", "submit_label": "تأكيد الطلب",
-               "success_message": "تم استلام طلبك بنجاح! سنتصل بك لتأكيد الطلب.", "order_label": "رقم الطلب"}},
+               "success_message": "طلبك وصلنا! هنكلمك نأكد الطلب.", "order_label": "رقم الطلب"}},
     "maintenance_track": {
-        "en": {"title": "Track your repair", "code_label": "Tracking code", "phone_label": "Phone",
+        "en": {"title": "Track your device", "code_label": "Tracking code", "phone_label": "Phone",
                "submit_label": "Track my device",
                "not_found_text": "We could not find a repair for that code and phone number. Check both and try again."},
-        "ar": {"title": "تتبع الصيانة", "code_label": "كود التتبع", "phone_label": "رقم الهاتف",
+        "ar": {"title": "تتبع جهازك", "code_label": "كود التتبع", "phone_label": "رقم الموبايل",
                "submit_label": "تتبع جهازي",
-               "not_found_text": "لم نجد طلبًا بهذا الكود ورقم الهاتف. راجع البيانات وحاول مرة أخرى."}},
+               "not_found_text": "ما لقيناش جهاز بالكود ورقم الموبايل دول. راجعهم وجرّب تاني."}},
     "account": {
         "en": {"title": "Your account", "phone_label": "Phone number", "send_label": "Send me a code",
                "code_label": "The code", "verify_label": "Verify", "signed_in_message": "You are signed in.",
                "signout_label": "Sign out", "error_text": "That code is not right. Try again."},
-        "ar": {"title": "حسابك", "phone_label": "رقم الهاتف", "send_label": "أرسل لي الكود", "code_label": "الكود",
-               "verify_label": "تأكيد", "signed_in_message": "تم تسجيل دخولك.", "signout_label": "تسجيل الخروج",
-               "error_text": "الكود غير صحيح. حاول مرة أخرى."}},
+        "ar": {"title": "حسابك", "phone_label": "رقم الموبايل", "send_label": "ابعتلي الكود", "code_label": "الكود",
+               "verify_label": "تأكيد", "signed_in_message": "دخلت على حسابك.", "signout_label": "تسجيل الخروج",
+               "error_text": "الكود مش مظبوط. جرّب تاني."}},
     "service_request": {
         "en": {"title": "Request a service", "intro": "Tell us what you need and we will call you.",
                "name_label": "Your name", "phone_label": "Phone number", "service_label": "Service",
                "note_label": "What do you need?", "submit_label": "Send request",
                "success_message": "Thank you. We will contact you soon.",
                "empty_message": "No services are available to request yet."},
-        "ar": {"title": "اطلب خدمة", "intro": "أخبرنا بما تحتاجه وسنتصل بك.", "name_label": "الاسم",
-               "phone_label": "رقم الهاتف", "service_label": "الخدمة", "note_label": "ما الذي تحتاجه؟",
-               "submit_label": "إرسال الطلب", "success_message": "شكرًا لك. سنتواصل معك قريبًا.",
-               "empty_message": "لا توجد خدمات متاحة للطلب حاليًا."}},
+        "ar": {"title": "اطلب خدمة", "intro": "قول لنا محتاج إيه وهنكلمك.", "name_label": "الاسم",
+               "phone_label": "رقم الموبايل", "service_label": "الخدمة", "note_label": "محتاج إيه؟",
+               "submit_label": "ابعت الطلب", "success_message": "شكرًا ليك. هنكلمك قريب.",
+               "empty_message": "مفيش خدمات متاحة للطلب دلوقتي."}},
     "services_catalog": {
         "en": {"title": "Our services", "empty_message": "No services are listed yet.",
                "starting_price_label": "Starting from"},
-        "ar": {"title": "خدماتنا", "empty_message": "لا توجد خدمات متاحة حاليًا.", "starting_price_label": "يبدأ من"}},
+        "ar": {"title": "خدماتنا", "empty_message": "مفيش خدمات متاحة دلوقتي.", "starting_price_label": "يبدأ من"}},
     "account_wishlist": {
         "en": {"title": "Saved items", "empty_text": "You have not saved anything yet.",
                "signin_text": "Sign in to see your saved items.", "remove_label": "Remove"},
-        "ar": {"title": "محفوظاتي", "empty_text": "لم تحفظ أي شيء بعد.", "signin_text": "سجّل الدخول لترى ما حفظته.",
+        "ar": {"title": "محفوظاتي", "empty_text": "لسه ما حفظتش حاجة.", "signin_text": "سجّل دخولك عشان تشوف اللي حفظته.",
                "remove_label": "إزالة"}},
     "account_orders": {
         "en": {"title": "Your orders", "empty_text": "You have not placed an order yet.",
@@ -88,8 +88,8 @@ PRESETS = {
                "status_confirmed": "Confirmed", "status_preparing": "Preparing",
                "status_out_for_delivery": "Out for delivery", "status_completed": "Completed",
                "status_cancelled": "Cancelled"},
-        "ar": {"title": "طلباتي", "empty_text": "لم تطلب أي شيء بعد.", "signin_text": "سجّل الدخول لترى طلباتك.",
-               "status_pending": "جديد", "status_confirmed": "مؤكد", "status_preparing": "قيد التجهيز",
+        "ar": {"title": "طلباتي", "empty_text": "لسه ما طلبتش حاجة.", "signin_text": "سجّل دخولك عشان تشوف طلباتك.",
+               "status_pending": "جديد", "status_confirmed": "مؤكد", "status_preparing": "بيتجهّز",
                "status_out_for_delivery": "في الطريق", "status_completed": "مكتمل", "status_cancelled": "ملغي"}},
     "account_addresses": {
         "en": {"title": "Your addresses", "empty_text": "You have not saved an address yet.", "label_label": "Label",
@@ -97,14 +97,14 @@ PRESETS = {
                "save_label": "Save address", "delete_label": "Delete", "default_label": "Make default",
                "default_badge": "Default", "saved_text": "Saved.", "error_text": "Check the name, phone and address.",
                "full_text": "You can save up to ten addresses.", "signin_text": "Sign in to see your addresses."},
-        "ar": {"title": "دفتر العناوين", "empty_text": "لم تحفظ أي عنوان بعد.", "label_label": "اسم العنوان",
-               "name_label": "اسم المستلم", "phone_label": "رقم الهاتف", "address_label": "العنوان",
-               "save_label": "حفظ العنوان", "delete_label": "حذف", "default_label": "اجعله الافتراضي",
-               "default_badge": "افتراضي", "saved_text": "تم الحفظ.", "error_text": "راجع الاسم ورقم الهاتف والعنوان.",
-               "full_text": "يمكنك حفظ عشرة عناوين كحد أقصى.", "signin_text": "سجّل الدخول لترى عناوينك."}},
+        "ar": {"title": "دفتر العناوين", "empty_text": "لسه ما حفظتش عنوان.", "label_label": "اسم العنوان",
+               "name_label": "اسم المستلم", "phone_label": "رقم الموبايل", "address_label": "العنوان",
+               "save_label": "حفظ العنوان", "delete_label": "حذف", "default_label": "خليه الأساسي",
+               "default_badge": "الأساسي", "saved_text": "اتحفظ.", "error_text": "راجع الاسم ورقم الموبايل والعنوان.",
+               "full_text": "تقدر تحفظ لحد عشر عناوين.", "signin_text": "سجّل دخولك عشان تشوف عناوينك."}},
     # The contact_form preset: a heading, one line and the form, in that order. The heading and
     # the line are ordinary heading and text blocks; their keys here only tell them apart.
-    "contact_heading": {"en": {"text": "We would love to hear from you."}, "ar": {"text": "يسعدنا أن نسمع منك."}},
+    "contact_heading": {"en": {"text": "We would love to hear from you."}, "ar": {"text": "يسعدنا نسمع منك."}},
     "contact_text": {
         "en": {"html": "<p>Send us your question or what you need, and we will get back to you soon.</p>"},
         "ar": {"html": "<p>ابعتلنا سؤالك أو اللي محتاجه، وهنرد عليك في أقرب وقت.</p>"}},
@@ -112,9 +112,9 @@ PRESETS = {
         "en": {"title": "Contact us", "name_label": "Name", "email_label": "Email", "phone_label": "Phone",
                "message_label": "Message", "submit_label": "Send",
                "success_message": "Thank you! We will get back to you soon."},
-        "ar": {"title": "تواصل معنا", "name_label": "الاسم", "email_label": "البريد الإلكتروني",
+        "ar": {"title": "تواصل معنا", "name_label": "الاسم", "email_label": "الإيميل",
                "phone_label": "رقم الموبايل", "message_label": "الرسالة", "submit_label": "إرسال",
-               "success_message": "شكرًا لك. سنتواصل معك قريبًا."}},
+               "success_message": "شكرًا ليك. هنكلمك قريب."}},
 }
 
 # The kit's own words. Every entry exists in both languages, so a fresh site has no gaps.
@@ -126,7 +126,7 @@ COPY = {
     "title_cart": ("السلة", "Cart"),
     "title_checkout": ("إتمام الطلب", "Checkout"),
     "title_contact": ("تواصل معنا", "Contact us"),
-    "title_track": ("تتبع الصيانة", "Track a repair"),
+    "title_track": ("تتبع جهازك", "Track your device"),
     "title_account": ("حسابي", "My account"),
     "title_policies": ("السياسات", "Policies"),
     "shop_now": ("تسوّق دلوقتي", "Shop now"),
@@ -154,7 +154,7 @@ COPY = {
     "nav_shop": ("المتجر", "Shop"),
     "nav_contact": ("تواصل معنا", "Contact"),
     "nav_policies": ("السياسات", "Policies"),
-    "nav_track": ("تتبع الصيانة", "Track a repair"),
+    "nav_track": ("تتبع جهازك", "Track your device"),
     # The storefront chrome (ADR-020): the header search and the trust strip. Every promise is
     # one the site keeps by construction (the checkout is cash on delivery, the number is the
     # owner's, tracking exists when the track page does), never a claim the kit cannot back.
@@ -167,6 +167,7 @@ COPY = {
     "icon_cart": ("السلة", "Cart"),
     "icon_account": ("حسابي", "My account"),
     "icon_whatsapp": ("واتساب", "WhatsApp"),
+    "hero_track": ("تتبع جهازك", "Track your device"),
     "hero_whatsapp": ("اطلب على واتساب", "Order on WhatsApp"),
     "new_products": ("وصل جديد", "New arrivals"),
     "see_all": ("عرض الكل", "See all"),
@@ -366,7 +367,10 @@ def build_home(answers, copy, facts, roles):
     target, label = ("/shop", "shop_now") if has_products else (("/services", "see_services") if has_services
                                                                 else ("/contact", "contact_us"))
     digits = whatsapp_digits(answers.get("whatsapp"))
-    if digits:
+    if "track" in roles:
+        # What a repair shop's customer comes for. WhatsApp is on every screen's header already.
+        second, second_label = "/track", "hero_track"
+    elif digits:
         second, second_label = "https://wa.me/" + digits, "hero_whatsapp"
     elif has_services and has_products:
         second, second_label = "/services", "see_services"
@@ -397,7 +401,7 @@ def build_home(answers, copy, facts, roles):
     if has_services:
         rows.append(p.band("services", [
             p.preset("services/catalog", "services_catalog"),
-            p.button("services/button", "request_service", "/services", style="secondary"),
+            p.button("services/button", "request_service", "/services"),
         ]))
     rows.append(p.band("contact", [
         p.heading("contact/title", lambda lang: _pick(COPY["contact_band_title"], lang), extra_settings={"tone": "on_dark"}),

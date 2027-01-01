@@ -698,7 +698,7 @@ def _check_links(entries, limit: int) -> list:
 
 
 # The phone tab bar's icons (render._TAB_ICONS draws the same names).
-STOREFRONT_TAB_ICONS = ("home", "grid", "wrench", "cart", "user", "whatsapp", "phone", "search")
+STOREFRONT_TAB_ICONS = ("home", "grid", "wrench", "track", "cart", "user", "whatsapp", "phone", "search")
 MSG_STOREFRONT = "إعدادات شكل المتجر غير صالحة"
 
 

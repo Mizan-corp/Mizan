@@ -145,7 +145,7 @@ class PublicFormTests(unittest.IsolatedAsyncioTestCase):
         res = await pf.submit_form("site", "contact", "n_form01",
                                    make_request(form={**GOOD_FORM, "website": "http://spam"}), db)
         self.assertEqual(res.status_code, 303)
-        self.assertEqual(res.headers["location"], "/site/site/contact?form_sent=n_form01")
+        self.assertEqual(res.headers["location"], "/site/site/contact?form_sent=n_form01#mz-f-n_form01-sent")
         db.execute.assert_not_called()
         db.add.assert_not_called()
 
@@ -154,7 +154,7 @@ class PublicFormTests(unittest.IsolatedAsyncioTestCase):
         res = await pf.submit_form("site", "contact", "n_form01",
                                    make_request(form=GOOD_FORM, query={"lang": "en"}), db)
         self.assertEqual(res.status_code, 303)
-        self.assertEqual(res.headers["location"], "/site/site/contact?form_sent=n_form01&lang=en")
+        self.assertEqual(res.headers["location"], "/site/site/contact?form_sent=n_form01&lang=en#mz-f-n_form01-sent")
         self.assertEqual(db.add.call_count, 1)
         stored = db.add.call_args.args[0]
         self.assertEqual(stored.page_id, PAGE_ID)
@@ -243,6 +243,15 @@ class PublicFormTests(unittest.IsolatedAsyncioTestCase):
                                  f"/site/site/contact?form_error=n_form01&lang={lang}#mz-f-n_form01-email")
                 db.add.assert_not_called()
                 db.commit.assert_not_awaited()
+
+    async def test_a_form_without_an_email_needs_the_phone(self):
+        settings = {"visible": True, "layout": "inline", "field_name": True, "field_phone": True, "field_email": False}
+        res, db = await self._post_phone_form("", " ", settings=settings)
+        self.assertEqual(res.headers["location"], "/site/site/contact?form_error=n_form01&form_field=phone&lang=ar#mz-f-n_form01-phone")
+        db.add.assert_not_called()
+        res, db = await self._post_phone_form("", "0100 123 4567", settings=settings)
+        self.assertIn("form_sent=n_form01", res.headers["location"])
+        self.assertEqual(db.add.call_args.args[0].payload, {"name": "منى", "phone": "0100 123 4567", "message": "عايزة أسأل"})
 
     async def test_a_phone_nobody_can_call_goes_back_to_its_field(self):
         for email, phone in (("", "123"), ("", "no number"), ("", "010 1234 567"), ("mona@example.com", "123"), ("", "1" * 30)):

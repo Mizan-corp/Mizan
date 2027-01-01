@@ -43,10 +43,10 @@ describe('the function presets start bilingual',()=>{
 
  it('uses the Arabic the published page already prints',()=>{
   const ar=(preset:PresetKind,type:string)=>nativeNodes(inserted(preset)).find(n=>n.type===type)!.content.ar!;
-  expect(ar('services_catalog','services_catalog')).toMatchObject({starting_price_label:'يبدأ من',empty_message:'لا توجد خدمات متاحة حاليًا.'});
-  expect(ar('cart','cart')).toMatchObject({qty_label:'الكمية',update_label:'تحديث',remove_label:'إزالة',total_label:'الإجمالي',empty_message:'السلة فارغة.'});
-  expect(ar('checkout','checkout')).toMatchObject({name_label:'الاسم',phone_label:'رقم الهاتف',address_label:'العنوان',notes_label:'ملاحظات',submit_label:'تأكيد الطلب'});
-  expect(ar('service_request','service_request')).toMatchObject({submit_label:'إرسال الطلب',note_label:'ما الذي تحتاجه؟'});
+  expect(ar('services_catalog','services_catalog')).toMatchObject({starting_price_label:'يبدأ من',empty_message:'مفيش خدمات متاحة دلوقتي.'});
+  expect(ar('cart','cart')).toMatchObject({qty_label:'الكمية',update_label:'تحديث',remove_label:'إزالة',total_label:'الإجمالي',empty_message:'السلة فاضية.'});
+  expect(ar('checkout','checkout')).toMatchObject({name_label:'الاسم',phone_label:'رقم الموبايل',address_label:'العنوان',notes_label:'ملاحظات',submit_label:'تأكيد الطلب'});
+  expect(ar('service_request','service_request')).toMatchObject({submit_label:'ابعت الطلب',note_label:'محتاج إيه؟'});
   expect(ar('contact_form','form')).toMatchObject({title:'تواصل معنا',phone_label:'رقم الموبايل',submit_label:'إرسال'});
  });
 

@@ -276,7 +276,7 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
       const controls: [string, string, string, boolean][] = [];
       if (s.field_name === true) controls.push(['name', String(c.name_label ?? 'Name'), 'text', false]);
       if (s.field_email !== false) controls.push(['email', String(c.email_label ?? 'Email'), 'email', true]);
-      if (s.field_phone === true) controls.push(['phone', String(c.phone_label ?? 'Phone'), 'text', false]);
+      if (s.field_phone === true) controls.push(['phone', String(c.phone_label ?? 'Phone'), 'text', s.field_email === false]);
       const inline = s.layout === 'inline';
       controls.push(['message', String(c.message_label ?? 'Message'), inline ? 'text' : 'textarea', true]);
       inner = (
@@ -312,7 +312,7 @@ function NodeView({ node, lang, device }: { node: PageNode; lang: string; device
           ))}
           <div className="mz-cart-totalrow"><span>{String(c.total_label || (lang.split('-')[0] === 'ar' ? 'الإجمالي' : 'Total'))}</span><span className="mz-cart-grand">0.00</span></div>
           {/* Mirrors render.py: the live cart links on to the site's checkout page. */}
-          <span className="mz-button mz-button-primary mz-cart-checkout" aria-disabled="true">{lang.split('-')[0] === 'ar' ? 'متابعة إتمام الطلب' : 'Proceed to checkout'}</span>
+          <span className="mz-button mz-button-primary mz-cart-checkout" aria-disabled="true">{lang.split('-')[0] === 'ar' ? 'كمّل الطلب' : 'Proceed to checkout'}</span>
         </div>
       ); break;
     }
@@ -632,10 +632,13 @@ export interface ThemeSpec {
   storefront?: StorefrontSettings;
 }
 
+// What Mizan called the page a device is followed on, before it had one name (spoken.py).
+const TRACK_NAMES: Record<string, string> = { 'تتبع الصيانة': 'تتبع جهازك', 'Track a repair': 'Track your device', 'Track your repair': 'Track your device' };
+
 // Mirrors render.py's _chrome_label: the active language wins, then the other language,
 // then the plain label every saved theme already carries, then the row is dropped.
 export function chromeLabel(value: unknown, lang: string, limit = 40, plain = ''): string {
-  const pick = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, limit) : '');
+  const pick = (v: unknown) => (typeof v === 'string' && v.trim() ? (TRACK_NAMES[v.trim()] ?? v.trim()).slice(0, limit) : '');
   const map = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
   const active = map ? pick(map[lang]) : pick(value);
   if (active) return active;

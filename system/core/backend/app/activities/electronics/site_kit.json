@@ -13,7 +13,8 @@
   ],
   "sells": {"products": true, "services": true, "track": true, "accounts": false},
   "labels": {
-    "services": {"ar": "الخدمات", "en": "Services"}
+    "services": {"ar": "الخدمات", "en": "Services"},
+    "ask": {"ar": "اطلب أي جهاز أو قطعة", "en": "Ask for any device or part"}
   },
   "policies": {
     "returns": {

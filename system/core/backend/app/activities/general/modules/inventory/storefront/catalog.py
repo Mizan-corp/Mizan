@@ -32,8 +32,10 @@ from app.activities.general.modules.inventory.models.product import (
     ProductImage,
     category_photo_owner,
 )
+from app.framework import fields as record_fields
 from app.framework import rich_text
 from app.framework.files import WorkspaceFile
+from app.framework.hooks import workspace_activity
 from app.framework.storefront_runtime import SourceUnavailable
 from app.framework.storefront_values import media_value, price_value, product_name_for_language
 from app.platform.settings.models import StoreSetting
@@ -191,7 +193,7 @@ async def _rows(db, context, c: Consent, ids=None) -> list:
         Product.id, Product.name, Product.name_en, Product.retail_price, Product.compare_at_price, Product.image_url,
         Product.brand_id, Product.category_id, Product.created_at, Product.stock_status, Product.allow_backorder,
         Product.description, Product.description_en, Product.warranty, Product.warranty_en,
-        Product.lead_days_min, Product.lead_days_max, by_prescription().label("by_prescription"),
+        Product.lead_days_min, Product.lead_days_max, Product.extra, by_prescription().label("by_prescription"),
     ).where(Product.tenant_id == context.tenant_id, on_site(), Product.id.in_(wanted)))).all())
 
 
@@ -302,6 +304,28 @@ async def _spec_lines(db, context, c: Consent, ids, language) -> dict:
     return {pid: " · ".join(parts)[:120] for pid, parts in out.items()}
 
 
+async def _told_fields(db, c: Consent) -> list[dict]:
+    """The product's choices the site tells a visitor (a field with "on_card" in its variant): whether it is new, used or
+    refurbished. They come under the same consent as the specs."""
+    if not c.rich:
+        return []
+    return [f for f in await record_fields.fields_for(db, "product", await workspace_activity(db))
+            if f.get("on_card") and f["public"] and f["type"] == "choice"]
+
+
+def _told(field: dict, extra, language) -> dict | None:
+    """{"name", "value", "on_card"} of one such choice, in the page's language, when the shop filled it."""
+    said = (extra or {}).get(field["key"])
+    option = next((o for o in field.get("options") or [] if (o.get("value") if isinstance(o, dict) else o) == said), None)
+    if said is None or option is None:
+        return None
+    if not isinstance(option, dict):
+        option = {"label": str(option)}
+    return {"name": product_name_for_language(field.get("label") or field["key"], field.get("label_en"), language),
+            "value": product_name_for_language(option.get("label") or str(said), option.get("label_en"), language),
+            "on_card": said in field["on_card"]}
+
+
 def _money(c: Consent, amount):
     if not c.show_price or amount is None:
         return None
@@ -317,6 +341,7 @@ async def _cards(db, context, c: Consent, rows) -> list[dict]:
     images = await _images(db, context, c, rows)
     brands = await _brands(db, context, c, rows)
     specs = await _spec_lines(db, context, c, ids, context.language)
+    told = await _told_fields(db, c)
     slugs = await cards._public_slugs(db, context, [str(i) for i in ids])
     out = []
     for r in rows:
@@ -325,7 +350,9 @@ async def _cards(db, context, c: Consent, rows) -> list[dict]:
         compare = None
         if c.rich and price is not None and r.compare_at_price is not None and Decimal(str(r.compare_at_price)) > Decimal(str(r.retail_price)):
             compare = _money(c, r.compare_at_price)
+        said = [x for x in (_told(f, r.extra, context.language) for f in told) if x]
         out.append({"id": str(r.id), "slug": slugs.get(str(r.id)), "name": name,
+                    "tag": next((x["value"] for x in said if x["on_card"]), None),
                     "brand": _brand_name(brands.get(r.brand_id), context.language),
                     "brand_id": str(r.brand_id) if r.brand_id and r.brand_id in brands else None,
                     "brand_slug": facet_slug(brands[r.brand_id].name_en or brands[r.brand_id].name)
@@ -494,7 +521,8 @@ async def read_detail(db, context, product_id: str, related: int = 4) -> dict | 
             for e in extras:
                 if (image_owner(pid, e.id), e.image_url) in owned and len(gallery) < MAX_GALLERY:
                     gallery.append(media_value(e.image_url, card["name"], context.tenant_id))
-    specs = []
+    specs = [{"name": x["name"], "value": x["value"]}
+             for x in (_told(f, row.extra, context.language) for f in await _told_fields(db, c)) if x]
     if c.rich:
         for r in (await db.execute(select(AttributeDef.name, AttributeDef.name_en, AttributeDef.unit,
                                           ProductAttribute.value, ProductAttribute.value_en)

@@ -13,34 +13,35 @@
   ],
   "sells": {"products": true, "services": false, "track": false, "accounts": false},
   "labels": {
-    "services": {"ar": "الخدمات", "en": "Services"}
+    "services": {"ar": "الخدمات", "en": "Services"},
+    "ask": {"ar": "مش لاقي اللي بتدور عليه؟", "en": "Can't find what you're looking for?"}
   },
   "policies": {
     "returns": {
       "title": {"ar": "الاسترجاع والاستبدال", "en": "Returns and exchanges"},
       "body": {
-        "ar": "يمكنك استبدال المنتج أو استرجاعه خلال 14 يومًا من الاستلام، بشرط أن يكون بحالته الأصلية وبعبوته وملحقاته، وفق قانون حماية المستهلك. إذا ظهر عيب في المنتج نستبدله أو نصلحه أو نرد ثمنه.",
+        "ar": "تقدر تستبدل المنتج أو ترجّعه خلال 14 يوم من الاستلام، بشرط يكون بحالته الأصلية وبعلبته وملحقاته، حسب قانون حماية المستهلك. لو طلع في المنتج عيب بنستبدله أو نصلّحه أو نرجّعلك تمنه.",
         "en": "You can exchange or return a product within 14 days of delivery, in its original condition with its box and accessories, under the consumer protection law. If a product is faulty we replace it, repair it or refund it."
       }
     },
     "shipping": {
       "title": {"ar": "الشحن والتوصيل", "en": "Shipping and delivery"},
       "body": {
-        "ar": "نتواصل معك لتأكيد الطلب وموعد التوصيل ورسومه قبل الشحن. الدفع عند الاستلام.",
+        "ar": "بنكلمك نأكد الطلب وميعاد التوصيل ومصاريفه قبل الشحن. والدفع عند الاستلام.",
         "en": "We contact you to confirm the order, the delivery time and its fee before shipping. You pay on delivery."
       }
     },
     "warranty": {
       "title": {"ar": "الضمان والشروط", "en": "Warranty and terms"},
       "body": {
-        "ar": "الطلب عبر الموقع طلب شراء وليس دفعًا، ونؤكد التوفر والسعر النهائي عند التواصل معك. ضمان المنتجات حسب ضمان الشركة المصنعة أو الوكيل.",
+        "ar": "الطلب من الموقع طلب شراء مش دفع، وبنأكد معاك إن المنتج موجود وسعره النهائي لما نكلمك. ضمان المنتجات حسب ضمان الشركة المصنّعة أو الوكيل.",
         "en": "An order on the site is a purchase request, not a payment; we confirm availability and the final price when we contact you. Products carry the manufacturer's or distributor's warranty."
       }
     },
     "privacy": {
       "title": {"ar": "سياسة الخصوصية", "en": "Privacy policy"},
       "body": {
-        "ar": "عند الطلب أو التواصل نجمع الاسم ورقم الهاتف والعنوان عند الحاجة، لتنفيذ طلبك والتواصل معك بخصوصه. لا نبيع بياناتك ولا نشاركها لأغراض تسويقية.",
+        "ar": "لما تطلب أو تكلمنا بناخد اسمك ورقم موبايلك، وعنوانك لو محتاجينه، عشان ننفّذ طلبك ونكلمك بخصوصه. ما بنبيعش بياناتك ولا بنشاركها مع حد للتسويق.",
         "en": "When you order or contact us we collect your name, phone number and, when needed, your address, to fulfil your order and contact you about it. We do not sell your data or share it for marketing."
       }
     }

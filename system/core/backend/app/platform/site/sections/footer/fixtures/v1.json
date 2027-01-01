@@ -218,7 +218,7 @@
             "link": {
               "label": {
                 "ar": "تتبع جهازك",
-                "en": "Track a repair"
+                "en": "Track your device"
               },
               "to": {
                 "kind": "template",

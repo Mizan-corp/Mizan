@@ -32,7 +32,7 @@ def privacy_sentence(lang: str, accounts: bool) -> str:
     """The privacy text's line on carts, for a site with a cart; the 90 days only where visitors
     can sign in."""
     if lang == "ar":
-        return (f"السلة التي لا تُكمل بها طلبًا نحذفها بعد {GUEST_DAYS} يومًا من آخر تعديل عليها"
-                + (f"، أو بعد {CUSTOMER_DAYS} يومًا إذا كنت مسجّلًا الدخول." if accounts else "."))
+        return (f"السلة اللي ما كمّلتش بيها طلب بنمسحها بعد {GUEST_DAYS} يوم من آخر تعديل عليها"
+                + (f"، أو بعد {CUSTOMER_DAYS} يوم لو مسجّل دخولك." if accounts else "."))
     return (f"A cart you leave without ordering is deleted {GUEST_DAYS} days after its last change"
             + (f", or {CUSTOMER_DAYS} days if you are signed in." if accounts else "."))

@@ -34,7 +34,7 @@ def availability(available, allow_backorder=False) -> str:
     - Not counted (`available` is None: the owner never recorded stock for it), or counted at
       zero or below on a product allowed to backorder: available to order («متاح بالطلب»,
       BackOrder). The shop takes the order and confirms it; it never claims the goods are there.
-    - Otherwise: out of stock («غير متوفر حاليًا», OutOfStock), no add button.
+    - Otherwise: out of stock («مش متوفر دلوقتي», OutOfStock), no add button.
     """
     if available is not None and available > 0:
         return IN_STOCK

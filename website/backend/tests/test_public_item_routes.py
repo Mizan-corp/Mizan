@@ -302,7 +302,7 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('class="mz-site-footer', arabic)
         self.assertIn("وريا · السويس", arabic)
         self.assertIn("<h1", arabic)
-        self.assertIn("هذا العنصر غير متاح", arabic)
+        self.assertIn("الصفحة دي مش متاحة", arabic)
         self.assertIn('name="robots" content="noindex"', arabic)
         self.assertNotIn('rel="canonical"', arabic)
         english = pp._route_notice_document(titles, "en", theme, "/site/s", back=True)
@@ -335,7 +335,7 @@ class PublicItemRouteTests(unittest.IsolatedAsyncioTestCase):
         doc = lambda titles, lang: pp._route_notice_document(titles, lang, {}, "/site/s", back=True)  # noqa: E731
         arabic = doc({"ar": "منتج", "en": "Product"}, None)
         self.assertIn('lang="ar"', arabic)
-        self.assertIn("هذا العنصر غير متاح", arabic)
+        self.assertIn("الصفحة دي مش متاحة", arabic)
         self.assertIn("<title>منتج</title>", arabic)
         english = doc({"ar": "منتج", "en": "Product"}, "en")
         self.assertIn('lang="en"', english)

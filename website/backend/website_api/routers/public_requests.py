@@ -136,7 +136,7 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
     phone_redirect = RedirectResponse(
         f"/site/{slug}/{page_path}?form_error={node_id}&form_field=phone{lang_suffix}", status_code=303)
     sent_redirect = RedirectResponse(
-        f"/site/{slug}/{page_path}?form_sent={node_id}{lang_suffix}", status_code=303)
+        f"/site/{slug}/{page_path}?form_sent={node_id}{lang_suffix}#mz-f-{node_id}-sent", status_code=303)
 
     received = bytearray()
     async for chunk in request.stream():
@@ -272,7 +272,7 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
         if _replayed:
             return sent_redirect
         return RedirectResponse(
-            f"/site/{slug}/{page_path}?form_sent={node_id}&ref={enquiry.reference}{lang_suffix}",
+            f"/site/{slug}/{page_path}?form_sent={node_id}&ref={enquiry.reference}{lang_suffix}#mz-f-{node_id}-sent",
             status_code=303)
     finally:
         current_tenant_id.set(None)

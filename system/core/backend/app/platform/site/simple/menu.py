@@ -35,6 +35,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.platform.site import service as site_service
+from app.platform.site.spoken import spoken
 
 DRAFT = "chrome_draft"
 BASE = "chrome_base_token"
@@ -102,7 +103,7 @@ def with_draft(record: dict, value: dict | None, live_settings: dict) -> dict:
 def _canon_labels(labels, plain) -> dict:
     labels = labels if isinstance(labels, dict) else {}
     plain = plain if isinstance(plain, str) else ""
-    return {lang: (labels.get(lang) or plain) for lang in ("ar", "en") if (labels.get(lang) or plain)}
+    return {lang: spoken(labels.get(lang) or plain) for lang in ("ar", "en") if (labels.get(lang) or plain)}
 
 
 def _canon_link(item):
@@ -265,7 +266,7 @@ def _labels_for(page, languages) -> dict:
     for lang in languages:
         text = titles.get(lang)
         if isinstance(text, str) and text.strip():
-            out[lang] = text.strip()[:LABEL_MAX]
+            out[lang] = spoken(text.strip())[:LABEL_MAX]
     return out
 
 
@@ -428,8 +429,9 @@ def _labels_view(raw, plain) -> dict:
     """{ar, en} for the screen. A plain label with no per-language labels is what visitors read
     in every language, so it fills both boxes (saving it changes nothing a visitor sees); next
     to per-language labels it fills the language it is written in, if that one is empty."""
-    out = {k: v for k, v in (raw or {}).items() if k in ("ar", "en") and isinstance(v, str) and v} if isinstance(raw, dict) else {}
+    out = {k: spoken(v) for k, v in (raw or {}).items() if k in ("ar", "en") and isinstance(v, str) and v} if isinstance(raw, dict) else {}
     if isinstance(plain, str) and plain.strip():
+        plain = spoken(plain.strip())
         if not out:
             return {"ar": plain.strip(), "en": plain.strip()}
         lang = "ar" if ARABIC.search(plain) else "en"
@@ -469,7 +471,7 @@ def view(snap, languages: list[str]) -> dict:
         # `follows`: the page bottom shows the menu's links first, and `links` are its own after them.
         "footer": {"lines": lines, "links": _links_view(footer_links), "groups": groups, "follows": follows},
         "parked": {k: _links_view(parked.get(k)) for k in ("header", "bar", "footer")},
-        "pages": [{"id": str(p.id), "slug": p.slug, "titles": p.titles or {}, "status": p.status,
+        "pages": [{"id": str(p.id), "slug": p.slug, "titles": {k: spoken(v) for k, v in (p.titles or {}).items()}, "status": p.status,
                    "is_home": bool(p.is_home)} for p in snap.pages if p.status != "archived"]
         # What a module brings can be linked like a page of the shop's own, which wins its address.
         + [{"id": address, "slug": address, "titles": {"ar": ar, "en": en}, "status": "published", "is_home": False}

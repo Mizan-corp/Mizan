@@ -121,6 +121,11 @@ class DataShapes(unittest.TestCase):
         self.assertEqual(blocks['home']['product_rail']['settings']['desktop'], {'source': 'new', 'limit': 8})
         self.assertEqual(blocks['home']['category_tiles']['settings']['desktop'], {'limit': kit.HOME_CATEGORY_TILES})
         hero = blocks['home']['shop_hero']['content']['ar']
+        self.assertEqual((hero['primary_href'], hero['secondary_href'], hero['secondary_label']), ('/shop', '/track', 'تتبع جهازك'))
+
+    def test_a_shop_nobody_follows_a_device_at_offers_whatsapp_beside_the_shop(self):
+        home = build(sells={'products': True, 'services': True, 'track': False, 'accounts': False})[0]['home']
+        hero = next(n for n in nodes(home['tree']) if n['type'] == 'shop_hero')['content']['ar']
         self.assertEqual((hero['primary_href'], hero['secondary_href']), ('/shop', 'https://wa.me/201067790350'))
 
     def test_the_product_page_reads_the_route_record(self):
@@ -191,8 +196,8 @@ class WhatIsBuilt(unittest.TestCase):
             return [n for n in nodes(pages['policies']['tree']) if n['type'] == 'text'][-1]['content'][lang]['html']
         pages, _ = build()
         ar, en = privacy(pages, 'ar'), privacy(pages, 'en')
-        self.assertIn('السلة التي لا تُكمل بها طلبًا نحذفها بعد 30 يومًا من آخر تعديل عليها، '
-                      'أو بعد 90 يومًا إذا كنت مسجّلًا الدخول.', ar)
+        self.assertIn('السلة اللي ما كمّلتش بيها طلب بنمسحها بعد 30 يوم من آخر تعديل عليها، '
+                      'أو بعد 90 يوم لو مسجّل دخولك.', ar)
         self.assertIn('A cart you leave without ordering is deleted 30 days after its last change, '
                       'or 90 days if you are signed in.', en)
         self.assertEqual(ar.count('السلة'), 1)

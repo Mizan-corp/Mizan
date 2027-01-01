@@ -8,10 +8,10 @@
 export const PRESET_COPY: Record<string, Record<string, readonly [string, string]>> = {
   cart: {title: ['سلة التسوق', 'Shopping cart']},
   checkout: {title: ['إتمام الطلب', 'Checkout']},
-  maintenance_track: {title: ['تتبع الصيانة', 'Track your repair']},
+  maintenance_track: {title: ['تتبع جهازك', 'Track your device']},
   account: {title: ['حسابك', 'Your account']},
   service_request: {title: ['اطلب خدمة', 'Request a service'],
-                    intro: ['أخبرنا بما تحتاجه وسنتصل بك.', 'Tell us what you need and we will call you.']},
+                    intro: ['قول لنا محتاج إيه وهنكلمك.', 'Tell us what you need and we will call you.']},
   services_catalog: {title: ['خدماتنا', 'Our services']},
   account_wishlist: {title: ['محفوظاتي', 'Saved items']},
   account_orders: {title: ['طلباتي', 'Your orders']},

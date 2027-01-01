@@ -28,6 +28,7 @@ LIMITS = {
     "why_title": 120,     # a heading
     "why_item": 120,      # icon_list item text
     "services_label": 40,  # header link label (check_settings, 40) and page title (120)
+    "ask_label": 120,     # a heading: «اطلب أي جهاز أو قطعة»
     "policy_title": 120,  # heading and page title bound
     "policy_body": 2000,  # one text block
 }
@@ -73,10 +74,11 @@ def site_kit_problems(value) -> list[str]:
     if not isinstance(sells, dict) or set(sells) != set(SELLS_KEYS) or any(type(v) is not bool for v in sells.values()):
         problems.append("sells needs products, services, track and accounts as true/false")
     labels = value["labels"]
-    if not isinstance(labels, dict) or set(labels) != {"services"}:
-        problems.append("labels needs exactly services")
+    if not isinstance(labels, dict) or set(labels) != {"services", "ask"}:
+        problems.append("labels needs exactly services and ask")
     else:
         pair("labels.services", labels["services"], LIMITS["services_label"])
+        pair("labels.ask", labels["ask"], LIMITS["ask_label"])
     policies = value["policies"]
     if not isinstance(policies, dict) or set(policies) != set(POLICY_KEYS):
         problems.append("policies needs exactly " + ", ".join(POLICY_KEYS))

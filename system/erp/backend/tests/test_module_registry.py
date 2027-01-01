@@ -199,7 +199,7 @@ FRONTEND = REPO / "system" / "erp" / "frontend" / "src"
 # What an activity's folder may hold (ADR-010 D1); first-party activities may also share Python
 # code between their modules at the root.
 ACTIVITY_ENTRIES = {"activity.json", "layout.json", "site_kit.json", "positions.json", "seed.py", "README.md", "modules", "variants", "themes",
-                    "seed", "i18n", "assets", "__pycache__", "__init__.py"}
+                    "seed", "names_en.py", "i18n", "assets", "__pycache__", "__init__.py"}
 
 
 def test_modules_live_in_their_home_activity():

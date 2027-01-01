@@ -2,7 +2,7 @@
   "id": "electronics",
   "module": "inventory",
   "status": "active",
-  "description": "Repair & electronics shop (ERP-GAPS §3.1): a product says whether it is new, used or refurbished, its warranty in months and what comes in the box. All three are public (the site may show them); the product page lists only product attributes today.",
+  "description": "Repair & electronics shop (ERP-GAPS §3.1): a product says whether it is new, used or refurbished, its warranty in months and what comes in the box. All three are public (the site may show them): the condition is in the product page's specs, and a used or refurbished product's card says so (on_card); the other two aren't on the site today.",
   "screens": {},
   "fields": {
     "product": [
@@ -12,6 +12,7 @@
         "label_en": "Condition",
         "type": "choice",
         "public": true,
+        "on_card": ["used", "refurbished"],
         "options": [
           {"value": "new", "label": "جديد", "label_en": "New"},
           {"value": "used", "label": "مستعمل", "label_en": "Used"},

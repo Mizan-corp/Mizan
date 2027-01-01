@@ -176,24 +176,24 @@ class PublicRequestTests(unittest.IsolatedAsyncioTestCase):
         create = AsyncMock()
         res, _, _ = await post(good_form(website="http://spam"), db=db, create=create)
         self.assertEqual(res.status_code, 303)
-        self.assertEqual(res.headers["location"], "/site/site/home?form_sent=n_req001")
+        self.assertEqual(res.headers["location"], "/site/site/home?form_sent=n_req001#mz-f-n_req001-sent")
         db.execute.assert_not_called()
         create.assert_not_awaited()
 
     async def test_only_a_new_enquiry_gets_its_reference_a_replay_gets_none(self):
         create = AsyncMock(return_value=(types.SimpleNamespace(reference=REF), False))
         res, _, _ = await post(good_form(), create=create)
-        self.assertEqual(res.headers["location"], f"/site/site/home?form_sent=n_req001&ref={REF}")
+        self.assertEqual(res.headers["location"], f"/site/site/home?form_sent=n_req001&ref={REF}#mz-f-n_req001-sent")
         pr._hits.clear()
         create = AsyncMock(return_value=(types.SimpleNamespace(reference=REF), True))
         res, _, _ = await post(good_form(), create=create)
-        self.assertEqual(res.headers["location"], "/site/site/home?form_sent=n_req001")
+        self.assertEqual(res.headers["location"], "/site/site/home?form_sent=n_req001#mz-f-n_req001-sent")
         self.assertNotIn(REF, res.headers["location"])
 
     async def test_a_request_becomes_an_enquiry_with_the_server_side_service_name(self):
         res, db, create = await post(good_form(), query={"lang": "en"})
         self.assertEqual(res.status_code, 303)
-        self.assertEqual(res.headers["location"], f"/site/site/home?form_sent=n_req001&ref={REF}&lang=en")
+        self.assertEqual(res.headers["location"], f"/site/site/home?form_sent=n_req001&ref={REF}&lang=en#mz-f-n_req001-sent")
         create.assert_awaited_once()
         kwargs = create.await_args.kwargs
         self.assertEqual(kwargs["tenant_id"], TID)

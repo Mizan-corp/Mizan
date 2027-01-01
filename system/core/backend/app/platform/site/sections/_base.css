@@ -114,8 +114,9 @@ main:focus{outline:none}
 .mz-s:is(.mz-surface-ink,.mz-surface-brand){--mz-photo-plate:linear-gradient(160deg,#f3f7f9,#e2ecf1)}
 /* the small product card (_partials/product_card.html) */
 .mz-mini{position:relative;display:flex;flex-direction:column;block-size:100%}
-.mz-mini-photo.mz-plate{display:flex;align-items:center;justify-content:center;aspect-ratio:1;border-radius:var(--mz-radius-tile);background:var(--mz-photo-plate)}
+.mz-mini-photo.mz-plate{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1;border-radius:var(--mz-radius-tile);background:var(--mz-photo-plate)}
 .mz-mini-photo img{padding:.75rem}
+.mz-mini-tag{position:absolute;inset-block-end:.5rem;inset-inline-start:.5rem;padding:.125rem .625rem;border:1px solid var(--mz-border-strong);border-radius:999px;background:var(--mz-bg);color:var(--mz-fg);font-size:.75rem;font-weight:600}
 .mz-mini-photo>.mz-i{inline-size:2.5rem;block-size:2.5rem;color:var(--mz-border-strong)}
 .mz-mini-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;min-block-size:2.75em;margin:.625rem .125rem 0;font-size:.9375rem;font-weight:600;line-height:1.375}
 :lang(ar) .mz-mini-name{min-block-size:2.9em;line-height:1.45}

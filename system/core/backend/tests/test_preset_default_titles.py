@@ -95,7 +95,7 @@ class AnUntouchedDefaultReadsInThePageLanguage(unittest.TestCase):
             "title": "Request a service", "intro": "Tell us what you need and we will call you."}}),
             lang="ar", form_action_base="/forms/site/services", services={"items": []})
         self.assertIn('<p class="mz-form-title">اطلب خدمة</p>', html)
-        self.assertIn('<p class="mz-form-note">أخبرنا بما تحتاجه وسنتصل بك.</p>', html)
+        self.assertIn('<p class="mz-form-note">قول لنا محتاج إيه وهنكلمك.</p>', html)
 
 
 class OwnerCopyIsUnchanged(unittest.TestCase):

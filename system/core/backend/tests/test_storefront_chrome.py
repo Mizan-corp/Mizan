@@ -158,6 +158,27 @@ def test_tab_bar_is_derived_from_the_header_with_the_cart_count():
     assert re.search(r'<nav class="mz-tabbar".*?<a href="/site/s/" aria-current="page">', home)
 
 
+def test_a_repair_shops_tab_bar_has_following_a_device():
+    from storefront_parity_cases import REPAIR, REPAIR_FULL
+    def tabs(theme, **kw):
+        bar = re.search(r'<nav class="mz-tabbar".*?</nav>', doc(page(band()), copy.deepcopy(theme), **kw)).group(0)
+        return bar, re.findall(r"<span>([^<]+)</span>", bar)
+    bar, names = tabs(REPAIR, page_path="track")
+    assert names == ["الرئيسية", "المتجر", "الخدمات", "تتبع جهازك", "السلة"] and '/site/s/track" aria-current="page"' in bar
+    # Six things for five places: services stays in the menu.
+    assert tabs(REPAIR_FULL, lang="en")[1] == ["Home", "Shop", "Track device", "Cart", "My account"]
+
+
+def test_the_footer_names_whatsapp_once():
+    from storefront_parity_cases import OWNER, REPAIR_FULL
+    def footer(theme):
+        return doc(page(band()), copy.deepcopy(theme)).split("<footer")[1]
+    named = footer(OWNER)  # the line that says its number is the link
+    assert named.count("https://wa.me/") == 1 and re.search(r'<a href="https://wa\.me/201067790350"><span dir="auto">هاتف وواتساب: ', named)
+    phone = footer(REPAIR_FULL)  # a phone line isn't WhatsApp's, whatever its number
+    assert phone.count("https://wa.me/") == 1 and '<a href="https://wa.me/201067790350">واتساب</a>' in phone and '<span dir="auto">تليفون: ' in phone
+
+
 def test_no_tab_bar_with_fewer_than_three_tabs():
     theme = copy.deepcopy(WIRYA)
     theme["header"]["icons"] = []

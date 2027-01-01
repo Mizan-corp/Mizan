@@ -7,9 +7,9 @@ import {groupLocked,groupRows,groups,insertRows,moveGroup,removeGroup,rowAfter,s
 const pages=kit as unknown as Record<'home'|'shop'|'product'|'checkout'|'policies',PageNode>;
 const home=pages.home;
 const gallery=(over:Partial<Gallery['data']>={},reasons:Record<string,string>={}):Gallery=>({
- kinds:['products','category','categories','services','banner','why','reviews','faq','hours','whatsapp'].map(kind=>({kind:kind as never,group:'yours',reason:reasons[kind]??null})),
+ kinds:['products','category','categories','services','banner','why','reviews','faq','ask','hours','whatsapp'].map(kind=>({kind:kind as never,group:'yours',reason:reasons[kind]??null})),
  data:{languages:['ar','en'],products:[{id:'p1',name:'ماوس',name_en:'Mouse',price:'295',image_url:null,category_id:'c1'}],categories:[{id:'c1',name:'ماوسات',count:1}],
-  services:[],whatsapp:'01012345678',pages:['/','/shop','/contact','/category'],...over},
+  services:[],whatsapp:'01012345678',pages:['/','/shop','/contact','/category'],ask:{ar:'اطلب أي جهاز أو قطعة',en:'Ask for any device or part'},...over},
  limits:{card_sections:4,fixed_cards:12,counts:[2,4,6]},starter:[]});
 const card=(limit:number):PageNode=>({id:'n_cardrow'+limit+'0000001',type:'columns',settings:{},content:{},children:[{id:'n_cardcol'+limit+'0000001',type:'column',settings:{},content:{},children:[],
  card:{schema:'mizan.page-card.experimental.v0',content:{ar:{module:'inventory',source:'website_cards',limit,targets:{name:'n_a',price:'n_b',image:'n_c'}}}} as never}]});
@@ -17,15 +17,15 @@ const card=(limit:number):PageNode=>({id:'n_cardrow'+limit+'0000001',type:'colum
 describe('a strip a module brings',()=>{
  const brought=(reason:string|null):Gallery=>{const g=gallery();return {...g,kinds:[...g.kinds,{kind:'module:notes',group:'yours',reason,
   name:{ar:'آخر الملاحظات',en:'Latest notes'},line:{ar:'سطر',en:'A line'},empty:{ar:'اكتب واحدة الأول.',en:'Write one first.'}}]}};
- it('is offered after the ten, in its own words',()=>{
+ it('is offered after the built-in ones, in its own words',()=>{
   const ar=offered(brought(null),'ar',s=>s,home),en=offered(brought(null),'en',s=>s,home);
-  expect(ar).toHaveLength(11);
-  expect(ar[10]).toEqual({kind:'module:notes',group:'yours',name:'آخر الملاحظات',line:'سطر',why:null});
-  expect(en[10]).toMatchObject({name:'Latest notes',line:'A line'});
-  expect(offered(gallery(),'ar',s=>s,home)).toHaveLength(10);
+  expect(ar).toHaveLength(12);
+  expect(ar[11]).toEqual({kind:'module:notes',group:'yours',name:'آخر الملاحظات',line:'سطر',why:null});
+  expect(en[11]).toMatchObject({name:'Latest notes',line:'A line'});
+  expect(offered(gallery(),'ar',s=>s,home)).toHaveLength(11);
  });
  it('says why it cannot be added yet, and takes no choices',()=>{
-  expect(offered(brought('اكتب واحدة الأول.'),'en',s=>s,home)[10].why).toBe('Write one first.');
+  expect(offered(brought('اكتب واحدة الأول.'),'en',s=>s,home)[11].why).toBe('Write one first.');
   expect(optionsBody('module:notes',defaults('module:notes',brought(null),home))).toEqual({});
   expect(optionsProblem('module:notes',{})).toBeNull();
  });

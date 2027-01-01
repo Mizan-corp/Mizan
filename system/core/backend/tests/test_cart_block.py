@@ -93,7 +93,7 @@ class EmptyStateBelongsToTheBlock(unittest.TestCase):
     def test_an_arabic_page_gets_the_arabic_empty_message(self):
         html = render_page(cart_tree({}, {"title": "سلة التسوق"}), lang="ar",
                            cart={"lines": [], "total": "", "set_base": SET_BASE})
-        self.assertIn("السلة فارغة.", html)
+        self.assertIn("السلة فاضية.", html)
 
     def test_a_page_can_word_its_own_empty_state(self):
         html = render_page(cart_tree({}, {**FULL_CONTENT, "empty_message": "Nothing here yet."}),

@@ -13,7 +13,8 @@
   ],
   "sells": {"products": false, "services": true, "track": false, "accounts": false},
   "labels": {
-    "services": {"ar": "العلاجات", "en": "Treatments"}
+    "services": {"ar": "العلاجات", "en": "Treatments"},
+    "ask": {"ar": "اسأل عن أي علاج", "en": "Ask about any treatment"}
   },
   "policies": {
     "returns": {
@@ -33,14 +34,14 @@
     "warranty": {
       "title": {"ar": "الشروط", "en": "Terms"},
       "body": {
-        "ar": "المعلومات في الموقع للتعريف بعلاجاتنا ولا تغني عن الكشف. الأسعار المعروضة تبدأ من، والتكلفة النهائية بتتحدد بعد الكشف وقبل ما نبدأ العلاج.",
+        "ar": "المعلومات في الموقع للتعريف بعلاجاتنا، ومش بديل عن الكشف. الأسعار المعروضة بتبدأ من، والتكلفة النهائية بتتحدد بعد الكشف وقبل ما نبدأ العلاج.",
         "en": "The information on this site introduces our treatments and does not replace an examination. Prices shown are starting prices; the final cost is set after the examination and before treatment starts."
       }
     },
     "privacy": {
       "title": {"ar": "سياسة الخصوصية", "en": "Privacy policy"},
       "body": {
-        "ar": "نجمع الاسم ورقم الهاتف وما تكتبه في طلبك عشان نتواصل معاك ونرتب ميعادك. بياناتك الصحية سرية، ولا نبيع بياناتك ولا نشاركها لأغراض تسويقية.",
+        "ar": "بناخد اسمك ورقم موبايلك واللي بتكتبه في طلبك عشان نتواصل معاك ونرتب ميعادك. بياناتك الصحية سرية، وما بنبيعش بياناتك ولا بنشاركها مع حد للتسويق.",
         "en": "We collect your name, phone number and what you write in your request to contact you and arrange your appointment. Your health information is confidential, and we do not sell your data or share it for marketing."
       }
     }

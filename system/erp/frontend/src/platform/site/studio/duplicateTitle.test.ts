@@ -9,7 +9,7 @@ const band=(id:string,kids:PageNode[])=>n(id+'r','columns',{},{desktop:{columns:
 const h1=(ar:string,en:string)=>n('h1','heading',{ar:{text:ar},en:{text:en}},{desktop:{level:1}});
 const cart=(content:PageNode['content'])=>n('cart','cart',content);
 const page=(...rows:PageNode[])=>n('root','section',{},{},rows);
-const CART={ar:{title:'سلة التسوق',empty_message:'السلة فارغة.'},en:{title:'Shopping cart',empty_message:'Your cart is empty.'}};
+const CART={ar:{title:'سلة التسوق',empty_message:'السلة فاضية.'},en:{title:'Shopping cart',empty_message:'Your cart is empty.'}};
 
 describe('a page title printed twice',()=>{
  it('finds the level-1 title followed by a titled cart, as on the Wirya cart page',()=>{
@@ -49,7 +49,7 @@ describe('a page title printed twice',()=>{
   const next=withoutBlockTitle(tree,'n_cart0000');
   assertNativeTree(next);
   const block=next.children![1].children![0].children![0];
-  expect(block.content).toEqual({ar:{title:'',empty_message:'السلة فارغة.'},en:{title:'',empty_message:'Your cart is empty.'}});
+  expect(block.content).toEqual({ar:{title:'',empty_message:'السلة فاضية.'},en:{title:'',empty_message:'Your cart is empty.'}});
   expect(next.children![0]).toEqual(tree.children![0]);
   expect(duplicateTitle(next,'ar')).toBeNull();
   expect(missingCopyCounts(next)).toEqual(missingCopyCounts(tree));

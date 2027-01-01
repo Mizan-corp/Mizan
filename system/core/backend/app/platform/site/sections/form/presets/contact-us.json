@@ -35,7 +35,7 @@
         "id": "i_femail",
         "kind": "email",
         "label": {
-          "ar": "البريد الإلكتروني",
+          "ar": "الإيميل",
           "en": "Email"
         }
       },
