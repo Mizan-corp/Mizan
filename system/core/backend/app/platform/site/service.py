@@ -24,12 +24,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.framework.manifest import page_problems, page_url
+from app.platform.site import stand_ins
 from app.platform.site.data_reads import data_read_sources, has_data_reads
 from app.platform.site.addresses import RESERVED, Addresses
 from app.platform.site.assemble import has_data_bindings
 from app.platform.site.documents import clean_document, document_problems, is_schema2, place_problems
 from app.platform.site.models import SitePage, SitePageDraftSnapshot, SitePageRevision, SiteSettings
 from app.platform.site.outside_links import allowed_embed, allowed_outside, markup_images_off_site
+from app.platform.site.sections.kinds import CAN_WAIT, MUST, Problem
 from app.platform.site.site_document import SITE_KIND, default_site_document, languages_of, site_document_problems
 from app.platform.site.versions import restored
 from app.platform.tenancy.context import current_tenant_id
@@ -111,25 +113,30 @@ async def _section_types(db: AsyncSession) -> dict:
 
 async def document_check(db: AsyncSession, tree, *, kind: str, template: str | None,
                          page_id: uuid.UUID | None = None, languages=None, publish: bool = False,
-                         types: dict | None = None) -> tuple:
+                         types: dict | None = None, live=None) -> tuple:
     """A schema-2 document (ADR-021 D2, D6) or the site document (D7) as a save or a publish
-    would store it (rich text cleaned), with every problem found."""
+    would store it (rich text cleaned), with every problem found. `live`: what is published of it now."""
     if kind == SITE_KIND:
         return tree, site_document_problems(tree, publish=publish)
     types = types if types is not None else await _section_types(db)
     if is_schema2(tree) and isinstance(tree.get("sections"), list) and not publish:
         tree = clean_document(tree, types)
-    return tree, document_problems(tree, kind=kind, template=template, types=types, site_languages=languages,
-                                   publish=publish, other_ids=await _other_section_ids(db, page_id))
+    problems = document_problems(tree, kind=kind, template=template, types=types, site_languages=languages,
+                                 publish=publish, other_ids=await _other_section_ids(db, page_id))
+    if publish:
+        ours = {f"sections.{place}" for _, place in stand_ins.added(tree, live, languages)}
+        problems = [p for p in problems if p.path not in ours or p.level != CAN_WAIT] + [
+            Problem(path, "has our words in a customer's place", MUST) for path in sorted(ours)]
+    return tree, problems
 
 
 async def check_document(db: AsyncSession, tree, *, kind: str, template: str | None,
-                         page_id: uuid.UUID | None = None, languages=None, publish: bool = False) -> dict:
+                         page_id: uuid.UUID | None = None, languages=None, publish: bool = False, live=None) -> dict:
     """The document checked for a save or a publish; returns it as stored. A save is refused on
     a wrong shape, a publish also on what is missing in the site's languages (`must`). Run here,
     never when a visitor opens the page."""
     tree, problems = await document_check(db, tree, kind=kind, template=template, page_id=page_id,
-                                          languages=languages, publish=publish)
+                                          languages=languages, publish=publish, live=live)
     blocking = [p for p in problems if p.level != "can_wait"]
     if blocking:
         what = "إعدادات الموقع" if kind == SITE_KIND else "الصفحة"
@@ -280,9 +287,12 @@ async def publish(db: AsyncSession, page_id: uuid.UUID, user_id: uuid.UUID | Non
     if page.kind != "page" or is_schema2(page.draft_tree):
         languages = await site_languages(db) or tuple(page.titles or {})
         await check_document(db, page.draft_tree, kind=page.kind, template=page.template, page_id=page.id,
-                             languages=languages, publish=True)
+                             languages=languages, publish=True, live=page.published_tree)
         return await _write_publish(db, page, user_id, commit=commit)
     await check_bound_tree(db, page.draft_tree)
+    ours = stand_ins.added(page.draft_tree, page.published_tree, tuple(page.titles or {}) or None)
+    if ours:
+        raise HTTPException(422, stand_ins.refusal(ours[0][0]))
     # Bound (dynamic) trees: the visitor runtime resolves them per request under
     # an activation with allow_connected_data=True, which no current flow can
     # create (set_public_access pins False, and enabling it is a separate,
@@ -376,7 +386,7 @@ async def _site_changes(db: AsyncSession, *, locked: bool = False) -> tuple[list
     found: list[dict] = []
     for page in list(changed):
         _, problems = await document_check(db, page.draft_tree, kind=page.kind, template=page.template,
-                                           page_id=page.id, publish=True, types=types,
+                                           page_id=page.id, publish=True, types=types, live=page.published_tree,
                                            languages=languages or tuple(page.titles or {}))
         waits = page.kind == "page" and page.slug in hidden and any(p.level != "can_wait" for p in problems)
         if waits:

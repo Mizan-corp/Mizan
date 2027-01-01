@@ -15,6 +15,7 @@ const SAYS: [RegExp, string][] = [
   [/^is empty in this language$|^has no label in this language$/, 'مش مكتوب باللغة دي'],
   [/^has no alt text$/, 'محتاج وصف للصورة'],
   [/^still has our example words$/, 'القسم ده لسه فيه كلام المثال'],
+  [/^has our words in a customer's place$/, 'فيه كلام مثال مكان كلام العملاء. اكتب كلام عميل حقيقي واسمه، أو امسح القسم'],
 ];
 const LANGUAGE: Record<string, string> = { ar: 'عربي', en: 'English' };
 

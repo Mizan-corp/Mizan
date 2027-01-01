@@ -1113,7 +1113,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                          prefixed: bool = False, category_segments: dict | None = None,
                          form_field: str | None = None, form_typed: dict | None = None) -> str:
     from app.framework.manifest import page_problems
-    from app.platform.site import service
+    from app.platform.site import service, stand_ins
     from app.platform.site.render import readable_categories, render_document
     from app.platform.site.storefront.bindings import resolve_tree
     from app.platform.site.storefront.registry import (scalar_registry, collection_registry,
@@ -1121,7 +1121,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
     from app.platform.site.storefront.repeats import has_repeat
     from app.platform.site.storefront.card_runtime import has_card, resolve_cards
 
-    tree = page.published_tree
+    tree = stand_ins.shown(page.published_tree)
     titles = page.titles or {}
     languages = [k for k in titles.keys() if isinstance(k, str) and k] or ["en"]
     lang = _page_language(titles, lang_override)
@@ -1591,6 +1591,7 @@ async def section_page(db: AsyncSession, request: Request, row, page, slug: str,
     correct (public_forms.py), the site's not-found page, or one a module brings (public_module_pages.py), which
     has its own `address`. `row`: its activation; `page`: the page; `tried`: the try-out it is part of
     (website_api/tryout.py)."""
+    from app.platform.site import stand_ins
     from app.platform.site.assemble import public_html
     from app.platform.site.render import _whatsapp_href
     from app.platform.site.shop_details import contacts
@@ -1602,6 +1603,7 @@ async def section_page(db: AsyncSession, request: Request, row, page, slug: str,
     details = _shown_details(row)
     theme = row.activation_theme if isinstance(row.activation_theme, dict) else {}
     served = await _served_pages(db, host, slug, row.tid)
+    page = SimpleNamespace(slug=page.slug, titles=page.titles, published_tree=stand_ins.shown(page.published_tree))
     return await public_html(
         db, tenant_id=row.tid, page_row=page, lang=lang, link_base=base, path=path,
         canonical=f"https://{canonical_host}{path}" if canonical_host else None,
