@@ -93,7 +93,7 @@ def no_results_node(identity: list, query: str) -> dict:
     return {'id': nid, 'type': 'empty_state', 'settings': {'desktop': {'icon': 'Search', 'search': True}},
             'content': {
                 'en': {'title': f'No results for "{shown}"'[:120], 'text': 'Try a shorter or different word.'},
-                'ar': {'title': f'لا توجد نتائج عن "{shown}"'[:120], 'text': 'جرّب كلمة أقصر أو كلمة تانية.'}}}
+                'ar': {'title': f'مفيش نتايج عن "{shown}"'[:120], 'text': 'جرّب كلمة أقصر أو كلمة تانية.'}}}
 
 
 def _empty_results_node(plan: dict, query: str) -> dict:

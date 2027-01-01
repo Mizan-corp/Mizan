@@ -473,7 +473,7 @@ describe('the cart sample on the canvas', () => {
   };
   const html = (lang: string) => renderToStaticMarkup(createElement(TreePreview, { tree: cartTree as never, lang, device: 'desktop' }));
   it('shows the way on to checkout, inert', () => {
-    expect(html('ar')).toContain('<span class="mz-button mz-button-primary mz-cart-checkout" aria-disabled="true">متابعة إتمام الطلب</span>');
+    expect(html('ar')).toContain('<span class="mz-button mz-button-primary mz-cart-checkout" aria-disabled="true">كمّل الطلب</span>');
     expect(html('en')).toContain('Proceed to checkout</span>');
     expect(html('en')).not.toContain('<a class="mz-button mz-button-primary mz-cart-checkout"');
   });

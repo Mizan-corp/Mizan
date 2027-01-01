@@ -724,6 +724,10 @@ async def test_a_shop_on_1_0_3_keeps_the_samples_it_made_its_own(made):  # noqa:
     async def listed():
         return {(t, i): state for t, i, state in await _exec(tid, "SELECT table_name, record_id, state FROM sample_records WHERE tenant_id = :t")}
 
+    # As that version made them: its sample categories had no English name.
+    for table in ("categories", "subcategories"):
+        await _exec(tid, f"UPDATE {table} SET name_en = NULL WHERE tenant_id = :t AND is_demo")
+        await _exec(tid, f"UPDATE sample_records SET state = state || '{{\"name_en\": null}}'::jsonb WHERE tenant_id = :t AND table_name = '{table}'")
     as_made = await listed()
     await _exec(tid, "DELETE FROM sample_records WHERE tenant_id = :t")
     mine = {table: str(await _one(tid, f"SELECT id FROM {table} WHERE tenant_id = :t AND is_demo ORDER BY id LIMIT 1"))

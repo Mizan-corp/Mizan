@@ -19,14 +19,14 @@ def _no_price(r) -> bool:
 
 async def _drawn(db, context, c, rows, category=None) -> list[dict]:
     """`rows` as cards. `offer`: what a visitor can do with one: put it in the cart, ask for the price nobody set
-    (a product without one is never sold), read that it needs a prescription ("rx"), or nothing while it is out of stock."""
+    (a product without one is never sold), read that it needs a prescription ("rx"), or nothing while it is out of stock. `tag`: what sets it apart («مستعمل»)."""
     out = []
     for r, card in zip(rows, await catalog._cards(db, context, c, rows), strict=True):
         name, path = (category or {}).get(r.category_id, (None, None))
         offer = "rx" if r.by_prescription else "none" if card["availability"] == OUT_OF_STOCK else "ask" if _no_price(r) else "add"
         out.append({"item_key": card["id"], "name": card["name"][:200], "price": None if _no_price(r) else card["price"],
                     "compare_at": card["compare_at"], "image": card["image"], "stock": card["availability"],
-                    "offer": offer, "category": name, "category_path": path})
+                    "offer": offer, "tag": card["tag"], "category": name, "category_path": path})
     return out
 
 
@@ -122,7 +122,7 @@ def _text(most: int, nullable: bool = False) -> dict:
 _MONEY = {"type": "money", "semantic": "display_money", "nullable": True}
 _IMAGE = {"type": "media", "semantic": "display_media", "nullable": True}
 _CARD = {"name": _text(200), "price": _MONEY, "compare_at": _MONEY, "image": _IMAGE, "stock": _text(16, True),
-         "offer": _text(8), "category": _text(80, True), "category_path": _text(200, True)}
+         "offer": _text(8), "tag": _text(64, True), "category": _text(80, True), "category_path": _text(200, True)}
 
 
 PRODUCTS, CATEGORIES_SAID = {"ar": "المنتجات", "en": "Products"}, {"ar": "الفئات", "en": "Categories"}

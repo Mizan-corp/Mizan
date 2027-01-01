@@ -99,7 +99,7 @@ def footer_socials(details: Mapping) -> list[dict]:
 # What a `contact` or `form` section can show of the profile, in the order it is drawn when none is chosen.
 FACTS = ("phone", "whatsapp", "email", "address", "hours", "socials")
 _TITLES = {"phone": ("phone", "الهاتف", "Phone"), "whatsapp": ("whatsapp", "واتساب", "WhatsApp"),
-           "email": ("Mail", "البريد الإلكتروني", "Email"), "address": ("MapPin", "العنوان", "Address"),
+           "email": ("Mail", "الإيميل", "Email"), "address": ("MapPin", "العنوان", "Address"),
            "hours": ("Clock", "مواعيد العمل", "Opening hours"), "socials": ("Globe", "تابعنا", "Follow us")}
 _OPEN_MAP = {"ar": "افتح الموقع على الخريطة", "en": "Open the map"}
 

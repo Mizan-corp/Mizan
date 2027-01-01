@@ -15,7 +15,7 @@ in `system/core/backend/app/framework/module_template/`, and applied by
 
 - `<activity>` is the module's **home activity**, one full word (`pharmacy`, `restaurant`,
   `healthcare`), defined in `app/activities/<activity>/activity.json`, with its demo data in
-  `seed.py` and its job titles in `positions.json` (`[{"code", "name", "name_en",
+  `seed.py`, the English names of the demo categories and products in `names_en.py`, and its job titles in `positions.json` (`[{"code", "name", "name_en",
   "suggested_roles"}]`, roles from `platform/permissions/roles.py`). `general` holds what every
   activity inherits, including the positions every business has; an activity doesn't repeat them.
   An activity whose shops work in more than one way lists them in `activity.json` as `sizes` (`app/framework/sizes.py`,

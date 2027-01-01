@@ -212,7 +212,7 @@ class WhatJustHappenedTests(unittest.TestCase):
     def test_signing_out_says_so(self):
         # sf10 trial: sign-out landed on ?account=out with nothing said.
         self.assertIn('<p class="mz-form-success" role="status">You\'re signed out.</p>', self.out("out"))
-        self.assertIn('role="status">تم تسجيل خروجك.</p>', self.out("out", "ar"))
+        self.assertIn('role="status">خرجت من حسابك.</p>', self.out("out", "ar"))
 
     def test_a_deleted_account_says_so(self):
         self.assertIn('role="status">Your account is deleted. Orders you placed stay with the shop.</p>',

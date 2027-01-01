@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 from .documents import clean_document, document_problems, new_document
 from .outside_links import allowed_outside
 from .sections.kinds import TEMPLATE_ROUTES, UPLOAD
+from .spoken import spoken
 
 Words = dict[str, str]  # language → copy
 
@@ -59,7 +60,7 @@ def words(node: Mapping, name: str, languages: Iterable[str]) -> Words:
     for lang in languages:
         value = (content.get(lang) or {}).get(name) if isinstance(content.get(lang), dict) else None
         if isinstance(value, str) and value.strip():
-            out[lang] = value.strip()
+            out[lang] = spoken(value.strip())
     return out
 
 
@@ -307,7 +308,7 @@ class _Reader:
 
     @staticmethod
     def _label(kind: str) -> Words:
-        return {"name": {"ar": "الاسم", "en": "Name"}, "email": {"ar": "البريد الإلكتروني", "en": "Email"},
+        return {"name": {"ar": "الاسم", "en": "Name"}, "email": {"ar": "الإيميل", "en": "Email"},
                 "phone": {"ar": "رقم الموبايل", "en": "Mobile number"}, "message": {"ar": "الرسالة", "en": "Message"},
                 "submit": {"ar": "إرسال", "en": "Send"}, "success": {"ar": "وصلتنا رسالتك.", "en": "We got your message."}}[kind]
 

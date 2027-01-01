@@ -29,11 +29,14 @@ from app.platform.site import shop_details
 from app.platform.site.addresses import LANGUAGES
 from app.platform.site.outside_links import trusted_web_link
 from app.platform.site.simple.kit import node_id as _kit_node_id
+from app.platform.site.spoken import spoken, spoken_content
 from app.platform.tenancy import clock
 
 # «كل المنتجات» under a category's list. The kit used to write it in the heaviest style, over the page's own buttons;
 # the pages shops already have are drawn in the style it writes now.
 _ALL_PRODUCTS_BUTTON = _kit_node_id("category", "more/button")
+# «اطلب خدمة» on the home: the only button of its section, and the kit used to write it in the black style.
+_REQUEST_SERVICE_BUTTON = _kit_node_id("home", "services/button")
 
 # Order codes the checkout block echoes on its confirmation state: what numbering.code_series gives
 # (ORD-2612-0001, an activity's WO-2612-0001), older random codes (ORD-202612-4919) and those v156
@@ -212,7 +215,8 @@ def _content(node: dict, lang: str) -> dict:
     shows in Arabic there, marked lang="ar" (_render_node_inner, _in_language), the same
     way an interactive block's own title line falls back (_block_copy).
     """
-    return (node.get("content") or {}).get(lang) or {}
+    found = (node.get("content") or {}).get(lang) or {}
+    return spoken_content(found)
 
 
 # Blocks whose visible output is the author's copy in the served language, and the
@@ -261,9 +265,9 @@ def _container_emptied(ntype: str, node: dict, kids: str) -> bool:
 # than invented here.
 _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
     "form": {
-        "success_message": ("شكرًا لك. سنتواصل معك قريبًا.", "Thank you."),  # service_request success_message below
+        "success_message": ("شكرًا ليك. هنكلمك قريب.", "Thank you."),  # service_request success_message below
         "name_label": ("الاسم", "Name"),  # service_request name_label
-        "email_label": ("البريد الإلكتروني", "Email"),
+        "email_label": ("الإيميل", "Email"),
         "phone_label": ("رقم الموبايل", "Phone"),  # the form block's Arabic default since #390
         # A form with a phone field takes either the phone or the email (round-7 trial wording).
         "contact_needed": ("اكتب رقم موبايلك أو إيميلك", "Enter your phone number or email"),
@@ -271,7 +275,7 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
         "submit_label": ("إرسال", "Send"),
     },
     "account": {
-        "phone_label": ("رقم الهاتف", "Phone number"),  # maintenance_track phone_label
+        "phone_label": ("رقم الموبايل", "Phone number"),  # maintenance_track phone_label
         "signed_in_message": ("", "You are signed in."),  # gap: no Arabic source yet
         "signout_label": ("تسجيل الخروج", "Sign out"),  # AppShell.tsx: تسجيل الخروج
         "error_text": ("", "That code is not right. Try again."),  # gap: no Arabic source yet
@@ -282,12 +286,12 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
     "account_addresses": {
         "label_label": ("", "Label"),  # gap: no Arabic source yet
         "name_label": ("اسم المستلم", "Recipient name"),  # الاسم + المستلم (printing/dispatch.py)
-        "phone_label": ("رقم الهاتف", "Phone"),  # maintenance_track phone_label
+        "phone_label": ("رقم الموبايل", "Phone"),  # maintenance_track phone_label
         "address_label": ("العنوان", "Address"),  # contacts manifest: العنوان
-        "default_badge": ("افتراضي", "Default"),  # core manifest: «العملة الافتراضية»
+        "default_badge": ("الأساسي", "Default"),  # core manifest: «العملة الافتراضية»
         "save_label": ("حفظ العنوان", "Save address"),  # حفظ (translations.ts) + العنوان (contacts manifest)
         "signin_text": ("", "Sign in to see your addresses."),  # gap: no Arabic source yet
-        "saved_text": ("تم الحفظ", "Saved."),  # EntityPage.tsx: «تم الحفظ»
+        "saved_text": ("اتحفظ.", "Saved."),
         "full_text": ("", "You can save up to ten addresses."),  # gap: no Arabic source yet
         "error_text": ("", "Check the name, phone and address."),  # gap: no Arabic source yet
         "default_label": ("", "Make default"),  # gap: no Arabic source yet
@@ -308,28 +312,28 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
     },
     "services_catalog": {
         "starting_price_label": ("يبدأ من", "Starting from"),  # HelpdeskPage.tsx, the same services' screen: «يبدأ من»
-        "empty_message": ("لا توجد خدمات متاحة حاليًا.", "No services are listed yet."),  # service_request empty_message: «لا توجد خدمات متاحة للطلب حاليًا.»
+        "empty_message": ("مفيش خدمات متاحة دلوقتي.", "No services are listed yet."),
     },
     "cart": {
         "total_label": ("الإجمالي", "Total"),  # as on the invoice
-        "empty_message": ("السلة فارغة.", "Your cart is empty."),  # translations.ts pos.empty_cart: «السلة فارغة — ...»
+        "empty_message": ("السلة فاضية.", "Your cart is empty."),
         "qty_label": ("الكمية", "Quantity"),  # as on the invoice
         "update_label": ("تحديث", "Update"),  # ErrorBoundary.tsx: «تحديث الصفحة»
         "remove_label": ("إزالة", "Remove"),
-        "checkout_link": ("متابعة إتمام الطلب", "Proceed to checkout"),
+        "checkout_link": ("كمّل الطلب", "Proceed to checkout"),
     },
     "add_to_cart": {
-        "added_message": ("تمت الإضافة إلى السلة.", "Added to your cart."),  # EntityPage.tsx «تمت الإضافة» + السلة (the header's cart label)
+        "added_message": ("اتضاف للسلة.", "Added to your cart."),
         "view_cart": ("عرض السلة", "View cart"),  # «عرض الفروع» (branches) pattern + السلة
     },
     "checkout": {
-        "success_message": ("تم استلام طلبك بنجاح!", "Thank you! We will call you to confirm your order."),
+        "success_message": ("طلبك وصلنا!", "Thank you! We will call you to confirm your order."),
         "order_label": ("رقم الطلب", "Order number"),
         # A confirmation address without its order (sf5 trial): true for whoever opens it.
         "unconfirmed_message": ("لو طلبت من المحل، هنكلمك على رقمك نأكد الطلب.",  # shop_render next_1: «هنكلمك نأكد الطلب والعنوان.»
                                 "If you ordered from this shop, we will call you on your number to confirm it."),
         "name_label": ("الاسم", "Name"),  # service_request name_label
-        "phone_label": ("رقم الهاتف", "Phone"),  # maintenance_track phone_label
+        "phone_label": ("رقم الموبايل", "Phone"),  # maintenance_track phone_label
         "address_label": ("العنوان", "Address"),  # contacts manifest: العنوان
         "notes_label": ("ملاحظات", "Notes"),  # as on the invoice
         "submit_label": ("تأكيد الطلب", "Place order"),
@@ -387,10 +391,10 @@ def _label(lang: str, value, block: str, key: str) -> str:
 _PRESET_COPY: dict[str, dict[str, tuple[str, str]]] = {
     "cart": {"title": ("سلة التسوق", "Shopping cart")},
     "checkout": {"title": ("إتمام الطلب", "Checkout")},
-    "maintenance_track": {"title": ("تتبع الصيانة", "Track your repair")},
+    "maintenance_track": {"title": ("تتبع جهازك", "Track your device")},
     "account": {"title": ("حسابك", "Your account")},
     "service_request": {"title": ("اطلب خدمة", "Request a service"),
-                        "intro": ("أخبرنا بما تحتاجه وسنتصل بك.", "Tell us what you need and we will call you.")},
+                        "intro": ("قول لنا محتاج إيه وهنكلمك.", "Tell us what you need and we will call you.")},
     "services_catalog": {"title": ("خدماتنا", "Our services")},
     "account_wishlist": {"title": ("محفوظاتي", "Saved items")},
     "account_orders": {"title": ("طلباتي", "Your orders")},
@@ -429,7 +433,7 @@ def _block_copy(node: dict, lang: str, key: str, cls: str) -> str:
     preset = _PRESET_COPY.get(str(node.get("type")), {}).get(key)
     base = lang.split("-")[0]
     for code in (lang, "en", "ar"):
-        value = (langs.get(code) or {}).get(key)
+        value = spoken((langs.get(code) or {}).get(key))
         if isinstance(value, str) and value.strip():
             if code == lang:
                 return f'<p class="{cls}">{_esc(value)}</p>'
@@ -989,14 +993,14 @@ def _track_price(result: dict, track, lang: str) -> str:
         return ""
     parts = []
     if isinstance(track, dict) and track.get("price_changed") is True:
-        parts.append(f'<p role="alert">{"تغيّر السعر قبل تسجيل ردك. هذا هو السعر الحالي." if ar else "The price changed before your answer was saved. This is the current one."}</p>')
+        parts.append(f'<p role="alert">{"السعر اتغيّر قبل ما ردك يتسجل. ده السعر دلوقتي." if ar else "The price changed before your answer was saved. This is the current one."}</p>')
     inspection = price.get("purpose") == "inspection"
     what = ("تكلفة الكشف" if inspection else "تكلفة الإصلاح") if ar else ("Inspection cost" if inspection else "Repair cost")
     parts.append(f'<p class="mz-track-amount">{_esc(what)}: <bdi>{_esc(amount)}</bdi></p>')
     if (part := price.get("inspection")) is not None:  # one the customer had agreed to before the repair
         shown = money.format(part, lang, price.get("currency"))
         parts.append(f'<p>{_esc(f"منها {shown} للكشف" if ar else f"Including {shown} for the inspection")}</p>' if part else
-                     f'<p>{"الكشف محسوب ضمن هذا المبلغ" if ar else "The inspection is included in this amount"}</p>')
+                     f'<p>{"الكشف محسوب في المبلغ ده" if ar else "The inspection is included in this amount"}</p>')
     note = price.get("note")
     if isinstance(note, str) and note:
         parts.append(f'<p class="mz-track-covers">{_esc(note)}</p>')
@@ -1216,6 +1220,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         style = s.get("style") if s.get("style") in ("primary", "secondary", "ghost", "soft") else "primary"
         if style == "secondary" and node.get("id") == _ALL_PRODUCTS_BUTTON:
             style = "ghost"
+        if style == "secondary" and node.get("id") == _REQUEST_SERVICE_BUTTON:
+            style = "primary"
         return f'<a class="mz-button mz-button-{style}" href="{_esc(href)}"{_new_tab(href)}>{_esc(c.get("label", ""))}</a>'
     if ntype == "icon_list":
         items = []
@@ -1374,7 +1380,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         action = f"{base}/code?lang={lang}"
         refused = _phone_notice(lang) if info.get("marker") == "phone" else ""
         # What the visitor just did, said (sf10 trial: signing out showed nothing).
-        done = {"out": ("تم تسجيل خروجك.", "You're signed out."),
+        done = {"out": ("خرجت من حسابك.", "You're signed out."),
                 "deleted": ("اتمسح حسابك. طلباتك اللي اتعملت فاضلة عند المحل.",
                             "Your account is deleted. Orders you placed stay with the shop.")}.get(info.get("marker"))
         if done:
@@ -1644,16 +1650,17 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         node_id = node.get("id") if isinstance(node.get("id"), str) else ""
         ar = lang == "ar"
         # Default copy follows the page language; anything the merchant typed wins.
-        copy = {"success_message": ("شكرًا لك. سنتواصل معك قريبًا.", "Thank you. We will contact you soon."),
+        copy = {"success_message": ("شكرًا ليك. هنكلمك قريب.", "Thank you. We will contact you soon."),
                 "reference_label": ("رقم طلبك", "Your request number"),
-                "error_message": ("تعذر إرسال الطلب. راجع الاسم ورقم الهاتف والخدمة ثم حاول مرة أخرى.",
+                "error_message": ("الطلب ما اتبعتش. راجع الاسم ورقم الموبايل والخدمة وجرّب تاني.",
                                   "We could not send your request. Check your name, phone number and service, then try again."),
-                "submit_label": ("إرسال الطلب", "Send request"),
+                "submit_label": ("ابعت الطلب", "Send request"),
                 "name_label": ("الاسم", "Your name"),
-                "phone_label": ("رقم الهاتف", "Phone number"),
+                "phone_label": ("رقم الموبايل", "Phone number"),
                 "service_label": ("الخدمة", "Service"),
-                "note_label": ("ما الذي تحتاجه؟", "What do you need?"),
-                "empty_message": ("لا توجد خدمات متاحة للطلب حاليًا.", "No services are available to request yet.")}
+                "choose_label": ("اختار الخدمة", "Choose a service"),
+                "note_label": ("محتاج إيه؟", "What do you need?"),
+                "empty_message": ("مفيش خدمات متاحة للطلب دلوقتي.", "No services are available to request yet.")}
 
         def text(key):
             value = c.get(key)
@@ -1704,6 +1711,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                       f'disabled>{submit}</button></div>')
         items = info.get("items") if isinstance(info.get("items"), list) else []
         chosen = info.get("preselect") if isinstance(info.get("preselect"), str) else None
+        # Nothing is chosen for the visitor: a form sent without looking must not ask for the first service.
+        choose = f'<option value="">{_esc(text("choose_label"))}</option>'
         options = "".join(
             f'<option value="{_esc(str(i["key"]))}"'
             + (' selected' if chosen is not None and str(i["key"]) == chosen else '')
@@ -1721,7 +1730,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                         '<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>')
             body = "".join((field("name", control("name", "text")),
                             field("phone", control("phone", "tel")),
-                            field("service", control("service", "select", options)),
+                            field("service", control("service", "select", choose + options)),
                             field("note", control("note", "textarea"))))
             return (f'<form class="mz-form mz-service-request" method="post" action="{_esc(action)}">'
                     + "".join(parts) + body + honeypot
@@ -2020,16 +2029,16 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             return '<div class="mz-form mz-track mz-track-result">' + "".join(parts) + '</div>'
         if isinstance(track, dict) and track.get("not_found") is True:
             msg = c.get("not_found_text") or (
-                "لم نجد طلبًا بهذا الكود ورقم الهاتف. راجع البيانات وحاول مرة أخرى." if ar
+                "ما لقيناش جهاز بالكود ورقم الموبايل دول. راجعهم وجرّب تاني." if ar
                 else "We could not find a repair for that code and phone number. Check both and try again.")
             parts.append(f'<p class="mz-form-error" role="alert">{_esc(msg)}</p>')
         elif isinstance(track, dict) and track.get("expired") is True:
-            msg = ("انتهت صلاحية الصفحة قبل تسجيل ردك. اكتب الكود ورقم الهاتف مرة أخرى لترى آخر حالة." if ar
+            msg = ("الصفحة فضلت مفتوحة كتير وردك ما اتسجلش. اكتب الكود ورقم الموبايل تاني عشان تشوف آخر حالة." if ar
                    else "This page ran out of time before your answer was saved. Enter the code and phone number again "
                         "to see where things stand.")
             parts.append(f'<p class="mz-form-error" role="alert">{_esc(msg)}</p>')
         fields = [("code", c.get("code_label") or ("كود التتبع" if ar else "Tracking code"), "text", 12),
-                  ("phone", c.get("phone_label") or ("رقم الهاتف" if ar else "Phone"), "tel", 32)]
+                  ("phone", c.get("phone_label") or ("رقم الموبايل" if ar else "Phone"), "tel", 32)]
         for fname, flabel, fkind, fmax in fields:
             field_id = f"mz-f-{node_id}-{fname}"
             label_html = f'<label class="mz-form-label" for="{_esc(field_id)}">{_esc(flabel)}</label>'
@@ -2566,14 +2575,14 @@ def _chrome_label(value, lang: str, plain: str = "") -> str:
         if isinstance(active, str):
             text = active.strip()
     if text:
-        return text
+        return spoken(text)
     fallback = plain.strip() if isinstance(plain, str) else ""
     if fallback:
-        return fallback
+        return spoken(fallback)
     if isinstance(value, dict):
         other = value.get("en" if lang == "ar" else "ar")
         if isinstance(other, str) and other.strip():
-            return other.strip()
+            return spoken(other.strip())
     return ""
 
 
@@ -2957,6 +2966,8 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
                 name = entry.get("icon")
                 if href is None or not isinstance(label, str) or not label.strip() or name not in _SOCIAL_ICONS:
                     continue
+                if storefront and href == _whatsapp_href(theme):
+                    continue  # «تواصل معنا» beside it has the shop's WhatsApp
                 sparts.append(f'<a class="mz-footer-social" href="{_esc(_site_link(href, link_base, link_lang))}" aria-label="{_esc(label.strip()[:40])}" title="{_esc(label.strip()[:40])}">{_social_icon(str(name))}</a>')
             if sparts:
                 socials_html = f'<div class="mz-footer-socials">{"".join(sparts)}</div>'
@@ -3018,6 +3029,7 @@ STOREFRONT_BLOCKS = ("page_band", "empty_state") + _SHOP_TYPES
 _TAB_ICONS = {
     "home": '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/>',
     "grid": '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+    "track": '<rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3h6v1.5"/><path d="m9 13 2 2 4-4"/>',
     "wrench": '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.8 2.8-2-2 2.8-2.8z"/>',
     "cart": _HEADER_ICONS["cart"],
     "user": _HEADER_ICONS["user"],
@@ -3025,9 +3037,10 @@ _TAB_ICONS = {
     "phone": _HEADER_ICONS["phone"],
     "search": _HEADER_ICONS["search"],
 }
+_TRACK_LABEL = {"ar": "تتبع جهازك", "en": "Track device"}  # short, for a fifth of a phone's width
 _TABS_LABEL = {"ar": "التنقل السريع", "en": "Quick navigation"}
-_TRUST_LABEL = {"ar": "ما نلتزم به", "en": "What we promise"}
-_SKIP_LABEL = {"ar": "تخطَّ إلى المحتوى", "en": "Skip to content"}
+_TRUST_LABEL = {"ar": "اللي بنلتزم بيه", "en": "What we promise"}
+_SKIP_LABEL = {"ar": "روح للمحتوى", "en": "Skip to content"}
 
 
 _LOCALE_SHORT = {"ar": "ع", "en": "EN"}
@@ -3130,11 +3143,23 @@ def _shop_categories(header: dict, categories: list | None) -> list:
     return live[:12]
 
 
+_WA_NUMBER = re.compile(r"(?:wa\.me/|[?&]phone=)\+?(\d{8,15})")
+_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+
+
+def _names_whatsapp(line: str, href: str) -> bool:
+    """Whether a footer line already says the shop's WhatsApp and its number («واتساب: 0100…»): it becomes the link, and
+    the footer names WhatsApp once. The number may be written locally, so its last nine digits are what is looked for."""
+    number = _WA_NUMBER.search(href)
+    return bool(number and re.search(r"واتس|whats", line, re.I)
+                and number[1][-9:] in re.sub(r"\D", "", line.translate(_DIGITS)))
+
+
 def _storefront_footer(theme: dict, lines: list, groups_html: str, socials_html: str, shop_html: str = "", *, lang: str,
                        link_base: str | None, link_lang: str | None, categories: list | None) -> str:
     """The storefront footer (ADR-020 D5): on the dark band, the shop's name and its first line,
     then columns with headings: the shop's categories (or the owner's own groups), the site's
-    pages, and how to reach the shop (the other lines and WhatsApp); the socials under them."""
+    pages, and how to reach the shop (the other lines, and WhatsApp once); the socials under them."""
     header = theme.get("header") if isinstance(theme.get("header"), dict) else {}
     footer = theme.get("footer") if isinstance(theme.get("footer"), dict) else {}
     ar = lang.split("-")[0] == "ar"
@@ -3166,9 +3191,14 @@ def _storefront_footer(theme: dict, lines: list, groups_html: str, socials_html:
     seen: set = set()
     pages = anchors(list(header.get("links") or []) + list(header.get("actions") or []) + list(footer.get("links") or []), 10, seen)
     columns += column(title("pages"), pages)
-    contact = "".join(f'<span dir="auto">{_isolate_phones(_esc(x))}</span>' for x in lines[1:])
-    wa = _whatsapp_href(theme)
-    if wa and "https://wa.me/" not in shop_html:
+    wa, told, contact = _whatsapp_href(theme), False, ""
+    for x in lines[1:]:
+        words = _isolate_phones(_esc(x))
+        if wa and not told and _names_whatsapp(x, wa):
+            contact, told = contact + f'<a href="{_esc(_site_link(wa, link_base, link_lang))}"><span dir="auto">{words}</span></a>', True
+        else:
+            contact += f'<span dir="auto">{words}</span>'
+    if wa and not told and "https://wa.me/" not in shop_html:
         contact += f'<a href="{_esc(_site_link(wa, link_base, link_lang))}">{_esc(title("whatsapp"))}</a>'
     contact += shop_html
     columns += column(title("contact"), contact)
@@ -3227,9 +3257,16 @@ def _link_path(href: str) -> str:
     return "/" + href.split("?", 1)[0].split("#", 1)[0].strip("/")
 
 
-def _derived_tabs(header: dict) -> list[dict]:
-    """The tab bar from the header (ADR-020 D4): home, the shop or a category, services, the
-    cart icon and the account icon, in that order, each at most once."""
+def follows_devices(theme) -> bool:
+    """Whether customers follow their devices on this site: its header or footer links to the tracking page."""
+    entries = _chrome_entries(theme) if isinstance(theme, dict) else []
+    return any(h and h.startswith("/") and _link_path(h) == "/track" for h in (_safe_href(e.get("href")) for e in entries))
+
+
+def _derived_tabs(header: dict, tracks: bool = False) -> list[dict]:
+    """The tab bar from the header (ADR-020 D4): home, the shop or a category, services, following a device (what a
+    repair customer comes for), the cart icon and the account icon, in that order, each at most once. Five fit: with
+    all six, services gives its place, being in the menu too."""
     tabs = [{"icon": "home", "href": "/", "labels": dict(_HOME_LABEL)}]
     rows = []
     for key in ("links", "bar_links", "actions"):
@@ -3242,17 +3279,19 @@ def _derived_tabs(header: dict) -> list[dict]:
     services = first(lambda path: path == "/services")
     if services:
         tabs.append({"icon": "wrench", "href": services["href"], "label": services.get("label") or "", "labels": services.get("labels")})
+    if tracks:
+        tabs.append({"icon": "track", "href": "/track", "labels": dict(_TRACK_LABEL)})
     for icon in ("cart", "user"):
         entry = next((r for r in header.get("icons") or [] if isinstance(r, dict) and r.get("icon") == icon), None)
         if entry:
             tabs.append({"icon": icon, "href": entry.get("href"), "label": entry.get("label") or "", "labels": entry.get("labels")})
-    return tabs
+    return tabs if len(tabs) <= 5 else [t for t in tabs if t["icon"] != "wrench"]
 
 
 def _tab_bar(theme: dict, sf: dict, lang: str, link_base: str | None, link_lang: str | None,
              page_path: str | None, is_home: bool, cart_count: int | None) -> str:
     header = theme.get("header") if isinstance(theme.get("header"), dict) else {}
-    tabs = sf.get("tabs") if isinstance(sf.get("tabs"), list) and sf.get("tabs") else _derived_tabs(header)
+    tabs = sf.get("tabs") if isinstance(sf.get("tabs"), list) and sf.get("tabs") else _derived_tabs(header, follows_devices(theme))
     current = _link_path(page_path) if isinstance(page_path, str) and page_path.strip("/") else None
     items = []
     for tab in tabs[:5]:
@@ -3569,7 +3608,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
     `category_photos`: the photos over the cards of «تسوّق بالفئة» (storefront/shop.category_card_photos).
     `form_field` ("phone") and `form_typed`: which field of the form `form_error` names was refused, and what the visitor
     had typed ({"node": its id, field: text})."""
-    titles = meta.get("titles") or {}
+    titles = {code: spoken(title) for code, title in (meta.get("titles") or {}).items()}
     descriptions = meta.get("descriptions") or {}
     title = titles.get(lang) or next(iter(titles.values()), "")
     description = descriptions.get(lang) or next(iter(descriptions.values()), "")
@@ -3680,6 +3719,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                 "crumb": meta.get("crumb"), "module_strips": module_strips or {},
                 "whatsapp": _whatsapp_href(theme) if sf is not None and isinstance(theme, dict) else None,
                 "phone": _phone_href(theme) if sf is not None and isinstance(theme, dict) else None,
+                "tracks": sf is not None and follows_devices(theme),
                 # A preview (no link base) still draws the crumbs, pointing at the site root.
                 "home_href": (_site_link(brand_href, None, link_lang) if brand_href
                               else ("/" if link_base is None else None))}
@@ -3716,6 +3756,8 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
         wrapper = "mz-sf mz-has-tabbar" if tabs else "mz-sf"
         if page_ctx.get("buy_bar"):
             wrapper += " mz-has-buybar"
+        if page_ctx.get("own_wa"):
+            wrapper += " mz-own-wa"
         body = (f'<div class="{wrapper}"><a class="mz-skip" href="#mz-main">{_esc(_ui(lang, _SKIP_LABEL))}</a>'
                 f'{header_html}<main id="mz-main">{page_html}</main>{_trust_strip(sf, lang)}{footer_html}{tabs}</div>')
     else:

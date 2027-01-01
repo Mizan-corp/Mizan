@@ -19,6 +19,8 @@ A field: {"key", "label", "label_en", "type", "required", "hidden", "searchable"
   `opens_with` (a variant's): the permissions that open its value beside `privacy`, for work that can't be
   done without it. `kept_until` "closed" (a variant's): the record's module wipes it when the record closes.
 - `public`: may be shown on the site (a ticket's device model), never a sensitive one.
+- `on_card` (a variant's product choice): the site says it. The product's page has it among the specs, and the product's
+  card shows it when it is one of the listed values ("used", never "new").
 - `searchable` (a variant's): the record's table has an expression index on the value, named
   ix_<table>_extra_<key>, added by a migration (tests check every one exists).
 """

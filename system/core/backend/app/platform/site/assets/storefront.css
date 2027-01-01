@@ -89,6 +89,8 @@
 /* ---------- footer + trust strip ---------- */
 .mz-trust{background:var(--sf-card);color:var(--sf-foreground);border-top:1px solid var(--sf-line)}
 .mz-trust ul{list-style:none;margin:0 auto;max-width:1280px;padding:20px 40px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.mz-trust ul:has(>:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+.mz-trust ul:has(>:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
 .mz-trust li{display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.55}
 .mz-trust li svg{width:22px;height:22px;flex:none;color:var(--sf-link);margin-top:2px}
 .mz-trust b{display:block;font-size:15px;font-weight:600}
@@ -111,7 +113,8 @@
 .mz-sf .mz-footer-socials{grid-column:1/-1}
 .mz-sf .mz-footer-social{width:44px;height:44px;justify-content:center;border-radius:12px;border:1px solid color-mix(in srgb,currentColor 18%,transparent)}
 @media (max-width:768px){
-  .mz-trust ul{grid-template-columns:repeat(2,minmax(0,1fr));padding:16px;gap:14px 12px}
+  .mz-trust ul,.mz-trust ul:has(>:nth-child(3):last-child){grid-template-columns:repeat(2,minmax(0,1fr));padding:16px;gap:14px 12px}
+  .mz-trust li:last-child:nth-child(odd){grid-column:1/-1}
   .mz-trust li{font-size:13px;gap:8px}
   .mz-trust b{font-size:14px}
   .mz-sf .mz-footer-inner{grid-template-columns:1fr;padding:24px 16px}

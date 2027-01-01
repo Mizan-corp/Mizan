@@ -50,6 +50,7 @@ class DemoContext:
     n_suppliers: int
     n_sales: int
     catalog: list
+    names_en: dict[str, str] = field(default_factory=dict)
     features: Any = None
     rng: random.Random = field(default_factory=lambda: rng)
     now: datetime = field(default_factory=lambda: datetime.now(UTC))
@@ -69,13 +70,23 @@ def _activity_seed(activity: str):
         return None
 
 
-def catalog_for(activity: str) -> list:
-    """The activity's CATALOG, else its legacy target's, else the general retail catalogue."""
+def _catalog_owner(activity: str) -> str | None:
+    """The activity whose CATALOG a workspace gets: its own, else its legacy target's, else the general retail one."""
     for candidate in (activity, activities().get(activity, {}).get("legacy_of"), FALLBACK_CATALOG_ACTIVITY):
-        module = _activity_seed(candidate) if candidate else None
-        if module is not None and getattr(module, "CATALOG", None):
-            return module.CATALOG
-    return []
+        if candidate and getattr(_activity_seed(candidate), "CATALOG", None):
+            return candidate
+    return None
+
+
+def catalog_for(activity: str) -> list:
+    owner = _catalog_owner(activity)
+    return _activity_seed(owner).CATALOG if owner else []
+
+
+def english_names(activity: str) -> dict[str, str]:
+    """{Arabic name: English name} of that catalogue's categories and items (its names_en.py)."""
+    owner = _catalog_owner(activity)
+    return importlib.import_module(f"app.activities.{owner}.names_en").NAMES_EN if owner else {}
 
 
 async def seed_workspace(db: AsyncSession, tenant_id: uuid.UUID, owner_id: uuid.UUID, activity: str,
@@ -92,7 +103,7 @@ async def seed_workspace(db: AsyncSession, tenant_id: uuid.UUID, owner_id: uuid.
     if max_branches is not None:
         branches = max(1, min(branches, max_branches))
     ctx = DemoContext(tenant_id, owner_id, activity, branches, *sizes,
-                      catalog=catalog_for(activity), features=features)
+                      catalog=catalog_for(activity), names_en=english_names(activity), features=features)
     await inventory.seed_warehouses(db, ctx)
     await inventory.seed_catalog(db, ctx)
     await contacts.seed(db, ctx)

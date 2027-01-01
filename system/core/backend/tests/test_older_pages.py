@@ -45,6 +45,11 @@ class OlderRows(unittest.TestCase):
         self.assertEqual((problems, page.missing, len(page.document['sections'])), ([], [], 1))
         return page.document['sections'][0]
 
+    def test_a_sentence_mizan_wrote_before_comes_over_as_it_is_said_now(self):
+        said = older_pages.words({'content': {'ar': {'a': 'أخبرنا بما تحتاجه وسنتصل بك.', 'b': 'أخبرنا بما تحتاجه'}}}, 'a', LANGS)
+        self.assertEqual({'ar': 'قول لنا محتاج إيه وهنكلمك.'}, said)
+        self.assertEqual({'ar': 'أخبرنا بما تحتاجه'}, older_pages.words({'content': {'ar': {'b': 'أخبرنا بما تحتاجه'}}}, 'b', LANGS))
+
     def test_what_the_owner_adds_from_the_gallery_comes_over_in_his_words(self):
         s = self.one(built('products', pick=P[:2]))
         self.assertEqual((s['type'], s['data']['products']['ids'], s['content']['title']['ar']), ('product-rail', P[:2], 'منتجات مختارة'))

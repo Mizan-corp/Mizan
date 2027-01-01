@@ -73,7 +73,7 @@ class ArabicDefaults(unittest.TestCase):
         tree = form_tree({"field_name": True})
         tree["children"][0]["children"][0]["children"][0]["content"] = {"ar": {}}
         html = render_page(tree, lang="ar", form_action_base="/forms/mysite/contact")
-        for label in ("الاسم", "البريد الإلكتروني", "الرسالة", "إرسال"):
+        for label in ("الاسم", "الإيميل", "الرسالة", "إرسال"):
             self.assertIn(label, html)
         for label in (">Name<", ">Email<", ">Message<", ">Send<"):
             self.assertNotIn(label, html)
@@ -92,7 +92,7 @@ class SuccessMessageLanguage(unittest.TestCase):
         tree["children"][0]["children"][0]["children"][0]["content"] = {"ar": {}}
         html = render_page(tree, lang="ar", form_action_base="/forms/mysite/contact",
                            form_sent="n_form01")
-        self.assertIn("شكرًا لك. سنتواصل معك قريبًا.", html)
+        self.assertIn("شكرًا ليك. هنكلمك قريب.", html)
         self.assertNotIn("Thank you.", html)
 
     def test_an_english_page_thanks_in_english(self):

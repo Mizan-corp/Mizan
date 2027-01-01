@@ -146,7 +146,7 @@ class TrackPriceTests(unittest.IsolatedAsyncioTestCase):
             token = self.token(await self.look_up(c, 'ar'))
             await self.give('2400', 2)
             page = (await self.answer(c, token, lang='ar')).text
-            self.assertIn('تغيّر السعر قبل تسجيل ردك', page)
+            self.assertIn('السعر اتغيّر قبل ما ردك يتسجل', page)
             self.assertIn('موافق على 2,400 ج.م', page)
             self.assertEqual(await self.state(), ([('1850.00', None, None), ('2400.00', None, None)], 'quote_sent'))
             done = (await self.answer(c, self.token(page), 'declined', lang='ar')).text

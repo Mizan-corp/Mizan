@@ -19,28 +19,28 @@
     "returns": {
       "title": {"ar": "الاسترجاع والاستبدال", "en": "Returns and exchanges"},
       "body": {
-        "ar": "تقدر تستبدل القطعة أو ترجعها خلال 14 يومًا من الاستلام، بشرط تكون بحالتها الأصلية بالتيكت بتاعها، ما اتلبستش ولا اتغسلت، وفق قانون حماية المستهلك. لو فيها عيب بنستبدلها أو نرد ثمنها.",
+        "ar": "تقدر تستبدل القطعة أو ترجّعها خلال 14 يوم من الاستلام، بشرط تكون بحالتها الأصلية بالتيكت بتاعها، ما اتلبستش ولا اتغسلت، حسب قانون حماية المستهلك. لو فيها عيب بنستبدلها أو نرجّعلك تمنها.",
         "en": "You can exchange or return a piece within 14 days of delivery, in its original condition with its tags, unworn and unwashed, under the consumer protection law. If a piece is faulty we replace it or refund it."
       }
     },
     "shipping": {
       "title": {"ar": "الشحن والتوصيل", "en": "Shipping and delivery"},
       "body": {
-        "ar": "بنتواصل معاك نأكد الطلب وموعد التوصيل ورسومه قبل الشحن. الدفع عند الاستلام.",
+        "ar": "بنكلمك نأكد الطلب وميعاد التوصيل ومصاريفه قبل الشحن. والدفع عند الاستلام.",
         "en": "We contact you to confirm the order, the delivery time and its fee before shipping. You pay on delivery."
       }
     },
     "warranty": {
       "title": {"ar": "الشروط", "en": "Terms"},
       "body": {
-        "ar": "الطلب عبر الموقع طلب شراء وليس دفعًا، وبنأكد التوفر والسعر النهائي لما نتواصل معاك. الألوان في الصور ممكن تختلف شوية حسب الشاشة.",
+        "ar": "الطلب من الموقع طلب شراء مش دفع، وبنأكد معاك إن المنتج موجود وسعره النهائي لما نكلمك. الألوان في الصور ممكن تختلف شوية حسب الشاشة.",
         "en": "An order on the site is a purchase request, not a payment; we confirm availability and the final price when we contact you. Colours in photos can look slightly different depending on the screen."
       }
     },
     "privacy": {
       "title": {"ar": "سياسة الخصوصية", "en": "Privacy policy"},
       "body": {
-        "ar": "لما تطلب أو تتواصل معانا بنجمع الاسم ورقم الهاتف والعنوان عند الحاجة، عشان ننفذ طلبك ونتواصل معاك بخصوصه. ما بنبيعش بياناتك ولا بنشاركها لأغراض تسويقية.",
+        "ar": "لما تطلب أو تكلمنا بناخد اسمك ورقم موبايلك، وعنوانك لو محتاجينه، عشان ننفّذ طلبك ونكلمك بخصوصه. ما بنبيعش بياناتك ولا بنشاركها مع حد للتسويق.",
         "en": "When you order or contact us we collect your name, phone number and, when needed, your address, to fulfil your order and contact you about it. We do not sell your data or share it for marketing."
       }
     }

@@ -120,7 +120,7 @@ def test_a_product_with_no_price_is_asked_about_not_ordered():
 def test_a_sold_out_card_with_no_whatsapp_says_it_once_and_has_no_button():
     shop = {"blocks": {"n_list01": listing_data(items=[card(P1, "HP ProBook", "1500.00", availability="out_of_stock")])},
             "product_page": True, "wished": [], "account_href": "/account"}
-    for lang, says in (("ar", "غير متوفر"), ("en", "Out of stock")):
+    for lang, says in (("ar", "مش متوفر"), ("en", "Out of stock")):
         bare = doc(page(node("n_list01", "product_listing")), shop, theme={"storefront": {"version": 1}}, lang=lang)
         first = bare.split('<article class="mz-pc')[1].split("</article>")[0]
         assert "mz-btn" not in first and first.count(says) == 1
@@ -345,7 +345,7 @@ def test_available_to_order_reads_the_same_in_the_label_the_json_ld_and_the_butt
     assert '"availability":"https://schema.org/BackOrder"' in html and 'name="qty"' in html
     out = {**detail, "availability": "out_of_stock"}
     html = doc(page(node("n_detl01", "product_detail")), {**shop, "blocks": {"n_detl01": out}}, route_kind="p")
-    assert "غير متوفر حاليًا" in html and '"availability":"https://schema.org/OutOfStock"' in html
+    assert "مش متوفر دلوقتي" in html and '"availability":"https://schema.org/OutOfStock"' in html
     assert 'name="qty"' not in html and "اسأل عن التوفر على واتساب" in html
 
 
@@ -518,8 +518,47 @@ def test_buy_now_adds_and_goes_on_to_the_checkout_from_the_page_and_the_bar():
     # sf2 trial gap b.
     html = _pd()
     assert html.count('name="go" value="checkout"') == 2 and html.count('form="mz-buy-n_detl01"') >= 2
-    assert "اشترِ الآن" in html and "Buy now" in _pd("en")
+    assert "اشتري دلوقتي" in html and "Buy now" in _pd("en")
     assert 'name="go"' not in _pd(availability="out_of_stock")
+
+
+def test_whatsapp_is_on_a_phones_product_page_once():
+    # Repairs' list, 30 Dec: the header, the button and the bar under them, all on one screen.
+    html = _pd()
+    info, bar = html.split('<div class="mz-pd-bar">')
+    assert 'mz-btn-wa mz-pd-wide' in info and 'mz-btn-wa mz-btn-icon' in bar and ' mz-own-wa' in html
+    css = render.SHOP_CSS
+    assert ".mz-pd-buy .mz-pd-wide,.mz-sf.mz-own-wa .mz-header-icon-whatsapp{display:none}" in css
+    sold_out = _pd(availability="out_of_stock")  # its one is the question under the name
+    assert "mz-has-buybar mz-own-wa" in sold_out and "mz-btn-wa mz-pd-wide" not in sold_out
+    # A shop that keeps orders off WhatsApp on its product page still has the header's.
+    off = doc(page(node("n_detl01", "product_detail", {"whatsapp": False})),
+              {"blocks": {"n_detl01": {**card(P1, "x", "5.00"), "gallery": [], "related": [], "specs": []}}, "delivery": None}, route_kind="p")
+    assert "mz-header-icon-whatsapp" in off and " mz-own-wa" not in off
+
+
+def test_a_used_products_card_says_so_and_a_new_ones_says_nothing():
+    html = doc(page(node("n_list01", "product_listing")),
+               {"blocks": {"n_list01": listing_data(items=[card(P1, "HP", "30000.00", tag="مستعمل <b>"), card(P2, "Dell", "25000.00")])}})
+    assert html.count("mz-pc-tag\"") == 1 and '<span class="mz-pc-tag" dir="auto">مستعمل &lt;b&gt;</span>' in html
+
+
+def _home(tracks=True, lang="ar", **content):
+    from app.platform.site.simple import kit
+    theme = {**THEME, "footer": {"links": [{"label": "تتبع الصيانة", "href": "/track"}] if tracks else []}}
+    hero = {**node("n_hero01", "shop_hero", content={"title": "دلتا", "primary_label": "تسوّق دلوقتي", "primary_href": "/shop",
+                                                       "secondary_label": "اطلب على واتساب", "secondary_href": "https://wa.me/201000000000", **content}),
+            "id": kit.node_id("home", "banner/hero")}
+    html = doc(page(hero), theme=theme, lang=lang, is_home=True)
+    return html.split('<div class="mz-hero-acts">')[1].split("</div>")[0]
+
+
+def test_a_repair_shops_home_leads_to_following_a_device():
+    # Homes the wizard built before that button wrote WhatsApp there; WhatsApp is in every screen's header.
+    assert 'href="/site/s/track">تتبع جهازك</a>' in _home() and "wa.me" not in _home()
+    assert 'href="/site/s/track?lang=en">Track your device</a>' in _home(lang="en") or ">Track your device</a>" in _home(lang="en")
+    assert "wa.me" in _home(tracks=False) and "/track" not in _home(tracks=False)
+    assert "wa.me" in _home(secondary_label="كلّمني أنا") and "/track" not in _home(secondary_label="كلّمني أنا")  # the owner's own button
 
 
 def test_the_description_that_only_repeats_the_specs_is_left_out():

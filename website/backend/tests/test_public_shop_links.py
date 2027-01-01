@@ -114,7 +114,7 @@ class TheCartLeadsOnToCheckout(_Base):
         lookup = AsyncMock(return_value="/checkout")
         html = await self.render_cart(lookup)
         self.assertIn('<a class="mz-button mz-button-primary mz-cart-checkout" href="/site/site/checkout">'
-                      'متابعة إتمام الطلب</a>', html)
+                      'كمّل الطلب</a>', html)
         self.assertEqual(lookup.await_args.args[1:], (HOST, "site", TID, "checkout"))
 
     async def test_the_link_keeps_the_visitors_language(self):
@@ -128,7 +128,7 @@ class TheCartLeadsOnToCheckout(_Base):
     async def test_no_link_on_an_empty_cart(self):
         html = await self.render_cart(AsyncMock(return_value="/checkout"), items=())
         self.assertNotIn("mz-cart-checkout", html)
-        self.assertIn("السلة فارغة.", html)
+        self.assertIn("السلة فاضية.", html)
 
     async def test_no_link_when_the_checkout_is_on_the_cart_page_itself(self):
         html = await self.render_cart(AsyncMock(return_value="/cart"))
@@ -148,7 +148,7 @@ class AnAcceptedAddSaysSo(_Base):
     async def test_the_added_product_is_confirmed_once_with_a_link_to_the_cart(self):
         lookup = AsyncMock(return_value="/cart")
         html = await self.render({"cart_added": PRODUCT}, lookup)
-        notice = ('<p class="mz-form-success mz-addcart-added" role="status">تمت الإضافة إلى السلة.'
+        notice = ('<p class="mz-form-success mz-addcart-added" role="status">اتضاف للسلة.'
                   ' <a class="mz-addcart-viewcart" href="/site/site/cart">عرض السلة</a></p>')
         self.assertEqual(html.count(notice), 1)
         # It sits right before the button that was pressed, not the other product's.
@@ -163,7 +163,7 @@ class AnAcceptedAddSaysSo(_Base):
 
     async def test_without_a_cart_page_it_still_says_so(self):
         html = await self.render({"cart_added": PRODUCT}, AsyncMock(return_value=None))
-        self.assertIn("تمت الإضافة إلى السلة.</p>", html)
+        self.assertIn("اتضاف للسلة.</p>", html)
         self.assertNotIn("mz-addcart-viewcart", html)
 
     async def test_anything_but_a_product_id_is_ignored(self):

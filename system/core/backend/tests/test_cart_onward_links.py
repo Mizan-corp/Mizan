@@ -44,7 +44,7 @@ class TheCartLinksOnToCheckout(unittest.TestCase):
     def test_a_cart_with_lines_links_to_the_checkout_page(self):
         html = render_page(page(CART), lang='ar', link_base='/site/s', cart=cart(checkout_href='/checkout'))
         self.assertIn('<a class="mz-button mz-button-primary mz-cart-checkout" href="/site/s/checkout">'
-                      'متابعة إتمام الطلب</a>', html)
+                      'كمّل الطلب</a>', html)
         # After the total, so it reads as the next step.
         self.assertGreater(html.index('mz-cart-checkout'), html.index('mz-cart-grand'))
 
@@ -67,7 +67,7 @@ class TheCartLinksOnToCheckout(unittest.TestCase):
     def test_the_sample_shows_where_the_link_sits_without_linking(self):
         html = render_page(page(CART), lang='ar')
         self.assertIn('<span class="mz-button mz-button-primary mz-cart-checkout" aria-disabled="true">'
-                      'متابعة إتمام الطلب</span>', html)
+                      'كمّل الطلب</span>', html)
         self.assertNotIn('<a class="mz-button mz-button-primary mz-cart-checkout"', html)
 
 
@@ -78,7 +78,7 @@ class AnAcceptedAddSaysSo(unittest.TestCase):
 
     def test_the_pressed_button_says_it_once_with_a_link_to_the_cart(self):
         html = self.render({'added': PRODUCT, 'cart_href': '/cart'})
-        notice = ('<p class="mz-form-success mz-addcart-added" role="status">تمت الإضافة إلى السلة.'
+        notice = ('<p class="mz-form-success mz-addcart-added" role="status">اتضاف للسلة.'
                   ' <a class="mz-addcart-viewcart" href="/site/s/cart">عرض السلة</a></p>')
         self.assertEqual(html.count(notice), 1)
         self.assertLess(html.index(notice), html.index(f'value="{PRODUCT}"'))
@@ -91,7 +91,7 @@ class AnAcceptedAddSaysSo(unittest.TestCase):
 
     def test_no_cart_page_means_the_words_without_the_link(self):
         html = self.render({'added': PRODUCT})
-        self.assertIn('تمت الإضافة إلى السلة.</p>', html)
+        self.assertIn('اتضاف للسلة.</p>', html)
         self.assertNotIn('mz-addcart-viewcart', html)
         for href in ('//evil.example', 'https://evil.example/cart'):
             self.assertNotIn('mz-addcart-viewcart', self.render({'added': PRODUCT, 'cart_href': href}))

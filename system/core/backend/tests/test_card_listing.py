@@ -118,7 +118,7 @@ class ListingPlanTests(unittest.TestCase):
         (node,) = out['children'][0]['children'][0]['children']
         self.assertEqual(node['type'], 'empty_state')
         self.assertEqual(node['settings']['desktop'], {'icon': 'Search', 'search': True})
-        self.assertEqual(node['content']['ar']['title'], 'لا توجد نتائج عن "ماك <b>بوك</b>"')
+        self.assertEqual(node['content']['ar']['title'], 'مفيش نتايج عن "ماك <b>بوك</b>"')
         html = render_document(out, {'canonical': '', 'titles': {'ar': 'المتجر'}, 'languages': ['ar'], 'default_language': 'ar'},
                                {'header': {'brand': 'S', 'search_enabled': True, 'search_target': '/shop'}},
                                lang='ar', link_base='/site/s')

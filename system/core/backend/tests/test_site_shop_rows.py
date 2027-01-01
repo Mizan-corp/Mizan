@@ -36,7 +36,7 @@ def draw(s, rows=None, lang='ar', cart='/cart/shop/home', served=None, contacts=
 
 def product(n, **more):
     return {'key': f'p{n}', 'name': f'منتج {n}', 'href': f'/product/{n}', 'price': {'amount': '100.00', 'currency': 'EGP'}, 'compare_at': None,
-            'image': None, 'stock': 'in_stock', 'offer': 'add', 'category': None, 'category_path': None, **more}
+            'image': None, 'stock': 'in_stock', 'offer': 'add', 'tag': None, 'category': None, 'category_path': None, **more}
 
 
 class ProductRowTests(unittest.TestCase):
@@ -73,8 +73,12 @@ class ProductRowTests(unittest.TestCase):
 
     def test_a_sold_out_product_says_so_and_has_no_button(self):
         html = draw(section('product-rail'), [product(1, stock='out_of_stock', offer='none')])
-        self.assertIn('غير متوفر حاليًا', html)
+        self.assertIn('مش متوفر دلوقتي', html)
         self.assertNotIn('mz-mini-go', html)
+
+    def test_a_used_products_card_says_so(self):
+        html = draw(section('product-rail'), [product(1, tag='مستعمل <b>'), product(2)])
+        self.assertEqual(re.findall(r'class="mz-mini-tag">([^<]*)<', html), ['مستعمل &lt;b&gt;'])
 
     def test_a_row_for_each_category_with_its_lowest_price_and_the_way_to_all_of_it(self):
         phones, cables = {'category': 'موبايلات', 'category_path': '/category/phones'}, {'category': 'كابلات', 'category_path': '/category/cables'}
@@ -101,7 +105,7 @@ class ProductRowTests(unittest.TestCase):
             self.assertIn('<h1 class="mz-sr">الصفحة</h1>', html)
 
     def test_coming_back_without_script_the_page_says_what_became_of_the_add(self):
-        for said, words in (('added', 'أُضيف إلى السلة'), ('stock', 'أكتر من المتاح'), ('price', 'من غير سعر')):
+        for said, words in (('added', 'اتضاف للسلة'), ('stock', 'أكتر من المتاح'), ('price', 'من غير سعر')):
             self.assertRegex(draw(section('product-rail'), [product(1)], cart_said=said), f'role="status">[^<]*{words}')
         self.assertNotIn('role="status"', draw(section('product-rail'), [product(1)], cart_said='<b>'))
 

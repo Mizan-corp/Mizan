@@ -21,6 +21,7 @@ from app.framework import rich_text
 from app.framework.storefront_values import money_display
 from app.platform.settings.countries import money
 from app.platform.site import render as R
+from app.platform.site.simple import kit
 
 SHOP_TYPES = ("product_listing", "product_detail", "product_rail", "category_tiles", "shop_hero")
 MONEY = "mizan.money.experimental.v0"
@@ -28,12 +29,12 @@ MONEY = "mizan.money.experimental.v0"
 _COPY = {
     "in_stock": ("متوفر", "In stock"),
     "on_order": ("متاح بالطلب", "Available to order"),
-    "out_of_stock": ("غير متوفر حاليًا", "Out of stock"),
+    "out_of_stock": ("مش متوفر دلوقتي", "Out of stock"),
     "add": ("أضف", "Add"),
     "add_to_cart": ("أضف للسلة", "Add to cart"),
     "add_named": ("أضف للسلة: ", "Add to cart: "),
-    "buy_now": ("اشترِ الآن", "Buy now"),
-    "buy_now_named": ("اشترِ الآن: ", "Buy now: "),
+    "buy_now": ("اشتري دلوقتي", "Buy now"),
+    "buy_now_named": ("اشتري دلوقتي: ", "Buy now: "),
     "policies": ("السياسات", "Policies"),
     "share": ("شارك", "Share"),
     "share_named": ("شارك المنتج", "Share this product"),
@@ -42,7 +43,7 @@ _COPY = {
     "ask": ("اسأل", "Ask"),
     "ask_back": ("عايز أعرف إمتى يتوفر: ", "When will this be back: "),
     "ask_back_label": ("اسأل عن التوفر على واتساب", "Ask on WhatsApp when it is back"),
-    "unavailable": ("غير متوفر", "Unavailable"),
+    "unavailable": ("مش متوفر", "Unavailable"),
     "ask_price": ("اسأل عن السعر", "Ask for the price"),
     "by_prescription": R.BY_PRESCRIPTION,
     "ask_price_text": ("عايز أعرف سعر: ", "How much is: "),
@@ -60,7 +61,7 @@ _COPY = {
     "categories": ("الأقسام", "Categories"),
     "all": ("الكل", "All"),
     "availability": ("التوفر", "Availability"),
-    "in_stock_only": ("خبّي غير المتوفر", "Hide out of stock"),
+    "in_stock_only": ("خبّي اللي مش متوفر", "Hide out of stock"),
     "apply": ("تطبيق", "Apply"),
     "reset": ("إعادة ضبط", "Reset"),
     "clear_all": ("مسح الكل", "Clear all"),
@@ -383,6 +384,7 @@ def card_html(p: dict, lang: str, eager: bool = False, sizes: str = RAIL_SIZES) 
         pct = int(((was - now) / was * 100).to_integral_value())
         if pct >= 1:
             badge = f'<span class="mz-pc-badge">{R._esc(_t(lang, "badge_off", n=pct))}</span>'
+    tag = f'<span class="mz-pc-tag" dir="auto">{R._esc(p["tag"])}</span>' if p.get("tag") else ""
     href = _product_href(p)
     title = (f'<a href="{R._esc(href)}">{name_html(name, lang)}</a>' if href
              else f'<span>{name_html(name, lang)}</span>')
@@ -394,7 +396,7 @@ def card_html(p: dict, lang: str, eager: bool = False, sizes: str = RAIL_SIZES) 
         price = ('<p class="mz-pc-price">' + (f'<s>{R._esc(_money(p["compare_at"], lang))}</s>' if badge else "")
                  + f'<bdi>{R._esc(_money(p["price"], lang))}</bdi></p>')
     stock = _avail_html(p.get("availability"), lang)
-    return (f'<article class="mz-pc{" mz-pc-out" if out else ""}"><div class="mz-pc-plate">{badge}{plate}</div>'
+    return (f'<article class="mz-pc{" mz-pc-out" if out else ""}"><div class="mz-pc-plate">{badge}{plate}{tag}</div>'
             f'{_heart(p, lang)}<div class="mz-pc-body">{brand}<h3 class="mz-pc-name">{title}</h3>{specs}'
             f'<div class="mz-pc-buy">{price}<div class="mz-pc-add">{_add_control(p, lang)}</div></div>'
             + (f'<p class="mz-pc-stock">{stock}</p>' if stock else "") + '</div></article>')
@@ -961,7 +963,7 @@ def detail_html(node: dict, s: dict, c: dict, lang: str) -> str:
     avail = _avail_html(p.get("availability"), lang)
     form_id = f"mz-buy-{nid}"
     buy = _add_control(p, lang, big=True, form_id=form_id, qty=True)
-    # «اشترِ الآن» (sf2 trial gap b): the same add, then straight on to the checkout.
+    # «اشتري دلوقتي» (sf2 trial gap b): the same add, then straight on to the checkout.
     buy_now = ""
     if '<form class="mz-addform"' in buy:
         buy_now = (f'<button class="mz-btn mz-btn-buy" type="submit" form="{form_id}" name="go" value="checkout" '
@@ -1009,7 +1011,7 @@ def detail_html(node: dict, s: dict, c: dict, lang: str) -> str:
     if live and now is not None:
         bar_btn = ""
         if p.get("availability") != "out_of_stock" and not p.get("by_prescription") and ctx.get("cart_add_base"):
-            # With «اشترِ الآن» beside it the add is its icon, so both fit a phone's width.
+            # With «اشتري دلوقتي» beside it the add is its icon, so both fit a phone's width.
             bar_btn = (f'<button class="mz-btn mz-btn-primary{" mz-btn-icon" if buy_now else ""}" type="submit" '
                        f'form="{form_id}" aria-label="{R._esc(_t(lang, "add_to_cart"))}">{_g("cart_plus")}'
                        f'<span>{R._esc(_t(lang, "add"))}</span></button>' + buy_now)
@@ -1017,13 +1019,16 @@ def detail_html(node: dict, s: dict, c: dict, lang: str) -> str:
                + (wa_order.replace("mz-btn mz-btn-wa", "mz-btn mz-btn-wa mz-btn-icon") if wa_order else "")
                + bar_btn + '</div>')
         ctx["buy_bar"] = True
+    # On a phone WhatsApp is on the screen once: in the bar when it has it, else the button here; the header's icon waits.
+    ctx["own_wa"] = bool(live and (wa_order or _g("whatsapp") in buy))
+    wa_here = wa_order.replace("mz-btn mz-btn-wa", "mz-btn mz-btn-wa mz-pd-wide") if bar else wa_order
     if live:
         _detail_seo(p, trail)
     return (f'<div class="mz-pd">{_crumbs(lang, trail)}<div class="mz-pd-top">'
             f'<div class="mz-pd-gal"><div class="mz-pd-track">{figs}</div>{thumbs}</div>'
             f'<div class="mz-pd-info">{brand}<h1 dir="auto">{name_html(name, lang)}</h1>{chips}{price}'
             + (f'<p class="mz-pd-avail">{avail}</p>' if avail else "")
-            + _cart_notices([p]) + f'<div class="mz-pd-buy">{buy}{buy_now}{wa_order}</div>{_delivery_box(lang, p)}'
+            + _cart_notices([p]) + f'<div class="mz-pd-buy">{buy}{buy_now}{wa_here}</div>{_delivery_box(lang, p)}'
             + (_share(p, lang) if live else "") + '</div></div>'
             f'{table}{desc}{related}{bar}</div>')
 
@@ -1141,6 +1146,19 @@ def tiles_html(node: dict, s: dict, c: dict, lang: str) -> str:
 
 # ---------------------------------------------------------------- the home hero
 
+# The kit's own home hero, and the second buttons it wrote there before a repair shop's was «تتبع جهازك».
+_HOME_HERO = kit.node_id("home", "banner/hero")
+_KIT_SECOND = {words for key in ("hero_whatsapp", "see_services", "contact_us") for words in kit.COPY[key]}
+
+
+def _with_tracking(c: dict, lang: str) -> dict:
+    """The home hero of a shop whose customers follow their devices: following one is its second button, as the kit writes
+    it now, on homes it built before too. A second button the owner wrote himself stays."""
+    if c.get("secondary_label") not in _KIT_SECOND or "/track" in (c.get("primary_href"), c.get("secondary_href")):
+        return c
+    return {**c, "secondary_label": kit.COPY["hero_track"][0 if lang.split("-")[0] == "ar" else 1], "secondary_href": "/track"}
+
+
 def hero_html(node: dict, s: dict, c: dict, lang: str) -> str:
     ctx = _ctx()
     title = c.get("title") if isinstance(c.get("title"), str) else ""
@@ -1150,6 +1168,8 @@ def hero_html(node: dict, s: dict, c: dict, lang: str) -> str:
     eyebrow = c.get("eyebrow") if isinstance(c.get("eyebrow"), str) else ""
     lead = c.get("lead") if isinstance(c.get("lead"), str) else ""
     acts = []
+    if node.get("id") == _HOME_HERO and ctx.get("tracks"):
+        c = _with_tracking(c, lang)
     for key, cls in (("primary", "mz-btn mz-btn-primary"), ("secondary", "mz-btn mz-btn-ghost")):
         label, href = c.get(f"{key}_label"), R._safe_href(c.get(f"{key}_href"))
         if isinstance(label, str) and label.strip() and href:

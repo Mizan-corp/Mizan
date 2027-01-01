@@ -127,7 +127,7 @@ class SmallTests(unittest.TestCase):
     def test_the_messages_words(self):
         html = draw(overlays=section('toasts', added={'ar': 'اتضاف "للسلة"', 'en': 'In the bag'}))
         self.assertIn('data-text-added="اتضاف &#34;للسلة&#34;"', html)
-        self.assertIn('data-text-saved="أُضيف إلى المفضلة"', html)
+        self.assertIn('data-text-saved="اتضاف للمفضلة"', html)
         self.assertIn('data-text-added="In the bag"', draw('en', overlays=section('toasts', added={'ar': 'x', 'en': 'In the bag'})))
 
     def test_back_to_top_is_a_link_to_the_content(self):

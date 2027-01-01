@@ -50,6 +50,7 @@
 .mz-pc-name a,.mz-pc-name span{color:var(--sf-foreground);text-decoration:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:3em}
 .mz-pc-name a::after{content:"";position:absolute;inset:0;z-index:1}
 .mz-pc-name a:hover{color:var(--sf-link)}
+.mz-pc-tag{position:absolute;bottom:8px;inset-inline-start:8px;z-index:1;padding:2px 9px;border-radius:999px;border:1px solid var(--sf-line-strong);background:var(--sf-card);color:var(--sf-foreground);font-size:12px;font-weight:600}
 .mz-pc-specs{margin:0;font-size:12px;color:var(--sf-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* The price and the button share a line while both fit; else the button takes the next one, whole. */
 .mz-pc-buy{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:auto;padding-top:8px}
@@ -200,8 +201,8 @@ a.mz-cat:hover{border-color:var(--sf-primary)}
 .mz-pd-buy{display:grid;gap:10px}
 .mz-pd-buy .mz-addform{display:grid;grid-template-columns:90px minmax(0,1fr);gap:10px;margin:0}
 .mz-pd-buy .mz-btn{min-height:48px}
-.mz-btn-buy{background:var(--sf-foreground);color:var(--sf-card)}
-.mz-btn-buy:hover{opacity:.9}
+.mz-btn-buy{background:var(--sf-card);color:var(--sf-link);border-color:currentColor}
+.mz-btn-buy:hover{box-shadow:inset 0 0 0 1px currentColor}
 .mz-share{position:relative;justify-self:start}
 .mz-share summary{list-style:none;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 4px;cursor:pointer;color:var(--sf-link);font-size:14px;font-weight:600}
 .mz-share summary::-webkit-details-marker{display:none}
@@ -241,6 +242,7 @@ a.mz-cat:hover{border-color:var(--sf-primary)}
   .mz-pd-bar .mz-btn-icon{width:48px;padding:0}
   .mz-pd-bar .mz-btn-icon span{display:none}
   .mz-pd-bar .mz-btn{min-height:46px}
+  .mz-pd-buy .mz-pd-wide,.mz-sf.mz-own-wa .mz-header-icon-whatsapp{display:none}
   .mz-sf.mz-has-buybar .mz-tabbar{display:none}
   .mz-sf.mz-has-buybar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 }
@@ -268,7 +270,13 @@ a.mz-hero-feat:hover{outline:1px solid var(--sf-primary-on-dark)}
 .mz-hero-fi .mz-icon{width:20px;height:20px}
 .mz-hero-feat b{display:block;font-size:15px;line-height:1.45}
 .mz-hero-feat small{display:block;margin-top:2px;font-size:13px;line-height:1.55;color:var(--sf-on-dark-muted)}
-@media (max-width:1024px){.mz-hero-feats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.mz-hero-feats:has(>:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+.mz-hero-feats:has(>:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+.mz-hero-feats:has(>:only-child){grid-template-columns:minmax(0,1fr)}
+@media (max-width:1024px){
+  .mz-hero-feats,.mz-hero-feats:has(>:nth-child(3):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mz-hero-feats>:last-child:nth-child(odd){grid-column:1/-1}
+}
 @media (max-width:768px){
   .mz-hero-inner{padding:28px 18px;gap:12px}
   .mz-hero h1,.mz-hero h2{font-size:26px}

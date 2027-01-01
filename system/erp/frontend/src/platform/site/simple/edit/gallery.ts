@@ -45,7 +45,7 @@ export function offered(g:Gallery,uiLang:Lang,t:(s:string)=>string,tree?:PageNod
   ...g.kinds.filter(k=>k.name).map(k=>({kind:k.kind,group:k.group,name:say(k.name),line:say(k.line),why:k.reason&&say(k.empty)}))];
 }
 export const GROUP_NAMES:Record<GalleryGroup,string>={yours:'من منتجاتك وخدماتك',about:'يعرّف بيك',reach:'يوصّل العميل ليك'};
-export const LINK_NAMES:Record<string,string>={'/':'الرئيسية','/home':'الرئيسية','/shop':'المتجر','/services':'الخدمات','/contact':'تواصل معنا','/policies':'السياسات','/track':'تتبع الصيانة','/account':'حسابي'};
+export const LINK_NAMES:Record<string,string>={'/':'الرئيسية','/home':'الرئيسية','/shop':'المتجر','/services':'الخدمات','/contact':'تواصل معنا','/policies':'السياسات','/track':'تتبع جهازك','/account':'حسابي'};
 
 const PRODUCT_KINDS:SectionKind[]=['products','category'];
 

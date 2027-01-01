@@ -55,6 +55,15 @@ class ServiceRequestBlockTests(unittest.TestCase):
         for name in ("name", "phone", "service", "note", "website"):
             self.assertIn(f'name="{name}"', html)
 
+    def test_no_service_is_chosen_for_a_visitor_who_did_not(self):
+        for lang, words in (("en", "Choose a service"), ("ar", "اختار الخدمة")):
+            html = render_page(request_tree(), lang=lang, form_action_base="/forms/site/home", services=published(*ROWS))
+            self.assertRegex(html, f'<select [^>]*name="service" required><option value="">{words}</option><option value="{KEY_A}">')
+            self.assertNotIn(" selected", html)
+        asked = render_page(request_tree(), lang="en", form_action_base="/forms/site/home",
+                            services={**published(*ROWS), "preselect": KEY_B})
+        self.assertIn(f'<option value="{KEY_B}" selected>', asked)
+
     def test_no_price_or_description_is_ever_rendered_in_the_form(self):
         html = render_page(request_tree(), lang="en", form_action_base="/forms/site/home",
                            services=published(*ROWS))
@@ -89,19 +98,19 @@ class ServiceRequestBlockTests(unittest.TestCase):
     def test_arabic_pages_get_arabic_default_copy_and_typed_copy_wins(self):
         html = render_page(request_tree({}, lang="ar"), lang="ar", form_action_base="/forms/site/home",
                            services=published(*ROWS))
-        for word in ("الاسم", "رقم الهاتف", "الخدمة", "ما الذي تحتاجه؟", "إرسال الطلب"):
+        for word in ("الاسم", "رقم الموبايل", "الخدمة", "محتاج إيه؟", "ابعت الطلب"):
             self.assertIn(word, html)
         self.assertNotIn("Your name", html)
         typed = render_page(request_tree({"submit_label": "ابعت"}, lang="ar"), lang="ar",
                             form_action_base="/forms/site/home", services=published(*ROWS))
         self.assertIn("ابعت", typed)
-        self.assertNotIn("إرسال الطلب", typed)
+        self.assertNotIn("ابعت الطلب", typed)
         sent = render_page(request_tree({}, lang="ar"), lang="ar", form_action_base="/forms/site/home",
                            form_sent="n_req001", services=published(*ROWS))
-        self.assertIn("شكرًا لك. سنتواصل معك قريبًا.", sent)
+        self.assertIn("شكرًا ليك. هنكلمك قريب.", sent)
         empty = render_page(request_tree({}, lang="ar"), lang="ar", form_action_base="/forms/site/home",
                             services=published())
-        self.assertIn("لا توجد خدمات متاحة", empty)
+        self.assertIn("مفيش خدمات متاحة", empty)
 
     def test_english_pages_keep_the_english_defaults(self):
         html = render_page(request_tree(), lang="en", form_action_base="/forms/site/home",
