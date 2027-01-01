@@ -83,10 +83,14 @@ function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+const WRITTEN: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&nbsp;": " " };
+/** One line typed here with no marks is stored as the browser writes it (framework/rich_text.py reads it the same). */
+const typed = (text: string): string => text.replace(/&(?:amp|lt|gt|nbsp);/g, (written) => WRITTEN[written]!);
+
 /** What the editor shows: HTML as it is; plain text (written before the editor) as its lines. */
 function toEditable(value: string): string {
   if (/<\/?[a-z][a-z0-9]*(\s[^<>]*)?\/?>/i.test(value)) return value;
-  return value.split("\n").filter((line) => line.trim()).map((line) => `<p>${escapeHtml(line.trim())}</p>`).join("");
+  return typed(value).split("\n").filter((line) => line.trim()).map((line) => `<p>${escapeHtml(line.trim())}</p>`).join("");
 }
 
 function RichTextInput({ id, lang, dir, value, onValue, disabled, ...rest }: {

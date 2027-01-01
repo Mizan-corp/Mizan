@@ -61,6 +61,15 @@ class HtmlTests(unittest.TestCase):
     def test_plain_text_with_a_less_than_sign_is_escaped(self):
         self.assertEqual(rich_text.to_html("5 < 10"), '<p dir="auto">5 &lt; 10</p>')
 
+    def test_a_line_typed_in_the_editor_with_no_marks_reads_as_it_was_typed(self):
+        for stored, html, text in (("قص &amp; لصق", "قص &amp; لصق", "قص & لصق"),
+                                   ("5 &lt; 10&nbsp;سم", "5 &lt; 10 سم", "5 < 10 سم"),
+                                   ("&lt;b&gt;كلام&lt;/b&gt;", "&lt;b&gt;كلام&lt;/b&gt;", "<b>كلام</b>"),
+                                   ("&amp;lt; في الكود", "&amp;lt; في الكود", "&lt; في الكود"),
+                                   ("https://a.example/?a=1&copy=2", "https://a.example/?a=1&amp;copy=2", "https://a.example/?a=1&copy=2")):
+            self.assertEqual(rich_text.clean(stored), stored)
+            self.assertEqual((rich_text.to_html(stored), rich_text.to_text(stored)), (f'<p dir="auto">{html}</p>', text))
+
     def test_markup_draws_sanitized_with_each_block_finding_its_direction(self):
         html = rich_text.to_html('<p>Intro</p><ul><li>One</li></ul><script>x</script>')
         self.assertEqual(html, '<p dir="auto">Intro</p><ul><li dir="auto">One</li></ul>')

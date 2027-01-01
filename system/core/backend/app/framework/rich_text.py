@@ -23,6 +23,12 @@ _DIV_OPEN = re.compile(r"<div(?:\s[^>]*)?>", re.I)
 _DIV_CLOSE = re.compile(r"</div\s*>", re.I)
 _LINE_END = re.compile(r"<br\s*/?>|</(?:p|li|h3|h4|blockquote|ul|ol)>", re.I)
 _BLOCK_OPEN = re.compile(r"<(p|li|h3|h4|blockquote)>")
+# One line typed in the editor with no marks comes as text, with these written the way a browser writes them.
+_WRITTEN = {"&amp;": "&", "&lt;": "<", "&gt;": ">", "&nbsp;": " "}
+
+
+def _typed(text: str) -> str:
+    return re.sub("|".join(_WRITTEN), lambda m: _WRITTEN[m[0]], text)
 
 
 def is_markup(value) -> bool:
@@ -41,7 +47,7 @@ def to_text(value) -> str:
     if not isinstance(value, str):
         return ""
     if not is_markup(value):
-        return value.strip()
+        return _typed(value).strip()
     text = _TAG.sub("", _LINE_END.sub("\n", _sanitize(value)))
     lines = (" ".join(html.unescape(line).split()) for line in text.split("\n"))
     return "\n".join(line for line in lines if line)
@@ -69,4 +75,4 @@ def to_html(value) -> str:
     if is_markup(value):
         return _BLOCK_OPEN.sub(r'<\1 dir="auto">', _sanitize(value))
     return "".join(f'<p dir="auto">{html.escape(line.strip(), quote=False)}</p>'
-                   for line in value.split("\n") if line.strip())
+                   for line in _typed(value).split("\n") if line.strip())
